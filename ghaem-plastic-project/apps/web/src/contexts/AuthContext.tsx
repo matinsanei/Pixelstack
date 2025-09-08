@@ -1,0 +1,121 @@
+"use client";
+
+import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from "react";
+import api from "../services/api";
+import type { User } from '@/types';
+import type { ServerSession } from '@/lib/auth';
+
+interface AuthContextType {
+  user: User | null;
+  accessToken: string | null;
+  isLoading: boolean;
+  logout: () => Promise<void>;
+  updateUser: (updatedUserData: Partial<User>) => void;
+  login: (accessToken: string) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+interface AuthProviderProps {
+  children: React.ReactNode;
+  initialSession: ServerSession | null;
+}
+
+const logStyle = "color: #4F46E5; font-weight: bold;";
+
+export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSession }) => {
+  const [user, setUser] = useState<User | null>(initialSession?.user || null);
+  const [accessToken, setAccessToken] = useState<string | null>(initialSession?.accessToken || null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (initialSession?.user) {
+      console.log(`%c[AuthProvider] Initialized with user: ${initialSession.user._id}`, logStyle);
+    } else {
+      console.log(`%c[AuthProvider] Initialized without an active session.`, logStyle);
+    }
+    setIsLoading(false);
+  }, [initialSession]);
+
+  useEffect(() => {
+    if (accessToken) {
+      console.log("%c[AuthProvider] Access Token set. Configuring API headers.", logStyle);
+      api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
+    } else {
+      console.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
+      delete api.defaults.headers.common["Authorization"];
+    }
+  }, [accessToken]);
+
+  const login = useCallback(async (accessToken: string) => {
+    console.log("%c[AuthProvider] Login process started...", logStyle);
+    setIsLoading(true);
+    try {
+      setAccessToken(accessToken);
+      const userResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://custom-api:3000'}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      });
+
+      if (!userResponse.ok) {
+        throw new Error('Failed to fetch user data');
+      }
+
+      const { user }: { user: User } = await userResponse.json();
+      if (!user) {
+        throw new Error('No user data returned');
+      }
+
+      setUser(user);
+      console.log(`%c[AuthProvider] Login successful for user: ${user._id}`, logStyle);
+    } catch (error: unknown) {
+      console.error("%c[AuthProvider] Login failed.", logStyle, error);
+      setAccessToken(null);
+      setUser(null);
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    console.log("%c[AuthProvider] Logout process started...", logStyle);
+    setUser(null);
+    setAccessToken(null);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      console.log("%c[AuthProvider] Logout API call successful. Server-side cookie should be cleared.", logStyle);
+    } catch (error) {
+      console.error("[AuthProvider] Logout API call failed, but proceeding with client-side cleanup.", error);
+    } finally {
+      console.log("%c[AuthProvider] Forcing full page reload to clear session.", logStyle);
+      // ✅ FIX: به جای router.push از window.location.href استفاده می‌کنیم
+      // این کار یک رفرش کامل را اجبار می‌کند و تمام وضعیت‌ها را پاک می‌کند.
+      window.location.href = '/auth?reason=logout';
+    }
+  }, []);
+
+  const updateUser = useCallback((updatedUserData: Partial<User>) => {
+    console.log("%c[AuthProvider] Updating user state locally with:", logStyle, updatedUserData);
+    setUser((prevUser) => prevUser ? { ...prevUser, ...updatedUserData } : null);
+  }, []);
+
+  const value = useMemo(() => ({
+    user,
+    accessToken,
+    isLoading,
+    logout,
+    updateUser,
+    login,
+  }), [user, accessToken, isLoading, logout, updateUser, login]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export const useAuth = (): AuthContextType => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+};

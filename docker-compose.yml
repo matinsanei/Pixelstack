@@ -1,0 +1,307 @@
+# ===================================================================
+#         docker-compose.yml نهایی و یکپارچه برای پلتفرم
+# ===================================================================
+
+services:
+  # ===== Nginx Reverse Proxy (نقطه ورود اصلی) =====
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: ghaemplast_nginx
+    ports:
+      - "80:80"    # پورت HTTP
+      - "443:443"  # پورت HTTPS (در آینده برای SSL)
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro # اتصال فایل کانفیگ Nginx
+    depends_on:
+      web-frontend:
+        condition: service_started
+      custom-api:
+        condition: service_started
+      saleor-api:
+        condition: service_started
+      saleor-dashboard:
+        condition: service_started
+      strapi:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+
+  # ===== سرویس‌های سفارشی شما (با کانتکست اصلاح شده) =====
+  custom-api:
+    build:
+      context: .
+      dockerfile: ./ghaem-plastic-project/apps/api/Dockerfile
+      args:
+        - BUILDKIT_INLINE_CACHE=1
+      network: host
+    container_name: ghaemplast_custom_api
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ghaemplast}
+      - REDIS_URL=redis://custom-redis:6379
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - SALEOR_ADMIN_AUTH_TOKEN=temp_admin_token_for_development_only
+      - JWT_ACCESS_SECRET=your_super_secret_access_key_here_change_in_production
+      - JWT_REFRESH_SECRET=your_super_secret_refresh_key_here_change_in_production
+      - JWT_EMAIL_VERIFICATION_SECRET=your_super_secret_email_verification_key_here_change_in_production
+      - CHANNEL=default-channel
+      - STRAPI_API_URL=http://strapi:1337/api
+      - DISABLE_SALEOR_SEARCH=true
+    env_file:
+      - .env
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      custom-redis:
+        condition: service_healthy
+      saleor-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  web-frontend:
+    build:
+      context: .
+      dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
+      args:
+        - BUILDKIT_INLINE_CACHE=1
+      network: host
+    container_name: ghaemplast_web_frontend
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - NEXT_PUBLIC_API_URL=http://localhost/api
+      - API_BASE_URL=http://custom-api:3000
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - STRAPI_API_URL=http://strapi:1337/api
+      - HOSTNAME=0.0.0.0
+      - PORT=3001
+    env_file:
+      - .env
+    depends_on:
+      custom-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+
+  admin-frontend:
+    build:
+      context: .
+      dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile
+      network: host
+    container_name: ghaemplast_admin_frontend
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    environment:
+      - REACT_APP_API_URL=http://custom-api:3000/api
+      - REACT_APP_SALEOR_API_URL=http://saleor-api:8000/graphql/
+    env_file:
+      - .env
+    depends_on:
+      custom-api:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+
+  # ===== دیتابیس بک‌اند سفارشی شما =====
+  mongodb:
+    image: mongo:6.0
+    container_name: ghaemplast_mongodb
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGODB_ROOT_USERNAME:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGODB_ROOT_PASSWORD:-strongPassword123}
+      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-ghaemplast}
+    volumes:
+      - mongodb_data:/data/db
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  custom-redis:
+    image: redis:7.0-alpine
+    container_name: ghaemplast_custom_redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redisPassword123}
+    volumes:
+      - custom_redis_data:/data
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redisPassword123}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+
+
+  # ===== سرویس‌های Saleor =====
+  saleor-api:
+    image: ghcr.io/saleor/saleor:3.21
+    container_name: ghaemplast_saleor_api
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    depends_on:
+      saleor-db:
+        condition: service_healthy
+      saleor-redis:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - saleor-media:/app/media
+    environment:
+      - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
+      - REDIS_URL=redis://saleor-redis:6379/0
+      - CELERY_BROKER_URL=redis://saleor-redis:6379/1
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@ghaemplast.com}
+      - DASHBOARD_URL=http://dashboard.ghaemplast.com
+      - ALLOWED_HOSTS=saleor-api,api-saleor.ghaemplast.com,localhost,192.168.183.129
+      - SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
+    env_file:
+      - .env
+    # healthcheck:
+    #   test: ["CMD-SHELL", "curl -f http://localhost:8000/ || exit 1"]
+    #   interval: 30s
+    #   timeout: 10s
+    #   retries: 3
+    #   start_period: 60s
+
+  saleor-dashboard:
+    image: ghcr.io/saleor/saleor-dashboard:latest
+    container_name: ghaemplast_saleor_dashboard
+    environment:
+      - API_URL=http://saleor-api:8000/graphql/
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+
+  saleor-db:
+    image: library/postgres:15-alpine
+    container_name: ghaemplast_saleor_db
+    volumes:
+      - saleor_db_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=saleor
+      - POSTGRES_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
+      - POSTGRES_DB=saleor
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saleor"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  saleor-redis:
+    image: library/redis:7.0-alpine
+    container_name: ghaemplast_saleor_redis
+    volumes:
+      - saleor_redis_data:/data
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ===== سرویس Strapi CMS =====
+  strapi:
+    build:
+      context: .
+      dockerfile: ./my-cms/Dockerfile
+      args:
+        - URL=http://192.168.183.129/strapi
+        - ADMIN_URL=/admin
+        - STRAPI_ADMIN_BACKEND_URL=/strapi
+        - SERVE_ADMIN=true
+        - APP_KEYS=key1,key2,key3,key4
+    container_name: ghaemplast_strapi
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=1337
+      - URL=http://192.168.183.129/strapi
+      - ADMIN_URL=/admin
+      - STRAPI_ADMIN_BACKEND_URL=/strapi
+      - SERVE_ADMIN=true
+      - DATABASE_CLIENT=sqlite
+      - DATABASE_FILENAME=.tmp/data.db
+      - JWT_SECRET=${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}
+      - ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-here}
+      - API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}
+      - TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT:-your-transfer-token-salt-here}
+      - ENCRYPTION_KEY=${STRAPI_ENCRYPTION_KEY:-your-encryption-key-here}
+      - APP_KEYS=key1,key2,key3,key4
+    volumes:
+      - strapi_data:/opt/app/public/uploads
+      - strapi_database:/opt/app/.tmp
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+    env_file:
+      - .env
+    ports:
+      - "1337:1337"
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: ghaemplast_jaeger
+    ports:
+      - "16686:16686"
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: ghaemplast_mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    restart: unless-stopped
+    networks:
+      - ghaemplast-network
+
+# =================== Volumes (فضاهای ذخیره‌سازی دائمی) ===================
+volumes:
+  mongodb_data:
+  saleor_db_data:
+  saleor_redis_data:
+  saleor-media:
+  strapi_data:
+  strapi_database:
+  custom_redis_data:
+# =================== Network (شبکه داخلی برای ارتباط سرویس‌ها) ===================
+networks:
+  ghaemplast-network:
+    driver: bridge

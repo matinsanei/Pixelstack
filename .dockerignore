@@ -1,0 +1,28 @@
+# Git files
+.git
+.gitignore
+
+# Dependencies
+**/node_modules
+node_modules
+
+# Build outputs
+**/.next
+.next
+**/build
+build
+**/dist
+dist
+
+# Local environment files
+.env*
+!.env.example
+
+# Log files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS-specific files
+.DS_Store
+desktop.ini

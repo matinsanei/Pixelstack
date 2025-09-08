@@ -1,0 +1,18 @@
+{
+  "name": "@ghaem-plastic/identity-logic",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./core/user.service.js": "./src/core/user.service.js",
+    "./security/token.service.js": "./src/security/token.service.js",
+    "./security/password.service.js": "./src/security/password.service.js",
+    "./core/recommendation.service.js": "./src/core/recommendation.service.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "chalk": "^5.5.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.1"
+  }
+}

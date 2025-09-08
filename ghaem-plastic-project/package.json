@@ -1,0 +1,19 @@
+{
+  "name": "ghaem-plastic-monorepo",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/launch.js && concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\"  \"wait-on tcp:1337 && pnpm --filter api dev\" \"wait-on tcp:3000 && pnpm --filter web dev\" \"wait-on tcp:3000 && pnpm --filter admin-vip start\"",
+    "build": "pnpm --filter web build && pnpm --filter admin-vip build ", 
+    "start": "concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\"  \"pnpm --filter api start\" \"pnpm --filter web start\" \"pnpm --filter admin-vip serve\""
+  },
+  "devDependencies": {
+    "boxen": "^8.0.1",
+    "chalk": "^5.5.0",
+    "chalk-animation": "^2.0.3",
+    "cli-progress": "^3.12.0",
+    "concurrently": "^8.2.2",
+    "gradient-string": "^3.0.0",
+    "ora": "^8.2.0",
+    "wait-on": "^8.0.4"
+  }
+}

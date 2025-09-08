@@ -1,0 +1,109 @@
+// app/blog/[postSlug]/PostContent.tsx
+"use client";
+
+import React, { useMemo } from 'react';
+import ReactMarkdown, { Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import DOMPurify from 'dompurify';
+import Image from 'next/image';
+
+const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || 'http://localhost:1337';
+const FALLBACK_IMAGE = '/fallback-image.jpg';
+
+interface RenderSafeHTMLProps {
+  htmlContent: string;
+  className?: string;
+}
+
+const RenderSafeHTML: React.FC<RenderSafeHTMLProps> = ({ htmlContent, className }) => {
+  const processedHtml = useMemo(() => {
+    const replacedHtml = htmlContent.replace(
+      /(<img[^>]+src=["'])(\/[^"']+)(["'][^>]*>)/gi,
+      `$1${STRAPI_BASE_URL}$2$3`
+    );
+    console.log('[RenderSafeHTML] Processed HTML:', replacedHtml);
+    return replacedHtml;
+  }, [htmlContent]);
+
+  const sanitizedHtml = useMemo(() => {
+    const DOMPurifyInstance = (DOMPurify as { default?: typeof DOMPurify }).default || DOMPurify;
+    const sanitized = DOMPurifyInstance.sanitize(processedHtml, {
+      ADD_TAGS: ['style', 'img'], // اضافه کردن img به تگ‌های مجاز
+      ADD_ATTR: ['class', 'style', 'id', 'align', 'width', 'height', 'src', 'alt'], // اضافه کردن src و alt
+      FORBID_ATTR: ['onerror', 'onload', 'onclick'],
+    });
+    console.log('[RenderSafeHTML] Sanitized HTML:', sanitized);
+    return sanitized;
+  }, [processedHtml]);
+
+  return (
+    <div
+      className={className}
+      dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+    />
+  );
+};
+
+interface PostContentProps {
+  content: string;
+  isFencedHtml: boolean;
+  htmlContent: string;
+}
+
+const PostContent: React.FC<PostContentProps> = ({ content, isFencedHtml, htmlContent }) => {
+  console.log('[PostContent] isFencedHtml:', isFencedHtml, 'htmlContent:', htmlContent);
+  return (
+    <>
+      {isFencedHtml ? (
+        <RenderSafeHTML
+          htmlContent={htmlContent}
+          className="prose prose-lg prose-indigo mx-auto custom-html-content"
+        />
+      ) : (
+        <div className="prose prose-lg prose-indigo mx-auto">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm as never]}
+            components={{
+              img: ({ ...props }) => {
+                let finalSrc = FALLBACK_IMAGE;
+
+                if (typeof props.src === 'string') {
+                  finalSrc = props.src.startsWith('/')
+                    ? `${STRAPI_BASE_URL}${props.src}`
+                    : props.src;
+                }
+                console.log('[ReactMarkdown] Image src:', finalSrc);
+
+                return (
+                  <div className="relative w-full h-80 my-4 rounded-lg overflow-hidden">
+                    <Image
+                      src={finalSrc}
+                      alt={props.alt || 'Image'}
+                      fill
+                      style={{ objectFit: 'cover' }}
+                      sizes="(max-width: 768px) 100vw, 768px"
+                    />
+                  </div>
+                );
+              },
+              code: ({ node, ...props }) => {
+                const isInline = node && node.position && node.position.start.column === node.position.end.column;
+                return isInline ? (
+                  <code {...props}>{props.children}</code>
+                ) : (
+                  <pre className="bg-gray-100 p-4 rounded-md">
+                    <code {...props}>{props.children}</code>
+                  </pre>
+                );
+              },
+            } as Components}
+          >
+            {content}
+          </ReactMarkdown>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default PostContent;

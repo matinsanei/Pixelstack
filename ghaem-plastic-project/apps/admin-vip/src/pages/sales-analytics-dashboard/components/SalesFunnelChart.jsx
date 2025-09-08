@@ -1,0 +1,217 @@
+import React, { useState } from 'react';
+import { FunnelChart, Funnel, Cell, ResponsiveContainer, Tooltip, LabelList } from 'recharts';
+import Icon from '../../../components/AppIcon';
+import Button from '../../../components/ui/Button';
+
+const SalesFunnelChart = ({ data, onStageClick }) => {
+  const [selectedStage, setSelectedStage] = useState(null);
+  const [viewMode, setViewMode] = useState('funnel');
+
+  const colors = [
+    'var(--color-primary)',
+    'var(--color-primary-400)',
+    'var(--color-accent)',
+    'var(--color-accent-400)',
+    'var(--color-success)'
+  ];
+
+  const formatNumber = (value) => {
+    return new Intl.NumberFormat('fa-IR').format(value);
+  };
+
+  const calculateConversionRate = (current, previous) => {
+    if (!previous) return 100;
+    return ((current / previous) * 100).toFixed(1);
+  };
+
+  const CustomTooltip = ({ active, payload }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      const previousStage = data.previousValue || data.value;
+      const conversionRate = calculateConversionRate(data.value, previousStage);
+      
+      return (
+        <div className="bg-surface border border-border rounded-lg p-4 shadow-lg">
+          <h4 className="text-text-primary font-medium mb-2">{data.name}</h4>
+          <div className="space-y-2">
+            <div className="flex justify-between">
+              <span className="text-text-secondary">تعداد:</span>
+              <span className="text-text-primary font-medium">{formatNumber(data.value)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-text-secondary">نرخ تبدیل:</span>
+              <span className="text-text-primary font-medium">{conversionRate}%</span>
+            </div>
+            {data.dropOff && (
+              <div className="flex justify-between">
+                <span className="text-text-secondary">ریزش:</span>
+                <span className="text-error font-medium">{formatNumber(data.dropOff)}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const handleStageClick = (data) => {
+    setSelectedStage(data);
+    if (onStageClick) {
+      onStageClick(data);
+    }
+  };
+
+  const renderFunnelView = () => (
+    <ResponsiveContainer width="100%" height="100%">
+      <FunnelChart>
+        <Tooltip content={<CustomTooltip />} />
+        <Funnel
+          dataKey="value"
+          data={data}
+          isAnimationActive={true}
+          onClick={handleStageClick}
+        >
+          {data.map((entry, index) => (
+            <Cell 
+              key={`cell-${index}`} 
+              fill={colors[index % colors.length]}
+              stroke={selectedStage?.name === entry.name ? 'var(--color-accent)' : 'transparent'}
+              strokeWidth={selectedStage?.name === entry.name ? 3 : 0}
+            />
+          ))}
+          <LabelList 
+            dataKey="name" 
+            position="center" 
+            fill="var(--color-text-primary)"
+            fontSize={14}
+            fontWeight="medium"
+          />
+        </Funnel>
+      </FunnelChart>
+    </ResponsiveContainer>
+  );
+
+  const renderTableView = () => (
+    <div className="space-y-3">
+      {data.map((stage, index) => {
+        const previousValue = index > 0 ? data[index - 1].value : stage.value;
+        const conversionRate = calculateConversionRate(stage.value, previousValue);
+        const dropOff = index > 0 ? previousValue - stage.value : 0;
+        
+        return (
+          <div 
+            key={stage.name}
+            className={`p-4 rounded-lg border cursor-pointer transition-all duration-200 ${
+              selectedStage?.name === stage.name 
+                ? 'border-accent bg-accent-50' :'border-border hover:border-border-medium'
+            }`}
+            onClick={() => handleStageClick(stage)}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                <div 
+                  className="w-4 h-4 rounded-full"
+                  style={{ backgroundColor: colors[index % colors.length] }}
+                ></div>
+                <div>
+                  <h4 className="font-medium text-text-primary">{stage.name}</h4>
+                  <p className="text-sm text-text-secondary">
+                    {formatNumber(stage.value)} کاربر
+                  </p>
+                </div>
+              </div>
+              
+              <div className="text-left rtl:text-right">
+                <div className="text-lg font-bold text-text-primary">
+                  {conversionRate}%
+                </div>
+                {dropOff > 0 && (
+                  <div className="text-sm text-error">
+                    -{formatNumber(dropOff)} ریزش
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className="card p-6">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h3 className="text-lg font-semibold text-text-primary">قیف فروش</h3>
+          <p className="text-text-secondary text-sm mt-1">
+            تحلیل مراحل سفر مشتری و نرخ تبدیل
+          </p>
+        </div>
+        
+        <div className="flex items-center space-x-3 rtl:space-x-reverse">
+          <div className="flex items-center space-x-2 rtl:space-x-reverse bg-surface-700 rounded-lg p-1">
+            <Button
+              variant={viewMode === 'funnel' ? 'primary' : 'ghost'}
+              onClick={() => setViewMode('funnel')}
+              className="px-3 py-1 text-xs"
+            >
+              <Icon name="Triangle" size={14} />
+            </Button>
+            <Button
+              variant={viewMode === 'table' ? 'primary' : 'ghost'}
+              onClick={() => setViewMode('table')}
+              className="px-3 py-1 text-xs"
+            >
+              <Icon name="List" size={14} />
+            </Button>
+          </div>
+          
+          <Button variant="ghost" className="p-2">
+            <Icon name="Download" size={16} />
+          </Button>
+        </div>
+      </div>
+
+      <div className="h-80">
+        {viewMode === 'funnel' ? renderFunnelView() : renderTableView()}
+      </div>
+
+      {selectedStage && (
+        <div className="mt-6 p-4 bg-surface-700 rounded-lg">
+          <h4 className="font-medium text-text-primary mb-3">
+            جزئیات مرحله: {selectedStage.name}
+          </h4>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="text-center">
+              <div className="text-2xl font-bold text-text-primary">
+                {formatNumber(selectedStage.value)}
+              </div>
+              <div className="text-sm text-text-secondary">کاربر</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-accent">
+                {calculateConversionRate(selectedStage.value, selectedStage.previousValue || selectedStage.value)}%
+              </div>
+              <div className="text-sm text-text-secondary">نرخ تبدیل</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-error">
+                {selectedStage.dropOff ? formatNumber(selectedStage.dropOff) : '0'}
+              </div>
+              <div className="text-sm text-text-secondary">ریزش</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-bold text-success">
+                {selectedStage.avgTime || '2.5'} روز
+              </div>
+              <div className="text-sm text-text-secondary">متوسط زمان</div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SalesFunnelChart;
