@@ -46,8 +46,8 @@ RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continui
 # ===== STAGE 2: Production Stage =====
 FROM node:18-alpine AS runner
 
-# نصب curl برای healthcheck
-RUN apk add --no-cache curl
+# نصب curl برای healthcheck و docker-cli برای دسترسی به لاگ‌ها
+RUN apk add --no-cache curl docker-cli
 
 WORKDIR /app
 

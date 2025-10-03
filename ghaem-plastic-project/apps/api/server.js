@@ -23,6 +23,7 @@ import analyticsRoutes from './src/api/analytics.routes.js';
 import seoRoutes from './src/api/seo.routes.js';
 import suggestionsRoutes from './src/api/suggestions.routes.js';
 import productMetadataRoutes from './src/api/productMetadata.routes.js';
+import dockerRoutes from './src/api/docker.routes.js';
 // اتصال به دیتابیس
 connectDB();
 
@@ -102,6 +103,8 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/seo', seoRoutes); 
 app.use('/api/suggestions', suggestionsRoutes);
 app.use('/api/product-metadata', productMetadataRoutes);
+// Docker management and logs endpoints
+app.use('/api/docker', dockerRoutes);
 
 // --- Middleware 404 (باید بعد از تمام روت‌ها باشد) ---
 app.use((req, res, next) => {

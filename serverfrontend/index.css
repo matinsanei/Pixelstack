@@ -1,0 +1,12 @@
+/* Minimal stylesheet to satisfy link tag and allow custom styles. */
+/* Tailwind is loaded via CDN in index.html; this file can host overrides. */
+
+/* Example overrides */
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+.app-container {
+  min-height: 100vh;
+}
