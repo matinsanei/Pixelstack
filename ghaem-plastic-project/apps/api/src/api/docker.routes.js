@@ -180,15 +180,29 @@ router.get('/stats', async (req, res) => {
 router.get('/logs/:containerName/stream', async (req, res) => {
   const { containerName } = req.params;
   
+  console.log(`[LOG-STREAM] Starting stream for ${containerName}`);
+  
   try {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Connection': 'keep-alive',
-      // CORS for dev environments when accessed without nginx
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Cache-Control',
+      'Access-Control-Allow-Headers': 'Cache-Control, Content-Type',
+      'Access-Control-Allow-Methods': 'GET',
+      'X-Accel-Buffering': 'no',
+      'Transfer-Encoding': 'chunked'
     });
+
+    let connectionActive = true;
+    let logProcess = null;
+
+    // Send keep-alive comments periodically
+    const keepAliveInterval = setInterval(() => {
+      if (connectionActive) {
+        res.write(': keep-alive\n\n');
+      }
+    }, 15000);
 
     // Send initial connecting message
     const connectingLine = {
@@ -198,25 +212,31 @@ router.get('/logs/:containerName/stream', async (req, res) => {
       type: 'info'
     };
     res.write(`data: ${JSON.stringify(connectingLine)}\n\n`);
+    console.log(`[LOG-STREAM] Sent connection message for ${containerName}`);
 
-    // Start docker logs process - first get recent logs, then follow
-    const logProcess = spawn('docker', ['logs', '-f', '--tail', '50', '--timestamps', containerName]);
+    // Start docker logs process
+    console.log(`[LOG-STREAM] Spawning: docker logs --tail 20 --timestamps ${containerName}`);
+    logProcess = spawn('docker', ['logs', '--tail', '20', '--timestamps', containerName], {
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    console.log(`[LOG-STREAM] Started docker logs process for ${containerName}, PID: ${logProcess.pid}`);
     
     let hasLogs = false;
     let logTimer = null;
 
-    // Timer to check if container has any logs after 3 seconds
+    // Timer to check if container has any logs after 5 seconds
     logTimer = setTimeout(() => {
-      if (!hasLogs) {
+      if (!hasLogs && connectionActive) {
+        console.log(`[LOG-STREAM] No logs received for ${containerName}, sending no-logs message`);
         const noLogsLine = {
           containerName,
           timestamp: new Date().toISOString(),
-          message: `ℹ️ No logs available for ${containerName} yet. Container might be starting or have no output.`,
+          message: `ℹ️ No recent logs for ${containerName}. Container might have no output or be silent.`,
           type: 'info'
         };
         res.write(`data: ${JSON.stringify(noLogsLine)}\n\n`);
       }
-    }, 3000);
+    }, 5000);
 
     logProcess.stdout.on('data', (data) => {
       hasLogs = true;
@@ -225,17 +245,21 @@ router.get('/logs/:containerName/stream', async (req, res) => {
         logTimer = null;
       }
       
+      console.log(`[LOG-STREAM] Received stdout data for ${containerName}: ${data.toString().length} chars`);
+      
       const lines = data.toString().split('\n').filter(line => line.trim());
       
       lines.forEach(line => {
-        const logLine = {
-          containerName,
-          timestamp: new Date().toISOString(),
-          message: line,
-          type: 'stdout'
-        };
-        
-        res.write(`data: ${JSON.stringify(logLine)}\n\n`);
+        if (connectionActive) {
+          const logLine = {
+            containerName,
+            timestamp: new Date().toISOString(),
+            message: line,
+            type: 'stdout'
+          };
+          
+          res.write(`data: ${JSON.stringify(logLine)}\n\n`);
+        }
       });
     });
 
@@ -246,31 +270,39 @@ router.get('/logs/:containerName/stream', async (req, res) => {
         logTimer = null;
       }
       
+      console.log(`[LOG-STREAM] Received stderr data for ${containerName}: ${data.toString().length} chars`);
+      
       const lines = data.toString().split('\n').filter(line => line.trim());
       
       lines.forEach(line => {
-        const logLine = {
-          containerName,
-          timestamp: new Date().toISOString(),
-          message: line,
-          type: 'stderr'
-        };
-        
-        res.write(`data: ${JSON.stringify(logLine)}\n\n`);
+        if (connectionActive) {
+          const logLine = {
+            containerName,
+            timestamp: new Date().toISOString(),
+            message: line,
+            type: 'stderr'
+          };
+          
+          res.write(`data: ${JSON.stringify(logLine)}\n\n`);
+        }
       });
     });
 
     logProcess.on('error', (error) => {
-      console.error(`Log process error for ${containerName}:`, error);
+      console.error(`[LOG-STREAM] Log process error for ${containerName}:`, error);
+      connectionActive = false;
       if (logTimer) {
         clearTimeout(logTimer);
         logTimer = null;
+      }
+      if (keepAliveInterval) {
+        clearInterval(keepAliveInterval);
       }
       
       const errorLine = {
         containerName,
         timestamp: new Date().toISOString(),
-        message: `❌ Error accessing ${containerName}: ${error.message}`,
+        message: `❌ Error accessing ${containerName} logs: ${error.message}`,
         type: 'error'
       };
       
@@ -278,32 +310,60 @@ router.get('/logs/:containerName/stream', async (req, res) => {
     });
 
     logProcess.on('close', (code) => {
-      console.log(`Log process for ${containerName} closed with code ${code}`);
+      console.log(`[LOG-STREAM] Log process for ${containerName} closed with code ${code}`);
+      connectionActive = false;
       if (logTimer) {
         clearTimeout(logTimer);
         logTimer = null;
       }
+      if (keepAliveInterval) {
+        clearInterval(keepAliveInterval);
+      }
       
-      const closeMessage = code === 0 ? 
-        `✅ Log stream for ${containerName} ended normally` :
-        `⚠️ Log stream for ${containerName} ended with code ${code}`;
+      if (connectionActive) {
+        const closeMessage = code === 0 ? 
+          `✅ Log stream for ${containerName} ended normally` :
+          `⚠️ Log stream for ${containerName} ended with code ${code}`;
+          
+        const closeLine = {
+          containerName,
+          timestamp: new Date().toISOString(),
+          message: closeMessage,
+          type: code === 0 ? 'info' : 'warning'
+        };
         
-      const closeLine = {
-        containerName,
-        timestamp: new Date().toISOString(),
-        message: closeMessage,
-        type: code === 0 ? 'info' : 'warning'
-      };
-      
-      res.write(`data: ${JSON.stringify(closeLine)}\n\n`);
+        res.write(`data: ${JSON.stringify(closeLine)}\n\n`);
+      }
     });
 
     req.on('close', () => {
+      console.log(`[LOG-STREAM] Client disconnected for ${containerName}`);
+      connectionActive = false;
       if (logTimer) {
         clearTimeout(logTimer);
         logTimer = null;
       }
-      logProcess.kill('SIGTERM');
+      if (keepAliveInterval) {
+        clearInterval(keepAliveInterval);
+      }
+      if (logProcess) {
+        logProcess.kill('SIGTERM');
+      }
+    });
+
+    req.on('error', (error) => {
+      console.error(`[LOG-STREAM] Request error for ${containerName}:`, error);
+      connectionActive = false;
+      if (logTimer) {
+        clearTimeout(logTimer);
+        logTimer = null;
+      }
+      if (keepAliveInterval) {
+        clearInterval(keepAliveInterval);
+      }
+      if (logProcess) {
+        logProcess.kill('SIGTERM');
+      }
     });
 
   } catch (error) {

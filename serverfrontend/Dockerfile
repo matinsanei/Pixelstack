@@ -5,13 +5,13 @@ FROM node:18-alpine
 WORKDIR /app
 
 # Copy package files
-COPY package*.json ./
+COPY serverfrontend/package*.json ./
 
 # Install dependencies
 RUN npm install
 
 # Copy source code (will be overridden by volume in development)
-COPY . .
+COPY serverfrontend/ .
 
 # Expose port 5173 for development
 EXPOSE 5173

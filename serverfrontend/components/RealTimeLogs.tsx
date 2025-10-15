@@ -17,6 +17,7 @@ export const RealTimeLogs: React.FC<Props> = ({ containerName }) => {
   const [error, setError] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [lineCount, setLineCount] = useState(0);
+  const [debugInfo, setDebugInfo] = useState<string>('');
   const endRef = useRef<HTMLDivElement | null>(null);
   const evtRef = useRef<EventSource | null>(null);
 
@@ -35,22 +36,56 @@ export const RealTimeLogs: React.FC<Props> = ({ containerName }) => {
     const base = window.location.origin;
     const url = `${base}/api/docker/logs/${encodeURIComponent(containerName)}/stream`;
 
-    const es = new EventSource(url, { withCredentials: false });
+    console.log(`Connecting to EventSource: ${url}`);
+    
+    const es = new EventSource(url);
     evtRef.current = es;
 
+    let retryCount = 0;
+    const maxRetries = 3;
+
     es.onopen = () => {
+      console.log(`EventSource connected to ${containerName}`);
       setConnected(true);
       setError(null);
+      setDebugInfo('Connection opened');
+      retryCount = 0;
     };
-    es.onerror = () => {
+
+    es.onerror = (event) => {
+      console.error(`EventSource error for ${containerName}:`, event);
+      console.error(`EventSource readyState: ${es.readyState}`);
+      console.error(`EventSource URL: ${url}`);
+      
       setConnected(false);
-      setError('Connection lost. Retrying...');
+      setDebugInfo(`Error: ${event.type}, ReadyState: ${es.readyState}`);
+      
+      if (retryCount < maxRetries) {
+        retryCount++;
+        setError(`Connection lost (${event.type}). Retrying... (${retryCount}/${maxRetries})`);
+        
+        // Add a small delay before retry
+        setTimeout(() => {
+          if (retryCount <= maxRetries) {
+            console.log(`Retrying connection for ${containerName} in 2 seconds...`);
+          }
+        }, 2000);
+      } else {
+        setError('Connection failed after multiple attempts. Please refresh or try a different container.');
+        es.close();
+      }
     };
+
     es.onmessage = (e) => {
       if (isPaused) return;
       
+      console.log(`[${containerName}] Received message:`, e.data);
+      setDebugInfo(`Last message: ${new Date().toLocaleTimeString()}`);
+      
       try {
         const payload: LogLine = JSON.parse(e.data);
+        console.log(`[${containerName}] Parsed payload:`, payload);
+        
         setLines((prev) => {
           const next = [...prev, payload];
           // Keep last 1000 lines to cap memory
@@ -59,7 +94,17 @@ export const RealTimeLogs: React.FC<Props> = ({ containerName }) => {
         });
         setLineCount(c => c + 1);
       } catch (err) {
-        // Ignore parse errors
+        console.error(`Parse error for ${containerName}:`, err, 'Data:', e.data);
+        setDebugInfo(`Parse error: ${err}`);
+        // Add the raw message as an error log line
+        const errorLine: LogLine = {
+          containerName,
+          timestamp: new Date().toISOString(),
+          message: `Parse error: ${e.data}`,
+          type: 'error'
+        };
+        setLines((prev) => [...prev, errorLine]);
+        setLineCount(c => c + 1);
       }
     };
 
@@ -148,6 +193,11 @@ export const RealTimeLogs: React.FC<Props> = ({ containerName }) => {
               <div className="text-xs mt-1 text-gray-600">
                 {connected ? 'Connected and ready' : 'Connecting...'}
               </div>
+              {debugInfo && (
+                <div className="text-xs mt-2 text-yellow-600 bg-yellow-900/20 p-2 rounded">
+                  Debug: {debugInfo}
+                </div>
+              )}
             </div>
           </div>
         ) : (

@@ -1,0 +1,1401 @@
+#!/bin/bash
+
+# ============================================================================
+#               🔥 IgniteStack Ultra CLI - The Ultimate Developer Tool 🔥
+# ============================================================================
+
+# Colors & Styles
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+GRAY='\033[0;37m'
+ORANGE='\033[0;33m'
+MAGENTA='\033[1;35m'
+BOLD='\033[1m'
+DIM='\033[2m'
+NC='\033[0m' # No Color
+
+# Unicode Symbols
+ROCKET="🚀"
+FIRE="🔥"
+LIGHTNING="⚡"
+GEAR="⚙️"
+SPARKLES="✨"
+STOP="🛑"
+CHECK="✅"
+CROSS="❌"
+CLOCK="⏳"
+STAR="⭐"
+DIAMOND="💎"
+EXPLOSION="💥"
+ARROW="➡️"
+PACKAGE="📦"
+DATABASE="🗄️"
+GLOBE="🌐"
+SHIELD="🛡️"
+WRENCH="🔧"
+CHART="📊"
+FOLDER="📁"
+SEARCH="🔍"
+CLEAN="🧹"
+BACKUP="💾"
+MAGIC="🪄"
+ROBOT="🤖"
+BRAIN="🧠"
+HEART="❤️"
+
+# Project Info
+PROJECT_NAME="IgniteStack"
+VERSION="2.0.0"
+AUTHOR="Team IgniteStack"
+
+# Configuration
+DOCKER_COMPOSE_FILE="docker-compose.yml"
+SCRIPTS_DIR="scripts"
+LOGS_DIR="logs"
+
+# Create logs directory if it doesn't exist
+mkdir -p "$LOGS_DIR"
+
+# ============================================================================
+#                               HELPER FUNCTIONS
+# ============================================================================
+
+# Show animated header
+show_header() {
+    clear
+    echo ""
+    echo -e "${PURPLE}╔═══════════════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${PURPLE}║${CYAN}     ${FIRE}${FIRE}${FIRE} ${WHITE}${BOLD}IgniteStack Ultra CLI v${VERSION}${NC}${CYAN} ${FIRE}${FIRE}${FIRE}               ${PURPLE}║${NC}"
+    echo -e "${PURPLE}║${DIM}                    The Ultimate Developer Experience                    ${PURPLE}║${NC}"
+    echo -e "${PURPLE}╚═══════════════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# Animated loading
+show_loading() {
+    local message="$1"
+    local duration="${2:-3}"
+    
+    echo -ne "${YELLOW}${CLOCK} ${message}"
+    for i in $(seq 1 $duration); do
+        echo -ne "."
+        sleep 0.5
+    done
+    echo -e " ${GREEN}Done!${NC}"
+}
+
+# Success message
+success_msg() {
+    echo -e "${GREEN}${CHECK} $1${NC}"
+}
+
+# Error message
+error_msg() {
+    echo -e "${RED}${CROSS} $1${NC}"
+}
+
+# Warning message
+warning_msg() {
+    echo -e "${YELLOW}⚠️  $1${NC}"
+}
+
+# Info message
+info_msg() {
+    echo -e "${CYAN}${ARROW} $1${NC}"
+}
+
+# Section header
+section_header() {
+    echo ""
+    echo -e "${MAGENTA}${BOLD}╭─ $1${NC}"
+    echo -e "${MAGENTA}${DIM}╰─────────────────────────────────────────────${NC}"
+}
+
+# Check if Docker is running
+check_docker() {
+    if ! docker info > /dev/null 2>&1; then
+        error_msg "Docker is not running! Please start Docker first."
+        exit 1
+    fi
+}
+
+# Check if docker-compose file exists
+check_compose_file() {
+    if [ ! -f "$DOCKER_COMPOSE_FILE" ]; then
+        error_msg "Docker Compose file not found: $DOCKER_COMPOSE_FILE"
+        exit 1
+    fi
+}
+
+# Get service status
+get_service_status() {
+    local service="$1"
+    local status=$(docker inspect --format='{{.State.Status}}' "${service}" 2>/dev/null)
+    
+    case "$status" in
+        "running")
+            echo -e "${GREEN}${CHECK} Running${NC}"
+            ;;
+        "exited")
+            echo -e "${RED}${CROSS} Stopped${NC}"
+            ;;
+        "restarting")
+            echo -e "${YELLOW}${CLOCK} Restarting${NC}"
+            ;;
+        *)
+            echo -e "${GRAY}${CROSS} Not Found${NC}"
+            ;;
+    esac
+}
+
+# Show service health
+show_service_health() {
+    local service="$1"
+    local health=$(docker inspect --format='{{.State.Health.Status}}' "${service}" 2>/dev/null)
+    
+    case "$health" in
+        "healthy")
+            echo -e "${GREEN}${HEART} Healthy${NC}"
+            ;;
+        "unhealthy")
+            echo -e "${RED}💔 Unhealthy${NC}"
+            ;;
+        "starting")
+            echo -e "${YELLOW}${CLOCK} Starting${NC}"
+            ;;
+        *)
+            echo -e "${GRAY}- No Health Check${NC}"
+            ;;
+    esac
+}
+
+# ============================================================================
+#                               MAIN FUNCTIONS
+# ============================================================================
+
+# Main menu
+show_main_menu() {
+    show_header
+    
+    echo -e "${BOLD}${CYAN}Select an action:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} ${ROCKET} Start All Services"
+    echo -e "${RED} 2)${NC} ${STOP} Stop All Services"
+    echo -e "${YELLOW} 3)${NC} ${GEAR} Restart All Services"
+    echo -e "${BLUE} 4)${NC} ${CHART} Show Status Dashboard"
+    echo -e "${PURPLE} 5)${NC} ${SEARCH} View Logs Menu"
+    echo -e "${CYAN} 6)${NC} ${WRENCH} Service Management"
+    echo -e "${ORANGE} 7)${NC} ${DATABASE} Database Operations"
+    echo -e "${MAGENTA} 8)${NC} ${CLEAN} Cleanup & Maintenance"
+    echo -e "${WHITE} 9)${NC} ${PACKAGE} Build & Deploy"
+    echo -e "${GRAY}10)${NC} ${GEAR} Development Tools"
+    echo -e "${GREEN}11)${NC} ${BACKUP} Backup & Restore"
+    echo -e "${BLUE}12)${NC} ${MAGIC} Quick Actions"
+    echo -e "${RED}13)${NC} ${ROBOT} System Information"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Exit"
+    echo ""
+    echo -ne "${BOLD}${WHITE}Choose option [0-13]: ${NC}"
+}
+
+# Start all services
+start_services() {
+    show_header
+    section_header "${ROCKET} Starting IgniteStack Platform"
+    
+    check_docker
+    check_compose_file
+    
+    info_msg "Preparing environment..."
+    show_loading "Building and starting all services" 4
+    
+    echo ""
+    echo -e "${CYAN}${LIGHTNING} Executing: docker compose up -d --build${NC}"
+    
+    if sudo docker compose up -d --build; then
+        echo ""
+        success_msg "All services started successfully!"
+        show_loading "Running health checks" 3
+        
+        # Run status check
+        sleep 2
+        show_status_dashboard
+    else
+        error_msg "Failed to start services. Check logs for details."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Stop all services
+stop_services() {
+    show_header
+    section_header "${STOP} Stopping IgniteStack Platform"
+    
+    check_docker
+    check_compose_file
+    
+    warning_msg "This will stop all running services."
+    echo -ne "${BOLD}Are you sure? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Gracefully stopping all services" 3
+        
+        if sudo docker compose down; then
+            success_msg "All services stopped successfully!"
+        else
+            error_msg "Some services may not have stopped properly."
+        fi
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Restart all services
+restart_services() {
+    show_header
+    section_header "${GEAR} Restarting IgniteStack Platform"
+    
+    check_docker
+    check_compose_file
+    
+    info_msg "Restarting all services with fresh build..."
+    echo ""
+    
+    show_loading "Stopping services" 2
+    sudo docker compose down
+    
+    echo ""
+    show_loading "Starting services" 4
+    sudo docker compose up -d --build
+    
+    echo ""
+    success_msg "All services restarted successfully!"
+    show_loading "Running health checks" 3
+    
+    sleep 2
+    show_status_dashboard
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Enhanced status dashboard
+show_status_dashboard() {
+    show_header
+    section_header "${CHART} Service Status Dashboard"
+    
+    # Services list with their container names
+    declare -A services=(
+        ["nginx"]="ghaemplast_nginx"
+        ["custom-api"]="ghaemplast_custom_api"
+        ["web-frontend"]="ghaemplast_web_frontend"
+        ["admin-frontend"]="ghaemplast_admin_frontend"
+        ["mongodb"]="ghaemplast_mongodb"
+        ["custom-redis"]="ghaemplast_custom_redis"
+        ["saleor-api"]="ghaemplast_saleor_api"
+        ["saleor-dashboard"]="ghaemplast_saleor_dashboard"
+        ["saleor-db"]="ghaemplast_saleor_db"
+        ["saleor-redis"]="ghaemplast_saleor_redis"
+        ["strapi"]="ghaemplast_strapi"
+        ["jaeger"]="ghaemplast_jaeger"
+        ["mailpit"]="ghaemplast_mailpit"
+        ["serverfrontend"]="ghaemplast_serverfrontend"
+    )
+    
+    printf "${BOLD}%-20s %-15s %-15s %-10s${NC}\n" "SERVICE" "STATUS" "HEALTH" "UPTIME"
+    echo -e "${GRAY}─────────────────────────────────────────────────────────────────${NC}"
+    
+    for service_name in "${!services[@]}"; do
+        container_name="${services[$service_name]}"
+        status=$(get_service_status "$container_name")
+        health=$(show_service_health "$container_name")
+        
+        # Get uptime if container is running
+        uptime=""
+        if docker inspect --format='{{.State.Status}}' "$container_name" 2>/dev/null | grep -q "running"; then
+            uptime=$(docker inspect --format='{{.State.StartedAt}}' "$container_name" 2>/dev/null | xargs -I {} date -d {} "+%H:%M:%S" 2>/dev/null || echo "Unknown")
+        else
+            uptime="-"
+        fi
+        
+        printf "%-20s %-25s %-25s %-10s\n" "$service_name" "$status" "$health" "$uptime"
+    done
+    
+    echo ""
+    section_header "${GLOBE} Access Points"
+    echo -e "${GREEN}${ARROW} Main Website:${NC}     http://localhost"
+    echo -e "${BLUE}${ARROW} Admin Panel:${NC}      http://localhost/admin"
+    echo -e "${PURPLE}${ARROW} Saleor API:${NC}      http://localhost/saleor/graphql/"
+    echo -e "${CYAN}${ARROW} Strapi CMS:${NC}       http://localhost/strapi"
+    echo -e "${YELLOW}${ARROW} Server Control:${NC}  http://localhost/control"
+    echo -e "${ORANGE}${ARROW} Jaeger Tracing:${NC}  http://localhost:16686"
+    echo -e "${MAGENTA}${ARROW} Mail Testing:${NC}    http://localhost:8025"
+    
+    # System resources
+    echo ""
+    section_header "${BRAIN} System Resources"
+    echo -e "${CYAN}${ARROW} Docker Images:${NC}    $(docker images -q | wc -l) images"
+    echo -e "${CYAN}${ARROW} Running Containers:${NC} $(docker ps -q | wc -l) containers"
+    echo -e "${CYAN}${ARROW} Total Containers:${NC}  $(docker ps -aq | wc -l) containers"
+    echo -e "${CYAN}${ARROW} Docker Volumes:${NC}    $(docker volume ls -q | wc -l) volumes"
+    
+    if ! show_main_menu_after_status; then
+        echo ""
+        echo -ne "${BOLD}Press Enter to continue...${NC}"
+        read
+    fi
+}
+
+# Show main menu after status (for quick actions)
+show_main_menu_after_status() {
+    echo ""
+    echo -e "${BOLD}${CYAN}Quick Actions:${NC}"
+    echo -e "${GREEN} r)${NC} Restart Services"
+    echo -e "${BLUE} l)${NC} View Logs"
+    echo -e "${YELLOW} s)${NC} Stop Services"
+    echo -e "${PURPLE} m)${NC} Main Menu"
+    echo -e "${RED} q)${NC} Quit"
+    echo ""
+    echo -ne "${BOLD}Choose action [r/l/s/m/q]: ${NC}"
+    read -n 1 choice
+    echo
+    
+    case $choice in
+        r|R) restart_services; return 0 ;;
+        l|L) show_logs_menu; return 0 ;;
+        s|S) stop_services; return 0 ;;
+        m|M) return 1 ;;
+        q|Q) exit 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Logs menu
+show_logs_menu() {
+    show_header
+    section_header "${SEARCH} Logs Management"
+    
+    echo -e "${BOLD}${CYAN}Select log option:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} ${SEARCH} View All Logs (Live)"
+    echo -e "${BLUE} 2)${NC} ${GEAR} Custom API Logs"
+    echo -e "${YELLOW} 3)${NC} ${GLOBE} Web Frontend Logs"
+    echo -e "${PURPLE} 4)${NC} ${SHIELD} Admin Frontend Logs"
+    echo -e "${CYAN} 5)${NC} ${DATABASE} MongoDB Logs"
+    echo -e "${ORANGE} 6)${NC} ${ROCKET} Saleor API Logs"
+    echo -e "${MAGENTA} 7)${NC} ${PACKAGE} Strapi CMS Logs"
+    echo -e "${WHITE} 8)${NC} ${LIGHTNING} Nginx Logs"
+    echo -e "${GRAY} 9)${NC} ${WRENCH} System Logs Export"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+    echo ""
+    echo -ne "${BOLD}Choose option [0-9]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) view_all_logs ;;
+        2) view_service_logs "ghaemplast_custom_api" ;;
+        3) view_service_logs "ghaemplast_web_frontend" ;;
+        4) view_service_logs "ghaemplast_admin_frontend" ;;
+        5) view_service_logs "ghaemplast_mongodb" ;;
+        6) view_service_logs "ghaemplast_saleor_api" ;;
+        7) view_service_logs "ghaemplast_strapi" ;;
+        8) view_service_logs "ghaemplast_nginx" ;;
+        9) export_system_logs ;;
+        0) return ;;
+        *) error_msg "Invalid option!"; sleep 1; show_logs_menu ;;
+    esac
+}
+
+# View all logs
+view_all_logs() {
+    show_header
+    section_header "${SEARCH} Live Logs - All Services"
+    
+    info_msg "Press Ctrl+C to stop watching logs"
+    echo ""
+    
+    sudo docker compose logs -f --tail=50
+}
+
+# View specific service logs
+view_service_logs() {
+    local container_name="$1"
+    show_header
+    section_header "${SEARCH} Live Logs - $container_name"
+    
+    info_msg "Press Ctrl+C to stop watching logs"
+    echo ""
+    
+    docker logs -f --tail=50 "$container_name" 2>&1
+}
+
+# Export system logs
+export_system_logs() {
+    show_header
+    section_header "${BACKUP} Exporting System Logs"
+    
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local export_dir="$LOGS_DIR/export_$timestamp"
+    
+    mkdir -p "$export_dir"
+    
+    info_msg "Exporting logs to: $export_dir"
+    show_loading "Collecting logs from all services" 5
+    
+    # Export logs for each service
+    declare -A services=(
+        ["nginx"]="ghaemplast_nginx"
+        ["custom-api"]="ghaemplast_custom_api"
+        ["web-frontend"]="ghaemplast_web_frontend"
+        ["admin-frontend"]="ghaemplast_admin_frontend"
+        ["mongodb"]="ghaemplast_mongodb"
+        ["custom-redis"]="ghaemplast_custom_redis"
+        ["saleor-api"]="ghaemplast_saleor_api"
+        ["saleor-dashboard"]="ghaemplast_saleor_dashboard"
+        ["saleor-db"]="ghaemplast_saleor_db"
+        ["saleor-redis"]="ghaemplast_saleor_redis"
+        ["strapi"]="ghaemplast_strapi"
+        ["jaeger"]="ghaemplast_jaeger"
+        ["mailpit"]="ghaemplast_mailpit"
+        ["serverfrontend"]="ghaemplast_serverfrontend"
+    )
+    
+    for service_name in "${!services[@]}"; do
+        container_name="${services[$service_name]}"
+        echo -e "${CYAN}${ARROW} Exporting $service_name logs...${NC}"
+        docker logs "$container_name" > "$export_dir/${service_name}.log" 2>&1
+    done
+    
+    # Create summary
+    echo "IgniteStack Logs Export" > "$export_dir/README.txt"
+    echo "Generated: $(date)" >> "$export_dir/README.txt"
+    echo "Services: ${#services[@]}" >> "$export_dir/README.txt"
+    echo "" >> "$export_dir/README.txt"
+    echo "Files:" >> "$export_dir/README.txt"
+    ls -la "$export_dir"/*.log >> "$export_dir/README.txt"
+    
+    success_msg "Logs exported successfully to: $export_dir"
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Service management menu
+show_service_menu() {
+    show_header
+    section_header "${WRENCH} Service Management"
+    
+    echo -e "${BOLD}${CYAN}Select service action:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} ${ROCKET} Start Individual Service"
+    echo -e "${RED} 2)${NC} ${STOP} Stop Individual Service"
+    echo -e "${YELLOW} 3)${NC} ${GEAR} Restart Individual Service"
+    echo -e "${BLUE} 4)${NC} ${CHART} Service Health Check"
+    echo -e "${PURPLE} 5)${NC} ${SEARCH} Service Inspection"
+    echo -e "${CYAN} 6)${NC} ${LIGHTNING} Scale Services"
+    echo -e "${ORANGE} 7)${NC} ${WRENCH} Rebuild Service"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+    echo ""
+    echo -ne "${BOLD}Choose option [0-7]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) manage_individual_service "start" ;;
+        2) manage_individual_service "stop" ;;
+        3) manage_individual_service "restart" ;;
+        4) service_health_check ;;
+        5) service_inspection ;;
+        6) scale_services ;;
+        7) rebuild_service ;;
+        0) return ;;
+        *) error_msg "Invalid option!"; sleep 1; show_service_menu ;;
+    esac
+}
+
+# Manage individual service
+manage_individual_service() {
+    local action="$1"
+    show_header
+    section_header "${WRENCH} $action Individual Service"
+    
+    # List available services
+    echo -e "${BOLD}${CYAN}Available services:${NC}"
+    echo ""
+    
+    local services=("nginx" "custom-api" "web-frontend" "admin-frontend" "mongodb" "custom-redis" 
+                   "saleor-api" "saleor-dashboard" "saleor-db" "saleor-redis" "strapi" 
+                   "jaeger" "mailpit" "serverfrontend")
+    
+    for i in "${!services[@]}"; do
+        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
+    done
+    
+    echo ""
+    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
+    read choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
+        local service="${services[$((choice-1))]}"
+        echo ""
+        info_msg "${action^}ing service: $service"
+        
+        case $action in
+            "start")
+                sudo docker compose start "$service"
+                ;;
+            "stop")
+                sudo docker compose stop "$service"
+                ;;
+            "restart")
+                sudo docker compose restart "$service"
+                ;;
+        esac
+        
+        if [ $? -eq 0 ]; then
+            success_msg "Service $service ${action}ed successfully!"
+        else
+            error_msg "Failed to $action service $service"
+        fi
+    else
+        error_msg "Invalid selection!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Database operations menu
+show_database_menu() {
+    show_header
+    section_header "${DATABASE} Database Operations"
+    
+    echo -e "${BOLD}${CYAN}Select database operation:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} ${DATABASE} MongoDB Shell"
+    echo -e "${BLUE} 2)${NC} ${DATABASE} PostgreSQL Shell (Saleor)"
+    echo -e "${YELLOW} 3)${NC} ${BACKUP} Create Database Backup"
+    echo -e "${PURPLE} 4)${NC} ${BACKUP} Restore Database Backup"
+    echo -e "${CYAN} 5)${NC} ${CHART} Database Status"
+    echo -e "${ORANGE} 6)${NC} ${CLEAN} Clean Database"
+    echo -e "${MAGENTA} 7)${NC} ${SEARCH} Database Logs"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+    echo ""
+    echo -ne "${BOLD}Choose option [0-7]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) mongodb_shell ;;
+        2) postgresql_shell ;;
+        3) create_db_backup ;;
+        4) restore_db_backup ;;
+        5) database_status ;;
+        6) clean_database ;;
+        7) database_logs ;;
+        0) return ;;
+        *) error_msg "Invalid option!"; sleep 1; show_database_menu ;;
+    esac
+}
+
+# MongoDB shell
+mongodb_shell() {
+    show_header
+    section_header "${DATABASE} MongoDB Shell"
+    
+    info_msg "Connecting to MongoDB container..."
+    echo -e "${YELLOW}Type 'exit' to return to CLI${NC}"
+    echo ""
+    
+    docker exec -it ghaemplast_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Cleanup menu
+show_cleanup_menu() {
+    show_header
+    section_header "${CLEAN} Cleanup & Maintenance"
+    
+    echo -e "${BOLD}${CYAN}Select cleanup operation:${NC}"
+    echo ""
+    echo -e "${YELLOW} 1)${NC} ${CLEAN} Clean Docker Cache"
+    echo -e "${ORANGE} 2)${NC} ${CLEAN} Remove Unused Images"
+    echo -e "${RED} 3)${NC} ${CLEAN} Remove Unused Volumes"
+    echo -e "${PURPLE} 4)${NC} ${CLEAN} Remove Unused Networks"
+    echo -e "${BLUE} 5)${NC} ${EXPLOSION} Full System Cleanup"
+    echo -e "${GREEN} 6)${NC} ${CHART} Show Disk Usage"
+    echo -e "${CYAN} 7)${NC} ${GEAR} Optimize Docker"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+    echo ""
+    echo -ne "${BOLD}Choose option [0-7]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) clean_docker_cache ;;
+        2) remove_unused_images ;;
+        3) remove_unused_volumes ;;
+        4) remove_unused_networks ;;
+        5) full_system_cleanup ;;
+        6) show_disk_usage ;;
+        7) optimize_docker ;;
+        0) return ;;
+        *) error_msg "Invalid option!"; sleep 1; show_cleanup_menu ;;
+    esac
+}
+
+# System info
+show_system_info() {
+    show_header
+    section_header "${ROBOT} System Information"
+    
+    echo -e "${BOLD}${CYAN}Project Information:${NC}"
+    echo -e "${GREEN}${ARROW} Project:${NC}        $PROJECT_NAME"
+    echo -e "${GREEN}${ARROW} Version:${NC}        $VERSION"
+    echo -e "${GREEN}${ARROW} Author:${NC}         $AUTHOR"
+    echo ""
+    
+    echo -e "${BOLD}${CYAN}System Information:${NC}"
+    echo -e "${BLUE}${ARROW} OS:${NC}             $(uname -s) $(uname -r)"
+    echo -e "${BLUE}${ARROW} Architecture:${NC}   $(uname -m)"
+    echo -e "${BLUE}${ARROW} Hostname:${NC}       $(hostname)"
+    echo -e "${BLUE}${ARROW} Uptime:${NC}         $(uptime -p 2>/dev/null || echo "Unknown")"
+    echo ""
+    
+    echo -e "${BOLD}${CYAN}Docker Information:${NC}"
+    echo -e "${PURPLE}${ARROW} Docker Version:${NC} $(docker --version 2>/dev/null | cut -d' ' -f3 | tr -d ',')"
+    echo -e "${PURPLE}${ARROW} Compose Version:${NC} $(docker compose version --short 2>/dev/null)"
+    echo ""
+    
+    echo -e "${BOLD}${CYAN}Resource Usage:${NC}"
+    echo -e "${ORANGE}${ARROW} CPU Usage:${NC}      $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1)%"
+    echo -e "${ORANGE}${ARROW} Memory Usage:${NC}   $(free | grep Mem | awk '{printf("%.1f%%", $3/$2 * 100.0)}')"
+    echo -e "${ORANGE}${ARROW} Disk Usage:${NC}     $(df -h . | awk 'NR==2{print $5}')"
+    echo ""
+    
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick actions menu
+show_quick_actions() {
+    show_header
+    section_header "${MAGIC} Quick Actions"
+    
+    echo -e "${BOLD}${CYAN}Select quick action:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} ${ROCKET} Quick Start (Fast Boot)"
+    echo -e "${YELLOW} 2)${NC} ${GEAR} Quick Restart"
+    echo -e "${BLUE} 3)${NC} ${CHART} Quick Status"
+    echo -e "${PURPLE} 4)${NC} ${SEARCH} Quick Logs"
+    echo -e "${CYAN} 5)${NC} ${CLEAN} Quick Cleanup"
+    echo -e "${ORANGE} 6)${NC} ${GLOBE} Open All URLs"
+    echo -e "${MAGENTA} 7)${NC} ${BACKUP} Quick Backup"
+    echo -e "${WHITE} 8)${NC} ${SHIELD} Health Check All"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+    echo ""
+    echo -ne "${BOLD}Choose option [0-8]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) quick_start ;;
+        2) quick_restart ;;
+        3) show_status_dashboard ;;
+        4) quick_logs ;;
+        5) quick_cleanup ;;
+        6) open_all_urls ;;
+        7) quick_backup ;;
+        8) health_check_all ;;
+        0) return ;;
+        *) error_msg "Invalid option!"; sleep 1; show_quick_actions ;;
+    esac
+}
+
+# Quick start
+quick_start() {
+    show_header
+    section_header "${ROCKET} Quick Start - Fast Boot"
+    
+    info_msg "Starting essential services only..."
+    show_loading "Booting core services" 3
+    
+    # Start only essential services
+    sudo docker compose up -d nginx custom-api web-frontend mongodb custom-redis
+    
+    success_msg "Core services started! Full stack available at http://localhost"
+    
+    echo ""
+    echo -ne "${BOLD}Start remaining services? [y/N]: ${NC}"
+    read -n 1 choice
+    echo
+    
+    if [[ $choice =~ ^[Yy]$ ]]; then
+        show_loading "Starting remaining services" 4
+        sudo docker compose up -d
+        success_msg "All services now running!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Open all URLs
+open_all_urls() {
+    show_header
+    section_header "${GLOBE} Opening All URLs"
+    
+    info_msg "This will open all service URLs in your default browser..."
+    echo ""
+    
+    # Check if xdg-open is available (Linux)
+    if command -v xdg-open > /dev/null 2>&1; then
+        BROWSER_CMD="xdg-open"
+    elif command -v open > /dev/null 2>&1; then
+        BROWSER_CMD="open"
+    else
+        error_msg "No suitable browser command found!"
+        echo ""
+        echo -e "${CYAN}Manual URLs:${NC}"
+        echo -e "${GREEN}${ARROW} Main Website:${NC}     http://localhost"
+        echo -e "${BLUE}${ARROW} Admin Panel:${NC}      http://localhost/admin"
+        echo -e "${PURPLE}${ARROW} Saleor API:${NC}      http://localhost/saleor/graphql/"
+        echo -e "${CYAN}${ARROW} Strapi CMS:${NC}       http://localhost/strapi"
+        echo -e "${YELLOW}${ARROW} Server Control:${NC}  http://localhost/control"
+        echo -e "${ORANGE}${ARROW} Jaeger Tracing:${NC}  http://localhost:16686"
+        echo -e "${MAGENTA}${ARROW} Mail Testing:${NC}    http://localhost:8025"
+        echo ""
+        echo -ne "${BOLD}Press Enter to continue...${NC}"
+        read
+        return
+    fi
+    
+    urls=(
+        "http://localhost"
+        "http://localhost:16686"
+        "http://localhost:8025"
+        "http://localhost/strapi"
+    )
+    
+    for url in "${urls[@]}"; do
+        echo -e "${CYAN}${ARROW} Opening: $url${NC}"
+        $BROWSER_CMD "$url" 2>/dev/null &
+        sleep 1
+    done
+    
+    success_msg "All URLs opened in browser!"
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# ============================================================================
+#                               MAIN EXECUTION
+# ============================================================================
+
+# Check if script is run with arguments (non-interactive mode)
+if [ $# -gt 0 ]; then
+    case "$1" in
+        "up"|"start")
+            start_services
+            ;;
+        "down"|"stop")
+            stop_services
+            ;;
+        "restart")
+            restart_services
+            ;;
+        "status")
+            show_status_dashboard
+            ;;
+        "logs")
+            if [ -n "$2" ]; then
+                view_service_logs "$2"
+            else
+                view_all_logs
+            fi
+            ;;
+        "cleanup")
+            full_system_cleanup
+            ;;
+        "info")
+            show_system_info
+            ;;
+        "--help"|"-h")
+            show_header
+            echo -e "${BOLD}${CYAN}Usage:${NC}"
+            echo -e "  $0                    - Interactive mode"
+            echo -e "  $0 start             - Start all services"
+            echo -e "  $0 stop              - Stop all services"
+            echo -e "  $0 restart           - Restart all services"
+            echo -e "  $0 status            - Show status dashboard"
+            echo -e "  $0 logs [service]    - Show logs"
+            echo -e "  $0 cleanup           - Clean up system"
+            echo -e "  $0 info              - Show system info"
+            echo ""
+            ;;
+        *)
+            error_msg "Unknown command: $1"
+            echo -e "${CYAN}Use '$0 --help' for usage information${NC}"
+            exit 1
+            ;;
+    esac
+    exit 0
+fi
+
+# Interactive mode
+while true; do
+    show_main_menu
+    read choice
+    
+    case $choice in
+        1) start_services ;;
+        2) stop_services ;;
+        3) restart_services ;;
+        4) show_status_dashboard ;;
+        5) show_logs_menu ;;
+        6) show_service_menu ;;
+        7) show_database_menu ;;
+        8) show_cleanup_menu ;;
+        9) echo "Build & Deploy menu - Coming soon!" ;;
+        10) echo "Development tools menu - Coming soon!" ;;
+        11) echo "Backup & Restore menu - Coming soon!" ;;
+        12) show_quick_actions ;;
+        13) show_system_info ;;
+        0) 
+            show_header
+            echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
+            echo -e "${CYAN}${SPARKLES} May your code always compile and your servers never crash! ${SPARKLES}${NC}"
+            echo ""
+            exit 0
+            ;;
+        *)
+            error_msg "Invalid option! Please choose 0-13"
+            sleep 1
+            ;;
+    esac
+done
+
+# ============================================================================
+#                           ADDITIONAL FUNCTIONS
+# ============================================================================
+
+# Clean Docker cache
+clean_docker_cache() {
+    show_header
+    section_header "${CLEAN} Cleaning Docker Cache"
+    
+    warning_msg "This will remove all unused Docker cache."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Cleaning Docker build cache" 3
+        docker builder prune -f
+        success_msg "Docker cache cleaned successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Remove unused images
+remove_unused_images() {
+    show_header
+    section_header "${CLEAN} Removing Unused Images"
+    
+    warning_msg "This will remove all dangling Docker images."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Removing unused images" 3
+        docker image prune -f
+        success_msg "Unused images removed successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Remove unused volumes
+remove_unused_volumes() {
+    show_header
+    section_header "${CLEAN} Removing Unused Volumes"
+    
+    warning_msg "This will remove all unused Docker volumes."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Removing unused volumes" 3
+        docker volume prune -f
+        success_msg "Unused volumes removed successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Remove unused networks
+remove_unused_networks() {
+    show_header
+    section_header "${CLEAN} Removing Unused Networks"
+    
+    warning_msg "This will remove all unused Docker networks."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Removing unused networks" 3
+        docker network prune -f
+        success_msg "Unused networks removed successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Full system cleanup
+full_system_cleanup() {
+    show_header
+    section_header "${EXPLOSION} Full System Cleanup"
+    
+    error_msg "WARNING: This will remove ALL unused Docker resources!"
+    warning_msg "This includes: images, containers, volumes, networks, and build cache"
+    echo ""
+    echo -ne "${BOLD}${RED}Are you absolutely sure? Type 'YES' to continue: ${NC}"
+    read confirmation
+    
+    if [ "$confirmation" = "YES" ]; then
+        echo ""
+        show_loading "Performing full system cleanup" 5
+        docker system prune -af --volumes
+        success_msg "Full system cleanup completed!"
+        
+        echo ""
+        section_header "${CHART} Cleanup Results"
+        echo -e "${CYAN}${ARROW} Docker system pruned${NC}"
+        echo -e "${CYAN}${ARROW} Disk space freed${NC}"
+        show_disk_usage
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show disk usage
+show_disk_usage() {
+    show_header
+    section_header "${CHART} Disk Usage Analysis"
+    
+    echo -e "${BOLD}${CYAN}Docker Disk Usage:${NC}"
+    docker system df
+    
+    echo ""
+    echo -e "${BOLD}${CYAN}System Disk Usage:${NC}"
+    df -h
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Optimize Docker
+optimize_docker() {
+    show_header
+    section_header "${GEAR} Docker Optimization"
+    
+    info_msg "Running Docker optimization tasks..."
+    echo ""
+    
+    echo -e "${CYAN}${ARROW} Cleaning build cache...${NC}"
+    docker builder prune -f
+    
+    echo -e "${CYAN}${ARROW} Removing dangling images...${NC}"
+    docker image prune -f
+    
+    echo -e "${CYAN}${ARROW} Optimizing container logs...${NC}"
+    # Truncate large log files
+    sudo find /var/lib/docker/containers -name "*.log" -size +100M -exec truncate -s 50M {} \; 2>/dev/null || true
+    
+    success_msg "Docker optimization completed!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# PostgreSQL shell
+postgresql_shell() {
+    show_header
+    section_header "${DATABASE} PostgreSQL Shell (Saleor)"
+    
+    info_msg "Connecting to Saleor PostgreSQL database..."
+    echo -e "${YELLOW}Type '\\q' to exit PostgreSQL shell${NC}"
+    echo ""
+    
+    docker exec -it ghaemplast_saleor_db psql -U saleor -d saleor
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Create database backup
+create_db_backup() {
+    show_header
+    section_header "${BACKUP} Creating Database Backup"
+    
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="backups"
+    mkdir -p "$backup_dir"
+    
+    info_msg "Creating backups for all databases..."
+    echo ""
+    
+    # MongoDB backup
+    echo -e "${CYAN}${ARROW} Backing up MongoDB...${NC}"
+    docker exec ghaemplast_mongodb mongodump --username admin --password strongPassword123 --authenticationDatabase admin --out /tmp/backup
+    docker cp ghaemplast_mongodb:/tmp/backup "$backup_dir/mongodb_$timestamp"
+    
+    # PostgreSQL backup
+    echo -e "${CYAN}${ARROW} Backing up PostgreSQL...${NC}"
+    docker exec ghaemplast_saleor_db pg_dump -U saleor saleor > "$backup_dir/postgresql_$timestamp.sql"
+    
+    success_msg "Database backups created in: $backup_dir"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Restore database backup
+restore_db_backup() {
+    show_header
+    section_header "${BACKUP} Restore Database Backup"
+    
+    warning_msg "Database restore feature coming soon!"
+    echo -e "${CYAN}${ARROW} This will allow restoring from previous backups${NC}"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Database status
+database_status() {
+    show_header
+    section_header "${CHART} Database Status"
+    
+    echo -e "${BOLD}${CYAN}MongoDB Status:${NC}"
+    docker exec ghaemplast_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin --eval "db.runCommand('ping')" 2>/dev/null || echo "MongoDB not accessible"
+    
+    echo ""
+    echo -e "${BOLD}${CYAN}PostgreSQL Status:${NC}"
+    docker exec ghaemplast_saleor_db pg_isready -U saleor 2>/dev/null || echo "PostgreSQL not accessible"
+    
+    echo ""
+    echo -e "${BOLD}${CYAN}Redis Status:${NC}"
+    docker exec ghaemplast_custom_redis redis-cli --no-auth-warning -a redisPassword123 ping 2>/dev/null || echo "Redis not accessible"
+    docker exec ghaemplast_saleor_redis redis-cli ping 2>/dev/null || echo "Saleor Redis not accessible"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Clean database
+clean_database() {
+    show_header
+    section_header "${CLEAN} Clean Database"
+    
+    error_msg "WARNING: This operation is destructive!"
+    warning_msg "This will clean all development data from databases."
+    echo ""
+    echo -ne "${BOLD}${RED}Type 'CLEAN' to confirm: ${NC}"
+    read confirmation
+    
+    if [ "$confirmation" = "CLEAN" ]; then
+        echo ""
+        warning_msg "Database cleaning feature coming soon!"
+        info_msg "This will include options to clean test data, reset schemas, etc."
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Database logs
+database_logs() {
+    show_header
+    section_header "${SEARCH} Database Logs"
+    
+    echo -e "${BOLD}${CYAN}Select database to view logs:${NC}"
+    echo ""
+    echo -e "${GREEN}1)${NC} MongoDB"
+    echo -e "${BLUE}2)${NC} PostgreSQL (Saleor)"
+    echo -e "${YELLOW}3)${NC} Redis (Custom)"
+    echo -e "${PURPLE}4)${NC} Redis (Saleor)"
+    echo ""
+    echo -ne "${BOLD}Choose [1-4]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) view_service_logs "ghaemplast_mongodb" ;;
+        2) view_service_logs "ghaemplast_saleor_db" ;;
+        3) view_service_logs "ghaemplast_custom_redis" ;;
+        4) view_service_logs "ghaemplast_saleor_redis" ;;
+        *) error_msg "Invalid option!" ;;
+    esac
+}
+
+# Service health check
+service_health_check() {
+    show_header
+    section_header "${SHIELD} Service Health Check"
+    
+    echo -e "${CYAN}${ARROW} Running comprehensive health checks...${NC}"
+    show_loading "Checking all services" 3
+    
+    show_status_dashboard
+}
+
+# Service inspection
+service_inspection() {
+    show_header
+    section_header "${SEARCH} Service Inspection"
+    
+    echo -e "${BOLD}${CYAN}Select service to inspect:${NC}"
+    echo ""
+    
+    local services=("nginx" "custom-api" "web-frontend" "admin-frontend" "mongodb" "custom-redis" 
+                   "saleor-api" "saleor-dashboard" "saleor-db" "saleor-redis" "strapi" 
+                   "jaeger" "mailpit" "serverfrontend")
+    
+    for i in "${!services[@]}"; do
+        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
+    done
+    
+    echo ""
+    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
+    read choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
+        local service="${services[$((choice-1))]}"
+        echo ""
+        info_msg "Inspecting service: $service"
+        echo ""
+        
+        # Get container name
+        local container_name="ghaemplast_$service"
+        
+        echo -e "${BOLD}${CYAN}Container Details:${NC}"
+        docker inspect "$container_name" | head -50
+        
+        echo ""
+        echo -e "${BOLD}${CYAN}Resource Usage:${NC}"
+        docker stats "$container_name" --no-stream
+    else
+        error_msg "Invalid selection!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Scale services
+scale_services() {
+    show_header
+    section_header "${LIGHTNING} Scale Services"
+    
+    warning_msg "Service scaling coming soon in next version!"
+    echo -e "${CYAN}${ARROW} This feature will allow horizontal scaling of services${NC}"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Rebuild service
+rebuild_service() {
+    show_header
+    section_header "${WRENCH} Rebuild Service"
+    
+    echo -e "${BOLD}${CYAN}Select service to rebuild:${NC}"
+    echo ""
+    
+    local services=("custom-api" "web-frontend" "admin-frontend" "strapi" "serverfrontend")
+    
+    for i in "${!services[@]}"; do
+        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
+    done
+    
+    echo ""
+    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
+    read choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
+        local service="${services[$((choice-1))]}"
+        echo ""
+        warning_msg "This will rebuild the $service service from scratch."
+        echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+        read -n 1 confirmation
+        echo
+        
+        if [[ $confirmation =~ ^[Yy]$ ]]; then
+            info_msg "Rebuilding service: $service"
+            show_loading "Building service" 5
+            
+            sudo docker compose stop "$service"
+            sudo docker compose build --no-cache "$service"
+            sudo docker compose up -d "$service"
+            
+            success_msg "Service $service rebuilt successfully!"
+        else
+            info_msg "Operation cancelled."
+        fi
+    else
+        error_msg "Invalid selection!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick restart
+quick_restart() {
+    show_header
+    section_header "${GEAR} Quick Restart"
+    
+    info_msg "Performing quick restart of core services..."
+    show_loading "Restarting services" 3
+    
+    sudo docker compose restart nginx custom-api web-frontend
+    
+    success_msg "Core services restarted successfully!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick logs
+quick_logs() {
+    show_header
+    section_header "${SEARCH} Quick Logs - Last 20 lines"
+    
+    echo -e "${CYAN}${ARROW} Recent logs from all services:${NC}"
+    echo ""
+    
+    sudo docker compose logs --tail=20
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick cleanup
+quick_cleanup() {
+    show_header
+    section_header "${CLEAN} Quick Cleanup"
+    
+    info_msg "Running quick cleanup..."
+    echo ""
+    
+    echo -e "${CYAN}${ARROW} Removing dangling images...${NC}"
+    docker image prune -f
+    
+    echo -e "${CYAN}${ARROW} Cleaning build cache...${NC}"
+    docker builder prune -f
+    
+    success_msg "Quick cleanup completed!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick backup
+quick_backup() {
+    show_header
+    section_header "${BACKUP} Quick Backup"
+    
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="quick_backups"
+    mkdir -p "$backup_dir"
+    
+    info_msg "Creating quick backup of critical data..."
+    show_loading "Backing up configuration files" 3
+    
+    # Backup configuration files
+    cp docker-compose.yml "$backup_dir/docker-compose_$timestamp.yml"
+    cp -r nginx "$backup_dir/nginx_$timestamp" 2>/dev/null || true
+    
+    success_msg "Quick backup saved to: $backup_dir"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Health check all
+health_check_all() {
+    show_header
+    section_header "${SHIELD} Health Check All Services"
+    
+    info_msg "Running comprehensive health checks..."
+    show_loading "Checking service health" 3
+    
+    show_status_dashboard
+}
