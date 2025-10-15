@@ -5,7 +5,10 @@
 # --- STAGE 1: Build Stage ---
 FROM node:18-alpine AS build
 
-RUN apk add --no-cache python3 make g++ 
+# Update package index and install build dependencies with retry
+RUN apk update && \
+    apk add --no-cache python3 make g++ || \
+    (sleep 5 && apk update && apk add --no-cache python3 make g++) 
 
 # Declare build-time arguments that will be passed from docker-compose
 ARG URL

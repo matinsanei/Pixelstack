@@ -244,6 +244,7 @@ services:
     build:
       context: .
       dockerfile: ./my-cms/Dockerfile
+      network: host
       args:
         - URL=http://192.168.183.129/strapi
         - ADMIN_URL=/admin
@@ -251,6 +252,9 @@ services:
         - SERVE_ADMIN=true
         - APP_KEYS=key1,key2,key3,key4
     container_name: ghaemplast_strapi
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     environment:
       - NODE_ENV=production
       - HOST=0.0.0.0
