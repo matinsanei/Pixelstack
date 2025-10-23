@@ -23,14 +23,35 @@ print_header() {
     echo ""
 }
 
-# 📊 Status Check Function
+# � Helper Function - Get Strapi Container Name
+get_strapi_container() {
+    # Try to find any running Strapi container
+    local container=$(docker ps --format '{{.Names}}' | grep -i strapi | head -n 1)
+    echo "$container"
+}
+
+# �📊 Status Check Function
 check_strapi_status() {
-    if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
-        echo -e "${GREEN}✅ Strapi (Production Mode)${NC} - Running"
-        docker ps --filter "name=strapi" --format "   🔹 Port: {{.Ports}} | Status: {{.Status}}"
-    elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
-        echo -e "${GREEN}✅ Strapi (Development Mode)${NC} - Running"
-        docker ps --filter "name=strapi-dev" --format "   🔹 Port: {{.Ports}} | Status: {{.Status}}"
+    # Check for any running Strapi container (flexible matching)
+    STRAPI_CONTAINERS=$(docker ps --format '{{.Names}}' | grep -i strapi)
+    
+    if [ -n "$STRAPI_CONTAINERS" ]; then
+        echo -e "${GREEN}✅ Strapi Containers Running:${NC}"
+        while IFS= read -r container; do
+            # Determine mode
+            if echo "$container" | grep -qi "dev"; then
+                MODE="Development Mode"
+            else
+                MODE="Production Mode"
+            fi
+            
+            # Get container details
+            PORTS=$(docker ps --filter "name=$container" --format "{{.Ports}}")
+            STATUS=$(docker ps --filter "name=$container" --format "{{.Status}}")
+            
+            echo -e "   ${CYAN}🔹 $container${NC} (${YELLOW}$MODE${NC})"
+            echo -e "      Port: ${WHITE}$PORTS${NC} | Status: ${GREEN}$STATUS${NC}"
+        done <<< "$STRAPI_CONTAINERS"
     else
         echo -e "${RED}❌ Strapi is not running${NC}"
     fi
@@ -82,7 +103,7 @@ start_dev_docker() {
     fi
     
     # Stop production if running
-    if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+    if CONTAINER=$(get_strapi_container); [ -n "$CONTAINER" ]; then
         echo -e "${CYAN}⚠️  Stopping production container...${NC}"
         docker compose down strapi
         echo ""
@@ -139,7 +160,7 @@ start_prod_docker() {
     echo ""
     
     # Stop dev container if running
-    if docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+    if CONTAINER=$(get_strapi_container); [ -n "$CONTAINER" ]; then
         echo -e "${CYAN}⚠️  Stopping development container...${NC}"
         docker compose -f docker-compose.strapi.dev.yml down
         echo ""
@@ -229,6 +250,17 @@ stop_all() {
     echo -e "${YELLOW}🛑 Stopping all Strapi instances...${NC}"
     echo ""
     
+    # Stop any running Strapi containers
+    STRAPI_CONTAINERS=$(docker ps --format '{{.Names}}' | grep -i strapi)
+    if [ -n "$STRAPI_CONTAINERS" ]; then
+        echo -e "${CYAN}Stopping Strapi containers...${NC}"
+        while IFS= read -r container; do
+            echo -e "   🛑 Stopping $container..."
+            docker stop "$container" 2>/dev/null
+        done <<< "$STRAPI_CONTAINERS"
+    fi
+    
+    # Also try compose down
     docker compose down strapi 2>/dev/null
     docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null
     
@@ -236,6 +268,7 @@ stop_all() {
     pkill -f "strapi develop" 2>/dev/null
     pkill -f "strapi start" 2>/dev/null
     
+    echo ""
     echo -e "${GREEN}✅ All Strapi instances stopped${NC}"
     read -p "Press Enter to continue..."
 }
@@ -245,37 +278,40 @@ view_logs() {
     print_header
     echo -e "${CYAN}📋 Select log source:${NC}"
     echo ""
-    echo -e "${WHITE}1.${NC} Production Docker logs"
-    echo -e "${WHITE}2.${NC} Development Docker logs"
-    echo -e "${WHITE}3.${NC} Last 100 lines (Production)"
-    echo -e "${WHITE}4.${NC} Last 100 lines (Development)"
-    echo -e "${WHITE}5.${NC} Follow logs (real-time)"
+    
+    # Get running container
+    CONTAINER=$(get_strapi_container)
+    
+    if [ -z "$CONTAINER" ]; then
+        echo -e "${RED}❌ No Strapi container running!${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
+    
+    echo -e "${GREEN}Found container: ${WHITE}$CONTAINER${NC}"
+    echo ""
+    echo -e "${WHITE}1.${NC} Full logs"
+    echo -e "${WHITE}2.${NC} Last 100 lines"
+    echo -e "${WHITE}3.${NC} Last 50 lines"
+    echo -e "${WHITE}4.${NC} Follow logs (real-time)"
     echo ""
     read -p "Choose option: " log_option
     
     case $log_option in
         1)
-            docker logs strapi
+            docker logs "$CONTAINER"
             ;;
         2)
-            docker logs strapi-dev
+            docker logs --tail 100 "$CONTAINER"
             ;;
         3)
-            docker logs --tail 100 strapi
+            docker logs --tail 50 "$CONTAINER"
             ;;
         4)
-            docker logs --tail 100 strapi-dev
-            ;;
-        5)
             echo -e "${CYAN}Press Ctrl+C to stop following logs${NC}"
             echo ""
-            if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
-                docker logs -f strapi
-            elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
-                docker logs -f strapi-dev
-            else
-                echo -e "${RED}❌ No Strapi container running${NC}"
-            fi
+            docker logs -f "$CONTAINER"
             ;;
         *)
             echo -e "${RED}Invalid option${NC}"
@@ -342,9 +378,9 @@ manage_database() {
             BACKUP_FILE="strapi-docker-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
             
             # Check which container is running
-            if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+            if CONTAINER=$(get_strapi_container); [ -n "$CONTAINER" ]; then
                 CONTAINER="strapi"
-            elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+            elif CONTAINER=$(get_strapi_container); [ -n "$CONTAINER" ]; then
                 CONTAINER="strapi-dev"
             else
                 echo -e "${RED}❌ No Strapi container running!${NC}"
@@ -398,10 +434,10 @@ manage_database() {
             read -p "Type 'DELETE' to confirm: " confirm
             if [[ $confirm == "DELETE" ]]; then
                 # Check which container is running
-                if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+                if CONTAINER=$(get_strapi_container); [ -n "$CONTAINER" ]; then
                     CONTAINER="strapi"
                     COMPOSE_FILE="docker-compose.yml"
-                elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+                elif CONTAINER=$(get_strapi_container); [ -n "$CONTAINER" ]; then
                     CONTAINER="strapi-dev"
                     COMPOSE_FILE="docker-compose.strapi.dev.yml"
                 else
