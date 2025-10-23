@@ -677,6 +677,18 @@ show_database_menu() {
 #                       STRAPI CMS MANAGEMENT MENU
 # ============================================================================
 
+# Launch dedicated Strapi CLI
+launch_strapi_cli() {
+    if [ -f "./strapi-cli.sh" ]; then
+        ./strapi-cli.sh
+    else
+        error_msg "Strapi CLI not found!"
+        echo ""
+        info_msg "Creating strapi-cli.sh..."
+        sleep 2
+    fi
+}
+
 # Strapi menu
 show_strapi_menu() {
     show_header
@@ -684,40 +696,44 @@ show_strapi_menu() {
     
     echo -e "${BOLD}${CYAN}Select Strapi operation:${NC}"
     echo ""
+    echo -e "${BOLD}${MAGENTA}🎯 Quick Access:${NC}"
+    echo -e "${MAGENTA} 1)${NC} ${ROCKET} ${BOLD}Launch Strapi CLI${NC} ${DIM}(Full Management)${NC}"
+    echo ""
     echo -e "${BOLD}${GREEN}Production Mode:${NC}"
-    echo -e "${GREEN} 1)${NC} ${ROCKET} Start Strapi (Production - Full Build)"
-    echo -e "${YELLOW} 2)${NC} ${SPARKLES} Start Strapi (Production - with Cache)"
+    echo -e "${GREEN} 2)${NC} ${ROCKET} Start Strapi (Production - Full Build)"
+    echo -e "${YELLOW} 3)${NC} ${SPARKLES} Start Strapi (Production - with Cache)"
     echo ""
     echo -e "${BOLD}${BLUE}Development Mode:${NC}"
-    echo -e "${BLUE} 3)${NC} ${GEAR} Start Strapi (Dev - Hot Reload)"
-    echo -e "${CYAN} 4)${NC} ${SPARKLES} Start Strapi (Dev - with Cache)"
+    echo -e "${BLUE} 4)${NC} ${GEAR} Start Strapi (Dev - Hot Reload)"
+    echo -e "${CYAN} 5)${NC} ${SPARKLES} Start Strapi (Dev - with Cache)"
     echo ""
     echo -e "${BOLD}${WHITE}Management:${NC}"
-    echo -e "${RED} 5)${NC} ${STOP} Stop Strapi (All)"
-    echo -e "${PURPLE} 6)${NC} ${CHART} Strapi Status"
-    echo -e "${ORANGE} 7)${NC} ${SEARCH} View Logs (Production)"
-    echo -e "${MAGENTA} 8)${NC} ${SEARCH} View Logs (Development)"
-    echo -e "${WHITE} 9)${NC} ${WRENCH} Rebuild (Production - No Cache)"
-    echo -e "${GRAY}10)${NC} ${WRENCH} Rebuild (Development - No Cache)"
-    echo -e "${GREEN}11)${NC} ${GLOBE} Open Strapi Admin"
+    echo -e "${RED} 6)${NC} ${STOP} Stop Strapi (All)"
+    echo -e "${PURPLE} 7)${NC} ${CHART} Strapi Status"
+    echo -e "${ORANGE} 8)${NC} ${SEARCH} View Logs (Production)"
+    echo -e "${MAGENTA} 9)${NC} ${SEARCH} View Logs (Development)"
+    echo -e "${WHITE}10)${NC} ${WRENCH} Rebuild (Production - No Cache)"
+    echo -e "${GRAY}11)${NC} ${WRENCH} Rebuild (Development - No Cache)"
+    echo -e "${GREEN}12)${NC} ${GLOBE} Open Strapi Admin"
     echo ""
     echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
     echo ""
-    echo -ne "${BOLD}Choose option [0-11]: ${NC}"
+    echo -ne "${BOLD}Choose option [0-12]: ${NC}"
     read choice
     
     case $choice in
-        1) start_strapi_prod ;;
-        2) start_strapi_prod_cached ;;
-        3) start_strapi_dev ;;
-        4) start_strapi_dev_cached ;;
-        5) stop_strapi ;;
-        6) strapi_status ;;
-        7) view_strapi_logs_prod ;;
-        8) view_strapi_logs_dev ;;
-        9) rebuild_strapi_prod ;;
-        10) rebuild_strapi_dev ;;
-        11) open_strapi_admin ;;
+        1) launch_strapi_cli ;;
+        2) start_strapi_prod ;;
+        3) start_strapi_prod_cached ;;
+        4) start_strapi_dev ;;
+        5) start_strapi_dev_cached ;;
+        6) stop_strapi ;;
+        7) strapi_status ;;
+        8) view_strapi_logs_prod ;;
+        9) view_strapi_logs_dev ;;
+        10) rebuild_strapi_prod ;;
+        11) rebuild_strapi_dev ;;
+        12) open_strapi_admin ;;
         0) return ;;
         *) error_msg "Invalid option!"; sleep 1; show_strapi_menu ;;
     esac

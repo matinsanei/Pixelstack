@@ -1,0 +1,459 @@
+#!/bin/bash
+
+# 🎨 Color Definitions
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+BLUE='\033[0;34m'
+MAGENTA='\033[0;35m'
+WHITE='\033[1;37m'
+GRAY='\033[0;90m'
+NC='\033[0m' # No Color
+
+# 📁 Strapi Directory
+STRAPI_DIR="./my-cms"
+
+# 🎯 Header Function
+print_header() {
+    clear
+    echo -e "${CYAN}╔════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║${WHITE}                    🚀 Strapi CMS Manager                      ${CYAN}║${NC}"
+    echo -e "${CYAN}╚════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+# 📊 Status Check Function
+check_strapi_status() {
+    if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+        echo -e "${GREEN}✅ Strapi (Production Mode)${NC} - Running"
+        docker ps --filter "name=strapi" --format "   🔹 Port: {{.Ports}} | Status: {{.Status}}"
+    elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+        echo -e "${GREEN}✅ Strapi (Development Mode)${NC} - Running"
+        docker ps --filter "name=strapi-dev" --format "   🔹 Port: {{.Ports}} | Status: {{.Status}}"
+    else
+        echo -e "${RED}❌ Strapi is not running${NC}"
+    fi
+    echo ""
+}
+
+# 🔧 Development Mode Functions
+start_dev_mode() {
+    print_header
+    echo -e "${YELLOW}🔧 Starting Strapi in Development Mode...${NC}"
+    echo ""
+    
+    cd "$STRAPI_DIR" || exit
+    
+    if [ ! -d "node_modules" ]; then
+        echo -e "${CYAN}📦 Installing dependencies...${NC}"
+        npm install
+        echo ""
+    fi
+    
+    echo -e "${GREEN}🚀 Launching Strapi Development Server...${NC}"
+    echo -e "${GRAY}   Hot-reload enabled | Press Ctrl+C to stop${NC}"
+    echo ""
+    npm run dev
+}
+
+start_dev_docker() {
+    print_header
+    echo -e "${YELLOW}🐳 Starting Strapi Development Mode (Docker)...${NC}"
+    echo ""
+    
+    # Check if dev container exists
+    if docker ps -a --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+        echo -e "${CYAN}♻️  Stopping existing dev container...${NC}"
+        docker compose -f docker-compose.strapi.dev.yml down
+        echo ""
+    fi
+    
+    # Stop production if running
+    if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+        echo -e "${CYAN}⚠️  Stopping production container...${NC}"
+        docker compose down strapi
+        echo ""
+    fi
+    
+    echo -e "${GREEN}🚀 Starting development container...${NC}"
+    docker compose -f docker-compose.strapi.dev.yml up -d
+    
+    echo ""
+    echo -e "${GREEN}✅ Strapi Dev Mode Started!${NC}"
+    echo -e "${CYAN}📍 Access at: http://localhost:1337/admin${NC}"
+    echo ""
+}
+
+# 🏭 Production Mode Functions
+start_prod_mode() {
+    print_header
+    echo -e "${YELLOW}🏭 Starting Strapi in Production Mode...${NC}"
+    echo ""
+    
+    cd "$STRAPI_DIR" || exit
+    
+    if [ ! -d "node_modules" ]; then
+        echo -e "${CYAN}📦 Installing dependencies...${NC}"
+        npm install
+        echo ""
+    fi
+    
+    if [ ! -d "build" ]; then
+        echo -e "${CYAN}🔨 Building for production...${NC}"
+        npm run build
+        echo ""
+    fi
+    
+    echo -e "${GREEN}🚀 Starting Production Server...${NC}"
+    npm run start
+}
+
+start_prod_docker() {
+    print_header
+    echo -e "${YELLOW}🐳 Starting Strapi Production Mode (Docker)...${NC}"
+    echo ""
+    
+    # Stop dev container if running
+    if docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+        echo -e "${CYAN}⚠️  Stopping development container...${NC}"
+        docker compose -f docker-compose.strapi.dev.yml down
+        echo ""
+    fi
+    
+    echo -e "${GREEN}🚀 Starting production container...${NC}"
+    docker compose up -d strapi
+    
+    # Restart nginx to ensure routing
+    if docker ps --format '{{.Names}}' | grep -q "^nginx$"; then
+        echo -e "${CYAN}🔄 Restarting Nginx...${NC}"
+        docker compose restart nginx
+    fi
+    
+    echo ""
+    echo -e "${GREEN}✅ Strapi Production Mode Started!${NC}"
+    echo -e "${CYAN}📍 Access at: http://localhost/strapi/admin${NC}"
+    echo ""
+}
+
+# 🏗️ Build Functions
+build_strapi() {
+    print_header
+    echo -e "${YELLOW}🔨 Building Strapi...${NC}"
+    echo ""
+    
+    cd "$STRAPI_DIR" || exit
+    
+    echo -e "${CYAN}📦 Installing dependencies...${NC}"
+    npm install
+    echo ""
+    
+    echo -e "${CYAN}🏗️  Building admin panel...${NC}"
+    npm run build
+    
+    echo ""
+    echo -e "${GREEN}✅ Build completed successfully!${NC}"
+    read -p "Press Enter to continue..."
+}
+
+rebuild_docker() {
+    print_header
+    echo -e "${YELLOW}🔨 Rebuilding Strapi Docker Images...${NC}"
+    echo ""
+    
+    echo -e "${RED}⚠️  This will rebuild from scratch${NC}"
+    read -p "Continue? (y/n): " confirm
+    
+    if [[ $confirm != "y" ]]; then
+        return
+    fi
+    
+    echo ""
+    echo -e "${CYAN}🛑 Stopping containers...${NC}"
+    docker compose down strapi
+    docker compose -f docker-compose.strapi.dev.yml down
+    
+    echo ""
+    echo -e "${CYAN}🔨 Rebuilding production image...${NC}"
+    docker compose build --no-cache strapi
+    
+    echo ""
+    echo -e "${CYAN}🔨 Rebuilding development image...${NC}"
+    docker compose -f docker-compose.strapi.dev.yml build --no-cache
+    
+    echo ""
+    echo -e "${GREEN}✅ Rebuild completed!${NC}"
+    read -p "Press Enter to continue..."
+}
+
+# 🛑 Stop Functions
+stop_all() {
+    print_header
+    echo -e "${YELLOW}🛑 Stopping all Strapi instances...${NC}"
+    echo ""
+    
+    docker compose down strapi 2>/dev/null
+    docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null
+    
+    # Kill local processes if running
+    pkill -f "strapi develop" 2>/dev/null
+    pkill -f "strapi start" 2>/dev/null
+    
+    echo -e "${GREEN}✅ All Strapi instances stopped${NC}"
+    read -p "Press Enter to continue..."
+}
+
+# 📊 Logs Function
+view_logs() {
+    print_header
+    echo -e "${CYAN}📋 Select log source:${NC}"
+    echo ""
+    echo -e "${WHITE}1.${NC} Production Docker logs"
+    echo -e "${WHITE}2.${NC} Development Docker logs"
+    echo -e "${WHITE}3.${NC} Last 100 lines (Production)"
+    echo -e "${WHITE}4.${NC} Last 100 lines (Development)"
+    echo -e "${WHITE}5.${NC} Follow logs (real-time)"
+    echo ""
+    read -p "Choose option: " log_option
+    
+    case $log_option in
+        1)
+            docker logs strapi
+            ;;
+        2)
+            docker logs strapi-dev
+            ;;
+        3)
+            docker logs --tail 100 strapi
+            ;;
+        4)
+            docker logs --tail 100 strapi-dev
+            ;;
+        5)
+            echo -e "${CYAN}Press Ctrl+C to stop following logs${NC}"
+            echo ""
+            if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+                docker logs -f strapi
+            elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+                docker logs -f strapi-dev
+            else
+                echo -e "${RED}❌ No Strapi container running${NC}"
+            fi
+            ;;
+        *)
+            echo -e "${RED}Invalid option${NC}"
+            ;;
+    esac
+    
+    echo ""
+    read -p "Press Enter to continue..."
+}
+
+# 🔧 Console Access
+strapi_console() {
+    print_header
+    echo -e "${YELLOW}🔧 Strapi Console${NC}"
+    echo ""
+    
+    cd "$STRAPI_DIR" || exit
+    npm run console
+}
+
+# 🗄️ Database Management
+manage_database() {
+    print_header
+    echo -e "${CYAN}🗄️  Database Management${NC}"
+    echo ""
+    echo -e "${WHITE}1.${NC} Backup database"
+    echo -e "${WHITE}2.${NC} View database location"
+    echo -e "${WHITE}3.${NC} Reset database (⚠️  Danger!)"
+    echo -e "${WHITE}4.${NC} Back to main menu"
+    echo ""
+    read -p "Choose option: " db_option
+    
+    case $db_option in
+        1)
+            echo ""
+            echo -e "${CYAN}📦 Creating backup...${NC}"
+            BACKUP_FILE="strapi-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+            cd "$STRAPI_DIR" || exit
+            tar -czf "../$BACKUP_FILE" .tmp/data.db public/uploads
+            echo -e "${GREEN}✅ Backup created: $BACKUP_FILE${NC}"
+            read -p "Press Enter to continue..."
+            ;;
+        2)
+            echo ""
+            echo -e "${CYAN}📍 Database Location:${NC}"
+            echo -e "   Local: ${WHITE}$STRAPI_DIR/.tmp/data.db${NC}"
+            echo -e "   Docker: ${WHITE}/opt/app/.tmp/data.db${NC}"
+            echo ""
+            read -p "Press Enter to continue..."
+            ;;
+        3)
+            echo ""
+            echo -e "${RED}⚠️  WARNING: This will delete ALL data!${NC}"
+            read -p "Type 'DELETE' to confirm: " confirm
+            if [[ $confirm == "DELETE" ]]; then
+                cd "$STRAPI_DIR" || exit
+                rm -f .tmp/data.db
+                echo -e "${GREEN}✅ Database reset complete${NC}"
+            else
+                echo -e "${YELLOW}Cancelled${NC}"
+            fi
+            read -p "Press Enter to continue..."
+            ;;
+        4)
+            return
+            ;;
+    esac
+}
+
+# 📦 Dependency Management
+manage_dependencies() {
+    print_header
+    echo -e "${CYAN}📦 Dependency Management${NC}"
+    echo ""
+    echo -e "${WHITE}1.${NC} Install dependencies"
+    echo -e "${WHITE}2.${NC} Update all dependencies"
+    echo -e "${WHITE}3.${NC} Clean install (remove node_modules)"
+    echo -e "${WHITE}4.${NC} Check for updates"
+    echo -e "${WHITE}5.${NC} Back to main menu"
+    echo ""
+    read -p "Choose option: " dep_option
+    
+    cd "$STRAPI_DIR" || exit
+    
+    case $dep_option in
+        1)
+            echo ""
+            npm install
+            read -p "Press Enter to continue..."
+            ;;
+        2)
+            echo ""
+            npm update
+            read -p "Press Enter to continue..."
+            ;;
+        3)
+            echo ""
+            echo -e "${YELLOW}Removing node_modules...${NC}"
+            rm -rf node_modules package-lock.json
+            echo -e "${CYAN}Installing fresh dependencies...${NC}"
+            npm install
+            read -p "Press Enter to continue..."
+            ;;
+        4)
+            echo ""
+            npm outdated
+            read -p "Press Enter to continue..."
+            ;;
+        5)
+            return
+            ;;
+    esac
+}
+
+# 🔄 Upgrade Strapi
+upgrade_strapi() {
+    print_header
+    echo -e "${CYAN}🔄 Strapi Upgrade${NC}"
+    echo ""
+    echo -e "${WHITE}1.${NC} Check for updates (dry run)"
+    echo -e "${WHITE}2.${NC} Upgrade to latest version"
+    echo -e "${WHITE}3.${NC} Back to main menu"
+    echo ""
+    read -p "Choose option: " upgrade_option
+    
+    cd "$STRAPI_DIR" || exit
+    
+    case $upgrade_option in
+        1)
+            echo ""
+            npm run upgrade:dry
+            read -p "Press Enter to continue..."
+            ;;
+        2)
+            echo ""
+            echo -e "${YELLOW}⚠️  Make sure you have a backup!${NC}"
+            read -p "Continue? (y/n): " confirm
+            if [[ $confirm == "y" ]]; then
+                npm run upgrade
+            fi
+            read -p "Press Enter to continue..."
+            ;;
+        3)
+            return
+            ;;
+    esac
+}
+
+# 📡 Main Menu
+main_menu() {
+    while true; do
+        print_header
+        check_strapi_status
+        
+        echo -e "${CYAN}╔═══════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${CYAN}║${WHITE}                    🎯 Main Menu                          ${CYAN}║${NC}"
+        echo -e "${CYAN}╚═══════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -e "${WHITE} 1.${NC} 🔧 Start Development Mode (Local)"
+        echo -e "${WHITE} 2.${NC} 🐳 Start Development Mode (Docker)"
+        echo -e "${WHITE} 3.${NC} 🏭 Start Production Mode (Local)"
+        echo -e "${WHITE} 4.${NC} 🐳 Start Production Mode (Docker)"
+        echo ""
+        echo -e "${WHITE} 5.${NC} 🔨 Build Strapi"
+        echo -e "${WHITE} 6.${NC} 🔄 Rebuild Docker Images"
+        echo ""
+        echo -e "${WHITE} 7.${NC} 📊 View Logs"
+        echo -e "${WHITE} 8.${NC} 🛑 Stop All Instances"
+        echo ""
+        echo -e "${WHITE} 9.${NC} 🔧 Open Strapi Console"
+        echo -e "${WHITE}10.${NC} 🗄️  Database Management"
+        echo -e "${WHITE}11.${NC} 📦 Dependency Management"
+        echo -e "${WHITE}12.${NC} 🔄 Upgrade Strapi"
+        echo ""
+        echo -e "${WHITE}13.${NC} 🔙 Back to Main CLI"
+        echo -e "${WHITE} 0.${NC} 🚪 Exit"
+        echo ""
+        echo -e "${CYAN}════════════════════════════════════════════════════════════${NC}"
+        read -p "Choose an option: " choice
+        
+        case $choice in
+            1) start_dev_mode ;;
+            2) start_dev_docker ;;
+            3) start_prod_mode ;;
+            4) start_prod_docker ;;
+            5) build_strapi ;;
+            6) rebuild_docker ;;
+            7) view_logs ;;
+            8) stop_all ;;
+            9) strapi_console ;;
+            10) manage_database ;;
+            11) manage_dependencies ;;
+            12) upgrade_strapi ;;
+            13) 
+                # Launch main ignite-cli
+                if [ -f "./ignite-cli.sh" ]; then
+                    ./ignite-cli.sh
+                else
+                    echo -e "${RED}Main CLI not found!${NC}"
+                    read -p "Press Enter to continue..."
+                fi
+                ;;
+            0)
+                print_header
+                echo -e "${GREEN}👋 Goodbye!${NC}"
+                echo ""
+                exit 0
+                ;;
+            *)
+                echo -e "${RED}Invalid option. Please try again.${NC}"
+                sleep 1
+                ;;
+        esac
+    done
+}
+
+# 🚀 Start the CLI
+main_menu
