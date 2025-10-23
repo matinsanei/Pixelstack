@@ -747,8 +747,10 @@ start_strapi_prod() {
     info_msg "Starting Strapi in production mode with full rebuild..."
     echo ""
     
-    # Stop dev if running
+    # Stop any existing Strapi containers (dev or prod)
+    info_msg "Stopping any running Strapi containers..."
     docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
+    docker compose down strapi 2>/dev/null || true
     
     show_loading "Building and starting Strapi production" 3
     
@@ -783,8 +785,10 @@ start_strapi_prod_cached() {
     echo -e "${YELLOW}${LIGHTNING} Fast mode: Using existing build${NC}"
     echo ""
     
-    # Stop dev if running
+    # Stop any existing Strapi containers (dev or prod)
+    info_msg "Stopping any running Strapi containers..."
     docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
+    docker compose down strapi 2>/dev/null || true
     
     show_loading "Starting Strapi from cache" 2
     
@@ -822,8 +826,11 @@ start_strapi_dev() {
     # Ensure network exists
     ensure_network
     
-    # Stop prod if running
+    # Stop any existing Strapi containers (dev or prod)
+    info_msg "Stopping any running Strapi containers..."
+    docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
     sudo docker compose stop strapi 2>/dev/null || true
+    sudo docker compose rm -f strapi 2>/dev/null || true
     
     show_loading "Building and starting Strapi development" 3
     
@@ -870,8 +877,11 @@ start_strapi_dev_cached() {
     # Ensure network exists
     ensure_network
     
-    # Stop prod if running
+    # Stop any existing Strapi containers (dev or prod)
+    info_msg "Stopping any running Strapi containers..."
+    docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
     sudo docker compose stop strapi 2>/dev/null || true
+    sudo docker compose rm -f strapi 2>/dev/null || true
     
     show_loading "Starting Strapi dev from cache" 2
     

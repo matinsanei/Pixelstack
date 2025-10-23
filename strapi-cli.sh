@@ -112,9 +112,16 @@ start_dev_docker() {
     echo -e "${GREEN}🚀 Starting development container...${NC}"
     docker compose -f docker-compose.strapi.dev.yml up -d
     
+    # Restart nginx to ensure routing
+    if docker ps --format '{{.Names}}' | grep -q "ghaemplast_nginx"; then
+        echo -e "${CYAN}🔄 Restarting Nginx for dev mode routing...${NC}"
+        docker compose restart nginx
+    fi
+    
     echo ""
     echo -e "${GREEN}✅ Strapi Dev Mode Started!${NC}"
-    echo -e "${CYAN}📍 Access at: http://localhost:1337/admin${NC}"
+    echo -e "${CYAN}📍 Direct: http://localhost:1337/admin${NC}"
+    echo -e "${CYAN}📍 Via Nginx: http://localhost/strapi/admin${NC}"
     echo ""
 }
 
@@ -170,8 +177,8 @@ start_prod_docker() {
     docker compose up -d strapi
     
     # Restart nginx to ensure routing
-    if docker ps --format '{{.Names}}' | grep -q "^nginx$"; then
-        echo -e "${CYAN}🔄 Restarting Nginx...${NC}"
+    if docker ps --format '{{.Names}}' | grep -q "ghaemplast_nginx"; then
+        echo -e "${CYAN}🔄 Restarting Nginx for prod mode routing...${NC}"
         docker compose restart nginx
     fi
     
@@ -583,42 +590,38 @@ main_menu() {
         echo -e "${CYAN}║${WHITE}                     🎯 Main Menu                          ${CYAN}║${NC}"
         echo -e "${CYAN}╚═══════════════════════════════════════════════════════════╝${NC}"
         echo ""
-        echo -e "${WHITE} 1.${NC} 🔧 Start Development Mode (Local)"
-        echo -e "${WHITE} 2.${NC} 🐳 Start Development Mode (Docker)"
-        echo -e "${WHITE} 3.${NC} 🏭 Start Production Mode (Local)"
-        echo -e "${WHITE} 4.${NC} 🐳 Start Production Mode (Docker)"
+        echo -e "${BOLD}${BLUE}� Docker Modes:${NC}"
+        echo -e "${WHITE} 1.${NC} � Start Development Mode (Hot-reload)"
+        echo -e "${WHITE} 2.${NC} 🏭 Start Production Mode (Optimized)"
         echo ""
-        echo -e "${WHITE} 5.${NC} 🔨 Build Strapi"
-        echo -e "${WHITE} 6.${NC} 🔄 Rebuild Docker Images"
+        echo -e "${BOLD}${CYAN}⚙️  Management:${NC}"
+        echo -e "${WHITE} 3.${NC} 🔄 Rebuild Docker Images"
+        echo -e "${WHITE} 4.${NC} 📊 View Logs"
+        echo -e "${WHITE} 5.${NC} 🛑 Stop All Instances"
         echo ""
-        echo -e "${WHITE} 7.${NC} 📊 View Logs"
-        echo -e "${WHITE} 8.${NC} 🛑 Stop All Instances"
+        echo -e "${BOLD}${GREEN}�️  Database:${NC}"
+        echo -e "${WHITE} 6.${NC} 🗄️  Database Management"
         echo ""
-        echo -e "${WHITE} 9.${NC} 🔧 Open Strapi Console"
-        echo -e "${WHITE}10.${NC} 🗄️  Database Management"
-        echo -e "${WHITE}11.${NC} 📦 Dependency Management"
-        echo -e "${WHITE}12.${NC} 🔄 Upgrade Strapi"
+        echo -e "${BOLD}${YELLOW}🔧 Advanced:${NC}"
+        echo -e "${WHITE} 7.${NC} 📦 Dependency Management ${DIM}(requires npm)${NC}"
+        echo -e "${WHITE} 8.${NC} 🔄 Upgrade Strapi ${DIM}(requires npm)${NC}"
         echo ""
-        echo -e "${WHITE}13.${NC} 🔙 Back to Main CLI"
+        echo -e "${WHITE} 9.${NC} 🔙 Back to Main CLI"
         echo -e "${WHITE} 0.${NC} 🚪 Exit"
         echo ""
         echo -e "${CYAN}════════════════════════════════════════════════════════════${NC}"
         read -p "Choose an option: " choice
         
         case $choice in
-            1) start_dev_mode ;;
-            2) start_dev_docker ;;
-            3) start_prod_mode ;;
-            4) start_prod_docker ;;
-            5) build_strapi ;;
-            6) rebuild_docker ;;
-            7) view_logs ;;
-            8) stop_all ;;
-            9) strapi_console ;;
-            10) manage_database ;;
-            11) manage_dependencies ;;
-            12) upgrade_strapi ;;
-            13) 
+            1) start_dev_docker ;;
+            2) start_prod_docker ;;
+            3) rebuild_docker ;;
+            4) view_logs ;;
+            5) stop_all ;;
+            6) manage_database ;;
+            7) manage_dependencies ;;
+            8) upgrade_strapi ;;
+            9) 
                 # Launch main ignite-cli
                 if [ -f "./ignite-cli.sh" ]; then
                     ./ignite-cli.sh
