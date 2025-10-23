@@ -1411,6 +1411,77 @@ show_monitoring_dashboards() {
 }
 
 # ============================================================================
+#                         CLEANUP FUNCTIONS
+# ============================================================================
+
+# Cleanup orphan containers
+cleanup_orphan_containers() {
+    show_header
+    section_header "${CLEAN} Remove Orphan Containers"
+    
+    info_msg "Checking for orphan ghaemplast containers..."
+    echo ""
+    
+    # Find all ghaemplast containers
+    ORPHANS=$(docker ps -a --format '{{.Names}}' | grep ghaemplast | sort)
+    
+    if [ -z "$ORPHANS" ]; then
+        success_msg "No orphan containers found!"
+        echo ""
+        echo -ne "${BOLD}Press Enter to continue...${NC}"
+        read
+        show_cleanup_menu
+        return
+    fi
+    
+    echo -e "${YELLOW}📋 Found containers:${NC}"
+    echo ""
+    docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | head -1
+    docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | grep ghaemplast
+    
+    echo ""
+    echo -e "${RED}⚠️  This will:${NC}"
+    echo -e "   ${YELLOW}1. Stop all running ghaemplast containers${NC}"
+    echo -e "   ${YELLOW}2. Remove all ghaemplast containers${NC}"
+    echo -e "   ${YELLOW}3. Clean up unused networks${NC}"
+    echo ""
+    echo -ne "${BOLD}Continue? (y/n): ${NC}"
+    read confirm
+    
+    if [[ $confirm != "y" ]]; then
+        info_msg "Cancelled"
+        sleep 1
+        show_cleanup_menu
+        return
+    fi
+    
+    echo ""
+    info_msg "Processing containers..."
+    echo ""
+    
+    # Stop all running containers
+    show_loading "Stopping running containers" 2
+    docker stop $(docker ps -q --filter "name=ghaemplast") 2>/dev/null
+    
+    # Remove all containers
+    show_loading "Removing containers" 2
+    docker rm $(docker ps -aq --filter "name=ghaemplast") 2>/dev/null
+    
+    # Remove unused networks
+    show_loading "Cleaning up networks" 2
+    docker network prune -f >/dev/null 2>&1
+    
+    echo ""
+    success_msg "Cleanup completed!"
+    echo ""
+    info_msg "To restart services: ${WHITE}./ignite-cli.sh${NC}"
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_cleanup_menu
+}
+
+# ============================================================================
 #                         LEGACY DATABASE FUNCTIONS
 # ============================================================================
 
@@ -1441,13 +1512,14 @@ show_cleanup_menu() {
     echo -e "${ORANGE} 2)${NC} ${CLEAN} Remove Unused Images"
     echo -e "${RED} 3)${NC} ${CLEAN} Remove Unused Volumes"
     echo -e "${PURPLE} 4)${NC} ${CLEAN} Remove Unused Networks"
-    echo -e "${BLUE} 5)${NC} ${EXPLOSION} Full System Cleanup"
-    echo -e "${GREEN} 6)${NC} ${CHART} Show Disk Usage"
-    echo -e "${CYAN} 7)${NC} ${GEAR} Optimize Docker"
+    echo -e "${MAGENTA} 5)${NC} ${EXPLOSION} Remove Orphan Containers"
+    echo -e "${BLUE} 6)${NC} ${EXPLOSION} Full System Cleanup"
+    echo -e "${GREEN} 7)${NC} ${CHART} Show Disk Usage"
+    echo -e "${CYAN} 8)${NC} ${GEAR} Optimize Docker"
     echo ""
     echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
     echo ""
-    echo -ne "${BOLD}Choose option [0-7]: ${NC}"
+    echo -ne "${BOLD}Choose option [0-8]: ${NC}"
     read choice
     
     case $choice in
@@ -1455,9 +1527,10 @@ show_cleanup_menu() {
         2) remove_unused_images ;;
         3) remove_unused_volumes ;;
         4) remove_unused_networks ;;
-        5) full_system_cleanup ;;
-        6) show_disk_usage ;;
-        7) optimize_docker ;;
+        5) cleanup_orphan_containers ;;
+        6) full_system_cleanup ;;
+        7) show_disk_usage ;;
+        8) optimize_docker ;;
         0) return ;;
         *) error_msg "Invalid option!"; sleep 1; show_cleanup_menu ;;
     esac
