@@ -289,6 +289,5 @@ docker-compose.dev.yml
 dev/
 development/
 
-# Strapi fresh installation (reference only - not tracked)
-strapi-fresh/
+# Temporary fork testing directory only
 strapi-test/
