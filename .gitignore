@@ -288,3 +288,7 @@ docker-compose.dev.yml
 # Development files
 dev/
 development/
+
+# Strapi fresh installation (reference only - not tracked)
+strapi-fresh/
+strapi-test/
