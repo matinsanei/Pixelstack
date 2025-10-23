@@ -18,7 +18,7 @@ STRAPI_DIR="./my-cms"
 print_header() {
     clear
     echo -e "${CYAN}╔════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║${WHITE}                    🚀 Strapi CMS Manager                      ${CYAN}║${NC}"
+    echo -e "${CYAN}║${WHITE}                     🚀 Strapi CMS Manager                      ${CYAN}║${NC}"
     echo -e "${CYAN}╚════════════════════════════════════════════════════════════════╝${NC}"
     echo ""
 }
@@ -42,6 +42,18 @@ start_dev_mode() {
     print_header
     echo -e "${YELLOW}🔧 Starting Strapi in Development Mode...${NC}"
     echo ""
+    
+    # Check if npm is available
+    if ! command -v npm &> /dev/null; then
+        echo -e "${RED}❌ npm is not installed!${NC}"
+        echo ""
+        echo -e "${YELLOW}Please use Docker mode (option 2) or install Node.js:${NC}"
+        echo -e "${CYAN}   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -${NC}"
+        echo -e "${CYAN}   sudo apt-get install -y nodejs${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
     
     cd "$STRAPI_DIR" || exit
     
@@ -90,6 +102,18 @@ start_prod_mode() {
     print_header
     echo -e "${YELLOW}🏭 Starting Strapi in Production Mode...${NC}"
     echo ""
+    
+    # Check if npm is available
+    if ! command -v npm &> /dev/null; then
+        echo -e "${RED}❌ npm is not installed!${NC}"
+        echo ""
+        echo -e "${YELLOW}Please use Docker mode (option 4) or install Node.js:${NC}"
+        echo -e "${CYAN}   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -${NC}"
+        echo -e "${CYAN}   sudo apt-get install -y nodejs${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
     
     cd "$STRAPI_DIR" || exit
     
@@ -141,6 +165,19 @@ build_strapi() {
     print_header
     echo -e "${YELLOW}🔨 Building Strapi...${NC}"
     echo ""
+    
+    # Check if npm is available
+    if ! command -v npm &> /dev/null; then
+        echo -e "${RED}❌ npm is not installed!${NC}"
+        echo ""
+        echo -e "${YELLOW}For Docker builds, use option 6 (Rebuild Docker Images)${NC}"
+        echo -e "${YELLOW}Or install Node.js:${NC}"
+        echo -e "${CYAN}   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -${NC}"
+        echo -e "${CYAN}   sudo apt-get install -y nodejs${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
     
     cd "$STRAPI_DIR" || exit
     
@@ -255,6 +292,18 @@ strapi_console() {
     echo -e "${YELLOW}🔧 Strapi Console${NC}"
     echo ""
     
+    # Check if npm is available
+    if ! command -v npm &> /dev/null; then
+        echo -e "${RED}❌ npm is not installed!${NC}"
+        echo ""
+        echo -e "${YELLOW}Console access requires Node.js. Install it with:${NC}"
+        echo -e "${CYAN}   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -${NC}"
+        echo -e "${CYAN}   sudo apt-get install -y nodejs${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
+    
     cd "$STRAPI_DIR" || exit
     npm run console
 }
@@ -264,45 +313,120 @@ manage_database() {
     print_header
     echo -e "${CYAN}🗄️  Database Management${NC}"
     echo ""
-    echo -e "${WHITE}1.${NC} Backup database"
-    echo -e "${WHITE}2.${NC} View database location"
-    echo -e "${WHITE}3.${NC} Reset database (⚠️  Danger!)"
-    echo -e "${WHITE}4.${NC} Back to main menu"
+    echo -e "${WHITE}1.${NC} Backup database (Local)"
+    echo -e "${WHITE}2.${NC} Backup database (Docker)"
+    echo -e "${WHITE}3.${NC} View database location"
+    echo -e "${WHITE}4.${NC} Reset database - Local (⚠️  Danger!)"
+    echo -e "${WHITE}5.${NC} Reset database - Docker (⚠️  Danger!)"
+    echo -e "${WHITE}6.${NC} Back to main menu"
     echo ""
     read -p "Choose option: " db_option
     
     case $db_option in
         1)
             echo ""
-            echo -e "${CYAN}📦 Creating backup...${NC}"
+            echo -e "${CYAN}📦 Creating local backup...${NC}"
             BACKUP_FILE="strapi-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
             cd "$STRAPI_DIR" || exit
-            tar -czf "../$BACKUP_FILE" .tmp/data.db public/uploads
-            echo -e "${GREEN}✅ Backup created: $BACKUP_FILE${NC}"
+            if [ -f ".tmp/data.db" ]; then
+                tar -czf "../$BACKUP_FILE" .tmp/data.db public/uploads 2>/dev/null
+                echo -e "${GREEN}✅ Backup created: $BACKUP_FILE${NC}"
+            else
+                echo -e "${RED}❌ Database file not found!${NC}"
+            fi
             read -p "Press Enter to continue..."
             ;;
         2)
             echo ""
-            echo -e "${CYAN}📍 Database Location:${NC}"
-            echo -e "   Local: ${WHITE}$STRAPI_DIR/.tmp/data.db${NC}"
-            echo -e "   Docker: ${WHITE}/opt/app/.tmp/data.db${NC}"
-            echo ""
+            echo -e "${CYAN}� Creating Docker backup...${NC}"
+            BACKUP_FILE="strapi-docker-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+            
+            # Check which container is running
+            if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+                CONTAINER="strapi"
+            elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+                CONTAINER="strapi-dev"
+            else
+                echo -e "${RED}❌ No Strapi container running!${NC}"
+                read -p "Press Enter to continue..."
+                return
+            fi
+            
+            echo -e "${CYAN}Backing up from container: $CONTAINER${NC}"
+            docker exec $CONTAINER tar -czf /tmp/backup.tar.gz -C /opt/app .tmp/data.db public/uploads 2>/dev/null
+            docker cp $CONTAINER:/tmp/backup.tar.gz ./$BACKUP_FILE
+            docker exec $CONTAINER rm /tmp/backup.tar.gz
+            echo -e "${GREEN}✅ Backup created: $BACKUP_FILE${NC}"
             read -p "Press Enter to continue..."
             ;;
         3)
             echo ""
-            echo -e "${RED}⚠️  WARNING: This will delete ALL data!${NC}"
+            echo -e "${CYAN}�📍 Database Location:${NC}"
+            echo -e "   Local: ${WHITE}$STRAPI_DIR/.tmp/data.db${NC}"
+            echo -e "   Docker: ${WHITE}/opt/app/.tmp/data.db${NC}"
+            echo ""
+            if [ -f "$STRAPI_DIR/.tmp/data.db" ]; then
+                DB_SIZE=$(du -h "$STRAPI_DIR/.tmp/data.db" | cut -f1)
+                echo -e "   Local DB Size: ${GREEN}$DB_SIZE${NC}"
+            else
+                echo -e "   Local DB: ${RED}Not found${NC}"
+            fi
+            echo ""
+            read -p "Press Enter to continue..."
+            ;;
+        4)
+            echo ""
+            echo -e "${RED}⚠️  WARNING: This will delete ALL LOCAL data!${NC}"
             read -p "Type 'DELETE' to confirm: " confirm
             if [[ $confirm == "DELETE" ]]; then
                 cd "$STRAPI_DIR" || exit
-                rm -f .tmp/data.db
-                echo -e "${GREEN}✅ Database reset complete${NC}"
+                if [ -f ".tmp/data.db" ]; then
+                    rm -f .tmp/data.db
+                    echo -e "${GREEN}✅ Local database reset complete${NC}"
+                else
+                    echo -e "${YELLOW}⚠️  Database file not found${NC}"
+                fi
             else
                 echo -e "${YELLOW}Cancelled${NC}"
             fi
             read -p "Press Enter to continue..."
             ;;
-        4)
+        5)
+            echo ""
+            echo -e "${RED}⚠️  WARNING: This will delete ALL DOCKER data!${NC}"
+            echo -e "${RED}This will also restart the container!${NC}"
+            read -p "Type 'DELETE' to confirm: " confirm
+            if [[ $confirm == "DELETE" ]]; then
+                # Check which container is running
+                if docker ps --format '{{.Names}}' | grep -q "^strapi$"; then
+                    CONTAINER="strapi"
+                    COMPOSE_FILE="docker-compose.yml"
+                elif docker ps --format '{{.Names}}' | grep -q "^strapi-dev$"; then
+                    CONTAINER="strapi-dev"
+                    COMPOSE_FILE="docker-compose.strapi.dev.yml"
+                else
+                    echo -e "${RED}❌ No Strapi container running!${NC}"
+                    read -p "Press Enter to continue..."
+                    return
+                fi
+                
+                echo -e "${CYAN}Stopping container...${NC}"
+                docker compose -f $COMPOSE_FILE down
+                
+                echo -e "${CYAN}Removing database file...${NC}"
+                cd "$STRAPI_DIR" || exit
+                rm -f .tmp/data.db
+                
+                echo -e "${CYAN}Starting container...${NC}"
+                docker compose -f $COMPOSE_FILE up -d
+                
+                echo -e "${GREEN}✅ Docker database reset complete${NC}"
+            else
+                echo -e "${YELLOW}Cancelled${NC}"
+            fi
+            read -p "Press Enter to continue..."
+            ;;
+        6)
             return
             ;;
     esac
@@ -313,6 +437,19 @@ manage_dependencies() {
     print_header
     echo -e "${CYAN}📦 Dependency Management${NC}"
     echo ""
+    
+    # Check if npm is available
+    if ! command -v npm &> /dev/null; then
+        echo -e "${RED}❌ npm is not installed!${NC}"
+        echo ""
+        echo -e "${YELLOW}Dependency management requires Node.js. Install it with:${NC}"
+        echo -e "${CYAN}   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -${NC}"
+        echo -e "${CYAN}   sudo apt-get install -y nodejs${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
+    
     echo -e "${WHITE}1.${NC} Install dependencies"
     echo -e "${WHITE}2.${NC} Update all dependencies"
     echo -e "${WHITE}3.${NC} Clean install (remove node_modules)"
@@ -358,6 +495,19 @@ upgrade_strapi() {
     print_header
     echo -e "${CYAN}🔄 Strapi Upgrade${NC}"
     echo ""
+    
+    # Check if npm is available
+    if ! command -v npm &> /dev/null; then
+        echo -e "${RED}❌ npm is not installed!${NC}"
+        echo ""
+        echo -e "${YELLOW}Upgrade requires Node.js. Install it with:${NC}"
+        echo -e "${CYAN}   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -${NC}"
+        echo -e "${CYAN}   sudo apt-get install -y nodejs${NC}"
+        echo ""
+        read -p "Press Enter to continue..."
+        return
+    fi
+    
     echo -e "${WHITE}1.${NC} Check for updates (dry run)"
     echo -e "${WHITE}2.${NC} Upgrade to latest version"
     echo -e "${WHITE}3.${NC} Back to main menu"
@@ -394,7 +544,7 @@ main_menu() {
         check_strapi_status
         
         echo -e "${CYAN}╔═══════════════════════════════════════════════════════════╗${NC}"
-        echo -e "${CYAN}║${WHITE}                    🎯 Main Menu                          ${CYAN}║${NC}"
+        echo -e "${CYAN}║${WHITE}                     🎯 Main Menu                          ${CYAN}║${NC}"
         echo -e "${CYAN}╚═══════════════════════════════════════════════════════════╝${NC}"
         echo ""
         echo -e "${WHITE} 1.${NC} 🔧 Start Development Mode (Local)"
