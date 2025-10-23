@@ -70,8 +70,8 @@ show_header() {
     clear
     echo ""
     echo -e "${PURPLE}╔═══════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║${CYAN}     ${FIRE}${FIRE}${FIRE} ${WHITE}${BOLD}IgniteStack Ultra CLI v${VERSION}${NC}${CYAN} ${FIRE}${FIRE}${FIRE}               ${PURPLE}║${NC}"
-    echo -e "${PURPLE}║${DIM}                    The Ultimate Developer Experience                    ${PURPLE}║${NC}"
+    echo -e "${PURPLE}║${CYAN}               ${FIRE}${FIRE}${FIRE} ${WHITE}${BOLD}IgniteStack Ultra CLI v${VERSION}${NC}${CYAN} ${FIRE}${FIRE}${FIRE}                  ${PURPLE}║${NC}"
+    echo -e "${PURPLE}║${DIM}                    The Ultimate Developer Experience                      ${PURPLE}║${NC}"
     echo -e "${PURPLE}╚═══════════════════════════════════════════════════════════════════════════╝${NC}"
     echo ""
 }
@@ -132,6 +132,15 @@ check_compose_file() {
     fi
 }
 
+# Ensure ghaemplast network exists
+ensure_network() {
+    if ! docker network inspect ghaemplast-network > /dev/null 2>&1; then
+        info_msg "Creating ghaemplast-network..."
+        docker network create ghaemplast-network --driver bridge
+        success_msg "Network created successfully!"
+    fi
+}
+
 # Get service status
 get_service_status() {
     local service="$1"
@@ -185,22 +194,24 @@ show_main_menu() {
     echo -e "${BOLD}${CYAN}Select an action:${NC}"
     echo ""
     echo -e "${GREEN} 1)${NC} ${ROCKET} Start All Services"
-    echo -e "${RED} 2)${NC} ${STOP} Stop All Services"
-    echo -e "${YELLOW} 3)${NC} ${GEAR} Restart All Services"
-    echo -e "${BLUE} 4)${NC} ${CHART} Show Status Dashboard"
-    echo -e "${PURPLE} 5)${NC} ${SEARCH} View Logs Menu"
-    echo -e "${CYAN} 6)${NC} ${WRENCH} Service Management"
-    echo -e "${ORANGE} 7)${NC} ${DATABASE} Database Operations"
-    echo -e "${MAGENTA} 8)${NC} ${CLEAN} Cleanup & Maintenance"
-    echo -e "${WHITE} 9)${NC} ${PACKAGE} Build & Deploy"
-    echo -e "${GRAY}10)${NC} ${GEAR} Development Tools"
-    echo -e "${GREEN}11)${NC} ${BACKUP} Backup & Restore"
-    echo -e "${BLUE}12)${NC} ${MAGIC} Quick Actions"
-    echo -e "${RED}13)${NC} ${ROBOT} System Information"
+    echo -e "${YELLOW} 2)${NC} ${SPARKLES} Start All Services (with Cache - Fast)"
+    echo -e "${RED} 3)${NC} ${STOP} Stop All Services"
+    echo -e "${ORANGE} 4)${NC} ${GEAR} Restart All Services"
+    echo -e "${BLUE} 5)${NC} ${CHART} Show Status Dashboard"
+    echo -e "${PURPLE} 6)${NC} ${SEARCH} View Logs Menu"
+    echo -e "${CYAN} 7)${NC} ${WRENCH} Service Management"
+    echo -e "${MAGENTA} 8)${NC} ${DATABASE} Database Operations"
+    echo -e "${ORANGE} 9)${NC} ${GEAR} Strapi CMS (Dev/Prod Mode)"
+    echo -e "${WHITE}10)${NC} ${CLEAN} Cleanup & Maintenance"
+    echo -e "${GRAY}11)${NC} ${PACKAGE} Build & Deploy"
+    echo -e "${GREEN}12)${NC} ${GEAR} Development Tools"
+    echo -e "${BLUE}13)${NC} ${BACKUP} Backup & Restore"
+    echo -e "${PURPLE}14)${NC} ${MAGIC} Quick Actions"
+    echo -e "${RED}15)${NC} ${ROBOT} System Information"
     echo ""
     echo -e "${DIM} 0)${NC} ${ARROW} Exit"
     echo ""
-    echo -ne "${BOLD}${WHITE}Choose option [0-13]: ${NC}"
+    echo -ne "${BOLD}${WHITE}Choose option [0-15]: ${NC}"
 }
 
 # Start all services
@@ -227,6 +238,41 @@ start_services() {
         show_status_dashboard
     else
         error_msg "Failed to start services. Check logs for details."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Start all services with cache (Fast mode)
+start_services_cached() {
+    show_header
+    section_header "${SPARKLES} Starting IgniteStack Platform (Cached Mode)"
+    
+    check_docker
+    check_compose_file
+    
+    info_msg "Fast boot - Using cached images..."
+    echo -e "${YELLOW}${LIGHTNING} Skipping rebuild - Starting existing containers${NC}"
+    echo ""
+    
+    show_loading "Starting services with cache" 2
+    
+    echo ""
+    echo -e "${CYAN}${LIGHTNING} Executing: docker compose up -d${NC}"
+    
+    if sudo docker compose up -d; then
+        echo ""
+        success_msg "All services started successfully!"
+        show_loading "Running health checks" 2
+        
+        # Run status check
+        sleep 2
+        show_status_dashboard
+    else
+        error_msg "Failed to start services. Check logs for details."
+        warning_msg "Try using option 1 (Full Start with Build) if cached mode fails"
     fi
     
     echo ""
@@ -586,40 +632,776 @@ manage_individual_service() {
 # Database operations menu
 show_database_menu() {
     show_header
-    section_header "${DATABASE} Database Operations"
+    section_header "${DATABASE} Database Infrastructure"
     
     echo -e "${BOLD}${CYAN}Select database operation:${NC}"
     echo ""
-    echo -e "${GREEN} 1)${NC} ${DATABASE} MongoDB Shell"
-    echo -e "${BLUE} 2)${NC} ${DATABASE} PostgreSQL Shell (Saleor)"
-    echo -e "${YELLOW} 3)${NC} ${BACKUP} Create Database Backup"
-    echo -e "${PURPLE} 4)${NC} ${BACKUP} Restore Database Backup"
-    echo -e "${CYAN} 5)${NC} ${CHART} Database Status"
-    echo -e "${ORANGE} 6)${NC} ${CLEAN} Clean Database"
-    echo -e "${MAGENTA} 7)${NC} ${SEARCH} Database Logs"
+    echo -e "${FIRE}${BOLD}${YELLOW} === New Enterprise Database Stack ===${NC}"
+    echo -e "${GREEN} 1)${NC} ${ROCKET} Start Database Infrastructure"
+    echo -e "${YELLOW} 2)${NC} ${SPARKLES} Start Database (with Cache - Fast)"
+    echo -e "${BLUE} 3)${NC} ${CHART} Database Health Check"
+    echo -e "${PURPLE} 4)${NC} ${DATABASE} PostgreSQL Cluster Shell"
+    echo -e "${CYAN} 5)${NC} ${DATABASE} Redis Cluster Shell"
+    echo -e "${MAGENTA} 6)${NC} ${DATABASE} ClickHouse Shell"
+    echo -e "${ORANGE} 7)${NC} ${BACKUP} Create Full Backup"
+    echo -e "${WHITE} 8)${NC} ${CHART} Show Monitoring Dashboards"
+    echo ""
+    echo -e "${DIM}${BOLD} === Legacy Databases ===${NC}"
+    echo -e "${GRAY} 9)${NC} ${DATABASE} MongoDB Shell (Legacy)"
+    echo -e "${GRAY}10)${NC} ${DATABASE} PostgreSQL Shell (Saleor)"
+    echo -e "${GRAY}11)${NC} ${SEARCH} View Database Logs"
     echo ""
     echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
     echo ""
-    echo -ne "${BOLD}Choose option [0-7]: ${NC}"
+    echo -ne "${BOLD}Choose option [0-11]: ${NC}"
     read choice
     
     case $choice in
-        1) mongodb_shell ;;
-        2) postgresql_shell ;;
-        3) create_db_backup ;;
-        4) restore_db_backup ;;
-        5) database_status ;;
-        6) clean_database ;;
-        7) database_logs ;;
+        1) start_db_infrastructure ;;
+        2) start_db_infrastructure_cached ;;
+        3) run_db_health_check ;;
+        4) postgresql_cluster_shell ;;
+        5) redis_cluster_shell ;;
+        6) clickhouse_shell ;;
+        7) create_full_backup ;;
+        8) show_monitoring_dashboards ;;
+        9) mongodb_shell ;;
+        10) postgresql_shell ;;
+        11) database_logs ;;
         0) return ;;
         *) error_msg "Invalid option!"; sleep 1; show_database_menu ;;
     esac
 }
 
+# ============================================================================
+#                       STRAPI CMS MANAGEMENT MENU
+# ============================================================================
+
+# Strapi menu
+show_strapi_menu() {
+    show_header
+    section_header "${GEAR} Strapi CMS Management"
+    
+    echo -e "${BOLD}${CYAN}Select Strapi operation:${NC}"
+    echo ""
+    echo -e "${BOLD}${GREEN}Production Mode:${NC}"
+    echo -e "${GREEN} 1)${NC} ${ROCKET} Start Strapi (Production - Full Build)"
+    echo -e "${YELLOW} 2)${NC} ${SPARKLES} Start Strapi (Production - with Cache)"
+    echo ""
+    echo -e "${BOLD}${BLUE}Development Mode:${NC}"
+    echo -e "${BLUE} 3)${NC} ${GEAR} Start Strapi (Dev - Hot Reload)"
+    echo -e "${CYAN} 4)${NC} ${SPARKLES} Start Strapi (Dev - with Cache)"
+    echo ""
+    echo -e "${BOLD}${WHITE}Management:${NC}"
+    echo -e "${RED} 5)${NC} ${STOP} Stop Strapi (All)"
+    echo -e "${PURPLE} 6)${NC} ${CHART} Strapi Status"
+    echo -e "${ORANGE} 7)${NC} ${SEARCH} View Logs (Production)"
+    echo -e "${MAGENTA} 8)${NC} ${SEARCH} View Logs (Development)"
+    echo -e "${WHITE} 9)${NC} ${WRENCH} Rebuild (Production - No Cache)"
+    echo -e "${GRAY}10)${NC} ${WRENCH} Rebuild (Development - No Cache)"
+    echo -e "${GREEN}11)${NC} ${GLOBE} Open Strapi Admin"
+    echo ""
+    echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+    echo ""
+    echo -ne "${BOLD}Choose option [0-11]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) start_strapi_prod ;;
+        2) start_strapi_prod_cached ;;
+        3) start_strapi_dev ;;
+        4) start_strapi_dev_cached ;;
+        5) stop_strapi ;;
+        6) strapi_status ;;
+        7) view_strapi_logs_prod ;;
+        8) view_strapi_logs_dev ;;
+        9) rebuild_strapi_prod ;;
+        10) rebuild_strapi_dev ;;
+        11) open_strapi_admin ;;
+        0) return ;;
+        *) error_msg "Invalid option!"; sleep 1; show_strapi_menu ;;
+    esac
+}
+
+# Start Strapi Production
+start_strapi_prod() {
+    show_header
+    section_header "${ROCKET} Starting Strapi (Production - Full Build)"
+    
+    info_msg "Starting Strapi in production mode with full rebuild..."
+    echo ""
+    
+    # Stop dev if running
+    docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
+    
+    show_loading "Building and starting Strapi production" 3
+    
+    if sudo docker compose up -d --build strapi; then
+        success_msg "Strapi production started successfully!"
+        
+        # Restart Nginx to recognize the container
+        info_msg "Reloading Nginx configuration..."
+        sudo docker compose restart nginx 2>/dev/null || true
+        
+        echo ""
+        info_msg "Access Points:"
+        echo -e "  ${GREEN}•${NC} Strapi Admin: ${CYAN}http://localhost/strapi/admin${NC}"
+        echo -e "  ${GREEN}•${NC} Strapi API:   ${CYAN}http://localhost/strapi/api${NC}"
+        echo -e "  ${YELLOW}•${NC} Or via IP:    ${CYAN}http://192.168.183.128/strapi/admin${NC}"
+    else
+        error_msg "Failed to start Strapi production!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Start Strapi Production (Cached)
+start_strapi_prod_cached() {
+    show_header
+    section_header "${SPARKLES} Starting Strapi (Production - with Cache)"
+    
+    info_msg "Starting Strapi production with cached images..."
+    echo -e "${YELLOW}${LIGHTNING} Fast mode: Using existing build${NC}"
+    echo ""
+    
+    # Stop dev if running
+    docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
+    
+    show_loading "Starting Strapi from cache" 2
+    
+    if sudo docker compose up -d strapi; then
+        success_msg "Strapi production started with cache!"
+        
+        # Restart Nginx to recognize the container
+        info_msg "Reloading Nginx configuration..."
+        sudo docker compose restart nginx 2>/dev/null || true
+        
+        echo ""
+        info_msg "Access Points:"
+        echo -e "  ${GREEN}•${NC} Strapi Admin: ${CYAN}http://localhost/strapi/admin${NC}"
+        echo -e "  ${GREEN}•${NC} Strapi API:   ${CYAN}http://localhost/strapi/api${NC}"
+        echo -e "  ${YELLOW}•${NC} Or via IP:    ${CYAN}http://192.168.183.128/strapi/admin${NC}"
+    else
+        error_msg "Failed to start Strapi production!"
+        warning_msg "Try full build (option 1) if cached mode fails"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Start Strapi Development
+start_strapi_dev() {
+    show_header
+    section_header "${GEAR} Starting Strapi (Development - Full Build)"
+    
+    info_msg "Starting Strapi in development mode with hot-reload..."
+    echo ""
+    
+    # Ensure network exists
+    ensure_network
+    
+    # Stop prod if running
+    sudo docker compose stop strapi 2>/dev/null || true
+    
+    show_loading "Building and starting Strapi development" 3
+    
+    echo -e "${YELLOW}${LIGHTNING} Development mode features:${NC}"
+    echo -e "  ${GREEN}•${NC} Hot-reload enabled"
+    echo -e "  ${GREEN}•${NC} Source code mounted as volume"
+    echo -e "  ${GREEN}•${NC} Direct port access (1337)"
+    echo -e "  ${GREEN}•${NC} All dev dependencies installed"
+    echo ""
+    
+    if docker compose -f docker-compose.strapi.dev.yml up -d --build; then
+        success_msg "Strapi development started successfully!"
+        
+        # Restart Nginx to recognize the strapi alias
+        info_msg "Reloading Nginx configuration..."
+        sudo docker compose restart nginx 2>/dev/null || true
+        
+        echo ""
+        info_msg "Access Points:"
+        echo -e "  ${GREEN}•${NC} Direct Access: ${CYAN}http://localhost:1337/admin${NC}"
+        echo -e "  ${GREEN}•${NC} Via Nginx:     ${CYAN}http://localhost/strapi/admin${NC}"
+        echo -e "  ${YELLOW}•${NC} Via IP:        ${CYAN}http://192.168.183.128/strapi/admin${NC}"
+        echo ""
+        warning_msg "Changes to source files will auto-reload!"
+    else
+        error_msg "Failed to start Strapi development!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Start Strapi Development (Cached)
+start_strapi_dev_cached() {
+    show_header
+    section_header "${SPARKLES} Starting Strapi (Development - with Cache)"
+    
+    info_msg "Starting Strapi dev mode with cached images (Fast!)..."
+    echo -e "${YELLOW}${LIGHTNING} Fast mode: Using existing build${NC}"
+    echo ""
+    
+    # Ensure network exists
+    ensure_network
+    
+    # Stop prod if running
+    sudo docker compose stop strapi 2>/dev/null || true
+    
+    show_loading "Starting Strapi dev from cache" 2
+    
+    echo -e "${YELLOW}${LIGHTNING} Development mode features:${NC}"
+    echo -e "  ${GREEN}•${NC} Hot-reload enabled"
+    echo -e "  ${GREEN}•${NC} Source code mounted as volume"
+    echo -e "  ${GREEN}•${NC} Direct port access (1337)"
+    echo -e "  ${GREEN}•${NC} All dev dependencies installed"
+    echo ""
+    
+    if docker compose -f docker-compose.strapi.dev.yml up -d; then
+        success_msg "Strapi development started with cache!"
+        
+        # Restart Nginx to recognize the strapi alias
+        info_msg "Reloading Nginx configuration..."
+        sudo docker compose restart nginx 2>/dev/null || true
+        
+        echo ""
+        info_msg "Access Points:"
+        echo -e "  ${GREEN}•${NC} Direct Access: ${CYAN}http://localhost:1337/admin${NC}"
+        echo -e "  ${GREEN}•${NC} Via Nginx:     ${CYAN}http://localhost/strapi/admin${NC}"
+        echo -e "  ${YELLOW}•${NC} Via IP:        ${CYAN}http://192.168.183.128/strapi/admin${NC}"
+        echo ""
+        warning_msg "Changes to source files will auto-reload!"
+    else
+        error_msg "Failed to start Strapi development!"
+        warning_msg "Try full build (option 3) if cached mode fails"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Stop Strapi
+stop_strapi() {
+    show_header
+    section_header "${STOP} Stopping Strapi"
+    
+    info_msg "Stopping all Strapi containers..."
+    echo ""
+    
+    # Stop both prod and dev
+    sudo docker compose stop strapi 2>/dev/null || true
+    docker compose -f docker-compose.strapi.dev.yml down 2>/dev/null || true
+    
+    success_msg "All Strapi containers stopped!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Strapi Status
+strapi_status() {
+    show_header
+    section_header "${CHART} Strapi Status"
+    
+    echo -e "${BOLD}${CYAN}Checking Strapi containers...${NC}"
+    echo ""
+    
+    # Check production
+    echo -e "${GREEN}Production Mode:${NC}"
+    if docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ghaemplast_strapi" > /dev/null 2>&1; then
+        docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ghaemplast_strapi"
+    else
+        echo -e "${GRAY}Not running${NC}"
+    fi
+    
+    echo ""
+    
+    # Check development
+    echo -e "${YELLOW}Development Mode:${NC}"
+    if docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ghaemplast_strapi_dev" > /dev/null 2>&1; then
+        docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ghaemplast_strapi_dev"
+    else
+        echo -e "${GRAY}Not running${NC}"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# View Strapi Logs Production
+view_strapi_logs_prod() {
+    show_header
+    section_header "${SEARCH} Strapi Production Logs"
+    
+    info_msg "Press Ctrl+C to stop watching logs"
+    echo ""
+    
+    docker logs -f --tail=50 ghaemplast_strapi 2>&1 || error_msg "Strapi production not running!"
+    
+    show_strapi_menu
+}
+
+# View Strapi Logs Development
+view_strapi_logs_dev() {
+    show_header
+    section_header "${SEARCH} Strapi Development Logs"
+    
+    info_msg "Press Ctrl+C to stop watching logs"
+    echo ""
+    
+    docker logs -f --tail=50 ghaemplast_strapi_dev 2>&1 || error_msg "Strapi development not running!"
+    
+    show_strapi_menu
+}
+
+# Rebuild Strapi Production
+rebuild_strapi_prod() {
+    show_header
+    section_header "${WRENCH} Rebuilding Strapi Production"
+    
+    warning_msg "This will rebuild Strapi from scratch"
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        info_msg "Stopping and rebuilding..."
+        sudo docker compose stop strapi
+        sudo docker compose build --no-cache strapi
+        sudo docker compose up -d strapi
+        success_msg "Strapi production rebuilt!"
+    else
+        info_msg "Operation cancelled"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Rebuild Strapi Development
+rebuild_strapi_dev() {
+    show_header
+    section_header "${WRENCH} Rebuilding Strapi Development"
+    
+    warning_msg "This will rebuild Strapi dev from scratch"
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        info_msg "Stopping and rebuilding..."
+        docker compose -f docker-compose.strapi.dev.yml down
+        docker compose -f docker-compose.strapi.dev.yml build --no-cache
+        docker compose -f docker-compose.strapi.dev.yml up -d
+        success_msg "Strapi development rebuilt!"
+    else
+        info_msg "Operation cancelled"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# Open Strapi Admin
+open_strapi_admin() {
+    show_header
+    section_header "${GLOBE} Opening Strapi Admin"
+    
+    # Check which mode is running
+    if docker ps | grep "ghaemplast_strapi_dev" > /dev/null 2>&1; then
+        info_msg "Opening Strapi Development Admin..."
+        xdg-open http://localhost:1337/admin 2>/dev/null || open http://localhost:1337/admin 2>/dev/null || echo -e "${YELLOW}Please open http://localhost:1337/admin manually${NC}"
+    elif docker ps | grep "ghaemplast_strapi" > /dev/null 2>&1; then
+        info_msg "Opening Strapi Production Admin..."
+        xdg-open http://localhost/strapi/admin 2>/dev/null || open http://localhost/strapi/admin 2>/dev/null || echo -e "${YELLOW}Please open http://localhost/strapi/admin manually${NC}"
+    else
+        error_msg "No Strapi instance is running!"
+        warning_msg "Start Strapi first (option 1 or 2)"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_strapi_menu
+}
+
+# ============================================================================
+#                    NEW DATABASE INFRASTRUCTURE FUNCTIONS
+# ============================================================================
+
+# Start database infrastructure
+start_db_infrastructure() {
+    show_header
+    section_header "${ROCKET} Starting Database Infrastructure"
+    
+    info_msg "Launching Enterprise Database Stack..."
+    echo ""
+    
+    cd database-infrastructure
+    
+    if [ ! -f .env ]; then
+        warning_msg ".env file not found. Creating from example..."
+        cp .env.example .env
+        success_msg ".env file created. Using default values."
+        echo ""
+    fi
+    
+    show_loading "Starting PostgreSQL Cluster" 2
+    show_loading "Starting Redis Sentinel Cluster" 2
+    show_loading "Starting ClickHouse Analytics" 2
+    show_loading "Starting MinIO Object Storage" 2
+    show_loading "Starting Monitoring Stack" 2
+    
+    echo ""
+    echo -e "${CYAN}${LIGHTNING} Executing: ./start.sh${NC}"
+    echo ""
+    
+    if bash start.sh; then
+        echo ""
+        success_msg "Database infrastructure started successfully!"
+        echo ""
+        info_msg "Access Points:"
+        echo -e "  ${GREEN}•${NC} Grafana:         ${CYAN}http://localhost:3000${NC}"
+        echo -e "  ${GREEN}•${NC} Prometheus:      ${CYAN}http://localhost:9090${NC}"
+        echo -e "  ${GREEN}•${NC} pgAdmin:         ${CYAN}http://localhost:5050${NC}"
+        echo -e "  ${GREEN}•${NC} Redis Commander: ${CYAN}http://localhost:8081${NC}"
+        echo -e "  ${GREEN}•${NC} MinIO Console:   ${CYAN}http://localhost:5115${NC}"
+    else
+        error_msg "Failed to start database infrastructure!"
+    fi
+    
+    cd ..
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# Start database infrastructure with cache (Fast mode - No rebuild)
+start_db_infrastructure_cached() {
+    show_header
+    section_header "${SPARKLES} Starting Database Infrastructure (Cached Mode)"
+    
+    info_msg "Fast boot - Using cached images..."
+    echo ""
+    
+    cd database-infrastructure
+    
+    if [ ! -f .env ]; then
+        warning_msg ".env file not found. Creating from example..."
+        cp .env.example .env
+        success_msg ".env file created. Using default values."
+        echo ""
+    fi
+    
+    echo -e "${YELLOW}${LIGHTNING} Fast Mode: Skipping image pull and rebuild${NC}"
+    echo ""
+    
+    show_loading "Starting services with cached images" 2
+    
+    echo -e "${CYAN}${LIGHTNING} Executing: docker compose up -d${NC}"
+    echo ""
+    
+    # Start without pulling or rebuilding
+    if docker compose -f docker-compose.db.yml up -d 2>&1 | grep -E "(Created|Started|Running|Error|Network)" || true; then
+        echo ""
+        success_msg "Database infrastructure started with cache!"
+        
+        show_loading "Waiting for services to initialize" 3
+        sleep 15
+        
+        echo ""
+        info_msg "Access Points:"
+        echo -e "  ${GREEN}•${NC} Grafana:         ${CYAN}http://localhost:3000${NC}"
+        echo -e "  ${GREEN}•${NC} Prometheus:      ${CYAN}http://localhost:9090${NC}"
+        echo -e "  ${GREEN}•${NC} pgAdmin:         ${CYAN}http://localhost:5050${NC}"
+        echo -e "  ${GREEN}•${NC} Redis Commander: ${CYAN}http://localhost:8081${NC}"
+        echo -e "  ${GREEN}•${NC} MinIO Console:   ${CYAN}http://localhost:5115${NC}"
+        
+        echo ""
+        echo -e "${BLUE}${ARROW} Run health check? [y/N]: ${NC}"
+        read -n 1 do_health
+        echo
+        if [[ $do_health =~ ^[Yy]$ ]]; then
+            echo ""
+            bash health-check.sh
+        fi
+    else
+        error_msg "Failed to start database infrastructure!"
+        warning_msg "Try using option 1 (Full Start) if cached mode fails"
+    fi
+    
+    cd ..
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# Run database health check
+run_db_health_check() {
+    show_header
+    section_header "${CHART} Database Health Check"
+    
+    info_msg "Running comprehensive health check..."
+    echo ""
+    
+    cd database-infrastructure
+    
+    if bash health-check.sh; then
+        success_msg "Health check completed successfully!"
+    else
+        warning_msg "Some health checks failed. Review the output above."
+    fi
+    
+    cd ..
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# PostgreSQL cluster shell
+postgresql_cluster_shell() {
+    show_header
+    section_header "${DATABASE} PostgreSQL Cluster Shell"
+    
+    echo -e "${BOLD}${CYAN}Select PostgreSQL instance:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} Primary (Write Operations)"
+    echo -e "${BLUE} 2)${NC} Replica 1 (Read-only)"
+    echo -e "${PURPLE} 3)${NC} Replica 2 (Read-only)"
+    echo -e "${CYAN} 4)${NC} Via PgBouncer (Connection Pool)"
+    echo ""
+    echo -ne "${BOLD}Choose option [1-4]: ${NC}"
+    read pg_choice
+    
+    case $pg_choice in
+        1)
+            info_msg "Connecting to PostgreSQL Primary..."
+            echo -e "${YELLOW}Type '\q' to exit${NC}"
+            echo ""
+            docker exec -it ghaemplast_postgres_primary psql -U ghaemplast -d ghaemplast_db
+            ;;
+        2)
+            info_msg "Connecting to PostgreSQL Replica 1..."
+            echo -e "${YELLOW}Type '\q' to exit${NC}"
+            echo ""
+            docker exec -it ghaemplast_postgres_replica_1 psql -U ghaemplast -d ghaemplast_db
+            ;;
+        3)
+            info_msg "Connecting to PostgreSQL Replica 2..."
+            echo -e "${YELLOW}Type '\q' to exit${NC}"
+            echo ""
+            docker exec -it ghaemplast_postgres_replica_2 psql -U ghaemplast -d ghaemplast_db
+            ;;
+        4)
+            info_msg "Connecting via PgBouncer..."
+            echo -e "${YELLOW}Type '\q' to exit${NC}"
+            echo ""
+            docker exec -it ghaemplast_pgbouncer psql -h localhost -p 5432 -U ghaemplast -d ghaemplast_db
+            ;;
+        *)
+            error_msg "Invalid option!"
+            ;;
+    esac
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# Redis cluster shell
+redis_cluster_shell() {
+    show_header
+    section_header "${DATABASE} Redis Cluster Shell"
+    
+    echo -e "${BOLD}${CYAN}Select Redis instance:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} Master (Read/Write)"
+    echo -e "${BLUE} 2)${NC} Replica 1 (Read-only)"
+    echo -e "${PURPLE} 3)${NC} Replica 2 (Read-only)"
+    echo -e "${CYAN} 4)${NC} Sentinel 1"
+    echo ""
+    echo -ne "${BOLD}Choose option [1-4]: ${NC}"
+    read redis_choice
+    
+    case $redis_choice in
+        1)
+            info_msg "Connecting to Redis Master..."
+            echo -e "${YELLOW}Type 'exit' to quit${NC}"
+            echo ""
+            docker exec -it ghaemplast_redis_master redis-cli -a redis_secure_password_2025
+            ;;
+        2)
+            info_msg "Connecting to Redis Replica 1..."
+            echo -e "${YELLOW}Type 'exit' to quit${NC}"
+            echo ""
+            docker exec -it ghaemplast_redis_replica_1 redis-cli -a redis_secure_password_2025
+            ;;
+        3)
+            info_msg "Connecting to Redis Replica 2..."
+            echo -e "${YELLOW}Type 'exit' to quit${NC}"
+            echo ""
+            docker exec -it ghaemplast_redis_replica_2 redis-cli -a redis_secure_password_2025
+            ;;
+        4)
+            info_msg "Connecting to Redis Sentinel 1..."
+            echo -e "${YELLOW}Type 'exit' to quit${NC}"
+            echo ""
+            docker exec -it ghaemplast_redis_sentinel_1 redis-cli -p 26379
+            ;;
+        *)
+            error_msg "Invalid option!"
+            ;;
+    esac
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# ClickHouse shell
+clickhouse_shell() {
+    show_header
+    section_header "${DATABASE} ClickHouse Analytics Shell"
+    
+    echo -e "${BOLD}${CYAN}Select ClickHouse shard:${NC}"
+    echo ""
+    echo -e "${GREEN} 1)${NC} Shard 1"
+    echo -e "${BLUE} 2)${NC} Shard 2"
+    echo ""
+    echo -ne "${BOLD}Choose option [1-2]: ${NC}"
+    read ch_choice
+    
+    case $ch_choice in
+        1)
+            info_msg "Connecting to ClickHouse Shard 1..."
+            echo -e "${YELLOW}Type 'exit' or 'quit' to exit${NC}"
+            echo ""
+            docker exec -it ghaemplast_clickhouse_shard1 clickhouse-client
+            ;;
+        2)
+            info_msg "Connecting to ClickHouse Shard 2..."
+            echo -e "${YELLOW}Type 'exit' or 'quit' to exit${NC}"
+            echo ""
+            docker exec -it ghaemplast_clickhouse_shard2 clickhouse-client
+            ;;
+        *)
+            error_msg "Invalid option!"
+            ;;
+    esac
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# Create full backup
+create_full_backup() {
+    show_header
+    section_header "${BACKUP} Creating Full Database Backup"
+    
+    info_msg "Starting automated backup process..."
+    echo ""
+    
+    cd database-infrastructure
+    
+    show_loading "Backing up PostgreSQL" 3
+    show_loading "Backing up Redis" 2
+    show_loading "Backing up ClickHouse" 2
+    show_loading "Backing up MinIO metadata" 2
+    show_loading "Compressing backups" 2
+    
+    echo ""
+    echo -e "${CYAN}${LIGHTNING} Executing: ./backup.sh${NC}"
+    echo ""
+    
+    if bash backup.sh; then
+        success_msg "Backup completed successfully!"
+        echo ""
+        info_msg "Backup location: database-infrastructure/backups/"
+    else
+        error_msg "Backup failed!"
+    fi
+    
+    cd ..
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# Show monitoring dashboards
+show_monitoring_dashboards() {
+    show_header
+    section_header "${CHART} Monitoring Dashboards"
+    
+    echo -e "${BOLD}${CYAN}Available Dashboards:${NC}"
+    echo ""
+    echo -e "${GREEN}${CHART} Grafana Dashboard${NC}"
+    echo -e "  URL: ${CYAN}http://localhost:3000${NC}"
+    echo -e "  User: ${YELLOW}admin${NC}"
+    echo -e "  Pass: ${YELLOW}(check .env file)${NC}"
+    echo ""
+    echo -e "${BLUE}${CHART} Prometheus Metrics${NC}"
+    echo -e "  URL: ${CYAN}http://localhost:9090${NC}"
+    echo ""
+    echo -e "${PURPLE}${DATABASE} pgAdmin (PostgreSQL)${NC}"
+    echo -e "  URL: ${CYAN}http://localhost:5050${NC}"
+    echo -e "  Email: ${YELLOW}admin@ghaemplast.com${NC}"
+    echo ""
+    echo -e "${ORANGE}${DATABASE} Redis Commander${NC}"
+    echo -e "  URL: ${CYAN}http://localhost:8081${NC}"
+    echo ""
+    echo -e "${MAGENTA}${FOLDER} MinIO Console${NC}"
+    echo -e "  URL: ${CYAN}http://localhost:9001${NC}"
+    echo -e "  User: ${YELLOW}minioadmin${NC}"
+    echo ""
+    
+    info_msg "Opening Grafana in browser..."
+    xdg-open http://localhost:3000 2>/dev/null || open http://localhost:3000 2>/dev/null || echo -e "${YELLOW}Please open http://localhost:3000 manually${NC}"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+    show_database_menu
+}
+
+# ============================================================================
+#                         LEGACY DATABASE FUNCTIONS
+# ============================================================================
+
 # MongoDB shell
 mongodb_shell() {
     show_header
-    section_header "${DATABASE} MongoDB Shell"
+    section_header "${DATABASE} MongoDB Shell (Legacy)"
     
     info_msg "Connecting to MongoDB container..."
     echo -e "${YELLOW}Type 'exit' to return to CLI${NC}"
@@ -872,18 +1654,20 @@ while true; do
     
     case $choice in
         1) start_services ;;
-        2) stop_services ;;
-        3) restart_services ;;
-        4) show_status_dashboard ;;
-        5) show_logs_menu ;;
-        6) show_service_menu ;;
-        7) show_database_menu ;;
-        8) show_cleanup_menu ;;
-        9) echo "Build & Deploy menu - Coming soon!" ;;
-        10) echo "Development tools menu - Coming soon!" ;;
-        11) echo "Backup & Restore menu - Coming soon!" ;;
-        12) show_quick_actions ;;
-        13) show_system_info ;;
+        2) start_services_cached ;;
+        3) stop_services ;;
+        4) restart_services ;;
+        5) show_status_dashboard ;;
+        6) show_logs_menu ;;
+        7) show_service_menu ;;
+        8) show_database_menu ;;
+        9) show_strapi_menu ;;
+        10) show_cleanup_menu ;;
+        11) echo "Build & Deploy menu - Coming soon!" ;;
+        12) echo "Development tools menu - Coming soon!" ;;
+        13) echo "Backup & Restore menu - Coming soon!" ;;
+        14) show_quick_actions ;;
+        15) show_system_info ;;
         0) 
             show_header
             echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
@@ -892,7 +1676,7 @@ while true; do
             exit 0
             ;;
         *)
-            error_msg "Invalid option! Please choose 0-13"
+            error_msg "Invalid option! Please choose 0-15"
             sleep 1
             ;;
     esac

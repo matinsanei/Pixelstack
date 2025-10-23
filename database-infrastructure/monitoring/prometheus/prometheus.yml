@@ -1,0 +1,87 @@
+# ═══════════════════════════════════════════════════════════════════
+# Prometheus Configuration
+# Monitoring for All Database Infrastructure
+# ═══════════════════════════════════════════════════════════════════
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'ghaemplast-production'
+    environment: 'production'
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          # - alertmanager:9093
+
+# Load rules once and periodically evaluate them
+rule_files:
+  - "/etc/prometheus/alerts/*.yml"
+
+# Scrape configurations
+scrape_configs:
+  # ─────────────────────────────────────────────────────────────────
+  # Prometheus Self-Monitoring
+  # ─────────────────────────────────────────────────────────────────
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # ─────────────────────────────────────────────────────────────────
+  # PostgreSQL Monitoring
+  # ─────────────────────────────────────────────────────────────────
+  - job_name: 'postgresql'
+    static_configs:
+      - targets: 
+          - 'postgres-exporter:9187'
+        labels:
+          instance: 'postgres-primary'
+          role: 'primary'
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Monitoring
+  # ─────────────────────────────────────────────────────────────────
+  - job_name: 'redis'
+    static_configs:
+      - targets: 
+          - 'redis-exporter:9121'
+        labels:
+          instance: 'redis-master'
+          role: 'master'
+
+  # ─────────────────────────────────────────────────────────────────
+  # ClickHouse Monitoring
+  # ─────────────────────────────────────────────────────────────────
+  - job_name: 'clickhouse'
+    static_configs:
+      - targets:
+          - 'clickhouse-shard1:8123'
+          - 'clickhouse-shard2:8123'
+        labels:
+          cluster: 'ghaemplast_cluster'
+    metrics_path: '/metrics'
+
+  # ─────────────────────────────────────────────────────────────────
+  # MinIO Monitoring
+  # ─────────────────────────────────────────────────────────────────
+  - job_name: 'minio'
+    metrics_path: /minio/v2/metrics/cluster
+    scheme: http
+    static_configs:
+      - targets:
+          - 'minio-1:9000'
+          - 'minio-2:9000'
+          - 'minio-3:9000'
+          - 'minio-4:9000'
+        labels:
+          cluster: 'minio-cluster'
+
+  # ─────────────────────────────────────────────────────────────────
+  # Node Exporter (if you add it)
+  # ─────────────────────────────────────────────────────────────────
+  # - job_name: 'node'
+  #   static_configs:
+  #     - targets: ['node-exporter:9100']

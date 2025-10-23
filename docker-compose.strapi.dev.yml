@@ -1,0 +1,50 @@
+# ===================================================================
+# docker-compose.strapi.dev.yml - Strapi Development Mode
+# ===================================================================
+
+services:
+  strapi-dev:
+    build:
+      context: .
+      dockerfile: ./my-cms/Dockerfile.dev
+      network: host
+    container_name: ghaemplast_strapi_dev
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    ports:
+      - "1337:1337"  # Direct access for development
+    networks:
+      ghaemplast-network:
+        aliases:
+          - strapi  # این alias باعث میشه Nginx بتونه به dev mode هم وصل بشه
+          - strapi-dev
+    environment:
+      - NODE_ENV=development
+      - HOST=0.0.0.0
+      - PORT=1337
+      - URL=http://localhost:1337
+      - ADMIN_URL=/admin
+      - DATABASE_CLIENT=sqlite
+      - DATABASE_FILENAME=.tmp/data.db
+      - APP_KEYS=toje0t8pbOQ477NO+7xIqQ==,HP7pRu9ZI4FtH4XuYvIlIg==,EWRixf+/umGG9HPD9oXyuQ==,vaYHDa+7PFlKrM1jUm3IFQ==
+      - API_TOKEN_SALT=TChKcgKUqam9jzKKXxSgAA==
+      - ADMIN_JWT_SECRET=ZOa2L4OlRSuhm0mTqWfHkA==
+      - TRANSFER_TOKEN_SALT=yZatFH5w+Q7Hms+8B2O9tg==
+      - ENCRYPTION_KEY=J3utiaSyfsT4xy+0vkt7Iw==
+      - JWT_SECRET=UMdiIr8rVePvgYDZuA7t2Q==
+    volumes:
+      - ./my-cms:/opt/app:rw  # Mount entire source for hot-reload
+      - /opt/app/node_modules  # Prevent overwriting node_modules
+      - strapi_dev_data:/opt/app/public/uploads
+      - ./my-cms/.tmp:/opt/app/.tmp:rw
+    restart: unless-stopped
+
+volumes:
+  strapi_dev_data:
+    driver: local
+
+networks:
+  ghaemplast-network:
+    name: ghaemplast-network
+    driver: bridge

@@ -1,0 +1,90 @@
+<?xml version="1.0"?>
+<!-- ═══════════════════════════════════════════════════════════════════
+     ClickHouse Configuration for Analytics & Reporting
+     Optimized for High-Performance E-commerce Analytics
+     ═══════════════════════════════════════════════════════════════════ -->
+
+<clickhouse>
+    <!-- Network Settings -->
+    <listen_host>::</listen_host>
+    <http_port>8123</http_port>
+    <tcp_port>9000</tcp_port>
+    
+    <!-- Paths -->
+    <path>/var/lib/clickhouse/</path>
+    <tmp_path>/var/lib/clickhouse/tmp/</tmp_path>
+    <user_files_path>/var/lib/clickhouse/user_files/</user_files_path>
+    <format_schema_path>/var/lib/clickhouse/format_schemas/</format_schema_path>
+    
+    <!-- Memory Settings -->
+    <max_server_memory_usage>8GB</max_server_memory_usage>
+    <max_memory_usage>4GB</max_memory_usage>
+    <max_bytes_before_external_group_by>2GB</max_bytes_before_external_group_by>
+    <max_bytes_before_external_sort>2GB</max_bytes_before_external_sort>
+    
+    <!-- Thread Settings -->
+    <max_thread_pool_size>10000</max_thread_pool_size>
+    <max_concurrent_queries>100</max_concurrent_queries>
+    
+    <!-- Compression -->
+    <compression>
+        <case>
+            <method>lz4</method>
+        </case>
+    </compression>
+    
+    <!-- Logging -->
+    <logger>
+        <level>information</level>
+        <log>/var/log/clickhouse-server/clickhouse-server.log</log>
+        <errorlog>/var/log/clickhouse-server/clickhouse-server.err.log</errorlog>
+        <size>1000M</size>
+        <count>10</count>
+    </logger>
+    
+    <!-- Query Log -->
+    <query_log>
+        <database>system</database>
+        <table>query_log</table>
+        <partition_by>toYYYYMM(event_date)</partition_by>
+        <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+    </query_log>
+    
+    <!-- Remote Servers for Clustering -->
+    <remote_servers>
+        <ghaemplast_cluster>
+            <shard>
+                <replica>
+                    <host>clickhouse-shard1</host>
+                    <port>9000</port>
+                </replica>
+            </shard>
+            <shard>
+                <replica>
+                    <host>clickhouse-shard2</host>
+                    <port>9000</port>
+                </replica>
+            </shard>
+        </ghaemplast_cluster>
+    </remote_servers>
+    
+    <!-- Distributed DDL -->
+    <distributed_ddl>
+        <path>/clickhouse/task_queue/ddl</path>
+    </distributed_ddl>
+    
+    <!-- Timezone -->
+    <timezone>UTC</timezone>
+    
+    <!-- Query Limits -->
+    <profiles>
+        <default>
+            <max_memory_usage>10000000000</max_memory_usage>
+            <use_uncompressed_cache>0</use_uncompressed_cache>
+            <load_balancing>random</load_balancing>
+        </default>
+    </profiles>
+    
+    <!-- Users are defined in users.xml -->
+    <users_config>users.xml</users_config>
+</clickhouse>
