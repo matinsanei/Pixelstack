@@ -24,7 +24,6 @@ services:
       - HOST=0.0.0.0
       - PORT=1337
       - URL=http://localhost:1337
-      - ADMIN_URL=/admin
       - DATABASE_CLIENT=sqlite
       - DATABASE_FILENAME=.tmp/data.db
       - APP_KEYS=toje0t8pbOQ477NO+7xIqQ==,HP7pRu9ZI4FtH4XuYvIlIg==,EWRixf+/umGG9HPD9oXyuQ==,vaYHDa+7PFlKrM1jUm3IFQ==

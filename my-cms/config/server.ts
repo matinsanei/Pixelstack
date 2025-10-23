@@ -4,22 +4,13 @@ export default ({ env }) => ({
   app: {
     keys: env.array('APP_KEYS'),
   },
-  // ===== CRITICAL FIX FOR SUBPATH DEPLOYMENT =====
-  url: env('URL', 'http://localhost:1337'), // Public URL where Strapi will be accessible
-  proxy: true, // Enable proxy support for proper header handling
+  // Public URL where Strapi is accessible (with subpath)
+  url: env('URL', 'http://localhost:1337'),
   
-  // تنظیمات مخصوص subpath deployment
+  // Enable proxy support - Strapi will trust X-Forwarded-* headers
+  proxy: true,
+  
   dirs: {
     public: './public',
-  },
-  
-  // کانفیگ middleware برای subpath
-  middleware: {
-    settings: {
-      // برای handling صحیح static files در subpath
-      static: {
-        maxAge: 60000,
-      },
-    },
   },
 });

@@ -17,13 +17,8 @@ export default ({ env }) => ({
     nps: env.bool('FLAG_NPS', true),
     promoteEE: env.bool('FLAG_PROMOTE_EE', true),
   },
-  // ===== CRITICAL FIX FOR SUBPATH DEPLOYMENT =====
-  url: env('ADMIN_URL', '/admin'), // Admin panel path relative to the base URL
-  path: '/admin', // Internal admin path - این باید همیشه /admin باشد
+  // Admin runs on /admin internally, accessed via /strapi/admin through Nginx
+  url: '/admin', 
+  path: '/admin',
   serveAdminPanel: env.bool('SERVE_ADMIN', true),
-  
-  // اضافه کردن base path برای static assets
-  build: {
-    backend: env('STRAPI_ADMIN_BACKEND_URL', '/strapi'),
-  },
 });
