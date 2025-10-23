@@ -309,9 +309,9 @@ services:
     container_name: ghaemplast_serverfrontend
     # Port not exposed externally - only accessible through nginx
     volumes:
-      # Mount source code for live development
+      # Mount source code for live development (but preserve node_modules)
       - ./serverfrontend:/app:rw
-      - /app/node_modules
+      - serverfrontend_node_modules:/app/node_modules
     environment:
       - NODE_ENV=development
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
@@ -331,6 +331,7 @@ volumes:
   strapi_data:
   strapi_database:
   custom_redis_data:
+  serverfrontend_node_modules:
 # =================== Network (شبکه داخلی برای ارتباط سرویس‌ها) ===================
 networks:
   ghaemplast-network:
