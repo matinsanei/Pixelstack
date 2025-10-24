@@ -1747,543 +1747,6 @@ if [ $# -gt 0 ]; then
     exit 0
 fi
 
-# Interactive mode
-while true; do
-    show_main_menu
-    read choice
-    
-    case $choice in
-        1) start_services ;;
-        2) start_services_cached ;;
-        3) stop_services ;;
-        4) restart_services ;;
-        5) show_status_dashboard ;;
-        6) show_logs_menu ;;
-        7) show_service_menu ;;
-        8) show_database_menu ;;
-        9) show_strapi_menu ;;
-        10) show_cleanup_menu ;;
-        11) echo "Build & Deploy menu - Coming soon!" ;;
-        12) echo "Development tools menu - Coming soon!" ;;
-        13) echo "Backup & Restore menu - Coming soon!" ;;
-        14) show_quick_actions ;;
-        15) show_system_info ;;
-        16) config_management_menu ;;
-        0) 
-            show_header
-            echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
-            echo -e "${CYAN}${SPARKLES} May your code always compile and your servers never crash! ${SPARKLES}${NC}"
-            echo ""
-            exit 0
-            ;;
-        *)
-            error_msg "Invalid option! Please choose 0-16"
-            sleep 1
-            ;;
-    esac
-done
-
-# ============================================================================
-#                           ADDITIONAL FUNCTIONS
-# ============================================================================
-
-# Clean Docker cache
-clean_docker_cache() {
-    show_header
-    section_header "${CLEAN} Cleaning Docker Cache"
-    
-    warning_msg "This will remove all unused Docker cache."
-    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
-    read -n 1 confirmation
-    echo
-    
-    if [[ $confirmation =~ ^[Yy]$ ]]; then
-        echo ""
-        show_loading "Cleaning Docker build cache" 3
-        docker builder prune -f
-        success_msg "Docker cache cleaned successfully!"
-    else
-        info_msg "Operation cancelled."
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Remove unused images
-remove_unused_images() {
-    show_header
-    section_header "${CLEAN} Removing Unused Images"
-    
-    warning_msg "This will remove all dangling Docker images."
-    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
-    read -n 1 confirmation
-    echo
-    
-    if [[ $confirmation =~ ^[Yy]$ ]]; then
-        echo ""
-        show_loading "Removing unused images" 3
-        docker image prune -f
-        success_msg "Unused images removed successfully!"
-    else
-        info_msg "Operation cancelled."
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Remove unused volumes
-remove_unused_volumes() {
-    show_header
-    section_header "${CLEAN} Removing Unused Volumes"
-    
-    warning_msg "This will remove all unused Docker volumes."
-    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
-    read -n 1 confirmation
-    echo
-    
-    if [[ $confirmation =~ ^[Yy]$ ]]; then
-        echo ""
-        show_loading "Removing unused volumes" 3
-        docker volume prune -f
-        success_msg "Unused volumes removed successfully!"
-    else
-        info_msg "Operation cancelled."
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Remove unused networks
-remove_unused_networks() {
-    show_header
-    section_header "${CLEAN} Removing Unused Networks"
-    
-    warning_msg "This will remove all unused Docker networks."
-    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
-    read -n 1 confirmation
-    echo
-    
-    if [[ $confirmation =~ ^[Yy]$ ]]; then
-        echo ""
-        show_loading "Removing unused networks" 3
-        docker network prune -f
-        success_msg "Unused networks removed successfully!"
-    else
-        info_msg "Operation cancelled."
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Full system cleanup
-full_system_cleanup() {
-    show_header
-    section_header "${EXPLOSION} Full System Cleanup"
-    
-    error_msg "WARNING: This will remove ALL unused Docker resources!"
-    warning_msg "This includes: images, containers, volumes, networks, and build cache"
-    echo ""
-    echo -ne "${BOLD}${RED}Are you absolutely sure? Type 'YES' to continue: ${NC}"
-    read confirmation
-    
-    if [ "$confirmation" = "YES" ]; then
-        echo ""
-        show_loading "Performing full system cleanup" 5
-        docker system prune -af --volumes
-        success_msg "Full system cleanup completed!"
-        
-        echo ""
-        section_header "${CHART} Cleanup Results"
-        echo -e "${CYAN}${ARROW} Docker system pruned${NC}"
-        echo -e "${CYAN}${ARROW} Disk space freed${NC}"
-        show_disk_usage
-    else
-        info_msg "Operation cancelled."
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Show disk usage
-show_disk_usage() {
-    show_header
-    section_header "${CHART} Disk Usage Analysis"
-    
-    echo -e "${BOLD}${CYAN}Docker Disk Usage:${NC}"
-    docker system df
-    
-    echo ""
-    echo -e "${BOLD}${CYAN}System Disk Usage:${NC}"
-    df -h
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Optimize Docker
-optimize_docker() {
-    show_header
-    section_header "${GEAR} Docker Optimization"
-    
-    info_msg "Running Docker optimization tasks..."
-    echo ""
-    
-    echo -e "${CYAN}${ARROW} Cleaning build cache...${NC}"
-    docker builder prune -f
-    
-    echo -e "${CYAN}${ARROW} Removing dangling images...${NC}"
-    docker image prune -f
-    
-    echo -e "${CYAN}${ARROW} Optimizing container logs...${NC}"
-    # Truncate large log files
-    sudo find /var/lib/docker/containers -name "*.log" -size +100M -exec truncate -s 50M {} \; 2>/dev/null || true
-    
-    success_msg "Docker optimization completed!"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# PostgreSQL shell
-postgresql_shell() {
-    show_header
-    section_header "${DATABASE} PostgreSQL Shell (Saleor)"
-    
-    info_msg "Connecting to Saleor PostgreSQL database..."
-    echo -e "${YELLOW}Type '\\q' to exit PostgreSQL shell${NC}"
-    echo ""
-    
-    docker exec -it ghaemplast_saleor_db psql -U saleor -d saleor
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Create database backup
-create_db_backup() {
-    show_header
-    section_header "${BACKUP} Creating Database Backup"
-    
-    local timestamp=$(date +"%Y%m%d_%H%M%S")
-    local backup_dir="backups"
-    mkdir -p "$backup_dir"
-    
-    info_msg "Creating backups for all databases..."
-    echo ""
-    
-    # MongoDB backup
-    echo -e "${CYAN}${ARROW} Backing up MongoDB...${NC}"
-    docker exec ghaemplast_mongodb mongodump --username admin --password strongPassword123 --authenticationDatabase admin --out /tmp/backup
-    docker cp ghaemplast_mongodb:/tmp/backup "$backup_dir/mongodb_$timestamp"
-    
-    # PostgreSQL backup
-    echo -e "${CYAN}${ARROW} Backing up PostgreSQL...${NC}"
-    docker exec ghaemplast_saleor_db pg_dump -U saleor saleor > "$backup_dir/postgresql_$timestamp.sql"
-    
-    success_msg "Database backups created in: $backup_dir"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Restore database backup
-restore_db_backup() {
-    show_header
-    section_header "${BACKUP} Restore Database Backup"
-    
-    warning_msg "Database restore feature coming soon!"
-    echo -e "${CYAN}${ARROW} This will allow restoring from previous backups${NC}"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Database status
-database_status() {
-    show_header
-    section_header "${CHART} Database Status"
-    
-    echo -e "${BOLD}${CYAN}MongoDB Status:${NC}"
-    docker exec ghaemplast_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin --eval "db.runCommand('ping')" 2>/dev/null || echo "MongoDB not accessible"
-    
-    echo ""
-    echo -e "${BOLD}${CYAN}PostgreSQL Status:${NC}"
-    docker exec ghaemplast_saleor_db pg_isready -U saleor 2>/dev/null || echo "PostgreSQL not accessible"
-    
-    echo ""
-    echo -e "${BOLD}${CYAN}Redis Status:${NC}"
-    docker exec ghaemplast_custom_redis redis-cli --no-auth-warning -a redisPassword123 ping 2>/dev/null || echo "Redis not accessible"
-    docker exec ghaemplast_saleor_redis redis-cli ping 2>/dev/null || echo "Saleor Redis not accessible"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Clean database
-clean_database() {
-    show_header
-    section_header "${CLEAN} Clean Database"
-    
-    error_msg "WARNING: This operation is destructive!"
-    warning_msg "This will clean all development data from databases."
-    echo ""
-    echo -ne "${BOLD}${RED}Type 'CLEAN' to confirm: ${NC}"
-    read confirmation
-    
-    if [ "$confirmation" = "CLEAN" ]; then
-        echo ""
-        warning_msg "Database cleaning feature coming soon!"
-        info_msg "This will include options to clean test data, reset schemas, etc."
-    else
-        info_msg "Operation cancelled."
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Database logs
-database_logs() {
-    show_header
-    section_header "${SEARCH} Database Logs"
-    
-    echo -e "${BOLD}${CYAN}Select database to view logs:${NC}"
-    echo ""
-    echo -e "${GREEN}1)${NC} MongoDB"
-    echo -e "${BLUE}2)${NC} PostgreSQL (Saleor)"
-    echo -e "${YELLOW}3)${NC} Redis (Custom)"
-    echo -e "${PURPLE}4)${NC} Redis (Saleor)"
-    echo ""
-    echo -ne "${BOLD}Choose [1-4]: ${NC}"
-    read choice
-    
-    case $choice in
-        1) view_service_logs "ghaemplast_mongodb" ;;
-        2) view_service_logs "ghaemplast_saleor_db" ;;
-        3) view_service_logs "ghaemplast_custom_redis" ;;
-        4) view_service_logs "ghaemplast_saleor_redis" ;;
-        *) error_msg "Invalid option!" ;;
-    esac
-}
-
-# Service health check
-service_health_check() {
-    show_header
-    section_header "${SHIELD} Service Health Check"
-    
-    echo -e "${CYAN}${ARROW} Running comprehensive health checks...${NC}"
-    show_loading "Checking all services" 3
-    
-    show_status_dashboard
-}
-
-# Service inspection
-service_inspection() {
-    show_header
-    section_header "${SEARCH} Service Inspection"
-    
-    echo -e "${BOLD}${CYAN}Select service to inspect:${NC}"
-    echo ""
-    
-    local services=("nginx" "custom-api" "web-frontend" "admin-frontend" "mongodb" "custom-redis" 
-                   "saleor-api" "saleor-dashboard" "saleor-db" "saleor-redis" "strapi" 
-                   "jaeger" "mailpit" "serverfrontend")
-    
-    for i in "${!services[@]}"; do
-        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
-    done
-    
-    echo ""
-    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
-    read choice
-    
-    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
-        local service="${services[$((choice-1))]}"
-        echo ""
-        info_msg "Inspecting service: $service"
-        echo ""
-        
-        # Get container name
-        local container_name="ghaemplast_$service"
-        
-        echo -e "${BOLD}${CYAN}Container Details:${NC}"
-        docker inspect "$container_name" | head -50
-        
-        echo ""
-        echo -e "${BOLD}${CYAN}Resource Usage:${NC}"
-        docker stats "$container_name" --no-stream
-    else
-        error_msg "Invalid selection!"
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Scale services
-scale_services() {
-    show_header
-    section_header "${LIGHTNING} Scale Services"
-    
-    warning_msg "Service scaling coming soon in next version!"
-    echo -e "${CYAN}${ARROW} This feature will allow horizontal scaling of services${NC}"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Rebuild service
-rebuild_service() {
-    show_header
-    section_header "${WRENCH} Rebuild Service"
-    
-    echo -e "${BOLD}${CYAN}Select service to rebuild:${NC}"
-    echo ""
-    
-    local services=("custom-api" "web-frontend" "admin-frontend" "strapi" "serverfrontend")
-    
-    for i in "${!services[@]}"; do
-        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
-    done
-    
-    echo ""
-    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
-    read choice
-    
-    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
-        local service="${services[$((choice-1))]}"
-        echo ""
-        warning_msg "This will rebuild the $service service from scratch."
-        echo -ne "${BOLD}Continue? [y/N]: ${NC}"
-        read -n 1 confirmation
-        echo
-        
-        if [[ $confirmation =~ ^[Yy]$ ]]; then
-            info_msg "Rebuilding service: $service"
-            show_loading "Building service" 5
-            
-            sudo docker compose stop "$service"
-            sudo docker compose build --no-cache "$service"
-            sudo docker compose up -d "$service"
-            
-            success_msg "Service $service rebuilt successfully!"
-        else
-            info_msg "Operation cancelled."
-        fi
-    else
-        error_msg "Invalid selection!"
-    fi
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Quick restart
-quick_restart() {
-    show_header
-    section_header "${GEAR} Quick Restart"
-    
-    info_msg "Performing quick restart of core services..."
-    show_loading "Restarting services" 3
-    
-    sudo docker compose restart nginx custom-api web-frontend
-    
-    success_msg "Core services restarted successfully!"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Quick logs
-quick_logs() {
-    show_header
-    section_header "${SEARCH} Quick Logs - Last 20 lines"
-    
-    echo -e "${CYAN}${ARROW} Recent logs from all services:${NC}"
-    echo ""
-    
-    sudo docker compose logs --tail=20
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Quick cleanup
-quick_cleanup() {
-    show_header
-    section_header "${CLEAN} Quick Cleanup"
-    
-    info_msg "Running quick cleanup..."
-    echo ""
-    
-    echo -e "${CYAN}${ARROW} Removing dangling images...${NC}"
-    docker image prune -f
-    
-    echo -e "${CYAN}${ARROW} Cleaning build cache...${NC}"
-    docker builder prune -f
-    
-    success_msg "Quick cleanup completed!"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Quick backup
-quick_backup() {
-    show_header
-    section_header "${BACKUP} Quick Backup"
-    
-    local timestamp=$(date +"%Y%m%d_%H%M%S")
-    local backup_dir="quick_backups"
-    mkdir -p "$backup_dir"
-    
-    info_msg "Creating quick backup of critical data..."
-    show_loading "Backing up configuration files" 3
-    
-    # Backup configuration files
-    cp docker-compose.yml "$backup_dir/docker-compose_$timestamp.yml"
-    cp -r nginx "$backup_dir/nginx_$timestamp" 2>/dev/null || true
-    
-    success_msg "Quick backup saved to: $backup_dir"
-    
-    echo ""
-    echo -ne "${BOLD}Press Enter to continue...${NC}"
-    read
-}
-
-# Health check all
-health_check_all() {
-    show_header
-    section_header "${SHIELD} Health Check All Services"
-    
-    info_msg "Running comprehensive health checks..."
-    show_loading "Checking service health" 3
-    
-    show_status_dashboard
-}
 
 # ============================================================================
 #                        CONFIGURATION MANAGEMENT
@@ -2986,4 +2449,541 @@ restore_configs() {
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
     read
+}
+# Interactive mode
+while true; do
+    show_main_menu
+    read choice
+    
+    case $choice in
+        1) start_services ;;
+        2) start_services_cached ;;
+        3) stop_services ;;
+        4) restart_services ;;
+        5) show_status_dashboard ;;
+        6) show_logs_menu ;;
+        7) show_service_menu ;;
+        8) show_database_menu ;;
+        9) show_strapi_menu ;;
+        10) show_cleanup_menu ;;
+        11) echo "Build & Deploy menu - Coming soon!" ;;
+        12) echo "Development tools menu - Coming soon!" ;;
+        13) echo "Backup & Restore menu - Coming soon!" ;;
+        14) show_quick_actions ;;
+        15) show_system_info ;;
+        16) config_management_menu ;;
+        0) 
+            show_header
+            echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
+            echo -e "${CYAN}${SPARKLES} May your code always compile and your servers never crash! ${SPARKLES}${NC}"
+            echo ""
+            exit 0
+            ;;
+        *)
+            error_msg "Invalid option! Please choose 0-16"
+            sleep 1
+            ;;
+    esac
+done
+
+# ============================================================================
+#                           ADDITIONAL FUNCTIONS
+# ============================================================================
+
+# Clean Docker cache
+clean_docker_cache() {
+    show_header
+    section_header "${CLEAN} Cleaning Docker Cache"
+    
+    warning_msg "This will remove all unused Docker cache."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Cleaning Docker build cache" 3
+        docker builder prune -f
+        success_msg "Docker cache cleaned successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Remove unused images
+remove_unused_images() {
+    show_header
+    section_header "${CLEAN} Removing Unused Images"
+    
+    warning_msg "This will remove all dangling Docker images."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Removing unused images" 3
+        docker image prune -f
+        success_msg "Unused images removed successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Remove unused volumes
+remove_unused_volumes() {
+    show_header
+    section_header "${CLEAN} Removing Unused Volumes"
+    
+    warning_msg "This will remove all unused Docker volumes."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Removing unused volumes" 3
+        docker volume prune -f
+        success_msg "Unused volumes removed successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Remove unused networks
+remove_unused_networks() {
+    show_header
+    section_header "${CLEAN} Removing Unused Networks"
+    
+    warning_msg "This will remove all unused Docker networks."
+    echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+    read -n 1 confirmation
+    echo
+    
+    if [[ $confirmation =~ ^[Yy]$ ]]; then
+        echo ""
+        show_loading "Removing unused networks" 3
+        docker network prune -f
+        success_msg "Unused networks removed successfully!"
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Full system cleanup
+full_system_cleanup() {
+    show_header
+    section_header "${EXPLOSION} Full System Cleanup"
+    
+    error_msg "WARNING: This will remove ALL unused Docker resources!"
+    warning_msg "This includes: images, containers, volumes, networks, and build cache"
+    echo ""
+    echo -ne "${BOLD}${RED}Are you absolutely sure? Type 'YES' to continue: ${NC}"
+    read confirmation
+    
+    if [ "$confirmation" = "YES" ]; then
+        echo ""
+        show_loading "Performing full system cleanup" 5
+        docker system prune -af --volumes
+        success_msg "Full system cleanup completed!"
+        
+        echo ""
+        section_header "${CHART} Cleanup Results"
+        echo -e "${CYAN}${ARROW} Docker system pruned${NC}"
+        echo -e "${CYAN}${ARROW} Disk space freed${NC}"
+        show_disk_usage
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show disk usage
+show_disk_usage() {
+    show_header
+    section_header "${CHART} Disk Usage Analysis"
+    
+    echo -e "${BOLD}${CYAN}Docker Disk Usage:${NC}"
+    docker system df
+    
+    echo ""
+    echo -e "${BOLD}${CYAN}System Disk Usage:${NC}"
+    df -h
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Optimize Docker
+optimize_docker() {
+    show_header
+    section_header "${GEAR} Docker Optimization"
+    
+    info_msg "Running Docker optimization tasks..."
+    echo ""
+    
+    echo -e "${CYAN}${ARROW} Cleaning build cache...${NC}"
+    docker builder prune -f
+    
+    echo -e "${CYAN}${ARROW} Removing dangling images...${NC}"
+    docker image prune -f
+    
+    echo -e "${CYAN}${ARROW} Optimizing container logs...${NC}"
+    # Truncate large log files
+    sudo find /var/lib/docker/containers -name "*.log" -size +100M -exec truncate -s 50M {} \; 2>/dev/null || true
+    
+    success_msg "Docker optimization completed!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# PostgreSQL shell
+postgresql_shell() {
+    show_header
+    section_header "${DATABASE} PostgreSQL Shell (Saleor)"
+    
+    info_msg "Connecting to Saleor PostgreSQL database..."
+    echo -e "${YELLOW}Type '\\q' to exit PostgreSQL shell${NC}"
+    echo ""
+    
+    docker exec -it ghaemplast_saleor_db psql -U saleor -d saleor
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Create database backup
+create_db_backup() {
+    show_header
+    section_header "${BACKUP} Creating Database Backup"
+    
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="backups"
+    mkdir -p "$backup_dir"
+    
+    info_msg "Creating backups for all databases..."
+    echo ""
+    
+    # MongoDB backup
+    echo -e "${CYAN}${ARROW} Backing up MongoDB...${NC}"
+    docker exec ghaemplast_mongodb mongodump --username admin --password strongPassword123 --authenticationDatabase admin --out /tmp/backup
+    docker cp ghaemplast_mongodb:/tmp/backup "$backup_dir/mongodb_$timestamp"
+    
+    # PostgreSQL backup
+    echo -e "${CYAN}${ARROW} Backing up PostgreSQL...${NC}"
+    docker exec ghaemplast_saleor_db pg_dump -U saleor saleor > "$backup_dir/postgresql_$timestamp.sql"
+    
+    success_msg "Database backups created in: $backup_dir"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Restore database backup
+restore_db_backup() {
+    show_header
+    section_header "${BACKUP} Restore Database Backup"
+    
+    warning_msg "Database restore feature coming soon!"
+    echo -e "${CYAN}${ARROW} This will allow restoring from previous backups${NC}"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Database status
+database_status() {
+    show_header
+    section_header "${CHART} Database Status"
+    
+    echo -e "${BOLD}${CYAN}MongoDB Status:${NC}"
+    docker exec ghaemplast_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin --eval "db.runCommand('ping')" 2>/dev/null || echo "MongoDB not accessible"
+    
+    echo ""
+    echo -e "${BOLD}${CYAN}PostgreSQL Status:${NC}"
+    docker exec ghaemplast_saleor_db pg_isready -U saleor 2>/dev/null || echo "PostgreSQL not accessible"
+    
+    echo ""
+    echo -e "${BOLD}${CYAN}Redis Status:${NC}"
+    docker exec ghaemplast_custom_redis redis-cli --no-auth-warning -a redisPassword123 ping 2>/dev/null || echo "Redis not accessible"
+    docker exec ghaemplast_saleor_redis redis-cli ping 2>/dev/null || echo "Saleor Redis not accessible"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Clean database
+clean_database() {
+    show_header
+    section_header "${CLEAN} Clean Database"
+    
+    error_msg "WARNING: This operation is destructive!"
+    warning_msg "This will clean all development data from databases."
+    echo ""
+    echo -ne "${BOLD}${RED}Type 'CLEAN' to confirm: ${NC}"
+    read confirmation
+    
+    if [ "$confirmation" = "CLEAN" ]; then
+        echo ""
+        warning_msg "Database cleaning feature coming soon!"
+        info_msg "This will include options to clean test data, reset schemas, etc."
+    else
+        info_msg "Operation cancelled."
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Database logs
+database_logs() {
+    show_header
+    section_header "${SEARCH} Database Logs"
+    
+    echo -e "${BOLD}${CYAN}Select database to view logs:${NC}"
+    echo ""
+    echo -e "${GREEN}1)${NC} MongoDB"
+    echo -e "${BLUE}2)${NC} PostgreSQL (Saleor)"
+    echo -e "${YELLOW}3)${NC} Redis (Custom)"
+    echo -e "${PURPLE}4)${NC} Redis (Saleor)"
+    echo ""
+    echo -ne "${BOLD}Choose [1-4]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) view_service_logs "ghaemplast_mongodb" ;;
+        2) view_service_logs "ghaemplast_saleor_db" ;;
+        3) view_service_logs "ghaemplast_custom_redis" ;;
+        4) view_service_logs "ghaemplast_saleor_redis" ;;
+        *) error_msg "Invalid option!" ;;
+    esac
+}
+
+# Service health check
+service_health_check() {
+    show_header
+    section_header "${SHIELD} Service Health Check"
+    
+    echo -e "${CYAN}${ARROW} Running comprehensive health checks...${NC}"
+    show_loading "Checking all services" 3
+    
+    show_status_dashboard
+}
+
+# Service inspection
+service_inspection() {
+    show_header
+    section_header "${SEARCH} Service Inspection"
+    
+    echo -e "${BOLD}${CYAN}Select service to inspect:${NC}"
+    echo ""
+    
+    local services=("nginx" "custom-api" "web-frontend" "admin-frontend" "mongodb" "custom-redis" 
+                   "saleor-api" "saleor-dashboard" "saleor-db" "saleor-redis" "strapi" 
+                   "jaeger" "mailpit" "serverfrontend")
+    
+    for i in "${!services[@]}"; do
+        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
+    done
+    
+    echo ""
+    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
+    read choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
+        local service="${services[$((choice-1))]}"
+        echo ""
+        info_msg "Inspecting service: $service"
+        echo ""
+        
+        # Get container name
+        local container_name="ghaemplast_$service"
+        
+        echo -e "${BOLD}${CYAN}Container Details:${NC}"
+        docker inspect "$container_name" | head -50
+        
+        echo ""
+        echo -e "${BOLD}${CYAN}Resource Usage:${NC}"
+        docker stats "$container_name" --no-stream
+    else
+        error_msg "Invalid selection!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Scale services
+scale_services() {
+    show_header
+    section_header "${LIGHTNING} Scale Services"
+    
+    warning_msg "Service scaling coming soon in next version!"
+    echo -e "${CYAN}${ARROW} This feature will allow horizontal scaling of services${NC}"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Rebuild service
+rebuild_service() {
+    show_header
+    section_header "${WRENCH} Rebuild Service"
+    
+    echo -e "${BOLD}${CYAN}Select service to rebuild:${NC}"
+    echo ""
+    
+    local services=("custom-api" "web-frontend" "admin-frontend" "strapi" "serverfrontend")
+    
+    for i in "${!services[@]}"; do
+        echo -e "${GREEN}$((i+1)))${NC} ${services[i]}"
+    done
+    
+    echo ""
+    echo -ne "${BOLD}Select service [1-${#services[@]}]: ${NC}"
+    read choice
+    
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#services[@]}" ]; then
+        local service="${services[$((choice-1))]}"
+        echo ""
+        warning_msg "This will rebuild the $service service from scratch."
+        echo -ne "${BOLD}Continue? [y/N]: ${NC}"
+        read -n 1 confirmation
+        echo
+        
+        if [[ $confirmation =~ ^[Yy]$ ]]; then
+            info_msg "Rebuilding service: $service"
+            show_loading "Building service" 5
+            
+            sudo docker compose stop "$service"
+            sudo docker compose build --no-cache "$service"
+            sudo docker compose up -d "$service"
+            
+            success_msg "Service $service rebuilt successfully!"
+        else
+            info_msg "Operation cancelled."
+        fi
+    else
+        error_msg "Invalid selection!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick restart
+quick_restart() {
+    show_header
+    section_header "${GEAR} Quick Restart"
+    
+    info_msg "Performing quick restart of core services..."
+    show_loading "Restarting services" 3
+    
+    sudo docker compose restart nginx custom-api web-frontend
+    
+    success_msg "Core services restarted successfully!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick logs
+quick_logs() {
+    show_header
+    section_header "${SEARCH} Quick Logs - Last 20 lines"
+    
+    echo -e "${CYAN}${ARROW} Recent logs from all services:${NC}"
+    echo ""
+    
+    sudo docker compose logs --tail=20
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick cleanup
+quick_cleanup() {
+    show_header
+    section_header "${CLEAN} Quick Cleanup"
+    
+    info_msg "Running quick cleanup..."
+    echo ""
+    
+    echo -e "${CYAN}${ARROW} Removing dangling images...${NC}"
+    docker image prune -f
+    
+    echo -e "${CYAN}${ARROW} Cleaning build cache...${NC}"
+    docker builder prune -f
+    
+    success_msg "Quick cleanup completed!"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Quick backup
+quick_backup() {
+    show_header
+    section_header "${BACKUP} Quick Backup"
+    
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="quick_backups"
+    mkdir -p "$backup_dir"
+    
+    info_msg "Creating quick backup of critical data..."
+    show_loading "Backing up configuration files" 3
+    
+    # Backup configuration files
+    cp docker-compose.yml "$backup_dir/docker-compose_$timestamp.yml"
+    cp -r nginx "$backup_dir/nginx_$timestamp" 2>/dev/null || true
+    
+    success_msg "Quick backup saved to: $backup_dir"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Health check all
+health_check_all() {
+    show_header
+    section_header "${SHIELD} Health Check All Services"
+    
+    info_msg "Running comprehensive health checks..."
+    show_loading "Checking service health" 3
+    
+    show_status_dashboard
 }
