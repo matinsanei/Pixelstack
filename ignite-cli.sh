@@ -208,10 +208,11 @@ show_main_menu() {
     echo -e "${BLUE}13)${NC} ${BACKUP} Backup & Restore"
     echo -e "${PURPLE}14)${NC} ${MAGIC} Quick Actions"
     echo -e "${RED}15)${NC} ${ROBOT} System Information"
+    echo -e "${CYAN}16)${NC} ${WRENCH} Configuration Management"
     echo ""
     echo -e "${DIM} 0)${NC} ${ARROW} Exit"
     echo ""
-    echo -ne "${BOLD}${WHITE}Choose option [0-15]: ${NC}"
+    echo -ne "${BOLD}${WHITE}Choose option [0-16]: ${NC}"
 }
 
 # Start all services
@@ -1767,6 +1768,7 @@ while true; do
         13) echo "Backup & Restore menu - Coming soon!" ;;
         14) show_quick_actions ;;
         15) show_system_info ;;
+        16) config_management_menu ;;
         0) 
             show_header
             echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
@@ -1775,7 +1777,7 @@ while true; do
             exit 0
             ;;
         *)
-            error_msg "Invalid option! Please choose 0-15"
+            error_msg "Invalid option! Please choose 0-16"
             sleep 1
             ;;
     esac
@@ -2281,4 +2283,707 @@ health_check_all() {
     show_loading "Checking service health" 3
     
     show_status_dashboard
+}
+
+# ============================================================================
+#                        CONFIGURATION MANAGEMENT
+# ============================================================================
+
+# Main Configuration Management Menu
+config_management_menu() {
+    while true; do
+        show_header
+        section_header "${WRENCH} Configuration Management"
+        
+        echo -e "${BOLD}${CYAN}What would you like to manage?${NC}"
+        echo ""
+        echo -e "${GREEN} 1)${NC} ${GEAR} Nginx Configuration"
+        echo -e "${BLUE} 2)${NC} ${DATABASE} Docker Compose (Services & Ports)"
+        echo -e "${PURPLE} 3)${NC} ${SHIELD} Firewall & Network Rules"
+        echo -e "${YELLOW} 4)${NC} ${PACKAGE} Container Port Mappings"
+        echo -e "${CYAN} 5)${NC} ${WRENCH} Environment Variables (.env)"
+        echo -e "${MAGENTA} 6)${NC} ${GLOBE} Service URLs & Endpoints"
+        echo -e "${ORANGE} 7)${NC} ${CHART} View All Configurations"
+        echo -e "${WHITE} 8)${NC} ${BACKUP} Backup Configurations"
+        echo -e "${RED} 9)${NC} ${MAGIC} Restore Configurations"
+        echo ""
+        echo -e "${DIM} 0)${NC} ${ARROW} Back to Main Menu"
+        echo ""
+        echo -ne "${BOLD}${WHITE}Choose option [0-9]: ${NC}"
+        read choice
+        
+        case $choice in
+            1) nginx_config_menu ;;
+            2) docker_compose_config_menu ;;
+            3) firewall_management_menu ;;
+            4) port_mappings_menu ;;
+            5) env_variables_menu ;;
+            6) service_urls_menu ;;
+            7) view_all_configs ;;
+            8) backup_configs ;;
+            9) restore_configs ;;
+            0) return ;;
+            *) error_msg "Invalid option!" 
+               sleep 1 ;;
+        esac
+    done
+}
+
+# Nginx Configuration Menu
+nginx_config_menu() {
+    while true; do
+        show_header
+        section_header "${GEAR} Nginx Configuration Manager"
+        
+        echo -e "${BOLD}${CYAN}Nginx Management Options:${NC}"
+        echo ""
+        echo -e "${GREEN} 1)${NC} View Current nginx.conf"
+        echo -e "${BLUE} 2)${NC} Edit nginx.conf (nano)"
+        echo -e "${PURPLE} 3)${NC} Edit nginx.conf (vi)"
+        echo -e "${YELLOW} 4)${NC} Test Nginx Configuration"
+        echo -e "${CYAN} 5)${NC} Reload Nginx (Apply Changes)"
+        echo -e "${MAGENTA} 6)${NC} Restart Nginx Container"
+        echo -e "${ORANGE} 7)${NC} View Nginx Error Logs"
+        echo -e "${WHITE} 8)${NC} View Nginx Access Logs"
+        echo -e "${RED} 9)${NC} Backup nginx.conf"
+        echo -e "${GREEN}10)${NC} Show Active Routes"
+        echo ""
+        echo -e "${DIM} 0)${NC} ${ARROW} Back"
+        echo ""
+        echo -ne "${BOLD}Choose [0-10]: ${NC}"
+        read choice
+        
+        case $choice in
+            1) view_nginx_config ;;
+            2) edit_nginx_config "nano" ;;
+            3) edit_nginx_config "vi" ;;
+            4) test_nginx_config ;;
+            5) reload_nginx ;;
+            6) restart_nginx_container ;;
+            7) view_nginx_logs "error" ;;
+            8) view_nginx_logs "access" ;;
+            9) backup_nginx_config ;;
+            10) show_nginx_routes ;;
+            0) return ;;
+            *) error_msg "Invalid option!"
+               sleep 1 ;;
+        esac
+    done
+}
+
+# View Nginx Config
+view_nginx_config() {
+    show_header
+    section_header "${SEARCH} Current Nginx Configuration"
+    
+    if [ -f "nginx/nginx.conf" ]; then
+        echo -e "${CYAN}${ARROW} File: nginx/nginx.conf${NC}"
+        echo ""
+        cat nginx/nginx.conf | head -100
+        echo ""
+        echo -e "${DIM}... (showing first 100 lines)${NC}"
+    else
+        error_msg "nginx.conf not found!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Edit Nginx Config
+edit_nginx_config() {
+    local editor="$1"
+    
+    if [ -f "nginx/nginx.conf" ]; then
+        info_msg "Opening nginx.conf with $editor..."
+        $editor nginx/nginx.conf
+        
+        echo ""
+        echo -e "${YELLOW}${WRENCH} Do you want to test the configuration? [y/N]${NC}"
+        read -r test_choice
+        
+        if [[ "$test_choice" =~ ^[Yy]$ ]]; then
+            test_nginx_config
+            
+            echo ""
+            echo -e "${YELLOW}${WRENCH} Reload Nginx to apply changes? [y/N]${NC}"
+            read -r reload_choice
+            
+            if [[ "$reload_choice" =~ ^[Yy]$ ]]; then
+                reload_nginx
+            fi
+        fi
+    else
+        error_msg "nginx.conf not found!"
+        sleep 2
+    fi
+}
+
+# Test Nginx Config
+test_nginx_config() {
+    info_msg "Testing Nginx configuration..."
+    
+    if docker exec ghaemplast_nginx nginx -t 2>&1; then
+        success_msg "Nginx configuration is valid!"
+    else
+        error_msg "Nginx configuration has errors!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Reload Nginx
+reload_nginx() {
+    info_msg "Reloading Nginx configuration..."
+    
+    if docker exec ghaemplast_nginx nginx -s reload 2>&1; then
+        success_msg "Nginx reloaded successfully!"
+    else
+        error_msg "Failed to reload Nginx!"
+    fi
+    
+    sleep 2
+}
+
+# Restart Nginx Container
+restart_nginx_container() {
+    info_msg "Restarting Nginx container..."
+    show_loading "Stopping Nginx" 2
+    
+    docker compose restart nginx
+    
+    success_msg "Nginx container restarted!"
+    sleep 2
+}
+
+# View Nginx Logs
+view_nginx_logs() {
+    local log_type="$1"
+    
+    show_header
+    section_header "${SEARCH} Nginx ${log_type^} Logs"
+    
+    info_msg "Showing last 50 lines of ${log_type} log..."
+    echo ""
+    
+    docker logs ghaemplast_nginx 2>&1 | tail -50
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Backup Nginx Config
+backup_nginx_config() {
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="nginx_backups"
+    mkdir -p "$backup_dir"
+    
+    info_msg "Backing up nginx configuration..."
+    
+    cp nginx/nginx.conf "$backup_dir/nginx_$timestamp.conf"
+    
+    success_msg "Backup saved: $backup_dir/nginx_$timestamp.conf"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show Nginx Routes
+show_nginx_routes() {
+    show_header
+    section_header "${GLOBE} Active Nginx Routes"
+    
+    echo -e "${CYAN}${ARROW} Extracting location blocks from nginx.conf...${NC}"
+    echo ""
+    
+    grep -n "location " nginx/nginx.conf | head -30
+    
+    echo ""
+    echo -e "${DIM}... (showing first 30 routes)${NC}"
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Docker Compose Configuration Menu
+docker_compose_config_menu() {
+    while true; do
+        show_header
+        section_header "${PACKAGE} Docker Compose Configuration"
+        
+        echo -e "${BOLD}${CYAN}Docker Compose Management:${NC}"
+        echo ""
+        echo -e "${GREEN} 1)${NC} View docker-compose.yml"
+        echo -e "${BLUE} 2)${NC} Edit docker-compose.yml (nano)"
+        echo -e "${PURPLE} 3)${NC} Edit docker-compose.yml (vi)"
+        echo -e "${YELLOW} 4)${NC} Validate docker-compose.yml"
+        echo -e "${CYAN} 5)${NC} List All Services"
+        echo -e "${MAGENTA} 6)${NC} Show Service Ports"
+        echo -e "${ORANGE} 7)${NC} Show Service Networks"
+        echo -e "${WHITE} 8)${NC} Show Service Volumes"
+        echo -e "${RED} 9)${NC} Backup docker-compose.yml"
+        echo ""
+        echo -e "${DIM} 0)${NC} ${ARROW} Back"
+        echo ""
+        echo -ne "${BOLD}Choose [0-9]: ${NC}"
+        read choice
+        
+        case $choice in
+            1) view_docker_compose ;;
+            2) edit_docker_compose "nano" ;;
+            3) edit_docker_compose "vi" ;;
+            4) validate_docker_compose ;;
+            5) list_compose_services ;;
+            6) show_service_ports ;;
+            7) show_service_networks ;;
+            8) show_service_volumes ;;
+            9) backup_docker_compose ;;
+            0) return ;;
+            *) error_msg "Invalid option!"
+               sleep 1 ;;
+        esac
+    done
+}
+
+# View Docker Compose
+view_docker_compose() {
+    show_header
+    section_header "${SEARCH} Docker Compose Configuration"
+    
+    if [ -f "docker-compose.yml" ]; then
+        echo -e "${CYAN}${ARROW} File: docker-compose.yml${NC}"
+        echo ""
+        cat docker-compose.yml | head -100
+        echo ""
+        echo -e "${DIM}... (showing first 100 lines)${NC}"
+    else
+        error_msg "docker-compose.yml not found!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Edit Docker Compose
+edit_docker_compose() {
+    local editor="$1"
+    
+    if [ -f "docker-compose.yml" ]; then
+        info_msg "Opening docker-compose.yml with $editor..."
+        $editor docker-compose.yml
+        
+        echo ""
+        echo -e "${YELLOW}${WRENCH} Validate configuration? [y/N]${NC}"
+        read -r validate_choice
+        
+        if [[ "$validate_choice" =~ ^[Yy]$ ]]; then
+            validate_docker_compose
+        fi
+    else
+        error_msg "docker-compose.yml not found!"
+        sleep 2
+    fi
+}
+
+# Validate Docker Compose
+validate_docker_compose() {
+    info_msg "Validating docker-compose.yml..."
+    echo ""
+    
+    if docker compose config > /dev/null 2>&1; then
+        success_msg "docker-compose.yml is valid!"
+    else
+        error_msg "docker-compose.yml has errors:"
+        docker compose config
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# List Compose Services
+list_compose_services() {
+    show_header
+    section_header "${PACKAGE} All Docker Compose Services"
+    
+    echo -e "${CYAN}${ARROW} Services defined in docker-compose.yml:${NC}"
+    echo ""
+    
+    docker compose config --services
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show Service Ports
+show_service_ports() {
+    show_header
+    section_header "${GLOBE} Service Port Mappings"
+    
+    echo -e "${CYAN}${ARROW} Current port mappings:${NC}"
+    echo ""
+    
+    docker ps --format "table {{.Names}}\t{{.Ports}}" | grep ghaemplast
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show Service Networks
+show_service_networks() {
+    show_header
+    section_header "${SHIELD} Service Network Configuration"
+    
+    echo -e "${CYAN}${ARROW} Network information:${NC}"
+    echo ""
+    
+    docker network ls | grep ghaemplast
+    
+    echo ""
+    echo -e "${CYAN}${ARROW} Containers in network:${NC}"
+    docker network inspect ignitestack_ghaemplast-network --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null || echo "Network not found"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show Service Volumes
+show_service_volumes() {
+    show_header
+    section_header "${DATABASE} Service Volume Mappings"
+    
+    echo -e "${CYAN}${ARROW} Volume information:${NC}"
+    echo ""
+    
+    docker volume ls | grep ghaemplast
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Backup Docker Compose
+backup_docker_compose() {
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="compose_backups"
+    mkdir -p "$backup_dir"
+    
+    info_msg "Backing up docker-compose.yml..."
+    
+    cp docker-compose.yml "$backup_dir/docker-compose_$timestamp.yml"
+    
+    success_msg "Backup saved: $backup_dir/docker-compose_$timestamp.yml"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Firewall Management Menu
+firewall_management_menu() {
+    show_header
+    section_header "${SHIELD} Firewall & Network Management"
+    
+    echo -e "${BOLD}${CYAN}Firewall Options:${NC}"
+    echo ""
+    echo -e "${GREEN}1)${NC} Show Open Ports"
+    echo -e "${BLUE}2)${NC} Show UFW Status"
+    echo -e "${PURPLE}3)${NC} List UFW Rules"
+    echo -e "${YELLOW}4)${NC} Show Active Connections"
+    echo -e "${CYAN}5)${NC} Show Docker Network Rules"
+    echo ""
+    echo -e "${DIM}0)${NC} Back"
+    echo ""
+    echo -ne "${BOLD}Choose [0-5]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) show_open_ports ;;
+        2) show_ufw_status ;;
+        3) list_ufw_rules ;;
+        4) show_active_connections ;;
+        5) show_docker_networks ;;
+        0) return ;;
+        *) error_msg "Invalid option!"
+           sleep 1 ;;
+    esac
+}
+
+# Show Open Ports
+show_open_ports() {
+    show_header
+    section_header "${GLOBE} Open Ports"
+    
+    echo -e "${CYAN}${ARROW} Listening ports:${NC}"
+    echo ""
+    
+    sudo netstat -tulpn | grep LISTEN
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show UFW Status
+show_ufw_status() {
+    show_header
+    section_header "${SHIELD} UFW Firewall Status"
+    
+    echo -e "${CYAN}${ARROW} UFW Status:${NC}"
+    echo ""
+    
+    sudo ufw status verbose
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# List UFW Rules
+list_ufw_rules() {
+    show_header
+    section_header "${SHIELD} UFW Rules"
+    
+    echo -e "${CYAN}${ARROW} Current UFW rules:${NC}"
+    echo ""
+    
+    sudo ufw status numbered
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show Active Connections
+show_active_connections() {
+    show_header
+    section_header "${GLOBE} Active Network Connections"
+    
+    echo -e "${CYAN}${ARROW} Active connections:${NC}"
+    echo ""
+    
+    sudo netstat -atn | grep ESTABLISHED
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Show Docker Networks
+show_docker_networks() {
+    show_header
+    section_header "${SHIELD} Docker Network Configuration"
+    
+    echo -e "${CYAN}${ARROW} Docker networks:${NC}"
+    echo ""
+    
+    docker network ls
+    
+    echo ""
+    echo -e "${CYAN}${ARROW} Detailed network info:${NC}"
+    docker network inspect ignitestack_ghaemplast-network 2>/dev/null || echo "Network not found"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Port Mappings Menu
+port_mappings_menu() {
+    show_header
+    section_header "${PACKAGE} Container Port Mappings"
+    
+    echo -e "${CYAN}${ARROW} All container port mappings:${NC}"
+    echo ""
+    
+    echo -e "${BOLD}${WHITE}Container Name${NC}                ${BOLD}${CYAN}Ports${NC}"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    
+    docker ps --format "{{.Names}}\t{{.Ports}}" | grep ghaemplast | column -t -s $'\t'
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Environment Variables Menu
+env_variables_menu() {
+    show_header
+    section_header "${WRENCH} Environment Variables Management"
+    
+    echo -e "${BOLD}${CYAN}.env Files Management:${NC}"
+    echo ""
+    echo -e "${GREEN}1)${NC} View .env (if exists)"
+    echo -e "${BLUE}2)${NC} Edit .env (nano)"
+    echo -e "${PURPLE}3)${NC} Edit .env (vi)"
+    echo -e "${YELLOW}4)${NC} Create .env from example"
+    echo -e "${CYAN}5)${NC} Backup .env"
+    echo ""
+    echo -e "${DIM}0)${NC} Back"
+    echo ""
+    echo -ne "${BOLD}Choose [0-5]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) view_env_file ;;
+        2) edit_env_file "nano" ;;
+        3) edit_env_file "vi" ;;
+        4) create_env_from_example ;;
+        5) backup_env_file ;;
+        0) return ;;
+        *) error_msg "Invalid option!"
+           sleep 1 ;;
+    esac
+}
+
+# View .env file
+view_env_file() {
+    if [ -f ".env" ]; then
+        show_header
+        section_header "${SEARCH} Environment Variables"
+        
+        echo -e "${CYAN}${ARROW} Current .env file:${NC}"
+        echo ""
+        cat .env
+    else
+        error_msg ".env file not found!"
+    fi
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Edit .env file
+edit_env_file() {
+    local editor="$1"
+    
+    if [ -f ".env" ]; then
+        $editor .env
+    else
+        warning_msg ".env file not found. Creating new..."
+        touch .env
+        $editor .env
+    fi
+}
+
+# Create .env from example
+create_env_from_example() {
+    if [ -f ".env.example" ]; then
+        cp .env.example .env
+        success_msg ".env created from .env.example"
+    else
+        error_msg ".env.example not found!"
+    fi
+    
+    sleep 2
+}
+
+# Backup .env file
+backup_env_file() {
+    if [ -f ".env" ]; then
+        local timestamp=$(date +"%Y%m%d_%H%M%S")
+        local backup_dir="env_backups"
+        mkdir -p "$backup_dir"
+        
+        cp .env "$backup_dir/env_$timestamp"
+        success_msg "Backup saved: $backup_dir/env_$timestamp"
+    else
+        error_msg ".env file not found!"
+    fi
+    
+    sleep 2
+}
+
+# Service URLs Menu
+service_urls_menu() {
+    show_header
+    section_header "${GLOBE} Service URLs & Endpoints"
+    
+    echo -e "${BOLD}${CYAN}Available Services:${NC}"
+    echo ""
+    echo -e "${GREEN}Strapi CMS:${NC}          http://192.168.183.128/strapi/admin/"
+    echo -e "${BLUE}Admin Panel:${NC}        http://192.168.183.128/admin-panel/"
+    echo -e "${PURPLE}Server Control:${NC}     http://192.168.183.128/server/"
+    echo -e "${YELLOW}Saleor Dashboard:${NC}   http://192.168.183.128/dashboard/"
+    echo -e "${CYAN}Saleor API:${NC}         http://192.168.183.128/saleor/graphql/"
+    echo -e "${MAGENTA}Mailpit:${NC}            http://192.168.183.128/mailpit/"
+    echo -e "${ORANGE}Jaeger:${NC}            http://192.168.183.128/jaeger/"
+    echo -e "${WHITE}PgAdmin:${NC}           http://192.168.183.128:5050/"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# View All Configs
+view_all_configs() {
+    show_header
+    section_header "${CHART} All Configuration Files"
+    
+    echo -e "${CYAN}${ARROW} Configuration files in project:${NC}"
+    echo ""
+    
+    find . -maxdepth 3 -name "*.conf" -o -name "*.yml" -o -name "*.yaml" -o -name ".env*" | head -20
+    
+    echo ""
+    echo -e "${DIM}... (showing first 20 config files)${NC}"
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Backup Configs
+backup_configs() {
+    local timestamp=$(date +"%Y%m%d_%H%M%S")
+    local backup_dir="config_backups_$timestamp"
+    
+    show_header
+    section_header "${BACKUP} Backup All Configurations"
+    
+    info_msg "Creating backup directory: $backup_dir"
+    mkdir -p "$backup_dir"
+    
+    show_loading "Backing up configurations" 3
+    
+    # Backup important configs
+    [ -f "docker-compose.yml" ] && cp docker-compose.yml "$backup_dir/"
+    [ -f ".env" ] && cp .env "$backup_dir/"
+    [ -d "nginx" ] && cp -r nginx "$backup_dir/"
+    [ -d "my-cms/config" ] && cp -r my-cms/config "$backup_dir/strapi-config"
+    
+    success_msg "All configurations backed up to: $backup_dir"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
+}
+
+# Restore Configs
+restore_configs() {
+    show_header
+    section_header "${MAGIC} Restore Configurations"
+    
+    echo -e "${YELLOW}${ARROW} Available backups:${NC}"
+    echo ""
+    
+    ls -d config_backups_* 2>/dev/null || echo "No backups found"
+    
+    echo ""
+    echo -e "${RED}${WRENCH} Restore feature coming soon!${NC}"
+    echo -e "${CYAN}${ARROW} Manual restore: cp config_backups_*/file ./file${NC}"
+    
+    echo ""
+    echo -ne "${BOLD}Press Enter to continue...${NC}"
+    read
 }
