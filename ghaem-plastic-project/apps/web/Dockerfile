@@ -24,6 +24,14 @@ WORKDIR /app
 # Enable corepack which includes pnpm
 RUN corepack enable
 
+# Define build-time arguments for Next.js
+ARG NEXT_PUBLIC_API_URL=http://custom-api:3000/api
+ARG API_BASE_URL=http://custom-api:3000
+
+# Set environment variables for build
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV API_BASE_URL=$API_BASE_URL
+
 # کپی وابستگی‌های نصب شده از استیج قبلی
 COPY --from=deps /app/ghaem-plastic-project ./ghaem-plastic-project
 COPY --from=deps /app/node_modules ./node_modules
@@ -31,7 +39,7 @@ COPY --from=deps /app/node_modules ./node_modules
 # کپی سورس کد اپلیکیشن web
 COPY ghaem-plastic-project/apps/web ./ghaem-plastic-project/apps/web
 
-# بیلد کردن پروژه
+# بیلد کردن پروژه با environment variables
 RUN pnpm --filter web build
 
 # ===== STAGE 3: Runner =====

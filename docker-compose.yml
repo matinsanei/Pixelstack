@@ -90,7 +90,7 @@ services:
       - "3001:3001"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
-      - NEXT_PUBLIC_API_URL=http://localhost/api
+      - NEXT_PUBLIC_API_URL=http://custom-api:3000/api
       - API_BASE_URL=http://custom-api:3000
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - STRAPI_API_URL=http://strapi:1337/api
