@@ -21,7 +21,8 @@ readonly NC='\033[0m'
 
 # Strapi configuration
 readonly STRAPI_DEFAULT_VERSION="5.6.0"
-readonly STRAPI_INSTALL_DIR="./strapi-cms"
+readonly STRAPI_FRESH_DIR="./strapi-fresh"           # نسخه اصلی (READ-ONLY)
+readonly STRAPI_DEPLOYMENTS_DIR="./strapi-deployments"  # نسخه‌های دیپلوی شده
 readonly STRAPI_TEMPLATE="blank"
 readonly STRAPI_DB_CLIENT="postgres"
 
@@ -327,65 +328,198 @@ EOF
 # Installation Functions
 # ═══════════════════════════════════════════════════════════════════════════════
 
-strapi_download_and_install() {
+strapi_download_fresh() {
     local version="${1:-$STRAPI_DEFAULT_VERSION}"
-    local install_dir="${2:-$STRAPI_INSTALL_DIR}"
-    local use_typescript="${3:-yes}"
+    local use_typescript="${2:-yes}"
     
-    strapi_log_info "Installing Strapi v$version to $install_dir..."
+    strapi_log_info "Downloading fresh Strapi v$version to $STRAPI_FRESH_DIR..."
     
-    # Check if directory exists
-    if [ -d "$install_dir" ]; then
-        strapi_log_warning "Directory $install_dir already exists!"
-        read -p "Remove existing directory? (yes/no): " remove_choice
-        if [ "$remove_choice" = "yes" ]; then
-            rm -rf "$install_dir"
-            strapi_log_info "Removed existing directory"
-        else
-            strapi_log_error "Installation cancelled"
-            return 1
+    # Check if fresh version already exists
+    if [ -d "$STRAPI_FRESH_DIR" ]; then
+        strapi_log_warning "Fresh Strapi already exists at $STRAPI_FRESH_DIR"
+        read -p "Re-download? This will replace the existing version (yes/no): " redownload
+        if [ "$redownload" != "yes" ]; then
+            strapi_log_info "Using existing fresh version"
+            return 0
         fi
+        rm -rf "$STRAPI_FRESH_DIR"
     fi
     
-    # Create Strapi project
+    # Create Strapi project in fresh directory
     if command -v pnpm &> /dev/null; then
         strapi_log_info "Using pnpm for installation..."
-        pnpm create strapi-app@latest "$install_dir" \
+        pnpm create strapi-app@latest "$STRAPI_FRESH_DIR" \
             --quickstart \
             --no-run \
             ${use_typescript:+--typescript}
     else
         strapi_log_info "Using npx for installation..."
-        npx create-strapi-app@latest "$install_dir" \
+        npx create-strapi-app@latest "$STRAPI_FRESH_DIR" \
             --quickstart \
             --no-run \
             ${use_typescript:+--typescript}
     fi
     
     if [ $? -eq 0 ]; then
-        strapi_log_success "Strapi installed successfully!"
+        strapi_log_success "Fresh Strapi downloaded successfully!"
+        strapi_log_info "Location: $STRAPI_FRESH_DIR (READ-ONLY)"
         return 0
     else
-        strapi_log_error "Installation failed"
+        strapi_log_error "Download failed"
+        return 1
+    fi
+}
+
+strapi_create_deployment() {
+    local deployment_name="${1}"
+    local source_dir="${2:-$STRAPI_FRESH_DIR}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    strapi_log_info "Creating deployment: $deployment_name"
+    
+    # Check if source exists
+    if [ ! -d "$source_dir" ]; then
+        strapi_log_error "Source directory not found: $source_dir"
+        strapi_log_info "Please download fresh Strapi first (Option 1)"
+        return 1
+    fi
+    
+    # Check if deployment already exists
+    if [ -d "$deployment_dir" ]; then
+        strapi_log_warning "Deployment already exists: $deployment_name"
+        read -p "Overwrite existing deployment? (yes/no): " overwrite
+        if [ "$overwrite" != "yes" ]; then
+            strapi_log_info "Deployment cancelled"
+            return 1
+        fi
+        rm -rf "$deployment_dir"
+    fi
+    
+    # Create deployments directory
+    mkdir -p "$STRAPI_DEPLOYMENTS_DIR"
+    
+    # Copy fresh version to deployment
+    strapi_log_info "Copying Strapi from $source_dir..."
+    cp -r "$source_dir" "$deployment_dir"
+    
+    if [ $? -eq 0 ]; then
+        strapi_log_success "Deployment created: $deployment_dir"
+        return 0
+    else
+        strapi_log_error "Failed to create deployment"
         return 1
     fi
 }
 
 strapi_configure_for_docker() {
-    local install_dir="${1:-$STRAPI_INSTALL_DIR}"
+    local deployment_dir="${1}"
     
-    strapi_log_info "Configuring Strapi for Docker environment..."
+    if [ -z "$deployment_dir" ]; then
+        strapi_log_error "Deployment directory is required"
+        return 1
+    fi
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_dir"
+        return 1
+    fi
+    
+    strapi_log_info "Configuring deployment for Docker..."
     
     # Create all configuration files
-    strapi_configure_database "$install_dir"
-    strapi_configure_server "$install_dir"
-    strapi_configure_admin "$install_dir"
-    strapi_configure_middlewares "$install_dir"
-    strapi_create_env_file "$install_dir"
-    strapi_create_dockerfile "$install_dir"
-    strapi_create_dockerignore "$install_dir"
+    strapi_configure_database "$deployment_dir"
+    strapi_configure_server "$deployment_dir"
+    strapi_configure_admin "$deployment_dir"
+    strapi_configure_middlewares "$deployment_dir"
+    strapi_create_env_file "$deployment_dir"
+    strapi_create_dockerfile "$deployment_dir"
+    strapi_create_dockerignore "$deployment_dir"
     
     strapi_log_success "Docker configuration complete!"
+}
+
+strapi_add_to_docker_compose() {
+    local deployment_name="${1}"
+    local port="${2:-1337}"
+    local db_name="${3:-strapi_${deployment_name}}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_dir"
+        return 1
+    fi
+    
+    strapi_log_info "Adding $deployment_name to docker-compose.yml..."
+    
+    # Create service definition
+    local service_def="
+  strapi-${deployment_name}:
+    build:
+      context: ./${deployment_dir}
+      dockerfile: Dockerfile
+    container_name: ghaemplast_strapi_${deployment_name}
+    ports:
+      - \"${port}:1337\"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_HOST=postgres
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=${db_name}
+      - DATABASE_USERNAME=strapi
+      - DATABASE_PASSWORD=strapi
+      - PUBLIC_URL=http://localhost:${port}
+      - ADMIN_URL=/admin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ignitestack_ghaemplast-network
+    volumes:
+      - ./${deployment_dir}/public/uploads:/app/public/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: [\"CMD\", \"wget\", \"--no-verbose\", \"--tries=1\", \"--spider\", \"http://localhost:1337/_health\"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+"
+    
+    # Backup docker-compose.yml
+    cp docker-compose.yml docker-compose.yml.backup
+    
+    # Add to docker-compose.yml (before networks section)
+    if grep -q "strapi-${deployment_name}:" docker-compose.yml; then
+        strapi_log_warning "Service already exists in docker-compose.yml"
+        read -p "Replace existing service? (yes/no): " replace
+        if [ "$replace" = "yes" ]; then
+            # Remove old service and add new one
+            sed -i "/strapi-${deployment_name}:/,/^  [a-z]/d" docker-compose.yml
+        else
+            return 1
+        fi
+    fi
+    
+    # Insert before networks section
+    sed -i "/^networks:/i\\${service_def}" docker-compose.yml
+    
+    strapi_log_success "Service added to docker-compose.yml"
+    strapi_log_info "Port: $port"
+    strapi_log_info "Database: $db_name"
+    
+    return 0
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -441,18 +575,28 @@ strapi_manager_menu() {
         clear
         strapi_print_header
         
-        echo -e "${INFO_COLOR}Strapi Management Options:${NC}"
+        echo -e "${INFO_COLOR}Strapi Deployment Pipeline:${NC}"
         echo ""
-        echo "  1) Download & Install Fresh Strapi"
-        echo "  2) Configure Existing Strapi for Docker"
-        echo "  3) Create Docker Configuration Files"
-        echo "  4) Install Common Plugins"
-        echo "  5) Generate Security Keys"
-        echo "  6) Database Configuration"
-        echo "  7) View Strapi Version"
-        echo "  8) Rebuild Strapi"
-        echo "  9) Export Strapi Schema"
-        echo " 10) Import Strapi Schema"
+        echo -e "${SUCCESS_COLOR}═══ Step 1: Download Fresh Strapi ═══${NC}"
+        echo "  1) Download Fresh Strapi (to strapi-fresh/)"
+        echo "  2) Check Fresh Strapi Status"
+        echo ""
+        echo -e "${SUCCESS_COLOR}═══ Step 2: Create Deployment ═══${NC}"
+        echo "  3) Create New Deployment"
+        echo "  4) List All Deployments"
+        echo "  5) Configure Deployment for Docker"
+        echo ""
+        echo -e "${SUCCESS_COLOR}═══ Step 3: Deploy to Docker ═══${NC}"
+        echo "  6) Add Deployment to docker-compose.yml"
+        echo "  7) Build & Start Deployment"
+        echo "  8) Stop Deployment"
+        echo "  9) Remove Deployment"
+        echo ""
+        echo -e "${INFO_COLOR}═══ Management Tools ═══${NC}"
+        echo " 10) Install Plugins to Deployment"
+        echo " 11) Generate Security Keys"
+        echo " 12) View Deployment Logs"
+        echo " 13) Rebuild Deployment"
         echo ""
         echo "  0) Back to Main Menu"
         echo ""
@@ -461,54 +605,163 @@ strapi_manager_menu() {
         
         case $strapi_choice in
             1)
+                # Download Fresh Strapi
                 read -p "Strapi version (default: $STRAPI_DEFAULT_VERSION): " version
                 version=${version:-$STRAPI_DEFAULT_VERSION}
-                
-                read -p "Installation directory (default: $STRAPI_INSTALL_DIR): " dir
-                dir=${dir:-$STRAPI_INSTALL_DIR}
                 
                 read -p "Use TypeScript? (yes/no, default: yes): " ts
                 ts=${ts:-yes}
                 
-                strapi_download_and_install "$version" "$dir" "$ts"
-                
-                read -p "Configure for Docker now? (yes/no): " config_choice
-                if [ "$config_choice" = "yes" ]; then
-                    strapi_configure_for_docker "$dir"
-                fi
+                strapi_download_fresh "$version" "$ts"
                 
                 read -p "Press Enter to continue..."
                 ;;
             2)
-                read -p "Strapi directory (default: $STRAPI_INSTALL_DIR): " dir
-                dir=${dir:-$STRAPI_INSTALL_DIR}
-                
-                if [ ! -d "$dir" ]; then
-                    strapi_log_error "Directory $dir does not exist!"
+                # Check Fresh Strapi Status
+                if [ -d "$STRAPI_FRESH_DIR" ]; then
+                    strapi_log_success "Fresh Strapi exists at: $STRAPI_FRESH_DIR"
+                    if [ -f "$STRAPI_FRESH_DIR/package.json" ]; then
+                        echo ""
+                        strapi_log_info "Version:"
+                        grep -A 1 "\"@strapi/strapi\":" "$STRAPI_FRESH_DIR/package.json"
+                    fi
                 else
-                    strapi_configure_for_docker "$dir"
+                    strapi_log_error "Fresh Strapi not found!"
+                    strapi_log_info "Please download it first (Option 1)"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             3)
-                read -p "Strapi directory (default: $STRAPI_INSTALL_DIR): " dir
-                dir=${dir:-$STRAPI_INSTALL_DIR}
+                # Create New Deployment
+                read -p "Deployment name (e.g., prod, dev, test): " name
                 
-                strapi_create_dockerfile "$dir"
-                strapi_create_dockerignore "$dir"
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_create_deployment "$name"
+                    
+                    read -p "Configure for Docker now? (yes/no): " config_choice
+                    if [ "$config_choice" = "yes" ]; then
+                        strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
+                    fi
+                    
+                    read -p "Add to docker-compose.yml now? (yes/no): " compose_choice
+                    if [ "$compose_choice" = "yes" ]; then
+                        read -p "Port number (default: 1337): " port
+                        port=${port:-1337}
+                        strapi_add_to_docker_compose "$name" "$port"
+                    fi
+                fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             4)
-                read -p "Strapi directory (default: $STRAPI_INSTALL_DIR): " dir
-                dir=${dir:-$STRAPI_INSTALL_DIR}
-                
-                strapi_install_common_plugins "$dir"
+                # List All Deployments
+                if [ -d "$STRAPI_DEPLOYMENTS_DIR" ]; then
+                    strapi_log_info "Deployments in $STRAPI_DEPLOYMENTS_DIR:"
+                    echo ""
+                    ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null || echo "  No deployments found"
+                else
+                    strapi_log_warning "No deployments directory found"
+                fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             5)
+                # Configure Deployment for Docker
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            6)
+                # Add to docker-compose.yml
+                read -p "Deployment name: " name
+                read -p "Port number (default: 1337): " port
+                port=${port:-1337}
+                read -p "Database name (default: strapi_${name}): " dbname
+                dbname=${dbname:-strapi_${name}}
+                
+                strapi_add_to_docker_compose "$name" "$port" "$dbname"
+                
+                read -p "Press Enter to continue..."
+                ;;
+            7)
+                # Build & Start Deployment
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_log_info "Building strapi-${name}..."
+                    docker compose build "strapi-${name}"
+                    
+                    strapi_log_info "Starting strapi-${name}..."
+                    docker compose up -d "strapi-${name}"
+                    
+                    strapi_log_success "Deployment started!"
+                    strapi_log_info "Access at: http://localhost:[PORT]"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            8)
+                # Stop Deployment
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    docker compose stop "strapi-${name}"
+                    strapi_log_success "Deployment stopped"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            9)
+                # Remove Deployment
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_log_warning "This will remove the Docker container, NOT the deployment files"
+                    read -p "Continue? (yes/no): " confirm
+                    
+                    if [ "$confirm" = "yes" ]; then
+                        docker compose down "strapi-${name}"
+                        strapi_log_success "Container removed"
+                        
+                        read -p "Also delete deployment files? (yes/no): " delete_files
+                        if [ "$delete_files" = "yes" ]; then
+                            rm -rf "$STRAPI_DEPLOYMENTS_DIR/$name"
+                            strapi_log_success "Deployment files deleted"
+                        fi
+                    fi
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            10)
+                # Install Plugins
+                read -p "Deployment name: " name
+                
+                if [ -d "$STRAPI_DEPLOYMENTS_DIR/$name" ]; then
+                    strapi_install_common_plugins "$STRAPI_DEPLOYMENTS_DIR/$name"
+                else
+                    strapi_log_error "Deployment not found: $name"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            11)
+                # Generate Security Keys
                 strapi_log_info "Generating security keys..."
                 echo ""
                 echo "APP_KEYS=$(openssl rand -base64 32),$(openssl rand -base64 32),$(openssl rand -base64 32),$(openssl rand -base64 32)"
@@ -517,88 +770,36 @@ strapi_manager_menu() {
                 echo "TRANSFER_TOKEN_SALT=$(openssl rand -base64 32)"
                 echo "JWT_SECRET=$(openssl rand -base64 32)"
                 echo ""
+                strapi_log_info "Copy these to your deployment's .env file"
+                
                 read -p "Press Enter to continue..."
                 ;;
-            6)
-                strapi_database_config_menu
-                ;;
-            7)
-                read -p "Strapi directory (default: $STRAPI_INSTALL_DIR): " dir
-                dir=${dir:-$STRAPI_INSTALL_DIR}
+            12)
+                # View Logs
+                read -p "Deployment name: " name
                 
-                if [ -f "$dir/package.json" ]; then
-                    strapi_log_info "Strapi version:"
-                    grep -A 1 "\"@strapi/strapi\":" "$dir/package.json"
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
                 else
-                    strapi_log_error "package.json not found in $dir"
+                    docker logs -f "ghaemplast_strapi_${name}"
+                fi
+                ;;
+            13)
+                # Rebuild Deployment
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_log_info "Rebuilding strapi-${name}..."
+                    cd "$STRAPI_DEPLOYMENTS_DIR/$name" && npm run build
+                    strapi_log_success "Rebuild complete!"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
-            8)
-                read -p "Strapi directory (default: $STRAPI_INSTALL_DIR): " dir
-                dir=${dir:-$STRAPI_INSTALL_DIR}
-                
-                strapi_log_info "Rebuilding Strapi..."
-                cd "$dir" && npm run build
-                
-                read -p "Press Enter to continue..."
-                ;;
-            9)
-                strapi_log_info "Export feature coming soon..."
-                read -p "Press Enter to continue..."
-                ;;
-            10)
-                strapi_log_info "Import feature coming soon..."
-                read -p "Press Enter to continue..."
-                ;;
             0)
                 return 0
-                ;;
-            *)
-                strapi_log_error "Invalid option!"
-                sleep 1
-                ;;
-        esac
-    done
-}
-
-strapi_database_config_menu() {
-    while true; do
-        clear
-        strapi_print_header
-        
-        echo -e "${INFO_COLOR}Database Configuration:${NC}"
-        echo ""
-        echo "  1) PostgreSQL (Recommended)"
-        echo "  2) MySQL"
-        echo "  3) SQLite (Development Only)"
-        echo "  4) MariaDB"
-        echo ""
-        echo "  0) Back"
-        echo ""
-        
-        read -p "Select database: " db_choice
-        
-        case $db_choice in
-            1)
-                strapi_log_info "PostgreSQL selected"
-                read -p "Host (default: postgres): " host
-                read -p "Port (default: 5432): " port
-                read -p "Database name (default: strapi): " dbname
-                read -p "Username (default: strapi): " user
-                read -p "Password (default: strapi): " pass
-                
-                strapi_log_success "Configuration saved"
-                read -p "Press Enter to continue..."
-                break
-                ;;
-            2|3|4)
-                strapi_log_warning "Support for this database coming soon..."
-                read -p "Press Enter to continue..."
-                ;;
-            0)
-                break
                 ;;
             *)
                 strapi_log_error "Invalid option!"
