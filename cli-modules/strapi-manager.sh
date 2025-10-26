@@ -184,6 +184,94 @@ strapi_log_warning() {
     echo -e "${WARNING_COLOR}[STRAPI WARNING]${NC} $1"
 }
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# Interactive Selection Functions
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_select_deployment() {
+    local prompt_message="${1:-Select deployment}"
+    local allow_new="${2:-no}"
+    
+    if [ ! -d "$STRAPI_DEPLOYMENTS_DIR" ] || [ -z "$(ls -A $STRAPI_DEPLOYMENTS_DIR 2>/dev/null | grep -v '^\.')" ]; then
+        if [ "$allow_new" = "yes" ]; then
+            strapi_log_warning "No deployments found"
+            read -p "Enter new deployment name: " deployment_name
+            echo "$deployment_name"
+            return 0
+        else
+            strapi_log_error "No deployments found. Create one first (option 3)"
+            return 1
+        fi
+    fi
+    
+    echo ""
+    strapi_log_info "$prompt_message:"
+    echo ""
+    
+    local deployments=($(ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null | grep -v '^\.' | grep -v '^\.'))
+    local index=1
+    
+    for deployment in "${deployments[@]}"; do
+        # Get port and DB from .env if exists
+        local port="?"
+        local db_name="?"
+        local env_file="$STRAPI_DEPLOYMENTS_DIR/$deployment/.env"
+        
+        if [ -f "$env_file" ]; then
+            port=$(grep "^PORT=" "$env_file" 2>/dev/null | cut -d'=' -f2)
+            db_name=$(grep "^DATABASE_NAME=" "$env_file" 2>/dev/null | cut -d'=' -f2)
+        fi
+        
+        echo "  $index) $deployment (Port: $port, DB: $db_name)"
+        ((index++))
+    done
+    
+    if [ "$allow_new" = "yes" ]; then
+        echo "  $index) Create New Deployment"
+    fi
+    
+    echo ""
+    read -p "Select option: " selection
+    
+    if [ "$allow_new" = "yes" ] && [ "$selection" = "$index" ]; then
+        read -p "Enter new deployment name: " deployment_name
+        echo "$deployment_name"
+        return 0
+    fi
+    
+    if [ "$selection" -ge 1 ] && [ "$selection" -lt "$index" ]; then
+        echo "${deployments[$((selection-1))]}"
+        return 0
+    else
+        strapi_log_error "Invalid selection"
+        return 1
+    fi
+}
+
+strapi_get_deployment_info() {
+    local deployment_name="$1"
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        return 1
+    fi
+    
+    local port="1337"
+    local db_name="strapi"
+    local db_user="strapi"
+    local db_pass="strapi"
+    
+    if [ -f "$deployment_dir/.env" ]; then
+        port=$(grep "^PORT=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+        db_name=$(grep "^DATABASE_NAME=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+        db_user=$(grep "^DATABASE_USERNAME=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+        db_pass=$(grep "^DATABASE_PASSWORD=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+    fi
+    
+    # Return as space-separated values
+    echo "$port $db_name $db_user $db_pass"
+}
+
 strapi_check_prerequisites() {
     strapi_log_info "Checking prerequisites..."
     
@@ -1158,7 +1246,30 @@ strapi_manager_menu() {
                 if [ -d "$STRAPI_DEPLOYMENTS_DIR" ]; then
                     strapi_log_info "Deployments in $STRAPI_DEPLOYMENTS_DIR:"
                     echo ""
-                    ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null || echo "  No deployments found"
+                    
+                    local deployments=($(ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null | grep -v '^\.' | grep -v '^\.'))
+                    
+                    if [ ${#deployments[@]} -eq 0 ]; then
+                        echo "  No deployments found"
+                    else
+                        for deployment in "${deployments[@]}"; do
+                            local env_file="$STRAPI_DEPLOYMENTS_DIR/$deployment/.env"
+                            local port="?"
+                            local db_name="?"
+                            local created="?"
+                            
+                            if [ -f "$env_file" ]; then
+                                port=$(grep "^PORT=" "$env_file" 2>/dev/null | cut -d'=' -f2)
+                                db_name=$(grep "^DATABASE_NAME=" "$env_file" 2>/dev/null | cut -d'=' -f2)
+                                created=$(grep "^CREATED_AT=" "$env_file" 2>/dev/null | cut -d'=' -f2)
+                            fi
+                            
+                            echo -e "  ${SUCCESS_COLOR}▸${NC} $deployment"
+                            echo "    Port: $port | DB: $db_name"
+                            echo "    Created: $created"
+                            echo ""
+                        done
+                    fi
                 else
                     strapi_log_warning "No deployments directory found"
                 fi
@@ -1167,79 +1278,74 @@ strapi_manager_menu() {
                 ;;
             5)
                 # Configure Deployment for Docker
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to configure")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             6)
                 # Add to docker-compose.yml
-                read -p "Deployment name: " name
-                read -p "Port number (default: 1337): " port
-                port=${port:-1337}
-                read -p "Database name (default: strapi_${name}): " dbname
-                dbname=${dbname:-strapi_${name}}
+                deployment=$(strapi_select_deployment "Select deployment to add to docker-compose")
                 
-                strapi_add_to_docker_compose "$name" "$port" "$dbname"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    # Get info from .env
+                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
+                    
+                    echo ""
+                    strapi_log_info "Deployment info:"
+                    echo "  Name: $deployment"
+                    echo "  Port: $port"
+                    echo "  Database: $db_name"
+                    echo ""
+                    
+                    read -p "Confirm and add to docker-compose.yml? (yes/no): " confirm
+                    
+                    if [ "$confirm" = "yes" ]; then
+                        strapi_add_to_docker_compose "$deployment" "$port" "$db_name"
+                    fi
+                fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             7)
                 # Build & Start Deployment
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to build & start")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    strapi_log_info "Building strapi-${name}..."
-                    docker compose build "strapi-${name}"
-                    
-                    strapi_log_info "Starting strapi-${name}..."
-                    docker compose up -d "strapi-${name}"
-                    
-                    strapi_log_success "Deployment started!"
-                    strapi_log_info "Access at: http://localhost:[PORT]"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_log_info "Building and starting: $deployment"
+                    docker-compose build "strapi-$deployment" && \
+                    docker-compose up -d "strapi-$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             8)
                 # Stop Deployment
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to stop")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    docker compose stop "strapi-${name}"
-                    strapi_log_success "Deployment stopped"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_log_info "Stopping: $deployment"
+                    docker-compose stop "strapi-$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             9)
                 # Remove Deployment
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to remove")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    strapi_log_warning "This will remove the Docker container, NOT the deployment files"
-                    read -p "Continue? (yes/no): " confirm
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_log_warning "This will remove the deployment directory!"
+                    read -p "Are you sure? (yes/no): " confirm
                     
                     if [ "$confirm" = "yes" ]; then
-                        docker compose down "strapi-${name}"
-                        strapi_log_success "Container removed"
-                        
-                        read -p "Also delete deployment files? (yes/no): " delete_files
-                        if [ "$delete_files" = "yes" ]; then
-                            rm -rf "$STRAPI_DEPLOYMENTS_DIR/$name"
-                            strapi_log_success "Deployment files deleted"
-                        fi
+                        docker-compose stop "strapi-$deployment" 2>/dev/null
+                        docker-compose rm -f "strapi-$deployment" 2>/dev/null
+                        rm -rf "$STRAPI_DEPLOYMENTS_DIR/$deployment"
+                        strapi_log_success "Deployment removed: $deployment"
                     fi
                 fi
                 
@@ -1247,76 +1353,65 @@ strapi_manager_menu() {
                 ;;
             10)
                 # Validate Pre-Deployment
-                read -p "Deployment name: " name
-                read -p "Port (default: 1337): " port
-                port=${port:-1337}
-                read -p "Database name (default: strapi_$name): " db_name
-                db_name=${db_name:-strapi_$name}
+                deployment=$(strapi_select_deployment "Select deployment to validate")
                 
-                strapi_validate_deployment "$STRAPI_DEPLOYMENTS_DIR/$name" "$port" "$db_name"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
+                    strapi_validate_deployment "$STRAPI_DEPLOYMENTS_DIR/$deployment" "$port" "$db_name"
+                fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             11)
                 # Run Health Check
-                read -p "Deployment name: " name
-                read -p "Port (default: 1337): " port
-                port=${port:-1337}
-                read -p "Database name (default: strapi_$name): " db_name
-                db_name=${db_name:-strapi_$name}
+                deployment=$(strapi_select_deployment "Select deployment for health check")
                 
-                strapi_full_health_check "$name" "$port" "$db_name"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
+                    strapi_full_health_check "$deployment" "$port" "$db_name"
+                fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             12)
                 # View Deployment Logs
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to view logs")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    docker logs -f "strapi-$name" 2>/dev/null || strapi_log_error "Container not running"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    docker logs -f "strapi-$deployment" 2>/dev/null || strapi_log_error "Container not running"
                 fi
                 ;;
             13)
                 # Create Backup
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to backup")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    strapi_backup_deployment "$name"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_backup_deployment "$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             14)
                 # List Backups
-                read -p "Deployment name (or 'all'): " name
+                deployment=$(strapi_select_deployment "Select deployment to list backups")
                 
-                if [ "$name" = "all" ]; then
-                    strapi_log_info "All backups:"
-                    ls -lh "$STRAPI_DEPLOYMENTS_DIR/.backups" 2>/dev/null || echo "No backups found"
-                else
-                    strapi_list_backups "$name"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_list_backups "$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             15)
                 # Rollback to Backup
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to rollback")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    strapi_list_backups "$name"
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_list_backups "$deployment"
                     echo ""
                     read -p "Backup number to restore: " backup_index
                     
                     if [ -n "$backup_index" ]; then
-                        strapi_rollback_deployment "$name" "$backup_index"
+                        strapi_rollback_deployment "$deployment" "$backup_index"
                     fi
                 fi
                 
@@ -1324,19 +1419,21 @@ strapi_manager_menu() {
                 ;;
             16)
                 # Install Plugins
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment for plugin installation")
                 
-                strapi_log_info "Available plugins:"
-                echo "  1) @strapi/plugin-seo"
-                echo "  2) @strapi/plugin-graphql"
-                echo "  3) @strapi/plugin-documentation"
-                echo "  4) @strapi/plugin-i18n"
-                echo "  5) Custom plugin"
-                
-                read -p "Select plugin: " plugin_choice
-                
-                # TODO: Implement plugin installation
-                strapi_log_warning "Feature coming soon..."
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_log_info "Available plugins:"
+                    echo "  1) @strapi/plugin-seo"
+                    echo "  2) @strapi/plugin-graphql"
+                    echo "  3) @strapi/plugin-documentation"
+                    echo "  4) @strapi/plugin-i18n"
+                    echo "  5) Custom plugin"
+                    
+                    read -p "Select plugin: " plugin_choice
+                    
+                    # TODO: Implement plugin installation
+                    strapi_log_warning "Feature coming soon..."
+                fi
                 
                 read -p "Press Enter to continue..."
                 ;;
@@ -1359,77 +1456,26 @@ strapi_manager_menu() {
                 ;;
             18)
                 # Rebuild Deployment
-                read -p "Deployment name: " name
+                deployment=$(strapi_select_deployment "Select deployment to rebuild")
                 
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
                     # Create backup first
-                    strapi_backup_deployment "$name"
+                    strapi_backup_deployment "$deployment"
                     
                     # Rebuild
-                    docker-compose build "strapi-$name" 2>/dev/null || \
+                    docker-compose build "strapi-$deployment" 2>/dev/null || \
                         strapi_log_error "Not in docker-compose yet"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             0)
-                # Install Plugins
-                read -p "Deployment name: " name
-                
-                if [ -d "$STRAPI_DEPLOYMENTS_DIR/$name" ]; then
-                    strapi_install_common_plugins "$STRAPI_DEPLOYMENTS_DIR/$name"
-                else
-                    strapi_log_error "Deployment not found: $name"
-                fi
-                
-                read -p "Press Enter to continue..."
-                ;;
-            11)
-                # Generate Security Keys
-                strapi_log_info "Generating security keys..."
-                echo ""
-                echo "APP_KEYS=$(openssl rand -base64 32),$(openssl rand -base64 32),$(openssl rand -base64 32),$(openssl rand -base64 32)"
-                echo "ADMIN_JWT_SECRET=$(openssl rand -base64 32)"
-                echo "API_TOKEN_SALT=$(openssl rand -base64 32)"
-                echo "TRANSFER_TOKEN_SALT=$(openssl rand -base64 32)"
-                echo "JWT_SECRET=$(openssl rand -base64 32)"
-                echo ""
-                strapi_log_info "Copy these to your deployment's .env file"
-                
-                read -p "Press Enter to continue..."
-                ;;
-            12)
-                # View Logs
-                read -p "Deployment name: " name
-                
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    docker logs -f "ghaemplast_strapi_${name}"
-                fi
-                ;;
-            13)
-                # Rebuild Deployment
-                read -p "Deployment name: " name
-                
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                else
-                    strapi_log_info "Rebuilding strapi-${name}..."
-                    cd "$STRAPI_DEPLOYMENTS_DIR/$name" && npm run build
-                    strapi_log_success "Rebuild complete!"
-                fi
-                
-                read -p "Press Enter to continue..."
-                ;;
-            0)
-                return 0
+                strapi_log_info "Returning to main menu..."
+                break
                 ;;
             *)
-                strapi_log_error "Invalid option!"
-                sleep 1
+                strapi_log_error "Invalid option"
+                read -p "Press Enter to continue..."
                 ;;
         esac
     done
