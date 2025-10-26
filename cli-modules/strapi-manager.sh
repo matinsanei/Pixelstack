@@ -1376,8 +1376,8 @@ strapi_manager_menu() {
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
                     echo ""
                     strapi_log_info "Building and starting: $deployment"
-                    docker-compose build "strapi-$deployment" && \
-                    docker-compose up -d "strapi-$deployment"
+                    docker compose build "strapi-$deployment" && \
+                    docker compose up -d "strapi-$deployment"
                 fi
                 
                 echo ""
@@ -1396,7 +1396,7 @@ strapi_manager_menu() {
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
                     echo ""
                     strapi_log_info "Stopping: $deployment"
-                    docker-compose stop "strapi-$deployment"
+                    docker compose stop "strapi-$deployment"
                 fi
                 
                 echo ""
@@ -1411,8 +1411,8 @@ strapi_manager_menu() {
                     read -p "Are you sure? (yes/no): " confirm
                     
                     if [ "$confirm" = "yes" ]; then
-                        docker-compose stop "strapi-$deployment" 2>/dev/null
-                        docker-compose rm -f "strapi-$deployment" 2>/dev/null
+                        docker compose stop "strapi-$deployment" 2>/dev/null
+                        docker compose rm -f "strapi-$deployment" 2>/dev/null
                         rm -rf "$STRAPI_DEPLOYMENTS_DIR/$deployment"
                         strapi_log_success "Deployment removed: $deployment"
                     fi
@@ -1550,8 +1550,8 @@ strapi_manager_menu() {
                     strapi_backup_deployment "$deployment"
                     
                     # Rebuild
-                    docker-compose build "strapi-$deployment" 2>/dev/null || \
-                        strapi_log_error "Not in docker-compose yet"
+                    docker compose build "strapi-$deployment" 2>/dev/null || \
+                        strapi_log_error "Not in docker compose yet"
                 fi
                 
                 read -p "Press Enter to continue..."
