@@ -1014,6 +1014,46 @@ strapi_rollback_deployment() {
     fi
 }
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# Docker Compose Integration
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_remove_from_compose() {
+    local deployment_name="${1}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    # Check if service exists
+    if ! grep -q "^  strapi-${deployment_name}:" docker-compose.yml 2>/dev/null; then
+        strapi_log_warning "Service 'strapi-${deployment_name}' not found in docker-compose.yml"
+        return 1
+    fi
+    
+    strapi_log_info "Removing service 'strapi-${deployment_name}' from docker-compose.yml..."
+    
+    # Backup
+    cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
+    
+    # Remove service using awk (delete from service name until next top-level service or volumes/networks)
+    awk -v service="  strapi-${deployment_name}:" '
+        BEGIN { skip=0 }
+        $0 == service { skip=1; next }
+        /^  [a-zA-Z]/ && skip { skip=0 }
+        /^# ===================/ && skip { skip=0 }
+        /^volumes:/ && skip { skip=0 }
+        /^networks:/ && skip { skip=0 }
+        !skip { print }
+    ' docker-compose.yml > docker-compose.yml.tmp
+    
+    mv docker-compose.yml.tmp docker-compose.yml
+    
+    strapi_log_success "Service removed from docker-compose.yml"
+    return 0
+}
+
 strapi_add_to_docker_compose() {
     local deployment_name="${1}"
     local port="${2:-1337}"
@@ -1037,14 +1077,14 @@ strapi_add_to_docker_compose() {
     local service_def="
   strapi-${deployment_name}:
     build:
-      context: ./${deployment_dir}
+      context: ./strapi-deployments/${deployment_name}
       dockerfile: Dockerfile
     container_name: ghaemplast_strapi_${deployment_name}
     ports:
       - \"${port}:1337\"
     environment:
       - NODE_ENV=production
-      - DATABASE_HOST=postgres
+      - DATABASE_HOST=saleor-db
       - DATABASE_PORT=5432
       - DATABASE_NAME=${db_name}
       - DATABASE_USERNAME=strapi
@@ -1052,12 +1092,12 @@ strapi_add_to_docker_compose() {
       - PUBLIC_URL=http://localhost:${port}
       - ADMIN_URL=/admin
     depends_on:
-      postgres:
+      saleor-db:
         condition: service_healthy
     networks:
-      - ignitestack_ghaemplast-network
+      - ghaemplast-network
     volumes:
-      - ./${deployment_dir}/public/uploads:/app/public/uploads
+      - ./strapi-deployments/${deployment_name}/public/uploads:/app/public/uploads
     restart: unless-stopped
     healthcheck:
       test: [\"CMD\", \"wget\", \"--no-verbose\", \"--tries=1\", \"--spider\", \"http://localhost:1337/_health\"]
@@ -1071,22 +1111,10 @@ strapi_add_to_docker_compose() {
     cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
     
     # Check if service already exists
-    if grep -q "strapi-${deployment_name}:" docker-compose.yml 2>/dev/null; then
-        strapi_log_warning "Service already exists in docker-compose.yml"
-        read -p "Replace existing service? (yes/no): " replace
-        if [ "$replace" != "yes" ]; then
-            strapi_log_info "Cancelled"
-            return 1
-        fi
-        
-        # Remove old service (find line with service name, delete until next service or networks)
-        awk -v service="strapi-${deployment_name}:" '
-            BEGIN { skip=0 }
-            /^  [a-zA-Z]/ { if (skip) skip=0 }
-            $0 ~ service { skip=1; next }
-            !skip { print }
-        ' docker-compose.yml > docker-compose.yml.tmp
-        mv docker-compose.yml.tmp docker-compose.yml
+    if grep -q "^  strapi-${deployment_name}:" docker-compose.yml 2>/dev/null; then
+        strapi_log_error "Service 'strapi-${deployment_name}' already exists in docker-compose.yml!" >&2
+        strapi_log_info "To rebuild, first remove it (option 9) then add again" >&2
+        return 1
     fi
     
     # Create temporary file with service definition
@@ -1094,13 +1122,17 @@ strapi_add_to_docker_compose() {
 ${service_def}
 EOF
     
-    # Insert before networks section using awk
+    # Insert before volumes section using awk (only once, before the comment line)
     awk -v service_file="/tmp/strapi-service-$$.yml" '
-        /^networks:/ {
-            while ((getline line < service_file) > 0) {
-                print line
+        /^# =================== Volumes/ {
+            if (!inserted) {
+                while ((getline line < service_file) > 0) {
+                    print line
+                }
+                close(service_file)
+                print ""
+                inserted = 1
             }
-            close(service_file)
         }
         { print }
     ' docker-compose.yml > docker-compose.yml.tmp
@@ -1407,14 +1439,30 @@ strapi_manager_menu() {
                 deployment=$(strapi_select_deployment "Select deployment to remove")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    strapi_log_warning "This will remove the deployment directory!"
+                    strapi_log_warning "This will:"
+                    strapi_log_warning "  1. Stop & remove Docker container"
+                    strapi_log_warning "  2. Remove from docker-compose.yml"
+                    strapi_log_warning "  3. Delete deployment directory"
+                    echo ""
                     read -p "Are you sure? (yes/no): " confirm
                     
                     if [ "$confirm" = "yes" ]; then
+                        # Stop and remove container
+                        strapi_log_info "Stopping container..."
                         docker compose stop "strapi-$deployment" 2>/dev/null
                         docker compose rm -f "strapi-$deployment" 2>/dev/null
+                        
+                        # Remove from docker-compose.yml
+                        strapi_log_info "Removing from docker-compose.yml..."
+                        strapi_remove_from_compose "$deployment"
+                        
+                        # Delete directory
+                        strapi_log_info "Deleting deployment directory..."
                         rm -rf "$STRAPI_DEPLOYMENTS_DIR/$deployment"
-                        strapi_log_success "Deployment removed: $deployment"
+                        
+                        strapi_log_success "Deployment completely removed: $deployment"
+                    else
+                        strapi_log_info "Cancelled"
                     fi
                 fi
                 
