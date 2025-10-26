@@ -169,19 +169,19 @@ strapi_validate_deployment() {
 }
 
 strapi_log_info() {
-    echo -e "${INFO_COLOR}[STRAPI INFO]${NC} $1"
+    echo -e "${INFO_COLOR}[STRAPI INFO]${NC} $1" >&2
 }
 
 strapi_log_success() {
-    echo -e "${SUCCESS_COLOR}[STRAPI SUCCESS]${NC} $1"
+    echo -e "${SUCCESS_COLOR}[STRAPI SUCCESS]${NC} $1" >&2
 }
 
 strapi_log_error() {
-    echo -e "${ERROR_COLOR}[STRAPI ERROR]${NC} $1"
+    echo -e "${ERROR_COLOR}[STRAPI ERROR]${NC} $1" >&2
 }
 
 strapi_log_warning() {
-    echo -e "${WARNING_COLOR}[STRAPI WARNING]${NC} $1"
+    echo -e "${WARNING_COLOR}[STRAPI WARNING]${NC} $1" >&2
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -192,10 +192,10 @@ strapi_select_deployment() {
     local prompt_message="${1:-Select deployment}"
     local allow_new="${2:-no}"
     
-    if [ ! -d "$STRAPI_DEPLOYMENTS_DIR" ] || [ -z "$(ls -A $STRAPI_DEPLOYMENTS_DIR 2>/dev/null | grep -v '^\.')" ]; then
+    if [ ! -d "$STRAPI_DEPLOYMENTS_DIR" ]; then
         if [ "$allow_new" = "yes" ]; then
             strapi_log_warning "No deployments found"
-            read -p "Enter new deployment name: " deployment_name
+            read -p "Enter new deployment name: " deployment_name >&2
             echo "$deployment_name"
             return 0
         else
@@ -204,11 +204,25 @@ strapi_select_deployment() {
         fi
     fi
     
-    echo ""
-    strapi_log_info "$prompt_message:"
-    echo ""
+    # Get list of deployments (exclude hidden files and .backups)
+    local deployments=($(ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null | grep -v '^\.' ))
     
-    local deployments=($(ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null | grep -v '^\.' | grep -v '^\.'))
+    if [ ${#deployments[@]} -eq 0 ]; then
+        if [ "$allow_new" = "yes" ]; then
+            strapi_log_warning "No deployments found"
+            read -p "Enter new deployment name: " deployment_name >&2
+            echo "$deployment_name"
+            return 0
+        else
+            strapi_log_error "No deployments found. Create one first (option 3)"
+            return 1
+        fi
+    fi
+    
+    echo "" >&2
+    strapi_log_info "$prompt_message:"
+    echo "" >&2
+    
     local index=1
     
     for deployment in "${deployments[@]}"; do
@@ -222,28 +236,29 @@ strapi_select_deployment() {
             db_name=$(grep "^DATABASE_NAME=" "$env_file" 2>/dev/null | cut -d'=' -f2)
         fi
         
-        echo "  $index) $deployment (Port: $port, DB: $db_name)"
+        echo "  $index) $deployment (Port: $port, DB: $db_name)" >&2
         ((index++))
     done
     
     if [ "$allow_new" = "yes" ]; then
-        echo "  $index) Create New Deployment"
+        echo "  $index) Create New Deployment" >&2
     fi
     
-    echo ""
-    read -p "Select option: " selection
+    echo "" >&2
+    read -p "Select option: " selection >&2
     
     if [ "$allow_new" = "yes" ] && [ "$selection" = "$index" ]; then
-        read -p "Enter new deployment name: " deployment_name
+        read -p "Enter new deployment name: " deployment_name >&2
         echo "$deployment_name"
         return 0
     fi
     
     if [ "$selection" -ge 1 ] && [ "$selection" -lt "$index" ]; then
-        echo "${deployments[$((selection-1))]}"
+        local selected="${deployments[$((selection-1))]}"
+        echo "$selected"
         return 0
     else
-        strapi_log_error "Invalid selection"
+        strapi_log_error "Invalid selection: $selection"
         return 1
     fi
 }
@@ -1316,6 +1331,12 @@ strapi_manager_menu() {
                 ;;
             6)
                 # Add to docker-compose.yml
+                echo ""
+                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
+                echo -e "${SUCCESS_COLOR}  Add Deployment to docker-compose.yml${NC}"
+                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
+                echo ""
+                
                 deployment=$(strapi_select_deployment "Select deployment to add to docker-compose")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
@@ -1323,42 +1344,62 @@ strapi_manager_menu() {
                     read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
                     
                     echo ""
-                    strapi_log_info "Deployment info:"
-                    echo "  Name: $deployment"
-                    echo "  Port: $port"
+                    echo -e "${INFO_COLOR}═══ Deployment Configuration ═══${NC}"
+                    echo "  Name:     $deployment"
+                    echo "  Port:     $port"
                     echo "  Database: $db_name"
+                    echo "  User:     $db_user"
                     echo ""
                     
                     read -p "Confirm and add to docker-compose.yml? (yes/no): " confirm
                     
                     if [ "$confirm" = "yes" ]; then
                         strapi_add_to_docker_compose "$deployment" "$port" "$db_name"
+                    else
+                        strapi_log_info "Cancelled"
                     fi
                 fi
                 
+                echo ""
                 read -p "Press Enter to continue..."
                 ;;
             7)
                 # Build & Start Deployment
+                echo ""
+                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
+                echo -e "${SUCCESS_COLOR}  Build & Start Deployment${NC}"
+                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
+                echo ""
+                
                 deployment=$(strapi_select_deployment "Select deployment to build & start")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    echo ""
                     strapi_log_info "Building and starting: $deployment"
                     docker-compose build "strapi-$deployment" && \
                     docker-compose up -d "strapi-$deployment"
                 fi
                 
+                echo ""
                 read -p "Press Enter to continue..."
                 ;;
             8)
                 # Stop Deployment
+                echo ""
+                echo -e "${WARNING_COLOR}═══════════════════════════════════════════${NC}"
+                echo -e "${WARNING_COLOR}  Stop Deployment${NC}"
+                echo -e "${WARNING_COLOR}═══════════════════════════════════════════${NC}"
+                echo ""
+                
                 deployment=$(strapi_select_deployment "Select deployment to stop")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    echo ""
                     strapi_log_info "Stopping: $deployment"
                     docker-compose stop "strapi-$deployment"
                 fi
                 
+                echo ""
                 read -p "Press Enter to continue..."
                 ;;
             9)
@@ -1392,20 +1433,38 @@ strapi_manager_menu() {
                 ;;
             11)
                 # Run Health Check
+                echo ""
+                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
+                echo -e "${INFO_COLOR}  Health Check${NC}"
+                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
+                echo ""
+                
                 deployment=$(strapi_select_deployment "Select deployment for health check")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
                     read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
+                    echo ""
                     strapi_full_health_check "$deployment" "$port" "$db_name"
                 fi
                 
+                echo ""
                 read -p "Press Enter to continue..."
                 ;;
             12)
                 # View Deployment Logs
+                echo ""
+                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
+                echo -e "${INFO_COLOR}  View Deployment Logs${NC}"
+                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
+                echo -e "${WARNING_COLOR}  Press Ctrl+C to exit logs${NC}"
+                echo ""
+                
                 deployment=$(strapi_select_deployment "Select deployment to view logs")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    echo ""
+                    strapi_log_info "Showing logs for: $deployment"
+                    echo ""
                     docker logs -f "strapi-$deployment" 2>/dev/null || strapi_log_error "Container not running"
                 fi
                 ;;
