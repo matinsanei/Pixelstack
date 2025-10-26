@@ -146,8 +146,16 @@ export default ({ env }) => ({
   webhooks: {
     populateRelations: env.bool('WEBHOOKS_POPULATE_RELATIONS', false),
   },
-  url: env('PUBLIC_URL', 'http://localhost:1337'),
+  // Public URL where Strapi is accessible (with subpath support)
+  url: env('URL', 'http://localhost:1337'),
+  
+  // Enable proxy support - Strapi will trust X-Forwarded-* headers
   proxy: env.bool('IS_PROXIED', true),
+  
+  // Public directory for uploads
+  dirs: {
+    public: './public',
+  },
 });
 EOF
     
@@ -176,7 +184,9 @@ export default ({ env }) => ({
     nps: env.bool('FLAG_NPS', true),
     promoteEE: env.bool('FLAG_PROMOTE_EE', true),
   },
+  // Admin panel URL (can be accessed via proxy)
   url: env('ADMIN_URL', '/admin'),
+  path: env('ADMIN_PATH', '/admin'),
   serveAdminPanel: env.bool('SERVE_ADMIN', true),
 });
 EOF
@@ -193,8 +203,38 @@ strapi_configure_middlewares() {
 export default [
   'strapi::logger',
   'strapi::errors',
-  'strapi::security',
-  'strapi::cors',
+  {
+    name: 'strapi::security',
+    config: {
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'connect-src': ["'self'", 'https:'],
+          'img-src': [
+            "'self'",
+            'data:',
+            'blob:',
+            'res.cloudinary.com', // Cloudinary images
+          ],
+          'media-src': [
+            "'self'",
+            'data:',
+            'blob:',
+            'res.cloudinary.com', // Cloudinary videos
+          ],
+          upgradeInsecureRequests: null,
+        },
+      },
+    },
+  },
+  {
+    name: 'strapi::cors',
+    config: {
+      enabled: true,
+      headers: '*',
+      origin: ['http://localhost:1337', 'http://localhost:*'],
+    },
+  },
   'strapi::poweredBy',
   'strapi::query',
   'strapi::body',
@@ -216,12 +256,13 @@ strapi_create_env_file() {
 # Server Configuration
 HOST=0.0.0.0
 PORT=1337
-PUBLIC_URL=http://localhost:1337
-IS_PROXIED=true
 
-# Admin Configuration
+# URLs (Important for proxy/nginx setup)
+URL=http://localhost:1337
 ADMIN_URL=/admin
+ADMIN_PATH=/admin
 SERVE_ADMIN=true
+IS_PROXIED=true
 
 # Security Keys (CHANGE THESE IN PRODUCTION!)
 APP_KEYS=toBeModified1,toBeModified2,toBeModified3,toBeModified4
@@ -242,6 +283,7 @@ DATABASE_SSL=false
 # Feature Flags
 FLAG_NPS=true
 FLAG_PROMOTE_EE=true
+WEBHOOKS_POPULATE_RELATIONS=false
 
 # Node Environment
 NODE_ENV=development
