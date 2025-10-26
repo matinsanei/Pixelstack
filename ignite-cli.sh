@@ -62,6 +62,17 @@ LOGS_DIR="logs"
 mkdir -p "$LOGS_DIR"
 
 # ============================================================================
+#                               LOAD MODULES
+# ============================================================================
+
+# Load Strapi Manager Module
+if [ -f "./cli-modules/strapi-manager.sh" ]; then
+    source ./cli-modules/strapi-manager.sh
+else
+    warning_msg "Strapi Manager module not found. Some features may be unavailable."
+fi
+
+# ============================================================================
 #                               HELPER FUNCTIONS
 # ============================================================================
 
@@ -209,10 +220,11 @@ show_main_menu() {
     echo -e "${PURPLE}14)${NC} ${MAGIC} Quick Actions"
     echo -e "${RED}15)${NC} ${ROBOT} System Information"
     echo -e "${CYAN}16)${NC} ${WRENCH} Configuration Management"
+    echo -e "${MAGENTA}17)${NC} ${STRAPI_COLOR}📦 Strapi Manager${NC}"
     echo ""
     echo -e "${DIM} 0)${NC} ${ARROW} Exit"
     echo ""
-    echo -ne "${BOLD}${WHITE}Choose option [0-16]: ${NC}"
+    echo -ne "${BOLD}${WHITE}Choose option [0-17]: ${NC}"
 }
 
 # Start all services
@@ -2472,6 +2484,7 @@ while true; do
         14) show_quick_actions ;;
         15) show_system_info ;;
         16) config_management_menu ;;
+        17) strapi_manager_menu ;;
         0) 
             show_header
             echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
@@ -2480,7 +2493,7 @@ while true; do
             exit 0
             ;;
         *)
-            error_msg "Invalid option! Please choose 0-16"
+            error_msg "Invalid option! Please choose 0-17"
             sleep 1
             ;;
     esac
