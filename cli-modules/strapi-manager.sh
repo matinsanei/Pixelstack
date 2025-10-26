@@ -1053,26 +1053,54 @@ strapi_add_to_docker_compose() {
 "
     
     # Backup docker-compose.yml
-    cp docker-compose.yml docker-compose.yml.backup
+    cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
     
-    # Add to docker-compose.yml (before networks section)
-    if grep -q "strapi-${deployment_name}:" docker-compose.yml; then
+    # Check if service already exists
+    if grep -q "strapi-${deployment_name}:" docker-compose.yml 2>/dev/null; then
         strapi_log_warning "Service already exists in docker-compose.yml"
         read -p "Replace existing service? (yes/no): " replace
-        if [ "$replace" = "yes" ]; then
-            # Remove old service and add new one
-            sed -i "/strapi-${deployment_name}:/,/^  [a-z]/d" docker-compose.yml
-        else
+        if [ "$replace" != "yes" ]; then
+            strapi_log_info "Cancelled"
             return 1
         fi
+        
+        # Remove old service (find line with service name, delete until next service or networks)
+        awk -v service="strapi-${deployment_name}:" '
+            BEGIN { skip=0 }
+            /^  [a-zA-Z]/ { if (skip) skip=0 }
+            $0 ~ service { skip=1; next }
+            !skip { print }
+        ' docker-compose.yml > docker-compose.yml.tmp
+        mv docker-compose.yml.tmp docker-compose.yml
     fi
     
-    # Insert before networks section
-    sed -i "/^networks:/i\\${service_def}" docker-compose.yml
+    # Create temporary file with service definition
+    cat > /tmp/strapi-service-$$.yml << EOF
+${service_def}
+EOF
+    
+    # Insert before networks section using awk
+    awk -v service_file="/tmp/strapi-service-$$.yml" '
+        /^networks:/ {
+            while ((getline line < service_file) > 0) {
+                print line
+            }
+            close(service_file)
+        }
+        { print }
+    ' docker-compose.yml > docker-compose.yml.tmp
+    
+    mv docker-compose.yml.tmp docker-compose.yml
+    rm -f /tmp/strapi-service-$$.yml
     
     strapi_log_success "Service added to docker-compose.yml"
+    strapi_log_info "Service name: strapi-${deployment_name}"
     strapi_log_info "Port: $port"
     strapi_log_info "Database: $db_name"
+    strapi_log_info ""
+    strapi_log_info "Next steps:"
+    strapi_log_info "  1. Review docker-compose.yml"
+    strapi_log_info "  2. Run option 7 to build & start"
     
     return 0
 }
