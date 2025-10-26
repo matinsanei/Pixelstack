@@ -39,6 +39,135 @@ strapi_print_header() {
     echo -e "${NC}"
 }
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# Pre-flight Validation Functions
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_check_node_version() {
+    strapi_log_info "Checking Node.js version..."
+    
+    if ! command -v node &> /dev/null; then
+        strapi_log_error "Node.js is not installed"
+        return 1
+    fi
+    
+    local node_version=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
+    
+    if [ "$node_version" -lt 18 ]; then
+        strapi_log_error "Node.js version must be >= 18 (current: $(node -v))"
+        return 1
+    fi
+    
+    if [ "$node_version" -gt 22 ]; then
+        strapi_log_warning "Node.js version $(node -v) may not be compatible"
+    fi
+    
+    strapi_log_success "Node.js $(node -v) is compatible"
+    return 0
+}
+
+strapi_check_port_available() {
+    local port="$1"
+    
+    strapi_log_info "Checking if port $port is available..."
+    
+    if lsof -Pi :$port -sTCP:LISTEN -t >/dev/null 2>&1; then
+        strapi_log_error "Port $port is already in use"
+        return 1
+    fi
+    
+    strapi_log_success "Port $port is available"
+    return 0
+}
+
+strapi_check_database_connection() {
+    local db_host="${1:-postgres}"
+    local db_port="${2:-5432}"
+    local db_name="${3:-strapi}"
+    local db_user="${4:-strapi}"
+    local db_pass="${5:-strapi}"
+    
+    strapi_log_info "Checking database connection..."
+    
+    if ! command -v psql &> /dev/null; then
+        strapi_log_warning "psql not installed, skipping database check"
+        return 0
+    fi
+    
+    # Try to connect via docker if postgres container exists
+    if docker ps --format '{{.Names}}' | grep -q "^postgres$"; then
+        if docker exec postgres psql -U "$db_user" -d "$db_name" -c '\q' 2>/dev/null; then
+            strapi_log_success "Database connection successful"
+            return 0
+        else
+            strapi_log_error "Cannot connect to database: $db_name"
+            return 1
+        fi
+    fi
+    
+    strapi_log_warning "Database check skipped (container not running)"
+    return 0
+}
+
+strapi_check_docker_available() {
+    strapi_log_info "Checking Docker availability..."
+    
+    if ! command -v docker &> /dev/null; then
+        strapi_log_error "Docker is not installed"
+        return 1
+    fi
+    
+    if ! docker info >/dev/null 2>&1; then
+        strapi_log_error "Docker daemon is not running"
+        return 1
+    fi
+    
+    strapi_log_success "Docker is available"
+    return 0
+}
+
+strapi_validate_deployment() {
+    local deployment_dir="$1"
+    local port="${2:-1337}"
+    local db_name="${3:-strapi}"
+    
+    strapi_log_info "Running pre-deployment validation..."
+    
+    local validation_failed=0
+    
+    # Check Node.js
+    if ! strapi_check_node_version; then
+        validation_failed=1
+    fi
+    
+    # Check port
+    if ! strapi_check_port_available "$port"; then
+        validation_failed=1
+    fi
+    
+    # Check Docker
+    if ! strapi_check_docker_available; then
+        validation_failed=1
+    fi
+    
+    # Check database (optional)
+    strapi_check_database_connection "postgres" "5432" "$db_name"
+    
+    # Check if package.json exists
+    if [ ! -f "$deployment_dir/package.json" ]; then
+        strapi_log_error "package.json not found in $deployment_dir"
+        validation_failed=1
+    fi
+    
+    if [ $validation_failed -eq 1 ]; then
+        strapi_log_error "Pre-deployment validation failed"
+        return 1
+    fi
+    
+    strapi_log_success "All pre-deployment checks passed!"
+    return 0
+}
+
 strapi_log_info() {
     echo -e "${INFO_COLOR}[STRAPI INFO]${NC} $1"
 }
@@ -247,37 +376,69 @@ EOF
     strapi_log_success "Middlewares configuration created"
 }
 
+strapi_generate_secret() {
+    # Generate cryptographically secure random string
+    openssl rand -base64 32 | tr -d "=+/" | cut -c1-32
+}
+
+strapi_generate_uuid() {
+    # Generate UUID v4
+    cat /proc/sys/kernel/random/uuid
+}
+
 strapi_create_env_file() {
     local install_dir="$1"
+    local deployment_name="${2:-strapi}"
+    local port="${3:-1337}"
+    local db_name="${4:-strapi_db}"
+    local db_user="${5:-strapi}"
+    local db_pass="${6:-strapi}"
+    local node_env="${7:-development}"
     
-    strapi_log_info "Creating environment file..."
+    strapi_log_info "Creating intelligent environment file..."
+    strapi_log_info "Deployment: $deployment_name | Port: $port | DB: $db_name"
     
-    cat > "$install_dir/.env" << 'EOF'
+    # Generate unique secrets for this deployment
+    local app_key1=$(strapi_generate_secret)
+    local app_key2=$(strapi_generate_secret)
+    local app_key3=$(strapi_generate_secret)
+    local app_key4=$(strapi_generate_secret)
+    local admin_jwt=$(strapi_generate_secret)
+    local api_token=$(strapi_generate_secret)
+    local transfer_token=$(strapi_generate_secret)
+    local jwt_secret=$(strapi_generate_secret)
+    
+    cat > "$install_dir/.env" << EOF
+# ============================================
+# Strapi Deployment: $deployment_name
+# Generated: $(date '+%Y-%m-%d %H:%M:%S')
+# ============================================
+
 # Server Configuration
 HOST=0.0.0.0
-PORT=1337
+PORT=$port
 
 # URLs (Important for proxy/nginx setup)
-URL=http://localhost:1337
+URL=http://localhost:$port
 ADMIN_URL=/admin
 ADMIN_PATH=/admin
 SERVE_ADMIN=true
 IS_PROXIED=true
 
-# Security Keys (CHANGE THESE IN PRODUCTION!)
-APP_KEYS=toBeModified1,toBeModified2,toBeModified3,toBeModified4
-ADMIN_JWT_SECRET=defaultAdminJWTSecret
-API_TOKEN_SALT=defaultApiTokenSalt
-TRANSFER_TOKEN_SALT=defaultTransferTokenSalt
-JWT_SECRET=defaultJWTSecret
+# Security Keys (Auto-generated - KEEP SECURE!)
+APP_KEYS=$app_key1,$app_key2,$app_key3,$app_key4
+ADMIN_JWT_SECRET=$admin_jwt
+API_TOKEN_SALT=$api_token
+TRANSFER_TOKEN_SALT=$transfer_token
+JWT_SECRET=$jwt_secret
 
 # Database Configuration
 DATABASE_CLIENT=postgres
 DATABASE_HOST=postgres
 DATABASE_PORT=5432
-DATABASE_NAME=strapi
-DATABASE_USERNAME=strapi
-DATABASE_PASSWORD=strapi
+DATABASE_NAME=$db_name
+DATABASE_USERNAME=$db_user
+DATABASE_PASSWORD=$db_pass
 DATABASE_SSL=false
 
 # Feature Flags
@@ -286,10 +447,16 @@ FLAG_PROMOTE_EE=true
 WEBHOOKS_POPULATE_RELATIONS=false
 
 # Node Environment
-NODE_ENV=development
+NODE_ENV=$node_env
+
+# Deployment Metadata
+DEPLOYMENT_NAME=$deployment_name
+DEPLOYMENT_ID=$(strapi_generate_uuid)
+CREATED_AT=$(date -Iseconds)
 EOF
     
-    strapi_log_success "Environment file created"
+    strapi_log_success "Environment file created with unique secrets"
+    strapi_log_warning "IMPORTANT: Secrets are auto-generated and unique to this deployment"
 }
 
 strapi_create_dockerfile() {
@@ -459,8 +626,56 @@ strapi_create_deployment() {
     fi
 }
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# Dockerization Process
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_prepare_for_docker() {
+    local deployment_dir="$1"
+    local deployment_name="${2:-strapi}"
+    local port="${3:-1337}"
+    local db_name="${4:-strapi_db}"
+    
+    strapi_log_info "Preparing deployment for Docker..."
+    
+    # 1. Read package.json to understand dependencies
+    if [ ! -f "$deployment_dir/package.json" ]; then
+        strapi_log_error "package.json not found!"
+        return 1
+    fi
+    
+    local strapi_version=$(grep -oP '"@strapi/strapi":\s*"\K[^"]+' "$deployment_dir/package.json")
+    strapi_log_info "Detected Strapi version: $strapi_version"
+    
+    # 2. Update package.json name
+    sed -i "s/\"name\": \".*\"/\"name\": \"$deployment_name\"/" "$deployment_dir/package.json"
+    
+    # 3. Generate unique UUID for this deployment
+    local new_uuid=$(strapi_generate_uuid)
+    sed -i "s/\"uuid\": \".*\"/\"uuid\": \"$new_uuid\"/" "$deployment_dir/package.json"
+    
+    strapi_log_success "package.json updated for deployment"
+    
+    # 4. Create deployment-specific .env
+    strapi_create_env_file "$deployment_dir" "$deployment_name" "$port" "$db_name"
+    
+    # 5. Build admin panel (if in development mode)
+    if [ -d "$deployment_dir/node_modules" ]; then
+        strapi_log_info "Building Strapi admin panel..."
+        (cd "$deployment_dir" && npm run build 2>&1 | tail -20) || {
+            strapi_log_warning "Build skipped (will build in Docker)"
+        }
+    fi
+    
+    strapi_log_success "Deployment prepared for dockerization"
+    return 0
+}
+
 strapi_configure_for_docker() {
     local deployment_dir="${1}"
+    local deployment_name="${2}"
+    local port="${3:-1337}"
+    local db_name="${4:-strapi}"
     
     if [ -z "$deployment_dir" ]; then
         strapi_log_error "Deployment directory is required"
@@ -472,6 +687,11 @@ strapi_configure_for_docker() {
         return 1
     fi
     
+    # Extract deployment name from path if not provided
+    if [ -z "$deployment_name" ]; then
+        deployment_name=$(basename "$deployment_dir")
+    fi
+    
     strapi_log_info "Configuring deployment for Docker..."
     
     # Create all configuration files
@@ -479,11 +699,216 @@ strapi_configure_for_docker() {
     strapi_configure_server "$deployment_dir"
     strapi_configure_admin "$deployment_dir"
     strapi_configure_middlewares "$deployment_dir"
-    strapi_create_env_file "$deployment_dir"
+    
+    # Only create .env if it doesn't exist (strapi_prepare_for_docker might have created it)
+    if [ ! -f "$deployment_dir/.env" ]; then
+        strapi_create_env_file "$deployment_dir" "$deployment_name" "$port" "$db_name"
+    else
+        strapi_log_info ".env already exists, skipping..."
+    fi
+    
     strapi_create_dockerfile "$deployment_dir"
     strapi_create_dockerignore "$deployment_dir"
     
     strapi_log_success "Docker configuration complete!"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Post-Deployment Health Checks
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_health_check_api() {
+    local url="${1:-http://localhost:1337}"
+    local max_attempts="${2:-30}"
+    local wait_time="${3:-2}"
+    
+    strapi_log_info "Checking API health at $url..."
+    
+    for ((i=1; i<=max_attempts; i++)); do
+        if curl -sf "$url/_health" >/dev/null 2>&1 || \
+           curl -sf "$url/admin" >/dev/null 2>&1 || \
+           curl -sf "$url" >/dev/null 2>&1; then
+            strapi_log_success "API is responding! (attempt $i/$max_attempts)"
+            return 0
+        fi
+        
+        if [ $i -lt $max_attempts ]; then
+            echo -ne "\r${INFO_COLOR}[STRAPI INFO]${NC} Waiting for API... ($i/$max_attempts)"
+            sleep $wait_time
+        fi
+    done
+    
+    echo ""
+    strapi_log_error "API health check failed after $max_attempts attempts"
+    return 1
+}
+
+strapi_health_check_admin() {
+    local url="${1:-http://localhost:1337/admin}"
+    
+    strapi_log_info "Checking admin panel at $url..."
+    
+    local response=$(curl -sL -w "%{http_code}" -o /dev/null "$url")
+    
+    if [ "$response" = "200" ] || [ "$response" = "301" ] || [ "$response" = "302" ]; then
+        strapi_log_success "Admin panel is accessible (HTTP $response)"
+        return 0
+    else
+        strapi_log_error "Admin panel not accessible (HTTP $response)"
+        return 1
+    fi
+}
+
+strapi_health_check_database() {
+    local container_name="${1:-postgres}"
+    local db_name="${2:-strapi}"
+    
+    strapi_log_info "Checking database connection..."
+    
+    if ! docker ps --format '{{.Names}}' | grep -q "^$container_name$"; then
+        strapi_log_warning "Database container '$container_name' not running"
+        return 1
+    fi
+    
+    if docker exec "$container_name" psql -U strapi -d "$db_name" -c '\dt' >/dev/null 2>&1; then
+        local table_count=$(docker exec "$container_name" psql -U strapi -d "$db_name" -t -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'" 2>/dev/null | tr -d ' ')
+        strapi_log_success "Database connected ($table_count tables found)"
+        return 0
+    else
+        strapi_log_error "Database connection failed"
+        return 1
+    fi
+}
+
+strapi_full_health_check() {
+    local deployment_name="$1"
+    local port="${2:-1337}"
+    local db_name="${3:-strapi}"
+    
+    strapi_log_info "Running full health check for: $deployment_name"
+    
+    echo ""
+    strapi_health_check_database "postgres" "$db_name"
+    echo ""
+    strapi_health_check_api "http://localhost:$port"
+    echo ""
+    strapi_health_check_admin "http://localhost:$port/admin"
+    echo ""
+    
+    strapi_log_success "Health check complete!"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Backup and Rollback System
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_backup_deployment() {
+    local deployment_name="$1"
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    local backup_dir="$STRAPI_DEPLOYMENTS_DIR/.backups"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
+        return 1
+    fi
+    
+    mkdir -p "$backup_dir"
+    
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_name="${deployment_name}_${timestamp}"
+    local backup_path="$backup_dir/$backup_name"
+    
+    strapi_log_info "Creating backup: $backup_name"
+    
+    cp -r "$deployment_dir" "$backup_path"
+    
+    if [ $? -eq 0 ]; then
+        # Keep only last 5 backups per deployment
+        ls -t "$backup_dir" | grep "^${deployment_name}_" | tail -n +6 | xargs -I {} rm -rf "$backup_dir/{}" 2>/dev/null
+        
+        strapi_log_success "Backup created: $backup_path"
+        return 0
+    else
+        strapi_log_error "Backup failed"
+        return 1
+    fi
+}
+
+strapi_list_backups() {
+    local deployment_name="$1"
+    local backup_dir="$STRAPI_DEPLOYMENTS_DIR/.backups"
+    
+    if [ ! -d "$backup_dir" ]; then
+        strapi_log_warning "No backups found"
+        return 1
+    fi
+    
+    strapi_log_info "Available backups:"
+    echo ""
+    
+    local backups=$(ls -t "$backup_dir" | grep "^${deployment_name}_" 2>/dev/null)
+    
+    if [ -z "$backups" ]; then
+        echo "  No backups found for: $deployment_name"
+        return 1
+    fi
+    
+    local index=1
+    while IFS= read -r backup; do
+        local size=$(du -sh "$backup_dir/$backup" 2>/dev/null | cut -f1)
+        echo "  $index) $backup ($size)"
+        ((index++))
+    done <<< "$backups"
+    
+    echo ""
+}
+
+strapi_rollback_deployment() {
+    local deployment_name="$1"
+    local backup_index="${2:-1}"
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    local backup_dir="$STRAPI_DEPLOYMENTS_DIR/.backups"
+    
+    if [ ! -d "$backup_dir" ]; then
+        strapi_log_error "No backups available"
+        return 1
+    fi
+    
+    # Get backup by index
+    local backup_name=$(ls -t "$backup_dir" | grep "^${deployment_name}_" | sed -n "${backup_index}p")
+    
+    if [ -z "$backup_name" ]; then
+        strapi_log_error "Backup #$backup_index not found"
+        return 1
+    fi
+    
+    local backup_path="$backup_dir/$backup_name"
+    
+    strapi_log_warning "Rolling back to: $backup_name"
+    read -p "This will replace current deployment. Continue? (yes/no): " confirm
+    
+    if [ "$confirm" != "yes" ]; then
+        strapi_log_info "Rollback cancelled"
+        return 1
+    fi
+    
+    # Create emergency backup of current state
+    if [ -d "$deployment_dir" ]; then
+        strapi_log_info "Creating emergency backup..."
+        strapi_backup_deployment "$deployment_name"
+    fi
+    
+    # Restore from backup
+    rm -rf "$deployment_dir"
+    cp -r "$backup_path" "$deployment_dir"
+    
+    if [ $? -eq 0 ]; then
+        strapi_log_success "Rollback complete!"
+        return 0
+    else
+        strapi_log_error "Rollback failed"
+        return 1
+    fi
 }
 
 strapi_add_to_docker_compose() {
@@ -624,7 +1049,7 @@ strapi_manager_menu() {
         echo "  2) Check Fresh Strapi Status"
         echo ""
         echo -e "${SUCCESS_COLOR}═══ Step 2: Create Deployment ═══${NC}"
-        echo "  3) Create New Deployment"
+        echo "  3) Create New Deployment (Smart)"
         echo "  4) List All Deployments"
         echo "  5) Configure Deployment for Docker"
         echo ""
@@ -634,11 +1059,20 @@ strapi_manager_menu() {
         echo "  8) Stop Deployment"
         echo "  9) Remove Deployment"
         echo ""
-        echo -e "${INFO_COLOR}═══ Management Tools ═══${NC}"
-        echo " 10) Install Plugins to Deployment"
-        echo " 11) Generate Security Keys"
+        echo -e "${INFO_COLOR}═══ Validation & Health ═══${NC}"
+        echo " 10) Validate Pre-Deployment (Node, Docker, Port)"
+        echo " 11) Run Health Check (API, Admin, DB)"
         echo " 12) View Deployment Logs"
-        echo " 13) Rebuild Deployment"
+        echo ""
+        echo -e "${WARNING_COLOR}═══ Backup & Rollback ═══${NC}"
+        echo " 13) Create Backup"
+        echo " 14) List Backups"
+        echo " 15) Rollback to Backup"
+        echo ""
+        echo -e "${INFO_COLOR}═══ Management Tools ═══${NC}"
+        echo " 16) Install Plugins to Deployment"
+        echo " 17) Generate Security Keys"
+        echo " 18) Rebuild Deployment"
         echo ""
         echo "  0) Back to Main Menu"
         echo ""
@@ -675,17 +1109,38 @@ strapi_manager_menu() {
                 read -p "Press Enter to continue..."
                 ;;
             3)
-                # Create New Deployment
+                # Create New Deployment (SMART)
                 read -p "Deployment name (e.g., prod, dev, test): " name
                 
                 if [ -z "$name" ]; then
                     strapi_log_error "Deployment name is required!"
                 else
+                    read -p "Port number (default: 1337): " port
+                    port=${port:-1337}
+                    
+                    read -p "Database name (default: strapi_$name): " db_name
+                    db_name=${db_name:-strapi_$name}
+                    
+                    read -p "Database user (default: strapi): " db_user
+                    db_user=${db_user:-strapi}
+                    
+                    read -p "Database password (default: strapi): " db_pass
+                    db_pass=${db_pass:-strapi}
+                    
+                    # Create deployment
                     strapi_create_deployment "$name"
                     
-                    read -p "Configure for Docker now? (yes/no): " config_choice
-                    if [ "$config_choice" = "yes" ]; then
+                    if [ $? -eq 0 ]; then
+                        # Prepare for Docker (updates package.json, creates .env with unique secrets)
+                        strapi_prepare_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name" "$name" "$port" "$db_name"
+                        
+                        # Configure for Docker
                         strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
+                        
+                        # Create initial backup
+                        strapi_backup_deployment "$name"
+                        
+                        strapi_log_success "Deployment '$name' ready!"
                     fi
                     
                     read -p "Add to docker-compose.yml now? (yes/no): " compose_choice
@@ -791,6 +1246,135 @@ strapi_manager_menu() {
                 read -p "Press Enter to continue..."
                 ;;
             10)
+                # Validate Pre-Deployment
+                read -p "Deployment name: " name
+                read -p "Port (default: 1337): " port
+                port=${port:-1337}
+                read -p "Database name (default: strapi_$name): " db_name
+                db_name=${db_name:-strapi_$name}
+                
+                strapi_validate_deployment "$STRAPI_DEPLOYMENTS_DIR/$name" "$port" "$db_name"
+                
+                read -p "Press Enter to continue..."
+                ;;
+            11)
+                # Run Health Check
+                read -p "Deployment name: " name
+                read -p "Port (default: 1337): " port
+                port=${port:-1337}
+                read -p "Database name (default: strapi_$name): " db_name
+                db_name=${db_name:-strapi_$name}
+                
+                strapi_full_health_check "$name" "$port" "$db_name"
+                
+                read -p "Press Enter to continue..."
+                ;;
+            12)
+                # View Deployment Logs
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    docker logs -f "strapi-$name" 2>/dev/null || strapi_log_error "Container not running"
+                fi
+                ;;
+            13)
+                # Create Backup
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_backup_deployment "$name"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            14)
+                # List Backups
+                read -p "Deployment name (or 'all'): " name
+                
+                if [ "$name" = "all" ]; then
+                    strapi_log_info "All backups:"
+                    ls -lh "$STRAPI_DEPLOYMENTS_DIR/.backups" 2>/dev/null || echo "No backups found"
+                else
+                    strapi_list_backups "$name"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            15)
+                # Rollback to Backup
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    strapi_list_backups "$name"
+                    echo ""
+                    read -p "Backup number to restore: " backup_index
+                    
+                    if [ -n "$backup_index" ]; then
+                        strapi_rollback_deployment "$name" "$backup_index"
+                    fi
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            16)
+                # Install Plugins
+                read -p "Deployment name: " name
+                
+                strapi_log_info "Available plugins:"
+                echo "  1) @strapi/plugin-seo"
+                echo "  2) @strapi/plugin-graphql"
+                echo "  3) @strapi/plugin-documentation"
+                echo "  4) @strapi/plugin-i18n"
+                echo "  5) Custom plugin"
+                
+                read -p "Select plugin: " plugin_choice
+                
+                # TODO: Implement plugin installation
+                strapi_log_warning "Feature coming soon..."
+                
+                read -p "Press Enter to continue..."
+                ;;
+            17)
+                # Generate Security Keys
+                strapi_log_info "Generating new security keys..."
+                echo ""
+                echo "APP_KEY_1=$(strapi_generate_secret)"
+                echo "APP_KEY_2=$(strapi_generate_secret)"
+                echo "APP_KEY_3=$(strapi_generate_secret)"
+                echo "APP_KEY_4=$(strapi_generate_secret)"
+                echo "ADMIN_JWT_SECRET=$(strapi_generate_secret)"
+                echo "API_TOKEN_SALT=$(strapi_generate_secret)"
+                echo "TRANSFER_TOKEN_SALT=$(strapi_generate_secret)"
+                echo "JWT_SECRET=$(strapi_generate_secret)"
+                echo ""
+                strapi_log_warning "Copy these to your .env file manually"
+                
+                read -p "Press Enter to continue..."
+                ;;
+            18)
+                # Rebuild Deployment
+                read -p "Deployment name: " name
+                
+                if [ -z "$name" ]; then
+                    strapi_log_error "Deployment name is required!"
+                else
+                    # Create backup first
+                    strapi_backup_deployment "$name"
+                    
+                    # Rebuild
+                    docker-compose build "strapi-$name" 2>/dev/null || \
+                        strapi_log_error "Not in docker-compose yet"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            0)
                 # Install Plugins
                 read -p "Deployment name: " name
                 
