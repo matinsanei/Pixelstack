@@ -584,8 +584,10 @@ FROM node:18-alpine AS deps
 
 WORKDIR /app
 
-# Install build dependencies
-RUN apk add --no-cache python3 make g++
+# Install build dependencies (with retry logic for network issues)
+RUN apk update --no-cache && \
+    apk add --no-cache python3 make g++ || \
+    (sleep 5 && apk update --no-cache && apk add --no-cache python3 make g++)
 
 # Copy package files
 COPY package.json package-lock.json* pnpm-lock.yaml* ./
@@ -1576,13 +1578,55 @@ strapi_manager_menu() {
                             strapi_log_info "Fast Build Mode Selected"
                             echo ""
                             
+                            # Backup original Dockerfile and use fast version
+                            local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment"
+                            cp "$deployment_dir/Dockerfile" "$deployment_dir/Dockerfile.normal" 2>/dev/null || true
+                            
+                            # Create fast Dockerfile
+                            cat > "$deployment_dir/Dockerfile" << 'FASTEOF'
+# ═══════════════════════════════════════════════════════════════════════════════
+# Strapi Fast Build Dockerfile - No dependencies install needed!
+# ═══════════════════════════════════════════════════════════════════════════════
+
+FROM node:18-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# Create non-root user
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 strapi
+
+# Copy everything (already built locally)
+COPY --chown=strapi:nodejs . .
+
+USER strapi
+
+EXPOSE 1337
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:1337/_health || exit 1
+
+CMD ["npm", "run", "start"]
+FASTEOF
+                            
                             # Run prebuild
                             if strapi_prebuild_deployment "$deployment"; then
-                                strapi_log_info "Starting Docker build (using prebuilt files)..."
+                                strapi_log_info "Starting Docker build (using fast Dockerfile)..."
                                 docker compose build "strapi-$deployment" && \
                                 docker compose up -d "strapi-$deployment"
+                                
+                                # Restore normal Dockerfile
+                                if [ -f "$deployment_dir/Dockerfile.normal" ]; then
+                                    mv "$deployment_dir/Dockerfile.normal" "$deployment_dir/Dockerfile"
+                                fi
                             else
                                 strapi_log_error "Prebuild failed! Aborting..."
+                                # Restore normal Dockerfile
+                                if [ -f "$deployment_dir/Dockerfile.normal" ]; then
+                                    mv "$deployment_dir/Dockerfile.normal" "$deployment_dir/Dockerfile"
+                                fi
                             fi
                             ;;
                         1|*)

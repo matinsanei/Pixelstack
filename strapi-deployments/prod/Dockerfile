@@ -14,8 +14,10 @@ FROM node:18-alpine AS deps
 
 WORKDIR /app
 
-# Install build dependencies
-RUN apk add --no-cache python3 make g++
+# Install build dependencies (with retry logic for network issues)
+RUN apk update --no-cache && \
+    apk add --no-cache python3 make g++ || \
+    (sleep 5 && apk update --no-cache && apk add --no-cache python3 make g++)
 
 # Copy package files
 COPY package.json package-lock.json* pnpm-lock.yaml* ./
