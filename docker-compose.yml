@@ -337,25 +337,20 @@ services:
     container_name: ghaemplast_strapi_prod
     ports:
       - "1337:1337"
-    environment:
-      - NODE_ENV=production
-      - DATABASE_HOST=saleor-db
-      - DATABASE_PORT=5432
-      - DATABASE_NAME=strapi_prod
-      - DATABASE_USERNAME=strapi
-      - DATABASE_PASSWORD=strapi
-      - PUBLIC_URL=http://localhost:1337
-      - ADMIN_URL=/admin
+    env_file:
+      - ./strapi-deployments/prod/.env
     depends_on:
       saleor-db:
         condition: service_healthy
     networks:
-      - ghaemplast-network
+      ghaemplast-network:
+        aliases:
+          - strapi
     volumes:
       - ./strapi-deployments/prod/public/uploads:/app/public/uploads
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:1337/_health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -642,7 +642,7 @@ USER strapi
 EXPOSE 1337
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:1337/_health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:1337/_health || exit 1
 
 CMD ["npm", "run", "start"]
 EOF
@@ -1208,39 +1208,52 @@ strapi_add_to_docker_compose() {
     
     strapi_log_info "Adding $deployment_name to docker-compose.yml..."
     
-    # Create service definition
-    local service_def="
-  strapi-${deployment_name}:
-    build:
-      context: ./strapi-deployments/${deployment_name}
-      dockerfile: Dockerfile
-    container_name: ghaemplast_strapi_${deployment_name}
-    ports:
-      - \"${port}:1337\"
-    environment:
-      - NODE_ENV=production
-      - DATABASE_HOST=saleor-db
-      - DATABASE_PORT=5432
-      - DATABASE_NAME=${db_name}
-      - DATABASE_USERNAME=strapi
-      - DATABASE_PASSWORD=strapi
-      - PUBLIC_URL=http://localhost:${port}
-      - ADMIN_URL=/admin
-    depends_on:
-      saleor-db:
-        condition: service_healthy
-    networks:
-      - ghaemplast-network
-    volumes:
-      - ./strapi-deployments/${deployment_name}/public/uploads:/app/public/uploads
-    restart: unless-stopped
-    healthcheck:
-      test: [\"CMD\", \"wget\", \"--no-verbose\", \"--tries=1\", \"--spider\", \"http://localhost:1337/_health\"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-"
+    # Ask if this should be the primary Strapi (accessible via nginx)
+    echo ""
+    strapi_log_info "Should this deployment be accessible via nginx at /strapi/?"
+    strapi_log_info "  - YES: nginx will route /strapi/ → this deployment"
+    strapi_log_info "  - NO:  accessible only via direct port ($port)"
+    echo ""
+    read -p "Make this the primary Strapi? (yes/no, default: yes): " is_primary
+    is_primary=${is_primary:-yes}
+    
+    # Determine NODE_ENV from deployment .env (default to production when not set)
+    local node_env="production"
+    if [ -f "$deployment_dir/.env" ]; then
+        node_env=$(grep -E '^NODE_ENV=' "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+        node_env=${node_env:-production}
+    fi
+
+    # Create service definition. Prefer using env_file so the deployment's .env controls NODE_ENV and other vars.
+    # When NODE_ENV=development, mount the deployment directory for live development (hot-reload).
+    local service_def=""
+    service_def+=$'  strapi-'"${deployment_name}"$':\n'
+    service_def+=$'    build:\n      context: ./strapi-deployments/'"${deployment_name}"$'\n      dockerfile: Dockerfile\n'
+    service_def+=$'    container_name: ghaemplast_strapi_'"${deployment_name}"$'\n'
+    service_def+=$'    ports:\n      - "'"${port}"':1337"\n'
+    service_def+=$'    env_file:\n      - ./strapi-deployments/'"${deployment_name}"$'/.env\n'
+    service_def+=$'    depends_on:\n      saleor-db:\n        condition: service_healthy\n'
+    
+    # Add network with optional alias for nginx routing
+    if [ "$is_primary" = "yes" ]; then
+        service_def+=$'    networks:\n      ghaemplast-network:\n        aliases:\n          - strapi\n'
+    else
+        service_def+=$'    networks:\n      - ghaemplast-network\n'
+    fi
+    
+    service_def+=$'    volumes:\n'
+
+    if [ "${node_env}" = "development" ]; then
+        # Mount full project for live development (but keep uploads mapped separately)
+        service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$':/app:rw\n'
+        service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$'/public/uploads:/app/public/uploads\n'
+    else
+        # Production: only mount uploads
+        service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$'/public/uploads:/app/public/uploads\n'
+    fi
+
+    service_def+=$'    restart: unless-stopped\n'
+    service_def+=$'    healthcheck:\n      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]\n      interval: 30s\n      timeout: 10s\n      retries: 3\n      start_period: 40s\n'
     
     # Backup docker-compose.yml
     cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
@@ -1606,7 +1619,7 @@ USER strapi
 EXPOSE 1337
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:1337/_health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:1337/_health || exit 1
 
 CMD ["npm", "run", "start"]
 FASTEOF
