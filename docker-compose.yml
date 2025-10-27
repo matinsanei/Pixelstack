@@ -222,7 +222,7 @@ services:
     image: ghcr.io/saleor/saleor-dashboard:latest
     container_name: ghaemplast_saleor_dashboard
     environment:
-      - API_URL=http://saleor-api:8000/graphql/
+      - API_URL=http://localhost:8000/graphql/
     restart: unless-stopped
     networks:
       - ghaemplast-network
