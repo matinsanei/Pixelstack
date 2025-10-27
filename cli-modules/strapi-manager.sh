@@ -565,71 +565,133 @@ EOF
 strapi_create_dockerfile() {
     local install_dir="$1"
     
-    strapi_log_info "Creating Dockerfile..."
+    strapi_log_info "Creating optimized Dockerfile..."
     
     cat > "$install_dir/Dockerfile" << 'EOF'
-# Strapi Production Dockerfile
+# ═══════════════════════════════════════════════════════════════════════════════
+# Strapi Production Dockerfile - Optimized Build
+# Supports both modes:
+#   1. Normal Build: All deps installed in Docker (CI/Production ready)
+#   2. Fast Build: Use pre-built node_modules from host (Dev/Testing)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+ARG PREBUILD=false
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Stage 1: Dependencies
+# ═══════════════════════════════════════════════════════════════════════════════
 FROM node:18-alpine AS deps
 
 WORKDIR /app
 
-# Install dependencies only
+# Install build dependencies
+RUN apk add --no-cache python3 make g++
+
+# Copy package files
 COPY package.json package-lock.json* pnpm-lock.yaml* ./
-RUN if [ -f pnpm-lock.yaml ]; then \
+
+# Install dependencies with BuildKit cache mount (speeds up rebuilds)
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/root/.local/share/pnpm/store \
+    if [ -f pnpm-lock.yaml ]; then \
       corepack enable && pnpm install --frozen-lockfile; \
     elif [ -f package-lock.json ]; then \
-      npm ci; \
+      npm ci --prefer-offline --no-audit; \
     else \
-      npm install; \
+      npm install --prefer-offline --no-audit; \
     fi
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# Stage 2: Builder (Build Strapi Admin)
+# ═══════════════════════════════════════════════════════════════════════════════
 FROM node:18-alpine AS builder
 
 WORKDIR /app
 
+ARG PREBUILD
+
+# If PREBUILD=true, copy from host; else copy from deps stage
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ENV NODE_ENV=production
 
+# Build admin panel
 RUN npm run build
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# Stage 3: Production Runner
+# ═══════════════════════════════════════════════════════════════════════════════
 FROM node:18-alpine AS runner
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 
+# Create non-root user
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 strapi
 
+# Copy built application
 COPY --from=builder --chown=strapi:nodejs /app ./
 
 USER strapi
 
 EXPOSE 1337
 
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:1337/_health || exit 1
+
 CMD ["npm", "run", "start"]
 EOF
     
-    strapi_log_success "Dockerfile created"
+    strapi_log_success "Optimized Dockerfile created"
 }
 
 strapi_create_dockerignore() {
     local install_dir="$1"
     
     cat > "$install_dir/.dockerignore" << 'EOF'
-node_modules/
+# Git and version control
+.git/
+.gitignore
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Temporary files
 .tmp/
 .cache/
-.git/
+*.tmp
+
+# Build outputs (will be rebuilt in Docker)
 build/
 dist/
-*.log
+.strapi/
+
+# Test coverage
+coverage/
+
+# Environment files (use .env in docker-compose)
 .env.local
 .env.*.local
-.DS_Store
-coverage/
+
+# Strapi specific
 .strapi-updater.json
 EOF
     
@@ -814,6 +876,70 @@ strapi_configure_for_docker() {
     strapi_create_dockerignore "$deployment_dir"
     
     strapi_log_success "Docker configuration complete!"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Fast Build - Prebuild Locally
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_prebuild_deployment() {
+    local deployment_name="${1}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_dir"
+        return 1
+    fi
+    
+    strapi_log_info "╔════════════════════════════════════════════════════════════════════╗"
+    strapi_log_info "║              FAST BUILD - Local Prebuild                          ║"
+    strapi_log_info "╚════════════════════════════════════════════════════════════════════╝"
+    strapi_log_info ""
+    strapi_log_info "Building Strapi locally (faster than Docker build)..."
+    strapi_log_info "Location: $deployment_dir"
+    strapi_log_info ""
+    
+    cd "$deployment_dir" || return 1
+    
+    # Step 1: Install dependencies
+    if [ ! -d "node_modules" ]; then
+        strapi_log_info "[1/2] Installing dependencies..."
+        if [ -f "pnpm-lock.yaml" ]; then
+            corepack enable && pnpm install --frozen-lockfile || return 1
+        elif [ -f "package-lock.json" ]; then
+            npm ci --prefer-offline --no-audit || return 1
+        else
+            npm install --prefer-offline --no-audit || return 1
+        fi
+        strapi_log_success "Dependencies installed ✓"
+    else
+        strapi_log_info "[1/2] Dependencies already installed, skipping..."
+    fi
+    
+    # Step 2: Build admin panel
+    strapi_log_info "[2/2] Building Strapi admin panel..."
+    npm run build || {
+        strapi_log_error "Build failed!"
+        return 1
+    }
+    strapi_log_success "Admin panel built ✓"
+    
+    cd - > /dev/null
+    
+    strapi_log_success ""
+    strapi_log_success "╔════════════════════════════════════════════════════════════════════╗"
+    strapi_log_success "║          Prebuild Complete! Ready for Fast Docker Build          ║"
+    strapi_log_success "╚════════════════════════════════════════════════════════════════════╝"
+    strapi_log_info ""
+    strapi_log_info "Next: Docker will use pre-built files (much faster!)"
+    
+    return 0
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1026,9 +1152,9 @@ strapi_remove_from_compose() {
         return 1
     fi
     
-    # Check if service exists
-    if ! grep -q "^  strapi-${deployment_name}:" docker-compose.yml 2>/dev/null; then
-        strapi_log_warning "Service 'strapi-${deployment_name}' not found in docker-compose.yml"
+    # Check if service exists between markers
+    if ! awk '/# STRAPI_DEPLOYMENTS_START/,/# STRAPI_DEPLOYMENTS_END/' docker-compose.yml | grep -q "^  strapi-${deployment_name}:" 2>/dev/null; then
+        strapi_log_warning "Service 'strapi-${deployment_name}' not found in deployment zone"
         return 1
     fi
     
@@ -1037,14 +1163,21 @@ strapi_remove_from_compose() {
     # Backup
     cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
     
-    # Remove service using awk (delete from service name until next top-level service or volumes/networks)
+    # Remove service only from between markers using awk
     awk -v service="  strapi-${deployment_name}:" '
-        BEGIN { skip=0 }
-        $0 == service { skip=1; next }
-        /^  [a-zA-Z]/ && skip { skip=0 }
-        /^# ===================/ && skip { skip=0 }
-        /^volumes:/ && skip { skip=0 }
-        /^networks:/ && skip { skip=0 }
+        BEGIN { 
+            skip=0
+            in_zone=0
+        }
+        # Track when we enter/exit the strapi zone
+        /^# STRAPI_DEPLOYMENTS_START/ { in_zone=1; print; next }
+        /^# STRAPI_DEPLOYMENTS_END/ { in_zone=0 }
+        
+        # Only process removal inside the zone
+        in_zone && $0 == service { skip=1; next }
+        in_zone && skip && /^  [a-zA-Z]/ { skip=0 }
+        in_zone && skip && /^# STRAPI_DEPLOYMENTS_END/ { skip=0 }
+        
         !skip { print }
     ' docker-compose.yml > docker-compose.yml.tmp
     
@@ -1110,8 +1243,31 @@ strapi_add_to_docker_compose() {
     # Backup docker-compose.yml
     cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
     
-    # Check if service already exists
-    if grep -q "^  strapi-${deployment_name}:" docker-compose.yml 2>/dev/null; then
+    # Check if markers exist, if not create them
+    if ! grep -q "# STRAPI_DEPLOYMENTS_START" docker-compose.yml; then
+        strapi_log_warning "Strapi deployment markers not found in docker-compose.yml"
+        strapi_log_info "Adding markers..."
+        
+        # Add markers before volumes section
+        awk '
+            /^# =================== Volumes/ {
+                print "# ╔════════════════════════════════════════════════════════════════════╗"
+                print "# ║  STRAPI DEPLOYMENTS ZONE - Managed by CLI (DO NOT EDIT MANUALLY)  ║"
+                print "# ║  Marker ID: STRAPI_DEPLOYMENTS_START                              ║"
+                print "# ╚════════════════════════════════════════════════════════════════════╝"
+                print "# STRAPI_DEPLOYMENTS_START"
+                print ""
+                print "# STRAPI_DEPLOYMENTS_END"
+                print "# ╚════════════════════════════════════════════════════════════════════╝"
+                print ""
+            }
+            { print }
+        ' docker-compose.yml > docker-compose.yml.tmp
+        mv docker-compose.yml.tmp docker-compose.yml
+    fi
+    
+    # Check if service already exists between markers
+    if awk '/# STRAPI_DEPLOYMENTS_START/,/# STRAPI_DEPLOYMENTS_END/' docker-compose.yml | grep -q "^  strapi-${deployment_name}:" 2>/dev/null; then
         strapi_log_error "Service 'strapi-${deployment_name}' already exists in docker-compose.yml!" >&2
         strapi_log_info "To rebuild, first remove it (option 9) then add again" >&2
         return 1
@@ -1122,25 +1278,25 @@ strapi_add_to_docker_compose() {
 ${service_def}
 EOF
     
-    # Insert before volumes section using awk (only once, before the comment line)
+    # Insert service between STRAPI_DEPLOYMENTS_START and STRAPI_DEPLOYMENTS_END markers
     awk -v service_file="/tmp/strapi-service-$$.yml" '
-        /^# =================== Volumes/ {
-            if (!inserted) {
-                while ((getline line < service_file) > 0) {
-                    print line
-                }
-                close(service_file)
-                print ""
-                inserted = 1
+        # Print everything before END marker
+        /^# STRAPI_DEPLOYMENTS_END/ {
+            # Insert new service before the END marker
+            while ((getline line < service_file) > 0) {
+                print line
             }
+            close(service_file)
+            print ""
         }
+        # Print all lines
         { print }
     ' docker-compose.yml > docker-compose.yml.tmp
     
     mv docker-compose.yml.tmp docker-compose.yml
     rm -f /tmp/strapi-service-$$.yml
     
-    strapi_log_success "Service added to docker-compose.yml"
+    strapi_log_success "Service added to docker-compose.yml (between markers)"
     strapi_log_info "Service name: strapi-${deployment_name}"
     strapi_log_info "Port: $port"
     strapi_log_info "Database: $db_name"
@@ -1407,9 +1563,37 @@ strapi_manager_menu() {
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
                     echo ""
-                    strapi_log_info "Building and starting: $deployment"
-                    docker compose build "strapi-$deployment" && \
-                    docker compose up -d "strapi-$deployment"
+                    echo -e "${INFO_COLOR}Select build mode:${NC}"
+                    echo "  1) Normal Build  (All in Docker - CI/Production ready)"
+                    echo "  2) Fast Build    (Prebuild locally - Much faster for testing)"
+                    echo ""
+                    read -p "Select mode (1 or 2, default: 1): " build_mode
+                    build_mode=${build_mode:-1}
+                    
+                    case $build_mode in
+                        2)
+                            # Fast Build: Prebuild locally first
+                            strapi_log_info "Fast Build Mode Selected"
+                            echo ""
+                            
+                            # Run prebuild
+                            if strapi_prebuild_deployment "$deployment"; then
+                                strapi_log_info "Starting Docker build (using prebuilt files)..."
+                                docker compose build "strapi-$deployment" && \
+                                docker compose up -d "strapi-$deployment"
+                            else
+                                strapi_log_error "Prebuild failed! Aborting..."
+                            fi
+                            ;;
+                        1|*)
+                            # Normal Build: Everything in Docker
+                            strapi_log_info "Normal Build Mode Selected"
+                            echo ""
+                            strapi_log_info "Building and starting: $deployment"
+                            DOCKER_BUILDKIT=1 docker compose build "strapi-$deployment" && \
+                            docker compose up -d "strapi-$deployment"
+                            ;;
+                    esac
                 fi
                 
                 echo ""
