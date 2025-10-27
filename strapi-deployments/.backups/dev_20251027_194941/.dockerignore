@@ -1,0 +1,41 @@
+# Git and version control
+.git/
+.gitignore
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Temporary files
+.tmp/
+.cache/
+*.tmp
+
+# Build outputs (will be rebuilt in Docker)
+build/
+dist/
+.strapi/
+
+# Test coverage
+coverage/
+
+# Environment files (use .env in docker-compose)
+.env.local
+.env.*.local
+
+# Strapi specific
+.strapi-updater.json

@@ -1,5 +1,5 @@
 {
-  "name": "prod",
+  "name": "dev",
   "version": "0.1.0",
   "private": true,
   "description": "A Strapi application",
@@ -35,7 +35,7 @@
     "npm": ">=6.0.0"
   },
   "strapi": {
-    "uuid": "97abdba7-279c-42fa-a085-650ea5571a7a",
+    "uuid": "7678dcb7-78ce-4c8f-bc50-3d3295952ead",
     "installId": "fa022478145ec69a139f8c51bf565ab1c4ebd88bd5980ec3ba3f0131f9dce506"
   }
 }
