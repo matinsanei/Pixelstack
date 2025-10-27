@@ -28,6 +28,12 @@ services:
     restart: unless-stopped
     networks:
       - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
   # ===== سرویس‌های سفارشی شما (با کانتکست اصلاح شده) =====
   custom-api:
@@ -104,6 +110,12 @@ services:
     restart: unless-stopped
     networks:
       - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:3001/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   admin-frontend:
     build:
@@ -125,6 +137,12 @@ services:
     restart: unless-stopped
     networks:
       - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   # ===== دیتابیس بک‌اند سفارشی شما =====
   mongodb:
@@ -191,12 +209,12 @@ services:
       - SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
     env_file:
       - .env
-    # healthcheck:
-    #   test: ["CMD-SHELL", "curl -f http://localhost:8000/ || exit 1"]
-    #   interval: 30s
-    #   timeout: 10s
-    #   retries: 3
-    #   start_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:8000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
   saleor-dashboard:
     image: ghcr.io/saleor/saleor-dashboard:latest
@@ -206,6 +224,12 @@ services:
     restart: unless-stopped
     networks:
       - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   saleor-db:
     image: library/postgres:15-alpine
@@ -281,6 +305,12 @@ services:
       - .env
     ports:
       - "1337:1337"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:1337/_health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   jaeger:
     image: jaegertracing/all-in-one:latest
@@ -290,6 +320,12 @@ services:
     restart: unless-stopped
     networks:
       - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:16686/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
   mailpit:
     image: axllent/mailpit
@@ -321,6 +357,12 @@ services:
     restart: unless-stopped
     networks:
       - ghaemplast-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:5173/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
 # ╔════════════════════════════════════════════════════════════════════╗
 # ║  STRAPI DEPLOYMENTS ZONE - Managed by CLI (DO NOT EDIT MANUALLY)  ║
@@ -328,17 +370,15 @@ services:
 # ╚════════════════════════════════════════════════════════════════════╝
 # STRAPI_DEPLOYMENTS_START
 
-
-
-  strapi-prod:
+  strapi-dev:
     build:
-      context: ./strapi-deployments/prod
+      context: ./strapi-deployments/dev
       dockerfile: Dockerfile
-    container_name: ghaemplast_strapi_prod
+    container_name: ghaemplast_strapi_dev
     ports:
-      - "1337:1337"
+      - "1338:1337"
     env_file:
-      - ./strapi-deployments/prod/.env
+      - ./strapi-deployments/dev/.env
     depends_on:
       saleor-db:
         condition: service_healthy
@@ -347,7 +387,8 @@ services:
         aliases:
           - strapi
     volumes:
-      - ./strapi-deployments/prod/public/uploads:/app/public/uploads
+      - ./strapi-deployments/dev:/app:rw
+      - ./strapi-deployments/dev/public/uploads:/app/public/uploads
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]
