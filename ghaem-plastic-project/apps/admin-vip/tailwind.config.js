@@ -7,10 +7,10 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        'body': ['Estedad', 'Inter', 'sans-serif'],
-        'heading': ['Estedad', 'Inter', 'sans-serif'],
-        'caption': ['Inter', 'sans-serif'],
-        'data': ['JetBrains Mono', 'monospace'],
+        'body': ['Estedad', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        'heading': ['Estedad', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        'caption': ['-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        'data': ['ui-monospace', 'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', 'monospace'],
       },
       colors: {
         // Primary Colors
