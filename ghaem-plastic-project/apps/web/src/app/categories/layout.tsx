@@ -4,8 +4,8 @@ import Mainheader from '@/components/ui/Mainheader';
 import MobileFooter from '@/components/ui/mobilefooter';
 
 export const metadata: Metadata = {
-  title: 'دسته‌بندی محصولات | قائم پلاستیک',
-  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات قائم پلاستیک',
+  title: 'دسته‌بندی محصولات | IgniteStackیک',
+  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات IgniteStackیک',
 };
 
 export default function CategoriesLayout({

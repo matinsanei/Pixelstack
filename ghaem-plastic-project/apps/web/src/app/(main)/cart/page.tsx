@@ -90,6 +90,6 @@ export default async function ShoppingCartPage() {
 
 // برای SEO
 export const metadata = {
-  title: 'سبد خرید | فروشگاه قائم پلاست',
+  title: 'سبد خرید | فروشگاه IgniteStack',
   description: 'محصولات موجود در سبد خرید خود را مشاهده و ویرایش کنید.',
 };

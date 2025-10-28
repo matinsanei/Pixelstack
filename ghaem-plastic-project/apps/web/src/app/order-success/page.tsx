@@ -75,6 +75,6 @@ export default function OrderSuccessPage() {
 }
 
 export const metadata = {
-  title: 'سفارش موفق | فروشگاه قائم پلاست',
+  title: 'سفارش موفق | فروشگاه IgniteStack',
   description: 'سفارش شما با موفقیت ثبت شد. از خرید شما متشکریم.',
 };

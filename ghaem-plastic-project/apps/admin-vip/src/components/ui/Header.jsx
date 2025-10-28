@@ -52,7 +52,7 @@ const Header = () => {
             <Icon name="Zap" size={20} color="#FFFFFF" />
           </div>
           <div className="flex flex-col leading-tight">
-            <span className="text-lg font-semibold text-text-primary">قائم پلاست</span>
+            <span className="text-lg font-semibold text-text-primary">IgniteStack</span>
             <span className="text-xs text-text-secondary mt-0.5">مرکز فرماندهی</span>
           </div>
         </div>
@@ -163,7 +163,7 @@ const Header = () => {
                 <Icon name="Zap" size={20} color="#FFFFFF" />
               </div>
               <div>
-                <h1 className="text-lg font-semibold text-text-primary">قائم پلاست</h1>
+                <h1 className="text-lg font-semibold text-text-primary">IgniteStack</h1>
                 <span className="text-xs text-text-secondary">مرکز فرماندهی</span>
               </div>
             </div>

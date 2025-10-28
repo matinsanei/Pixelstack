@@ -110,7 +110,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
               <input
                 ref={inputRef}
                 type="text"
-                placeholder="جستجو در قائم پلاست..."
+                placeholder="جستجو در IgniteStack..."
                 className="w-full h-10 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-lg outline-none pl-4 pr-10 text-base font-semibold focus:border-blue-500 transition-colors"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
@@ -174,7 +174,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
             transition={animationTransition}
           >
             <Icon name="Search" size={20} className="ml-2" />
-            <span className="text-sm font-medium">جستجو در قائم پلاست...</span>
+            <span className="text-sm font-medium">جستجو در IgniteStack...</span>
           </motion.button>
         )}
       </AnimatePresence>

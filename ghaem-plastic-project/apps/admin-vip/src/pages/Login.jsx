@@ -52,7 +52,7 @@ const Login = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
-              <span className="text-lg font-semibold text-slate-900">قائم پلاست</span>
+              <span className="text-lg font-semibold text-slate-900">IgniteStack</span>
             </div>
           </div>
         </div>
@@ -134,7 +134,7 @@ const Login = () => {
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-500">
-            © 2025 قائم پلاست. تمامی حقوق محفوظ است.
+            © 2025 IgniteStack. تمامی حقوق محفوظ است.
           </p>
         </div>
       </div>

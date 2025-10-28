@@ -152,6 +152,6 @@ export default async function ProductListingPage({ searchParams }: { searchParam
 }
 
 export const metadata = {
-  title: 'محصولات قائم پلاست',
+  title: 'محصولات IgniteStack',
   description: 'خرید انواع محصولات پلاستیکی با بهترین قیمت',
 };

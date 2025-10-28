@@ -23,7 +23,7 @@ const Footer: React.FC = () => {
         ],
       },
       {
-        title: "درباره قائم پلاستیک",
+        title: "درباره IgniteStackیک",
         links: [
           { name: "درباره ما", path: "/about-us" },
           { name: "تماس با ما", path: "/contact" },
@@ -81,7 +81,7 @@ const Footer: React.FC = () => {
   );
 
   return (
-    <footer className="bg-slate-800 text-white pb-18 lg:pb-0" role="contentinfo" aria-label="فوتر سایت قائم پلاستیک">
+    <footer className="bg-slate-800 text-white pb-18 lg:pb-0" role="contentinfo" aria-label="فوتر سایت IgniteStackیک">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 sm:gap-8">
           <div className="lg:col-span-2 space-y-6">
@@ -90,13 +90,13 @@ const Footer: React.FC = () => {
                 <Icon name="Package" size={28} color="white" strokeWidth={2.5} aria-hidden="true" />
               </div>
               <div className="flex flex-col">
-                <span className="text-2xl font-bold text-white leading-tight">قائم</span>
+                <span className="text-2xl font-bold text-white leading-tight">IgniteStack</span>
                 <span className="text-sm text-slate-300 leading-tight">پلاستیک شاپ</span>
               </div>
             </div>
 
             <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
-              قائم پلاستیک با بیش از ۱۰ سال تجربه در زمینه تولید و فروش محصولات پلاستیکی، ارائه‌دهنده بهترین کیفیت و قیمت در
+              IgniteStackیک با بیش از ۱۰ سال تجربه در زمینه تولید و فروش محصولات پلاستیکی، ارائه‌دهنده بهترین کیفیت و قیمت در
               بازار ایران است. ما متعهد به حفظ محیط زیست و تولید محصولات قابل بازیافت هستیم.
             </p>
 
@@ -163,7 +163,7 @@ const Footer: React.FC = () => {
               <source srcSet="/right-hand.webp" media="(min-width: 1024px)" width={160} height={160} />
               <Image
                 src="/right-hand.webp"
-                alt="آیکون دست راست قائم پلاستیک"
+                alt="آیکون دست راست IgniteStackیک"
                 width={160}
                 height={160}
                 className="object-contain"
@@ -215,7 +215,7 @@ const Footer: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
             <div className="flex flex-col lg:flex-row items-center gap-4 text-sm text-slate-400">
-              <span>© {currentYear} قائم پلاستیک. تمامی حقوق محفوظ است.</span>
+              <span>© {currentYear} IgniteStackیک. تمامی حقوق محفوظ است.</span>
               <div className="flex items-center gap-4">
                 <button
                   className="hover:text-indigo-400 transition-colors duration-200"

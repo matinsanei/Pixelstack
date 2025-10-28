@@ -2,8 +2,8 @@ import React from 'react';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'دسته‌بندی محصولات | قائم پلاستیک',
-  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات قائم پلاستیک',
+  title: 'دسته‌بندی محصولات | IgniteStackیک',
+  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات IgniteStackیک',
 };
 
 export default function CategoriesLayout({

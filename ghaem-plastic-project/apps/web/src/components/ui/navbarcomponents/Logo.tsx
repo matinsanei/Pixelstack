@@ -15,7 +15,7 @@ const Logo: React.FC = () => {
     <motion.button
       onClick={() => router.push("/")}
       className="flex items-center gap-2 focus:outline-none"
-      aria-label="صفحه اصلی قائم پلاست"
+      aria-label="صفحه اصلی IgniteStack"
       initial={{ opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       transition={prefersReducedMotion ? { duration: 0.05 } : { duration: 0.1, ease: "easeOut" }}
@@ -25,7 +25,7 @@ const Logo: React.FC = () => {
         <Icon name="Package" size={24} color="white" />
       </div>
       <span className="font-extrabold text-xl text-blue-900 dark:text-blue-200 tracking-tight">
-        قائم پلاست
+        IgniteStack
       </span>
     </motion.button>
   );

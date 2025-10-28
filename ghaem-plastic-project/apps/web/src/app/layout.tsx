@@ -12,7 +12,7 @@ import type { User } from "@/types";
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: "فروشگاه پلاستیک قائم",
+  title: "IgniteStack Store",
   description: "فروش عمده و خرده محصولات پلاستیکی",
   viewport: {
     width: 'device-width',

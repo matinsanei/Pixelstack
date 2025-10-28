@@ -379,7 +379,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
               animate={{ opacity: 1, x: 0 }}
               transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
               onClick={() => router.push("/")}
-              aria-label="صفحه اصلی قائم پلاست"
+              aria-label="صفحه اصلی IgniteStack"
               className="ml-2 flex-shrink-0"
             >
               <div className="rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center w-9 h-9">

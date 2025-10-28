@@ -399,7 +399,7 @@
             <div className="mt-12 pt-8 border-t border-border">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between">
                 <div className="text-sm text-text-muted persian-font mb-4 md:mb-0">
-                  <p>© 1404 مرکز فرماندهی قائم پلاست. تمامی حقوق محفوظ است.</p>
+                  <p>© 1404 مرکز فرماندهی IgniteStack. تمامی حقوق محفوظ است.</p>
                   <p>داده‌ها هر 15 دقیقه به‌روزرسانی می‌شوند</p>
                 </div>
                 <div className="flex items-center space-x-4">

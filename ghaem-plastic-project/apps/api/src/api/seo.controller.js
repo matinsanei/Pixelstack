@@ -52,7 +52,7 @@ export const handleGetStructuredData = async (req, res, next) => {
         description: item.description,
         brand: {
           '@type': 'Brand',
-          name: 'قائم پلاست', // نام برند شما
+          name: 'IgniteStack', // نام برند شما
         },
         // فقط در صورتی که محصول قیمت داشته باشد، بخش offers را اضافه می‌کنیم
         offers: item.price ? {
