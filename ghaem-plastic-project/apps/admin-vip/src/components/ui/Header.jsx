@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import Icon from '../AppIcon';
 import Button from './Button';
+
+// Updated to use Link instead of <a> for proper SPA navigation with basename
 
 const NAV_ITEMS = [
   { label: 'نمای اجرایی', path: '/executive-overview-dashboard', icon: 'BarChart3', desc: 'داشبورد استراتژیک با نظارت جامع KPI' },
@@ -63,8 +65,8 @@ const Header = () => {
 
             return (
               <div key={index} className="relative">
-                <a
-                  href={path}
+                <Link
+                  to={path}
                   className={`flex items-center space-x-2 rtl:space-x-reverse px-4 py-2 rounded-lg transition-all duration-200 ${
                     isActive ? 'bg-primary text-primary-foreground shadow-md' : 'text-text-secondary hover:text-text-primary hover:bg-surface-700'
                   }`}
@@ -77,7 +79,7 @@ const Header = () => {
                       <span className="text-xs font-bold text-error-foreground">{alertCount > 9 ? '9+' : alertCount}</span>
                     </div>
                   )}
-                </a>
+                </Link>
                 {isActive && (
                   <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1 h-1 bg-accent rounded-full" />
                 )}
@@ -177,9 +179,9 @@ const Header = () => {
                 const isOperations = path === '/operations-command-center';
 
                 return (
-                  <a
+                  <Link
                     key={index}
-                    href={path}
+                    to={path}
                     className={`flex items-center space-x-3 rtl:space-x-reverse p-4 rounded-lg transition-all duration-200 ${
                       isActive ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-primary hover:bg-surface-700'
                     }`}
@@ -194,7 +196,7 @@ const Header = () => {
                         <span className="text-xs font-bold text-error-foreground">{alertCount > 9 ? '9+' : alertCount}</span>
                       </div>
                     )}
-                  </a>
+                  </Link>
                 );
               })}
             </div>

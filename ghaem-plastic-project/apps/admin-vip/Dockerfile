@@ -40,8 +40,8 @@ FROM nginx:1.25-alpine AS runner
 # کپی فایل‌های build شده
 COPY --from=builder /app/apps/admin-vip/build /usr/share/nginx/html
 
-# کپی کانفیگ nginx سفارشی (اختیاری)
-# COPY ghaem-plastic-project/apps/admin-vip/nginx.conf /etc/nginx/nginx.conf
+# کپی کانفیگ nginx سفارشی برای SPA routing
+COPY ghaem-plastic-project/apps/admin-vip/nginx.conf /etc/nginx/nginx.conf
 
 # اطلاع‌رسانی پورت
 EXPOSE 80

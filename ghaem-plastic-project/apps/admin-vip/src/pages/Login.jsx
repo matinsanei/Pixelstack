@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -13,7 +14,6 @@ const Login = () => {
     setLoading(true);
     setError('');
     try {
-      // Saleor GraphQL endpoint
       const url = import.meta.env.VITE_API_URL;
       const query = `mutation TokenAuth($email: String!, $password: String!) {\n  tokenCreate(email: $email, password: $password) {\n    token\n    errors { field message }\n  }\n}`;
       const res = await fetch(url, {
@@ -29,8 +29,7 @@ const Login = () => {
       const errors = json?.data?.tokenCreate?.errors;
       if (token) {
         localStorage.setItem('saleor_token', token);
-        // رفرش کامل صفحه برای اطمینان از مقداردهی Apollo و روتینگ
-        window.location.replace('/');
+        window.location.replace('/admin-panel/');
       } else {
         setError(errors?.map(e => e.message).join(', ') || 'ورود ناموفق بود');
       }
@@ -42,48 +41,103 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <form onSubmit={handleSubmit} className="bg-surface p-8 rounded-lg shadow-md w-full max-w-sm border border-border">
-        <h2 className="text-2xl font-bold mb-6 text-center text-primary">ورود به پنل مدیریت</h2>
-        {error && <div className="mb-4 text-error text-sm text-center">{error}</div>}
-        <div className="mb-4">
-          <label className="block text-text-secondary mb-1">ایمیل</label>
-          <input
-            type="email"
-            className="w-full px-3 py-2 rounded border border-border bg-background-100 text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-primary"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            required
-            autoFocus
-            placeholder="ایمیل خود را وارد کنید"
-            dir="ltr"
-          />
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Header */}
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center h-16">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center">
+                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </div>
+              <span className="text-lg font-semibold text-slate-900">قائم پلاست</span>
+            </div>
+          </div>
         </div>
-        <div className="mb-6">
-          <label className="block text-text-secondary mb-1">رمز عبور</label>
-          <input
-            type="password"
-            className="w-full px-3 py-2 rounded border border-border bg-background-100 text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-primary"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-            placeholder="رمز عبور را وارد کنید"
-            dir="ltr"
-          />
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-sm">
+          <div className="text-center mb-8">
+            <h1 className="text-2xl font-bold text-slate-900 mb-2">ورود به پنل مدیریت</h1>
+            <p className="text-sm text-slate-600">اطلاعات خود را وارد کنید</p>
+          </div>
+
+          <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
+            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+              {error && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-md">
+                  <p className="text-sm text-red-800">{error}</p>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  ایمیل
+                </label>
+                <input
+                  type="email"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                  autoFocus
+                  placeholder="name@company.com"
+                  dir="ltr"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  رمز عبور
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    className="w-full pl-3 pr-10 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    required
+                    placeholder="رمز عبور"
+                    dir="ltr"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-0 inset-y-0 px-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
+                  >
+                    {showPassword ? (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                      </svg>
+                    ) : (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={loading}
+              >
+                {loading ? 'در حال ورود...' : 'ورود'}
+              </button>
+            </form>
+          </div>
+
+          <p className="mt-6 text-center text-xs text-slate-500">
+            © 2025 قائم پلاست. تمامی حقوق محفوظ است.
+          </p>
         </div>
-        <button
-          type="submit"
-          className="w-full btn-primary py-2 rounded font-bold text-lg disabled:opacity-60"
-          disabled={loading}
-        >
-          {loading ? (
-            <span className="flex items-center justify-center">
-              <span className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin ml-2"></span>
-              در حال ورود...
-            </span>
-          ) : 'ورود'}
-        </button>
-      </form>
+      </div>
     </div>
   );
 };

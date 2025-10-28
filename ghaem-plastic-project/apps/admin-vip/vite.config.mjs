@@ -5,8 +5,8 @@ import tagger from "@dhiwise/component-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  // base path so admin app can be served under /admin
-  base: '/admin/',
+  // base path must match nginx location /admin-panel/
+  base: '/admin-panel/',
   // This changes the out put dir from dist to build
   // comment this out if that isn't relevant for your project
   build: {
