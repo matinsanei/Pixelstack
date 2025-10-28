@@ -1229,16 +1229,16 @@ strapi_add_to_docker_compose() {
     local service_def=""
     service_def+=$'  strapi-'"${deployment_name}"$':\n'
     service_def+=$'    build:\n      context: ./strapi-deployments/'"${deployment_name}"$'\n      dockerfile: Dockerfile\n'
-    service_def+=$'    container_name: ghaemplast_strapi_'"${deployment_name}"$'\n'
+    service_def+=$'    container_name: ignitestack_strapi_'"${deployment_name}"$'\n'
     service_def+=$'    ports:\n      - "'"${port}"':1337"\n'
     service_def+=$'    env_file:\n      - ./strapi-deployments/'"${deployment_name}"$'/.env\n'
     service_def+=$'    depends_on:\n      saleor-db:\n        condition: service_healthy\n'
     
     # Add network with optional alias for nginx routing
     if [ "$is_primary" = "yes" ]; then
-        service_def+=$'    networks:\n      ghaemplast-network:\n        aliases:\n          - strapi\n'
+        service_def+=$'    networks:\n      ignitestack-network:\n        aliases:\n          - strapi\n'
     else
-        service_def+=$'    networks:\n      - ghaemplast-network\n'
+        service_def+=$'    networks:\n      - ignitestack-network\n'
     fi
     
     service_def+=$'    volumes:\n'

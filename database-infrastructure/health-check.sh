@@ -45,20 +45,20 @@ echo -e "${NC}"
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${BLUE}1️⃣  Container Status${NC}"
 
-test_service "PostgreSQL Primary" "docker ps | grep ghaemplast_postgres_primary | grep -q Up"
-test_service "PostgreSQL Replica 1" "docker ps | grep ghaemplast_postgres_replica_1 | grep -q Up"
-test_service "PostgreSQL Replica 2" "docker ps | grep ghaemplast_postgres_replica_2 | grep -q Up"
-test_service "PgBouncer" "docker ps | grep ghaemplast_pgbouncer | grep -q Up"
-test_service "Redis Master" "docker ps | grep ghaemplast_redis_master | grep -q Up"
-test_service "Redis Replica 1" "docker ps | grep ghaemplast_redis_replica_1 | grep -q Up"
-test_service "Redis Replica 2" "docker ps | grep ghaemplast_redis_replica_2 | grep -q Up"
-test_service "Redis Sentinel 1" "docker ps | grep ghaemplast_redis_sentinel_1 | grep -q Up"
-test_service "ClickHouse Shard 1" "docker ps | grep ghaemplast_clickhouse_shard1 | grep -q Up"
-test_service "ClickHouse Shard 2" "docker ps | grep ghaemplast_clickhouse_shard2 | grep -q Up"
-test_service "MinIO Node 1" "docker ps | grep ghaemplast_minio_1 | grep -q Up"
-test_service "MinIO LB" "docker ps | grep ghaemplast_minio_lb | grep -q Up"
-test_service "Prometheus" "docker ps | grep ghaemplast_prometheus | grep -q Up"
-test_service "Grafana" "docker ps | grep ghaemplast_grafana | grep -q Up"
+test_service "PostgreSQL Primary" "docker ps | grep ignitestack_postgres_primary | grep -q Up"
+test_service "PostgreSQL Replica 1" "docker ps | grep ignitestack_postgres_replica_1 | grep -q Up"
+test_service "PostgreSQL Replica 2" "docker ps | grep ignitestack_postgres_replica_2 | grep -q Up"
+test_service "PgBouncer" "docker ps | grep ignitestack_pgbouncer | grep -q Up"
+test_service "Redis Master" "docker ps | grep ignitestack_redis_master | grep -q Up"
+test_service "Redis Replica 1" "docker ps | grep ignitestack_redis_replica_1 | grep -q Up"
+test_service "Redis Replica 2" "docker ps | grep ignitestack_redis_replica_2 | grep -q Up"
+test_service "Redis Sentinel 1" "docker ps | grep ignitestack_redis_sentinel_1 | grep -q Up"
+test_service "ClickHouse Shard 1" "docker ps | grep ignitestack_clickhouse_shard1 | grep -q Up"
+test_service "ClickHouse Shard 2" "docker ps | grep ignitestack_clickhouse_shard2 | grep -q Up"
+test_service "MinIO Node 1" "docker ps | grep ignitestack_minio_1 | grep -q Up"
+test_service "MinIO LB" "docker ps | grep ignitestack_minio_lb | grep -q Up"
+test_service "Prometheus" "docker ps | grep ignitestack_prometheus | grep -q Up"
+test_service "Grafana" "docker ps | grep ignitestack_grafana | grep -q Up"
 
 echo ""
 
@@ -67,10 +67,10 @@ echo ""
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${BLUE}2️⃣  Service Connectivity${NC}"
 
-test_service "PostgreSQL Primary Connection" "docker exec ghaemplast_postgres_primary pg_isready -U ghaemplast"
-test_service "PostgreSQL Primary Query" "docker exec ghaemplast_postgres_primary psql -U ghaemplast -d ghaemplast_db -c 'SELECT 1' -t"
-test_service "Redis Master PING" "docker exec ghaemplast_redis_master redis-cli -a redis_secure_password_2025 ping | grep -q PONG"
-test_service "ClickHouse Query" "docker exec ghaemplast_clickhouse_shard1 clickhouse-client --query 'SELECT 1'"
+test_service "PostgreSQL Primary Connection" "docker exec ignitestack_postgres_primary pg_isready -U ignitestack"
+test_service "PostgreSQL Primary Query" "docker exec ignitestack_postgres_primary psql -U ignitestack -d ignitestack_db -c 'SELECT 1' -t"
+test_service "Redis Master PING" "docker exec ignitestack_redis_master redis-cli -a redis_secure_password_2025 ping | grep -q PONG"
+test_service "ClickHouse Query" "docker exec ignitestack_clickhouse_shard1 clickhouse-client --query 'SELECT 1'"
 test_service "MinIO Health" "curl -sf http://localhost:9000/minio/health/live"
 test_service "Prometheus API" "curl -sf http://localhost:9090/-/healthy"
 test_service "Grafana API" "curl -sf http://localhost:3000/api/health"
@@ -83,7 +83,7 @@ echo ""
 echo -e "${BLUE}3️⃣  PostgreSQL Replication${NC}"
 
 echo -ne "${YELLOW}Checking replication status...${NC} "
-REPLICATION_COUNT=$(docker exec ghaemplast_postgres_primary psql -U ghaemplast -t -c "SELECT count(*) FROM pg_stat_replication;" | tr -d ' ')
+REPLICATION_COUNT=$(docker exec ignitestack_postgres_primary psql -U ignitestack -t -c "SELECT count(*) FROM pg_stat_replication;" | tr -d ' ')
 
 if [ "$REPLICATION_COUNT" -ge "1" ]; then
     echo -e "${GREEN}✅ $REPLICATION_COUNT replica(s) connected${NC}"
@@ -95,7 +95,7 @@ fi
 
 # Replication Lag
 echo -ne "${YELLOW}Checking replication lag...${NC} "
-docker exec ghaemplast_postgres_primary psql -U ghaemplast -c "SELECT client_addr, state, sync_state, replay_lag FROM pg_stat_replication;" -x 2>/dev/null || echo -e "${YELLOW}⚠️  Unable to check${NC}"
+docker exec ignitestack_postgres_primary psql -U ignitestack -c "SELECT client_addr, state, sync_state, replay_lag FROM pg_stat_replication;" -x 2>/dev/null || echo -e "${YELLOW}⚠️  Unable to check${NC}"
 
 echo ""
 
@@ -105,7 +105,7 @@ echo ""
 echo -e "${BLUE}4️⃣  Redis Replication${NC}"
 
 echo -ne "${YELLOW}Checking Redis replication...${NC} "
-REDIS_REPLICAS=$(docker exec ghaemplast_redis_master redis-cli -a redis_secure_password_2025 INFO replication 2>/dev/null | grep connected_slaves | cut -d: -f2 | tr -d '\r')
+REDIS_REPLICAS=$(docker exec ignitestack_redis_master redis-cli -a redis_secure_password_2025 INFO replication 2>/dev/null | grep connected_slaves | cut -d: -f2 | tr -d '\r')
 
 if [ "$REDIS_REPLICAS" -ge "1" ]; then
     echo -e "${GREEN}✅ $REDIS_REPLICAS replica(s) connected${NC}"
@@ -117,7 +117,7 @@ fi
 
 # Redis Sentinel Status
 echo -ne "${YELLOW}Checking Sentinel status...${NC} "
-SENTINEL_STATUS=$(docker exec ghaemplast_redis_sentinel_1 redis-cli -p 26379 SENTINEL master ghaemplast-redis 2>/dev/null | grep -c "master")
+SENTINEL_STATUS=$(docker exec ignitestack_redis_sentinel_1 redis-cli -p 26379 SENTINEL master ignitestack-redis 2>/dev/null | grep -c "master")
 if [ "$SENTINEL_STATUS" -ge "1" ]; then
     echo -e "${GREEN}✅ Sentinel is monitoring master${NC}"
     ((PASSED++))
@@ -135,17 +135,17 @@ echo -e "${BLUE}5️⃣  Performance Metrics${NC}"
 
 # PostgreSQL Connections
 echo -ne "${YELLOW}PostgreSQL active connections...${NC} "
-PG_CONNECTIONS=$(docker exec ghaemplast_postgres_primary psql -U ghaemplast -t -c "SELECT count(*) FROM pg_stat_activity WHERE state = 'active';" | tr -d ' ')
+PG_CONNECTIONS=$(docker exec ignitestack_postgres_primary psql -U ignitestack -t -c "SELECT count(*) FROM pg_stat_activity WHERE state = 'active';" | tr -d ' ')
 echo -e "${GREEN}$PG_CONNECTIONS${NC}"
 
 # Redis Memory Usage
 echo -ne "${YELLOW}Redis memory usage...${NC} "
-REDIS_MEMORY=$(docker exec ghaemplast_redis_master redis-cli -a redis_secure_password_2025 INFO memory 2>/dev/null | grep used_memory_human | cut -d: -f2 | tr -d '\r')
+REDIS_MEMORY=$(docker exec ignitestack_redis_master redis-cli -a redis_secure_password_2025 INFO memory 2>/dev/null | grep used_memory_human | cut -d: -f2 | tr -d '\r')
 echo -e "${GREEN}$REDIS_MEMORY${NC}"
 
 # PostgreSQL Database Size
 echo -ne "${YELLOW}PostgreSQL database size...${NC} "
-DB_SIZE=$(docker exec ghaemplast_postgres_primary psql -U ghaemplast -t -c "SELECT pg_size_pretty(pg_database_size('ghaemplast_db'));" | tr -d ' ')
+DB_SIZE=$(docker exec ignitestack_postgres_primary psql -U ignitestack -t -c "SELECT pg_size_pretty(pg_database_size('ignitestack_db'));" | tr -d ' ')
 echo -e "${GREEN}$DB_SIZE${NC}"
 
 echo ""
@@ -157,12 +157,12 @@ echo -e "${BLUE}6️⃣  Quick Performance Tests${NC}"
 
 # PostgreSQL Query Performance
 echo -ne "${YELLOW}PostgreSQL query speed...${NC} "
-PG_TIME=$( (time docker exec ghaemplast_postgres_primary psql -U ghaemplast -d ghaemplast_db -c "SELECT count(*) FROM pg_class;" > /dev/null 2>&1) 2>&1 | grep real | awk '{print $2}')
+PG_TIME=$( (time docker exec ignitestack_postgres_primary psql -U ignitestack -d ignitestack_db -c "SELECT count(*) FROM pg_class;" > /dev/null 2>&1) 2>&1 | grep real | awk '{print $2}')
 echo -e "${GREEN}$PG_TIME${NC}"
 
 # Redis Latency
 echo -ne "${YELLOW}Redis latency...${NC} "
-REDIS_LATENCY=$(docker exec ghaemplast_redis_master redis-cli -a redis_secure_password_2025 --latency -i 1 -c 10 2>/dev/null | tail -1)
+REDIS_LATENCY=$(docker exec ignitestack_redis_master redis-cli -a redis_secure_password_2025 --latency -i 1 -c 10 2>/dev/null | tail -1)
 echo -e "${GREEN}$REDIS_LATENCY${NC}"
 
 echo ""

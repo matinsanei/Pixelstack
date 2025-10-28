@@ -113,7 +113,7 @@ start_dev_docker() {
     docker compose -f docker-compose.strapi.dev.yml up -d
     
     # Restart nginx to ensure routing
-    if docker ps --format '{{.Names}}' | grep -q "ghaemplast_nginx"; then
+    if docker ps --format '{{.Names}}' | grep -q "ignitestack_nginx"; then
         echo -e "${CYAN}🔄 Restarting Nginx for dev mode routing...${NC}"
         docker compose restart nginx
     fi
@@ -177,7 +177,7 @@ start_prod_docker() {
     docker compose up -d strapi
     
     # Restart nginx to ensure routing
-    if docker ps --format '{{.Names}}' | grep -q "ghaemplast_nginx"; then
+    if docker ps --format '{{.Names}}' | grep -q "ignitestack_nginx"; then
         echo -e "${CYAN}🔄 Restarting Nginx for prod mode routing...${NC}"
         docker compose restart nginx
     fi

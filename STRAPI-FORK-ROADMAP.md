@@ -275,11 +275,11 @@ docker build \
 services:
   strapi-production:
     image: ignitestack-strapi-prod:v5.29
-    container_name: ghaemplast_strapi_prod
+    container_name: ignitestack_strapi_prod
     ports:
       - "1337:1337"
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     environment:
       - NODE_ENV=production
       - DATABASE_CLIENT=postgres
@@ -446,18 +446,18 @@ Enter your choice [0-22]:
 
 ```bash
 # مرحله 1: Export از my-cms
-docker exec ghaemplast_strapi_dev \
+docker exec ignitestack_strapi_dev \
   npm run strapi export -- \
   --file /tmp/strapi-export.tar.gz \
   --no-encrypt
 
 # مرحله 2: Import به strapi-test
-docker exec ghaemplast_strapi_test \
+docker exec ignitestack_strapi_test \
   npm run strapi import -- \
   --file /tmp/strapi-export.tar.gz
 
 # مرحله 3: Verify
-docker exec ghaemplast_strapi_test \
+docker exec ignitestack_strapi_test \
   npm run strapi content-types:list
 ```
 

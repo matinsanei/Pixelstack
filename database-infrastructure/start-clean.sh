@@ -32,11 +32,11 @@ docker compose -f docker-compose.db.yml ps --format "table {{.Name}}\t{{.Status}
 
 # Quick tests
 echo -e "\n${BLUE}🔍 Quick Tests:${NC}"
-docker exec ghaemplast_postgres_primary pg_isready -U ghaemplast >/dev/null 2>&1 && \
+docker exec ignitestack_postgres_primary pg_isready -U ignitestack >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ PostgreSQL${NC}" || echo -e "${RED}❌ PostgreSQL${NC}"
-docker exec ghaemplast_redis_master redis-cli -a "redis_secure_password_2025" --no-auth-warning ping >/dev/null 2>&1 && \
+docker exec ignitestack_redis_master redis-cli -a "redis_secure_password_2025" --no-auth-warning ping >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ Redis${NC}" || echo -e "${RED}❌ Redis${NC}"
-docker exec ghaemplast_clickhouse_shard1 clickhouse-client --query "SELECT 1" >/dev/null 2>&1 && \
+docker exec ignitestack_clickhouse_shard1 clickhouse-client --query "SELECT 1" >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ ClickHouse${NC}" || echo -e "${RED}❌ ClickHouse${NC}"
 
 # Access info

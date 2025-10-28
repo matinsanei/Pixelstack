@@ -166,10 +166,10 @@ Port 8000 → Saleor API
 ```
 Container                    Ports
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-ghaemplast_nginx            0.0.0.0:80->80/tcp
-ghaemplast_strapi           0.0.0.0:1337->1337/tcp
-ghaemplast_pgadmin          0.0.0.0:5050->80/tcp
-ghaemplast_saleor_api       8000/tcp
+ignitestack_nginx            0.0.0.0:80->80/tcp
+ignitestack_strapi           0.0.0.0:1337->1337/tcp
+ignitestack_pgadmin          0.0.0.0:5050->80/tcp
+ignitestack_saleor_api       8000/tcp
 ...
 ```
 

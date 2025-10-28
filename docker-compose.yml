@@ -6,7 +6,7 @@ services:
   # ===== Nginx Reverse Proxy (نقطه ورود اصلی) =====
   nginx:
     image: nginx:1.25-alpine
-    container_name: ghaemplast_nginx
+    container_name: ignitestack_nginx
     ports:
       - "80:80"    # پورت HTTP
       - "443:443"  # پورت HTTPS (در آینده برای SSL)
@@ -27,7 +27,7 @@ services:
         condition: service_started
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
       interval: 30s
@@ -43,13 +43,13 @@ services:
       args:
         - BUILDKIT_INLINE_CACHE=1
       network: host
-    container_name: ghaemplast_custom_api
+    container_name: ignitestack_custom_api
     dns:
       - 8.8.8.8
       - 1.1.1.1
     environment:
       - NODE_ENV=${NODE_ENV:-production}
-      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ghaemplast}
+      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ignitestack}
       - REDIS_URL=redis://custom-redis:6379
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - SALEOR_ADMIN_AUTH_TOKEN=temp_admin_token_for_development_only
@@ -70,7 +70,7 @@ services:
         condition: service_started
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:rw
     user: "0:999"
@@ -88,7 +88,7 @@ services:
       args:
         - BUILDKIT_INLINE_CACHE=1
       network: host
-    container_name: ghaemplast_web_frontend
+    container_name: ignitestack_web_frontend
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -109,7 +109,7 @@ services:
         condition: service_started
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/ || exit 1"]
       interval: 30s
@@ -122,7 +122,7 @@ services:
       context: .
       dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile
       network: host
-    container_name: ghaemplast_admin_frontend
+    container_name: ignitestack_admin_frontend
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -136,7 +136,7 @@ services:
         condition: service_started
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:80/ || exit 1"]
       interval: 30s
@@ -147,16 +147,16 @@ services:
   # ===== دیتابیس بک‌اند سفارشی شما =====
   mongodb:
     image: mongo:6.0
-    container_name: ghaemplast_mongodb
+    container_name: ignitestack_mongodb
     environment:
       - MONGO_INITDB_ROOT_USERNAME=${MONGODB_ROOT_USERNAME:-admin}
       - MONGO_INITDB_ROOT_PASSWORD=${MONGODB_ROOT_PASSWORD:-strongPassword123}
-      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-ghaemplast}
+      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-ignitestack}
     volumes:
       - mongodb_data:/data/db
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
       interval: 10s
@@ -166,13 +166,13 @@ services:
 
   custom-redis:
     image: redis:7.0-alpine
-    container_name: ghaemplast_custom_redis
+    container_name: ignitestack_custom_redis
     command: redis-server --requirepass ${REDIS_PASSWORD:-redisPassword123}
     volumes:
       - custom_redis_data:/data
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redisPassword123}", "ping"]
       interval: 5s
@@ -184,10 +184,10 @@ services:
   # ===== سرویس‌های Saleor =====
   saleor-api:
     image: ghcr.io/saleor/saleor:3.22
-    container_name: ghaemplast_saleor_api
+    container_name: ignitestack_saleor_api
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     ports:
       - "8000:8000"
     depends_on:
@@ -205,9 +205,9 @@ services:
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
-      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@ghaemplast.com}
-      - DASHBOARD_URL=http://dashboard.ghaemplast.com
-      - ALLOWED_HOSTS=saleor-api,api-saleor.ghaemplast.com,localhost,127.0.0.1,192.168.183.128,192.168.183.129
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@ignitestack.com}
+      - DASHBOARD_URL=http://dashboard.ignitestack.com
+      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.com,localhost,127.0.0.1,192.168.183.128,192.168.183.129
       - SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
     env_file:
       - .env
@@ -220,14 +220,14 @@ services:
 
   saleor-dashboard:
     image: ghcr.io/saleor/saleor-dashboard:3.22
-    container_name: ghaemplast_saleor_dashboard
+    container_name: ignitestack_saleor_dashboard
     ports:
       - "9000:80"
     environment:
       - API_URL=http://192.168.183.128:8000/graphql/
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:80/ || exit 1"]
       interval: 30s
@@ -237,7 +237,7 @@ services:
 
   saleor-db:
     image: library/postgres:15-alpine
-    container_name: ghaemplast_saleor_db
+    container_name: ignitestack_saleor_db
     volumes:
       - saleor_db_data:/var/lib/postgresql/data
     environment:
@@ -246,7 +246,7 @@ services:
       - POSTGRES_DB=saleor
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saleor"]
       interval: 5s
@@ -255,12 +255,12 @@ services:
 
   saleor-redis:
     image: library/redis:7.0-alpine
-    container_name: ghaemplast_saleor_redis
+    container_name: ignitestack_saleor_redis
     volumes:
       - saleor_redis_data:/data
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -279,7 +279,7 @@ services:
         - STRAPI_ADMIN_BACKEND_URL=/strapi
         - SERVE_ADMIN=true
         - APP_KEYS=key1,key2,key3,key4
-    container_name: ghaemplast_strapi
+    container_name: ignitestack_strapi
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -304,7 +304,7 @@ services:
       - ./my-cms/.tmp:/opt/app/.tmp:rw
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     env_file:
       - .env
     ports:
@@ -318,12 +318,12 @@ services:
 
   jaeger:
     image: jaegertracing/all-in-one:latest
-    container_name: ghaemplast_jaeger
+    container_name: ignitestack_jaeger
     ports:
       - "16686:16686"
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:16686/ || exit 1"]
       interval: 30s
@@ -333,20 +333,20 @@ services:
 
   mailpit:
     image: axllent/mailpit
-    container_name: ghaemplast_mailpit
+    container_name: ignitestack_mailpit
     ports:
       - "1025:1025"
       - "8025:8025"
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
 
   # ===== Server Frontend (React Control Center) =====
   serverfrontend:
     build:
       context: .
       dockerfile: ./serverfrontend/Dockerfile
-    container_name: ghaemplast_serverfrontend
+    container_name: ignitestack_serverfrontend
     # Port not exposed externally - only accessible through nginx
     volumes:
       # Mount source code for live development (but preserve node_modules)
@@ -360,7 +360,7 @@ services:
         condition: service_started
     restart: unless-stopped
     networks:
-      - ghaemplast-network
+      - ignitestack-network
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5173/ || exit 1"]
       interval: 30s
@@ -378,7 +378,7 @@ services:
     build:
       context: ./strapi-deployments/dev
       dockerfile: Dockerfile
-    container_name: ghaemplast_strapi_dev
+    container_name: ignitestack_strapi_dev
     ports:
       - "1338:1337"
     env_file:
@@ -387,7 +387,7 @@ services:
       saleor-db:
         condition: service_healthy
     networks:
-      ghaemplast-network:
+      ignitestack-network:
         aliases:
           - strapi
     volumes:
@@ -418,5 +418,5 @@ volumes:
 
 # =================== Network (شبکه داخلی برای ارتباط سرویس‌ها) ===================
 networks:
-  ghaemplast-network:
+  ignitestack-network:
     driver: bridge

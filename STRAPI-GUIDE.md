@@ -68,7 +68,7 @@ sudo docker compose build --no-cache strapi
 sudo docker compose up -d strapi
 
 # Logs
-docker logs -f ghaemplast_strapi
+docker logs -f ignitestack_strapi
 
 # Access
 # Admin: http://localhost/strapi/admin
@@ -89,7 +89,7 @@ docker compose -f docker-compose.strapi.dev.yml build --no-cache
 docker compose -f docker-compose.strapi.dev.yml up -d
 
 # Logs (Live)
-docker logs -f ghaemplast_strapi_dev
+docker logs -f ignitestack_strapi_dev
 
 # Access
 # Admin: http://localhost:1337/admin
@@ -154,7 +154,7 @@ sudo docker compose up -d strapi
 
 ```bash
 # بررسی لاگ‌ها
-docker logs ghaemplast_strapi_dev
+docker logs ignitestack_strapi_dev
 
 # چک کردن پورت 1337
 netstat -tlnp | grep 1337

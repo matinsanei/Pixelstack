@@ -54,20 +54,20 @@ get_status() {
 
 # Service definitions
 declare -A services=(
-    ["ghaemplast_nginx"]="${ROCKET} Nginx Proxy"
-    ["ghaemplast_custom_api"]="${GEAR} Custom API"
-    ["ghaemplast_web_frontend"]="${STAR} Web Frontend"
-    ["ghaemplast_admin_frontend"]="${STAR} Admin Frontend"
-    ["ghaemplast_serverfrontend"]="${STAR} Server Frontend"
-    ["ghaemplast_strapi"]="${GEAR} Strapi CMS"
-    ["ghaemplast_mongodb"]="${GEAR} MongoDB"
-    ["ghaemplast_custom_redis"]="${GEAR} Custom Redis"
-    ["ghaemplast_saleor_api"]="${ROCKET} Saleor API"
-    ["ghaemplast_saleor_dashboard"]="${STAR} Saleor Dashboard"
-    ["ghaemplast_saleor_db"]="${GEAR} Saleor Database"
-    ["ghaemplast_saleor_redis"]="${GEAR} Saleor Redis"
-    ["ghaemplast_jaeger"]="${GEAR} Jaeger Tracing"
-    ["ghaemplast_mailpit"]="${GEAR} Mailpit"
+    ["ignitestack_nginx"]="${ROCKET} Nginx Proxy"
+    ["ignitestack_custom_api"]="${GEAR} Custom API"
+    ["ignitestack_web_frontend"]="${STAR} Web Frontend"
+    ["ignitestack_admin_frontend"]="${STAR} Admin Frontend"
+    ["ignitestack_serverfrontend"]="${STAR} Server Frontend"
+    ["ignitestack_strapi"]="${GEAR} Strapi CMS"
+    ["ignitestack_mongodb"]="${GEAR} MongoDB"
+    ["ignitestack_custom_redis"]="${GEAR} Custom Redis"
+    ["ignitestack_saleor_api"]="${ROCKET} Saleor API"
+    ["ignitestack_saleor_dashboard"]="${STAR} Saleor Dashboard"
+    ["ignitestack_saleor_db"]="${GEAR} Saleor Database"
+    ["ignitestack_saleor_redis"]="${GEAR} Saleor Redis"
+    ["ignitestack_jaeger"]="${GEAR} Jaeger Tracing"
+    ["ignitestack_mailpit"]="${GEAR} Mailpit"
 )
 
 # Check each service
@@ -93,7 +93,7 @@ echo -e "${CYAN}${GEAR} Jaeger:${NC}           http://localhost:16686"
 echo ""
 
 # Count running containers
-running_count=$(docker ps --filter "name=ghaemplast_" --format "table {{.Names}}" | grep -c ghaemplast_ 2>/dev/null || echo "0")
+running_count=$(docker ps --filter "name=ignitestack_" --format "table {{.Names}}" | grep -c ignitestack_ 2>/dev/null || echo "0")
 total_count=${#services[@]}
 
 if [ "$running_count" -eq "$total_count" ]; then

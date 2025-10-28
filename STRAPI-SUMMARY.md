@@ -5,11 +5,11 @@
 ### 1️⃣ مشکل Network
 **خطا:**
 ```
-network ghaemplast-network declared as external, but could not be found
+network ignitestack-network declared as external, but could not be found
 ```
 
 **راه حل:**
-- ✅ تغییر `external: true` به `name: ghaemplast-network` در docker-compose.strapi.dev.yml
+- ✅ تغییر `external: true` به `name: ignitestack-network` در docker-compose.strapi.dev.yml
 - ✅ اضافه شدن تابع `ensure_network()` در CLI
 - ✅ Network به صورت خودکار ساخته میشه
 
@@ -105,8 +105,8 @@ Management:
 ### 1. `ensure_network()`
 ```bash
 # خودکار network رو چک و میسازه
-if ! docker network inspect ghaemplast-network > /dev/null 2>&1; then
-    docker network create ghaemplast-network --driver bridge
+if ! docker network inspect ignitestack-network > /dev/null 2>&1; then
+    docker network create ignitestack-network --driver bridge
 fi
 ```
 

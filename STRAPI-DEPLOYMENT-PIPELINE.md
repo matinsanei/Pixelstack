@@ -174,7 +174,7 @@ Option 12 (View Logs)
 → Deployment name: prod
 
 # خروجی:
-docker logs -f ghaemplast_strapi_prod
+docker logs -f ignitestack_strapi_prod
 ```
 
 ### Rebuild

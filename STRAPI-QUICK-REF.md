@@ -91,10 +91,10 @@ docker compose -f docker-compose.strapi.dev.yml down
 ### View Logs
 ```bash
 # Production
-docker logs -f ghaemplast_strapi
+docker logs -f ignitestack_strapi
 
 # Development  
-docker logs -f ghaemplast_strapi_dev
+docker logs -f ignitestack_strapi_dev
 ```
 
 ---

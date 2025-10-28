@@ -1,0 +1,163 @@
+#!/bin/bash
+# ═══════════════════════════════════════════════════════════════════
+# Database Infrastructure Quick Start Script
+# راه‌اندازی خودکار تمام سرویس‌های دیتابیس
+# ═══════════════════════════════════════════════════════════════════
+
+set -e
+
+# رنگ‌ها برای خروجی
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+echo -e "${BLUE}"
+echo "═══════════════════════════════════════════════════════════════════"
+echo "   🚀 Database Infrastructure Setup - IgniteStack E-commerce"
+echo "═══════════════════════════════════════════════════════════════════"
+echo -e "${NC}"
+
+# بررسی Docker
+echo -e "${YELLOW}🔍 Checking prerequisites...${NC}"
+if ! command -v docker &> /dev/null; then
+    echo -e "${RED}❌ Docker is not installed!${NC}"
+    exit 1
+fi
+
+if ! command -v docker compose &> /dev/null; then
+    echo -e "${RED}❌ Docker Compose is not installed!${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}✅ Docker & Docker Compose are installed${NC}"
+
+# بررسی فایل .env
+if [ ! -f .env ]; then
+    echo -e "${YELLOW}⚠️  .env file not found. Creating from example...${NC}"
+    cp .env.example .env
+    echo -e "${GREEN}✅ .env file created${NC}"
+    echo -e "${YELLOW}⚠️  Please edit .env and update passwords before production use!${NC}"
+    read -p "Press Enter to continue with default values for testing..."
+fi
+
+# ایجاد دایرکتوری‌های لازم
+echo -e "${YELLOW}📁 Creating required directories...${NC}"
+mkdir -p postgres/config postgres/scripts postgres/init
+mkdir -p redis
+mkdir -p clickhouse/config
+mkdir -p minio
+mkdir -p monitoring/prometheus/alerts monitoring/grafana/dashboards monitoring/grafana/datasources
+echo -e "${GREEN}✅ Directories created${NC}"
+
+# دادن permission به اسکریپت setup-replica
+chmod +x postgres/scripts/setup-replica.sh
+
+# Pull کردن ایمیج‌ها
+echo -e "${YELLOW}📦 Pulling Docker images (this may take a few minutes)...${NC}"
+docker compose -f docker-compose.db.yml pull -q > /dev/null 2>&1 && echo -e "${GREEN}✅ Images pulled successfully${NC}" || echo -e "${RED}⚠️  Some images may already exist${NC}"
+
+# راه‌اندازی سرویس‌ها
+echo -e "${YELLOW}🚀 Starting database infrastructure...${NC}"
+echo -e "${YELLOW}⏳ Creating volumes and starting containers (this will take 30-60 seconds)...${NC}"
+echo ""
+
+# استفاده از --quiet-pull و فیلتر کردن output
+docker compose -f docker-compose.db.yml up -d 2>&1 | \
+    grep -v "Pulling" | \
+    grep -v "Waiting" | \
+    grep -v "Downloading" | \
+    grep -v "Extracting" | \
+    grep -v "Download complete" | \
+    grep -v "Verifying Checksum" | \
+    grep -v "Pull complete" | \
+    cat
+
+echo ""
+
+# انتظار برای آماده شدن سرویس‌ها
+echo -e "${YELLOW}⏳ Waiting for services to be ready...${NC}"
+sleep 30
+
+# بررسی وضعیت سرویس‌ها
+echo -e "${BLUE}"
+echo "═══════════════════════════════════════════════════════════════════"
+echo "   📊 Services Status"
+echo "═══════════════════════════════════════════════════════════════════"
+echo -e "${NC}"
+
+docker compose -f docker-compose.db.yml ps
+
+# تست اتصال به سرویس‌ها
+echo -e "${BLUE}"
+echo "═══════════════════════════════════════════════════════════════════"
+echo "   🔍 Testing Service Connections"
+echo "═══════════════════════════════════════════════════════════════════"
+echo -e "${NC}"
+
+# PostgreSQL
+echo -e "${YELLOW}Testing PostgreSQL...${NC}"
+if docker exec ignitestack_postgres_primary pg_isready -U ignitestack > /dev/null 2>&1; then
+    echo -e "${GREEN}✅ PostgreSQL Primary is ready${NC}"
+else
+    echo -e "${RED}❌ PostgreSQL Primary is not ready${NC}"
+fi
+
+# Redis
+echo -e "${YELLOW}Testing Redis...${NC}"
+if docker exec ignitestack_redis_master redis-cli -a "redis_secure_password_2025" ping > /dev/null 2>&1; then
+    echo -e "${GREEN}✅ Redis Master is ready${NC}"
+else
+    echo -e "${RED}❌ Redis Master is not ready${NC}"
+fi
+
+# MinIO
+echo -e "${YELLOW}Testing MinIO...${NC}"
+if curl -s http://localhost:9000/minio/health/live > /dev/null 2>&1; then
+    echo -e "${GREEN}✅ MinIO is ready${NC}"
+else
+    echo -e "${RED}❌ MinIO is not ready (may take a few more seconds)${NC}"
+fi
+
+# نمایش اطلاعات دسترسی
+echo -e "${BLUE}"
+echo "═══════════════════════════════════════════════════════════════════"
+echo "   🎉 Setup Complete! Access Information:"
+echo "═══════════════════════════════════════════════════════════════════"
+echo -e "${NC}"
+
+echo -e "${GREEN}📊 Management Panels:${NC}"
+echo "  • Grafana:         http://localhost:3000"
+echo "  • Prometheus:      http://localhost:9090"
+echo "  • pgAdmin:         http://localhost:5050"
+echo "  • Redis Commander: http://localhost:8081"
+echo "  • MinIO Console:   http://localhost:9001"
+echo ""
+
+echo -e "${GREEN}🔌 Database Connections:${NC}"
+echo "  • PostgreSQL (via PgBouncer): localhost:6432"
+echo "  • PostgreSQL Primary:         localhost:5432"
+echo "  • Redis Master:               localhost:6379"
+echo "  • ClickHouse:                 localhost:8123"
+echo "  • MinIO S3 API:               localhost:9000"
+echo ""
+
+echo -e "${YELLOW}📝 Default Credentials (change in production!):${NC}"
+echo "  • PostgreSQL: ignitestack / ignitestack_secure_password_2025"
+echo "  • Redis:      redis_secure_password_2025"
+echo "  • MinIO:      minioadmin / minio_secure_password_2025"
+echo "  • Grafana:    admin / grafana_secure_password"
+echo ""
+
+echo -e "${BLUE}📚 Next Steps:${NC}"
+echo "  1. Access Grafana and import dashboards"
+echo "  2. Configure application to use new databases"
+echo "  3. Run data migration scripts"
+echo "  4. Set up automated backups"
+echo "  5. Configure SSL/TLS for production"
+echo ""
+
+echo -e "${GREEN}✨ All services are running!${NC}"
+echo -e "${YELLOW}View logs: docker compose -f docker-compose.db.yml logs -f${NC}"
+echo ""

@@ -8,14 +8,14 @@ services:
       context: .
       dockerfile: ./my-cms/Dockerfile.dev
       network: host
-    container_name: ghaemplast_strapi_dev
+    container_name: ignitestack_strapi_dev
     dns:
       - 8.8.8.8
       - 1.1.1.1
     ports:
       - "1337:1337"  # Direct access for development
     networks:
-      ghaemplast-network:
+      ignitestack-network:
         aliases:
           - strapi  # این alias باعث میشه Nginx بتونه به dev mode هم وصل بشه
           - strapi-dev
@@ -44,6 +44,6 @@ volumes:
     driver: local
 
 networks:
-  ghaemplast-network:
+  ignitestack-network:
     external: true
-    name: ignitestack_ghaemplast-network
+    name: ignitestack_ignitestack-network
