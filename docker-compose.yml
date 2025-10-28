@@ -183,7 +183,7 @@ services:
 
   # ===== سرویس‌های Saleor =====
   saleor-api:
-    image: ghcr.io/saleor/saleor:3.21
+    image: ghcr.io/saleor/saleor:3.22
     container_name: ghaemplast_saleor_api
     restart: unless-stopped
     networks:
@@ -207,7 +207,7 @@ services:
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@ghaemplast.com}
       - DASHBOARD_URL=http://dashboard.ghaemplast.com
-      - ALLOWED_HOSTS=saleor-api,api-saleor.ghaemplast.com,localhost,192.168.183.129
+      - ALLOWED_HOSTS=saleor-api,api-saleor.ghaemplast.com,localhost,127.0.0.1,192.168.183.128,192.168.183.129
       - SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
     env_file:
       - .env
@@ -219,10 +219,12 @@ services:
       start_period: 60s
 
   saleor-dashboard:
-    image: ghcr.io/saleor/saleor-dashboard:latest
+    image: ghcr.io/saleor/saleor-dashboard:3.22
     container_name: ghaemplast_saleor_dashboard
+    ports:
+      - "9000:80"
     environment:
-      - API_URL=http://localhost:8000/graphql/
+      - API_URL=http://192.168.183.128:8000/graphql/
     restart: unless-stopped
     networks:
       - ghaemplast-network
