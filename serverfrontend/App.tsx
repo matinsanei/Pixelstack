@@ -13,29 +13,41 @@ import { RealTimeLogs } from './components/RealTimeLogs';
 
 const LoadingSpinner: React.FC = () => (
     <div className="flex justify-center items-center h-full">
-        <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-primary"></div>
+        <div className="relative">
+            <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-primary-500 shadow-glow"></div>
+            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
+                <div className="w-8 h-8 bg-primary-500 rounded-full opacity-75 animate-pulse"></div>
+            </div>
+        </div>
     </div>
 );
 
 const ErrorDisplay: React.FC<{ message: string }> = ({ message }) => (
-    <div className="bg-danger/20 border border-danger text-danger px-4 py-3 rounded-lg" role="alert">
-        <strong className="font-bold">Error: </strong>
-        <span className="block sm:inline">{message}</span>
+    <div className="bg-gradient-danger bg-opacity-10 border-2 border-danger-500 text-danger-100 px-6 py-4 rounded-xl shadow-danger-glow animate-fade-in" role="alert">
+        <div className="flex items-center">
+            <svg className="w-6 h-6 mr-3" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd"/>
+            </svg>
+            <div>
+                <strong className="font-bold text-lg">Error</strong>
+                <span className="block mt-1">{message}</span>
+            </div>
+        </div>
     </div>
 );
 
 const PageHeader: React.FC<{ title: string; subtitle: string; children?: React.ReactNode }> = ({ title, subtitle, children }) => (
-    <div className="mb-8 flex justify-between items-center">
+    <div className="mb-8 flex justify-between items-center animate-fade-in">
         <div>
-            <h1 className="text-3xl font-bold text-white">{title}</h1>
-            <p className="text-gray-400 mt-1">{subtitle}</p>
+            <h1 className="text-4xl font-bold bg-gradient-to-r from-primary-400 to-accent-400 bg-clip-text text-transparent">{title}</h1>
+            <p className="text-gray-400 mt-2 text-lg">{subtitle}</p>
         </div>
         <div>{children}</div>
     </div>
 );
 
 const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-    <div className={`bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg ${className}`}>
+    <div className={`glass-card p-6 hover-lift transition-all duration-300 ${className}`}>
         {children}
     </div>
 );
@@ -82,20 +94,79 @@ const DashboardView: React.FC = () => {
     const chartData = requestsData.map(r => ({ name: new Date(r.timestamp).toLocaleTimeString(), ms: r.responseTime }));
 
     return (
-        <div>
+        <div className="animate-fade-in">
             <PageHeader title="Dashboard" subtitle="Overview of your server's health and performance." />
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <Card><ContainerIcon className="w-8 h-8 text-primary mb-2" /><p className="text-3xl font-bold">{stats.containers}</p><p className="text-gray-400">Running Containers</p></Card>
-                <Card><LogsIcon className="w-8 h-8 text-danger mb-2" /><p className="text-3xl font-bold">{stats.errors}</p><p className="text-gray-400">Errors (24h)</p></Card>
-                <Card><RequestsIcon className="w-8 h-8 text-accent mb-2" /><p className="text-3xl font-bold">{stats.avgResponse} ms</p><p className="text-gray-400">Avg. Response Time</p></Card>
-                <Card><SecurityIcon className="w-8 h-8 text-warning mb-2" /><p className="text-3xl font-bold">{stats.highRiskEvents}</p><p className="text-gray-400">High-Risk Events</p></Card>
+                <Card className="group cursor-pointer">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="p-3 bg-primary-500/20 rounded-lg group-hover:bg-primary-500/30 transition-colors">
+                                    <ContainerIcon className="w-6 h-6 text-primary-400" />
+                                </div>
+                            </div>
+                            <p className="text-4xl font-bold text-white mb-1">{stats.containers}</p>
+                            <p className="text-gray-400 text-sm">Running Containers</p>
+                        </div>
+                        <div className="w-16 h-16 bg-gradient-primary opacity-20 rounded-full blur-xl"></div>
+                    </div>
+                </Card>
+                
+                <Card className="group cursor-pointer">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="p-3 bg-danger-500/20 rounded-lg group-hover:bg-danger-500/30 transition-colors">
+                                    <LogsIcon className="w-6 h-6 text-danger-400" />
+                                </div>
+                            </div>
+                            <p className="text-4xl font-bold text-white mb-1">{stats.errors}</p>
+                            <p className="text-gray-400 text-sm">Errors (24h)</p>
+                        </div>
+                        <div className="w-16 h-16 bg-gradient-danger opacity-20 rounded-full blur-xl"></div>
+                    </div>
+                </Card>
+                
+                <Card className="group cursor-pointer">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="p-3 bg-accent-500/20 rounded-lg group-hover:bg-accent-500/30 transition-colors">
+                                    <RequestsIcon className="w-6 h-6 text-accent-400" />
+                                </div>
+                            </div>
+                            <p className="text-4xl font-bold text-white mb-1">{stats.avgResponse} <span className="text-2xl text-gray-400">ms</span></p>
+                            <p className="text-gray-400 text-sm">Avg. Response Time</p>
+                        </div>
+                        <div className="w-16 h-16 bg-gradient-success opacity-20 rounded-full blur-xl"></div>
+                    </div>
+                </Card>
+                
+                <Card className="group cursor-pointer">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="p-3 bg-warning-500/20 rounded-lg group-hover:bg-warning-500/30 transition-colors">
+                                    <SecurityIcon className="w-6 h-6 text-warning-400" />
+                                </div>
+                            </div>
+                            <p className="text-4xl font-bold text-white mb-1">{stats.highRiskEvents}</p>
+                            <p className="text-gray-400 text-sm">High-Risk Events</p>
+                        </div>
+                        <div className="w-16 h-16 bg-gradient-warning opacity-20 rounded-full blur-xl"></div>
+                    </div>
+                </Card>
             </div>
             <Card>
-                <h2 className="text-xl font-semibold mb-4 text-white">Recent API Response Times (ms)</h2>
+                <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                    <div className="w-1 h-8 bg-gradient-primary rounded-full"></div>
+                    Recent API Response Times
+                </h2>
                 <ResponsiveContainer width="100%" height={300}>
                     <LineChart data={chartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#444" />
-                        <XAxis dataKey="name" stroke="#999" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+                        <XAxis dataKey="name" stroke="#9CA3AF" style={{ fontSize: '12px' }} />
+                        <YAxis stroke="#9CA3AF" style={{ fontSize: '12px' }} />
                         <YAxis stroke="#999" />
                         <Tooltip contentStyle={{ backgroundColor: '#1e1e1e', border: '1px solid #444' }}/>
                         <Legend />
@@ -524,10 +595,16 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-gradient-dark">
+      {/* Background decorative elements */}
+      <div className="fixed top-0 right-0 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl opacity-30 pointer-events-none"></div>
+      <div className="fixed bottom-0 left-0 w-96 h-96 bg-accent-500/10 rounded-full blur-3xl opacity-30 pointer-events-none"></div>
+      
       <Sidebar activeView={activeView} setActiveView={setActiveView} />
-      <main className="flex-1 ml-64 p-8">
-        {renderView()}
+      <main className="flex-1 ml-64 p-8 relative z-10">
+        <div className="max-w-7xl mx-auto">
+          {renderView()}
+        </div>
       </main>
     </div>
   );
