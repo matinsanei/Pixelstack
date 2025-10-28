@@ -1,7 +1,8 @@
-/* Minimal stylesheet to satisfy link tag and allow custom styles. */
-/* Tailwind is loaded via CDN in index.html; this file can host overrides. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-/* Example overrides */
+/* Custom overrides */
 html, body {
   margin: 0;
   padding: 0;
