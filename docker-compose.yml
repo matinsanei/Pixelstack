@@ -378,6 +378,7 @@ services:
     build:
       context: ./strapi-deployments/dev
       dockerfile: Dockerfile
+      network: host
     container_name: ignitestack_strapi_dev
     ports:
       - "1338:1337"
