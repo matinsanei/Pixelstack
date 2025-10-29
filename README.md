@@ -126,6 +126,65 @@ Once the platform is running, the services will be available at the following pa
 
 ---
 
+## 📦 Strapi CMS Management
+
+IgniteStack includes a powerful **Strapi Manager** system that enables multi-deployment management of Strapi CMS instances.
+
+### Key Features
+
+- 🔄 **Multi-Deployment:** Manage dev, staging, and production independently
+- 📦 **Template-Based:** Single fresh template for all deployments
+- 🐳 **Auto-Configuration:** Automatic Docker and Nginx setup
+- 🔒 **Security:** Unique secrets and UUIDs per deployment
+- ⚡ **Fast Builds:** Optional prebuild for rapid development
+- 🔧 **CLI-Driven:** Interactive management interface
+
+### Quick Start
+
+```bash
+# Launch the main CLI
+./ignite-cli.sh
+
+# Select: 17 (Strapi Manager)
+
+# Follow the interactive menu to:
+# 1. Download Fresh Strapi
+# 2. Create Deployments
+# 3. Configure & Deploy
+```
+
+### Documentation
+
+Comprehensive Strapi documentation is available:
+
+- **[STRAPI-README.md](./STRAPI-README.md)** - Complete overview and features
+- **[STRAPI-QUICK-START.md](./STRAPI-QUICK-START.md)** - 5-minute quick start guide
+- **[STRAPI-DEPLOYMENT-GUIDE.md](./STRAPI-DEPLOYMENT-GUIDE.md)** - Detailed deployment guide
+- **[STRAPI-ARCHITECTURE.md](./STRAPI-ARCHITECTURE.md)** - System architecture diagrams
+- **[STRAPI-TROUBLESHOOTING.md](./STRAPI-TROUBLESHOOTING.md)** - Common issues & solutions
+
+### Architecture
+
+```
+strapi-fresh/              ← Official template (read-only)
+  └── Strapi 5.6.0
+
+strapi-deployments/        ← Your deployments
+  ├── dev/                 ← Development (port 1337)
+  ├── staging/             ← Staging (port 1338)
+  └── prod/                ← Production (port 1339)
+
+Each deployment has:
+  ├── Unique secrets
+  ├── Independent database
+  ├── Custom configuration
+  └── Isolated Docker container
+```
+
+For full details, see **[STRAPI-README.md](./STRAPI-README.md)**
+
+---
+
 ## 📄 License
 
 This is a proprietary software. Please see the [LICENSE.md](LICENSE.md) file for more details.
