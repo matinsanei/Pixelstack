@@ -6,7 +6,7 @@ import Button from './Button';
 // Updated to use Link instead of <a> for proper SPA navigation with basename
 
 const NAV_ITEMS = [
-  { label: 'نمای اجرایی', path: '/executive-overview-dashboard', icon: 'BarChart3', desc: 'داشبورد استراتژیک با نظارت جامع KPI' },
+  { label: 'داشبورد مدیریتی', path: '/executive-overview-dashboard', icon: 'BarChart3', desc: 'داشبورد استراتژیک با نظارت جامع KPI' },
   { label: 'مرکز عملیات', path: '/operations-command-center', icon: 'Command', desc: 'مرکز فرماندهی عملیاتی بلادرنگ' },
   { label: 'تحلیل فروش', path: '/sales-analytics-dashboard', icon: 'TrendingUp', desc: 'هوش درآمدی و عملکرد فروش' },
   { label: 'هوش مشتری', path: '/customer-intelligence-hub', icon: 'Users', desc: 'تحلیل رفتار مشتری و بخش‌بندی' },
@@ -16,7 +16,6 @@ const NAV_ITEMS = [
 
 const Header = () => {
   const { pathname } = useLocation();
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [lastUpdate, setLastUpdate] = useState(new Date());
   const [isConnected, setIsConnected] = useState(true);
   const [alertCount, setAlertCount] = useState(3);
@@ -25,16 +24,11 @@ const Header = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     const updateTimer = setInterval(() => setLastUpdate(new Date()), 30000);
     return () => {
-      clearInterval(timer);
       clearInterval(updateTimer);
     };
   }, []);
-
-  const formatTime = (date) =>
-    date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const formatLastUpdate = (date) => {
     const diff = Math.floor((new Date() - date) / 1000);
@@ -58,7 +52,7 @@ const Header = () => {
         </div>
 
         {/* منوی دسکتاپ */}
-        <nav className="hidden xl:flex items-center space-x-4 2xl:space-x-8 rtl:space-x-reverse">
+        <nav className="hidden xl:flex items-center space-x-2 2xl:space-x-4 rtl:space-x-reverse">
           {NAV_ITEMS.map(({ path, label, icon, desc }, index) => {
             const isActive = pathname === path;
             const isOperations = path === '/operations-command-center';
@@ -67,22 +61,19 @@ const Header = () => {
               <div key={index} className="relative">
                 <Link
                   to={path}
-                  className={`flex items-center space-x-2 rtl:space-x-reverse px-4 py-2 rounded-lg transition-all duration-200 ${
-                    isActive ? 'bg-primary text-primary-foreground shadow-md' : 'text-text-secondary hover:text-text-primary hover:bg-surface-700'
+                  className={`flex items-center space-x-2 rtl:space-x-reverse px-3 py-2 rounded-lg transition-all duration-200 ${
+                    isActive ? 'bg-blue-600 text-white shadow-md' : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                   title={desc}
                 >
                   <Icon name={icon} size={16} color={isActive ? '#FFFFFF' : 'currentColor'} />
-                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-sm font-semibold whitespace-nowrap">{label}</span>
                   {isOperations && alertCount > 0 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-error rounded-full flex items-center justify-center">
-                      <span className="text-xs font-bold text-error-foreground">{alertCount > 9 ? '9+' : alertCount}</span>
+                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center border-2 border-white">
+                      <span className="text-xs font-bold text-white">{alertCount > 9 ? '9+' : alertCount}</span>
                     </div>
                   )}
                 </Link>
-                {isActive && (
-                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1 h-1 bg-accent rounded-full" />
-                )}
               </div>
             );
           })}
@@ -129,16 +120,13 @@ const Header = () => {
           </div>
 
           {/* وضعیت بلادرنگ */}
-          <div className="flex items-center space-x-2 md:space-x-3 rtl:space-x-reverse">
+          <div className="flex items-center space-x-3 rtl:space-x-reverse">
             <Button variant="ghost" onClick={() => setLastUpdate(new Date())} className="p-2" title="تازه‌سازی داده‌ها">
-              <Icon name="RefreshCw" size={16} color="#A0AEC0" />
+              <Icon name="RefreshCw" size={18} color="#64748b" />
             </Button>
-            <div className="flex items-center gap-4 md:gap-6 rtl:space-x-reverse">
-              <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-success animate-pulse-subtle' : 'bg-error'}`} />
-              <div className="text-xs text-text-secondary font-data w-[70px] text-center">
-                <div className="leading-tight min-h-[1.2em]">{formatTime(currentTime)}</div>
-                <div className="text-text-muted leading-tight min-h-[1.2em]">{formatLastUpdate(lastUpdate)}</div>
-              </div>
+            <div className="flex items-center space-x-2 rtl:space-x-reverse">
+              <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
+              <span className="text-xs text-slate-600 font-medium">{formatLastUpdate(lastUpdate)}</span>
             </div>
           </div>
 

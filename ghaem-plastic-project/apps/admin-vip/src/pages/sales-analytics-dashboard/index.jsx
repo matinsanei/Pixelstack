@@ -178,20 +178,20 @@ const SalesAnalyticsDashboard = () => {
       <Header />
       
       <main className="pt-16">
-        <div className="max-w-7xl mx-auto px-6 py-8">
+        <div className="max-w-[1600px] mx-auto px-6 py-8">
           {/* Page Header */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-8">
             <div>
-              <h1 className="text-3xl font-bold text-text-primary mb-2">
+              <h1 className="text-3xl font-bold text-slate-900 mb-2">
                 داشبورد تحلیل فروش
               </h1>
-              <p className="text-text-secondary">
+              <p className="text-slate-600 font-medium">
                 هوش درآمد و ردیابی عملکرد فروش با قابلیت‌های تحلیل تعاملی
               </p>
             </div>
             
             <div className="flex items-center space-x-4 rtl:space-x-reverse mt-4 lg:mt-0">
-              <div className="text-sm text-text-muted">
+              <div className="text-sm text-slate-600 font-medium">
                 آخرین به‌روزرسانی: {formatLastUpdated()}
               </div>
               
@@ -262,7 +262,7 @@ const SalesAnalyticsDashboard = () => {
           )}
 
           {/* Main Content Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
             {/* Filter Panel - Left Sidebar */}
             <div className="lg:col-span-3 order-2 lg:order-1">
               <FilterPanel 
@@ -272,9 +272,9 @@ const SalesAnalyticsDashboard = () => {
             </div>
 
             {/* Main Analytics Area */}
-            <div className="lg:col-span-9 order-1 lg:order-2 space-y-6">
+            <div className="lg:col-span-9 order-1 lg:order-2 space-y-7">
               {/* KPI Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                 {kpiData.map((kpi, index) => (
                   <SalesKPICard
                     key={index}

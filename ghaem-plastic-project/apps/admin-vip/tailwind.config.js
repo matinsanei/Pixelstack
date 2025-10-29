@@ -13,125 +13,147 @@ module.exports = {
         'data': ['ui-monospace', 'SFMono-Regular', 'Consolas', 'Liberation Mono', 'Menlo', 'monospace'],
       },
       colors: {
-        // Primary Colors
-        'primary': '#0066CC', // Professional blue
-        'primary-50': '#E6F2FF', // Very light blue
-        'primary-100': '#CCE5FF', // Light blue
-        'primary-200': '#99CCFF', // Medium light blue
-        'primary-300': '#66B2FF', // Medium blue
-        'primary-400': '#3399FF', // Medium dark blue
-        'primary-500': '#0066CC', // Primary blue
-        'primary-600': '#0052A3', // Dark blue
-        'primary-700': '#003D7A', // Darker blue
-        'primary-800': '#002952', // Very dark blue
-        'primary-900': '#001429', // Darkest blue
+        // Primary Colors - Professional Blue
+        'primary': '#1e40af', // Blue 800 - Strong professional
+        'primary-50': '#eff6ff', // Blue 50
+        'primary-100': '#dbeafe', // Blue 100
+        'primary-200': '#bfdbfe', // Blue 200
+        'primary-300': '#93c5fd', // Blue 300
+        'primary-400': '#60a5fa', // Blue 400
+        'primary-500': '#3b82f6', // Blue 500
+        'primary-600': '#2563eb', // Blue 600
+        'primary-700': '#1d4ed8', // Blue 700
+        'primary-800': '#1e40af', // Blue 800
+        'primary-900': '#1e3a8a', // Blue 900
         'primary-foreground': '#FFFFFF', // white
 
-        // Secondary Colors
-        'secondary': '#4A5568', // Neutral gray
-        'secondary-50': '#F7FAFC', // Very light gray
-        'secondary-100': '#EDF2F7', // Light gray
-        'secondary-200': '#E2E8F0', // Medium light gray
-        'secondary-300': '#CBD5E0', // Medium gray
-        'secondary-400': '#A0AEC0', // Medium dark gray
-        'secondary-500': '#718096', // Dark gray
-        'secondary-600': '#4A5568', // Secondary gray
-        'secondary-700': '#2D3748', // Darker gray
-        'secondary-800': '#1A202C', // Very dark gray
-        'secondary-900': '#171923', // Darkest gray
+        // Secondary Colors - Neutral grays
+        'secondary': '#64748b', // Slate 500
+        'secondary-50': '#f8fafc', // Very light
+        'secondary-100': '#f1f5f9', // Light
+        'secondary-200': '#e2e8f0', // Medium light
+        'secondary-300': '#cbd5e1', // Medium
+        'secondary-400': '#94a3b8', // Medium dark
+        'secondary-500': '#64748b', // Base
+        'secondary-600': '#475569', // Dark
+        'secondary-700': '#334155', // Darker
+        'secondary-800': '#1e293b', // Very dark
+        'secondary-900': '#0f172a', // Darkest
         'secondary-foreground': '#FFFFFF', // white
 
-        // Accent Colors
-        'accent': '#00D4AA', // Vibrant teal
-        'accent-50': '#E6FFF9', // Very light teal
-        'accent-100': '#CCFFF3', // Light teal
-        'accent-200': '#99FFE7', // Medium light teal
-        'accent-300': '#66FFDB', // Medium teal
-        'accent-400': '#33FFCF', // Medium dark teal
-        'accent-500': '#00D4AA', // Accent teal
-        'accent-600': '#00AA88', // Dark teal
-        'accent-700': '#008066', // Darker teal
-        'accent-800': '#005544', // Very dark teal
-        'accent-900': '#002B22', // Darkest teal
+        // Accent Colors - Vibrant Cyan/Teal
+        'accent': '#06b6d4', // Cyan 500
+        'accent-50': '#ecfeff', // Cyan 50
+        'accent-100': '#cffafe', // Cyan 100
+        'accent-200': '#a5f3fc', // Cyan 200
+        'accent-300': '#67e8f9', // Cyan 300
+        'accent-400': '#22d3ee', // Cyan 400
+        'accent-500': '#06b6d4', // Cyan 500
+        'accent-600': '#0891b2', // Cyan 600
+        'accent-700': '#0e7490', // Cyan 700
+        'accent-800': '#155e75', // Cyan 800
+        'accent-900': '#164e63', // Cyan 900
         'accent-foreground': '#FFFFFF', // white
 
-        // Background Colors
-        'background': '#1A1A1A', // Deep charcoal
-        'background-50': '#F5F5F5', // Very light gray
-        'background-100': '#EBEBEB', // Light gray
-        'background-200': '#D6D6D6', // Medium light gray
-        'background-300': '#C2C2C2', // Medium gray
-        'background-400': '#ADADAD', // Medium dark gray
-        'background-500': '#999999', // Dark gray
-        'background-600': '#666666', // Darker gray
-        'background-700': '#333333', // Very dark gray
-        'background-800': '#1A1A1A', // Background charcoal
-        'background-900': '#0D0D0D', // Darkest gray
+        // Background Colors - Darker gray for better contrast
+        'background': '#e2e8f0', // Slate 200 - Much darker background for strong card contrast
+        'background-50': '#ffffff', // Pure white
+        'background-100': '#f8fafc', // Slate 50
+        'background-200': '#f1f5f9', // Slate 100
+        'background-300': '#e2e8f0', // Slate 200
+        'background-400': '#cbd5e1', // Slate 300
+        'background-500': '#94a3b8', // Slate 400
+        'background-600': '#64748b', // Slate 500
+        'background-700': '#475569', // Slate 600
+        'background-800': '#334155', // Slate 700
+        'background-900': '#1e293b', // Slate 800
 
-        // Surface Colors
-        'surface': '#2D2D2D', // Elevated gray
-        'surface-50': '#F8F8F8', // Very light gray
-        'surface-100': '#F0F0F0', // Light gray
-        'surface-200': '#E0E0E0', // Medium light gray
-        'surface-300': '#D1D1D1', // Medium gray
-        'surface-400': '#C1C1C1', // Medium dark gray
-        'surface-500': '#B2B2B2', // Dark gray
-        'surface-600': '#808080', // Darker gray
-        'surface-700': '#4D4D4D', // Very dark gray
-        'surface-800': '#2D2D2D', // Surface gray
-        'surface-900': '#1A1A1A', // Darkest gray
+        // Surface Colors - White cards
+        'surface': '#ffffff', // Pure white for main cards
+        'surface-50': '#ffffff', // White
+        'surface-100': '#fafbfc', // Slightly off-white
+        'surface-200': '#f5f7fa', // Very light gray for nested
+        'surface-300': '#e2e8f0', // Light border/divider
+        'surface-400': '#cbd5e1', // Medium
+        'surface-500': '#94a3b8', // Medium dark
+        'surface-600': '#64748b', // Dark
+        'surface-700': '#f5f7fa', // Light gray for inputs/secondary surfaces
+        'surface-800': '#334155', // Very dark
+        'surface-900': '#1e293b', // Darkest
 
-        // Text Colors
-        'text-primary': '#FFFFFF', // Pure white
-        'text-secondary': '#A0AEC0', // Light gray
-        'text-muted': '#718096', // Medium gray
-        'text-disabled': '#4A5568', // Dark gray
+        // Text Colors - High contrast
+        'text-primary': '#0f172a', // Slate 900 - Primary text
+        'text-secondary': '#334155', // Slate 700 - Secondary text
+        'text-muted': '#64748b', // Slate 500 - Muted text
+        'text-disabled': '#94a3b8', // Slate 400 - Disabled text
 
-        // Status Colors
-        'success': '#48BB78', // Positive green
-        'success-50': '#F0FFF4', // Very light green
-        'success-100': '#C6F6D5', // Light green
-        'success-200': '#9AE6B4', // Medium light green
-        'success-300': '#68D391', // Medium green
-        'success-400': '#48BB78', // Success green
-        'success-500': '#38A169', // Dark green
-        'success-600': '#2F855A', // Darker green
-        'success-700': '#276749', // Very dark green
-        'success-800': '#22543D', // Darkest green
-        'success-900': '#1C4532', // Deepest green
+        // Status Colors - Bright and clear
+        'success': '#22c55e', // Green 500 - Vibrant success
+        'success-50': '#f0fdf4', // Green 50
+        'success-100': '#dcfce7', // Green 100
+        'success-200': '#bbf7d0', // Green 200
+        'success-300': '#86efac', // Green 300
+        'success-400': '#4ade80', // Green 400
+        'success-500': '#22c55e', // Green 500
+        'success-600': '#16a34a', // Green 600
+        'success-700': '#15803d', // Green 700
+        'success-800': '#166534', // Green 800
+        'success-900': '#14532d', // Green 900
         'success-foreground': '#FFFFFF', // white
 
-        'warning': '#ED8936', // Attention orange
-        'warning-50': '#FFFAF0', // Very light orange
-        'warning-100': '#FEEBC8', // Light orange
-        'warning-200': '#FBD38D', // Medium light orange
-        'warning-300': '#F6AD55', // Medium orange
-        'warning-400': '#ED8936', // Warning orange
-        'warning-500': '#DD6B20', // Dark orange
-        'warning-600': '#C05621', // Darker orange
-        'warning-700': '#9C4221', // Very dark orange
-        'warning-800': '#7B341E', // Darkest orange
-        'warning-900': '#652B19', // Deepest orange
+        'warning': '#f59e0b', // Amber 500 - Clear warning
+        'warning-50': '#fffbeb', // Amber 50
+        'warning-100': '#fef3c7', // Amber 100
+        'warning-200': '#fde68a', // Amber 200
+        'warning-300': '#fcd34d', // Amber 300
+        'warning-400': '#fbbf24', // Amber 400
+        'warning-500': '#f59e0b', // Amber 500
+        'warning-600': '#d97706', // Amber 600
+        'warning-700': '#b45309', // Amber 700
+        'warning-800': '#92400e', // Amber 800
+        'warning-900': '#78350f', // Amber 900
         'warning-foreground': '#FFFFFF', // white
 
-        'error': '#F56565', // Critical red
-        'error-50': '#FED7D7', // Very light red
-        'error-100': '#FEB2B2', // Light red
-        'error-200': '#FC8181', // Medium light red
-        'error-300': '#F56565', // Error red
-        'error-400': '#E53E3E', // Dark red
-        'error-500': '#C53030', // Darker red
-        'error-600': '#9B2C2C', // Very dark red
-        'error-700': '#742A2A', // Darkest red
-        'error-800': '#63171B', // Deepest red
-        'error-900': '#521B1B', // Ultra deep red
+        'error': '#ef4444', // Red 500 - Clear error
+        'error-50': '#fef2f2', // Red 50
+        'error-100': '#fee2e2', // Red 100
+        'error-200': '#fecaca', // Red 200
+        'error-300': '#fca5a5', // Red 300
+        'error-400': '#f87171', // Red 400
+        'error-500': '#ef4444', // Red 500
+        'error-600': '#dc2626', // Red 600
+        'error-700': '#b91c1c', // Red 700
+        'error-800': '#991b1b', // Red 800
+        'error-900': '#7f1d1d', // Red 900
         'error-foreground': '#FFFFFF', // white
 
-        // Border Colors
-        'border': 'rgba(255, 255, 255, 0.1)', // Subtle white border
-        'border-light': 'rgba(255, 255, 255, 0.05)', // Very subtle border
-        'border-medium': 'rgba(255, 255, 255, 0.15)', // Medium border
-        'border-strong': 'rgba(255, 255, 255, 0.2)', // Strong border
+        'info': '#3b82f6', // Blue 500 - Info
+        'info-50': '#eff6ff', // Blue 50
+        'info-100': '#dbeafe', // Blue 100
+        'info-200': '#bfdbfe', // Blue 200
+        'info-300': '#93c5fd', // Blue 300
+        'info-400': '#60a5fa', // Blue 400
+        'info-500': '#3b82f6', // Blue 500
+        'info-600': '#2563eb', // Blue 600
+        'info-700': '#1d4ed8', // Blue 700
+        'info-800': '#1e40af', // Blue 800
+        'info-900': '#1e3a8a', // Blue 900
+
+        // Chart Colors - Vibrant, distinct, professional
+        'chart-1': '#3b82f6', // Blue 500 - Primary chart color
+        'chart-2': '#22c55e', // Green 500 - Success/Growth
+        'chart-3': '#f59e0b', // Amber 500 - Warning/Attention
+        'chart-4': '#ef4444', // Red 500 - Alert/Decrease
+        'chart-5': '#8b5cf6', // Violet 500 - Special
+        'chart-6': '#ec4899', // Pink 500 - Highlight
+        'chart-7': '#06b6d4', // Cyan 500 - Info
+        'chart-8': '#f97316', // Orange 500 - Secondary alert
+
+        // Border Colors - Subtle but visible
+        'border': '#e2e8f0', // Slate 200 - Default border
+        'border-light': '#f1f5f9', // Slate 100 - Light border
+        'border-medium': '#cbd5e1', // Slate 300 - Medium border
+        'border-strong': '#94a3b8', // Slate 400 - Strong border
       },
       // ...existing code...
       fontSize: {
@@ -147,10 +169,10 @@ module.exports = {
         '6xl': ['3.75rem', { lineHeight: '1' }],
       },
       boxShadow: {
-        'sm': '0 2px 4px rgba(0, 0, 0, 0.3)',
-        'md': '0 4px 8px rgba(0, 0, 0, 0.35)',
-        'lg': '0 8px 16px rgba(0, 0, 0, 0.4)',
-        'xl': '0 12px 24px rgba(0, 0, 0, 0.45)',
+        'sm': '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+        'md': '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
+        'lg': '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+        'xl': '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
       },
       animation: {
         'pulse-subtle': 'pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',

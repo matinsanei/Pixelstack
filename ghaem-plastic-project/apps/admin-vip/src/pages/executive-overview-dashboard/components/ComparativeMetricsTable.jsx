@@ -81,8 +81,8 @@ const ComparativeMetricsTable = ({ data = [], currency = 'IRR' }) => {
             {data.map((row, index) => (
               <tr 
                 key={row.id} 
-                className={`border-b border-border hover:bg-surface-700 transition-colors ${
-                  index % 2 === 0 ? 'bg-surface-800' : 'bg-surface'
+                className={`border-b border-border hover:bg-slate-50 transition-colors ${
+                  index % 2 === 0 ? 'bg-slate-900/5' : 'bg-white'
                 }`}
               >
                 <td className="py-4 px-4">
@@ -115,16 +115,18 @@ const ComparativeMetricsTable = ({ data = [], currency = 'IRR' }) => {
                   </div>
                 </td>
                 <td className="py-4 px-4 text-center">
-                  <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                    row.status === 'excellent' ? 'bg-success-100 text-success-700' :
-                    row.status === 'good' ? 'bg-accent-100 text-accent-700' :
-                    row.status === 'warning'? 'bg-warning-100 text-warning-700' : 'bg-error-100 text-error-700'
+                  <div className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold ${
+                    row.status === 'excellent' ? 'bg-green-100 text-green-700 border border-green-300' :
+                    row.status === 'good' ? 'bg-blue-100 text-blue-700 border border-blue-300' :
+                    row.status === 'warning'? 'bg-amber-100 text-amber-700 border border-amber-300' : 'bg-red-100 text-red-700 border border-red-300'
                   }`}>
                     {row.status === 'excellent' && <Icon name="CheckCircle" size={12} className="mr-1" />}
                     {row.status === 'good' && <Icon name="TrendingUp" size={12} className="mr-1" />}
                     {row.status === 'warning' && <Icon name="AlertTriangle" size={12} className="mr-1" />}
                     {row.status === 'critical' && <Icon name="AlertCircle" size={12} className="mr-1" />}
-                    {row.status.charAt(0).toUpperCase() + row.status.slice(1)}
+                    {row.status === 'excellent' ? 'عالی' :
+                     row.status === 'good' ? 'خوب' :
+                     row.status === 'warning' ? 'هشدار' : 'بحرانی'}
                   </div>
                 </td>
               </tr>

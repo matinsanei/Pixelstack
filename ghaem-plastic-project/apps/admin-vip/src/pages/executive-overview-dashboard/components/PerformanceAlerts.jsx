@@ -13,19 +13,19 @@ const PerformanceAlerts = ({ alerts = [] }) => {
 
   const getAlertColor = (type) => {
     switch (type) {
-      case 'critical': return 'text-error';
-      case 'warning': return 'text-warning';
-      case 'info': return 'text-accent';
-      default: return 'text-text-secondary';
+      case 'critical': return 'text-red-700';
+      case 'warning': return 'text-amber-700';
+      case 'info': return 'text-blue-700';
+      default: return 'text-slate-700';
     }
   };
 
   const getAlertBg = (type) => {
     switch (type) {
-      case 'critical': return 'bg-error-50 border-error-200';
-      case 'warning': return 'bg-warning-50 border-warning-200';
-      case 'info': return 'bg-accent-50 border-accent-200';
-      default: return 'bg-surface-700 border-border';
+      case 'critical': return 'bg-red-50 border-red-400 border-2';
+      case 'warning': return 'bg-amber-50 border-amber-400 border-2';
+      case 'info': return 'bg-blue-50 border-blue-400 border-2';
+      default: return 'bg-slate-100 border-slate-400 border-2';
     }
   };
 
@@ -60,7 +60,7 @@ const PerformanceAlerts = ({ alerts = [] }) => {
           alerts.map((alert) => (
             <div
               key={alert.id}
-              className={`p-4 rounded-lg border ${getAlertBg(alert.type)} transition-all duration-200 hover:shadow-sm`}
+              className={`p-4 rounded-lg ${getAlertBg(alert.type)} transition-all duration-200 hover:shadow-md`}
             >
               <div className="flex items-start space-x-3 rtl:space-x-reverse">
                 <div className={`mt-0.5 ${getAlertColor(alert.type)}`}>
@@ -99,9 +99,9 @@ const PerformanceAlerts = ({ alerts = [] }) => {
       </div>
 
       {alerts.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-border">
-          <button className="w-full text-sm text-accent hover:text-accent-400 transition-colors">
-            View All Alerts ({alerts.length})
+        <div className="mt-4 pt-4 border-t border-slate-300">
+          <button className="w-full text-sm text-blue-700 font-semibold hover:text-blue-800 transition-colors">
+            مشاهده همه هشدارها ({alerts.length})
           </button>
         </div>
       )}

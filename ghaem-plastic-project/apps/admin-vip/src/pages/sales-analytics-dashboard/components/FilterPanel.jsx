@@ -86,28 +86,28 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
   };
 
   const renderFilterSection = (title, items, filterType, icon) => (
-    <div className="mb-6">
+    <div className="mb-5">
       <div className="flex items-center space-x-2 rtl:space-x-reverse mb-3">
-        <Icon name={icon} size={16} color="var(--color-text-secondary)" />
-        <h4 className="font-medium text-text-primary text-sm">{title}</h4>
+        <Icon name={icon} size={16} color="#64748b" />
+        <h4 className="font-semibold text-slate-700 text-sm">{title}</h4>
         {localFilters[filterType].length > 0 && (
-          <span className="bg-primary text-primary-foreground text-xs px-2 py-1 rounded-full">
+          <span className="bg-blue-100 text-blue-700 text-xs font-semibold px-2 py-0.5 rounded-full">
             {localFilters[filterType].length}
           </span>
         )}
       </div>
-      <div className="space-y-2 max-h-40 overflow-y-auto scrollbar-hide">
+      <div className="space-y-1.5 max-h-44 overflow-y-auto scrollbar-hide">
         {items.map(item => (
-          <label key={item.id} className="flex items-center space-x-3 rtl:space-x-reverse cursor-pointer hover:bg-surface-700 p-2 rounded-md transition-colors">
+          <label key={item.id} className="flex items-center space-x-3 rtl:space-x-reverse cursor-pointer hover:bg-slate-50 p-2.5 rounded-lg transition-colors">
             <Input
               type="checkbox"
               checked={localFilters[filterType].includes(item.id)}
               onChange={(e) => handleFilterChange(filterType, item.id, e.target.checked)}
-              className="w-4 h-4"
+              className="w-4 h-4 accent-blue-600"
             />
             <div className="flex-1 flex items-center justify-between">
-              <span className="text-sm text-text-primary">{item.name}</span>
-              <span className="text-xs text-text-muted">{item.count}</span>
+              <span className="text-sm font-medium text-slate-700">{item.name}</span>
+              <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{item.count}</span>
             </div>
           </label>
         ))}
@@ -116,13 +116,13 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
   );
 
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between mb-4">
+    <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 sticky top-20">
+      <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-2 rtl:space-x-reverse">
-          <Icon name="Filter" size={18} color="var(--color-text-primary)" />
-          <h3 className="font-semibold text-text-primary">فیلترها</h3>
+          <Icon name="Filter" size={20} color="#1e40af" />
+          <h3 className="font-bold text-slate-900 text-base">فیلترها</h3>
           {getActiveFilterCount() > 0 && (
-            <span className="bg-accent text-accent-foreground text-xs px-2 py-1 rounded-full">
+            <span className="bg-blue-100 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded-full">
               {getActiveFilterCount()}
             </span>
           )}
@@ -131,7 +131,7 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
           <Button
             variant="ghost"
             onClick={clearFilters}
-            className="p-1 text-xs"
+            className="p-1.5 text-xs text-slate-600 hover:text-slate-900 font-medium"
             disabled={getActiveFilterCount() === 0}
           >
             پاک کردن
@@ -141,23 +141,23 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1"
           >
-            <Icon name={isExpanded ? 'ChevronUp' : 'ChevronDown'} size={16} />
+            <Icon name={isExpanded ? 'ChevronUp' : 'ChevronDown'} size={18} color="#64748b" />
           </Button>
         </div>
       </div>
 
       {isExpanded && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Date Range */}
           <div>
             <div className="flex items-center space-x-2 rtl:space-x-reverse mb-3">
-              <Icon name="Calendar" size={16} color="var(--color-text-secondary)" />
-              <h4 className="font-medium text-text-primary text-sm">بازه زمانی</h4>
+              <Icon name="Calendar" size={16} color="#64748b" />
+              <h4 className="font-semibold text-slate-700 text-sm">بازه زمانی</h4>
             </div>
             <select
               value={localFilters.dateRange}
               onChange={(e) => handleFilterChange('dateRange', e.target.value)}
-              className="w-full bg-surface-700 text-text-primary text-sm border border-border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="w-full bg-slate-50 text-slate-900 text-sm font-medium border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             >
               <option value="7d">7 روز گذشته</option>
               <option value="30d">30 روز گذشته</option>
@@ -170,13 +170,13 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
           {/* Comparison Mode */}
           <div>
             <div className="flex items-center space-x-2 rtl:space-x-reverse mb-3">
-              <Icon name="GitCompare" size={16} color="var(--color-text-secondary)" />
-              <h4 className="font-medium text-text-primary text-sm">مقایسه با</h4>
+              <Icon name="GitCompare" size={16} color="#64748b" />
+              <h4 className="font-semibold text-slate-700 text-sm">مقایسه با</h4>
             </div>
             <select
               value={localFilters.comparison}
               onChange={(e) => handleFilterChange('comparison', e.target.value)}
-              className="w-full bg-surface-700 text-text-primary text-sm border border-border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="w-full bg-slate-50 text-slate-900 text-sm font-medium border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             >
               <option value="mom">ماه قبل</option>
               <option value="yoy">سال قبل</option>
@@ -197,14 +197,14 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
           {renderFilterSection('بخش‌بندی مشتریان', segments, 'segments', 'Users')}
 
           {/* Quick Actions */}
-          <div className="pt-4 border-t border-border">
+          <div className="pt-4 border-t border-slate-200">
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="outline"
                 onClick={() => {
                   // Save current filters as bookmark
                 }}
-                className="text-xs"
+                className="text-xs font-semibold"
               >
                 <Icon name="Bookmark" size={14} />
                 ذخیره نما
@@ -214,7 +214,7 @@ const FilterPanel = ({ onFiltersChange, activeFilters }) => {
                 onClick={() => {
                   // Export filtered data
                 }}
-                className="text-xs"
+                className="text-xs font-semibold"
               >
                 <Icon name="Download" size={14} />
                 خروجی

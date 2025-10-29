@@ -8,11 +8,11 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
   const [viewMode, setViewMode] = useState('funnel');
 
   const colors = [
-    'var(--color-primary)',
-    'var(--color-primary-400)',
-    'var(--color-accent)',
-    'var(--color-accent-400)',
-    'var(--color-success)'
+    '#1e293b', // Slate 800 - Dark
+    '#334155', // Slate 700
+    '#475569', // Slate 600
+    '#64748b', // Slate 500
+    '#94a3b8'  // Slate 400
   ];
 
   const formatNumber = (value) => {

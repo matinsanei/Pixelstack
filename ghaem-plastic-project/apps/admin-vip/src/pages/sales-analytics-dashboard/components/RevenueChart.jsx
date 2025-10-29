@@ -133,7 +133,7 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
                 yAxisId="revenue"
                 dataKey="revenue" 
                 name="درآمد"
-                fill="var(--color-primary)"
+                fill="#1e293b"
                 radius={[4, 4, 0, 0]}
                 cursor="pointer"
               />
@@ -145,10 +145,10 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
                 type="monotone" 
                 dataKey="conversionRate" 
                 name="نرخ تبدیل"
-                stroke="var(--color-accent)" 
+                stroke="#22c55e"
                 strokeWidth={3}
-                dot={{ fill: 'var(--color-accent)', strokeWidth: 2, r: 4 }}
-                activeDot={{ r: 6, stroke: 'var(--color-accent)', strokeWidth: 2 }}
+                dot={{ fill: '#22c55e', strokeWidth: 2, r: 4 }}
+                activeDot={{ r: 6, stroke: '#22c55e', strokeWidth: 2 }}
               />
             )}
             
