@@ -2431,11 +2431,17 @@ backup_configs() {
     
     show_loading "Backing up configurations" 3
     
+    # Load Strapi deployment dir from .env
+    if [ -f ".env" ]; then
+        export $(grep -v '^#' .env | grep STRAPI_DEPLOYMENT_DIR | xargs)
+    fi
+    STRAPI_DIR="${STRAPI_DEPLOYMENT_DIR:-strapi-deployments/dev}"
+    
     # Backup important configs
     [ -f "docker-compose.yml" ] && cp docker-compose.yml "$backup_dir/"
     [ -f ".env" ] && cp .env "$backup_dir/"
     [ -d "nginx" ] && cp -r nginx "$backup_dir/"
-    [ -d "my-cms/config" ] && cp -r my-cms/config "$backup_dir/strapi-config"
+    [ -d "$STRAPI_DIR/config" ] && cp -r "$STRAPI_DIR/config" "$backup_dir/strapi-config"
     
     success_msg "All configurations backed up to: $backup_dir"
     

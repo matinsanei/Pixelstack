@@ -11,8 +11,11 @@ WHITE='\033[1;37m'
 GRAY='\033[0;90m'
 NC='\033[0m' # No Color
 
-# 📁 Strapi Directory
-STRAPI_DIR="./my-cms"
+# 📁 Load Strapi Directory from .env
+if [ -f ".env" ]; then
+    export $(grep -v '^#' .env | grep STRAPI_DEPLOYMENT_DIR | xargs)
+fi
+STRAPI_DIR="${STRAPI_DEPLOYMENT_DIR:-./strapi-deployments/dev}"
 
 # 🎯 Header Function
 print_header() {
