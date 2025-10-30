@@ -36,51 +36,51 @@ failed=0
 
 echo ""
 echo "📊 Sales Analytics API:"
-test_endpoint "KPIs" "/admin/sales/kpis" && ((passed++)) || ((failed++))
-test_endpoint "Revenue" "/admin/sales/revenue" && ((passed++)) || ((failed++))
-test_endpoint "Funnel" "/admin/sales/funnel" && ((passed++)) || ((failed++))
-test_endpoint "Top Products" "/admin/sales/top-products" && ((passed++)) || ((failed++))
-test_endpoint "Regional" "/admin/sales/regional" && ((passed++)) || ((failed++))
-test_endpoint "Dashboard" "/admin/sales/dashboard" && ((passed++)) || ((failed++))
+test_endpoint "KPIs" "/admin/sales/kpis" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Revenue" "/admin/sales/revenue" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Funnel" "/admin/sales/funnel" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Top Products" "/admin/sales/top-products" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Regional" "/admin/sales/regional" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Dashboard" "/admin/sales/dashboard" && { ((passed++)); true; } || ((failed++))
 
 echo ""
 echo "👔 Executive Overview API:"
-test_endpoint "KPIs" "/admin/executive/kpis" && ((passed++)) || ((failed++))
-test_endpoint "Comparative" "/admin/executive/comparative" && ((passed++)) || ((failed++))
-test_endpoint "Alerts" "/admin/executive/alerts" && ((passed++)) || ((failed++))
-test_endpoint "Revenue Breakdown" "/admin/executive/revenue-breakdown" && ((passed++)) || ((failed++))
-test_endpoint "Top Performers" "/admin/executive/top-performers" && ((passed++)) || ((failed++))
-test_endpoint "Dashboard" "/admin/executive/dashboard" && ((passed++)) || ((failed++))
+test_endpoint "KPIs" "/admin/executive/kpis" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Comparative" "/admin/executive/comparative" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Alerts" "/admin/executive/alerts" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Revenue Breakdown" "/admin/executive/revenue-breakdown" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Top Performers" "/admin/executive/top-performers" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Dashboard" "/admin/executive/dashboard" && { ((passed++)); true; } || ((failed++))
 
 echo ""
 echo "⚙️ Operations Center API:"
-test_endpoint "KPIs" "/admin/operations/kpis" && ((passed++)) || ((failed++))
-test_endpoint "Orders" "/admin/operations/orders" && ((passed++)) || ((failed++))
-test_endpoint "Inventory Alerts" "/admin/operations/inventory-alerts" && ((passed++)) || ((failed++))
-test_endpoint "System Health" "/admin/operations/system-health" && ((passed++)) || ((failed++))
-test_endpoint "Performance" "/admin/operations/performance" && ((passed++)) || ((failed++))
-test_endpoint "Team Activity" "/admin/operations/team-activity" && ((passed++)) || ((failed++))
-test_endpoint "Dashboard" "/admin/operations/dashboard" && ((passed++)) || ((failed++))
+test_endpoint "KPIs" "/admin/operations/kpis" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Orders" "/admin/operations/orders" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Inventory Alerts" "/admin/operations/inventory-alerts" && { ((passed++)); true; } || ((failed++))
+test_endpoint "System Health" "/admin/operations/system-health" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Performance" "/admin/operations/performance" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Team Activity" "/admin/operations/team-activity" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Dashboard" "/admin/operations/dashboard" && { ((passed++)); true; } || ((failed++))
 
 echo ""
 echo "👥 Customer Intelligence API:"
-test_endpoint "Segments" "/admin/customer/segments" && ((passed++)) || ((failed++))
-test_endpoint "Cohort" "/admin/customer/cohort" && ((passed++)) || ((failed++))
-test_endpoint "Behavior" "/admin/customer/behavior" && ((passed++)) || ((failed++))
-test_endpoint "Lifetime Value" "/admin/customer/lifetime-value" && ((passed++)) || ((failed++))
-test_endpoint "Churn" "/admin/customer/churn" && ((passed++)) || ((failed++))
-test_endpoint "Engagement" "/admin/customer/engagement" && ((passed++)) || ((failed++))
-test_endpoint "Dashboard" "/admin/customer/dashboard" && ((passed++)) || ((failed++))
+test_endpoint "Segments" "/admin/customer/segments" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Cohort" "/admin/customer/cohort" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Behavior" "/admin/customer/behavior" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Lifetime Value" "/admin/customer/lifetime-value" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Churn" "/admin/customer/churn" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Engagement" "/admin/customer/engagement" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Dashboard" "/admin/customer/dashboard" && { ((passed++)); true; } || ((failed++))
 
 echo ""
 echo "💰 Financial Performance API:"
-test_endpoint "KPIs" "/admin/financial/kpis" && ((passed++)) || ((failed++))
-test_endpoint "Profit Margin" "/admin/financial/profit-margin" && ((passed++)) || ((failed++))
-test_endpoint "Cash Flow" "/admin/financial/cash-flow" && ((passed++)) || ((failed++))
-test_endpoint "Expenses" "/admin/financial/expenses" && ((passed++)) || ((failed++))
-test_endpoint "Revenue Streams" "/admin/financial/revenue-streams" && ((passed++)) || ((failed++))
-test_endpoint "Ratios" "/admin/financial/ratios" && ((passed++)) || ((failed++))
-test_endpoint "Dashboard" "/admin/financial/dashboard" && ((passed++)) || ((failed++))
+test_endpoint "KPIs" "/admin/financial/kpis" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Profit Margin" "/admin/financial/profit-margin" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Cash Flow" "/admin/financial/cash-flow" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Expenses" "/admin/financial/expenses" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Revenue Streams" "/admin/financial/revenue-streams" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Ratios" "/admin/financial/ratios" && { ((passed++)); true; } || ((failed++))
+test_endpoint "Dashboard" "/admin/financial/dashboard" && { ((passed++)); true; } || ((failed++))
 
 echo ""
 echo "================================"
