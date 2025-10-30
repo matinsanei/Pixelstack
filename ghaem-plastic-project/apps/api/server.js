@@ -24,6 +24,12 @@ import seoRoutes from './src/api/seo.routes.js';
 import suggestionsRoutes from './src/api/suggestions.routes.js';
 import productMetadataRoutes from './src/api/productMetadata.routes.js';
 import dockerRoutes from './src/api/docker.routes.js';
+// Admin Panel Routes
+import adminSalesRoutes from './src/routes/admin/sales.routes.js';
+import adminExecutiveRoutes from './src/routes/admin/executive.routes.js';
+import adminOperationsRoutes from './src/routes/admin/operations.routes.js';
+import adminCustomerRoutes from './src/routes/admin/customer.routes.js';
+import adminFinancialRoutes from './src/routes/admin/financial.routes.js';
 // اتصال به دیتابیس
 connectDB();
 
@@ -105,6 +111,13 @@ app.use('/api/suggestions', suggestionsRoutes);
 app.use('/api/product-metadata', productMetadataRoutes);
 // Docker management and logs endpoints
 app.use('/api/docker', dockerRoutes);
+
+// --- Admin Panel API Routes ---
+app.use('/api/admin/sales', adminSalesRoutes);
+app.use('/api/admin/executive', adminExecutiveRoutes);
+app.use('/api/admin/operations', adminOperationsRoutes);
+app.use('/api/admin/customer', adminCustomerRoutes);
+app.use('/api/admin/financial', adminFinancialRoutes);
 
 // --- Middleware 404 (باید بعد از تمام روت‌ها باشد) ---
 app.use((req, res, next) => {
