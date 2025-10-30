@@ -1228,17 +1228,27 @@ strapi_add_to_docker_compose() {
     # When NODE_ENV=development, mount the deployment directory for live development (hot-reload).
     local service_def=""
     service_def+=$'  strapi-'"${deployment_name}"$':\n'
-    service_def+=$'    build:\n      context: ./strapi-deployments/'"${deployment_name}"$'\n      dockerfile: Dockerfile\n'
+    service_def+=$'    build:\n'
+    service_def+=$'      context: ./strapi-deployments/'"${deployment_name}"$'\n'
+    service_def+=$'      dockerfile: Dockerfile\n'
     service_def+=$'    container_name: ignitestack_strapi_'"${deployment_name}"$'\n'
-    service_def+=$'    ports:\n      - "'"${port}"':1337"\n'
-    service_def+=$'    env_file:\n      - ./strapi-deployments/'"${deployment_name}"$'/.env\n'
-    service_def+=$'    depends_on:\n      saleor-db:\n        condition: service_healthy\n'
+    service_def+=$'    ports:\n'
+    service_def+=$'      - "'"${port}"$':1337"\n'
+    service_def+=$'    env_file:\n'
+    service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$'/.env\n'
+    service_def+=$'    depends_on:\n'
+    service_def+=$'      saleor-db:\n'
+    service_def+=$'        condition: service_healthy\n'
     
     # Add network with optional alias for nginx routing
     if [ "$is_primary" = "yes" ]; then
-        service_def+=$'    networks:\n      ignitestack-network:\n        aliases:\n          - strapi\n'
+        service_def+=$'    networks:\n'
+        service_def+=$'      ignitestack-network:\n'
+        service_def+=$'        aliases:\n'
+        service_def+=$'          - strapi\n'
     else
-        service_def+=$'    networks:\n      - ignitestack-network\n'
+        service_def+=$'    networks:\n'
+        service_def+=$'      - ignitestack-network\n'
     fi
     
     service_def+=$'    volumes:\n'
@@ -1253,7 +1263,12 @@ strapi_add_to_docker_compose() {
     fi
 
     service_def+=$'    restart: unless-stopped\n'
-    service_def+=$'    healthcheck:\n      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]\n      interval: 30s\n      timeout: 10s\n      retries: 3\n      start_period: 40s\n'
+    service_def+=$'    healthcheck:\n'
+    service_def+=$'      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]\n'
+    service_def+=$'      interval: 30s\n'
+    service_def+=$'      timeout: 10s\n'
+    service_def+=$'      retries: 3\n'
+    service_def+=$'      start_period: 40s\n'
     
     # Backup docker-compose.yml
     cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
