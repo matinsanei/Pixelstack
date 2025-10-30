@@ -2,7 +2,7 @@ import React from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Icon from '../../../components/AppIcon';
 
-const CashFlowProjection = ({ data, currency = 'IRR' }) => {
+const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
   const formatCurrency = (value) => {
     if (currency === 'IRR') {
       return new Intl.NumberFormat('fa-IR', {
@@ -20,6 +20,9 @@ const CashFlowProjection = ({ data, currency = 'IRR' }) => {
       notation: 'compact'
     }).format(value);
   };
+
+  // اطمینان از اینکه data یک آرایه است
+  const safeData = Array.isArray(data) ? data : [];
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -44,9 +47,9 @@ const CashFlowProjection = ({ data, currency = 'IRR' }) => {
     return null;
   };
 
-  const currentBalance = data[data.length - 1]?.balance || 0;
-  const projectedChange = data[data.length - 1]?.balance - data[0]?.balance || 0;
-  const changePercentage = ((projectedChange / data[0]?.balance) * 100).toFixed(1);
+  const currentBalance = safeData[safeData.length - 1]?.balance || 0;
+  const projectedChange = safeData[safeData.length - 1]?.balance - safeData[0]?.balance || 0;
+  const changePercentage = safeData[0]?.balance ? ((projectedChange / safeData[0]?.balance) * 100).toFixed(1) : 0;
 
   return (
     <div className="card p-6">
@@ -69,7 +72,7 @@ const CashFlowProjection = ({ data, currency = 'IRR' }) => {
             <span className="text-sm text-text-secondary">ورودی پیش‌بینی</span>
           </div>
           <p className="text-lg font-bold text-success font-data">
-            {formatCurrency(data.reduce((sum, item) => sum + item.inflow, 0))}
+            {formatCurrency(safeData.reduce((sum, item) => sum + item.inflow, 0))}
           </p>
         </div>
         <div className="bg-surface-700 p-4 rounded-lg">
@@ -78,14 +81,14 @@ const CashFlowProjection = ({ data, currency = 'IRR' }) => {
             <span className="text-sm text-text-secondary">خروجی پیش‌بینی</span>
           </div>
           <p className="text-lg font-bold text-error font-data">
-            {formatCurrency(data.reduce((sum, item) => sum + item.outflow, 0))}
+            {formatCurrency(safeData.reduce((sum, item) => sum + item.outflow, 0))}
           </p>
         </div>
       </div>
 
       <div className="h-64 mb-6">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+          <AreaChart data={safeData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="inflowGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="var(--color-success)" stopOpacity={0.3}/>

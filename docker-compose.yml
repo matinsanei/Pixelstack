@@ -22,8 +22,6 @@ services:
         condition: service_started
       saleor-dashboard:
         condition: service_started
-      strapi:
-        condition: service_started
       serverfrontend:
         condition: service_started
     restart: unless-stopped
@@ -121,15 +119,19 @@ services:
   admin-frontend:
     build:
       context: .
-      dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile
+      dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile.dev
       network: host
     container_name: ignitestack_admin_frontend
     dns:
       - 8.8.8.8
       - 1.1.1.1
+    ports:
+      - "5174:5173"
     environment:
-      - REACT_APP_API_URL=http://custom-api:3000/api
-      - REACT_APP_SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - VITE_ADMIN_API_URL=http://192.168.183.128/api
+      - NODE_ENV=development
+    volumes:
+      - ./ghaem-plastic-project/apps/admin-vip/src:/app/apps/admin-vip/src:rw
     env_file:
       - .env
     depends_on:
@@ -139,7 +141,7 @@ services:
     networks:
       - ignitestack-network
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:80/ || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5173/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -326,7 +328,8 @@ services:
 # ╚════════════════════════════════════════════════════════════════════╝
 # STRAPI_DEPLOYMENTS_START
 
-# CLI will insert Strapi deployments here
+
+
 
 
 

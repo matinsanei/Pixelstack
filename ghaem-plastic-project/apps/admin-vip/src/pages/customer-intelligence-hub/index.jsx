@@ -33,7 +33,7 @@ const CustomerIntelligenceHub = () => {
       title: "ارزش طول عمر مشتری",
       value: "۲,۸۵۰,۰۰۰ IRR",
       change: "+۱۲.۵٪",
-      changeType: "مثبت",
+      changeType: "positive",
       icon: "DollarSign",
       color: "bg-success",
       subtitle: "میانگین در تمام بخش‌ها"
@@ -42,7 +42,7 @@ const CustomerIntelligenceHub = () => {
       title: "نرخ ریزش",
       value: "۳.۲٪",
       change: "-۰.۸٪",
-      changeType: "مثبت",
+      changeType: "positive",
       icon: "UserX",
       color: "bg-error",
       subtitle: "نرخ ریزش ماهانه"
@@ -51,7 +51,7 @@ const CustomerIntelligenceHub = () => {
       title: "هزینه جذب مشتری",
       value: "۴۲۵,۰۰۰ IRR",
       change: "-۵.۲٪",
-      changeType: "مثبت",
+      changeType: "positive",
       icon: "UserPlus",
       color: "bg-primary",
       subtitle: "هزینه برای هر مشتری جدید"
@@ -60,7 +60,7 @@ const CustomerIntelligenceHub = () => {
       title: "نرخ حفظ",
       value: "۸۷.۳٪",
       change: "+۲.۱٪",
-      changeType: "مثبت",
+      changeType: "positive",
       icon: "Users",
       color: "bg-accent",
       subtitle: "حفظ ۱۲ ماهه"
@@ -69,7 +69,7 @@ const CustomerIntelligenceHub = () => {
       title: "رضایت مشتری",
       value: "۴.۶/۵.۰",
       change: "+۰.۲",
-      changeType: "مثبت",
+      changeType: "positive",
       icon: "Star",
       color: "bg-warning",
       subtitle: "میانگین امتیاز"

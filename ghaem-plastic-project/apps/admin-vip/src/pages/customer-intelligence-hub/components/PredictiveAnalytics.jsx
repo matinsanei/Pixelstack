@@ -84,23 +84,30 @@ const PredictiveAnalytics = ({ predictiveData }) => {
           <div>
             <h4 className="text-md font-semibold text-text-primary mb-4">High Risk Customers</h4>
             <div className="space-y-3 max-h-64 overflow-y-auto scrollbar-hide">
-              {currentData.highRiskCustomers.map((customer) => (
-                <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
-                  <div className="flex items-center space-x-3 rtl:space-x-reverse">
-                    <div className="w-10 h-10 bg-error bg-opacity-20 rounded-full flex items-center justify-center">
-                      <Icon name="User" size={16} color="#F56565" />
+              {currentData.highRiskCustomers.map((customer, idx) => {
+                const colors = ['#F56565', '#ED8936', '#ECC94B', '#48BB78', '#4299E1', '#9F7AEA'];
+                const bgColors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500', 'bg-blue-500', 'bg-purple-500'];
+                const initial = (customer?.name || '?').charAt(0).toUpperCase();
+                const colorIdx = idx % colors.length;
+                
+                return (
+                  <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
+                    <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                      <div className={`w-10 h-10 ${bgColors[colorIdx]} bg-opacity-80 rounded-full flex items-center justify-center`}>
+                        <span className="text-white font-semibold text-sm">{initial}</span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-text-primary">{customer.name}</p>
+                        <p className="text-xs text-text-secondary">Last purchase: {customer.lastPurchase}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-medium text-text-primary">{customer.name}</p>
-                      <p className="text-xs text-text-secondary">Last purchase: {customer.lastPurchase}</p>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-error">{customer.churnProbability}%</div>
+                      <div className="text-xs text-text-muted">churn risk</div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-sm font-bold text-error">{customer.churnProbability}%</div>
-                    <div className="text-xs text-text-muted">churn risk</div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -158,23 +165,35 @@ const PredictiveAnalytics = ({ predictiveData }) => {
           <div>
             <h4 className="text-md font-semibold text-text-primary mb-4">Highest Predicted LTV</h4>
             <div className="space-y-3">
-              {currentData.topCustomers.map((customer, index) => (
-                <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
-                  <div className="flex items-center space-x-3 rtl:space-x-reverse">
-                    <div className="w-8 h-8 bg-success bg-opacity-20 rounded-full flex items-center justify-center">
-                      <span className="text-sm font-bold text-success">#{index + 1}</span>
+              {currentData.topCustomers.map((customer, index) => {
+                const colors = ['#F56565', '#ED8936', '#ECC94B', '#48BB78', '#4299E1', '#9F7AEA'];
+                const bgColors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500', 'bg-blue-500', 'bg-purple-500'];
+                const initial = (customer?.name || '?').charAt(0).toUpperCase();
+                const colorIdx = index % colors.length;
+                
+                return (
+                  <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
+                    <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                      <div className="relative">
+                        <div className={`w-8 h-8 ${bgColors[colorIdx]} bg-opacity-80 rounded-full flex items-center justify-center`}>
+                          <span className="text-white font-semibold text-xs">{initial}</span>
+                        </div>
+                        <div className="absolute -top-1 -right-1 w-5 h-5 bg-success rounded-full flex items-center justify-center border-2 border-surface-800">
+                          <span className="text-xs font-bold text-white">#{index + 1}</span>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-text-primary">{customer.name}</p>
+                        <p className="text-xs text-text-secondary">Current value: {customer.currentValue}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-medium text-text-primary">{customer.name}</p>
-                      <p className="text-xs text-text-secondary">Current value: {customer.currentValue}</p>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-success">{customer.predictedLTV}</div>
+                      <div className="text-xs text-text-muted">predicted LTV</div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-sm font-bold text-success">{customer.predictedLTV}</div>
-                    <div className="text-xs text-text-muted">predicted LTV</div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -202,23 +221,35 @@ const PredictiveAnalytics = ({ predictiveData }) => {
             <div>
               <h4 className="text-md font-semibold text-text-primary mb-4">Likely to Purchase Soon</h4>
               <div className="space-y-3 max-h-64 overflow-y-auto scrollbar-hide">
-                {currentData.likelyBuyers.map((customer) => (
-                  <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
-                    <div className="flex items-center space-x-3 rtl:space-x-reverse">
-                      <div className="w-10 h-10 bg-accent bg-opacity-20 rounded-full flex items-center justify-center">
-                        <Icon name="ShoppingCart" size={16} color="#00D4AA" />
+                {currentData.likelyBuyers.map((customer, idx) => {
+                  const colors = ['#F56565', '#ED8936', '#ECC94B', '#48BB78', '#4299E1', '#9F7AEA'];
+                  const bgColors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500', 'bg-blue-500', 'bg-purple-500'];
+                  const initial = (customer?.name || '?').charAt(0).toUpperCase();
+                  const colorIdx = idx % colors.length;
+                  
+                  return (
+                    <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
+                      <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                        <div className="relative">
+                          <div className={`w-10 h-10 ${bgColors[colorIdx]} bg-opacity-80 rounded-full flex items-center justify-center`}>
+                            <span className="text-white font-semibold text-sm">{initial}</span>
+                          </div>
+                          <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-accent rounded-full flex items-center justify-center border-2 border-surface-800">
+                            <Icon name="ShoppingCart" size={10} color="#FFFFFF" />
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-text-primary">{customer.name}</p>
+                          <p className="text-xs text-text-secondary">Last purchase: {customer.lastPurchase}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-medium text-text-primary">{customer.name}</p>
-                        <p className="text-xs text-text-secondary">Last purchase: {customer.lastPurchase}</p>
+                      <div className="text-right">
+                        <div className="text-sm font-bold text-accent">{customer.probability}%</div>
+                        <div className="text-xs text-text-muted">in {customer.timeframe}</div>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-sm font-bold text-accent">{customer.probability}%</div>
-                      <div className="text-xs text-text-muted">in {customer.timeframe}</div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -250,25 +281,37 @@ const PredictiveAnalytics = ({ predictiveData }) => {
           <div>
             <h4 className="text-md font-semibold text-text-primary mb-4">Upgrade Opportunities</h4>
             <div className="space-y-3">
-              {currentData.upgradeOpportunities.map((customer) => (
-                <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
-                  <div className="flex items-center space-x-3 rtl:space-x-reverse">
-                    <div className="w-10 h-10 bg-primary bg-opacity-20 rounded-full flex items-center justify-center">
-                      <Icon name="ArrowUp" size={16} color="#0066CC" />
+              {currentData.upgradeOpportunities.map((customer, idx) => {
+                const colors = ['#F56565', '#ED8936', '#ECC94B', '#48BB78', '#4299E1', '#9F7AEA'];
+                const bgColors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-green-500', 'bg-blue-500', 'bg-purple-500'];
+                const initial = (customer?.name || '?').charAt(0).toUpperCase();
+                const colorIdx = idx % colors.length;
+                
+                return (
+                  <div key={customer.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
+                    <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                      <div className="relative">
+                        <div className={`w-10 h-10 ${bgColors[colorIdx]} bg-opacity-80 rounded-full flex items-center justify-center`}>
+                          <span className="text-white font-semibold text-sm">{initial}</span>
+                        </div>
+                        <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-primary rounded-full flex items-center justify-center border-2 border-surface-800">
+                          <Icon name="ArrowUp" size={10} color="#FFFFFF" />
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-text-primary">{customer.name}</p>
+                        <p className="text-xs text-text-secondary">
+                          {customer.currentSegment} → {customer.targetSegment}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-medium text-text-primary">{customer.name}</p>
-                      <p className="text-xs text-text-secondary">
-                        {customer.currentSegment} → {customer.targetSegment}
-                      </p>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-primary">{customer.probability}%</div>
+                      <div className="text-xs text-text-muted">upgrade chance</div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-sm font-bold text-primary">{customer.probability}%</div>
-                    <div className="text-xs text-text-muted">upgrade chance</div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
