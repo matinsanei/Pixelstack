@@ -87,8 +87,8 @@ const OperationsCommandCenter = () => {
     }
   ]);
 
-  // Mock data for alerts
-  const [alerts] = useState([
+  // استخراج alerts از API یا mock  
+  const alerts = dashboardData?.teamActivity || [
     {
       id: 1,
       severity: 'critical',
@@ -159,10 +159,13 @@ const OperationsCommandCenter = () => {
         impact: 'Potential revenue loss and customer frustration'
       }
     }
-  ]);
+  ];
 
-  // Mock data for inventory
-  const [inventoryData] = useState([
+  // استخراج inventory data از API یا استفاده از mock
+  const inventoryData = dashboardData?.inventoryAlerts ? 
+    // TODO: تبدیل فرمت inventoryAlerts به فرمت مورد نیاز component
+    [] : 
+    [
     {
       name: 'Electronics',
       stockLevel: 15,
@@ -243,7 +246,7 @@ const OperationsCommandCenter = () => {
       needsReorder: false,
       suggestedReorderQty: 0
     }
-  ]);
+  ];
 
   // Auto-refresh simulation
   useEffect(() => {

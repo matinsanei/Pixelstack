@@ -1,0 +1,283 @@
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log;
+pid /run/nginx.pid;
+
+include /usr/share/nginx/modules/*.conf;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                    '$status $body_bytes_sent "$http_referer" '
+                    '"$http_user_agent" "$http_x_forwarded_for"';
+
+    access_log /var/log/nginx/access.log main;
+
+    sendfile on;
+    tcp_nopush on;
+    tcp_nodelay on;
+    keepalive_timeout 65;
+    types_hash_max_size 4096;
+
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+
+    # تنظیمات gzip
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 10240;
+    gzip_proxied expired no-cache no-store private auth;
+    gzip_types text/plain text/css text/xml text/javascript application/x-javascript application/xml+rss application/json;
+
+    # تنظیمات امنیتی
+    server_tokens off;
+    add_header X-Frame-Options DENY;
+    add_header X-Content-Type-Options nosniff;
+
+    # تعریف upstream ها
+    upstream saleor_api {
+        server saleor-api:8000;
+    }
+    
+    upstream saleor_dashboard {
+        server saleor-dashboard:80;
+    }
+    
+    upstream web_frontend {
+        server web-frontend:3001;
+    }
+    
+    upstream custom_api {
+        server custom-api:3000;
+    }
+    
+    upstream admin_frontend {
+        server admin-frontend:80;
+    }
+    
+    upstream strapi {
+        server strapi:1337;
+    }
+    
+    upstream serverfrontend {
+        server serverfrontend:5173;
+    }
+
+    # سرور اصلی - فرانت وب
+    server {
+        listen 80 default_server;
+        server_name _;
+        client_max_body_size 50M;
+
+        # فرانت اصلی Next.js
+        location / {
+            proxy_pass http://web_frontend;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Connection 'upgrade';
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_cache_bypass $http_upgrade;
+            proxy_redirect off;
+        }
+
+        # API سفارشی
+        location /api/ {
+            proxy_pass http://custom_api/api/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            
+            # Special handling for Server-Sent Events (logs streaming)
+            location /api/docker/logs/ {
+                proxy_pass http://custom_api/api/docker/logs/;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                
+                # Disable buffering for SSE
+                proxy_buffering off;
+                proxy_cache off;
+                proxy_set_header Connection '';
+                proxy_http_version 1.1;
+                chunked_transfer_encoding off;
+                
+                # Increase timeouts for long-running streams
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+            }
+        }
+
+        # Strapi CMS - Root path redirects to admin
+        location = /strapi {
+            return 301 /admin/;
+        }
+        
+        # Strapi CMS - All routes under /strapi/
+        location /strapi/ {
+            proxy_pass http://strapi/strapi/;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Port $server_port;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "Upgrade";
+            proxy_buffering off;
+            proxy_cache off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+        
+        # Redirect /admin/ to Strapi admin at /strapi/admin/
+        location /admin/ {
+            return 301 /strapi/admin/;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "Upgrade";
+            proxy_buffering off;
+            proxy_cache off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+
+        # Custom Admin Panel React App at /admin-panel/
+        location /admin-panel/ {
+            proxy_pass http://admin_frontend/admin-panel/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_redirect off;
+        }
+
+        # Server Control Frontend - Vite assets and deps
+        location ~ ^/server/(@vite|node_modules|assets)/ {
+            proxy_pass http://serverfrontend;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            expires 1h;
+        }
+
+        # Server Control Frontend - React SPA with fallback
+        location /server/ {
+            proxy_pass http://serverfrontend;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "Upgrade";
+            proxy_redirect off;
+            
+            # Essential for Vite HMR and WebSocket
+            proxy_http_version 1.1;
+        }
+
+        # Server Control Frontend - Alias for /control (same as /server/)
+        location /control {
+            rewrite ^/control(.*)$ /server$1 last;
+        }
+        
+        location ~ ^/control/(@vite|node_modules|assets)/ {
+            rewrite ^/control(.*)$ /server$1 last;
+            proxy_cache_bypass $http_upgrade;
+            proxy_read_timeout 86400;
+        }
+
+        # Serve admin assets under /admin/assets/ so HTML rewritten paths point here
+        location /admin/assets/ {
+            proxy_pass http://admin_frontend/assets/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # Admin Panel React App - Assets (باید قبل از location / باشه)
+        location ~ ^/(assets|favicon\.ico|manifest\.json|robots\.txt)$ {
+            # default to web_frontend for public site assets
+            proxy_pass http://web_frontend;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        location /admin {
+            return 301 /admin/;
+        }
+
+        # Saleor Dashboard
+        location /dashboard/ {
+            proxy_pass http://saleor_dashboard/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # Saleor API
+        location /saleor-api/ {
+            proxy_pass http://saleor_api/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+
+    # سرور برای داشبورد Saleor
+    server {
+        listen 80;
+        server_name dashboard.ignitestack.com;
+        client_max_body_size 50M;
+
+        location / {
+            proxy_pass http://saleor_dashboard;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+
+    # سرور برای API Saleor
+    server {
+        listen 80;
+        server_name api-saleor.ignitestack.com;
+        client_max_body_size 50M;
+
+        location / {
+            proxy_pass http://saleor_api;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # GraphQL endpoint
+        location /graphql/ {
+            proxy_pass http://saleor_api/graphql/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Content-Type application/json;
+        }
+    }
+}
