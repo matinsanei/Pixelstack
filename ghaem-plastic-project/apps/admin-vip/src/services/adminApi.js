@@ -1,0 +1,345 @@
+/**
+ * Admin Panel API Service
+ * مدیریت تمام API calls به backend
+ */
+
+const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://localhost/api';
+
+/**
+ * Generic API call handler with error handling
+ */
+async function apiCall(endpoint, options = {}) {
+  try {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      ...options,
+    });
+
+    if (!response.ok) {
+      throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    
+    if (!data.success) {
+      throw new Error(data.message || 'API call failed');
+    }
+
+    return data.data;
+  } catch (error) {
+    console.error(`API Call Failed [${endpoint}]:`, error);
+    throw error;
+  }
+}
+
+// ============================================
+// Sales Analytics APIs
+// ============================================
+
+export const salesApi = {
+  /**
+   * دریافت KPI های فروش
+   */
+  async getKPIs() {
+    return apiCall('/admin/sales/kpis');
+  },
+
+  /**
+   * دریافت داده‌های نمودار درآمد
+   */
+  async getRevenueData() {
+    return apiCall('/admin/sales/revenue');
+  },
+
+  /**
+   * دریافت داده‌های قیف فروش
+   */
+  async getSalesFunnel() {
+    return apiCall('/admin/sales/funnel');
+  },
+
+  /**
+   * دریافت محصولات برتر
+   * @param {number} limit - تعداد محصولات
+   */
+  async getTopProducts(limit = 5) {
+    return apiCall(`/admin/sales/top-products?limit=${limit}`);
+  },
+
+  /**
+   * دریافت عملکرد منطقه‌ای
+   */
+  async getRegionalPerformance() {
+    return apiCall('/admin/sales/regional');
+  },
+
+  /**
+   * دریافت کل داشبورد فروش (تمام داده‌ها یکجا)
+   */
+  async getDashboard() {
+    return apiCall('/admin/sales/dashboard');
+  },
+};
+
+// ============================================
+// Executive Overview APIs
+// ============================================
+
+export const executiveApi = {
+  /**
+   * دریافت KPI های مدیریتی
+   */
+  async getKPIs() {
+    return apiCall('/admin/executive/kpis');
+  },
+
+  /**
+   * دریافت معیارهای مقایسه‌ای
+   */
+  async getComparativeMetrics() {
+    return apiCall('/admin/executive/comparative');
+  },
+
+  /**
+   * دریافت هشدارهای عملکرد
+   * @param {string} type - نوع هشدار: 'all', 'critical', 'warning', 'info'
+   */
+  async getPerformanceAlerts(type = 'all') {
+    const query = type !== 'all' ? `?type=${type}` : '';
+    return apiCall(`/admin/executive/alerts${query}`);
+  },
+
+  /**
+   * دریافت تفکیک درآمد
+   */
+  async getRevenueBreakdown() {
+    return apiCall('/admin/executive/revenue-breakdown');
+  },
+
+  /**
+   * دریافت برترین عملکردها
+   */
+  async getTopPerformers() {
+    return apiCall('/admin/executive/top-performers');
+  },
+
+  /**
+   * دریافت کل داشبورد مدیریتی
+   */
+  async getDashboard() {
+    return apiCall('/admin/executive/dashboard');
+  },
+};
+
+// ============================================
+// Operations Center APIs
+// ============================================
+
+export const operationsApi = {
+  /**
+   * دریافت KPI های عملیاتی
+   */
+  async getKPIs() {
+    return apiCall('/admin/operations/kpis');
+  },
+
+  /**
+   * دریافت سفارشات لحظه‌ای
+   * @param {string} status - فیلتر وضعیت: 'all', 'pending', 'processing', 'completed'
+   */
+  async getRealtimeOrders(status = 'all') {
+    const query = status !== 'all' ? `?status=${status}` : '';
+    return apiCall(`/admin/operations/orders${query}`);
+  },
+
+  /**
+   * دریافت هشدارهای موجودی
+   */
+  async getInventoryAlerts() {
+    return apiCall('/admin/operations/inventory-alerts');
+  },
+
+  /**
+   * دریافت وضعیت سلامت سیستم
+   */
+  async getSystemHealth() {
+    return apiCall('/admin/operations/system-health');
+  },
+
+  /**
+   * دریافت معیارهای عملکرد
+   */
+  async getPerformanceMetrics() {
+    return apiCall('/admin/operations/performance');
+  },
+
+  /**
+   * دریافت فعالیت‌های تیم
+   */
+  async getTeamActivity() {
+    return apiCall('/admin/operations/team-activity');
+  },
+
+  /**
+   * دریافت کل داشبورد عملیات
+   */
+  async getDashboard() {
+    return apiCall('/admin/operations/dashboard');
+  },
+};
+
+// ============================================
+// Customer Intelligence APIs
+// ============================================
+
+export const customerApi = {
+  /**
+   * دریافت بخش‌بندی مشتریان
+   */
+  async getSegments() {
+    return apiCall('/admin/customer/segments');
+  },
+
+  /**
+   * دریافت تحلیل کوهورت
+   */
+  async getCohortAnalysis() {
+    return apiCall('/admin/customer/cohort');
+  },
+
+  /**
+   * دریافت الگوهای رفتاری
+   */
+  async getBehaviorPatterns() {
+    return apiCall('/admin/customer/behavior');
+  },
+
+  /**
+   * دریافت ارزش طول عمر مشتری
+   */
+  async getLifetimeValue() {
+    return apiCall('/admin/customer/lifetime-value');
+  },
+
+  /**
+   * دریافت داده‌های ریزش مشتری
+   */
+  async getChurnData() {
+    return apiCall('/admin/customer/churn');
+  },
+
+  /**
+   * دریافت معیارهای تعامل
+   */
+  async getEngagementMetrics() {
+    return apiCall('/admin/customer/engagement');
+  },
+
+  /**
+   * دریافت کل داشبورد مشتری
+   */
+  async getDashboard() {
+    return apiCall('/admin/customer/dashboard');
+  },
+};
+
+// ============================================
+// Financial Performance APIs
+// ============================================
+
+export const financialApi = {
+  /**
+   * دریافت KPI های مالی
+   */
+  async getKPIs() {
+    return apiCall('/admin/financial/kpis');
+  },
+
+  /**
+   * دریافت داده‌های حاشیه سود
+   */
+  async getProfitMargin() {
+    return apiCall('/admin/financial/profit-margin');
+  },
+
+  /**
+   * دریافت جریان نقدی
+   */
+  async getCashFlow() {
+    return apiCall('/admin/financial/cash-flow');
+  },
+
+  /**
+   * دریافت تفکیک هزینه‌ها
+   */
+  async getExpenseBreakdown() {
+    return apiCall('/admin/financial/expenses');
+  },
+
+  /**
+   * دریافت جریان‌های درآمد
+   */
+  async getRevenueStreams() {
+    return apiCall('/admin/financial/revenue-streams');
+  },
+
+  /**
+   * دریافت نسبت‌های مالی
+   */
+  async getFinancialRatios() {
+    return apiCall('/admin/financial/ratios');
+  },
+
+  /**
+   * دریافت کل داشبورد مالی
+   */
+  async getDashboard() {
+    return apiCall('/admin/financial/dashboard');
+  },
+};
+
+// ============================================
+// Utility Functions
+// ============================================
+
+/**
+ * دریافت همه داشبوردها به صورت موازی
+ */
+export async function getAllDashboards() {
+  try {
+    const [sales, executive, operations, customer, financial] = await Promise.all([
+      salesApi.getDashboard(),
+      executiveApi.getDashboard(),
+      operationsApi.getDashboard(),
+      customerApi.getDashboard(),
+      financialApi.getDashboard(),
+    ]);
+
+    return {
+      sales,
+      executive,
+      operations,
+      customer,
+      financial,
+    };
+  } catch (error) {
+    console.error('Failed to fetch all dashboards:', error);
+    throw error;
+  }
+}
+
+/**
+ * Health check برای API
+ */
+export async function checkApiHealth() {
+  try {
+    const response = await fetch(`${API_BASE_URL.replace('/api', '')}/health`);
+    return response.ok;
+  } catch (error) {
+    console.error('API health check failed:', error);
+    return false;
+  }
+}

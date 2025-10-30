@@ -7,8 +7,14 @@ import FilterPanel from './components/FilterPanel';
 import AdvancedFilters from './components/AdvancedFilters';
 import Icon from '../../components/AppIcon';
 import Button from '../../components/ui/Button';
+import { salesApi } from '../../services/adminApi';
+import { useDashboard } from '../../hooks/useAdminApi';
+import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 const SalesAnalyticsDashboard = () => {
+  // Fetch dashboard data from API
+  const { data: dashboardData, loading, error, refetch } = useDashboard(salesApi.getDashboard);
+  
   const [activeFilters, setActiveFilters] = useState({
     dateRange: '30d',
     categories: [],
@@ -22,83 +28,22 @@ const SalesAnalyticsDashboard = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [savedViews, setSavedViews] = useState([]);
 
-  // Mock KPI data
-  const kpiData = useMemo(() => [
-    {
-      title: 'کل درآمد',
-      value: 2850000000,
-      change: 12.5,
-      changeType: 'positive',
-      icon: 'DollarSign',
-      sparklineData: [2100, 2300, 2150, 2400, 2600, 2850, 2750, 2850],
-      benchmark: 3000000000,
-      unit: 'currency'
-    },
-    {
-      title: 'نرخ تبدیل',
-      value: 3.8,
-      change: -0.3,
-      changeType: 'negative',
-      icon: 'TrendingUp',
-      sparklineData: [4.1, 3.9, 4.2, 3.7, 3.8, 3.6, 3.9, 3.8],
-      benchmark: 4.2,
-      unit: 'percentage'
-    },
-    {
-      title: 'متوسط ارزش سفارش',
-      value: 1250000,
-      change: 8.2,
-      changeType: 'positive',
-      icon: 'ShoppingCart',
-      sparklineData: [1100, 1150, 1200, 1180, 1220, 1250, 1230, 1250],
-      benchmark: 1300000,
-      unit: 'currency'
-    },
-    {
-      title: 'سرعت فروش',
-      value: 156,
-      change: 15.7,
-      changeType: 'positive',
-      icon: 'Zap',
-      sparklineData: [120, 135, 140, 145, 150, 156, 152, 156],
-      benchmark: 180,
-      unit: ''
-    }
-  ], []);
-
-  // Mock revenue chart data
-  const revenueData = useMemo(() => [
-    { period: '۱ فروردین', revenue: 180000000, conversionRate: 3.2 },
-    { period: '۸ فروردین', revenue: 220000000, conversionRate: 3.5 },
-    { period: '۱۵ فروردین', revenue: 195000000, conversionRate: 3.1 },
-    { period: '۲۲ فروردین', revenue: 240000000, conversionRate: 3.8 },
-    { period: '۲۹ فروردین', revenue: 260000000, conversionRate: 4.1 },
-    { period: '۶ اردیبهشت', revenue: 285000000, conversionRate: 4.3 },
-    { period: '۱۳ اردیبهشت', revenue: 275000000, conversionRate: 3.9 },
-    { period: '۲۰ اردیبهشت', revenue: 310000000, conversionRate: 4.5 },
-    { period: '۲۷ اردیبهشت', revenue: 295000000, conversionRate: 4.2 },
-    { period: '۴ خرداد', revenue: 320000000, conversionRate: 4.6 },
-    { period: '۱۱ خرداد', revenue: 305000000, conversionRate: 4.1 },
-    { period: '۱۸ خرداد', revenue: 335000000, conversionRate: 4.8 }
-  ], []);
-
-  // Mock funnel data
-  const funnelData = useMemo(() => [
-    { name: 'بازدیدکنندگان', value: 125000, previousValue: null },
-    { name: 'علاقه‌مندان', value: 45000, previousValue: 125000, dropOff: 80000 },
-    { name: 'سبد خرید', value: 18000, previousValue: 45000, dropOff: 27000 },
-    { name: 'شروع پرداخت', value: 12000, previousValue: 18000, dropOff: 6000 },
-    { name: 'خرید موفق', value: 8500, previousValue: 12000, dropOff: 3500 }
-  ], []);
+  // Extract data from API response or use empty defaults
+  const kpiData = dashboardData?.kpis || [];
+  const revenueData = dashboardData?.revenue || [];
+  const funnelData = dashboardData?.funnel || [];
+  const topProducts = dashboardData?.topProducts || [];
+  const regionalPerformance = dashboardData?.regional || [];
 
   // Auto-refresh data every 10 minutes
   useEffect(() => {
     const interval = setInterval(() => {
       setLastUpdated(new Date());
+      refetch(); // Refetch data from API
     }, 600000); // 10 minutes
 
     return () => clearInterval(interval);
-  }, []);
+  }, [refetch]);
 
   const handleFiltersChange = (newFilters) => {
     setIsLoading(true);
@@ -251,18 +196,33 @@ const SalesAnalyticsDashboard = () => {
             </div>
           )}
 
-          {/* Loading Overlay */}
-          {isLoading && (
-            <div className="fixed inset-0 bg-background bg-opacity-50 backdrop-blur-sm z-50 flex items-center justify-center">
-              <div className="bg-surface rounded-lg p-6 flex items-center space-x-3 rtl:space-x-reverse">
-                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-                <span className="text-text-primary">در حال بارگذاری داده‌ها...</span>
-              </div>
+          {/* Loading State */}
+          {loading && (
+            <div className="py-12">
+              <LoadingSpinner message="در حال بارگذاری داشبورد فروش..." size="lg" />
             </div>
           )}
 
-          {/* Main Content Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+          {/* Error State */}
+          {error && !loading && (
+            <ErrorDisplay error={error} onRetry={refetch} />
+          )}
+
+          {/* Main Content - Only show when data is loaded */}
+          {!loading && !error && dashboardData && (
+            <>
+              {/* Loading Overlay for filters */}
+              {isLoading && (
+                <div className="fixed inset-0 bg-background bg-opacity-50 backdrop-blur-sm z-50 flex items-center justify-center">
+                  <div className="bg-surface rounded-lg p-6 flex items-center space-x-3 rtl:space-x-reverse">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+                    <span className="text-text-primary">در حال بارگذاری داده‌ها...</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Main Content Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
             {/* Filter Panel - Left Sidebar */}
             <div className="lg:col-span-3 order-2 lg:order-1">
               <FilterPanel 
@@ -373,6 +333,8 @@ const SalesAnalyticsDashboard = () => {
               </div>
             </div>
           </div>
+            </>
+          )}
         </div>
       </main>
     </div>
