@@ -12,6 +12,7 @@ services:
       - "443:443"  # پورت HTTPS (در آینده برای SSL)
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro # اتصال فایل کانفیگ Nginx
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro # اتصال فایل‌های include ماژولار
     depends_on:
       web-frontend:
         condition: service_started
