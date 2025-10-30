@@ -87,10 +87,11 @@ echo "================================"
 echo -e "${GREEN}Passed: ${passed}${NC} | ${RED}Failed: ${failed}${NC}"
 echo ""
 
+total=$((passed + failed))
 if [ $failed -eq 0 ]; then
-    echo -e "${GREEN}🎉 All tests passed!${NC}"
+    echo -e "${GREEN}🎉 All ${total} tests passed!${NC}"
     exit 0
 else
-    echo -e "${RED}⚠️ Some tests failed!${NC}"
+    echo -e "${RED}⚠️ ${failed} out of ${total} tests failed!${NC}"
     exit 1
 fi

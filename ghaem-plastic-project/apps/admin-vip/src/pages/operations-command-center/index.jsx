@@ -5,16 +5,35 @@ import MetricsStrip from './components/MetricsStrip';
 import OrderPipelineVisualization from './components/OrderPipelineVisualization';
 import AlertFeed from './components/AlertFeed';
 import InventoryHeatmap from './components/InventoryHeatmap';
+import { operationsApi } from '../../services/adminApi';
+import { useDashboard } from '../../hooks/useAdminApi';
+import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 const OperationsCommandCenter = () => {
+  // 🔌 اتصال به API
+  const { data: dashboardData, loading, error, refetch } = useDashboard(operationsApi.getDashboard);
+  
   const [refreshInterval, setRefreshInterval] = useState(30);
   const [alertFilter, setAlertFilter] = useState('all');
   const [currentShift, setCurrentShift] = useState('morning');
   const [connectionStatus, setConnectionStatus] = useState('connected');
   const [selectedMetric, setSelectedMetric] = useState(null);
 
-  // Mock data for metrics
-  const [metrics] = useState({
+  // 📊 استخراج data از API یا استفاده از mock برای fallback
+  const [metrics] = useState(dashboardData?.kpis ? {
+    orderProcessingRate: dashboardData.kpis[0]?.value || 247,
+    orderGrowth: dashboardData.kpis[0]?.change || 12.5,
+    peakOrderRate: dashboardData.kpis[0]?.benchmark || 312,
+    fulfillmentEfficiency: dashboardData.kpis[1]?.value || 94.2,
+    fulfillmentImprovement: dashboardData.kpis[1]?.change || 3.1,
+    inventoryAlerts: dashboardData.kpis[2]?.value || 23,
+    newAlerts: 5,
+    criticalAlerts: 3,
+    lowStockAlerts: 20,
+    averageResponseTime: dashboardData.kpis[3]?.value || 95,
+    responseImprovement: dashboardData.kpis[3]?.change || 8.3,
+    bestResponseTime: 45
+  } : {
     orderProcessingRate: 247,
     orderGrowth: 12.5,
     peakOrderRate: 312,
@@ -278,6 +297,34 @@ const OperationsCommandCenter = () => {
     // In a real app, this would initiate reorder process
     console.log(`Reorder requested for:`, categories);
   };
+
+  // ⏳ Loading State
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main className="pt-16">
+          <div className="max-w-[1600px] mx-auto px-6 py-8">
+            <LoadingSpinner message="در حال بارگذاری مرکز عملیات..." size="lg" />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // ❌ Error State  
+  if (error) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main className="pt-16">
+          <div className="max-w-[1600px] mx-auto px-6 py-8">
+            <ErrorDisplay error={error} onRetry={refetch} />
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">

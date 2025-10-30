@@ -9,6 +9,9 @@
   import ComparativeMetricsTable from './components/ComparativeMetricsTable';
   import Icon from '../../components/AppIcon';
   import Button from '../../components/ui/Button';
+  import { executiveApi } from '../../services/adminApi';
+  import { useDashboard } from '../../hooks/useAdminApi';
+  import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
   // CSS برای اعمال فونت استعداد و کنترل نمایش اعداد
   const styles = `
@@ -245,29 +248,39 @@
   };
 
   const ExecutiveOverviewDashboard = () => {
+    // 🔌 اتصال به API
+    const { data: dashboardData, loading, error, refetch } = useDashboard(executiveApi.getDashboard);
+    
     const [dateRange, setDateRange] = useState('monthly');
     const [currency, setCurrency] = useState('IRR');
     const [calendarType, setCalendarType] = useState('persian');
     const [lastRefresh, setLastRefresh] = useState(new Date());
 
-    useEffect(() => {
-      const interval = setInterval(() => setLastRefresh(new Date()), 900000); // هر 15 دقیقه
-      return () => clearInterval(interval);
-    }, []);
-
+    // 📊 استخراج data از API
     const memoizedData = useMemo(
       () => ({
-        kpiData: CONSTANTS.kpiData,
-        revenueData: CONSTANTS.revenueData,
-        alertsData: CONSTANTS.alertsData,
-        topProductsData: CONSTANTS.topProductsData,
+        kpiData: dashboardData?.kpis || CONSTANTS.kpiData,
+        revenueData: dashboardData?.revenueBreakdown || CONSTANTS.revenueData,
+        alertsData: dashboardData?.alerts || CONSTANTS.alertsData,
+        topProductsData: dashboardData?.topPerformers || CONSTANTS.topProductsData,
         customerSegmentData: CONSTANTS.customerSegmentData,
-        comparativeMetricsData: CONSTANTS.comparativeMetricsData,
+        comparativeMetricsData: dashboardData?.comparative || CONSTANTS.comparativeMetricsData,
       }),
-      [],
+      [dashboardData],
     );
 
-    const handleRefresh = () => setLastRefresh(new Date());
+    useEffect(() => {
+      const interval = setInterval(() => {
+        setLastRefresh(new Date());
+        refetch(); // Refresh data
+      }, 900000); // هر 15 دقیقه
+      return () => clearInterval(interval);
+    }, [refetch]);
+
+    const handleRefresh = () => {
+      setLastRefresh(new Date());
+      refetch();
+    };
     const handleExportPDF = () => console.log('خروجی داشبورد به PDF...');
 
     const formatLastUpdate = (date) => {
@@ -276,6 +289,34 @@
       if (diff < 3600) return `${Math.floor(diff / 60)} دقیقه پیش`;
       return `${Math.floor(diff / 3600)} ساعت پیش`;
     };
+
+    // ⏳ Loading State
+    if (loading) {
+      return (
+        <div className="min-h-screen bg-background">
+          <Header />
+          <main className="pt-16">
+            <div className="max-w-[1600px] mx-auto px-6 py-8">
+              <LoadingSpinner message="در حال بارگذاری داشبورد مدیریتی..." size="lg" />
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    // ❌ Error State  
+    if (error) {
+      return (
+        <div className="min-h-screen bg-background">
+          <Header />
+          <main className="pt-16">
+            <div className="max-w-[1600px] mx-auto px-6 py-8">
+              <ErrorDisplay error={error} onRetry={refetch} />
+            </div>
+          </main>
+        </div>
+      );
+    }
 
     return (
       <div className="min-h-screen bg-background persian-font">

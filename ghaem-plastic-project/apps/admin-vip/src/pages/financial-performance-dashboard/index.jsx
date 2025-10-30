@@ -9,6 +9,9 @@ import TaxComplianceIndicator from './components/TaxComplianceIndicator';
 import FinancialTable from './components/FinancialTable';
 import Icon from '../../components/AppIcon';
 import Button from '../../components/ui/Button';
+import { financialApi } from '../../services/adminApi';
+import { useDashboard } from '../../hooks/useAdminApi';
+import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 // CSS برای اعمال فونت فارسی و اطمینان از اعداد انگلیسی
 const styles = `
@@ -196,6 +199,8 @@ const CONSTANTS = {
 };
 
 const FinancialPerformanceDashboard = () => {
+  const { data: dashboardData, loading, error, refetch } = useDashboard(financialApi.getDashboard);
+  
   const [selectedPeriod, setSelectedPeriod] = useState('monthly');
   const [selectedDepartment, setSelectedDepartment] = useState('all');
   const [currency, setCurrency] = useState('IRR');
@@ -203,25 +208,53 @@ const FinancialPerformanceDashboard = () => {
   const [refreshTime, setRefreshTime] = useState(new Date());
 
   useEffect(() => {
-    const interval = setInterval(() => setRefreshTime(new Date()), 60000);
+    const interval = setInterval(() => {
+      setRefreshTime(new Date());
+      refetch();
+    }, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [refetch]);
 
   const memoizedData = useMemo(
     () => ({
-      financialKPIs: CONSTANTS.financialKPIs,
-      profitLossData: CONSTANTS.profitLossData,
-      accountsReceivableData: CONSTANTS.accountsReceivableData,
-      cashFlowData: CONSTANTS.cashFlowData,
-      budgetAlerts: CONSTANTS.budgetAlerts,
-      taxComplianceData: CONSTANTS.taxComplianceData,
-      financialTableData: CONSTANTS.financialTableData,
+      financialKPIs: dashboardData?.kpis || CONSTANTS.financialKPIs,
+      profitLossData: dashboardData?.profitMargin || CONSTANTS.profitLossData,
+      accountsReceivableData: dashboardData?.receivables || CONSTANTS.accountsReceivableData,
+      cashFlowData: dashboardData?.cashFlow || CONSTANTS.cashFlowData,
+      budgetAlerts: dashboardData?.budgetAlerts || CONSTANTS.budgetAlerts,
+      taxComplianceData: dashboardData?.taxCompliance || CONSTANTS.taxComplianceData,
+      financialTableData: dashboardData?.transactions || CONSTANTS.financialTableData,
     }),
-    [],
+    [dashboardData],
   );
 
-  const handleRefresh = () => setRefreshTime(new Date());
+  const handleRefresh = () => {
+    setRefreshTime(new Date());
+    refetch();
+  };
   const handleExportReport = () => console.log('خروجی گزارش مالی...');
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background text-text-primary persian-font">
+        <Header />
+        <main className="pt-16">
+          <LoadingSpinner />
+        </main>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-background text-text-primary persian-font">
+        <Header />
+        <main className="pt-16">
+          <ErrorDisplay error={error} onRetry={refetch} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-text-primary persian-font">

@@ -11,8 +11,14 @@ import CustomerActivityFeed from './components/CustomerActivityFeed';
 import CustomerBehaviorHeatmap from './components/CustomerBehaviorHeatmap';
 import PredictiveAnalytics from './components/PredictiveAnalytics';
 import CohortAnalysis from './components/CohortAnalysis';
+import { customerApi } from '../../services/adminApi';
+import { useDashboard } from '../../hooks/useAdminApi';
+import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 const CustomerIntelligenceHub = () => {
+  // 🔌 اتصال به API
+  const { data: dashboardData, loading, error, refetch } = useDashboard(customerApi.getDashboard);
+  
   const [selectedSegment, setSelectedSegment] = useState('همه');
   const [selectedLifecycleStage, setSelectedLifecycleStage] = useState('همه');
   const [selectedAcquisitionChannel, setSelectedAcquisitionChannel] = useState('همه');
@@ -21,8 +27,8 @@ const CustomerIntelligenceHub = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  // داده‌های تقلبی برای معیارهای مشتری
-  const customerMetrics = [
+  // داده‌های تقلبی برای معیارهای مشتری (fallback for missing API data)
+  const customerMetrics = dashboardData?.segments || [
     {
       title: "ارزش طول عمر مشتری",
       value: "۲,۸۵۰,۰۰۰ IRR",
