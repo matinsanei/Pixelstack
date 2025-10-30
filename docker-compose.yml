@@ -268,55 +268,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # ===== سرویس Strapi CMS =====
-  strapi:
-    build:
-      context: ./${STRAPI_DEPLOYMENT_DIR:-strapi-deployments/dev}
-      dockerfile: Dockerfile
-      network: host
-      args:
-        - URL=http://192.168.183.129/strapi
-        - ADMIN_URL=/strapi/admin
-        - STRAPI_ADMIN_BACKEND_URL=/strapi
-        - SERVE_ADMIN=true
-        - APP_KEYS=key1,key2,key3,key4
-    container_name: ignitestack_strapi
-    dns:
-      - 8.8.8.8
-      - 1.1.1.1
-    environment:
-      - NODE_ENV=production
-      - HOST=0.0.0.0
-      - PORT=1337
-      - URL=http://192.168.183.129/strapi
-      - ADMIN_URL=/strapi/admin
-      - STRAPI_ADMIN_BACKEND_URL=/strapi
-      - SERVE_ADMIN=true
-      - DATABASE_CLIENT=sqlite
-      - DATABASE_FILENAME=.tmp/data.db
-      - APP_KEYS=toje0t8pbOQ477NO+7xIqQ==,HP7pRu9ZI4FtH4XuYvIlIg==,EWRixf+/umGG9HPD9oXyuQ==,vaYHDa+7PFlKrM1jUm3IFQ==
-      - API_TOKEN_SALT=TChKcgKUqam9jzKKXxSgAA==
-      - ADMIN_JWT_SECRET=ZOa2L4OlRSuhm0mTqWfHkA==
-      - TRANSFER_TOKEN_SALT=yZatFH5w+Q7Hms+8B2O9tg==
-      - ENCRYPTION_KEY=J3utiaSyfsT4xy+0vkt7Iw==
-      - JWT_SECRET=UMdiIr8rVePvgYDZuA7t2Q==
-    volumes:
-      - strapi_data:/opt/app/public/uploads
-      - ./${STRAPI_DEPLOYMENT_DIR:-strapi-deployments/dev}/.tmp:/opt/app/.tmp:rw
-    restart: unless-stopped
-    networks:
-      - ignitestack-network
-    env_file:
-      - .env
-    ports:
-      - "1337:1337"
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:1337/_health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-
   jaeger:
     image: jaegertracing/all-in-one:latest
     container_name: ignitestack_jaeger
@@ -375,33 +326,8 @@ services:
 # ╚════════════════════════════════════════════════════════════════════╝
 # STRAPI_DEPLOYMENTS_START
 
-  strapi-dev:
-    build:
-      context: ./strapi-deployments/dev
-      dockerfile: Dockerfile
-      network: host
-    container_name: ignitestack_strapi_dev
-    ports:
-      - "1338:1337"
-    env_file:
-      - ./strapi-deployments/dev/.env
-    depends_on:
-      saleor-db:
-        condition: service_healthy
-    networks:
-      ignitestack-network:
-        aliases:
-          - strapi
-    volumes:
-      - ./strapi-deployments/dev:/app:rw
-      - ./strapi-deployments/dev/public/uploads:/app/public/uploads
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+# CLI will insert Strapi deployments here
+
 
 
 # STRAPI_DEPLOYMENTS_END

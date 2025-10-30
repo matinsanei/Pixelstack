@@ -1446,41 +1446,55 @@ strapi_manager_menu() {
                 # Create New Deployment (SMART)
                 read -p "Deployment name (e.g., prod, dev, test): " name
                 
+                # Sanitize input: trim whitespace, remove special chars, lowercase
+                name=$(echo "$name" | xargs | tr -cd '[:alnum:]-_' | tr '[:upper:]' '[:lower:]')
+                
                 if [ -z "$name" ]; then
                     strapi_log_error "Deployment name is required!"
-                else
-                    read -p "Port number (default: 1337): " port
-                    port=${port:-1337}
+                    strapi_log_info "Name must contain only letters, numbers, hyphens, or underscores"
+                    read -p "Press Enter to continue..."
+                    continue
+                fi
+                
+                # Validate name format
+                if [[ ! "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+                    strapi_log_error "Invalid deployment name: '$name'"
+                    strapi_log_info "Must start with letter/number, contain only: a-z, 0-9, -, _"
+                    read -p "Press Enter to continue..."
+                    continue
+                fi
+                
+                strapi_log_info "Sanitized deployment name: '$name'"
+                
+                read -p "Port number (default: 1337): " port
+                port=${port:-1337}
+                
+                read -p "Database name (default: strapi_$name): " db_name
+                db_name=${db_name:-strapi_$name}
+                
+                read -p "Database user (default: strapi): " db_user
+                db_user=${db_user:-strapi}
+                
+                read -p "Database password (default: strapi): " db_pass
+                db_pass=${db_pass:-strapi}
+                
+                # Create deployment
+                strapi_create_deployment "$name"
+                
+                if [ $? -eq 0 ]; then
+                    # Prepare for Docker (updates package.json, creates .env with unique secrets)
+                    strapi_prepare_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name" "$name" "$port" "$db_name"
                     
-                    read -p "Database name (default: strapi_$name): " db_name
-                    db_name=${db_name:-strapi_$name}
+                    # Configure for Docker
+                    strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
                     
-                    read -p "Database user (default: strapi): " db_user
-                    db_user=${db_user:-strapi}
+                    # Create initial backup
+                    strapi_backup_deployment "$name"
                     
-                    read -p "Database password (default: strapi): " db_pass
-                    db_pass=${db_pass:-strapi}
-                    
-                    # Create deployment
-                    strapi_create_deployment "$name"
-                    
-                    if [ $? -eq 0 ]; then
-                        # Prepare for Docker (updates package.json, creates .env with unique secrets)
-                        strapi_prepare_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name" "$name" "$port" "$db_name"
-                        
-                        # Configure for Docker
-                        strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
-                        
-                        # Create initial backup
-                        strapi_backup_deployment "$name"
-                        
-                        strapi_log_success "Deployment '$name' ready!"
-                    fi
+                    strapi_log_success "Deployment '$name' ready!"
                     
                     read -p "Add to docker-compose.yml now? (yes/no): " compose_choice
                     if [ "$compose_choice" = "yes" ]; then
-                        read -p "Port number (default: 1337): " port
-                        port=${port:-1337}
                         strapi_add_to_docker_compose "$name" "$port"
                     fi
                 fi
