@@ -24,7 +24,7 @@ services:
       # Docker Provider
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=ignitestack-network"
+      - "--providers.docker.network=traefik-public"
       
       # Entry Points
       - "--entrypoints.web.address=:80"
@@ -55,6 +55,7 @@ services:
       - "./traefik/letsencrypt:/letsencrypt"
     
     networks:
+      - traefik-public
       - ignitestack-network
     
     labels:
@@ -75,5 +76,7 @@ services:
       start_period: 10s
 
 networks:
+  traefik-public:
+    external: true
   ignitestack-network:
     external: true
