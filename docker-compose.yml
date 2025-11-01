@@ -3,36 +3,41 @@
 # ===================================================================
 
 services:
-  # ===== Nginx Reverse Proxy (نقطه ورود اصلی) =====
-  nginx:
-    image: nginx:1.25-alpine
-    container_name: ignitestack_nginx
-    ports:
-      - "80:80"    # پورت HTTP
-      - "443:443"  # پورت HTTPS (در آینده برای SSL)
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro # اتصال فایل کانفیگ Nginx
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro # اتصال فایل‌های include ماژولار
-    depends_on:
-      web-frontend:
-        condition: service_started
-      custom-api:
-        condition: service_started
-      saleor-api:
-        condition: service_started
-      saleor-dashboard:
-        condition: service_started
-      serverfrontend:
-        condition: service_started
-    restart: unless-stopped
-    networks:
-      - ignitestack-network
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
+  # ===================================================================
+  # ===== DEPRECATED - NGINX ON VACATION (TECHNICAL DEBT) =====
+  # Nginx has been temporarily disabled in favor of Traefik.
+  # Traefik now handles ports 80/443 as the main entry point.
+  # Keep this configuration for potential future use.
+  # ===================================================================
+  # nginx:
+  #   image: nginx:1.25-alpine
+  #   container_name: ignitestack_nginx
+  #   ports:
+  #     - "80:80"    # پورت HTTP
+  #     - "443:443"  # پورت HTTPS (در آینده برای SSL)
+  #   volumes:
+  #     - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro # اتصال فایل کانفیگ Nginx
+  #     - ./nginx/conf.d:/etc/nginx/conf.d:ro # اتصال فایل‌های include ماژولار
+  #   depends_on:
+  #     web-frontend:
+  #       condition: service_started
+  #     custom-api:
+  #       condition: service_started
+  #     saleor-api:
+  #       condition: service_started
+  #     saleor-dashboard:
+  #       condition: service_started
+  #     serverfrontend:
+  #       condition: service_started
+  #   restart: unless-stopped
+  #   networks:
+  #     - ignitestack-network
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
 
   # ===== سرویس‌های سفارشی شما (با کانتکست اصلاح شده) =====
   custom-api:
@@ -70,6 +75,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for this service
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from api.ignitestack.localhost
+      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.localhost`)"
+      - "traefik.http.routers.custom-api.entrypoints=web"
+      # Service configuration - Forward to internal port 3000
+      - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:rw
     user: "0:999"
@@ -109,6 +122,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for this service
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from ignitestack.localhost
+      - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.localhost`)"
+      - "traefik.http.routers.web-frontend.entrypoints=web"
+      # Service configuration - Forward to internal port 3001
+      - "traefik.http.services.web-frontend.loadbalancer.server.port=3001"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/ || exit 1"]
       interval: 30s
@@ -140,6 +161,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for admin panel
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from admin.ignitestack.localhost
+      - "traefik.http.routers.admin-frontend.rule=Host(`admin.ignitestack.localhost`)"
+      - "traefik.http.routers.admin-frontend.entrypoints=web"
+      # Service configuration - Forward to internal port 5173
+      - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5173/ || exit 1"]
       interval: 30s
@@ -214,6 +243,14 @@ services:
       - SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
     env_file:
       - .env
+    labels:
+      # Enable Traefik for Saleor API
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from api-saleor.ignitestack.localhost
+      - "traefik.http.routers.saleor-api.rule=Host(`api-saleor.ignitestack.localhost`)"
+      - "traefik.http.routers.saleor-api.entrypoints=web"
+      # Service configuration - Forward to internal port 8000
+      - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
     healthcheck:
       test: ["CMD-SHELL", "python -c 'import requests; requests.get(\"http://127.0.0.1:8000/\")' || exit 1"]
       interval: 30s
@@ -231,6 +268,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for this service
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from dashboard.ignitestack.localhost
+      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.ignitestack.localhost`)"
+      - "traefik.http.routers.saleor-dashboard.entrypoints=web"
+      # Service configuration - Forward to internal port 80
+      - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:80/ || exit 1"]
       interval: 30s
@@ -278,6 +323,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for Jaeger UI
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from tracing.ignitestack.localhost
+      - "traefik.http.routers.jaeger.rule=Host(`tracing.ignitestack.localhost`)"
+      - "traefik.http.routers.jaeger.entrypoints=web"
+      # Service configuration - Forward to internal port 16686
+      - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:16686/ || exit 1"]
       interval: 30s
@@ -294,6 +347,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for Mailpit web interface
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from mail.ignitestack.localhost
+      - "traefik.http.routers.mailpit.rule=Host(`mail.ignitestack.localhost`)"
+      - "traefik.http.routers.mailpit.entrypoints=web"
+      # Service configuration - Forward to internal port 8025 (web UI)
+      - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
 
   # ===== Server Frontend (React Control Center) =====
   serverfrontend:
@@ -315,6 +376,14 @@ services:
     restart: unless-stopped
     networks:
       - ignitestack-network
+    labels:
+      # Enable Traefik for server control panel
+      - "traefik.enable=true"
+      # Router configuration - Route traffic from control.ignitestack.localhost
+      - "traefik.http.routers.serverfrontend.rule=Host(`control.ignitestack.localhost`)"
+      - "traefik.http.routers.serverfrontend.entrypoints=web"
+      # Service configuration - Forward to internal port 5173
+      - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5173/ || exit 1"]
       interval: 30s

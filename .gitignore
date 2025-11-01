@@ -291,3 +291,7 @@ development/
 
 # Temporary fork testing directory only
 strapi-test/
+traefik/letsencrypt/acme.json
+
+# Traefik SSL certificates
+traefik/letsencrypt/acme.json

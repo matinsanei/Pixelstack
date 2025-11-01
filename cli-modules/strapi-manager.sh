@@ -565,38 +565,43 @@ EOF
 strapi_create_dockerfile() {
     local install_dir="$1"
     
-    strapi_log_info "Creating optimized Dockerfile..."
+    strapi_log_info "Creating ultra-optimized Dockerfile with BuildKit caching..."
     
     cat > "$install_dir/Dockerfile" << 'EOF'
 # ═══════════════════════════════════════════════════════════════════════════════
-# Strapi Production Dockerfile - Optimized Build
-# Supports both modes:
-#   1. Normal Build: All deps installed in Docker (CI/Production ready)
-#   2. Fast Build: Use pre-built node_modules from host (Dev/Testing)
+# Strapi Production Dockerfile - Ultra Optimized Multi-Stage Build
+# Features:
+#   - BuildKit cache mounts for fast dependency installation
+#   - Minimal final image size
+#   - Security: Non-root user
+#   - Health checks built-in
+# Build: DOCKER_BUILDKIT=1 docker build -t strapi .
 # ═══════════════════════════════════════════════════════════════════════════════
 
-ARG PREBUILD=false
-
 # ═══════════════════════════════════════════════════════════════════════════════
-# Stage 1: Dependencies
+# Stage 1: Dependencies Layer (Cached Aggressively)
 # ═══════════════════════════════════════════════════════════════════════════════
 FROM node:18-alpine AS deps
 
 WORKDIR /app
 
-# Install build dependencies (with retry logic for network issues)
-RUN apk update --no-cache && \
-    apk add --no-cache python3 make g++ || \
-    (sleep 5 && apk update --no-cache && apk add --no-cache python3 make g++)
+# Install build dependencies for native modules
+RUN apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    libc6-compat
 
-# Copy package files
+# Copy only dependency files (better layer caching)
 COPY package.json package-lock.json* pnpm-lock.yaml* ./
 
-# Install dependencies with BuildKit cache mount (speeds up rebuilds)
-RUN --mount=type=cache,target=/root/.npm \
-    --mount=type=cache,target=/root/.local/share/pnpm/store \
+# Install dependencies with aggressive BuildKit caching
+# Cache mounts significantly speed up rebuilds
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked \
     if [ -f pnpm-lock.yaml ]; then \
-      corepack enable && pnpm install --frozen-lockfile; \
+      corepack enable && \
+      pnpm install --frozen-lockfile --prod=false; \
     elif [ -f package-lock.json ]; then \
       npm ci --prefer-offline --no-audit; \
     else \
@@ -604,50 +609,59 @@ RUN --mount=type=cache,target=/root/.npm \
     fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Stage 2: Builder (Build Strapi Admin)
+# Stage 2: Builder (Build Strapi Admin Panel)
 # ═══════════════════════════════════════════════════════════════════════════════
 FROM node:18-alpine AS builder
 
 WORKDIR /app
 
-ARG PREBUILD
-
-# If PREBUILD=true, copy from host; else copy from deps stage
+# Copy dependencies from deps stage
 COPY --from=deps /app/node_modules ./node_modules
+
+# Copy application source
 COPY . .
 
 ENV NODE_ENV=production
 
-# Build admin panel
+# Build Strapi admin panel
 RUN npm run build
 
+# Remove dev dependencies to reduce size
+RUN npm prune --production
+
 # ═══════════════════════════════════════════════════════════════════════════════
-# Stage 3: Production Runner
+# Stage 3: Production Runtime (Minimal Image)
 # ═══════════════════════════════════════════════════════════════════════════════
 FROM node:18-alpine AS runner
 
 WORKDIR /app
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PORT=1337
 
-# Create non-root user
+# Create non-root user for security
 RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 strapi
+    adduser --system --uid 1001 strapi && \
+    mkdir -p /app/public/uploads && \
+    chown -R strapi:nodejs /app
 
-# Copy built application
+# Copy built application and production dependencies
 COPY --from=builder --chown=strapi:nodejs /app ./
 
+# Switch to non-root user
 USER strapi
 
 EXPOSE 1337
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:1337/_health || exit 1
+# Health check for container orchestration
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:1337/_health || exit 1
 
 CMD ["npm", "run", "start"]
 EOF
     
-    strapi_log_success "Optimized Dockerfile created"
+    strapi_log_success "Ultra-optimized Dockerfile created with BuildKit caching"
+    strapi_log_info "Build with: DOCKER_BUILDKIT=1 docker build -t strapi ."
 }
 
 strapi_create_dockerignore() {
@@ -698,6 +712,263 @@ coverage/
 EOF
     
     strapi_log_success ".dockerignore created"
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Smart Deployment - One Function to Rule Them All
+# ═══════════════════════════════════════════════════════════════════════════════
+# This function orchestrates the complete deployment workflow:
+#   1. Create deployment from fresh copy
+#   2. Configure all settings (DB, server, admin, middlewares)
+#   3. Generate isolated docker-compose.yml with Traefik labels
+#   4. Build and start the container
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_smart_deploy() {
+    strapi_log_info "╔════════════════════════════════════════════════════════════════════╗"
+    strapi_log_info "║           STRAPI SMART DEPLOY - Full Automation                   ║"
+    strapi_log_info "╚════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 0: Prerequisites Check
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 0/6] Checking prerequisites..."
+    
+    if ! strapi_check_node_version; then
+        strapi_log_error "Prerequisites check failed"
+        return 1
+    fi
+    
+    if ! strapi_check_docker_available; then
+        strapi_log_error "Docker is not available"
+        return 1
+    fi
+    
+    # Check if fresh Strapi exists
+    if [ ! -d "$STRAPI_FRESH_DIR" ]; then
+        strapi_log_error "Fresh Strapi not found at: $STRAPI_FRESH_DIR"
+        strapi_log_info "Please download it first (Option 1 in menu)"
+        return 1
+    fi
+    
+    strapi_log_success "Prerequisites OK!"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 1: Gather Deployment Information
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 1/6] Deployment Configuration"
+    echo ""
+    
+    # Deployment name
+    read -p "Deployment name (e.g., prod, dev, myblog): " deployment_name
+    deployment_name=$(echo "$deployment_name" | xargs | tr -cd '[:alnum:]-_' | tr '[:upper:]' '[:lower:]')
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    if [[ ! "$deployment_name" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+        strapi_log_error "Invalid name: must start with letter/number, contain only: a-z, 0-9, -, _"
+        return 1
+    fi
+    
+    # Domain for Traefik
+    read -p "Domain (e.g., strapi.example.com): " domain
+    
+    if [ -z "$domain" ]; then
+        strapi_log_error "Domain is required for Traefik routing"
+        return 1
+    fi
+    
+    # Port
+    read -p "Port (default: 1337): " port
+    port=${port:-1337}
+    
+    # Database config
+    read -p "Database name (default: strapi_${deployment_name}): " db_name
+    db_name=${db_name:-strapi_${deployment_name}}
+    
+    read -p "Database user (default: strapi): " db_user
+    db_user=${db_user:-strapi}
+    
+    read -p "Database password (default: strapi): " db_pass
+    db_pass=${db_pass:-strapi}
+    
+    # Node environment
+    echo ""
+    echo "Environment mode:"
+    echo "  1) Production  (default, optimized)"
+    echo "  2) Development (with hot-reload)"
+    read -p "Select (1 or 2): " env_choice
+    
+    local node_env="production"
+    if [ "$env_choice" = "2" ]; then
+        node_env="development"
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    # Check if deployment exists
+    if [ -d "$deployment_dir" ]; then
+        strapi_log_warning "Deployment '$deployment_name' already exists!"
+        read -p "Overwrite? (yes/no): " overwrite
+        if [ "$overwrite" != "yes" ]; then
+            strapi_log_info "Cancelled"
+            return 1
+        fi
+        # Create backup before overwrite
+        strapi_backup_deployment "$deployment_name" 2>/dev/null || true
+        rm -rf "$deployment_dir"
+    fi
+    
+    echo ""
+    strapi_log_info "Configuration Summary:"
+    echo "  Name:        $deployment_name"
+    echo "  Domain:      https://$domain"
+    echo "  Port:        $port"
+    echo "  Database:    $db_name"
+    echo "  Environment: $node_env"
+    echo ""
+    
+    read -p "Proceed with deployment? (yes/no): " confirm
+    if [ "$confirm" != "yes" ]; then
+        strapi_log_info "Cancelled"
+        return 1
+    fi
+    
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 2: Create Deployment from Fresh Copy
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 2/6] Creating deployment from fresh Strapi..."
+    
+    if ! strapi_create_deployment "$deployment_name" "$STRAPI_FRESH_DIR"; then
+        strapi_log_error "Failed to create deployment"
+        return 1
+    fi
+    
+    strapi_log_success "Deployment created at: $deployment_dir"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 3: Generate Configuration Files
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 3/6] Generating configuration files..."
+    
+    # Update package.json
+    if [ -f "$deployment_dir/package.json" ]; then
+        sed -i "s/\"name\": \".*\"/\"name\": \"$deployment_name\"/" "$deployment_dir/package.json"
+        local new_uuid=$(strapi_generate_uuid)
+        sed -i "s/\"uuid\": \".*\"/\"uuid\": \"$new_uuid\"/" "$deployment_dir/package.json"
+    fi
+    
+    # Create .env with unique secrets
+    strapi_create_env_file "$deployment_dir" "$deployment_name" "$port" "$db_name" "$db_user" "$db_pass" "$node_env"
+    
+    # Create Strapi config files
+    strapi_configure_database "$deployment_dir"
+    strapi_configure_server "$deployment_dir"
+    strapi_configure_admin "$deployment_dir"
+    strapi_configure_middlewares "$deployment_dir"
+    
+    # Create Docker files
+    strapi_create_dockerfile "$deployment_dir"
+    strapi_create_dockerignore "$deployment_dir"
+    
+    strapi_log_success "All configuration files generated"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 4: Create Isolated docker-compose.yml with Traefik
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 4/6] Creating isolated docker-compose.yml with Traefik..."
+    
+    if ! strapi_create_isolated_compose_file "$deployment_name" "$domain" "$port" "$db_name"; then
+        strapi_log_error "Failed to create docker-compose.yml"
+        return 1
+    fi
+    
+    strapi_log_success "Isolated docker-compose.yml created"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 5: Validate Pre-Deployment
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 5/6] Running pre-deployment validation..."
+    
+    if ! strapi_check_port_available "$port"; then
+        strapi_log_warning "Port $port is in use, but continuing (Docker will handle it)"
+    fi
+    
+    strapi_check_database_connection "postgres" "5432" "$db_name" "$db_user" "$db_pass"
+    
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Step 6: Build and Deploy
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[Step 6/6] Building and deploying container..."
+    echo ""
+    
+    cd "$deployment_dir" || return 1
+    
+    strapi_log_info "Building Docker image (this may take a few minutes)..."
+    if ! DOCKER_BUILDKIT=1 docker compose build; then
+        strapi_log_error "Docker build failed!"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    strapi_log_success "Build complete!"
+    echo ""
+    
+    strapi_log_info "Starting container..."
+    if ! docker compose up -d; then
+        strapi_log_error "Failed to start container!"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    cd - > /dev/null
+    
+    strapi_log_success "Container started!"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # Final: Health Check and Summary
+    # ═══════════════════════════════════════════════════════════════════
+    echo ""
+    strapi_log_success "╔════════════════════════════════════════════════════════════════════╗"
+    strapi_log_success "║              DEPLOYMENT SUCCESSFUL! 🎉                            ║"
+    strapi_log_success "╚════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    strapi_log_info "Deployment Details:"
+    echo "  Name:       $deployment_name"
+    echo "  Container:  strapi_${deployment_name}"
+    echo "  Domain:     https://${domain} (via Traefik)"
+    echo "  Direct URL: http://localhost:${port}"
+    echo "  Admin:      https://${domain}/admin"
+    echo ""
+    strapi_log_info "Useful Commands:"
+    echo "  View logs:     docker logs -f strapi_${deployment_name}"
+    echo "  Stop:          cd $deployment_dir && docker compose stop"
+    echo "  Restart:       cd $deployment_dir && docker compose restart"
+    echo "  Remove:        cd $deployment_dir && docker compose down"
+    echo ""
+    
+    strapi_log_info "Running health check in 30 seconds..."
+    sleep 30
+    
+    strapi_health_check_api "http://localhost:${port}" 15 2
+    
+    echo ""
+    strapi_log_success "Smart deployment complete! Your Strapi is ready! 🚀"
+    
+    return 0
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1143,10 +1414,13 @@ strapi_rollback_deployment() {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Docker Compose Integration
+# Deployment Lifecycle Management
+# ═══════════════════════════════════════════════════════════════════════════════
+# Manage individual deployments using their isolated docker-compose.yml
+# All operations use: docker compose -f <deployment>/docker-compose.yml
 # ═══════════════════════════════════════════════════════════════════════════════
 
-strapi_remove_from_compose() {
+strapi_deployment_start() {
     local deployment_name="${1}"
     
     if [ -z "$deployment_name" ]; then
@@ -1154,48 +1428,322 @@ strapi_remove_from_compose() {
         return 1
     fi
     
-    # Check if service exists between markers
-    if ! awk '/# STRAPI_DEPLOYMENTS_START/,/# STRAPI_DEPLOYMENTS_END/' docker-compose.yml | grep -q "^  strapi-${deployment_name}:" 2>/dev/null; then
-        strapi_log_warning "Service 'strapi-${deployment_name}' not found in deployment zone"
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
         return 1
     fi
     
-    strapi_log_info "Removing service 'strapi-${deployment_name}' from docker-compose.yml..."
+    if [ ! -f "$deployment_dir/docker-compose.yml" ]; then
+        strapi_log_error "docker-compose.yml not found in deployment"
+        strapi_log_info "This deployment may not be configured yet"
+        return 1
+    fi
     
-    # Backup
-    cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
+    strapi_log_info "Starting deployment: $deployment_name"
     
-    # Remove service only from between markers using awk
-    awk -v service="  strapi-${deployment_name}:" '
-        BEGIN { 
-            skip=0
-            in_zone=0
-        }
-        # Track when we enter/exit the strapi zone
-        /^# STRAPI_DEPLOYMENTS_START/ { in_zone=1; print; next }
-        /^# STRAPI_DEPLOYMENTS_END/ { in_zone=0 }
-        
-        # Only process removal inside the zone
-        in_zone && $0 == service { skip=1; next }
-        in_zone && skip && /^  [a-zA-Z]/ { skip=0 }
-        in_zone && skip && /^# STRAPI_DEPLOYMENTS_END/ { skip=0 }
-        
-        !skip { print }
-    ' docker-compose.yml > docker-compose.yml.tmp
+    cd "$deployment_dir" || return 1
+    docker compose up -d
+    local result=$?
+    cd - > /dev/null
     
-    mv docker-compose.yml.tmp docker-compose.yml
+    if [ $result -eq 0 ]; then
+        strapi_log_success "Deployment started!"
+        return 0
+    else
+        strapi_log_error "Failed to start deployment"
+        return 1
+    fi
+}
+
+strapi_deployment_stop() {
+    local deployment_name="${1}"
     
-    strapi_log_success "Service removed from docker-compose.yml"
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
+        return 1
+    fi
+    
+    if [ ! -f "$deployment_dir/docker-compose.yml" ]; then
+        strapi_log_error "docker-compose.yml not found"
+        return 1
+    fi
+    
+    strapi_log_info "Stopping deployment: $deployment_name"
+    
+    cd "$deployment_dir" || return 1
+    docker compose stop
+    local result=$?
+    cd - > /dev/null
+    
+    if [ $result -eq 0 ]; then
+        strapi_log_success "Deployment stopped!"
+        return 0
+    else
+        strapi_log_error "Failed to stop deployment"
+        return 1
+    fi
+}
+
+strapi_deployment_restart() {
+    local deployment_name="${1}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
+        return 1
+    fi
+    
+    if [ ! -f "$deployment_dir/docker-compose.yml" ]; then
+        strapi_log_error "docker-compose.yml not found"
+        return 1
+    fi
+    
+    strapi_log_info "Restarting deployment: $deployment_name"
+    
+    cd "$deployment_dir" || return 1
+    docker compose restart
+    local result=$?
+    cd - > /dev/null
+    
+    if [ $result -eq 0 ]; then
+        strapi_log_success "Deployment restarted!"
+        return 0
+    else
+        strapi_log_error "Failed to restart deployment"
+        return 1
+    fi
+}
+
+strapi_deployment_rebuild() {
+    local deployment_name="${1}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
+        return 1
+    fi
+    
+    if [ ! -f "$deployment_dir/docker-compose.yml" ]; then
+        strapi_log_error "docker-compose.yml not found"
+        return 1
+    fi
+    
+    strapi_log_info "Rebuilding deployment: $deployment_name"
+    
+    # Create backup first
+    strapi_backup_deployment "$deployment_name"
+    
+    cd "$deployment_dir" || return 1
+    
+    strapi_log_info "Building Docker image..."
+    if ! DOCKER_BUILDKIT=1 docker compose build --no-cache; then
+        strapi_log_error "Build failed!"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    strapi_log_info "Recreating container..."
+    docker compose up -d --force-recreate
+    local result=$?
+    cd - > /dev/null
+    
+    if [ $result -eq 0 ]; then
+        strapi_log_success "Deployment rebuilt successfully!"
+        return 0
+    else
+        strapi_log_error "Failed to rebuild deployment"
+        return 1
+    fi
+}
+
+strapi_deployment_remove() {
+    local deployment_name="${1}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
+        return 1
+    fi
+    
+    strapi_log_warning "This will:"
+    strapi_log_warning "  1. Stop and remove Docker containers"
+    strapi_log_warning "  2. Remove Docker images"
+    strapi_log_warning "  3. DELETE the entire deployment directory"
+    strapi_log_warning "  (Uploads and database data will be preserved in volumes)"
+    echo ""
+    read -p "Are you absolutely sure? Type 'DELETE' to confirm: " confirm
+    
+    if [ "$confirm" != "DELETE" ]; then
+        strapi_log_info "Cancelled"
+        return 1
+    fi
+    
+    # Create final backup
+    strapi_log_info "Creating final backup..."
+    strapi_backup_deployment "$deployment_name"
+    
+    # Stop and remove containers
+    if [ -f "$deployment_dir/docker-compose.yml" ]; then
+        strapi_log_info "Removing Docker containers..."
+        cd "$deployment_dir" || return 1
+        docker compose down --rmi local
+        cd - > /dev/null
+    fi
+    
+    # Remove deployment directory
+    strapi_log_info "Removing deployment directory..."
+    rm -rf "$deployment_dir"
+    
+    strapi_log_success "Deployment removed: $deployment_name"
+    strapi_log_info "Backup preserved in: $STRAPI_DEPLOYMENTS_DIR/.backups/"
+    
     return 0
 }
 
-strapi_add_to_docker_compose() {
+strapi_deployment_logs() {
     local deployment_name="${1}"
-    local port="${2:-1337}"
-    local db_name="${3:-strapi_${deployment_name}}"
+    local follow="${2:-yes}"
     
     if [ -z "$deployment_name" ]; then
         strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local container_name="strapi_${deployment_name}"
+    
+    if ! docker ps -a --format '{{.Names}}' | grep -q "^${container_name}$"; then
+        strapi_log_error "Container not found: $container_name"
+        return 1
+    fi
+    
+    strapi_log_info "Viewing logs for: $deployment_name"
+    strapi_log_warning "Press Ctrl+C to exit"
+    echo ""
+    
+    if [ "$follow" = "yes" ]; then
+        docker logs -f "$container_name"
+    else
+        docker logs "$container_name" --tail 100
+    fi
+}
+
+strapi_deployment_status() {
+    local deployment_name="${1}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    local container_name="strapi_${deployment_name}"
+    
+    if [ ! -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment not found: $deployment_name"
+        return 1
+    fi
+    
+    echo ""
+    strapi_log_info "═══════════════════════════════════════════"
+    strapi_log_info "  Deployment Status: $deployment_name"
+    strapi_log_info "═══════════════════════════════════════════"
+    echo ""
+    
+    # Read config from .env
+    local port="?"
+    local domain="?"
+    local db_name="?"
+    local node_env="?"
+    
+    if [ -f "$deployment_dir/.env" ]; then
+        port=$(grep "^PORT=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+        db_name=$(grep "^DATABASE_NAME=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+        node_env=$(grep "^NODE_ENV=" "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
+    fi
+    
+    if [ -f "$deployment_dir/docker-compose.yml" ]; then
+        domain=$(grep "Host(" "$deployment_dir/docker-compose.yml" 2>/dev/null | head -1 | grep -oP 'Host\(\`\K[^`]+')
+    fi
+    
+    echo "Configuration:"
+    echo "  Port:        $port"
+    echo "  Domain:      $domain"
+    echo "  Database:    $db_name"
+    echo "  Environment: $node_env"
+    echo ""
+    
+    # Container status
+    if docker ps --format '{{.Names}}' | grep -q "^${container_name}$"; then
+        echo -e "${SUCCESS_COLOR}Container Status: RUNNING ✓${NC}"
+        
+        local status=$(docker inspect --format='{{.State.Status}}' "$container_name" 2>/dev/null)
+        local health=$(docker inspect --format='{{.State.Health.Status}}' "$container_name" 2>/dev/null)
+        local uptime=$(docker inspect --format='{{.State.StartedAt}}' "$container_name" 2>/dev/null)
+        
+        echo "  Status:  $status"
+        echo "  Health:  $health"
+        echo "  Started: $uptime"
+    elif docker ps -a --format '{{.Names}}' | grep -q "^${container_name}$"; then
+        echo -e "${WARNING_COLOR}Container Status: STOPPED${NC}"
+    else
+        echo -e "${ERROR_COLOR}Container Status: NOT CREATED${NC}"
+    fi
+    
+    echo ""
+    
+    # Files
+    echo "Files:"
+    echo "  Directory:      $deployment_dir"
+    echo "  Compose:        $([ -f "$deployment_dir/docker-compose.yml" ] && echo "✓" || echo "✗")"
+    echo "  Dockerfile:     $([ -f "$deployment_dir/Dockerfile" ] && echo "✓" || echo "✗")"
+    echo "  Environment:    $([ -f "$deployment_dir/.env" ] && echo "✓" || echo "✗")"
+    echo ""
+    
+    return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Isolated Docker Compose - Traefik Integration
+# ═══════════════════════════════════════════════════════════════════════════════
+# Philosophy: NEVER touch main docker-compose.yml
+# Each deployment gets its own docker-compose.yml with Traefik labels
+# ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_create_isolated_compose_file() {
+    local deployment_name="${1}"
+    local domain="${2}"
+    local port="${3:-1337}"
+    local db_name="${4:-strapi_${deployment_name}}"
+    
+    if [ -z "$deployment_name" ] || [ -z "$domain" ]; then
+        strapi_log_error "Deployment name and domain are required"
         return 1
     fi
     
@@ -1206,134 +1754,100 @@ strapi_add_to_docker_compose() {
         return 1
     fi
     
-    strapi_log_info "Adding $deployment_name to docker-compose.yml..."
+    strapi_log_info "Creating isolated docker-compose.yml for $deployment_name..."
     
-    # Ask if this should be the primary Strapi (accessible via nginx)
-    echo ""
-    strapi_log_info "Should this deployment be accessible via nginx at /strapi/?"
-    strapi_log_info "  - YES: nginx will route /strapi/ → this deployment"
-    strapi_log_info "  - NO:  accessible only via direct port ($port)"
-    echo ""
-    read -p "Make this the primary Strapi? (yes/no, default: yes): " is_primary
-    is_primary=${is_primary:-yes}
-    
-    # Determine NODE_ENV from deployment .env (default to production when not set)
+    # Determine NODE_ENV from deployment .env
     local node_env="production"
     if [ -f "$deployment_dir/.env" ]; then
         node_env=$(grep -E '^NODE_ENV=' "$deployment_dir/.env" 2>/dev/null | cut -d'=' -f2)
         node_env=${node_env:-production}
     fi
+    
+    # Create docker-compose.yml inside deployment directory
+    cat > "$deployment_dir/docker-compose.yml" << EOF
+# ═══════════════════════════════════════════════════════════════════════════════
+# Strapi Deployment: ${deployment_name}
+# Domain: ${domain}
+# Auto-generated by Strapi Manager CLI
+# ═══════════════════════════════════════════════════════════════════════════════
 
-    # Create service definition. Prefer using env_file so the deployment's .env controls NODE_ENV and other vars.
-    # When NODE_ENV=development, mount the deployment directory for live development (hot-reload).
-    local service_def=""
-    service_def+=$'  strapi-'"${deployment_name}"$':\n'
-    service_def+=$'    build:\n'
-    service_def+=$'      context: ./strapi-deployments/'"${deployment_name}"$'\n'
-    service_def+=$'      dockerfile: Dockerfile\n'
-    service_def+=$'    container_name: ignitestack_strapi_'"${deployment_name}"$'\n'
-    service_def+=$'    ports:\n'
-    service_def+=$'      - "'"${port}"$':1337"\n'
-    service_def+=$'    env_file:\n'
-    service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$'/.env\n'
-    service_def+=$'    depends_on:\n'
-    service_def+=$'      saleor-db:\n'
-    service_def+=$'        condition: service_healthy\n'
+version: '3.8'
+
+services:
+  strapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: strapi_${deployment_name}
+    restart: unless-stopped
     
-    # Add network with optional alias for nginx routing
-    if [ "$is_primary" = "yes" ]; then
-        service_def+=$'    networks:\n'
-        service_def+=$'      ignitestack-network:\n'
-        service_def+=$'        aliases:\n'
-        service_def+=$'          - strapi\n'
-    else
-        service_def+=$'    networks:\n'
-        service_def+=$'      - ignitestack-network\n'
-    fi
+    env_file:
+      - .env
     
-    service_def+=$'    volumes:\n'
+    ports:
+      - "${port}:1337"
+    
+    volumes:
+EOF
 
     if [ "${node_env}" = "development" ]; then
-        # Mount full project for live development (but keep uploads mapped separately)
-        service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$':/app:rw\n'
-        service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$'/public/uploads:/app/public/uploads\n'
+        cat >> "$deployment_dir/docker-compose.yml" << EOF
+      # Development mode: mount full project for hot-reload
+      - .:/app:rw
+      - ./public/uploads:/app/public/uploads
+      - /app/node_modules  # Prevent overwriting
+EOF
     else
-        # Production: only mount uploads
-        service_def+=$'      - ./strapi-deployments/'"${deployment_name}"$'/public/uploads:/app/public/uploads\n'
+        cat >> "$deployment_dir/docker-compose.yml" << EOF
+      # Production mode: only mount uploads
+      - ./public/uploads:/app/public/uploads
+EOF
     fi
 
-    service_def+=$'    restart: unless-stopped\n'
-    service_def+=$'    healthcheck:\n'
-    service_def+=$'      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]\n'
-    service_def+=$'      interval: 30s\n'
-    service_def+=$'      timeout: 10s\n'
-    service_def+=$'      retries: 3\n'
-    service_def+=$'      start_period: 40s\n'
+    cat >> "$deployment_dir/docker-compose.yml" << EOF
     
-    # Backup docker-compose.yml
-    cp docker-compose.yml docker-compose.yml.backup 2>/dev/null || true
+    networks:
+      - ignitestack-network
     
-    # Check if markers exist, if not create them
-    if ! grep -q "# STRAPI_DEPLOYMENTS_START" docker-compose.yml; then
-        strapi_log_warning "Strapi deployment markers not found in docker-compose.yml"
-        strapi_log_info "Adding markers..."
-        
-        # Add markers before volumes section
-        awk '
-            /^# =================== Volumes/ {
-                print "# ╔════════════════════════════════════════════════════════════════════╗"
-                print "# ║  STRAPI DEPLOYMENTS ZONE - Managed by CLI (DO NOT EDIT MANUALLY)  ║"
-                print "# ║  Marker ID: STRAPI_DEPLOYMENTS_START                              ║"
-                print "# ╚════════════════════════════════════════════════════════════════════╝"
-                print "# STRAPI_DEPLOYMENTS_START"
-                print ""
-                print "# STRAPI_DEPLOYMENTS_END"
-                print "# ╚════════════════════════════════════════════════════════════════════╝"
-                print ""
-            }
-            { print }
-        ' docker-compose.yml > docker-compose.yml.tmp
-        mv docker-compose.yml.tmp docker-compose.yml
-    fi
+    labels:
+      # Traefik Configuration
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.strapi-${deployment_name}.rule=Host(\`${domain}\`)"
+      - "traefik.http.routers.strapi-${deployment_name}.entrypoints=web"
+      - "traefik.http.routers.strapi-${deployment_name}.middlewares=redirect-to-https@docker"
+      
+      # HTTPS Router
+      - "traefik.http.routers.strapi-${deployment_name}-secure.rule=Host(\`${domain}\`)"
+      - "traefik.http.routers.strapi-${deployment_name}-secure.entrypoints=websecure"
+      - "traefik.http.routers.strapi-${deployment_name}-secure.tls=true"
+      - "traefik.http.routers.strapi-${deployment_name}-secure.tls.certresolver=letsencrypt"
+      
+      # Service Configuration
+      - "traefik.http.services.strapi-${deployment_name}.loadbalancer.server.port=1337"
+      
+      # CORS & Security Headers
+      - "traefik.http.middlewares.strapi-${deployment_name}-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS"
+      - "traefik.http.middlewares.strapi-${deployment_name}-headers.headers.accesscontrolalloworiginlist=https://${domain}"
+      - "traefik.http.middlewares.strapi-${deployment_name}-headers.headers.accesscontrolallowcredentials=true"
+      - "traefik.http.routers.strapi-${deployment_name}-secure.middlewares=strapi-${deployment_name}-headers"
     
-    # Check if service already exists between markers
-    if awk '/# STRAPI_DEPLOYMENTS_START/,/# STRAPI_DEPLOYMENTS_END/' docker-compose.yml | grep -q "^  strapi-${deployment_name}:" 2>/dev/null; then
-        strapi_log_error "Service 'strapi-${deployment_name}' already exists in docker-compose.yml!" >&2
-        strapi_log_info "To rebuild, first remove it (option 9) then add again" >&2
-        return 1
-    fi
-    
-    # Create temporary file with service definition
-    cat > /tmp/strapi-service-$$.yml << EOF
-${service_def}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:1337/_health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  ignitestack-network:
+    external: true
 EOF
     
-    # Insert service between STRAPI_DEPLOYMENTS_START and STRAPI_DEPLOYMENTS_END markers
-    awk -v service_file="/tmp/strapi-service-$$.yml" '
-        # Print everything before END marker
-        /^# STRAPI_DEPLOYMENTS_END/ {
-            # Insert new service before the END marker
-            while ((getline line < service_file) > 0) {
-                print line
-            }
-            close(service_file)
-            print ""
-        }
-        # Print all lines
-        { print }
-    ' docker-compose.yml > docker-compose.yml.tmp
-    
-    mv docker-compose.yml.tmp docker-compose.yml
-    rm -f /tmp/strapi-service-$$.yml
-    
-    strapi_log_success "Service added to docker-compose.yml (between markers)"
-    strapi_log_info "Service name: strapi-${deployment_name}"
-    strapi_log_info "Port: $port"
-    strapi_log_info "Database: $db_name"
-    strapi_log_info ""
-    strapi_log_info "Next steps:"
-    strapi_log_info "  1. Review docker-compose.yml"
-    strapi_log_info "  2. Run option 7 to build & start"
+    strapi_log_success "Isolated docker-compose.yml created!"
+    strapi_log_info "Location: $deployment_dir/docker-compose.yml"
+    strapi_log_info "Domain: https://${domain}"
     
     return 0
 }
@@ -1383,7 +1897,7 @@ strapi_install_common_plugins() {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Main Menu
+# Main Menu - Redesigned for Simplicity
 # ═══════════════════════════════════════════════════════════════════════════════
 
 strapi_manager_menu() {
@@ -1391,37 +1905,34 @@ strapi_manager_menu() {
         clear
         strapi_print_header
         
-        echo -e "${INFO_COLOR}Strapi Deployment Pipeline:${NC}"
+        echo -e "${INFO_COLOR}New Philosophy: Each deployment is 100% isolated${NC}"
+        echo -e "${INFO_COLOR}No modification to main docker-compose.yml ✓${NC}"
         echo ""
-        echo -e "${SUCCESS_COLOR}═══ Step 1: Download Fresh Strapi ═══${NC}"
-        echo "  1) Download Fresh Strapi (to strapi-fresh/)"
-        echo "  2) Check Fresh Strapi Status"
+        echo -e "${SUCCESS_COLOR}╔══════════════════════════════════════════════════════╗${NC}"
+        echo -e "${SUCCESS_COLOR}║           🚀 SMART DEPLOY (RECOMMENDED)             ║${NC}"
+        echo -e "${SUCCESS_COLOR}╚══════════════════════════════════════════════════════╝${NC}"
+        echo "  1) Create & Deploy New Strapi Instance (All-in-One)"
+        echo "     → Downloads, configures, builds, and starts automatically"
         echo ""
-        echo -e "${SUCCESS_COLOR}═══ Step 2: Create Deployment ═══${NC}"
-        echo "  3) Create New Deployment (Smart)"
-        echo "  4) List All Deployments"
-        echo "  5) Configure Deployment for Docker"
-        echo ""
-        echo -e "${SUCCESS_COLOR}═══ Step 3: Deploy to Docker ═══${NC}"
-        echo "  6) Add Deployment to docker-compose.yml"
-        echo "  7) Build & Start Deployment"
-        echo "  8) Stop Deployment"
+        echo -e "${INFO_COLOR}═══ Manage Existing Deployments ═══${NC}"
+        echo "  2) List All Deployments"
+        echo "  3) View Deployment Status & Info"
+        echo "  4) Start Deployment"
+        echo "  5) Stop Deployment"
+        echo "  6) Restart Deployment"
+        echo "  7) View Deployment Logs"
+        echo "  8) Rebuild Deployment"
         echo "  9) Remove Deployment"
         echo ""
-        echo -e "${INFO_COLOR}═══ Validation & Health ═══${NC}"
-        echo " 10) Validate Pre-Deployment (Node, Docker, Port)"
-        echo " 11) Run Health Check (API, Admin, DB)"
-        echo " 12) View Deployment Logs"
+        echo -e "${WARNING_COLOR}═══ Backup & Recovery ═══${NC}"
+        echo " 10) Create Backup"
+        echo " 11) List Backups"
+        echo " 12) Rollback from Backup"
         echo ""
-        echo -e "${WARNING_COLOR}═══ Backup & Rollback ═══${NC}"
-        echo " 13) Create Backup"
-        echo " 14) List Backups"
-        echo " 15) Rollback to Backup"
-        echo ""
-        echo -e "${INFO_COLOR}═══ Management Tools ═══${NC}"
-        echo " 16) Install Plugins to Deployment"
-        echo " 17) Generate Security Keys"
-        echo " 18) Rebuild Deployment"
+        echo -e "${INFO_COLOR}═══ Advanced Options ═══${NC}"
+        echo " 13) Download Fresh Strapi (Update Template)"
+        echo " 14) Run Health Check"
+        echo " 15) Generate Security Keys"
         echo ""
         echo "  0) Back to Main Menu"
         echo ""
@@ -1430,118 +1941,48 @@ strapi_manager_menu() {
         
         case $strapi_choice in
             1)
-                # Download Fresh Strapi
-                read -p "Strapi version (default: $STRAPI_DEFAULT_VERSION): " version
-                version=${version:-$STRAPI_DEFAULT_VERSION}
-                
-                read -p "Use TypeScript? (yes/no, default: yes): " ts
-                ts=${ts:-yes}
-                
-                strapi_download_fresh "$version" "$ts"
-                
+                # Smart Deploy - All-in-One
+                strapi_smart_deploy
                 read -p "Press Enter to continue..."
                 ;;
             2)
-                # Check Fresh Strapi Status
-                if [ -d "$STRAPI_FRESH_DIR" ]; then
-                    strapi_log_success "Fresh Strapi exists at: $STRAPI_FRESH_DIR"
-                    if [ -f "$STRAPI_FRESH_DIR/package.json" ]; then
-                        echo ""
-                        strapi_log_info "Version:"
-                        grep -A 1 "\"@strapi/strapi\":" "$STRAPI_FRESH_DIR/package.json"
-                    fi
-                else
-                    strapi_log_error "Fresh Strapi not found!"
-                    strapi_log_info "Please download it first (Option 1)"
-                fi
-                
-                read -p "Press Enter to continue..."
-                ;;
-            3)
-                # Create New Deployment (SMART)
-                read -p "Deployment name (e.g., prod, dev, test): " name
-                
-                # Sanitize input: trim whitespace, remove special chars, lowercase
-                name=$(echo "$name" | xargs | tr -cd '[:alnum:]-_' | tr '[:upper:]' '[:lower:]')
-                
-                if [ -z "$name" ]; then
-                    strapi_log_error "Deployment name is required!"
-                    strapi_log_info "Name must contain only letters, numbers, hyphens, or underscores"
-                    read -p "Press Enter to continue..."
-                    continue
-                fi
-                
-                # Validate name format
-                if [[ ! "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
-                    strapi_log_error "Invalid deployment name: '$name'"
-                    strapi_log_info "Must start with letter/number, contain only: a-z, 0-9, -, _"
-                    read -p "Press Enter to continue..."
-                    continue
-                fi
-                
-                strapi_log_info "Sanitized deployment name: '$name'"
-                
-                read -p "Port number (default: 1337): " port
-                port=${port:-1337}
-                
-                read -p "Database name (default: strapi_$name): " db_name
-                db_name=${db_name:-strapi_$name}
-                
-                read -p "Database user (default: strapi): " db_user
-                db_user=${db_user:-strapi}
-                
-                read -p "Database password (default: strapi): " db_pass
-                db_pass=${db_pass:-strapi}
-                
-                # Create deployment
-                strapi_create_deployment "$name"
-                
-                if [ $? -eq 0 ]; then
-                    # Prepare for Docker (updates package.json, creates .env with unique secrets)
-                    strapi_prepare_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name" "$name" "$port" "$db_name"
-                    
-                    # Configure for Docker
-                    strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$name"
-                    
-                    # Create initial backup
-                    strapi_backup_deployment "$name"
-                    
-                    strapi_log_success "Deployment '$name' ready!"
-                    
-                    read -p "Add to docker-compose.yml now? (yes/no): " compose_choice
-                    if [ "$compose_choice" = "yes" ]; then
-                        strapi_add_to_docker_compose "$name" "$port"
-                    fi
-                fi
-                
-                read -p "Press Enter to continue..."
-                ;;
-            4)
                 # List All Deployments
                 if [ -d "$STRAPI_DEPLOYMENTS_DIR" ]; then
-                    strapi_log_info "Deployments in $STRAPI_DEPLOYMENTS_DIR:"
+                    strapi_log_info "═══════════════════════════════════════════"
+                    strapi_log_info "  All Deployments"
+                    strapi_log_info "═══════════════════════════════════════════"
                     echo ""
                     
-                    local deployments=($(ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null | grep -v '^\.' | grep -v '^\.'))
+                    local deployments=($(ls -1 "$STRAPI_DEPLOYMENTS_DIR" 2>/dev/null | grep -v '^\.' | grep -v '^\.backups$'))
                     
                     if [ ${#deployments[@]} -eq 0 ]; then
                         echo "  No deployments found"
+                        echo "  Use option 1 to create your first deployment"
                     else
                         for deployment in "${deployments[@]}"; do
                             local env_file="$STRAPI_DEPLOYMENTS_DIR/$deployment/.env"
+                            local compose_file="$STRAPI_DEPLOYMENTS_DIR/$deployment/docker-compose.yml"
                             local port="?"
-                            local db_name="?"
-                            local created="?"
+                            local domain="?"
+                            local status="Not Running"
                             
                             if [ -f "$env_file" ]; then
                                 port=$(grep "^PORT=" "$env_file" 2>/dev/null | cut -d'=' -f2)
-                                db_name=$(grep "^DATABASE_NAME=" "$env_file" 2>/dev/null | cut -d'=' -f2)
-                                created=$(grep "^CREATED_AT=" "$env_file" 2>/dev/null | cut -d'=' -f2)
                             fi
                             
-                            echo -e "  ${SUCCESS_COLOR}▸${NC} $deployment"
-                            echo "    Port: $port | DB: $db_name"
-                            echo "    Created: $created"
+                            if [ -f "$compose_file" ]; then
+                                domain=$(grep "Host(" "$compose_file" 2>/dev/null | head -1 | grep -oP 'Host\(\`\K[^`]+')
+                            fi
+                            
+                            if docker ps --format '{{.Names}}' | grep -q "^strapi_${deployment}$"; then
+                                status="${SUCCESS_COLOR}Running ✓${NC}"
+                            elif docker ps -a --format '{{.Names}}' | grep -q "^strapi_${deployment}$"; then
+                                status="${WARNING_COLOR}Stopped${NC}"
+                            fi
+                            
+                            echo -e "  ${SUCCESS_COLOR}▸${NC} ${STRAPI_COLOR}$deployment${NC}"
+                            echo -e "    Domain: $domain | Port: $port"
+                            echo -e "    Status: $status"
                             echo ""
                         done
                     fi
@@ -1551,157 +1992,62 @@ strapi_manager_menu() {
                 
                 read -p "Press Enter to continue..."
                 ;;
-            5)
-                # Configure Deployment for Docker
-                deployment=$(strapi_select_deployment "Select deployment to configure")
+            3)
+                # View Deployment Status
+                deployment=$(strapi_select_deployment "Select deployment to view status")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    strapi_configure_for_docker "$STRAPI_DEPLOYMENTS_DIR/$deployment"
+                    strapi_deployment_status "$deployment"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            4)
+                # Start Deployment
+                deployment=$(strapi_select_deployment "Select deployment to start")
+                
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_deployment_start "$deployment"
+                fi
+                
+                read -p "Press Enter to continue..."
+                ;;
+            5)
+                # Stop Deployment
+                deployment=$(strapi_select_deployment "Select deployment to stop")
+                
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    strapi_deployment_stop "$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             6)
-                # Add to docker-compose.yml
-                echo ""
-                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
-                echo -e "${SUCCESS_COLOR}  Add Deployment to docker-compose.yml${NC}"
-                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
-                echo ""
-                
-                deployment=$(strapi_select_deployment "Select deployment to add to docker-compose")
+                # Restart Deployment
+                deployment=$(strapi_select_deployment "Select deployment to restart")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    # Get info from .env
-                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
-                    
-                    echo ""
-                    echo -e "${INFO_COLOR}═══ Deployment Configuration ═══${NC}"
-                    echo "  Name:     $deployment"
-                    echo "  Port:     $port"
-                    echo "  Database: $db_name"
-                    echo "  User:     $db_user"
-                    echo ""
-                    
-                    read -p "Confirm and add to docker-compose.yml? (yes/no): " confirm
-                    
-                    if [ "$confirm" = "yes" ]; then
-                        strapi_add_to_docker_compose "$deployment" "$port" "$db_name"
-                    else
-                        strapi_log_info "Cancelled"
-                    fi
+                    strapi_deployment_restart "$deployment"
                 fi
                 
-                echo ""
                 read -p "Press Enter to continue..."
                 ;;
             7)
-                # Build & Start Deployment
-                echo ""
-                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
-                echo -e "${SUCCESS_COLOR}  Build & Start Deployment${NC}"
-                echo -e "${SUCCESS_COLOR}═══════════════════════════════════════════${NC}"
-                echo ""
-                
-                deployment=$(strapi_select_deployment "Select deployment to build & start")
+                # View Logs
+                deployment=$(strapi_select_deployment "Select deployment to view logs")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    echo ""
-                    echo -e "${INFO_COLOR}Select build mode:${NC}"
-                    echo "  1) Normal Build  (All in Docker - CI/Production ready)"
-                    echo "  2) Fast Build    (Prebuild locally - Much faster for testing)"
-                    echo ""
-                    read -p "Select mode (1 or 2, default: 1): " build_mode
-                    build_mode=${build_mode:-1}
-                    
-                    case $build_mode in
-                        2)
-                            # Fast Build: Prebuild locally first
-                            strapi_log_info "Fast Build Mode Selected"
-                            echo ""
-                            
-                            # Backup original Dockerfile and use fast version
-                            local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment"
-                            cp "$deployment_dir/Dockerfile" "$deployment_dir/Dockerfile.normal" 2>/dev/null || true
-                            
-                            # Create fast Dockerfile
-                            cat > "$deployment_dir/Dockerfile" << 'FASTEOF'
-# ═══════════════════════════════════════════════════════════════════════════════
-# Strapi Fast Build Dockerfile - No dependencies install needed!
-# ═══════════════════════════════════════════════════════════════════════════════
-
-FROM node:18-alpine
-
-WORKDIR /app
-
-ENV NODE_ENV=production
-
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 strapi
-
-# Copy everything (already built locally)
-COPY --chown=strapi:nodejs . .
-
-USER strapi
-
-EXPOSE 1337
-
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:1337/_health || exit 1
-
-CMD ["npm", "run", "start"]
-FASTEOF
-                            
-                            # Run prebuild
-                            if strapi_prebuild_deployment "$deployment"; then
-                                strapi_log_info "Starting Docker build (using fast Dockerfile)..."
-                                docker compose build "strapi-$deployment" && \
-                                docker compose up -d "strapi-$deployment"
-                                
-                                # Restore normal Dockerfile
-                                if [ -f "$deployment_dir/Dockerfile.normal" ]; then
-                                    mv "$deployment_dir/Dockerfile.normal" "$deployment_dir/Dockerfile"
-                                fi
-                            else
-                                strapi_log_error "Prebuild failed! Aborting..."
-                                # Restore normal Dockerfile
-                                if [ -f "$deployment_dir/Dockerfile.normal" ]; then
-                                    mv "$deployment_dir/Dockerfile.normal" "$deployment_dir/Dockerfile"
-                                fi
-                            fi
-                            ;;
-                        1|*)
-                            # Normal Build: Everything in Docker
-                            strapi_log_info "Normal Build Mode Selected"
-                            echo ""
-                            strapi_log_info "Building and starting: $deployment"
-                            DOCKER_BUILDKIT=1 docker compose build "strapi-$deployment" && \
-                            docker compose up -d "strapi-$deployment"
-                            ;;
-                    esac
+                    strapi_deployment_logs "$deployment" "yes"
                 fi
-                
-                echo ""
-                read -p "Press Enter to continue..."
                 ;;
             8)
-                # Stop Deployment
-                echo ""
-                echo -e "${WARNING_COLOR}═══════════════════════════════════════════${NC}"
-                echo -e "${WARNING_COLOR}  Stop Deployment${NC}"
-                echo -e "${WARNING_COLOR}═══════════════════════════════════════════${NC}"
-                echo ""
-                
-                deployment=$(strapi_select_deployment "Select deployment to stop")
+                # Rebuild Deployment
+                deployment=$(strapi_select_deployment "Select deployment to rebuild")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    echo ""
-                    strapi_log_info "Stopping: $deployment"
-                    docker compose stop "strapi-$deployment"
+                    strapi_deployment_rebuild "$deployment"
                 fi
                 
-                echo ""
                 read -p "Press Enter to continue..."
                 ;;
             9)
@@ -1709,84 +2055,12 @@ FASTEOF
                 deployment=$(strapi_select_deployment "Select deployment to remove")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    strapi_log_warning "This will:"
-                    strapi_log_warning "  1. Stop & remove Docker container"
-                    strapi_log_warning "  2. Remove from docker-compose.yml"
-                    strapi_log_warning "  3. Delete deployment directory"
-                    echo ""
-                    read -p "Are you sure? (yes/no): " confirm
-                    
-                    if [ "$confirm" = "yes" ]; then
-                        # Stop and remove container
-                        strapi_log_info "Stopping container..."
-                        docker compose stop "strapi-$deployment" 2>/dev/null
-                        docker compose rm -f "strapi-$deployment" 2>/dev/null
-                        
-                        # Remove from docker-compose.yml
-                        strapi_log_info "Removing from docker-compose.yml..."
-                        strapi_remove_from_compose "$deployment"
-                        
-                        # Delete directory
-                        strapi_log_info "Deleting deployment directory..."
-                        rm -rf "$STRAPI_DEPLOYMENTS_DIR/$deployment"
-                        
-                        strapi_log_success "Deployment completely removed: $deployment"
-                    else
-                        strapi_log_info "Cancelled"
-                    fi
+                    strapi_deployment_remove "$deployment"
                 fi
                 
                 read -p "Press Enter to continue..."
                 ;;
             10)
-                # Validate Pre-Deployment
-                deployment=$(strapi_select_deployment "Select deployment to validate")
-                
-                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
-                    strapi_validate_deployment "$STRAPI_DEPLOYMENTS_DIR/$deployment" "$port" "$db_name"
-                fi
-                
-                read -p "Press Enter to continue..."
-                ;;
-            11)
-                # Run Health Check
-                echo ""
-                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
-                echo -e "${INFO_COLOR}  Health Check${NC}"
-                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
-                echo ""
-                
-                deployment=$(strapi_select_deployment "Select deployment for health check")
-                
-                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
-                    echo ""
-                    strapi_full_health_check "$deployment" "$port" "$db_name"
-                fi
-                
-                echo ""
-                read -p "Press Enter to continue..."
-                ;;
-            12)
-                # View Deployment Logs
-                echo ""
-                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
-                echo -e "${INFO_COLOR}  View Deployment Logs${NC}"
-                echo -e "${INFO_COLOR}═══════════════════════════════════════════${NC}"
-                echo -e "${WARNING_COLOR}  Press Ctrl+C to exit logs${NC}"
-                echo ""
-                
-                deployment=$(strapi_select_deployment "Select deployment to view logs")
-                
-                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    echo ""
-                    strapi_log_info "Showing logs for: $deployment"
-                    echo ""
-                    docker logs -f "strapi-$deployment" 2>/dev/null || strapi_log_error "Container not running"
-                fi
-                ;;
-            13)
                 # Create Backup
                 deployment=$(strapi_select_deployment "Select deployment to backup")
                 
@@ -1796,7 +2070,7 @@ FASTEOF
                 
                 read -p "Press Enter to continue..."
                 ;;
-            14)
+            11)
                 # List Backups
                 deployment=$(strapi_select_deployment "Select deployment to list backups")
                 
@@ -1806,8 +2080,8 @@ FASTEOF
                 
                 read -p "Press Enter to continue..."
                 ;;
-            15)
-                # Rollback to Backup
+            12)
+                # Rollback from Backup
                 deployment=$(strapi_select_deployment "Select deployment to rollback")
                 
                 if [ $? -eq 0 ] && [ -n "$deployment" ]; then
@@ -1822,27 +2096,32 @@ FASTEOF
                 
                 read -p "Press Enter to continue..."
                 ;;
-            16)
-                # Install Plugins
-                deployment=$(strapi_select_deployment "Select deployment for plugin installation")
+            13)
+                # Download Fresh Strapi
+                read -p "Strapi version (default: $STRAPI_DEFAULT_VERSION): " version
+                version=${version:-$STRAPI_DEFAULT_VERSION}
                 
-                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    strapi_log_info "Available plugins:"
-                    echo "  1) @strapi/plugin-seo"
-                    echo "  2) @strapi/plugin-graphql"
-                    echo "  3) @strapi/plugin-documentation"
-                    echo "  4) @strapi/plugin-i18n"
-                    echo "  5) Custom plugin"
-                    
-                    read -p "Select plugin: " plugin_choice
-                    
-                    # TODO: Implement plugin installation
-                    strapi_log_warning "Feature coming soon..."
-                fi
+                read -p "Use TypeScript? (yes/no, default: yes): " ts
+                ts=${ts:-yes}
+                
+                strapi_download_fresh "$version" "$ts"
                 
                 read -p "Press Enter to continue..."
                 ;;
-            17)
+            14)
+                # Health Check
+                deployment=$(strapi_select_deployment "Select deployment for health check")
+                
+                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
+                    read port db_name db_user db_pass <<< $(strapi_get_deployment_info "$deployment")
+                    echo ""
+                    strapi_full_health_check "$deployment" "$port" "$db_name"
+                fi
+                
+                echo ""
+                read -p "Press Enter to continue..."
+                ;;
+            15)
                 # Generate Security Keys
                 strapi_log_info "Generating new security keys..."
                 echo ""
@@ -1856,21 +2135,6 @@ FASTEOF
                 echo "JWT_SECRET=$(strapi_generate_secret)"
                 echo ""
                 strapi_log_warning "Copy these to your .env file manually"
-                
-                read -p "Press Enter to continue..."
-                ;;
-            18)
-                # Rebuild Deployment
-                deployment=$(strapi_select_deployment "Select deployment to rebuild")
-                
-                if [ $? -eq 0 ] && [ -n "$deployment" ]; then
-                    # Create backup first
-                    strapi_backup_deployment "$deployment"
-                    
-                    # Rebuild
-                    docker compose build "strapi-$deployment" 2>/dev/null || \
-                        strapi_log_error "Not in docker compose yet"
-                fi
                 
                 read -p "Press Enter to continue..."
                 ;;

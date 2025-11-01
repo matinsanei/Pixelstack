@@ -1,0 +1,79 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Traefik Reverse Proxy - IgniteStack
+# ═══════════════════════════════════════════════════════════════════════════════
+# Intelligent routing for all IgniteStack services
+# Features:
+#   - Automatic HTTPS with Let's Encrypt
+#   - HTTP to HTTPS redirect
+#   - Docker label-based routing
+#   - Dashboard on port 8080
+# ═══════════════════════════════════════════════════════════════════════════════
+
+version: '3.8'
+
+services:
+  traefik:
+    image: "traefik:v2.10"
+    container_name: "ignitestack_traefik_proxy"
+    
+    command:
+      # API & Dashboard
+      - "--api.insecure=true"
+      - "--api.dashboard=true"
+      
+      # Docker Provider
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=ignitestack-network"
+      
+      # Entry Points
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      
+      # HTTP to HTTPS Redirect (DISABLED FOR DEVELOPMENT)
+      # Uncomment these lines for production to force HTTPS
+      # - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
+      # - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
+      # - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
+      
+      # Let's Encrypt (Automatic HTTPS)
+      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.email=your-email@example.com"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      
+      # Logging
+      - "--log.level=INFO"
+      - "--accesslog=true"
+    
+    ports:
+      - "80:80"       # HTTP
+      - "443:443"     # HTTPS
+      - "8080:8080"   # Dashboard
+    
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./traefik/letsencrypt:/letsencrypt"
+    
+    networks:
+      - ignitestack-network
+    
+    labels:
+      - "traefik.enable=true"
+      
+      # Dashboard Router (accessible at http://localhost:8080)
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.localhost`)"
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"
+      - "traefik.http.routers.traefik-dashboard.entrypoints=web"
+    
+    restart: unless-stopped
+    
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  ignitestack-network:
+    external: true
