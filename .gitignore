@@ -295,3 +295,7 @@ traefik/letsencrypt/acme.json
 
 # Traefik SSL certificates
 traefik/letsencrypt/acme.json
+
+# Strapi deployments and backups
+strapi-deployments/
+strapi-freshs/

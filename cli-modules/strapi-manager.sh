@@ -750,7 +750,7 @@ strapi_smart_deploy() {
     # ═══════════════════════════════════════════════════════════════════
     # Step 0: Prerequisites Check
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 0/6] Checking prerequisites..."
+    strapi_log_info "[Step 0/7] Checking prerequisites..."
     
     if ! strapi_check_node_version; then
         strapi_log_error "Prerequisites check failed"
@@ -762,10 +762,9 @@ strapi_smart_deploy() {
         return 1
     fi
     
-    # Check if fresh Strapi exists
-    if [ ! -d "$STRAPI_FRESH_DIR" ]; then
-        strapi_log_error "Fresh Strapi not found at: $STRAPI_FRESH_DIR"
-        strapi_log_info "Please download it first (Option 1 in menu)"
+    # Check if git is available (needed for cloning)
+    if ! command -v git &> /dev/null; then
+        strapi_log_error "Git is not available. Please install git first."
         return 1
     fi
     
@@ -775,7 +774,7 @@ strapi_smart_deploy() {
     # ═══════════════════════════════════════════════════════════════════
     # Step 1: Gather Deployment Information
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 1/6] Deployment Configuration"
+    strapi_log_info "[Step 1/7] Deployment Configuration"
     echo ""
     
     # Deployment name
@@ -855,6 +854,28 @@ strapi_smart_deploy() {
         node_env="development"
     fi
     
+    # Strapi version selection
+    echo ""
+    read -p "Strapi version (default: 5.6.0): " strapi_version
+    strapi_version=${strapi_version:-5.6.0}
+    
+    # Template selection
+    echo ""
+    echo "Select Strapi Template:"
+    echo "  1) Blank (Empty Strapi project)"
+    echo "  2) Corporate Starter (TypeScript + Corporate theme)"
+    echo "  3) Blog Starter (TypeScript + Blog theme)"
+    echo "  4) E-commerce Starter (TypeScript + E-commerce theme)"
+    read -p "Select (1-4): " template_choice
+    
+    local starter_template="blank"
+    case "$template_choice" in
+        2) starter_template="strapi-starter-corporate-ts" ;;
+        3) starter_template="strapi-starter-blog-ts" ;;
+        4) starter_template="strapi-starter-ecommerce-ts" ;;
+        *) starter_template="blank" ;;
+    esac
+    
     # Build mode selection
     echo ""
     strapi_log_info "Select Build Mode:"
@@ -906,6 +927,8 @@ strapi_smart_deploy() {
         echo "  DB Name:     $db_name"
     fi
     echo "  Environment: $node_env"
+    echo "  Strapi Ver:  $strapi_version"
+    echo "  Template:    $starter_template"
     if [ "$use_local_build" = true ]; then
         echo "  Build Mode:  Fast (local pre-build)"
     else
@@ -922,22 +945,22 @@ strapi_smart_deploy() {
     echo ""
     
     # ═══════════════════════════════════════════════════════════════════
-    # Step 2: Create Deployment from Fresh Copy
+    # Step 2: Clone Fresh Strapi from Official Repository
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 2/6] Creating deployment from fresh Strapi..."
+    strapi_log_info "[Step 2/7] Cloning fresh Strapi from official repository..."
     
-    if ! strapi_create_deployment "$deployment_name" "$STRAPI_FRESH_DIR"; then
-        strapi_log_error "Failed to create deployment"
+    if ! strapi_clone_from_official "$deployment_name" "$strapi_version" "$starter_template"; then
+        strapi_log_error "Failed to clone Strapi from official repository"
         return 1
     fi
     
-    strapi_log_success "Deployment created at: $deployment_dir"
+    strapi_log_success "Fresh Strapi cloned at: $deployment_dir"
     echo ""
     
     # ═══════════════════════════════════════════════════════════════════
     # Step 3: Generate Configuration Files
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 3/6] Generating configuration files..."
+    strapi_log_info "[Step 3/7] Generating configuration files..."
     
     # Update package.json
     if [ -f "$deployment_dir/package.json" ]; then
@@ -977,7 +1000,7 @@ strapi_smart_deploy() {
     # ═══════════════════════════════════════════════════════════════════
     # Step 4: Create Isolated docker-compose.yml with Traefik
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 4/6] Creating isolated docker-compose.yml with Traefik..."
+    strapi_log_info "[Step 4/7] Creating isolated docker-compose.yml with Traefik..."
     
     if ! strapi_create_isolated_compose_file "$deployment_name" "$domain" "$expose_port" "${port:-1337}" "$db_name"; then
         strapi_log_error "Failed to create docker-compose.yml"
@@ -990,7 +1013,7 @@ strapi_smart_deploy() {
     # ═══════════════════════════════════════════════════════════════════
     # Step 5: Validate Pre-Deployment
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 5/6] Running pre-deployment validation..."
+    strapi_log_info "[Step 5/7] Running pre-deployment validation..."
     
     if ! strapi_check_port_available "$port"; then
         strapi_log_warning "Port $port is in use, but continuing (Docker will handle it)"
@@ -1003,7 +1026,7 @@ strapi_smart_deploy() {
     # ═══════════════════════════════════════════════════════════════════
     # Step 6: Build and Deploy
     # ═══════════════════════════════════════════════════════════════════
-    strapi_log_info "[Step 6/6] Building and deploying container..."
+    strapi_log_info "[Step 6/7] Building and deploying container..."
     echo ""
     
     cd "$deployment_dir" || return 1
@@ -1071,7 +1094,7 @@ strapi_smart_deploy() {
     echo ""
     
     # ═══════════════════════════════════════════════════════════════════
-    # Final: Health Check and Summary
+    # Step 7: Health Check and Summary
     # ═══════════════════════════════════════════════════════════════════
     echo ""
     strapi_log_success "╔════════════════════════════════════════════════════════════════════╗"
@@ -1106,6 +1129,161 @@ strapi_smart_deploy() {
 # ═══════════════════════════════════════════════════════════════════════════════
 # Installation Functions
 # ═══════════════════════════════════════════════════════════════════════════════
+
+strapi_clone_from_official() {
+    local deployment_name="${1}"
+    local strapi_version="${2:-5.6.0}"
+    local starter_template="${3:-blank}"
+    
+    if [ -z "$deployment_name" ]; then
+        strapi_log_error "Deployment name is required"
+        return 1
+    fi
+    
+    local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
+    
+    strapi_log_info "╔════════════════════════════════════════════════════════════════════╗"
+    strapi_log_info "║     Creating Fresh Strapi Project Using Official Tools           ║"
+    strapi_log_info "╚════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    
+    # Check if deployment already exists
+    if [ -d "$deployment_dir" ]; then
+        strapi_log_error "Deployment directory already exists: $deployment_dir"
+        return 1
+    fi
+    
+    # Create deployments directory
+    mkdir -p "$STRAPI_DEPLOYMENTS_DIR"
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # STEP 1: Create initial project structure using official CLI
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[1/4] Creating initial project structure..."
+    echo ""
+    
+    # Build create-strapi-app arguments with --quickstart to prevent any interactive prompts
+    local create_args=("$deployment_dir" "--quickstart" "--no-run" "--typescript")
+    
+    if [ "$starter_template" != "blank" ]; then
+        create_args+=("--template" "$starter_template")
+        strapi_log_info "Using starter template: $starter_template"
+    else
+        strapi_log_info "Using blank template"
+    fi
+    
+    strapi_log_info "Running: npx create-strapi-app@latest ${create_args[*]}"
+    
+    if ! npx create-strapi-app@latest "${create_args[@]}"; then
+        strapi_log_error "Failed to create Strapi project structure"
+        return 1
+    fi
+    
+    strapi_log_success "Initial project structure created!"
+    echo ""
+    
+    # Navigate to the new project directory
+    cd "$deployment_dir" || return 1
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # STEP 2: Generate default configuration files (THE KEY STEP!)
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[2/4] Generating default configuration files..."
+    echo ""
+    
+    # Install minimal dependencies to access Strapi CLI
+    strapi_log_info "Installing core Strapi dependencies..."
+    if ! npm install --only=production @strapi/strapi; then
+        strapi_log_error "Failed to install core Strapi dependencies"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    strapi_log_success "Core dependencies installed!"
+    echo ""
+    
+    # Generate configuration files using Strapi CLI
+    strapi_log_info "Dumping default configurations (database.ts, server.ts, etc.)..."
+    if ! npx strapi configuration:dump -f ts; then
+        strapi_log_error "Failed to dump default configurations"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    strapi_log_success "Default configuration files generated!"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # STEP 3: Install database drivers & Synchronize all dependencies
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[3/4] Installing database drivers and synchronizing dependencies..."
+    echo ""
+    
+    # Install PostgreSQL driver (pg package)
+    strapi_log_info "Adding 'pg' driver for PostgreSQL support..."
+    if ! npm install pg; then
+        strapi_log_error "Failed to install 'pg' driver"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    strapi_log_success "PostgreSQL driver added to package.json!"
+    echo ""
+    
+    # Remove minimal installation for clean slate
+    strapi_log_info "Cleaning up previous installations..."
+    rm -rf node_modules package-lock.json
+    
+    # Full clean install (now includes pg driver)
+    strapi_log_info "Running final dependency installation..."
+    if ! npm install; then
+        strapi_log_error "Failed to install all project dependencies"
+        cd - > /dev/null
+        return 1
+    fi
+    
+    strapi_log_success "Dependencies synchronized with PostgreSQL driver! ✓"
+    echo ""
+    
+    # ═══════════════════════════════════════════════════════════════════
+    # STEP 4: Cleanup unnecessary files
+    # ═══════════════════════════════════════════════════════════════════
+    strapi_log_info "[4/4] Cleaning up unnecessary files..."
+    echo ""
+    
+    # Remove git history (we want a fresh start)
+    rm -rf .git .github
+    
+    # Remove CI/CD files
+    rm -f .gitlab-ci.yml .travis.yml .circleci/config.yml 2>/dev/null
+    
+    # Remove documentation and examples (optional)
+    rm -rf docs/ examples/ 2>/dev/null
+    
+    # Remove test files (optional for production)
+    # rm -rf tests/ **/*.test.js **/*.spec.js 2>/dev/null
+    
+    strapi_log_success "Cleanup complete!"
+    echo ""
+    
+    # Return to original directory
+    cd - > /dev/null
+    
+    strapi_log_success "╔════════════════════════════════════════════════════════════════════╗"
+    strapi_log_success "║    Fresh Strapi Project Created Successfully! ✓                  ║"
+    strapi_log_success "╚════════════════════════════════════════════════════════════════════╝"
+    echo ""
+    strapi_log_info "Summary:"
+    echo "  Location:      $deployment_dir"
+    echo "  Template:      $starter_template"
+    echo "  Config Files:  ✓ Generated (database.ts, server.ts, admin.ts, middlewares.ts)"
+    echo "  Dependencies:  ✓ Fully synchronized"
+    echo ""
+    strapi_log_info "Next: CLI will configure environment and deploy this instance"
+    echo ""
+    
+    return 0
+}
 
 strapi_download_fresh() {
     local version="${1:-$STRAPI_DEFAULT_VERSION}"
