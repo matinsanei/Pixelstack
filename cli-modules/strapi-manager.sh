@@ -493,13 +493,14 @@ strapi_create_env_file() {
     local install_dir="$1"
     local deployment_name="${2:-strapi}"
     local port="${3:-1337}"
-    local db_name="${4:-strapi_db}"
-    local db_user="${5:-strapi}"
-    local db_pass="${6:-strapi}"
-    local node_env="${7:-development}"
+    local db_type="${4:-postgres}"
+    local db_name="${5:-strapi_db}"
+    local db_user="${6:-strapi}"
+    local db_pass="${7:-strapi}"
+    local node_env="${8:-development}"
     
     strapi_log_info "Creating intelligent environment file..."
-    strapi_log_info "Deployment: $deployment_name | Port: $port | DB: $db_name"
+    strapi_log_info "Deployment: $deployment_name | Port: $port | DB Type: $db_type"
     
     # Generate unique secrets for this deployment
     local app_key1=$(strapi_generate_secret)
@@ -536,14 +537,30 @@ TRANSFER_TOKEN_SALT=$transfer_token
 JWT_SECRET=$jwt_secret
 
 # Database Configuration
-DATABASE_CLIENT=postgres
-DATABASE_HOST=postgres
+DATABASE_CLIENT=$db_type
+EOF
+
+    # Add database-specific configuration
+    if [ "$db_type" = "sqlite" ]; then
+        cat >> "$install_dir/.env" << EOF
+DATABASE_FILENAME=.tmp/data.db
+
+EOF
+        strapi_log_info "SQLite database configured - no external database required"
+    else
+        cat >> "$install_dir/.env" << EOF
+DATABASE_HOST=saleor-db
 DATABASE_PORT=5432
 DATABASE_NAME=$db_name
 DATABASE_USERNAME=$db_user
 DATABASE_PASSWORD=$db_pass
 DATABASE_SSL=false
 
+EOF
+        strapi_log_info "PostgreSQL database configured - using saleor-db service"
+    fi
+
+    cat >> "$install_dir/.env" << EOF
 # Feature Flags
 FLAG_NPS=true
 FLAG_PROMOTE_EE=true
@@ -783,19 +800,48 @@ strapi_smart_deploy() {
         return 1
     fi
     
-    # Port
-    read -p "Port (default: 1337): " port
-    port=${port:-1337}
+    # Port (optional for Traefik-only access)
+    echo ""
+    echo "Port Configuration:"
+    echo "  1) Traefik-only (Recommended - Access via domain only)"
+    echo "  2) Direct + Traefik (Expose port for direct access)"
+    read -p "Select (1 or 2): " port_choice
     
-    # Database config
-    read -p "Database name (default: strapi_${deployment_name}): " db_name
-    db_name=${db_name:-strapi_${deployment_name}}
+    local port=""
+    local expose_port="no"
+    if [ "$port_choice" = "2" ]; then
+        read -p "Port for direct access (default: 1337): " port
+        port=${port:-1337}
+        expose_port="yes"
+    fi
     
-    read -p "Database user (default: strapi): " db_user
-    db_user=${db_user:-strapi}
+    # Database type selection
+    echo ""
+    echo "Select Database Type:"
+    echo "  1) PostgreSQL (Production & Integration with saleor-db)"
+    echo "  2) SQLite (Fast & Standalone for dev/testing)"
+    read -p "Select (1 or 2): " db_choice
     
-    read -p "Database password (default: strapi): " db_pass
-    db_pass=${db_pass:-strapi}
+    local db_type="postgres"
+    local db_name=""
+    local db_user=""
+    local db_pass=""
+    
+    if [ "$db_choice" = "2" ]; then
+        db_type="sqlite"
+        strapi_log_info "Using SQLite - No database configuration needed"
+    else
+        # PostgreSQL configuration
+        db_type="postgres"
+        read -p "Database name (default: strapi_${deployment_name}): " db_name
+        db_name=${db_name:-strapi_${deployment_name}}
+        
+        read -p "Database user (default: strapi): " db_user
+        db_user=${db_user:-strapi}
+        
+        read -p "Database password (default: strapi): " db_pass
+        db_pass=${db_pass:-strapi}
+    fi
     
     # Node environment
     echo ""
@@ -828,8 +874,15 @@ strapi_smart_deploy() {
     strapi_log_info "Configuration Summary:"
     echo "  Name:        $deployment_name"
     echo "  Domain:      https://$domain"
-    echo "  Port:        $port"
-    echo "  Database:    $db_name"
+    if [ "$expose_port" = "yes" ]; then
+        echo "  Port:        $port (direct access enabled)"
+    else
+        echo "  Port:        N/A (Traefik-only access)"
+    fi
+    echo "  Database:    $db_type"
+    if [ "$db_type" = "postgres" ]; then
+        echo "  DB Name:     $db_name"
+    fi
     echo "  Environment: $node_env"
     echo ""
     
@@ -867,7 +920,13 @@ strapi_smart_deploy() {
     fi
     
     # Create .env with unique secrets
-    strapi_create_env_file "$deployment_dir" "$deployment_name" "$port" "$db_name" "$db_user" "$db_pass" "$node_env"
+    if [ "$db_type" = "sqlite" ]; then
+        # Create .tmp directory for SQLite database
+        mkdir -p "$deployment_dir/.tmp"
+        strapi_create_env_file "$deployment_dir" "$deployment_name" "${port:-1337}" "sqlite" "" "" "" "$node_env"
+    else
+        strapi_create_env_file "$deployment_dir" "$deployment_name" "${port:-1337}" "postgres" "$db_name" "$db_user" "$db_pass" "$node_env"
+    fi
     
     # Create Strapi config files
     strapi_configure_database "$deployment_dir"
@@ -887,7 +946,7 @@ strapi_smart_deploy() {
     # ═══════════════════════════════════════════════════════════════════
     strapi_log_info "[Step 4/6] Creating isolated docker-compose.yml with Traefik..."
     
-    if ! strapi_create_isolated_compose_file "$deployment_name" "$domain" "$port" "$db_name"; then
+    if ! strapi_create_isolated_compose_file "$deployment_name" "$domain" "$expose_port" "${port:-1337}" "$db_name"; then
         strapi_log_error "Failed to create docker-compose.yml"
         return 1
     fi
@@ -1739,8 +1798,9 @@ strapi_deployment_status() {
 strapi_create_isolated_compose_file() {
     local deployment_name="${1}"
     local domain="${2}"
-    local port="${3:-1337}"
-    local db_name="${4:-strapi_${deployment_name}}"
+    local expose_port="${3:-no}"
+    local port="${4:-1337}"
+    local db_name="${5:-strapi_${deployment_name}}"
     
     if [ -z "$deployment_name" ] || [ -z "$domain" ]; then
         strapi_log_error "Deployment name and domain are required"
@@ -1783,9 +1843,18 @@ services:
     
     env_file:
       - .env
+EOF
+
+    # Add ports only if expose_port is yes
+    if [ "$expose_port" = "yes" ]; then
+        cat >> "$deployment_dir/docker-compose.yml" << EOF
     
     ports:
       - "${port}:1337"
+EOF
+    fi
+
+    cat >> "$deployment_dir/docker-compose.yml" << EOF
     
     volumes:
 EOF
@@ -1801,13 +1870,14 @@ EOF
         cat >> "$deployment_dir/docker-compose.yml" << EOF
       # Production mode: only mount uploads
       - ./public/uploads:/app/public/uploads
+      - ./.tmp:/app/.tmp  # SQLite database if used
 EOF
     fi
 
     cat >> "$deployment_dir/docker-compose.yml" << EOF
     
     networks:
-      - ignitestack-network
+      - traefik-public
     
     labels:
       # Traefik Configuration
@@ -1841,13 +1911,18 @@ EOF
       start_period: 40s
 
 networks:
-  ignitestack-network:
+  traefik-public:
     external: true
 EOF
     
     strapi_log_success "Isolated docker-compose.yml created!"
     strapi_log_info "Location: $deployment_dir/docker-compose.yml"
     strapi_log_info "Domain: https://${domain}"
+    if [ "$expose_port" = "yes" ]; then
+        strapi_log_info "Direct access: http://localhost:${port}"
+    else
+        strapi_log_info "Access: Traefik-only (via domain)"
+    fi
     
     return 0
 }
