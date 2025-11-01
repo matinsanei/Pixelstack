@@ -1,0 +1,39 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Strapi Fast Build Dockerfile - Pre-built Local Copy
+# ═══════════════════════════════════════════════════════════════════════════════
+# Fast Local Build (Recommended for Dev/Testing)
+# - Assumes 'npm install' and 'npm run build' have been run on the host machine
+# - Simply copies all pre-built files to container
+# - Much faster Docker build time (seconds vs minutes)
+# - Perfect for rapid iteration during development
+# ═══════════════════════════════════════════════════════════════════════════════
+
+FROM node:18-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=1337
+
+# Create a non-root user for security
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 strapi
+
+# Copy all pre-built files from the host
+# This includes:
+#   - node_modules/ (from npm install)
+#   - build/ (from npm run build)
+#   - config/, database/, public/, src/
+#   - package.json and other necessary files
+COPY --chown=strapi:nodejs . .
+
+# Switch to the non-root user
+USER strapi
+
+EXPOSE 1337
+
+# Health check for container orchestration
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD node -e "require('http').get('http://127.0.0.1:1337/_health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1); }).on('error', () => process.exit(1));"
+
+CMD ["node", "server.js"]

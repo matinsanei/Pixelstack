@@ -1,0 +1,74 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Strapi Safe Build Dockerfile - Multi-stage Production Build
+# ═══════════════════════════════════════════════════════════════════════════════
+# Safe & Reproducible Build (Recommended for Production)
+# - Builds completely inside Docker (no host dependencies)
+# - Uses pre-warmed image with build tools included
+# - Portable across different environments
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# STAGE 1: The "Factory" - Build Environment
+# ═══════════════════════════════════════════════════════════════════════════════
+# Using a slightly larger image that already contains build tools
+FROM node:18-bullseye-slim AS factory
+
+WORKDIR /app
+
+# Copy dependency manifests
+COPY package.json package-lock.json* pnpm-lock.yaml* ./
+
+# Install dependencies using cached layer for speed
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    if [ -f pnpm-lock.yaml ]; then \
+        corepack enable && pnpm install --frozen-lockfile; \
+    elif [ -f package-lock.json ]; then \
+        npm ci --prefer-offline --no-audit; \
+    else \
+        npm install --prefer-offline --no-audit; \
+    fi
+
+# Copy the rest of the source code
+COPY . .
+
+# Build the Strapi admin panel
+ENV NODE_ENV=production
+RUN npm run build
+
+# Remove development dependencies
+RUN npm prune --production
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# STAGE 2: The "Final Apartment" - Minimal Runtime
+# ═══════════════════════════════════════════════════════════════════════════════
+# Using the smallest possible image for runtime
+FROM node:18-alpine AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=1337
+
+# Create a non-root user for security
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 strapi
+
+# Copy only the necessary files from the "factory"
+COPY --from=factory --chown=strapi:nodejs /app/package.json ./
+COPY --from=factory --chown=strapi:nodejs /app/build ./build
+COPY --from=factory --chown=strapi:nodejs /app/config ./config
+COPY --from=factory --chown=strapi:nodejs /app/database ./database
+COPY --from=factory --chown=strapi:nodejs /app/public ./public
+COPY --from=factory --chown=strapi:nodejs /app/src ./src
+COPY --from=factory --chown=strapi:nodejs /app/node_modules ./node_modules
+
+# Switch to the non-root user
+USER strapi
+
+EXPOSE 1337
+
+# Health check for container orchestration
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD node -e "require('http').get('http://127.0.0.1:1337/_health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1); }).on('error', () => process.exit(1));"
+
+CMD ["node", "server.js"]

@@ -855,6 +855,28 @@ strapi_smart_deploy() {
         node_env="development"
     fi
     
+    # Build mode selection
+    echo ""
+    strapi_log_info "Select Build Mode:"
+    echo "  1) Safe Build (Recommended for Production)"
+    echo "     - Builds completely inside Docker"
+    echo "     - Portable & reproducible"
+    echo "     - Slower but safer"
+    echo ""
+    echo "  2) Fast Build (Recommended for Dev/Testing)"
+    echo "     - Builds locally on host machine"
+    echo "     - Then copies to Docker"
+    echo "     - Much faster (seconds vs minutes)"
+    read -p "Select (1 or 2): " build_choice
+    
+    local use_local_build=false
+    if [ "$build_choice" = "2" ]; then
+        use_local_build=true
+        strapi_log_info "✓ Fast Local Build selected"
+    else
+        strapi_log_info "✓ Safe Docker Build selected"
+    fi
+    
     local deployment_dir="$STRAPI_DEPLOYMENTS_DIR/$deployment_name"
     
     # Check if deployment exists
@@ -884,6 +906,11 @@ strapi_smart_deploy() {
         echo "  DB Name:     $db_name"
     fi
     echo "  Environment: $node_env"
+    if [ "$use_local_build" = true ]; then
+        echo "  Build Mode:  Fast (local pre-build)"
+    else
+        echo "  Build Mode:  Safe (Docker build)"
+    fi
     echo ""
     
     read -p "Proceed with deployment? (yes/no): " confirm
@@ -934,8 +961,14 @@ strapi_smart_deploy() {
     strapi_configure_admin "$deployment_dir"
     strapi_configure_middlewares "$deployment_dir"
     
-    # Create Docker files
-    strapi_create_dockerfile "$deployment_dir"
+    # Create Docker files based on build mode
+    if [ "$use_local_build" = true ]; then
+        strapi_log_info "Using Fast Build Dockerfile template..."
+        cp "./strapi-modules/templates/Dockerfile-fast.template" "$deployment_dir/Dockerfile"
+    else
+        strapi_log_info "Using Safe Build Dockerfile template..."
+        cp "./strapi-modules/templates/Dockerfile-safe.template" "$deployment_dir/Dockerfile"
+    fi
     strapi_create_dockerignore "$deployment_dir"
     
     strapi_log_success "All configuration files generated"
@@ -975,7 +1008,47 @@ strapi_smart_deploy() {
     
     cd "$deployment_dir" || return 1
     
-    strapi_log_info "Building Docker image (this may take a few minutes)..."
+    # If using fast build, run build commands locally first
+    if [ "$use_local_build" = true ]; then
+        strapi_log_warning "⚡ Fast Build Mode: Building locally before Docker..."
+        echo ""
+        
+        strapi_log_info "[1/2] Installing dependencies locally..."
+        if [ -f "pnpm-lock.yaml" ]; then
+            if ! corepack enable && pnpm install --frozen-lockfile; then
+                strapi_log_error "Local 'pnpm install' failed!"
+                cd - > /dev/null
+                return 1
+            fi
+        elif [ -f "package-lock.json" ]; then
+            if ! npm ci --prefer-offline --no-audit; then
+                strapi_log_error "Local 'npm ci' failed!"
+                cd - > /dev/null
+                return 1
+            fi
+        else
+            if ! npm install --prefer-offline --no-audit; then
+                strapi_log_error "Local 'npm install' failed!"
+                cd - > /dev/null
+                return 1
+            fi
+        fi
+        strapi_log_success "Dependencies installed ✓"
+        echo ""
+        
+        strapi_log_info "[2/2] Building Strapi admin panel locally..."
+        if ! npm run build; then
+            strapi_log_error "Local 'npm run build' failed!"
+            cd - > /dev/null
+            return 1
+        fi
+        strapi_log_success "Local build complete ✓"
+        echo ""
+        
+        strapi_log_info "Now Docker will just copy pre-built files (very fast)..."
+    fi
+    
+    strapi_log_info "Building Docker image..."
     if ! DOCKER_BUILDKIT=1 docker compose build; then
         strapi_log_error "Docker build failed!"
         cd - > /dev/null
