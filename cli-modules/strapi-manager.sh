@@ -984,6 +984,27 @@ strapi_smart_deploy() {
     strapi_configure_admin "$deployment_dir"
     strapi_configure_middlewares "$deployment_dir"
     
+    # CRITICAL FIX: Override database.ts based on selected database type
+    # The npx strapi configuration:dump always creates PostgreSQL config
+    # We need to regenerate it for SQLite if that was selected
+    if [ "$db_type" = "sqlite" ]; then
+        strapi_log_info "Overriding database.ts for SQLite configuration..."
+        cat > "$deployment_dir/config/database.ts" << 'EOF'
+export default ({ env }) => ({
+  connection: {
+    client: env('DATABASE_CLIENT', 'sqlite'),
+    connection: {
+      filename: env('DATABASE_FILENAME', '.tmp/data.db'),
+    },
+    useNullAsDefault: true,
+  },
+});
+EOF
+        strapi_log_success "Database configuration overridden for SQLite"
+    else
+        strapi_log_info "Using PostgreSQL database configuration"
+    fi
+    
     # Create Docker files based on build mode
     if [ "$use_local_build" = true ]; then
         strapi_log_info "Using Fast Build Dockerfile template..."
