@@ -21,6 +21,9 @@ services:
       - "--api.insecure=true"
       - "--api.dashboard=true"
       
+      # Ping endpoint for healthcheck
+      - "--ping=true"
+      
       # Docker Provider
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
@@ -57,14 +60,6 @@ services:
     networks:
       - traefik-public
       - ignitestack-network
-    
-    labels:
-      - "traefik.enable=true"
-      
-      # Dashboard Router (accessible at http://localhost:8080)
-      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.localhost`)"
-      - "traefik.http.routers.traefik-dashboard.service=api@internal"
-      - "traefik.http.routers.traefik-dashboard.entrypoints=web"
     
     restart: unless-stopped
     
