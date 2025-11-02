@@ -492,15 +492,16 @@ strapi_generate_uuid() {
 strapi_create_env_file() {
     local install_dir="$1"
     local deployment_name="${2:-strapi}"
-    local port="${3:-1337}"
-    local db_type="${4:-postgres}"
-    local db_name="${5:-strapi_db}"
-    local db_user="${6:-strapi}"
-    local db_pass="${7:-strapi}"
-    local node_env="${8:-development}"
+    local domain="${3}"
+    local port="${4:-1337}"
+    local db_type="${5:-postgres}"
+    local db_name="${6:-strapi_db}"
+    local db_user="${7:-strapi}"
+    local db_pass="${8:-strapi}"
+    local node_env="${9:-development}"
     
     strapi_log_info "Creating intelligent environment file..."
-    strapi_log_info "Deployment: $deployment_name | Port: $port | DB Type: $db_type"
+    strapi_log_info "Deployment: $deployment_name | Domain: $domain | Port: $port | DB Type: $db_type"
     
     # Generate unique secrets for this deployment
     local app_key1=$(strapi_generate_secret)
@@ -523,7 +524,7 @@ HOST=0.0.0.0
 PORT=$port
 
 # URLs (Important for proxy/nginx setup)
-URL=http://localhost:$port
+URL=https://$domain
 ADMIN_URL=/admin
 ADMIN_PATH=/admin
 SERVE_ADMIN=true
@@ -973,9 +974,9 @@ strapi_smart_deploy() {
     if [ "$db_type" = "sqlite" ]; then
         # Create .tmp directory for SQLite database
         mkdir -p "$deployment_dir/.tmp"
-        strapi_create_env_file "$deployment_dir" "$deployment_name" "${port:-1337}" "sqlite" "" "" "" "$node_env"
+        strapi_create_env_file "$deployment_dir" "$deployment_name" "$domain" "${port:-1337}" "sqlite" "" "" "" "$node_env"
     else
-        strapi_create_env_file "$deployment_dir" "$deployment_name" "${port:-1337}" "postgres" "$db_name" "$db_user" "$db_pass" "$node_env"
+        strapi_create_env_file "$deployment_dir" "$deployment_name" "$domain" "${port:-1337}" "postgres" "$db_name" "$db_user" "$db_pass" "$node_env"
     fi
     
     # Create Strapi config files
