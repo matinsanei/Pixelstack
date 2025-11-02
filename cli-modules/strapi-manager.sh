@@ -1057,6 +1057,12 @@ EOF
         strapi_log_warning "⚡ Fast Build Mode: Building locally before Docker..."
         echo ""
         
+        # CRITICAL: Clean old build artifacts to ensure fresh compilation
+        strapi_log_info "Cleaning old build artifacts..."
+        rm -rf dist/ build/ .strapi/
+        strapi_log_success "Build cache cleared"
+        echo ""
+        
         strapi_log_info "[1/2] Installing dependencies locally..."
         if [ -f "pnpm-lock.yaml" ]; then
             if ! corepack enable && pnpm install --frozen-lockfile; then
