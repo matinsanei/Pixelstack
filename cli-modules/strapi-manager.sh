@@ -2116,6 +2116,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      network: host
     container_name: strapi_${deployment_name}
     restart: unless-stopped
     
@@ -2143,12 +2144,13 @@ EOF
       - .:/app:rw
       - ./public/uploads:/app/public/uploads
       - /app/node_modules  # Prevent overwriting
+      - /app/.tmp  # Use container's .tmp (with correct permissions)
 EOF
     else
         cat >> "$deployment_dir/docker-compose.yml" << EOF
-      # Production mode: only mount uploads
+      # Production mode: only mount uploads and .tmp
       - ./public/uploads:/app/public/uploads
-      - ./.tmp:/app/.tmp  # SQLite database if used
+      - /app/.tmp  # Use container's .tmp (with correct permissions)
 EOF
     fi
 

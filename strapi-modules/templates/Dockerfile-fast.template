@@ -8,24 +8,47 @@
 # - Perfect for rapid iteration during development
 # ═══════════════════════════════════════════════════════════════════════════════
 
-FROM node:18-alpine
+FROM node:18-alpine3.19
 
 WORKDIR /app
+
+# Install build dependencies for native modules (required for better-sqlite3)
+# Using Alpine 3.19 for better package availability and stability
+RUN apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    sqlite \
+    sqlite-dev
 
 ENV NODE_ENV=production
 ENV PORT=1337
 
-# Create a non-root user for security
+# Create a non-root user for security and prepare directories
 RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 strapi
+    adduser --system --uid 1001 strapi && \
+    mkdir -p /app/.tmp /app/public/uploads && \
+    chown -R strapi:nodejs /app/.tmp /app/public
 
 # Copy all pre-built files from the host
 # This includes:
 #   - node_modules/ (from npm install)
-#   - build/ (from npm run build)
+#   - dist/ or build/ (from npm run build)
 #   - config/, database/, public/, src/
 #   - package.json and other necessary files
 COPY --chown=strapi:nodejs . .
+
+# CRITICAL: Rebuild native modules (like better-sqlite3) for Alpine Linux
+# This ensures binary compatibility with the container's architecture
+# Must run BEFORE switching to non-root user (needs write access)
+RUN if [ -d "node_modules/better-sqlite3" ]; then \
+        echo "Rebuilding better-sqlite3 for Alpine Linux..." && \
+        npm rebuild better-sqlite3 && \
+        chown -R strapi:nodejs node_modules/better-sqlite3; \
+    fi
+
+# Ensure all files have correct ownership
+RUN chown -R strapi:nodejs /app
 
 # Switch to the non-root user
 USER strapi
@@ -34,6 +57,6 @@ EXPOSE 1337
 
 # Health check for container orchestration
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD node -e "require('http').get('http://127.0.0.1:1337/_health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1); }).on('error', () => process.exit(1));"
+    CMD node -e "require('http').get('http://127.0.0.1:1337/_health', (r) => { process.exit(r.statusCode === 204 || r.statusCode === 200 ? 0 : 1); }).on('error', () => process.exit(1));"
 
 CMD ["npm", "run", "start"]
