@@ -1,8 +1,8 @@
-# 🔥 IgniteStack Ultra CLI
+#  IgniteStack Ultra CLI
 
 The ultimate developer experience for managing your IgniteStack platform! A powerful, beautiful, and feature-rich command-line interface that makes container orchestration a breeze.
 
-## ✨ Features
+## Features
 
 ### 🚀 **Core Operations**
 - **Start/Stop/Restart** all services with beautiful animations
