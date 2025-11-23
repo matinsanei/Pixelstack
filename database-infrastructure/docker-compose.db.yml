@@ -372,7 +372,7 @@ services:
     hostname: clickhouse-shard1
     ports:
       - "8123:8123"
-      - "9000:9000"
+      - "9900:9000"
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-ignitestack}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
@@ -411,7 +411,7 @@ services:
     hostname: clickhouse-shard2
     ports:
       - "8124:8123"
-      - "9001:9000"
+      - "9901:9000"
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-ignitestack}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
@@ -606,11 +606,11 @@ services:
     image: grafana/grafana:latest
     container_name: ignitestack_grafana
     ports:
-      - "3000:3000"
+      - "3002:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana_secure_password}
-      GF_INSTALL_PLUGINS: redis-datasource,clickhouse-datasource
+      GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
