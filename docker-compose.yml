@@ -391,19 +391,43 @@ services:
       retries: 3
       start_period: 20s
 
-# ╔════════════════════════════════════════════════════════════════════╗
-# ║  STRAPI DEPLOYMENTS ZONE - Managed by CLI (DO NOT EDIT MANUALLY)  ║
-# ║  Marker ID: STRAPI_DEPLOYMENTS_START                              ║
-# ╚════════════════════════════════════════════════════════════════════╝
 # STRAPI_DEPLOYMENTS_START
 
-
-
-
-
+  strapi-enterprise:
+    container_name: ignitestack_cms
+    build:
+      context: ./cms-enterprise
+      dockerfile: Dockerfile
+      network: host
+    restart: unless-stopped
+    environment:
+      - DATABASE_CLIENT=postgres
+      - DATABASE_HOST=postgres-primary
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=strapi_core_db
+      - DATABASE_USERNAME=ignitestack
+      - DATABASE_PASSWORD=ignitestack_secure_password_2025
+      - DATABASE_SSL=false
+      - NODE_ENV=development
+      # کلیدهای امنیتی
+      - APP_KEYS=KeyA,KeyB,KeyC,KeyD
+      - API_TOKEN_SALT=RandomSaltHere
+      - ADMIN_JWT_SECRET=RandomSecretHere
+      - TRANSFER_TOKEN_SALT=RandomTransferSalt
+      - JWT_SECRET=RandomJWTSecret
+    networks:
+      - ignitestack-network
+      - db-network
+    volumes:
+      - ./cms-enterprise:/opt/app
+      - /opt/app/node_modules
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.localhost`)"
+      - "traefik.http.routers.cms.entrypoints=web"
+      - "traefik.http.services.cms.loadbalancer.server.port=1337"
 
 # STRAPI_DEPLOYMENTS_END
-# ╚════════════════════════════════════════════════════════════════════╝
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # Traefik Reverse Proxy - IgniteStack
@@ -484,7 +508,13 @@ volumes:
   serverfrontend_node_modules:
 
 # =================== Network (شبکه داخلی برای ارتباط سرویس‌ها) ===================
+# =================== Network ===================
 networks:
   ignitestack-network:
     driver: bridge
-    name: ignitestack-network  # نام ثابت برای شبکه
+    name: ignitestack-network
+  
+  # 👇 این بخش حیاتیه برای اتصال به دیتابیس
+  db-network:
+    external: true
+    name: database-infrastructure_db-network

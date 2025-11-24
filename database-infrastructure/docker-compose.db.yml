@@ -373,10 +373,10 @@ services:
     ports:
       - "8123:8123"
       - "9900:9000"
-    environment:
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-ignitestack}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
-      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    # environment:
+    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-ignitestack}
+    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
     volumes:
       - clickhouse_shard1_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
@@ -412,10 +412,10 @@ services:
     ports:
       - "8124:8123"
       - "9901:9000"
-    environment:
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-ignitestack}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
-      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    # environment:
+    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-ignitestack}
+    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
     volumes:
       - clickhouse_shard2_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
@@ -560,7 +560,7 @@ services:
     image: nginx:alpine
     container_name: ignitestack_minio_lb
     ports:
-      - "9000:9000"
+      - "9005:9000"
       - "5115:9001"
     volumes:
       - ./minio/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -599,18 +599,20 @@ services:
       - db-network
     restart: unless-stopped
 
-  # ─────────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────
   # Grafana (Visualization)
   # ─────────────────────────────────────────────────────────────────
   grafana:
     image: grafana/grafana:latest
     container_name: ignitestack_grafana
+    user: "0"                
     ports:
       - "3002:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana_secure_password}
       GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "grafana-clickhouse-datasource"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
