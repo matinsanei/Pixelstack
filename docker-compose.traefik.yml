@@ -1,14 +1,3 @@
-# ═══════════════════════════════════════════════════════════════════════════════
-# Traefik Reverse Proxy - IgniteStack
-# ═══════════════════════════════════════════════════════════════════════════════
-# Intelligent routing for all IgniteStack services
-# Features:
-#   - Automatic HTTPS with Let's Encrypt
-#   - HTTP to HTTPS redirect
-#   - Docker label-based routing
-#   - Dashboard on port 8080
-# ═══════════════════════════════════════════════════════════════════════════════
-
 version: '3.8'
 
 services:
@@ -17,61 +6,31 @@ services:
     container_name: "ignitestack_traefik_proxy"
     
     command:
-      # API & Dashboard
       - "--api.insecure=true"
       - "--api.dashboard=true"
-      
-      # Ping endpoint for healthcheck
-      - "--ping=true"
-      
-      # Docker Provider
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=traefik-public"
-      
-      # Entry Points
+      # 👇 اینجا نکته مهمیه! میگیم به شبکه ایجنتس نگاه کنه
+      - "--providers.docker.network=ignitestack-network"
       - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      
-      # HTTP to HTTPS Redirect (DISABLED FOR DEVELOPMENT)
-      # Uncomment these lines for production to force HTTPS
-      # - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
-      # - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
-      # - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
-      
-      # Let's Encrypt (Automatic HTTPS)
-      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.email=your-email@example.com"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-      
-      # Logging
       - "--log.level=INFO"
       - "--accesslog=true"
     
     ports:
-      - "80:80"       # HTTP
-      - "443:443"     # HTTPS
-      - "8080:8080"   # Dashboard
+      - "80:80"
+      - "8080:8080"
     
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
-      - "./traefik/letsencrypt:/letsencrypt"
     
+    # 👇 اینجا ترا‌فیک رو به شبکه اصلی اپلیکیشن‌ها وصل می‌کنیم
     networks:
-      - traefik-public
       - ignitestack-network
     
     restart: unless-stopped
-    
-    healthcheck:
-      test: ["CMD", "traefik", "healthcheck", "--ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
 
+# 👇 اینجا باید شبکه اصلی اپ‌ها رو بسازیم تا ترا‌فیک بتونه عضوش بشه
 networks:
-  traefik-public:
-    external: true
   ignitestack-network:
-    external: true
+    name: ignitestack-network # اسم ثابت برای جلوگیری از پیشوندها
+    driver: bridge

@@ -40,52 +40,46 @@ services:
   #     start_period: 10s
 
   # ===== سرویس‌های سفارشی شما (با کانتکست اصلاح شده) =====
+# ===== API مرکزی پروژه =====
   custom-api:
     build:
       context: .
       dockerfile: ./ghaem-plastic-project/apps/api/Dockerfile
-      args:
-        - BUILDKIT_INLINE_CACHE=1
-      network: host
     container_name: ignitestack_custom_api
+    restart: unless-stopped
     dns:
       - 8.8.8.8
       - 1.1.1.1
-    environment:
-      - NODE_ENV=${NODE_ENV:-production}
-      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ignitestack}
-      - REDIS_URL=redis://custom-redis:6379
-      - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - SALEOR_ADMIN_AUTH_TOKEN=temp_admin_token_for_development_only
-      - JWT_ACCESS_SECRET=your_super_secret_access_key_here_change_in_production
-      - JWT_REFRESH_SECRET=your_super_secret_refresh_key_here_change_in_production
-      - JWT_EMAIL_VERIFICATION_SECRET=your_super_secret_email_verification_key_here_change_in_production
-      - CHANNEL=default-channel
-      - STRAPI_API_URL=http://strapi:1337/api
-      - DISABLE_SALEOR_SEARCH=true
     env_file:
       - .env
+    environment:
+      - NODE_ENV=${NODE_ENV:-development} # 👈 برای دیباگ بهتر
+      # 👈 آدرس‌ها با اسم سرویس‌ها هماهنگ شدن
+      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ignitestack} 
+      - REDIS_URL=redis://custom-redis:6379 
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - STRAPI_API_URL=http://strapi:1337/api # 👈 منتظر می‌مونه تا hostname: strapi بالا بیاد
+      # - JWT... (بقیه متغیرهای سکرت سر جاش)
+
+    networks:
+      - ignitestack-network # 👈 حالا کاملا عضوی از شبکه است
+      
     depends_on:
       mongodb:
         condition: service_healthy
       custom-redis:
         condition: service_healthy
       saleor-api:
+        condition: service_healthy
+      strapi-enterprise:       # 👈 اضافه شد: اول مطمئن شو استرپی بالا اومده
         condition: service_started
-    restart: unless-stopped
-    networks:
-      - ignitestack-network
+        
     labels:
-      # Enable Traefik for this service
       - "traefik.enable=true"
-      # Router configuration - Route traffic from api.ignitestack.localhost
       - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.localhost`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
-      # Service configuration - Forward to internal port 3000
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:rw
-    user: "0:999"
+      
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"]
       interval: 30s
@@ -93,49 +87,97 @@ services:
       retries: 3
       start_period: 40s
 
+  # web-frontend:
+  #   build:
+  #     context: .
+  #     dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
+  #     args:
+  #       - BUILDKIT_INLINE_CACHE=1
+  #     network: host
+  #   container_name: ignitestack_web_frontend
+  #   dns:
+  #     - 8.8.8.8
+  #     - 1.1.1.1
+  #   ports:
+  #     - "3001:3001"
+  #   environment:
+  #     - NODE_ENV=${NODE_ENV:-production}
+  #     - NEXT_PUBLIC_API_URL=http://custom-api:3000/api
+  #     - API_BASE_URL=http://custom-api:3000
+  #     - SALEOR_API_URL=http://saleor-api:8000/graphql/
+  #     - STRAPI_API_URL=http://strapi:1337/api
+  #     - HOSTNAME=0.0.0.0
+  #     - PORT=3001
+  #   env_file:
+  #     - .env
+  #   depends_on:
+  #     custom-api:
+  #       condition: service_started
+  #   restart: unless-stopped
+  #   networks:
+  #     - ignitestack-network
+  #   labels:
+  #     # Enable Traefik for this service
+  #     - "traefik.enable=true"
+  #     # Router configuration - Route traffic from ignitestack.localhost
+  #     - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.localhost`)"
+  #     - "traefik.http.routers.web-frontend.entrypoints=web"
+  #     # Service configuration - Forward to internal port 3001
+  #     - "traefik.http.services.web-frontend.loadbalancer.server.port=3001"
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/ || exit 1"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 40s
+
+# ===== فرانت‌اند اصلی فروشگاه (Next.js) =====
   web-frontend:
     build:
-      context: .
-      dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
+      context: . 
+      dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile 
+      
       args:
-        - BUILDKIT_INLINE_CACHE=1
-      network: host
+        NEXT_PUBLIC_API_URL: http://api.ignitestack.localhost/api
+        API_BASE_URL: http://api.ignitestack.localhost/api
     container_name: ignitestack_web_frontend
+    restart: unless-stopped
     dns:
       - 8.8.8.8
       - 1.1.1.1
-    ports:
-      - "3001:3001"
-    environment:
-      - NODE_ENV=${NODE_ENV:-production}
-      - NEXT_PUBLIC_API_URL=http://custom-api:3000/api
-      - API_BASE_URL=http://custom-api:3000
-      - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - STRAPI_API_URL=http://strapi:1337/api
-      - HOSTNAME=0.0.0.0
-      - PORT=3001
     env_file:
       - .env
-    depends_on:
-      custom-api:
-        condition: service_started
-    restart: unless-stopped
+  
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://custom-api:3000/api 
+      - API_BASE_URL=http://custom-api:3000/api
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - STRAPI_API_URL=http://strapi:1337/api
+      - PORT=3000 
+
     networks:
       - ignitestack-network
+
+    depends_on:
+      custom-api:
+        condition: service_healthy
+      strapi-enterprise:
+        condition: service_started
+        
     labels:
-      # Enable Traefik for this service
       - "traefik.enable=true"
-      # Router configuration - Route traffic from ignitestack.localhost
       - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.localhost`)"
       - "traefik.http.routers.web-frontend.entrypoints=web"
-      # Service configuration - Forward to internal port 3001
-      - "traefik.http.services.web-frontend.loadbalancer.server.port=3001"
+      - "traefik.http.services.web-frontend.loadbalancer.server.port=3000" 
+
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/ || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
+
 
   admin-frontend:
     build:
@@ -395,6 +437,7 @@ services:
 
   strapi-enterprise:
     container_name: ignitestack_cms
+    hostname: strapi  
     build:
       context: ./cms-enterprise
       dockerfile: Dockerfile
@@ -508,13 +551,10 @@ volumes:
   serverfrontend_node_modules:
 
 # =================== Network (شبکه داخلی برای ارتباط سرویس‌ها) ===================
-# =================== Network ===================
+
 networks:
   ignitestack-network:
-    driver: bridge
-    name: ignitestack-network
-  
-  # 👇 این بخش حیاتیه برای اتصال به دیتابیس
+    external: true
   db-network:
     external: true
     name: database-infrastructure_db-network
