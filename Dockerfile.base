@@ -1,0 +1,29 @@
+# Dockerfile.base
+
+# ============== ایمیج پایه برای اپ‌های Alpine ==============
+FROM node:18-alpine AS alpine-base
+
+# نصب تمام پکیج‌های سنگین C++
+# (فقط یک بار اجرا خواهد شد)
+RUN apk update && apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    libc6-compat \
+    git \
+    curl \
+    docker-cli
+
+# ============== ایمیج پایه برای اپ‌های Debian (Strapi) ==============
+FROM node:18-slim AS debian-base
+
+# نصب تمام پکیج‌های سنگین
+RUN apt-get update && apt-get install -y \
+    libvips-dev \
+    git \
+    python3 \
+    make \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# نکته: این فایل خودش اجرایی نیست، فقط مثل یک کتابخونه است.
