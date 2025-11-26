@@ -468,7 +468,7 @@ services:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.localhost`) || Host(`192.168.183.128`)"
+      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.cloud`) || Host(`192.168.183.128`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
@@ -483,7 +483,7 @@ services:
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       # استفاده از نام سرویس‌ها برای ارتباط داخلی
-      - NEXT_PUBLIC_API_URL=http://api.ignitestack.localhost/api
+      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud/api
       - API_BASE_URL=http://custom-api:3000
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - STRAPI_API_URL=http://strapi:1337/api
@@ -496,7 +496,7 @@ services:
       - ignitestack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.localhost`)"
+      - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.cloud`)"
       - "traefik.http.routers.web-frontend.entrypoints=web"
       - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
 
@@ -525,7 +525,7 @@ services:
       - ignitestack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.admin-frontend.rule=Host(`admin.ignitestack.localhost`)"
+      - "traefik.http.routers.admin-frontend.rule=Host(`admin.ignitestack.cloud`)"
       - "traefik.http.routers.admin-frontend.entrypoints=web"
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
 
@@ -545,7 +545,7 @@ services:
       - ignitestack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.serverfrontend.rule=Host(`control.ignitestack.localhost`)"
+      - "traefik.http.routers.serverfrontend.rule=Host(`control.ignitestack.cloud`)"
       - "traefik.http.routers.serverfrontend.entrypoints=web"
       - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
 
@@ -589,7 +589,7 @@ services:
          condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.localhost`)"
+      - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.cloud`)"
       - "traefik.http.routers.cms.entrypoints=web"
       - "traefik.http.services.cms.loadbalancer.server.port=1337"
 
@@ -616,11 +616,11 @@ services:
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
-      - DASHBOARD_URL=http://dashboard.ignitestack.localhost
-      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.localhost,localhost,127.0.0.1
+      - DASHBOARD_URL=http://dashboard.ignitestack.cloud
+      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.cloud,localhost,127.0.0.1
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.saleor-api.rule=Host(`api-saleor.ignitestack.localhost`)"
+      - "traefik.http.routers.saleor-api.rule=Host(`api-saleor.ignitestack.cloud`)"
       - "traefik.http.routers.saleor-api.entrypoints=web"
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
 
@@ -630,13 +630,13 @@ services:
     ports:
       - "9000:80"
     environment:
-      - API_URL=http://api-saleor.ignitestack.localhost/graphql/
+      - API_URL=http://api-saleor.ignitestack.cloud/graphql/
     restart: unless-stopped
     networks:
       - ignitestack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.ignitestack.localhost`)"
+      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.ignitestack.cloud`)"
       - "traefik.http.routers.saleor-dashboard.entrypoints=web"
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
 
@@ -682,7 +682,7 @@ services:
       - ignitestack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.jaeger.rule=Host(`tracing.ignitestack.localhost`)"
+      - "traefik.http.routers.jaeger.rule=Host(`tracing.ignitestack.cloud`)"
       - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
 
   mailpit:
@@ -696,7 +696,7 @@ services:
       - ignitestack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.mailpit.rule=Host(`mail.ignitestack.localhost`)"
+      - "traefik.http.routers.mailpit.rule=Host(`mail.ignitestack.cloud`)"
       - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
   
   # --- MongoDB for Custom API ---
@@ -764,7 +764,7 @@ services:
     restart: unless-stopped
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.grafana.rule=Host(`monitor.ignitestack.localhost`)"
+      - "traefik.http.routers.grafana.rule=Host(`monitor.ignitestack.cloud`)"
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
 
   postgres-exporter:
@@ -799,7 +799,7 @@ services:
     restart: unless-stopped
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.pgadmin.rule=Host(`db.ignitestack.localhost`)"
+      - "traefik.http.routers.pgadmin.rule=Host(`db.ignitestack.cloud`)"
       - "traefik.http.services.pgadmin.loadbalancer.server.port=80"
 
   redis-commander:
@@ -816,7 +816,7 @@ services:
     restart: unless-stopped
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.redis.rule=Host(`redis.ignitestack.localhost`)"
+      - "traefik.http.routers.redis.rule=Host(`redis.ignitestack.cloud`)"
       - "traefik.http.services.redis.loadbalancer.server.port=8081"
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -863,6 +863,7 @@ volumes:
 
 networks:
   ignitestack-network:
+    name: ignitestack-network   # 👈 این خط رو حتماً بذار
     driver: bridge
     ipam:
       config:
