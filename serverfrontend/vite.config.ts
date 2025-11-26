@@ -9,6 +9,12 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 5173,
         host: '0.0.0.0',
+        // Allow requests from the control host used by IgniteStack
+        // `all` is permissive for local/dev environments
+        allowedHosts: [
+          'control.ignitestack.cloud',
+          'all',
+        ],
       },
       plugins: [react()],
       define: {
