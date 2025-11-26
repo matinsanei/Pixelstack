@@ -18,6 +18,13 @@ export default defineConfig({
     port: "4028",
     host: "0.0.0.0",
     strictPort: true,
-    allowedHosts: ['.amazonaws.com', '.builtwithrocket.new']
+    // Allow local development hostnames + production/test hostnames used by IgniteStack
+    allowedHosts: [
+      'admin.ignitestack.cloud',
+      'ignitestack.cloud',
+      'all',
+      '.amazonaws.com',
+      '.builtwithrocket.new',
+    ]
   }
 });
