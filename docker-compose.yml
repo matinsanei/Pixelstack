@@ -1,46 +1,446 @@
-# ===================================================================
-#         docker-compose.yml نهایی و یکپارچه برای پلتفرم
-# ===================================================================
 
 services:
-  # ===================================================================
-  # ===== DEPRECATED - NGINX ON VACATION (TECHNICAL DEBT) =====
-  # Nginx has been temporarily disabled in favor of Traefik.
-  # Traefik now handles ports 80/443 as the main entry point.
-  # Keep this configuration for potential future use.
-  # ===================================================================
-  # nginx:
-  #   image: nginx:1.25-alpine
-  #   container_name: ignitestack_nginx
-  #   ports:
-  #     - "80:80"    # پورت HTTP
-  #     - "443:443"  # پورت HTTPS (در آینده برای SSL)
-  #   volumes:
-  #     - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro # اتصال فایل کانفیگ Nginx
-  #     - ./nginx/conf.d:/etc/nginx/conf.d:ro # اتصال فایل‌های include ماژولار
-  #   depends_on:
-  #     web-frontend:
-  #       condition: service_started
-  #     custom-api:
-  #       condition: service_started
-  #     saleor-api:
-  #       condition: service_started
-  #     saleor-dashboard:
-  #       condition: service_started
-  #     serverfrontend:
-  #       condition: service_started
-  #   restart: unless-stopped
-  #   networks:
-  #     - ignitestack-network
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 10s
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 1. Traefik Reverse Proxy (The Gateway)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  traefik:
+    image: "traefik:v2.11"
+    container_name: "ignitestack_traefik_proxy"
+    command:
+      - "--api.insecure=true"
+      - "--api.dashboard=true"
+      - "--ping=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=ignitestack-network" # اشاره به شبکه واحد جدید
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--log.level=INFO"
+      - "--accesslog=true"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080" # داشبور ترافیک
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./traefik/letsencrypt:/letsencrypt"
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
-  # ===== سرویس‌های سفارشی شما (با کانتکست اصلاح شده) =====
-# ===== API مرکزی پروژه =====
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 2. PostgreSQL Cluster (Infrastructure DB)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  
+  # --- Primary Node ---
+  postgres-primary:
+    image: postgres:16-alpine
+    container_name: ignitestack_postgres_primary
+    hostname: postgres-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ignitestack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-ignitestack_db}
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+      - ./database-infrastructure/postgres/config/postgresql.primary.conf:/etc/postgresql/postgresql.conf
+      - ./database-infrastructure/postgres/config/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./database-infrastructure/postgres/init:/docker-entrypoint-initdb.d
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ignitestack} -d ${POSTGRES_DB:-ignitestack_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 3G
+        reservations:
+          cpus: '0.8'
+          memory: 1G
+
+  # --- Replica 1 ---
+  postgres-replica-1:
+    image: postgres:16-alpine
+    container_name: ignitestack_postgres_replica_1
+    hostname: postgres-replica-1
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ignitestack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-ignitestack_db}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_replica_1_data:/var/lib/postgresql/data
+      - ./database-infrastructure/postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
+      - ./database-infrastructure/postgres/scripts/setup-replica.sh:/docker-entrypoint-initdb.d/setup-replica.sh
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # --- Replica 2 ---
+  postgres-replica-2:
+    image: postgres:16-alpine
+    container_name: ignitestack_postgres_replica_2
+    hostname: postgres-replica-2
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ignitestack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-ignitestack_db}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_replica_2_data:/var/lib/postgresql/data
+      - ./database-infrastructure/postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
+      - ./database-infrastructure/postgres/scripts/setup-replica.sh:/docker-entrypoint-initdb.d/setup-replica.sh
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # --- PgBouncer ---
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: ignitestack_pgbouncer
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-ignitestack}:${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-ignitestack_db}"
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 10000
+      DEFAULT_POOL_SIZE: 100
+      MIN_POOL_SIZE: 20
+      RESERVE_POOL_SIZE: 20
+      MAX_DB_CONNECTIONS: 200
+      MAX_USER_CONNECTIONS: 200
+    ports:
+      - "6432:5432"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # ... ادامه در بخش دوم ...
+
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 3. Redis Sentinel Cluster (Cache & Session)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  
+  # --- Redis Master ---
+  redis-master:
+    image: redis:7.2-alpine
+    container_name: ignitestack_redis_master
+    hostname: redis-master
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_master_data:/data
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
+
+  # --- Redis Replica 1 ---
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: ignitestack_redis_replica_1
+    hostname: redis-replica-1
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --replicaof redis-master 6379
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_replica_1_data:/data
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # --- Redis Replica 2 ---
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: ignitestack_redis_replica_2
+    hostname: redis-replica-2
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --replicaof redis-master 6379
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_replica_2_data:/data
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # --- Redis Sentinels ---
+  redis-sentinel-1:
+    image: redis:7.2-alpine
+    container_name: ignitestack_redis_sentinel_1
+    hostname: redis-sentinel-1
+    command: redis-sentinel /etc/redis/sentinel.conf
+    ports:
+      - "26379:26379"
+    volumes:
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf
+      - redis_sentinel_1_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  redis-sentinel-2:
+    image: redis:7.2-alpine
+    container_name: ignitestack_redis_sentinel_2
+    hostname: redis-sentinel-2
+    command: redis-sentinel /etc/redis/sentinel.conf
+    ports:
+      - "26380:26379"
+    volumes:
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf
+      - redis_sentinel_2_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  redis-sentinel-3:
+    image: redis:7.2-alpine
+    container_name: ignitestack_redis_sentinel_3
+    hostname: redis-sentinel-3
+    command: redis-sentinel /etc/redis/sentinel.conf
+    ports:
+      - "26381:26379"
+    volumes:
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf
+      - redis_sentinel_3_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 4. ClickHouse Cluster (Analytics)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  
+  clickhouse-shard1:
+    image: clickhouse/clickhouse-server:23.12-alpine
+    container_name: ignitestack_clickhouse_shard1
+    hostname: clickhouse-shard1
+    ports:
+      - "8123:8123"
+      - "9900:9000"
+    volumes:
+      - clickhouse_shard1_data:/var/lib/clickhouse
+      - ./database-infrastructure/clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
+      - ./database-infrastructure/clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+  clickhouse-shard2:
+    image: clickhouse/clickhouse-server:23.12-alpine
+    container_name: ignitestack_clickhouse_shard2
+    hostname: clickhouse-shard2
+    ports:
+      - "8124:8123"
+      - "9901:9000"
+    volumes:
+      - clickhouse_shard2_data:/var/lib/clickhouse
+      - ./database-infrastructure/clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
+      - ./database-infrastructure/clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 5. MinIO Cluster (Object Storage)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  minio-1:
+    image: minio/minio:latest
+    container_name: ignitestack_minio_1
+    hostname: minio-1
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
+    ports:
+      - "9100:9000"
+      - "9101:9001"
+    volumes:
+      - minio_1_data_1:/data1
+      - minio_1_data_2:/data2
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  minio-2:
+    image: minio/minio:latest
+    container_name: ignitestack_minio_2
+    hostname: minio-2
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+    ports:
+      - "9110:9000"
+      - "9111:9001"
+    volumes:
+      - minio_2_data_1:/data1
+      - minio_2_data_2:/data2
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  minio-3:
+    image: minio/minio:latest
+    container_name: ignitestack_minio_3
+    hostname: minio-3
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+    ports:
+      - "9120:9000"
+      - "9121:9001"
+    volumes:
+      - minio_3_data_1:/data1
+      - minio_3_data_2:/data2
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  minio-4:
+    image: minio/minio:latest
+    container_name: ignitestack_minio_4
+    hostname: minio-4
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+    ports:
+      - "9130:9000"
+      - "9131:9001"
+    volumes:
+      - minio_4_data_1:/data1
+      - minio_4_data_2:/data2
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  minio-lb:
+    image: nginx:alpine
+    container_name: ignitestack_minio_lb
+    ports:
+      - "9005:9000"
+      - "5115:9001"
+    volumes:
+      - ./database-infrastructure/minio/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - minio-1
+      - minio-2
+      - minio-3
+      - minio-4
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  # ... ادامه در بخش سوم ...
+
+
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 6. Core Applications (Custom Apps)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
   custom-api:
     build:
       context: .
@@ -53,143 +453,64 @@ services:
     env_file:
       - .env
     environment:
-      - NODE_ENV=${NODE_ENV:-development} # 👈 برای دیباگ بهتر
-      # 👈 آدرس‌ها با اسم سرویس‌ها هماهنگ شدن
+      - NODE_ENV=${NODE_ENV:-development}
+      # اتصال به دیتابیس کلاستر اصلی
       - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ignitestack} 
-      - REDIS_URL=redis://custom-redis:6379 
+      - REDIS_URL=redis://redis-master:6379 
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - STRAPI_API_URL=http://strapi:1337/api # 👈 منتظر می‌مونه تا hostname: strapi بالا بیاد
-      # - JWT... (بقیه متغیرهای سکرت سر جاش)
-
+      - STRAPI_API_URL=http://strapi:1337/api
     networks:
-      - ignitestack-network # 👈 حالا کاملا عضوی از شبکه است
-      
+      - ignitestack-network
     depends_on:
-      mongodb:
+      redis-master:
         condition: service_healthy
-      custom-redis:
+      postgres-primary:
         condition: service_healthy
-      saleor-api:
-        condition: service_healthy
-      strapi-enterprise:       # 👈 اضافه شد: اول مطمئن شو استرپی بالا اومده
-        condition: service_started
-        
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.localhost`)"
+      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.localhost`) || Host(`192.168.183.128`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
-      
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
 
-  # web-frontend:
-  #   build:
-  #     context: .
-  #     dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
-  #     args:
-  #       - BUILDKIT_INLINE_CACHE=1
-  #     network: host
-  #   container_name: ignitestack_web_frontend
-  #   dns:
-  #     - 8.8.8.8
-  #     - 1.1.1.1
-  #   ports:
-  #     - "3001:3001"
-  #   environment:
-  #     - NODE_ENV=${NODE_ENV:-production}
-  #     - NEXT_PUBLIC_API_URL=http://custom-api:3000/api
-  #     - API_BASE_URL=http://custom-api:3000
-  #     - SALEOR_API_URL=http://saleor-api:8000/graphql/
-  #     - STRAPI_API_URL=http://strapi:1337/api
-  #     - HOSTNAME=0.0.0.0
-  #     - PORT=3001
-  #   env_file:
-  #     - .env
-  #   depends_on:
-  #     custom-api:
-  #       condition: service_started
-  #   restart: unless-stopped
-  #   networks:
-  #     - ignitestack-network
-  #   labels:
-  #     # Enable Traefik for this service
-  #     - "traefik.enable=true"
-  #     # Router configuration - Route traffic from ignitestack.localhost
-  #     - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.localhost`)"
-  #     - "traefik.http.routers.web-frontend.entrypoints=web"
-  #     # Service configuration - Forward to internal port 3001
-  #     - "traefik.http.services.web-frontend.loadbalancer.server.port=3001"
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3001/ || exit 1"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 40s
-
-# ===== فرانت‌اند اصلی فروشگاه (Next.js) =====
   web-frontend:
     build:
-      context: . 
-      dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile 
-      
-      args:
-        NEXT_PUBLIC_API_URL: http://api.ignitestack.localhost/api
-        API_BASE_URL: http://api.ignitestack.localhost/api
+      context: .
+      dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
     container_name: ignitestack_web_frontend
-    restart: unless-stopped
     dns:
       - 8.8.8.8
       - 1.1.1.1
-    env_file:
-      - .env
-  
     environment:
-      - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=http://custom-api:3000/api 
-      - API_BASE_URL=http://custom-api:3000/api
+      - NODE_ENV=${NODE_ENV:-production}
+      # استفاده از نام سرویس‌ها برای ارتباط داخلی
+      - NEXT_PUBLIC_API_URL=http://api.ignitestack.localhost/api
+      - API_BASE_URL=http://custom-api:3000
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - STRAPI_API_URL=http://strapi:1337/api
-      - PORT=3000 
-
+    env_file:
+      - .env
+    depends_on:
+      - custom-api
+    restart: unless-stopped
     networks:
       - ignitestack-network
-
-    depends_on:
-      custom-api:
-        condition: service_healthy
-      strapi-enterprise:
-        condition: service_started
-        
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.localhost`)"
       - "traefik.http.routers.web-frontend.entrypoints=web"
-      - "traefik.http.services.web-frontend.loadbalancer.server.port=3000" 
-
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-
+      - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
 
   admin-frontend:
     build:
       context: .
       dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile.dev
-      network: host
     container_name: ignitestack_admin_frontend
+    # نکته مهم: network host حذف شد تا ترافیک کار کند
     dns:
       - 8.8.8.8
       - 1.1.1.1
     ports:
-      - "5174:5173"
+      - "5174:5173" # مپ کردن پورت برای دسترسی دولوپمنت
     environment:
       - VITE_ADMIN_API_URL=http://192.168.183.128/api
       - NODE_ENV=development
@@ -198,64 +519,84 @@ services:
     env_file:
       - .env
     depends_on:
-      custom-api:
-        condition: service_started
+      - custom-api
     restart: unless-stopped
     networks:
       - ignitestack-network
     labels:
-      # Enable Traefik for admin panel
       - "traefik.enable=true"
-      # Router configuration - Route traffic from admin.ignitestack.localhost
       - "traefik.http.routers.admin-frontend.rule=Host(`admin.ignitestack.localhost`)"
       - "traefik.http.routers.admin-frontend.entrypoints=web"
-      # Service configuration - Forward to internal port 5173
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5173/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
 
-  # ===== دیتابیس بک‌اند سفارشی شما =====
-  mongodb:
-    image: mongo:6.0
-    container_name: ignitestack_mongodb
+  serverfrontend:
+    build:
+      context: .
+      dockerfile: ./serverfrontend/Dockerfile
+    container_name: ignitestack_serverfrontend
+    volumes:
+      - ./serverfrontend:/app:rw
+      - serverfrontend_node_modules:/app/node_modules
     environment:
-      - MONGO_INITDB_ROOT_USERNAME=${MONGODB_ROOT_USERNAME:-admin}
-      - MONGO_INITDB_ROOT_PASSWORD=${MONGODB_ROOT_PASSWORD:-strongPassword123}
-      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-ignitestack}
-    volumes:
-      - mongodb_data:/data/db
+      - NODE_ENV=development
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     restart: unless-stopped
     networks:
       - ignitestack-network
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.serverfrontend.rule=Host(`control.ignitestack.localhost`)"
+      - "traefik.http.routers.serverfrontend.entrypoints=web"
+      - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
 
-  custom-redis:
-    image: redis:7.0-alpine
-    container_name: ignitestack_custom_redis
-    command: redis-server --requirepass ${REDIS_PASSWORD:-redisPassword123}
-    volumes:
-      - custom_redis_data:/data
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 7. Strapi CMS (Enterprise)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  strapi-enterprise:
+    container_name: ignitestack_cms
+    hostname: strapi  
+    build:
+      context: ./cms-enterprise
+      dockerfile: Dockerfile
+    # نکته مهم: network host حذف شد. حالا در شبکه ignitestack است
+    ports:
+      - "1337:1337" 
     restart: unless-stopped
+    environment:
+      - DATABASE_CLIENT=postgres
+      # اشاره به کلاستر اصلی دیتابیس
+      - DATABASE_HOST=postgres-primary 
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=strapi_core_db
+      - DATABASE_USERNAME=ignitestack
+      - DATABASE_PASSWORD=ignitestack_secure_password_2025
+      - DATABASE_SSL=false
+      - NODE_ENV=development
+      - APP_KEYS=KeyA,KeyB,KeyC,KeyD
+      - API_TOKEN_SALT=RandomSaltHere
+      - ADMIN_JWT_SECRET=RandomSecretHere
+      - TRANSFER_TOKEN_SALT=RandomTransferSalt
+      - JWT_SECRET=RandomJWTSecret
     networks:
       - ignitestack-network
-    healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redisPassword123}", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+    volumes:
+      - ./cms-enterprise:/opt/app
+      - /opt/app/node_modules
+      - strapi_data:/opt/app/public/uploads
+    depends_on:
+      postgres-primary:
+         condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.localhost`)"
+      - "traefik.http.routers.cms.entrypoints=web"
+      - "traefik.http.services.cms.loadbalancer.server.port=1337"
 
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 8. Saleor Platform
+  # ═══════════════════════════════════════════════════════════════════════════════
 
-
-  # ===== سرویس‌های Saleor =====
   saleor-api:
     image: ghcr.io/saleor/saleor:3.22
     container_name: ignitestack_saleor_api
@@ -269,36 +610,19 @@ services:
         condition: service_healthy
       saleor-redis:
         condition: service_healthy
-      jaeger:
-        condition: service_started
-      mailpit:
-        condition: service_started
     volumes:
       - saleor-media:/app/media
     environment:
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
-      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@ignitestack.com}
-      - DASHBOARD_URL=http://dashboard.ignitestack.com
-      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.com,localhost,127.0.0.1,192.168.183.128,192.168.183.129
-      - SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
-    env_file:
-      - .env
+      - DASHBOARD_URL=http://dashboard.ignitestack.localhost
+      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.localhost,localhost,127.0.0.1
     labels:
-      # Enable Traefik for Saleor API
       - "traefik.enable=true"
-      # Router configuration - Route traffic from api-saleor.ignitestack.localhost
       - "traefik.http.routers.saleor-api.rule=Host(`api-saleor.ignitestack.localhost`)"
       - "traefik.http.routers.saleor-api.entrypoints=web"
-      # Service configuration - Forward to internal port 8000
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
-    healthcheck:
-      test: ["CMD-SHELL", "python -c 'import requests; requests.get(\"http://127.0.0.1:8000/\")' || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
 
   saleor-dashboard:
     image: ghcr.io/saleor/saleor-dashboard:3.22
@@ -306,24 +630,15 @@ services:
     ports:
       - "9000:80"
     environment:
-      - API_URL=http://192.168.183.128:8000/graphql/
+      - API_URL=http://api-saleor.ignitestack.localhost/graphql/
     restart: unless-stopped
     networks:
       - ignitestack-network
     labels:
-      # Enable Traefik for this service
       - "traefik.enable=true"
-      # Router configuration - Route traffic from dashboard.ignitestack.localhost
       - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.ignitestack.localhost`)"
       - "traefik.http.routers.saleor-dashboard.entrypoints=web"
-      # Service configuration - Forward to internal port 80
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:80/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
 
   saleor-db:
     image: library/postgres:15-alpine
@@ -366,19 +681,9 @@ services:
     networks:
       - ignitestack-network
     labels:
-      # Enable Traefik for Jaeger UI
       - "traefik.enable=true"
-      # Router configuration - Route traffic from tracing.ignitestack.localhost
       - "traefik.http.routers.jaeger.rule=Host(`tracing.ignitestack.localhost`)"
-      - "traefik.http.routers.jaeger.entrypoints=web"
-      # Service configuration - Forward to internal port 16686
       - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:16686/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
 
   mailpit:
     image: axllent/mailpit
@@ -390,171 +695,175 @@ services:
     networks:
       - ignitestack-network
     labels:
-      # Enable Traefik for Mailpit web interface
       - "traefik.enable=true"
-      # Router configuration - Route traffic from mail.ignitestack.localhost
       - "traefik.http.routers.mailpit.rule=Host(`mail.ignitestack.localhost`)"
-      - "traefik.http.routers.mailpit.entrypoints=web"
-      # Service configuration - Forward to internal port 8025 (web UI)
       - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
-
-  # ===== Server Frontend (React Control Center) =====
-  serverfrontend:
-    build:
-      context: .
-      dockerfile: ./serverfrontend/Dockerfile
-    container_name: ignitestack_serverfrontend
-    # Port not exposed externally - only accessible through nginx
-    volumes:
-      # Mount source code for live development (but preserve node_modules)
-      - ./serverfrontend:/app:rw
-      - serverfrontend_node_modules:/app/node_modules
+  
+  # --- MongoDB for Custom API ---
+  mongodb:
+    image: mongo:6.0
+    container_name: ignitestack_mongodb
     environment:
-      - NODE_ENV=development
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-    depends_on:
-      custom-api:
-        condition: service_started
+      - MONGO_INITDB_ROOT_USERNAME=${MONGODB_ROOT_USERNAME:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGODB_ROOT_PASSWORD:-strongPassword123}
+      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-ignitestack}
+    volumes:
+      - mongodb_data:/data/db
     restart: unless-stopped
     networks:
       - ignitestack-network
-    labels:
-      # Enable Traefik for server control panel
-      - "traefik.enable=true"
-      # Router configuration - Route traffic from control.ignitestack.localhost
-      - "traefik.http.routers.serverfrontend.rule=Host(`control.ignitestack.localhost`)"
-      - "traefik.http.routers.serverfrontend.entrypoints=web"
-      # Service configuration - Forward to internal port 5173
-      - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:5173/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-# STRAPI_DEPLOYMENTS_START
+  # ... ادامه در بخش آخر (Monitoring & Volumes) ...
 
-  strapi-enterprise:
-    container_name: ignitestack_cms
-    hostname: strapi  
-    build:
-      context: ./cms-enterprise
-      dockerfile: Dockerfile
-      network: host
-    restart: unless-stopped
-    environment:
-      - DATABASE_CLIENT=postgres
-      - DATABASE_HOST=postgres-primary
-      - DATABASE_PORT=5432
-      - DATABASE_NAME=strapi_core_db
-      - DATABASE_USERNAME=ignitestack
-      - DATABASE_PASSWORD=ignitestack_secure_password_2025
-      - DATABASE_SSL=false
-      - NODE_ENV=development
-      # کلیدهای امنیتی
-      - APP_KEYS=KeyA,KeyB,KeyC,KeyD
-      - API_TOKEN_SALT=RandomSaltHere
-      - ADMIN_JWT_SECRET=RandomSecretHere
-      - TRANSFER_TOKEN_SALT=RandomTransferSalt
-      - JWT_SECRET=RandomJWTSecret
-    networks:
-      - ignitestack-network
-      - db-network
-    volumes:
-      - ./cms-enterprise:/opt/app
-      - /opt/app/node_modules
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.localhost`)"
-      - "traefik.http.routers.cms.entrypoints=web"
-      - "traefik.http.services.cms.loadbalancer.server.port=1337"
-
-# STRAPI_DEPLOYMENTS_END
 
   # ═══════════════════════════════════════════════════════════════════════════════
-  # Traefik Reverse Proxy - IgniteStack
+  # 9. Monitoring & Admin Tools
   # ═══════════════════════════════════════════════════════════════════════════════
-  # Intelligent routing for all IgniteStack services
-  # Features:
-  #   - Automatic HTTPS with Let's Encrypt
-  #   - HTTP to HTTPS redirect
-  #   - Docker label-based routing
-  #   - Dashboard on port 8080
-  # ═══════════════════════════════════════════════════════════════════════════════
-  traefik:
-    image: "traefik:v2.11"
-    container_name: "ignitestack_traefik_proxy"
-    
-    command:
-      # API & Dashboard
-      - "--api.insecure=true"
-      - "--api.dashboard=true"
-      
-      # Ping endpoint for healthcheck
-      - "--ping=true"
-      
-      # Docker Provider
-      - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=ignitestack-network"
-      
-      # Entry Points
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      
-      # HTTP to HTTPS Redirect (DISABLED FOR DEVELOPMENT)
-      # Uncomment these lines for production to force HTTPS
-      # - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
-      # - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
-      # - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
-      
-      # Let's Encrypt (Automatic HTTPS)
-      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.email=your-email@example.com"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-      
-      # Logging
-      - "--log.level=INFO"
-      - "--accesslog=true"
-    
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ignitestack_prometheus
     ports:
-      - "80:80"       # HTTP
-      - "443:443"     # HTTPS
-      - "8080:8080"   # Dashboard
-    
+      - "9090:9090"
     volumes:
-      - "/var/run/docker.sock:/var/run/docker.sock:ro"
-      - "./traefik/letsencrypt:/letsencrypt"
-    
+      - ./database-infrastructure/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
     networks:
       - ignitestack-network
-    
     restart: unless-stopped
-    
-    healthcheck:
-      test: ["CMD", "traefik", "healthcheck", "--ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
 
-# =================== Volumes (فضاهای ذخیره‌سازی دائمی) ===================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ignitestack_grafana
+    user: "0"
+    ports:
+      - "3002:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana_secure_password}
+      GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "grafana-clickhouse-datasource"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./database-infrastructure/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./database-infrastructure/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - prometheus
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=Host(`monitor.ignitestack.localhost`)"
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: ignitestack_postgres_exporter
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-ignitestack}:${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-ignitestack_db}?sslmode=disable"
+    ports:
+      - "9187:9187"
+    depends_on:
+      - postgres-primary
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: ignitestack_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@ignitestack.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-pgadmin_secure_password}
+      PGADMIN_CONFIG_SERVER_MODE: 'True'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./database-infrastructure/postgres/pgadmin/servers.json:/pgadmin4/servers.json
+    depends_on:
+      - postgres-primary
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pgadmin.rule=Host(`db.ignitestack.localhost`)"
+      - "traefik.http.services.pgadmin.loadbalancer.server.port=80"
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: ignitestack_redis_commander
+    environment:
+      REDIS_HOSTS: "master:redis-master:6379:0:${REDIS_PASSWORD:-redis_secure_password_2025},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-redis_secure_password_2025}"
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis-master
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.redis.rule=Host(`redis.ignitestack.localhost`)"
+      - "traefik.http.services.redis.loadbalancer.server.port=8081"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                          VOLUMES CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
 volumes:
+  # --- Infrastructure ---
+  postgres_primary_data:
+  postgres_replica_1_data:
+  postgres_replica_2_data:
+  redis_master_data:
+  redis_replica_1_data:
+  redis_replica_2_data:
+  redis_sentinel_1_data:
+  redis_sentinel_2_data:
+  redis_sentinel_3_data:
+  clickhouse_shard1_data:
+  clickhouse_shard2_data:
+  minio_1_data_1:
+  minio_1_data_2:
+  minio_2_data_1:
+  minio_2_data_2:
+  minio_3_data_1:
+  minio_3_data_2:
+  minio_4_data_1:
+  minio_4_data_2:
+  prometheus_data:
+  grafana_data:
+  pgadmin_data:
+  
+  # --- Application Specific ---
   mongodb_data:
   saleor_db_data:
   saleor_redis_data:
   saleor-media:
   strapi_data:
-  strapi_database:
   custom_redis_data:
   serverfrontend_node_modules:
 
-# =================== Network (شبکه داخلی برای ارتباط سرویس‌ها) ===================
+# ═══════════════════════════════════════════════════════════════════════════════
+#                          NETWORK CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
 
 networks:
   ignitestack-network:
-    external: true
-  db-network:
-    external: true
-    name: database-infrastructure_db-network
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
