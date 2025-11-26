@@ -2,6 +2,7 @@
 #                 UNIFIED DOCKER COMPOSE - IgniteStack Platform
 # ═══════════════════════════════════════════════════════════════════════════════
 # تمام سرویس‌ها در یک فایل یکپارچه
+# contribution-check: commit created by matinsanei <saneimatin33@gmail.com> to verify GitHub contributions
 # ترافیک + دیتابیس + سرویس‌های اپلیکیشن
 
 services:
