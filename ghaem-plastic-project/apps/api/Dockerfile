@@ -56,10 +56,11 @@ ENV NODE_ENV=production
 ENV PORT=3000
 
 # کپی فایل‌های ضروری از builder
-COPY --from=builder /app/apps/api ./apps/api
+# copy built artifacts + runtime deps
+COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
 
 # ایجاد کاربر غیر root برای امنیت
@@ -77,5 +78,5 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:3000/health || exit 1
 
-# اجرای سرویس
-CMD ["node", "apps/api/server.js"]
+# اجرای سرویس از خروجی بیلد (dist)
+CMD ["node", "dist/server.js"]
