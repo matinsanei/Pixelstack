@@ -637,7 +637,7 @@ services:
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - DASHBOARD_URL=http://dashboard.ignitestack.cloud
-      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.cloud,localhost,127.0.0.1
+      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.cloud,localhost,127.0.0.1,192.168.183.128
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.saleor-api.rule=Host(`api-saleor.ignitestack.cloud`)"
@@ -883,7 +883,7 @@ volumes:
 
 networks:
   ignitestack-network:
-    name: ignitestack-network   # 👈 این خط رو حتماً بذار
+    name: ignitestack-network   
     driver: bridge
     ipam:
       config:
