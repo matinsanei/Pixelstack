@@ -17,12 +17,13 @@ interface PromotionalBannerProps {
   background_image?: MediaObject[];
 }
 
-// هلپر برای ساختن آدرس کامل عکس از استراپی
+import { getStrapiMediaUrl } from '../../lib/strapi';
+
+// helper that resolves a strapi image URL in a runtime-safe way
 const getStrapiMedia = (mediaObject: MediaObject[] | undefined): string | null => {
   const image = mediaObject?.[0];
   if (!image?.url) return null;
-  const apiUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
-  return image.url.startsWith('/') ? `${apiUrl}${image.url}` : image.url;
+  return getStrapiMediaUrl(image.url) || null;
 };
 
 const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {

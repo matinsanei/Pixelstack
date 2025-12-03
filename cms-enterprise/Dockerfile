@@ -1,7 +1,10 @@
-# استفاده از دبیان بجای آلپاین (سازگاری بهتر با نت ایران)
+# ==============================================================================
+#  IgniteStack - Strapi Enterprise Dockerfile (Final Floating Version)
+# ==============================================================================
+
 FROM node:18-slim
 
-# نصب ملزومات با سرورهای دبیان (که معمولا باز هستند)
+# 1. نصب ابزارهای سیستم
 RUN apt-get update && apt-get install -y \
     libvips-dev \
     git \
@@ -12,26 +15,26 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /opt/app
 
-# تنظیم دقیق تایم‌اوت برای مقابله با نوسان سرعت
-RUN npm config set fetch-retry-maxtimeout 600000 \
+# 2. تنظیمات شبکه
+RUN npm config set fetch-retry-maxtimeout 60000 \
     && npm config set fetch-retry-mintimeout 10000 \
-    && npm config set fetch-retries 5 \
-    && npm config set registry https://registry.npmmirror.com/
+    && npm config set fetch-retries 3 \
+    && npm config set registry https://registry.npmjs.org/
 
-# کپی پکیج‌ها
+# 3. فقط پکیج.جیسون
 COPY package.json ./
-COPY config ./config
 
-# این متغیر جلوی دانلود اضافی Sharp رو میگیره (حیاتی)
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
+ENV NODE_ENV=development
 
-# نصب بدون دردسر
-RUN npm install 
+# 4. نصب (NPM خودش بهترین نسخه 5 رو پیدا میکنه)
+RUN npm install --no-audit --fund
 
+# 5. بیلد نهایی
 COPY . .
-
-ENV PATH /opt/app/node_modules/.bin:$PATH
 RUN npm run build
 
+ENV PATH /opt/app/node_modules/.bin:$PATH
 EXPOSE 1337
+
 CMD ["npm", "run", "develop"]

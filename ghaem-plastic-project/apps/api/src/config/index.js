@@ -4,7 +4,9 @@ dotenv.config();
 // --- Server & Database ---
 export const PORT = process.env.PORT || 3000;
 export const MONGO_URI = process.env.MONGO_URI;
-export const STRAPI_API_URL = process.env.STRAPI_API_URL || 'http://localhost:1337';
+// prioritize STRAPI_API_URL from environment (server runtime in Docker).
+// fall back to internal container hostname to avoid localhost/::1 issues when running under Docker.
+export const STRAPI_API_URL = process.env.STRAPI_API_URL || 'http://strapi:1337';
 export const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN || '';
 // --- JWT Secrets ---
 export const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;

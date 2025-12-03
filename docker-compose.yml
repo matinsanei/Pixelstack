@@ -1,4 +1,3 @@
-
 services:
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1. Traefik Reverse Proxy (The Gateway)
@@ -476,9 +475,16 @@ services:
       - NODE_ENV=${NODE_ENV:-development}
       # اتصال به دیتابیس کلاستر اصلی
       - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ignitestack} 
-      - REDIS_URL=redis://redis-master:6379 
+      # Format: redis://:<PASSWORD>@<HOST>:<PORT>
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379 
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - STRAPI_API_URL=http://strapi:1337/api
+      - STRAPI_API_URL=http://strapi:1337
+      # Postgres connection (used by drizzle config)
+      - DB_HOST=${DB_HOST:-postgres-primary}
+      - DB_PORT=${DB_PORT:-5432}
+      - POSTGRES_USER=${POSTGRES_USER:-ignitestack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
+      - POSTGRES_DB=${POSTGRES_DB:-ignitestack_db}
     networks:
       - ignitestack-network
     depends_on:
@@ -500,13 +506,51 @@ services:
     dns:
       - 8.8.8.8
       - 1.1.1.1
+
+      
+    # environment:
+    #   - NODE_ENV=${NODE_ENV:-production}
+    #   # استفاده از نام سرویس‌ها برای ارتباط داخلی
+    #   - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud/api
+    #   - API_BASE_URL=http://custom-api:3000
+    #   - SALEOR_API_URL=http://saleor-api:8000/graphql/
+    #   - STRAPI_API_URL=http://strapi:1337/api
+
+
     environment:
       - NODE_ENV=${NODE_ENV:-production}
-      # استفاده از نام سرویس‌ها برای ارتباط داخلی
-      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud/api
+
+      # -----------------------------------------------------------------------
+      # 1. Custom API (سمت مرورگر)
+      # مرورگر این را می‌بیند. چون ترافیک (Traefik) روی پورت 80 است، پورت نمی‌نویسیم.
+      # نکته مهم: اگر کد فرانت شما (مثل بکند) خودش /api اضافه می‌کند، این خط عالی است.
+      # اگر خطا داد، فقط کافیست تهِ این خط /api اضافه کنید.
+      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
+      # Expose Strapi root URL to the browser (build-time — will be baked into JS)
+      - STRAPI_API_URL=http://cms.ignitestack.cloud
+      - NEXT_PUBLIC_STRAPI_API_URL=http://cms.ignitestack.cloud
+
+      # -----------------------------------------------------------------------
+      # 2. Custom API (سمت سرور Next.js)
+      # وقتی خودِ سرورِ فرانت می‌خواد به بک‌ند وصل شه (SSR).
+      # چون توی یک شبکه داکر هستند، مستقیم به اسم کانتینر (custom-api) و پورت (3000) وصل میشه.
       - API_BASE_URL=http://custom-api:3000
+      # -----------------------------------------------------------------------
+      # 3. Saleor (فروشگاه)
+      # معمولاً گراف‌کیوال روی مسیر مشخصی است. اگر این کار میکنه دست نزن.
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - STRAPI_API_URL=http://strapi:1337/api
+
+      # -----------------------------------------------------------------------
+      # 4. Strapi (مدیریت محتوا)
+      # نکته مرگ و زندگی: تهِ این آدرس نباید /api باشد.
+      # چون خود استرپی یا کدهای فرانت، بعداً /api رو بهش میچسبونن.
+      # ما اینجا فقط "ریشه" سرور رو میدیم.
+      # Server-side should use the internal Docker service name so Next.js SSR and image optimizer
+      # can reach Strapi inside the Docker network.
+      - STRAPI_API_URL=http://strapi:1337
+
+
+
     env_file:
       - .env
     depends_on:
@@ -582,6 +626,7 @@ services:
     # نکته مهم: network host حذف شد. حالا در شبکه ignitestack است
     ports:
       - "1337:1337" 
+      - "5173:5173"
     restart: unless-stopped
     environment:
       - DATABASE_CLIENT=postgres
@@ -601,9 +646,9 @@ services:
     networks:
       - ignitestack-network
     volumes:
-      - ./cms-enterprise:/opt/app
-      - /opt/app/node_modules
-      - strapi_data:/opt/app/public/uploads
+      - ./cms-enterprise:/opt/app            
+      - /opt/app/node_modules                 
+      - strapi_data:/opt/app/public/uploads   
     depends_on:
       postgres-primary:
          condition: service_healthy

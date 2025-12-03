@@ -1,0 +1,15 @@
+{
+  "collectionName": "components_blocks_hero_carousels",
+  "info": {
+    "displayName": "HeroCarousel"
+  },
+  "options": {},
+  "attributes": {
+    "heroslider": {
+      "type": "component",
+      "component": "blocks.slide",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

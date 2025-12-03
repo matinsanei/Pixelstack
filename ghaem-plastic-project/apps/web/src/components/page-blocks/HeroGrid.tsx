@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { ArrowRight, ExternalLink, Tag } from 'lucide-react';
+import { getStrapiMediaUrl } from '../../lib/strapi';
 import { Variants } from 'framer-motion';
 
 // Types - Fixed and improved
@@ -39,8 +40,7 @@ interface HeroGridProps {
 const getStrapiMedia = (mediaObject?: MediaObject[]): string => {
   const image = mediaObject?.[0];
   if (!image?.url) return '/fallback.jpg';
-  const apiUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
-  return image.url.startsWith('/') ? `${apiUrl}${image.url}` : image.url;
+  return getStrapiMediaUrl(image.url) || '/fallback.jpg';
 };
 
 // Animation variants - optimized to run once

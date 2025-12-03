@@ -1,0 +1,28 @@
+{
+  "collectionName": "components_blocks_hot_deals",
+  "info": {
+    "displayName": "HotDeals"
+  },
+  "options": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "media",
+      "multiple": true,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    },
+    "deals": {
+      "type": "component",
+      "component": "blocks.hot-deal-item",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

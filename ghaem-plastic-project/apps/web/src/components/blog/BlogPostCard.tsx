@@ -3,10 +3,10 @@
 import React from 'react';
 import Link from 'next/link'; // استفاده از Link مخصوص Next.js
 import Image from 'next/image';
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
 // ✅ برای آدرس عکس‌ها همچنان به این متغیر نیاز داریم
 // در Next.js از NEXT_PUBLIC_... استفاده می‌کنیم
-const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || '';
 
 // ============================================================================
 // تعریف تایپ‌ها (Interfaces) برای داده‌های ورودی
@@ -51,9 +51,8 @@ const BlogPostCard: React.FC<BlogPostCardProps> = ({ post }) => {
 
   const { slug, title, excerpt, author, publishedDate, coverImage } = post;
 
-  const thumbnailUrl = coverImage?.formats?.thumbnail?.url
-    ? `${STRAPI_BASE_URL}${coverImage.formats.thumbnail.url}`
-    : (coverImage?.url ? `${STRAPI_BASE_URL}${coverImage.url}` : '/images/placeholder.jpg');
+  const thumbnailPath = coverImage?.formats?.thumbnail?.url ?? coverImage?.url;
+  const thumbnailUrl = thumbnailPath ? (getStrapiMediaUrl(thumbnailPath) || '/images/placeholder.jpg') : '/images/placeholder.jpg';
 
   return (
     <Link 

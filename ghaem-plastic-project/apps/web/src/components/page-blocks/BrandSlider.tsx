@@ -21,11 +21,12 @@ interface BrandSliderProps {
   BrandLogo?: BrandLogo[];
 }
 
+import { getStrapiMediaUrl } from '../../lib/strapi';
+
 const getStrapiMedia = (mediaObject: MediaObject[] | MediaObject): string => {
   const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
   if (!image?.url) return '/path/to/fallback-logo.png';
-  const apiUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
-  return image.url.startsWith('/') ? `${apiUrl}${image.url}` : image.url;
+  return getStrapiMediaUrl(image.url) || '/path/to/fallback-logo.png';
 };
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {

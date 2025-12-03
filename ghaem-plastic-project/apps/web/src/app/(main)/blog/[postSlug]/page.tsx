@@ -3,9 +3,12 @@ import Image from 'next/image';
 import type { Metadata } from 'next';
 
 import { getPostBySlug, BlogPost } from '@/services/blog.api.service';
+import { getStrapiMediaUrl } from '../../../../lib/strapi';
 import PostContent from './PostContent';
 
-const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || 'http://localhost:1337';
+// Server-side pages should use the internal STRAPI_API_URL (set in server env / docker)
+// No hardcoded localhost fallbacks here — rely on env configuration.
+// getStrapiMediaUrl will resolve to process.env.STRAPI_API_URL on the server.
 const FALLBACK_IMAGE = '/images/fallback-blog.jpg'; // مسیر تصویر پیش‌فرض خود را وارد کنید
 
 // ✅ ۱. تعریف یک اینترفیس مشخص برای Props جهت خوانایی و استفاده مجدد
@@ -35,8 +38,8 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
       description: post.excerpt || '',
       images: [
         {
-          url: post.imageUrl 
-            ? (post.imageUrl.startsWith('/') ? `${STRAPI_BASE_URL}${post.imageUrl}` : post.imageUrl) 
+          url: post.imageUrl
+            ? (post.imageUrl.startsWith('/') ? (getStrapiMediaUrl(post.imageUrl) || FALLBACK_IMAGE) : post.imageUrl)
             : FALLBACK_IMAGE,
           width: 1200,
           height: 630,
@@ -58,7 +61,7 @@ const SinglePostPage = async ({ params }: PostPageProps) => {
 
   // ✅ ۴. منطق مربوط به تصویر شاخص با در نظر گرفتن تصویر پیش‌فرض
   const featureImageUrl = post.imageUrl
-    ? (post.imageUrl.startsWith('/') ? `${STRAPI_BASE_URL}${post.imageUrl}` : post.imageUrl)
+    ? (post.imageUrl.startsWith('/') ? (getStrapiMediaUrl(post.imageUrl) || FALLBACK_IMAGE) : post.imageUrl)
     : FALLBACK_IMAGE;
 
   // منطق پردازش محتوا (بدون تغییر)

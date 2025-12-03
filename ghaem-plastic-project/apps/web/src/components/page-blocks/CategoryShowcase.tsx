@@ -1,12 +1,7 @@
 import React, { useState, useEffect, memo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-
-// Utility function for Strapi media URL
-const getStrapiMedia = (url: string): string => {
-  const STRAPI_URL = process.env.NEXT_PUBLIC_STRAPI_URL || 'http://strapi:1337';
-  return url.startsWith('http') ? url : `${STRAPI_URL}${url}`;
-};
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
 interface StrapiImage {
   id: number;
@@ -79,7 +74,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
                     className="flex-shrink-0 w-28 h-28 rounded-2xl bg-gray-100 shadow-sm relative overflow-hidden hover:shadow-md hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <Image
-                      src={getStrapiMedia(imageUrl)}
+                      src={getStrapiMediaUrl(imageUrl)}
                       alt={category.image?.alternativeText || category.title}
                       fill
                       sizes="112px"

@@ -1,0 +1,13 @@
+{
+  "collectionName": "components_blocks_product_references",
+  "info": {
+    "displayName": "ProductReference"
+  },
+  "options": {},
+  "attributes": {
+    "saleor_id": {
+      "type": "string"
+    }
+  },
+  "config": {}
+}

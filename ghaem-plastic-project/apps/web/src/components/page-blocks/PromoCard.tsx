@@ -5,6 +5,7 @@ import Link from 'next/link'; // ✅ استفاده از Link کامپوننت N
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { FiArrowRight } from 'react-icons/fi';
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
 // تعریف نوع برای پراپ‌ها
 interface MediaObject {
@@ -28,9 +29,7 @@ interface PromoCardProps {
 const getStrapiMedia = (mediaObject: MediaObject[] | undefined): string => {
   const image = mediaObject?.[0];
   if (!image?.url) return '/path/to/fallback-image.jpg';
-  // ✅ از متغیرهای محیطی Next.js استفاده می‌کنیم
-  const apiUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
-  return image.url.startsWith('/') ? `${apiUrl}${image.url}` : image.url;
+  return getStrapiMediaUrl(image.url) || '/path/to/fallback-image.jpg';
 };
 
 const PromoCard: React.FC<PromoCardProps> = ({ card }) => {

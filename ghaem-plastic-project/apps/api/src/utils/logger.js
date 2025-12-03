@@ -1,29 +1,39 @@
 // A simple logger utility with colored output
 
-import chalk from 'chalk'; // ایمپورت کردن کتابخانه chalk
+// Load chalk in an ESM-safe way (supports chalk v5). Use top-level await so imports are
+// resolved synchronously during module initialization. If chalk isn't available, fall
+// back to no-op color functions so logging keeps working.
+let chalk;
+try {
+  const mod = await import('chalk');
+  // chalk v5 exports default; if it's a CJS package it'll sit on the module namespace
+  chalk = (mod && (mod.default ?? mod));
+} catch (err) {
+  chalk = {
+    blue: (s) => s,
+    yellow: (s) => s,
+    red: (s) => s,
+    green: (s) => s,
+    gray: (s) => s,
+  };
+}
 
 const getTimestamp = () => new Date().toISOString();
 
 export const logger = {
   info: (message, ...args) => {
-    // رنگ آبی برای INFO
     console.log(chalk.blue(`[INFO] ${getTimestamp()}: ${message}`), ...args);
   },
   warn: (message, ...args) => {
-    // رنگ زرد برای WARN
     console.warn(chalk.yellow(`[WARN] ${getTimestamp()}: ${message}`), ...args);
   },
   error: (message, ...args) => {
-    // رنگ قرمز برای ERROR
     console.error(chalk.red(`[ERROR] ${getTimestamp()}: ${message}`), ...args);
   },
-  // می‌تونی متدهای جدیدی برای رنگ‌های دیگه هم اضافه کنی
   success: (message, ...args) => {
-    // رنگ سبز برای SUCCESS
     console.log(chalk.green(`[SUCCESS] ${getTimestamp()}: ${message}`), ...args);
   },
   debug: (message, ...args) => {
-    // رنگ خاکستری برای DEBUG
     console.log(chalk.gray(`[DEBUG] ${getTimestamp()}: ${message}`), ...args);
   }
 };

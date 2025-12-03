@@ -1,0 +1,18 @@
+{
+  "collectionName": "components_blocks_brand_sliders",
+  "info": {
+    "displayName": "BrandSlider"
+  },
+  "options": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "BrandLogo": {
+      "type": "component",
+      "component": "blocks.brand-logo",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

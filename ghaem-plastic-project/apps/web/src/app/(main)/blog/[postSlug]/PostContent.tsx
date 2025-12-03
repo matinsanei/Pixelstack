@@ -3,11 +3,11 @@
 
 import React, { useMemo } from 'react';
 import ReactMarkdown, { Components } from 'react-markdown';
+import { getStrapiMediaUrl } from '../../../../lib/strapi';
 import remarkGfm from 'remark-gfm';
 import DOMPurify from 'dompurify';
 import Image from 'next/image';
 
-const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || 'http://localhost:1337';
 const FALLBACK_IMAGE = '/fallback-image.jpg';
 
 interface RenderSafeHTMLProps {
@@ -19,7 +19,7 @@ const RenderSafeHTML: React.FC<RenderSafeHTMLProps> = ({ htmlContent, className 
   const processedHtml = useMemo(() => {
     const replacedHtml = htmlContent.replace(
       /(<img[^>]+src=["'])(\/[^"']+)(["'][^>]*>)/gi,
-      `$1${STRAPI_BASE_URL}$2$3`
+      (match, p1, p2, p3) => `${p1}${getStrapiMediaUrl(p2) || p2}${p3}`
     );
     console.log('[RenderSafeHTML] Processed HTML:', replacedHtml);
     return replacedHtml;
@@ -69,7 +69,7 @@ const PostContent: React.FC<PostContentProps> = ({ content, isFencedHtml, htmlCo
 
                 if (typeof props.src === 'string') {
                   finalSrc = props.src.startsWith('/')
-                    ? `${STRAPI_BASE_URL}${props.src}`
+                    ? (getStrapiMediaUrl(props.src) || props.src)
                     : props.src;
                 }
                 console.log('[ReactMarkdown] Image src:', finalSrc);

@@ -1,0 +1,18 @@
+{
+  "collectionName": "components_blocks_icon_grids",
+  "info": {
+    "displayName": "IconGrid"
+  },
+  "options": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "IconItem": {
+      "type": "component",
+      "component": "blocks.icon-item",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

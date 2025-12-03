@@ -1,0 +1,41 @@
+{
+  "kind": "collectionType",
+  "collectionName": "pages",
+  "info": {
+    "singularName": "page",
+    "pluralName": "pages",
+    "displayName": "Page"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "layout": {
+      "type": "dynamiczone",
+      "components": [
+        "blocks.promotional-banner",
+        "blocks.new-products",
+        "blocks.marquee",
+        "blocks.icon-grid",
+        "blocks.hot-deals",
+        "blocks.hero-grid",
+        "blocks.hero-carousel",
+        "blocks.featured-products",
+        "blocks.daily-deal",
+        "blocks.category-showcase",
+        "blocks.categories",
+        "blocks.card",
+        "blocks.card-showcase",
+        "blocks.brand-slider"
+      ]
+    },
+    "slug": {
+      "type": "uid",
+      "targetField": "title"
+    }
+  }
+}

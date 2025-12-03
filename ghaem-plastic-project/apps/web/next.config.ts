@@ -71,13 +71,14 @@ const nextConfig = {
   },
   
   images: {
-    domains: ['localhost'],
+    // allow images from public CMS domain and internal Strapi hostname
+    domains: ['cms.ignitestack.cloud', 'strapi'],
     unoptimized: process.env.NODE_ENV === 'development',
     remotePatterns: [
       { protocol: 'https', hostname: 'images.unsplash.com' },
       { protocol: 'https', hostname: 'via.placeholder.com' },
-      { protocol: 'http', hostname: 'localhost', port: '8000', pathname: '/media/**' },
-      { protocol: 'http', hostname: 'localhost', port: '1337', pathname: '/uploads/**' },
+      { protocol: 'http', hostname: 'cms.ignitestack.cloud', pathname: '/media/**' },
+      { protocol: 'http', hostname: 'strapi', port: '1337', pathname: '/uploads/**' },
     ],
   },
 };

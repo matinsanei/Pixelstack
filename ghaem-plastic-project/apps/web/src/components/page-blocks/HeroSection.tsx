@@ -5,6 +5,7 @@ import { motion, Variants } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
 // --- وارد کردن کامپوننت‌ها و ماژول‌های Swiper ---
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -54,12 +55,11 @@ const getStrapiMedia = (
   if (!media) {
     return '/fallback.jpg';
   }
-  const baseUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
   let imageUrl = media.url;
   if (size !== 'original' && media.formats?.[size]?.url) {
     imageUrl = media.formats[size].url;
   }
-  return imageUrl.startsWith('/') ? `${baseUrl}${imageUrl}` : imageUrl;
+  return getStrapiMediaUrl(imageUrl) || '/fallback.jpg';
 };
 
 // --- Slide Component ---

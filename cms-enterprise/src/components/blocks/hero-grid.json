@@ -1,0 +1,48 @@
+{
+  "collectionName": "components_blocks_hero_grids",
+  "info": {
+    "displayName": "HeroGrid"
+  },
+  "options": {},
+  "attributes": {
+    "main_eyebrow": {
+      "type": "string"
+    },
+    "main_title": {
+      "type": "string"
+    },
+    "main_subtitle": {
+      "type": "string"
+    },
+    "main_description": {
+      "type": "string"
+    },
+    "main_button_text": {
+      "type": "string"
+    },
+    "main_button_link": {
+      "type": "string"
+    },
+    "main_image": {
+      "type": "media",
+      "multiple": true,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    },
+    "side_cards": {
+      "type": "component",
+      "component": "blocks.promo-card",
+      "repeatable": true
+    },
+    "bottom_cards": {
+      "type": "component",
+      "component": "blocks.promo-card",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

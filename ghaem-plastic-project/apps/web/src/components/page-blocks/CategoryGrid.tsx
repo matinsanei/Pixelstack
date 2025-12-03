@@ -34,8 +34,9 @@ interface CategoryGridProps {
 // ============================================================================
 // 2. هوک سفارشی برای مدیریت تصاویر Strapi با پشتیبانی از next/image
 // ============================================================================
+import { getStrapiMediaUrl } from '../../lib/strapi';
+
 const useStrapiMedia = (mediaObject: CategoryItem['icon'] | undefined): { src: string } => {
-  const apiUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
   const fallbackImage = { src: '/fallback-category-image.svg' };
 
   const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
@@ -44,7 +45,7 @@ const useStrapiMedia = (mediaObject: CategoryItem['icon'] | undefined): { src: s
     return fallbackImage;
   }
 
-  const src = image.url.startsWith('/') ? `${apiUrl}${image.url}` : image.url;
+  const src = getStrapiMediaUrl(image.url) || fallbackImage.src;
   return { src };
 };
 

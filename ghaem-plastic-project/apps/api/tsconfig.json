@@ -2,8 +2,8 @@
   "compilerOptions": {
     /* 1. تنظیمات بیسیک */
     "target": "ES2020",
-    "module": "commonjs",
-    "moduleResolution": "node",
+    "module": "NodeNext",
+    "moduleResolution": "nodeNext",
     "baseUrl": ".",
     "outDir": "./dist",
     "rootDir": "./src",
@@ -14,6 +14,9 @@
     "noImplicitAny": false,
     "strict": false,
     "esModuleInterop": true,
+    "skipDefaultLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true

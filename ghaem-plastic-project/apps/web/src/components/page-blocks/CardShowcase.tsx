@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
 // --- تعریف تایپ‌ها بر اساس ساختار Strapi ---
 interface Media {
@@ -26,12 +27,8 @@ interface CardShowcaseProps {
 
 // --- هلپر برای دریافت URL تصویر از Strapi ---
 const getStrapiImageUrl = (media: Media): string => {
-  if (!media?.url) {
-    return '/fallback.jpg';
-  }
-  const baseUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://strapi:1337';
-  const url = media.url;
-  return url.startsWith('/') ? `${baseUrl}${url}` : url;
+  if (!media?.url) return '/fallback.jpg';
+  return getStrapiMediaUrl(media.url) || '/fallback.jpg';
 };
 
 // --- کامپوننت برای یک کارت تکی ---

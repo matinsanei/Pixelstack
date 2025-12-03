@@ -35,7 +35,7 @@ RUN pnpm config set registry https://registry.npmjs.org \
  && pnpm config set fetch-retry-mintimeout 20000 \
  && pnpm config set fetch-retry-maxtimeout 120000 \
  && pnpm config set network-timeout 120000 \
- && pnpm install --filter api... --no-frozen-lockfile
+ && pnpm install --filter api... --no-frozen-lockfile --shamefully-hoist
 
 # کپی سورس کد API
 COPY ghaem-plastic-project/apps/api ./apps/api
