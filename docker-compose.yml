@@ -527,7 +527,6 @@ services:
       # اگر خطا داد، فقط کافیست تهِ این خط /api اضافه کنید.
       - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
       # Expose Strapi root URL to the browser (build-time — will be baked into JS)
-      - STRAPI_API_URL=http://cms.ignitestack.cloud
       - NEXT_PUBLIC_STRAPI_API_URL=http://cms.ignitestack.cloud
 
       # -----------------------------------------------------------------------
@@ -547,7 +546,10 @@ services:
       # ما اینجا فقط "ریشه" سرور رو میدیم.
       # Server-side should use the internal Docker service name so Next.js SSR and image optimizer
       # can reach Strapi inside the Docker network.
-      - STRAPI_API_URL=http://strapi:1337
+      # Server-side (SSR) Strapi URL — use the internal service name so Next.js can reach
+      # the CMS from inside the Docker network. Using the service name ensures stable
+      # resolution regardless of container hostnames.
+      - STRAPI_API_URL=http://strapi-enterprise:1337
 
 
 
