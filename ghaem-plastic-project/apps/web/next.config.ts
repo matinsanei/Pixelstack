@@ -78,6 +78,13 @@ const nextConfig = {
       { protocol: 'https', hostname: 'images.unsplash.com' },
       { protocol: 'https', hostname: 'via.placeholder.com' },
       { protocol: 'http', hostname: 'cms.ignitestack.cloud', pathname: '/media/**' },
+      // allow CMS uploads pattern as well (explicit upload path)
+      { protocol: 'http', hostname: 'cms.ignitestack.cloud', pathname: '/uploads/**' },
+      // allow local dev (when running Strapi on localhost:1337)
+      { protocol: 'http', hostname: 'localhost', port: '1337', pathname: '/uploads/**' },
+      // allow internal docker service name used by the Strapi compose service
+      { protocol: 'http', hostname: 'strapi-enterprise', port: '1337', pathname: '/uploads/**' },
+      // keep existing internal strapi host (backwards-compat)
       { protocol: 'http', hostname: 'strapi', port: '1337', pathname: '/uploads/**' },
     ],
   },
