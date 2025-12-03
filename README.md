@@ -1,190 +1,277 @@
-# 🔥 IgniteStack
+# IgniteStack Enterprise
 
-[![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE.md)
-[![Status: Active](https://img.shields.io/badge/Status-Active-success.svg)]()
-[![Dockerized](https://img.shields.io/badge/Dockerized-Yes-blue.svg?logo=docker)]()
+![Status](https://img.shields.io/badge/status-production--ready-blue?style=flat-square)
+![Architecture](https://img.shields.io/badge/architecture-microservices-orange?style=flat-square)
+![License](https://img.shields.io/badge/license-proprietary-red?style=flat-square)
+![Infrastructure](https://img.shields.io/badge/infrastructure-Docker_Orchestrated-blueviolet?style=flat-square)
 
-**IgniteStack is a production-ready, containerized platform accelerator for building powerful headless e-commerce solutions. It seamlessly integrates Strapi, Saleor, and a custom Node.js orchestrator with a high-performance Next.js frontend.**
+**IgniteStack** is a high-performance, high-availability **Digital Experience Platform (DXP)** engineered for modern enterprise commerce.
 
-This boilerplate is designed to save developers and agencies hundreds of hours in setup, configuration, and debugging, allowing them to focus on building unique features from day one.
+It unifies the flexibility of **Headless Architecture** with the robustness of a **Clustered Infrastructure**. Unlike monolithic solutions, IgniteStack decouples the presentation layer from complex business logic and data persistence, orchestrated entirely via Docker for a consistent, reproducible environment.
 
 ---
 
-## 🏛️ Core Philosophy
+## 🏛️ System Philosophy
 
-The modern e-commerce landscape requires a complex interplay of services: a headless CMS for content, a robust e-commerce engine for transactions, and a custom backend for unique business logic. Setting up this infrastructure is a significant, time-consuming, and error-prone challenge.
+This platform was built to solve specific enterprise challenges: **Scale, Observability, and Agility**.
 
-**IgniteStack solves this problem.** It provides a stable, pre-configured, and fully containerized foundation, allowing you to launch sophisticated projects with confidence and speed.
+*   **Orchestration over Integration:** Instead of point-to-point connections, a central **Node.js Orchestrator** manages data flow between the CMS (Strapi) and the Commerce Engine (Saleor).
+*   **Zero Single Point of Failure (SPoF):** The data layer implements redundancy via **PostgreSQL Clustering** and **Redis Sentinels** to ensure continuous operation during component failures.
+*   **Server-Driven UI:** The frontend architecture delegates layout logic to the CMS, allowing marketing teams to recompose pages without developer intervention.
 
-## ✨ Key Features
+---
 
--   **Monorepo Architecture:** Managed with `pnpm workspaces` for clean, centralized dependency management.
--   **Integrated Core Services:**
-    -   **Strapi v5:** For flexible, headless content management.
-    -   **Saleor:** A GraphQL-first, enterprise-ready e-commerce engine.
--   **Custom Orchestrator API:** A powerful Node.js (Express.js) backend that acts as the central engine, connecting services and implementing custom business logic.
--   **High-Performance Frontend:** A modern, server-side rendered frontend built with **Next.js** and React.
--   **Fully Containerized:** The entire platform (13+ services) is managed by **Docker Compose** for consistent environments and easy deployment.
--   **Production-Ready:** Includes an **Nginx** reverse proxy for routing, security, and serving all applications under a single domain.
+## 🏗️ High-Level Architecture
 
-## 🏗️ Architecture Diagram
-
-This diagram illustrates the high-level architecture and data flow within IgniteStack:
+The system operates within a secure internal network (`ignitestack-network`), isolated from the host, with **Traefik** serving as the exclusive Edge Router and Load Balancer.
 
 ```mermaid
 graph TD
-    subgraph "User's Browser"
-        A[User]
+    Client[User Browser] -->|HTTPS/443| Traefik[Traefik Edge Router]
+
+    subgraph "DMZ - Application Layer"
+        Traefik -->|Storefront| NextJS[Next.js Frontend]
+        Traefik -->|Admin Ops| AdminFE[Admin Dashboard]
+        Traefik -->|Orchestrator| CustomAPI[Node.js Logic Layer]
     end
 
-    subgraph "Server (VM)"
-        B[Nginx Reverse Proxy]
-
-        subgraph "Docker Network"
-            C[Next.js Frontend]
-            D[React Admin Panel]
-            E[Custom API / Orchestrator]
-            F[Strapi CMS]
-            G[Saleor API]
-            H[MongoDB]
-            I[PostgreSQL]
-            J[Redis]
-            K[...]
-        end
+    subgraph "Core Domain Services"
+        Traefik -->|Content| Strapi[Strapi v5 Enterprise]
+        Traefik -->|Commerce| Saleor[Saleor API]
     end
 
-    A --> B
-    B -- / --> C
-    B -- /admin/ --> D
-    B -- /strapi/ --> F
-    B -- /api/ --> E
+    subgraph "Data Persistence & HA Layer"
+        Strapi & CustomAPI --> PgPool[PgBouncer]
+        PgPool --> PgMaster[(PostgreSQL Master)]
+        PgMaster -->|Replication| PgSlave1[(Postgres Replica 1)]
+        PgMaster -->|Replication| PgSlave2[(Postgres Replica 2)]
+        
+        Saleor & CustomAPI --> RedisM[Redis Master]
+        RedisM -.->|Failover| RedisSentinel[Redis Sentinels]
+        
+        Saleor --> ClickHouse[ClickHouse Analytics]
+        Strapi --> MinIO[MinIO Object Storage]
+    end
 
-    C --> E
-    D --> E
-
-    E --> F
-    E --> G
-    E --> H
-
-    F --> I
-    G --> I
-    G --> J
+    subgraph "Observability Stack"
+        Prometheus -->|Scrape Metrics| Traefik & PgMaster & RedisM
+        Grafana -->|Visualize| Prometheus & ClickHouse
+        Jaeger -->|Trace| CustomAPI & Saleor
+    end
 ```
 
-## 🛠️ Tech Stack
+## ✨ Key Capabilities
 
--   **Frontend:** Next.js, React, Tailwind CSS
--   **Backend (Orchestrator):** Node.js, Express.js
--   **CMS:** Strapi v5
--   **E-commerce:** Saleor
--   **Databases:** PostgreSQL, MongoDB, SQLite, Redis
--   **DevOps:** Docker, Docker Compose, Nginx
--   **Package Manager:** pnpm
+| Feature | Description | Technology |
+| :--- | :--- | :--- |
+| **Fault-Tolerant Database** | Write/Read splitting with auto-failover and connection pooling. | PostgreSQL Cluster + PgBouncer |
+| **Edge Routing** | Dynamic service discovery, load balancing, and SSL termination. | Traefik v2.11 |
+| **Advanced Caching** | Distributed in-memory data store with high availability. | Redis Sentinel Cluster (7.0) |
+| **Server-Driven UI** | Dynamic block-based rendering engine. Backend defines the layout. | Next.js + Custom Engine |
+| **Real-time Analytics** | High-speed columnar database for user behavior tracking. | ClickHouse Shards |
+| **Asset Storage** | S3-compatible decentralized storage for media assets. | MinIO Cluster |
+| **Full Observability** | Metrics, logs, and distributed tracing out of the box. | Prometheus + Grafana + Jaeger |
 
-## 🚀 Getting Started
+---
 
-### Prerequisites
 
--   Docker
--   Docker Compose
--   Node.js (for local development)
--   `pnpm`
+## ⚙️ Prerequisites & System Requirements
 
-### Installation & Configuration
+This infrastructure operates continuously with over 35 active microservices. Ensure your environment meets the minimum requirements to avoid resource throttling.
 
-1.  **Clone the repository:**
+| Component | Minimum | Recommended | Notes |
+| :--- | :--- | :--- | :--- |
+| **OS** | Linux (Ubuntu/Debian) | Linux (Native) | Windows requires **WSL2** enabled. |
+| **CPU** | 2 Cores | 4+ Cores | Modern architecture required for database encoding. |
+| **RAM** | 6 GB | 8 GB+ | PostgreSQL Cluster & ClickHouse are memory intensive. |
+| **Storage** | 20 GB HDD | 50 GB SSD | IOPS performance significantly impacts DB initialization. |
+| **Docker** | v24.0+ | Latest Stable | `docker-compose` plugin (v2) is required. |
+
+---
+
+## 📂 Project Structure (Monorepo)
+
+IgniteStack follows a strict modular structure to separate infrastructure definition from application logic.
+
+```text
+IgniteStack/
+├── docker-compose.yml          # The Central Brain. Orchestrates all 35+ services.
+├── .env.example                # Template for environment variables and secrets.
+├── .gitignore                  # Standard git exclusions.
+│
+├── database-infrastructure/    # The Heavy Lifting Layer
+│   ├── clickhouse/             # Analytics DB configs & users.xml
+│   ├── minio/                  # Object Storage configuration & nginx load balancer.
+│   ├── monitoring/             # Prometheus rules, Grafana dashboards & datasources.
+│   ├── postgres/               # HA Cluster configs (Primary, Replica) & Init scripts.
+│   └── redis/                  # Sentinel & Master/Slave replication settings.
+│
+├── serverfrontend/             # Internal Control Panel (React/Vite).
+│
+├── ghaem-plastic-project/      # Business Logic Application Layer
+│   ├── apps/
+│   │   ├── api/                # Custom Node.js Orchestrator & Logic.
+│   │   ├── admin-vip/          # The Advanced Admin Dashboard (Vite).
+│   │   └── web/                # The Public Storefront (Next.js 14+).
+│   └── packages/               # Shared libraries (UI Kit, ESLint configs).
+│
+└── cms-enterprise/             # Headless CMS Layer
+    ├── src/                    # Content Types & APIs.
+    ├── config/                 # Environment specific configs.
+    ├── Dockerfile              # Optimized multi-stage build definition.
+    └── package.json            # Strapi v5 Dependencies.
+```
+
+---
+
+## 🚀 Installation & Setup
+
+### 1. Environment Configuration
+Clone the repository and initialize the secure environment variables.
+
+```bash
+git clone [repository-url]
+cd IgniteStack
+
+# Copy the example environment file
+cp .env.example .env
+
+# ⚠️ CRITICAL: Edit .env and update secrets (DB passwords, JWT secrets)
+nano .env
+```
+
+### 2. Network & DNS Configuration (The Magic Step)
+Since IgniteStack runs on a dedicated internal network with a Traefik Edge Router, you must map the service domains to your server's IP address.
+
+**For Local Development (Windows/Linux/Mac):**
+Update your hosts file (`/etc/hosts` or `C:\Windows\System32\drivers\etc\hosts`) and map the following domains to your VM IP (e.g., `192.168.183.128`) or `127.0.0.1` if running locally via WSL2 localhost forwarding.
+
+```text
+# IgniteStack Network Resolution
+<YOUR_SERVER_IP>  ignitestack.cloud
+<YOUR_SERVER_IP>  api.ignitestack.cloud
+<YOUR_SERVER_IP>  cms.ignitestack.cloud
+<YOUR_SERVER_IP>  admin.ignitestack.cloud
+<YOUR_SERVER_IP>  dashboard.ignitestack.cloud
+<YOUR_SERVER_IP>  api-saleor.ignitestack.cloud
+<YOUR_SERVER_IP>  traefik.ignitestack.cloud
+<YOUR_SERVER_IP>  monitor.ignitestack.cloud
+<YOUR_SERVER_IP>  db.ignitestack.cloud
+```
+
+### 3. Launching the Infrastructure
+IgniteStack uses a unified build process. The initial build may take 5-10 minutes as it compiles Rust dependencies (for infrastructure tools) and builds the Node.js layers.
+
+```bash
+# Build and Start in Detached Mode
+docker compose up -d --build
+```
+
+**Verify the Deployment:**
+Check the health status of the containers. All core services (Postgres, Redis, Traefik) must report as `healthy` or `running`.
+
+```bash
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+```
+
+---
+
+
+
+## 🌐 Service Access Points & Dashboards
+
+Once the stack is operational, the internal Traefik Edge Router exposes the following endpoints. 
+**Note:** Access these URLs via your browser on the host machine.
+
+| Application Layer | Domain URL | Description |
+| :--- | :--- | :--- |
+| **Storefront** | `http://ignitestack.cloud` | Public-facing Next.js e-commerce frontend. |
+| **Admin Panel** | `http://admin.ignitestack.cloud` | Custom-built operational dashboard (React/Vite). |
+| **Control Center** | `http://control.ignitestack.cloud` | Server management interface. |
+
+| Backend & API | Domain URL | Description |
+| :--- | :--- | :--- |
+| **Orchestrator API** | `http://api.ignitestack.cloud` | Main REST/GraphQL gateway. |
+| **Strapi CMS** | `http://cms.ignitestack.cloud/admin` | Content Management System login. |
+| **Saleor Dashboard** | `http://dashboard.ignitestack.cloud` | Commerce management (Products/Orders). |
+| **Saleor GraphQL** | `http://api-saleor.ignitestack.cloud/graphql/` | GraphQL Playground. |
+
+| DevOps & Observability | Domain URL | Description |
+| :--- | :--- | :--- |
+| **Grafana** | `http://monitor.ignitestack.cloud` | Infrastructure & DB Metrics (User: `admin`). |
+| **Traefik Dashboard** | `http://traefik.ignitestack.cloud` | Routing health & load balancing status. |
+| **PgAdmin 4** | `http://db.ignitestack.cloud` | GUI for PostgreSQL Cluster management. |
+| **Jaeger UI** | `http://tracing.ignitestack.cloud` | Distributed tracing waterfall views. |
+| **Mailpit** | `http://mail.ignitestack.cloud` | Local email testing tool. |
+
+---
+
+## 🔑 Default Credentials
+
+> **Security Notice:** Change these credentials immediately in the `.env` file before deploying to a public server.
+
+| Service | Username / Email | Password | Context |
+| :--- | :--- | :--- | :--- |
+| **PostgreSQL (System)** | `ignitestack` | `ignitestack_secure_password_2025` | DB Internal Access |
+| **Grafana** | `admin` | `grafana_secure_password` | Monitoring Access |
+| **PgAdmin 4** | `admin@ignitestack.com` | `pgadmin_secure_password` | DB Admin UI |
+| **MinIO** | `minioadmin` | `minio_secure_password_2025` | Object Storage Root |
+| **Redis** | `default` | `redis_secure_password_2025` | Cache Access |
+| **Strapi** | *(First Run)* | *(User defined)* | Creates first admin on launch. |
+| **Saleor** | `admin@example.com` | `admin` | Seeding required (see docs). |
+
+---
+
+## 🛠️ Management Commands
+
+Access common maintenance tasks via Docker:
+
+**Reset & Reseed Saleor Database:**
+```bash
+# Migrate database structure
+docker compose run --rm saleor-api python3 manage.py migrate
+
+# Create superuser for dashboard access
+docker compose run --rm saleor-api python3 manage.py createsuperuser
+```
+
+**Restart Specific Service (Zero Downtime for others):**
+```bash
+# Restart backend orchestrator
+docker compose restart custom-api
+```
+
+**View Real-time Logs:**
+```bash
+docker logs -f --tail 100 ignitestack_custom_api
+```
+
+---
+
+## 🆘 Troubleshooting Common Issues
+
+### 1. "Bad Gateway" or "404" on Domain Access
+*   **Cause:** The local DNS is not mapping the domain to the container IP.
+*   **Fix:** Ensure your `hosts` file points `ignitestack.cloud` to the correct VM IP. Use `ping ignitestack.cloud` to verify resolution.
+
+### 2. Database Connection Refused (Initial Boot)
+*   **Cause:** PostgreSQL Cluster takes time to initialize replication slots.
+*   **Fix:** Services rely on healthchecks, but if they crash, simply restart them: `docker compose restart strapi-enterprise saleor-api`.
+
+### 3. Docker Network overlap error
+*   **Cause:** Restarting the stack or changing network names might leave zombie networks.
+*   **Fix:** 
     ```bash
-    git clone [your-repo-url]
-    cd IgniteStack
-    ```
-2.  **Configure Environment Variables:**
-    Create a `.env` file at the root of the project by copying the `.env.example` file. Fill in the required variables.
-    ```bash
-    cp .env.example .env
-    ```
-3.  **Build the Docker images:**
-    This may take a while on the first run.
-    ```bash
-    docker compose build
-    ```
-4.  **Run the platform:**
-    ```bash
+    docker compose down
+    docker network prune -f
     docker compose up -d
     ```
 
-## 🌐 Available Services
-
-Once the platform is running, the services will be available at the following paths (proxied through Nginx):
-
-| Service             | URL                                   |
-| ------------------- | ------------------------------------- |
-| Web Frontend        | `http://[your-server-ip]/`            |
-| Custom Admin Panel  | `http://[your-server-ip]/admin/`        |
-| Strapi Admin Panel  | `http://[your-server-ip]/strapi/admin/` |
-| Saleor Dashboard    | `http://[your-server-ip]/dashboard/`    |
-| Custom API          | `http://[your-server-ip]/api/`          |
-
 ---
 
-## 📦 Strapi CMS Management
+## 📜 Legal
 
-IgniteStack includes a powerful **Strapi Manager** system that enables multi-deployment management of Strapi CMS instances.
+**Proprietary Software.**
+This codebase and its architecture are the intellectual property of **IgniteStack Development Group**. Unauthorized distribution, reproduction, or reverse engineering is strictly prohibited.
 
-### Key Features
-
-- 🔄 **Multi-Deployment:** Manage dev, staging, and production independently
-- 📦 **Template-Based:** Single fresh template for all deployments
-- 🐳 **Auto-Configuration:** Automatic Docker and Nginx setup
-- 🔒 **Security:** Unique secrets and UUIDs per deployment
-- ⚡ **Fast Builds:** Optional prebuild for rapid development
-- 🔧 **CLI-Driven:** Interactive management interface
-
-### Quick Start
-
-```bash
-# Launch the main CLI
-./ignite-cli.sh
-
-# Select: 17 (Strapi Manager)
-
-# Follow the interactive menu to:
-# 1. Download Fresh Strapi
-# 2. Create Deployments
-# 3. Configure & Deploy
-```
-
-### Documentation
-
-Comprehensive Strapi documentation is available:
-
-- **[STRAPI-README.md](./STRAPI-README.md)** - Complete overview and features
-- **[STRAPI-QUICK-START.md](./STRAPI-QUICK-START.md)** - 5-minute quick start guide
-- **[STRAPI-DEPLOYMENT-GUIDE.md](./STRAPI-DEPLOYMENT-GUIDE.md)** - Detailed deployment guide
-- **[STRAPI-ARCHITECTURE.md](./STRAPI-ARCHITECTURE.md)** - System architecture diagrams
-- **[STRAPI-TROUBLESHOOTING.md](./STRAPI-TROUBLESHOOTING.md)** - Common issues & solutions
-
-### Architecture
-
-```
-strapi-fresh/              ← Official template (read-only)
-  └── Strapi 5.6.0
-
-strapi-deployments/        ← Your deployments
-  ├── dev/                 ← Development (port 1337)
-  ├── staging/             ← Staging (port 1338)
-  └── prod/                ← Production (port 1339)
-
-Each deployment has:
-  ├── Unique secrets
-  ├── Independent database
-  ├── Custom configuration
-  └── Isolated Docker container
-```
-
-For full details, see **[STRAPI-README.md](./STRAPI-README.md)**
-
----
-
-## 📄 License
-
-This is a proprietary software. Please see the [LICENSE.md](LICENSE.md) file for more details.
+Built with ❤️ and Engineering Precision.
