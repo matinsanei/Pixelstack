@@ -1,9 +1,39 @@
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 
-// --- Configuration ---
-// تغییر مقدار پیش‌فرض به نام سرویس داکر
-const API_BASE_URL = process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://custom-api:3000';
+// ===========================================================================
+// CONFIGURATION: URL Strategy (Smart Client/Server Detection) 🧠
+// ===========================================================================
+
+// شناخت محیط (سرور یا کلاینت)
+const IS_SERVER = typeof window === 'undefined';
+const PUBLIC_DOMAIN_API = 'http://api.ignitestack.cloud'; // آدرس عمومی بک‌ند (از طریق Traefik)
+
+let resolvedBaseUrl = '';
+
+if (IS_SERVER) {
+  // --- سمت سرور (Node.js/SSR) ---
+  // اولویت ۱: API_BASE_URL (محیط متغیر خصوصی سرور)
+  // اولویت ۲: NEXT_PUBLIC_API_URL (محیط متغیر عمومی)
+  // اولویت ۳: آدرس شبکه داخلی داکر (Fallback)
+  resolvedBaseUrl = 
+    process.env.API_BASE_URL || 
+    process.env.NEXT_PUBLIC_API_URL || 
+    'http://custom-api:3000';
+  console.log(`🔗 [API:SERVER] Using: ${resolvedBaseUrl}`);
+} else {
+  // --- سمت مرورگر (Client Side/Browser) ---
+  // ⚠️ مرورگر نباید به custom-api یا شبکه داخلی وصل شود!
+  // اولویت ۱: NEXT_PUBLIC_API_URL (متغیر عمومی)
+  // اولویت ۲: دامنه عمومی (هاردکد شده برای اطمینان)
+  resolvedBaseUrl = process.env.NEXT_PUBLIC_API_URL || PUBLIC_DOMAIN_API;
+  console.log(`🔗 [API:CLIENT] Using: ${resolvedBaseUrl}`);
+}
+
+// تمیز کردن URL: حذف اسلش اضافی در انتهای URL
+const API_BASE_URL = resolvedBaseUrl.replace(/\/$/, '') || PUBLIC_DOMAIN_API;
 const REQUEST_TIMEOUT = 10000; // 10 seconds timeout
+
+console.log(`🚀 [API Config] Environment: ${IS_SERVER ? '🖥️ SERVER (SSR)' : '🌐 CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`);
 
 // --- Rate Limiter ---
 interface RateLimitRecord {
@@ -72,6 +102,9 @@ const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
   timeout: REQUEST_TIMEOUT,
+  headers: {
+    'Content-Type': 'application/json', // هدر پیش‌فرض
+  },
 });
 
 // --- Request Interceptor ---

@@ -32,7 +32,27 @@ import adminOperationsRoutes from './routes/admin/operations.routes.js';
 import adminCustomerRoutes from './routes/admin/customer.routes.js';
 import adminFinancialRoutes from './routes/admin/financial.routes.js';
 
-const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || '').split(',').filter(Boolean);
+const ALLOWED_ORIGINS = [
+  // Production Domains
+  'http://ignitestack.cloud',
+  'http://www.ignitestack.cloud',
+  'https://ignitestack.cloud',
+  'https://www.ignitestack.cloud',
+  
+  // Local Development
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:3001',
+  
+  // VM/Network Development
+  'http://192.168.183.128:3000',
+  'http://192.168.183.128:3001',
+  
+  // Alternative local domain
+  'http://ignitestack.local:3000',
+  'http://ignitestack.local:3001',
+];
 
 const createApp = (): Express => {
   const app = express();
@@ -41,11 +61,22 @@ const createApp = (): Express => {
   app.use(helmet());
   app.use(cors({
     origin: (origin, callback) => {
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-      logger.warn(`CORS blocked: ${origin}`);
+      // اگر origin نباشه (مثل curl یا درخواست‌های مستقیم سرور‌به‌سرور)
+      if (!origin) return callback(null, true);
+      
+      // بررسی اینکه آیا origin توی لیست مجاز است
+      if (ALLOWED_ORIGINS.includes(origin)) {
+        return callback(null, true);
+      }
+      
+      logger.warn(`🚫 CORS blocked for origin: ${origin}`);
       return callback(new Error('CORS Not Allowed'));
     },
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    exposedHeaders: ['X-Total-Count', 'X-Page-Count'],
+    maxAge: 86400, // 24 ساعت
   }));
 
   // 2. Middlewares

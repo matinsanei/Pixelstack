@@ -4,9 +4,12 @@ import * as filterService from '../services/filters.service.js'; // مسیر س�
 
 export const getFiltersMetadata = async (req, res, next) => {
   try {
-    // >>>>>>> تغییر: ارسال req.body.currentFilters به سرویس <<<<<<<
-    const metadata = await filterService.fetchFiltersMetadata(req.body.currentFilters || {});
-    res.status(200).json({ success: true, data: metadata });
+    const metadata = await filterService.fetchFiltersMetadata(req.body?.currentFilters || {});
+    // حتی اگر dynamicAttributes خالی باشد، metadata را برمی‌گردانیم
+    res.status(200).json({ 
+      success: true, 
+      data: metadata || { categories: [], priceRange: { min: 0, max: 0 }, dynamicAttributes: {} }
+    });
   } catch (error) {
     // خطا را به errorHandler عمومی ارسال می‌کند
     next(error);
