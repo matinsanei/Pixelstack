@@ -132,9 +132,17 @@ export const fetchFiltersMetadata = async (currentFilters = {}) => {
   }, {});
 
   const metadata = {
-    categories: (categoryResponse?.data?.categories?.edges || []).map(e => ({
-      id: e.node.id, name: e.node.name, slug: e.node.slug, count: e.node.products.totalCount || 0
-    })) || [],
+    categories: (categoryResponse?.data?.categories?.edges || []).map(e => {
+      if (!e?.node?.products) {
+        return { id: e?.node?.id || '', name: e?.node?.name || '', slug: e?.node?.slug || '', count: 0 };
+      }
+      return {
+        id: e.node.id, 
+        name: e.node.name, 
+        slug: e.node.slug, 
+        count: e.node.products?.totalCount || 0
+      };
+    }).filter(Boolean) || [],
     priceRange: { min: minPrice, max: maxPrice },
     dynamicAttributes: dynamicAttributes
   };

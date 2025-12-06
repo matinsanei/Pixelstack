@@ -85,7 +85,7 @@ const Tag: React.FC<{ tag: TagData; variant?: 'primary' | 'secondary' }> = ({ ta
   }
 
   const tagClasses = clsx(
-    'block w-full h-full px-2 py-3 text-xs sm:px-4 sm:py-4 sm:text-base font-semibold rounded-lg cursor-grab select-none text-center',
+    'block w-full h-full px-2 py-3 text-xs sm:px-4 sm:py-4 sm:text-base font-semibold rounded-lg cursor-grab text-center',
     'border border-gray-300/50 dark:border-gray-600/50',
     'shadow-md hover:shadow-xl transition-all duration-300 whitespace-nowrap backdrop-blur-md',
     {
