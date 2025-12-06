@@ -201,6 +201,7 @@ Once the stack is operational, the internal Traefik Edge Router exposes the foll
 | **Grafana** | `http://monitor.ignitestack.cloud` | Infrastructure & DB Metrics (User: `admin`). |
 | **Traefik Dashboard** | `http://traefik.ignitestack.cloud` | Routing health & load balancing status. |
 | **PgAdmin 4** | `http://db.ignitestack.cloud` | GUI for PostgreSQL Cluster management. |
+| **Redis Commander** | `http://localhost:8081` | Visual Redis cache management & monitoring. |
 | **Jaeger UI** | `http://tracing.ignitestack.cloud` | Distributed tracing waterfall views. |
 | **Mailpit** | `http://mail.ignitestack.cloud` | Local email testing tool. |
 
