@@ -74,7 +74,7 @@ const createApp = (): Express => {
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Cache-Control'],
     exposedHeaders: ['X-Total-Count', 'X-Page-Count'],
     maxAge: 86400, // 24 ساعت
   }));
