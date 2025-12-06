@@ -3,15 +3,16 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
+import { motion, Variants } from 'framer-motion';
 import { ArrowRight, ExternalLink, Tag } from 'lucide-react';
+// 👇 1. وارد کردن تابع قدرتمند گلوبال
 import { getStrapiMediaUrl } from '../../lib/strapi';
-import { Variants } from 'framer-motion';
 
-// Types - Fixed and improved
+// --- Types ---
 interface MediaObject {
+  id?: number;
   url: string;
-  alternativeText?: string;
+  alternativeText?: string | null;
   formats?: {
     thumbnail?: { url: string };
   };
@@ -23,7 +24,8 @@ interface PromoCardData {
   subtitle?: string;
   link?: string;
   tag?: string;
-  image?: MediaObject[];
+  // 👇 پشتیبانی از هر دو حالت (آبجکت تکی یا آرایه) برای سازگاری کامل
+  image?: MediaObject[] | MediaObject | null;
 }
 
 interface HeroGridProps {
@@ -31,53 +33,48 @@ interface HeroGridProps {
   main_subtitle?: string;
   main_button_text?: string;
   main_button_link?: string;
-  main_image?: MediaObject[];
+  main_image?: MediaObject[] | MediaObject | null;
   side_cards?: PromoCardData[];
   bottom_cards?: PromoCardData[];
 }
 
-// Utility functions
-const getStrapiMedia = (mediaObject?: MediaObject[]): string => {
-  const image = mediaObject?.[0];
-  if (!image?.url) return '/fallback.jpg';
-  return getStrapiMediaUrl(image.url) || '/fallback.jpg';
-};
-
-// Animation variants - optimized to run once
+// --- Animation variants ---
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: {
-      duration: 0.3,
-      staggerChildren: 0.08,
-      delayChildren: 0.1,
-    },
+    transition: { duration: 0.3, staggerChildren: 0.08, delayChildren: 0.1 },
   },
 };
 
 const itemVariants: Variants = {
-  hidden: { 
-    opacity: 0, 
-    y: 15,
-  },
-  visible: { 
-    opacity: 1, 
-    y: 0,
-    transition: { 
-      duration: 0.4,
-      ease: 'easeOut',
-    },
-  },
+  hidden: { opacity: 0, y: 15 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } },
 };
 
-// PromoCard Component
+// --- Helper Local (استخراج آبجکت مدیا) ---
+const extractMedia = (mediaInput?: MediaObject[] | MediaObject | null): MediaObject | null => {
+  if (!mediaInput) return null;
+  if (Array.isArray(mediaInput)) return mediaInput[0] || null;
+  return mediaInput as MediaObject;
+};
+
+// --- PromoCard Component ---
 const PromoCard: React.FC<{ 
   card: PromoCardData; 
   size?: 'small' | 'medium';
   priority?: boolean;
 }> = ({ card, size = 'medium', priority = false }) => {
-  const imageUrl = getStrapiMedia(card.image);
+  
+  // 1. استخراج آبجکت مدیا
+  const mediaObj = extractMedia(card.image);
+  
+  // 2. ساخت آدرس نهایی با Helper گلوبال
+  // اگر عکس نبود، از فال‌بک استفاده کن
+  const rawUrl = mediaObj?.url;
+  const imageUrl = rawUrl ? getStrapiMediaUrl(rawUrl) : '/fallback.jpg';
+
+  const altText = mediaObj?.alternativeText || card.title || 'تصویر';
 
   return (
     <motion.div
@@ -94,7 +91,7 @@ const PromoCard: React.FC<{
       <div className="absolute inset-0">
         <Image 
           src={imageUrl} 
-          alt={card.title} 
+          alt={altText} 
           fill
           className="object-cover transition-transform duration-500 group-hover:scale-102" 
           sizes={size === 'small' ? '(max-width: 640px) 50vw, 25vw' : '(max-width: 768px) 50vw, 33vw'}
@@ -125,7 +122,6 @@ const PromoCard: React.FC<{
           </p>
         )}
 
-        {/* Link overlay */}
         {card.link && (
           <Link 
             href={card.link} 
@@ -134,25 +130,29 @@ const PromoCard: React.FC<{
           />
         )}
 
-        {/* External link icon - better positioning */}
         <ExternalLink className="absolute top-2 right-2 sm:top-3 sm:right-3 w-4 h-4 text-white/50 group-hover:text-white/80 transition-colors flex-shrink-0" />
       </div>
 
-      {/* Subtle hover effect */}
+      {/* Hover effect */}
       <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
     </motion.div>
   );
 };
 
-// Main Hero Panel
+// --- Main Hero Panel ---
 const MainHeroPanel: React.FC<{
   title: string;
   subtitle?: string;
   buttonText?: string;
   buttonLink?: string;
-  image?: MediaObject[];
+  image?: MediaObject[] | MediaObject | null;
 }> = ({ title, subtitle, buttonText, buttonLink, image }) => {
-  const imageUrl = getStrapiMedia(image);
+  
+  // استخراج عکس اصلی با همون لاجیک
+  const mediaObj = extractMedia(image);
+  const rawUrl = mediaObj?.url;
+  const imageUrl = rawUrl ? getStrapiMediaUrl(rawUrl) : '/fallback.jpg';
+  const altText = mediaObj?.alternativeText || title || 'تصویر اصلی';
 
   return (
     <motion.div 
@@ -164,21 +164,18 @@ const MainHeroPanel: React.FC<{
       "
     >
       {/* Background Image */}
-      {image && (
-        <div className="absolute inset-0">
-          <Image
-            src={imageUrl}
-            alt={title}
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, 66vw"
-            priority
-          />
-          <div className="absolute inset-0 bg-black/30" />
-        </div>
-      )}
+      <div className="absolute inset-0">
+        <Image
+          src={imageUrl}
+          alt={altText}
+          fill
+          className="object-cover"
+          sizes="(max-width: 768px) 100vw, 66vw"
+          priority
+        />
+        <div className="absolute inset-0 bg-black/30" />
+      </div>
 
-      {/* Content overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
 
       {/* Content */}
@@ -199,7 +196,7 @@ const MainHeroPanel: React.FC<{
               <Link href={buttonLink}>
                 <motion.button 
                   className="
-                    inline-flex items-center gap-2 
+                    inline-flex items-center gap-2 z-20 relative
                     bg-white text-gray-900 font-medium 
                     px-4 sm:px-6 py-2 sm:py-3 rounded-lg
                     hover:bg-gray-100 
@@ -222,7 +219,7 @@ const MainHeroPanel: React.FC<{
   );
 };
 
-// Main HeroGrid Component
+// --- HeroGrid Component ---
 const HeroGrid: React.FC<HeroGridProps> = ({
   main_title,
   main_subtitle,
@@ -232,10 +229,10 @@ const HeroGrid: React.FC<HeroGridProps> = ({
   side_cards = [],
   bottom_cards = [],
 }) => {
-  const allCards = [...side_cards, ...bottom_cards];
+  const allCards = [...(side_cards || []), ...(bottom_cards || [])];
 
   return (
-    <section className="py-6 sm:py-6 lg:py-12 bg-gray-50" role="region" aria-label="پنل قهرمان">
+    <section className="py-6 sm:py-6 lg:py-12 bg-transparent" role="region" aria-label="پنل قهرمان">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div 
           className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6"
@@ -244,7 +241,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
           whileInView="visible"
           viewport={{ once: true, margin: "-50px" }}
         >
-          {/* Main Hero - 8/12 columns on desktop */}
+          {/* Main Hero */}
           <div className="lg:col-span-8">
             <MainHeroPanel
               title={main_title}
@@ -254,7 +251,8 @@ const HeroGrid: React.FC<HeroGridProps> = ({
               image={main_image}
             />
           </div>
-          {/* Side Cards - 4/12 columns on desktop */}
+          
+          {/* Side Cards */}
           <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-3 sm:gap-4 lg:gap-6">
             {allCards.slice(0, 2).map((card) => (
               <PromoCard 
@@ -264,7 +262,8 @@ const HeroGrid: React.FC<HeroGridProps> = ({
               />
             ))}
           </div>
-          {/* Bottom Cards - Full width if more than 2 cards */}
+          
+          {/* Bottom Cards */}
           {allCards.length > 2 && (
             <div className="lg:col-span-12 grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
               {allCards.slice(2).map((card) => (

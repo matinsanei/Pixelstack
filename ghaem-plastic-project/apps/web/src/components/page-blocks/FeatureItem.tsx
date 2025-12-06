@@ -1,77 +1,113 @@
-// src/components/page-blocks/FeatureItem.tsx
+"use client";
 
-import React, { useCallback } from 'react';
-import Icon from '../AppIcon';
+import React from 'react';
 import { motion, Variants } from 'framer-motion';
+import Icon from '../AppIcon';
 
-// --- Core Brand Guidelines ---
-// Container: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
-// Border Radius: rounded-2xl for cards
-// Shadows: shadow-md, hover:shadow-xl, transition-all duration-300
-// Typography: h3 is "text-lg font-semibold"
+// Local small item component (was incorrectly importing itself)
+const FeatureItem: React.FC<{
+  icon_name?: string;
+  title: string;
+  description: string;
+}> = ({ icon_name, title, description }) => (
+  <div className="text-center group p-4 bg-white/80 backdrop-blur-md rounded-2xl shadow-md hover:shadow-xl border border-gray-200/50 transition-all duration-300 h-full flex flex-col justify-center">
+    {icon_name && (
+      <div className="w-14 h-14 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-3 shadow-md transition-all duration-300 group-hover:bg-blue-200 group-hover:scale-110">
+        <Icon name={icon_name} size={28} className="text-blue-600" />
+      </div>
+    )}
+    <h3 className="text-lg font-semibold text-gray-800 mb-1">{title}</h3>
+    <p className="text-sm text-gray-600">{description}</p>
+  </div>
+);
 
-// --- Props Type ---
-interface FeatureItemProps {
-  icon_name?: string;
-  title: string;
-  description: string;
+// ============================================================================
+// Types
+// ============================================================================
+
+interface FeatureData {
+  id: string | number;
+  icon_name: string; // نام آیکون (مثلا "Truck", "Shield", etc)
+  title: string;
+  description: string;
 }
 
-// --- Phoenix (UI/UX): Animation Variants ---
-const itemVariants: Variants = {
-  hidden: { y: 20, opacity: 0 },
-  visible: { 
-    y: 0, 
-    opacity: 1,
-    transition: { type: 'spring', stiffness: 100 }
-  }
+interface IconGridProps {
+  // این نام‌ها باید با فیلدهای Strapi یکی باشن
+  title?: string;      // تیتر کل سکشن (اختیاری)
+  subtitle?: string;   // توضیحات زیر تیتر (اختیاری)
+  IconItem?: FeatureData[]; // آرایه آیتم‌ها از استرپی
+}
+
+// ============================================================================
+// Animation Variants (برای اجرای نوبتی انیمیشن‌ها)
+// ============================================================================
+
+const containerVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.15, // هر آیتم با 0.15 ثانیه تاخیر نسبت به قبلی ظاهر میشه
+      delayChildren: 0.1
+    }
+  }
 };
 
-// --- Oracle (A11y): Focus-visible style ---
-const focusRing =
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2';
+// ============================================================================
+// Main Component
+// ============================================================================
 
-// --- Titan (Performance): Memoized Component ---
-const FeatureItem: React.FC<FeatureItemProps> = React.memo(({ icon_name, title, description }) => {
-  // --- Titan: Memoize icon rendering ---
-  const renderIcon = useCallback(() => {
-    if (!icon_name) return null;
-    return (
-      <div
-        className="flex-shrink-0 bg-blue-100 text-blue-600 rounded-full p-3 shadow-md hover:shadow-xl transition-all duration-300 group-hover:bg-blue-200 group-hover:scale-110"
-        aria-hidden="true" // Oracle: Icon is decorative
-      >
-        <Icon name={icon_name} size={32} />
-      </div>
-    );
-  }, [icon_name]);
+const IconGrid: React.FC<IconGridProps> = ({ title, subtitle, IconItem = [] }) => {
+  // گارد امنیتی: اگر لیستی وجود نداشت، سکشن خالی رندر نشه
+  if (!IconItem || IconItem.length === 0) {
+    return null;
+  }
 
-  return (
-    // Oracle: Use <article> for semantic meaning, add role and aria-label
-    <motion.article
-      className={`group ${focusRing} max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-6 p-6 bg-white/80 rounded-2xl shadow-md hover:shadow-xl backdrop-blur-md border border-gray-200/50 transition-all duration-300`}
-      variants={itemVariants}
-      role="article"
-      aria-label={title}
-      tabIndex={0} // Oracle: Keyboard navigable
-      // Phoenix: Animate on hover/tap for delight
-      whileHover={{ y: -4, scale: 1.02, boxShadow: '0 8px 32px rgba(0,0,0,0.12)' }}
-      whileTap={{ scale: 0.98 }}
-      initial="hidden"
-      animate="visible"
-    >
-      {/* Phoenix: Icon pops on hover, Oracle: aria-hidden */}
-      {renderIcon()}
-      <div className="flex-grow">
-        {/* Phoenix: Card title stands out, Oracle: semantic h3 */}
-        <h3 className="text-lg font-semibold text-gray-800 mb-1">{title}</h3>
-        {/* Phoenix: Description is secondary, Oracle: readable */}
-        <p className="text-sm text-gray-600">{description}</p>
-      </div>
-    </motion.article>
-  );
-});
+  return (
+    <section className="w-full py-12 bg-gray-50/50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        {/* Header Section (Title & Subtitle) */}
+        {(title || subtitle) && (
+          <div className="text-center mb-10 max-w-3xl mx-auto">
+            {title && (
+              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-3 tracking-tight">
+                {title}
+              </h2>
+            )}
+            {subtitle && (
+              <p className="text-gray-500 text-sm md:text-base leading-relaxed">
+                {subtitle}
+              </p>
+            )}
+          </div>
+        )}
 
-FeatureItem.displayName = 'FeatureItem';
+        {/* Grid Section */}
+        <motion.div 
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8"
+          variants={containerVariants}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, margin: "-50px" }} // انیمیشن فقط یکبار اجرا بشه
+        >
+          {IconItem.map((item) => (
+            <div key={item.id} className="h-full">
+              {/* استفاده از کامپوننت خودت */}
+              <FeatureItem 
+                icon_name={item.icon_name} 
+                title={item.title} 
+                description={item.description} 
+              />
+            </div>
+          ))}
+        </motion.div>
 
-export default FeatureItem;
+      </div>
+    </section>
+  );
+};
+
+// Memoize for Titan-level performance
+export default React.memo(IconGrid);

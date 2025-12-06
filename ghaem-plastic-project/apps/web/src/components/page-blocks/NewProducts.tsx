@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import Container from '@/components/ui/Container';
-import { FiPlus } from 'react-icons/fi';
+import { ShoppingCart, Eye } from 'lucide-react'; // آیکون‌های مدرن‌تر
+import { getStrapiMediaUrl } from '../../lib/strapi'; // ✅ استفاده از هلپر مرکزی
 
-// تعریف انواع برای داده‌ها
+// ============================================================================
+// Types
+// ============================================================================
+
 interface ProductThumbnail {
   url: string;
   alt?: string;
@@ -31,86 +34,160 @@ interface ProductData {
 }
 
 interface NewProductsProps {
-  title: string;
+  title?: string;
   enrichedProducts?: ProductData[];
   onAddToCart?: (productId: string | number) => void;
+  // این خط برای جلوگیری از ارور پراپ‌های اضافه بک‌اند
+  [key: string]: unknown; 
 }
 
-// این هلپر را در یک فایل مشترک utils قرار دهید
-const formatPrice = (amount: number, currency: string) => {
+// ============================================================================
+// Helpers
+// ============================================================================
+
+// فرمت کننده قیمت به تومان/ریال فارسی
+const formatPrice = (amount: number) => {
   return new Intl.NumberFormat('fa-IR', {
-    style: 'currency',
-    currency: currency,
-    minimumFractionDigits: 0,
+    style: 'decimal',
+    // currency: currency, // در ایران معمولا سیمبول ارزی کنار عدد نمی‌گذاریم یا جدا می‌گذاریم
   }).format(amount);
 };
 
-// کارت محصول با طراحی ساده و فشرده
-const CompactProductCard: React.FC<{ product: ProductData; onAddToCart?: (id: string | number) => void }> = ({ product, onAddToCart }) => {
+// ============================================================================
+// Sub-Component: Product Card
+// ============================================================================
+
+const ProductCard: React.FC<{ product: ProductData; onAddToCart?: (id: string | number) => void }> = ({ product, onAddToCart }) => {
   const { name, slug, thumbnail, pricing } = product;
-  const price = pricing?.priceRange?.start?.gross;
+  
+  const priceObj = pricing?.priceRange?.start?.gross;
+  // حل مشکل آدرس عکس با هلپر مرکزی (حتی اگه از سالوور بیاد ممکنه نسبی باشه)
+  const imageUrl = thumbnail?.url ? getStrapiMediaUrl(thumbnail.url) : '/fallback.jpg';
 
   return (
-    <Link href={`/products/${slug}`}>
-      <motion.div
-        className="group relative bg-white rounded-lg shadow-sm overflow-hidden h-full border border-transparent hover:border-blue-500 hover:shadow-lg transition-all"
-        whileHover={{ y: -4 }}
+    <Link href={`/products/${slug}`} className="h-full block group">
+      <motion.article 
+        className="
+          h-full bg-white rounded-2xl border border-gray-100 
+          overflow-hidden relative
+          transition-all duration-300 ease-out
+          hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100
+        "
+        whileHover={{ y: -5 }}
+        whileTap={{ scale: 0.98 }}
       >
-        <div className="relative w-full aspect-square">
+        {/* --- Image Section --- */}
+        <div className="relative w-full aspect-[4/5] bg-gray-50 overflow-hidden">
           <Image
-            src={thumbnail?.url || '/path/to/fallback-image.jpg'}
+            src={imageUrl}
             alt={thumbnail?.alt || name}
-            className="object-cover"
+            className="object-cover object-center transition-transform duration-700 group-hover:scale-110"
             fill
-            sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
           />
-          <button
-            onClick={(e) => {
-              e.preventDefault();
-              if (onAddToCart) onAddToCart(product.id);
-            }}
-            className="absolute top-2 right-2 w-8 h-8 bg-white/80 backdrop-blur-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-            aria-label={`افزودن ${name} به سبد خرید`}
-          >
-            <FiPlus className="text-gray-800" />
-          </button>
+          
+          {/* Badge: جدید */}
+          <div className="absolute top-3 right-3 bg-blue-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
+            جدید
+          </div>
+
+          {/* Action Overlay (فقط در دسکتاپ هاور نمایش داده میشه) */}
+          <div className="absolute inset-x-0 bottom-0 p-4 translate-y-full group-hover:translate-y-0 transition-transform duration-300 z-20 flex gap-2 justify-center pb-6 bg-gradient-to-t from-white/90 to-transparent pt-10">
+            <button
+              onClick={(e) => {
+                e.preventDefault(); // جلوگیری از رفتن به صفحه محصول
+                if (onAddToCart) onAddToCart(product.id);
+              }}
+              className="
+                bg-gray-900 text-white p-3 rounded-full 
+                hover:bg-blue-600 transition-colors shadow-lg
+                flex items-center justify-center
+              "
+              title="افزودن به سبد خرید"
+            >
+              <ShoppingCart size={18} />
+            </button>
+            <div className="bg-white text-gray-700 border border-gray-200 p-3 rounded-full shadow-lg flex items-center justify-center">
+              <Eye size={18} />
+            </div>
+          </div>
         </div>
-        <div className="p-3 text-center">
-          <h4 className="text-sm font-semibold text-gray-800 truncate">{name}</h4>
-          {price && (
-            <p className="text-md font-bold text-blue-600 mt-1">
-              {formatPrice(price.amount, price.currency)}
-            </p>
-          )}
+
+        {/* --- Info Section --- */}
+        <div className="p-4 flex flex-col gap-2">
+          {/* Title */}
+          <h3 className="text-gray-800 font-medium text-sm leading-6 line-clamp-2 min-h-[3rem] group-hover:text-blue-600 transition-colors">
+            {name}
+          </h3>
+
+          {/* Price */}
+          <div className="flex items-center justify-between mt-1 pt-3 border-t border-dashed border-gray-100">
+            {priceObj ? (
+              <div className="flex flex-col items-start">
+                <span className="text-gray-400 text-[10px] font-light">قیمت:</span>
+                <div className="flex items-center gap-1 text-gray-900">
+                  <span className="text-lg font-bold">{formatPrice(priceObj.amount)}</span>
+                  <span className="text-xs font-light text-gray-500">تومان</span>
+                </div>
+              </div>
+            ) : (
+                <span className="text-gray-400 text-xs">تماس بگیرید</span>
+            )}
+          </div>
         </div>
-      </motion.div>
+      </motion.article>
     </Link>
   );
 };
 
+// ============================================================================
+// Main Component
+// ============================================================================
 
-const NewProducts: React.FC<NewProductsProps> = ({ title, enrichedProducts: products = [], onAddToCart }) => {
-  if (!products || products.length === 0) {
+const NewProducts: React.FC<NewProductsProps> = ({ title, enrichedProducts, onAddToCart, items, ...props }) => {
+  // پشتیبانی از نام‌های مختلف دیتا (items یا enrichedProducts یا data)
+  const productList = enrichedProducts || items || props.data;
+
+  // گارد امنیتی: اگر محصولی نبود، سکشن رندر نشه
+  if (!Array.isArray(productList) || productList.length === 0) {
     return null;
   }
 
   return (
-    <section className="py-12">
-      <Container>
-        <h2 className="text-2xl font-bold text-center text-gray-800 mb-8">{title}</h2>
+    <section className="w-full py-16 bg-white">
+      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
         
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 md:gap-6">
-          {products.map((product) => (
-            <CompactProductCard
+        {/* Header Section */}
+        <div className="flex items-end justify-between mb-8 pb-4 border-b border-gray-100">
+          <div>
+            <h2 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight mb-2 relative inline-block">
+              {title || "جدیدترین محصولات"}
+              {/* نقطه رنگی تزئینی */}
+              <span className="absolute -top-1 -left-2 w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
+            </h2>
+            <p className="text-gray-500 text-sm hidden sm:block">بهترین محصولات اضافه‌شده در این هفته</p>
+          </div>
+          
+          <Link href="/products" className="text-blue-600 text-sm font-semibold hover:text-blue-800 transition-colors flex items-center gap-1">
+            مشاهده همه
+            <span>&larr;</span>
+          </Link>
+        </div>
+        
+        {/* Product Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-4 gap-y-8 sm:gap-x-6">
+          {productList.map((product) => (
+            <ProductCard
               key={product.id}
               product={product}
               onAddToCart={onAddToCart}
             />
           ))}
         </div>
-      </Container>
+
+      </div>
     </section>
   );
 };
 
-export default React.memo(NewProducts);
+export default memo(NewProducts);

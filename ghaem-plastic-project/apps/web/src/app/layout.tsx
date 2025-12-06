@@ -1,6 +1,7 @@
 // مسیر صحیح: src/app/layout.tsx
 
 import "./globals.css";
+import type { Viewport } from 'next';
 import { Toaster } from "sonner";
 import { ApolloWrapper } from "@/lib/apollo-wrapper";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -14,12 +15,12 @@ export const dynamic = 'force-dynamic';
 export const metadata = {
   title: "IgniteStack Store",
   description: "فروش عمده و خرده محصولات پلاستیکی",
-  viewport: {
-    width: 'device-width',
-    initialScale: 1,
-    maximumScale: 1,
-    userScalable: false,
-  },
+  // Viewport settings are now exported separately — see `export const viewport` below.
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

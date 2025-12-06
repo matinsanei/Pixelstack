@@ -26,6 +26,11 @@ function makeClient() {
             httpLink,
           ])
         : httpLink,
+    // Ensure we don't attempt to connect to Apollo DevTools on the server (or in production).
+    // Newer Apollo versions expect `devtools.enabled` rather than `connectToDevTools`.
+    devtools: {
+      enabled: typeof window !== "undefined" && process.env.NODE_ENV === "development",
+    },
   });
 }
 

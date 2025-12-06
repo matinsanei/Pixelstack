@@ -17,7 +17,7 @@ import 'swiper/css';
 import 'swiper/css/pagination';
 
 // --- ثابت برای کنترل دکمه‌های کیفیت ---
-const ENABLE_QUALITY_BUTTONS = true; // برای غیرفعال کردن دکمه‌ها، این مقدار را به false تغییر دهید
+const ENABLE_QUALITY_BUTTONS = false; // برای غیرفعال کردن دکمه‌ها، این مقدار را به false تغییر دهید
 
 // --- INTERFACES ---
 interface Media {
@@ -171,7 +171,7 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
         )}
 
         <div className="relative w-full h-full overflow-hidden rounded-2xl md:rounded-lg">
-          <Link href={slide.link ?? '#'} className="block w-full h-full">
+          <Link href={slide.link ?? '#'} className="block w-full h-full relative">
             <Image
               key={finalSrc}
               src={finalSrc}
