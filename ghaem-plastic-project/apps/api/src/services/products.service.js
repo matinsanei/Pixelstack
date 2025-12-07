@@ -3,11 +3,15 @@
 import NodeCache from 'node-cache';
 import { logger } from '../utils/logger.js';
 import { executeGraphQL } from './saleor.client.js';
-// ✅ مدل متادیتا برای جستجوی فیلترها ایمپورت می‌شود
 import ProductMetadata from '../models/productMetadata.model.js';
 
-const productCache = new NodeCache({ stdTTL: 300 }); // ۵ دقیقه کش
+const productCache = new NodeCache({ stdTTL: 300 }); // کش ۵ دقیقه‌ای
 
+// ============================================================================
+//  GraphQL Queries
+// ============================================================================
+
+// 1. کوئری لیست محصولات (قدیمی - برای لیست و فیلتر)
 const PRODUCTS_QUERY = `
   query GetProducts(
     $first: Int!
@@ -48,10 +52,76 @@ const PRODUCTS_QUERY = `
   }
 `;
 
+// 2. کوئری جزئیات محصول تکی (جدید - برای صفحه محصول) 👇
+const PRODUCT_DETAILS_QUERY = `
+  query GetProductBySlug($slug: String!, $channel: String!) {
+    product(slug: $slug, channel: $channel) {
+      id
+      name
+      slug
+      description
+      seoTitle
+      seoDescription
+      rating
+      isAvailable
+      attributes {
+        attribute { name }
+        values { name }
+      }
+      pricing {
+        priceRange {
+          start {
+            gross {
+              amount
+              currency
+            }
+          }
+          stop {
+             gross { amount }
+          }
+        }
+      }
+      media {
+        url
+        alt
+        type
+      }
+      thumbnail {
+        url
+        alt
+      }
+      variants {
+        id
+        name
+        quantityAvailable
+        pricing {
+          price {
+             gross { amount currency }
+          }
+        }
+      }
+      category {
+        id
+        name
+        slug
+      }
+    }
+  }
+`;
+
+// ============================================================================
+//  Data Transformers
+// ============================================================================
+
+// تبدیل کننده دیتای لیست محصولات
 const transformProduct = (productNode, cursor) => {
   if (!productNode) return null;
   const totalStock = productNode.variants?.reduce((total, v) => total + (v.quantityAvailable ?? 0), 0) ?? 0;
   const isActuallyAvailable = productNode.isAvailable && totalStock > 0;
+  
+  // فال‌بک برای عکس (اگر images خالی بود)
+  const mainImage = productNode.images?.[0]?.url || null;
+
   return {
     id: productNode.id,
     name: productNode.name,
@@ -59,67 +129,110 @@ const transformProduct = (productNode, cursor) => {
     rating: productNode.rating,
     price: productNode.pricing?.priceRange?.start?.gross?.amount ?? 0,
     originalPrice: productNode.pricing?.priceRange?.stop?.gross?.amount ?? 0,
-    image: productNode.images?.[0]?.url,
+    image: mainImage,
+    thumbnail: { url: mainImage, alt: productNode.name },
     stock: totalStock,
     isAvailable: isActuallyAvailable,
     cursor, 
   };
 };
 
+// تبدیل کننده دیتای محصول تکی (برای صفحه محصول) 👇
+const transformProductDetails = (product) => {
+  if (!product) return null;
+
+  const priceObj = product.pricing?.priceRange?.start?.gross;
+  
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    description: product.description, // این معمولا جیسون رشته‌ایه
+    seoTitle: product.seoTitle,
+    seoDescription: product.seoDescription,
+    rating: product.rating,
+    isAvailable: product.isAvailable,
+    
+    // قیمت
+    price: priceObj?.amount ?? 0,
+    currency: priceObj?.currency || 'IRR',
+    
+    // تصاویر
+    thumbnail: product.thumbnail || { url: product.media?.[0]?.url },
+    media: product.media?.map(m => ({ 
+        url: m.url, 
+        alt: m.alt,
+        type: m.type 
+    })) || [],
+
+    // ویژگی‌ها و متغیرها
+    attributes: product.attributes?.map(a => ({
+        name: a.attribute.name,
+        value: a.values.map(v => v.name).join(', ')
+    })) || [],
+    variants: product.variants?.map(v => ({
+        id: v.id,
+        name: v.name,
+        stock: v.quantityAvailable,
+        price: v.pricing?.price?.gross?.amount
+    })) || [],
+    
+    category: product.category ? {
+        id: product.category.id,
+        name: product.category.name,
+        slug: product.category.slug
+    } : null
+  };
+};
+
+// ============================================================================
+//  Services
+// ============================================================================
 
 /**
- * ✅ بازنویسی شده: این تابع حالا یک موتور جستجوی ترکیبی است
+ * سرویس دریافت لیست محصولات با استراتژی ترکیبی (MangoDB Filter + Saleor)
  */
 export const fetchProducts = async (params) => {
   const { filter = {}, sortBy = { field: 'CREATED_AT', direction: 'DESC' }, first = 20, after = null } = params;
   const cacheKey = `products_v2_${JSON.stringify(params)}`;
+  
   const cachedResult = productCache.get(cacheKey);
   if (cachedResult) {
-    logger.info(`[CACHE HIT] Serving products from cache for key: ${cacheKey}`);
+    logger.info(`[CACHE HIT] Serving products from cache.`);
     return cachedResult;
   }
 
-  logger.info(`[FETCH] Fetching products with hybrid strategy. Params: ${JSON.stringify(params)}`);
+  logger.info(`[FETCH] Fetching products list.`);
 
-  // ================= مرحله ۱: فیلتر در MongoDB =================
+  // --- بخش مانگو دی بی (فیلترینگ پیشرفته) ---
   const mongoQuery = {};
-  const saleorFilter = { ...filter }; // یک کپی از فیلترها برای Saleor می‌سازیم
+  const saleorFilter = { ...filter }; 
 
-  // فیلترهای داینامیک را از آبجکت فیلتر جدا کرده و کوئری MongoDB را می‌سازیم
   if (saleorFilter.dynamicAttributes) {
     for (const [key, value] of Object.entries(saleorFilter.dynamicAttributes)) {
-      if (value) {
-        // به MongoDB میگوییم در فیلد attributes دنبال این کلید و مقدار بگرد
-        mongoQuery[`attributes.${key}`] = value;
-      }
+      if (value) mongoQuery[`attributes.${key}`] = value;
     }
-    delete saleorFilter.dynamicAttributes; // این فیلتر را از فیلتر Saleor حذف می‌کنیم
+    delete saleorFilter.dynamicAttributes;
   }
 
-  // اگر کوئری برای MongoDB وجود داشت، آن را اجرا کن
   if (Object.keys(mongoQuery).length > 0) {
-    logger.info(`[MONGO FILTER] Executing query:`, mongoQuery);
+    logger.info(`[MONGO FILTER] Querying metadata...`);
     const matchingMetadata = await ProductMetadata.find(mongoQuery).select('saleorId').lean();
     
-    // اگر هیچ محصولی در دیتابیس ما با این فیلترها پیدا نشد، نیازی به ادامه نیست
     if (matchingMetadata.length === 0) {
-      logger.info(`[MONGO FILTER] No products matched. Returning empty result.`);
       return { success: true, data: { products: [], pageInfo: { hasNextPage: false, endCursor: null } } };
     }
-
-    // شناسه‌ها را برای ارسال به Saleor آماده کن
-    const saleorIds = matchingMetadata.map(meta => meta.saleorId);
-    saleorFilter.ids = saleorIds;
+    saleorFilter.ids = matchingMetadata.map(meta => meta.saleorId);
   }
 
-  // ================= مرحله ۲: گرفتن اطلاعات نهایی از Saleor =================
+  // --- دریافت از سالوور ---
   try {
     const variables = { first, after, sortBy, filter: saleorFilter, channel: 'default-channel' };
     const response = await executeGraphQL(PRODUCTS_QUERY, variables);
 
     if (response.errors) {
-      logger.error('[Service] GraphQL errors occurred:', JSON.stringify(response.errors, null, 2));
-      throw new Error('Error fetching products from provider.');
+      logger.error('[Service] GraphQL errors:', response.errors);
+      throw new Error('Error fetching products from Saleor.');
     }
 
     const pageInfo = response.data.products.pageInfo;
@@ -130,8 +243,44 @@ export const fetchProducts = async (params) => {
     return result;
 
   } catch (error) {
-    logger.error(`[FATAL ERROR] in fetchProducts service:`, error);
-    // در صورت بروز خطا، آبجکت خطا را برمی‌گردانیم تا controller آن را مدیریت کند
-    throw new Error('An internal server error occurred while fetching products.');
+    logger.error(`[ERROR] fetchProducts service:`, error);
+    throw new Error('Internal server error while fetching products.');
   }
+};
+
+
+/**
+ * ✅ سرویس جدید: دریافت جزئیات یک محصول خاص بر اساس Slug
+ */
+export const fetchProductDetails = async (slug, channel = 'default-channel') => {
+    // کش جداگانه برای هر محصول
+    const cacheKey = `product_single_${slug}_${channel}`;
+    const cached = productCache.get(cacheKey);
+    
+    if (cached) {
+        logger.info(`[CACHE HIT] Serving single product: ${slug}`);
+        return cached;
+    }
+
+    logger.info(`[FETCH] Fetching product details for: ${slug}`);
+
+    try {
+        const response = await executeGraphQL(PRODUCT_DETAILS_QUERY, { slug, channel });
+
+        // بررسی اینکه محصول پیدا شده یا نه
+        if (response.errors || !response.data || !response.data.product) {
+            logger.warn(`[FETCH] Product not found in Saleor: ${slug}`);
+            return null;
+        }
+
+        const product = transformProductDetails(response.data.product);
+        
+        // ذخیره در کش
+        productCache.set(cacheKey, product);
+        return product;
+
+    } catch (error) {
+        logger.error(`[ERROR] fetchProductDetails for ${slug}:`, error);
+        throw error;
+    }
 };
