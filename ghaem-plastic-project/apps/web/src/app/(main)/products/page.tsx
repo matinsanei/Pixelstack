@@ -139,9 +139,14 @@ async function ProductListDataContainer({ searchParams }: { searchParams: Promis
 
 export default async function ProductListingPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   return (
-    <div>
-      <NavigationMenu className="relative z-50" />
-      {/* ✅ ۲. ErrorBoundary را دور Suspense قرار می‌دهیم */}
+    // 👇 اضافه کردن paddingTop برای فرار از زیر هدر فیکس
+    <div className="pt-[5px] lg:pt-[4px] min-h-screen"> 
+      
+      {/* منوی نویگیشن دوم (مخصوص محصولات) */}
+      <div className="sticky top-[48px] z-40 bg-white/95 backdrop-blur-md shadow-sm">
+         <NavigationMenu className="relative w-full" />
+      </div>
+
       <ErrorBoundary fallback={<ErrorFallback />}>
         <Suspense fallback={<ProductListingSkeleton />}>
           <ProductListDataContainer searchParams={searchParams} />

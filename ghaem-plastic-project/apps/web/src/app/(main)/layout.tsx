@@ -29,7 +29,7 @@ export default function MainLayout({
       </Suspense>
       
       {/* این padding-top همچنان لازم است تا محتوای اصلی زیر هدر قرار نگیرد */}
-      <main className="min-h-screen bg-background pt-18">
+      <main className="min-h-screen bg-background ">
         {children}
       </main>
       
