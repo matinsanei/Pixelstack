@@ -136,8 +136,7 @@ secrets/
 *.key
 *.crt
 
-# Authentication
-auth/
+# Authentication tokens
 tokens/
 
 # =======================

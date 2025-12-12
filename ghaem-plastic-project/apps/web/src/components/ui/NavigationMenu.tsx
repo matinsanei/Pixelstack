@@ -85,13 +85,6 @@ const categories: Category[] = [
   },
 ];
 
-const quickLinks: QuickLink[] = [
-  { name: "پرفروش‌ترین", path: "/products?sort=bestselling", icon: "TrendingUp" },
-  { name: "جدیدترین", path: "/products?sort=newest", icon: "Clock" },
-  { name: "تخفیف‌دار", path: "/products?filter=discount", icon: "Percent" },
-  { name: "موجود در انبار", path: "/products?filter=instock", icon: "CheckCircle" },
-];
-
 // --- Animation Variants ---
 const menuVariants = {
   hidden: {
@@ -179,7 +172,7 @@ const NavigationMenu: React.FC<NavigationMenuProps> = ({ className, ...props }) 
       <nav
         ref={navRef}
         className={`sticky top-[70px] z-40 transition-all duration-300 ${
-          isScrolled ? "bg-white/80 backdrop-blur-xl shadow-md" : "bg-white"
+          isScrolled ? "bg-surface/70 dark:bg-background/70 backdrop-blur-md shadow-md" : "bg-surface/70 dark:bg-background/70 backdrop-blur-md"
         } ${className}`}
         {...props}
       >
@@ -215,44 +208,6 @@ const NavigationMenu: React.FC<NavigationMenuProps> = ({ className, ...props }) 
                     </motion.div>
                   </Link>
                 </motion.div>
-              ))}
-            </div>
-
-            {/* Quick Links */}
-            <div className="hidden lg:flex items-center gap-1.5 sm:gap-2">
-              {quickLinks.map((link, index) => (
-                <Link
-                  key={index}
-                  href={link.path}
-                  className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition-all duration-300 ${
-                    isCurrentPage(link.path)
-                      ? "bg-accent-50 text-accent-700 font-medium"
-                      : "text-secondary-600 hover:bg-secondary-50/50 hover:text-primary-700"
-                  }`}
-                >
-                  <Icon name={link.icon} size={18} />
-                  <span>{link.name}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          {/* Mobile Quick Links */}
-          <div className="lg:hidden py-2 sm:py-3 px-2 sm:px-4 border-t border-border/10 overflow-x-auto scrollbar-hide">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              {quickLinks.map((link, index) => (
-                <Link
-                  key={index}
-                  href={link.path}
-                  className={`flex items-center flex-shrink-0 gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-xl text-sm whitespace-nowrap border transition-all duration-300 ${
-                    isCurrentPage(link.path)
-                      ? "bg-accent-50 text-accent-700 font-medium border-accent-200"
-                      : "bg-white text-secondary-600 border-border/10 hover:bg-secondary-50/50 hover:text-primary-700"
-                  }`}
-                >
-                  <Icon name={link.icon} size={18} />
-                  <span>{link.name}</span>
-                </Link>
               ))}
             </div>
           </div>

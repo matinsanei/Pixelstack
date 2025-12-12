@@ -1,12 +1,13 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import Button from '@/components/ui/Button';
 import Icon from '@/components/AppIcon';
 
 // Simplified animated particles using SVG for better performance
-const particles = [...Array(15)].map(() => ({
+const generateParticles = () => [...Array(15)].map(() => ({
   size: Math.random() * 30 + 5,
   x: Math.random() * 100,
   y: Math.random() * 100,
@@ -15,6 +16,25 @@ const particles = [...Array(15)].map(() => ({
 }));
 
 export default function NotFound() {
+  const [particles, setParticles] = useState<Array<{size: number, x: number, y: number, duration: number, delay: number}>>([]);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setParticles(generateParticles());
+    setIsMounted(true);
+  }, []);
+  if (!isMounted) {
+    return (
+      <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-background via-background to-primary-50 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <div className="text-center relative z-10 max-w-3xl mx-auto">
+          <h1 className="text-[140px] sm:text-[180px] md:text-[240px] font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-primary-400 leading-none">
+            404
+          </h1>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-background via-background to-primary-50 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       {/* Animated SVG background particles for lightness */}
