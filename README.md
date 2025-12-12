@@ -26,38 +26,57 @@ This platform was built to solve specific enterprise challenges: **Scale, Observ
 The system operates within a secure internal network (`ignitestack-network`), isolated from the host, with **Traefik** serving as the exclusive Edge Router and Load Balancer.
 
 ```mermaid
-graph TD
-    Client[User Browser] -->|HTTPS/443| Traefik[Traefik Edge Router]
+flowchart LR
+    Client["🌐 User Browser<br/>(Client)"] -->|HTTPS/443| Traefik["🚀 Traefik<br/>Edge Router"]
 
-    subgraph "DMZ - Application Layer"
-        Traefik -->|Storefront| NextJS[Next.js Frontend]
-        Traefik -->|Admin Ops| AdminFE[Admin Dashboard]
-        Traefik -->|Orchestrator| CustomAPI[Node.js Logic Layer]
+    subgraph DMZ ["**DMZ - Application Layer**"]
+        direction TB
+        Traefik -->|Storefront| NextJS["⭐ Next.js Frontend"]
+        Traefik -->|Admin Ops| AdminFE["⭐ Admin Dashboard"]
+        Traefik -->|Orchestrator| CustomAPI["⚙️ Node.js Logic Layer"]
     end
 
-    subgraph "Core Domain Services"
-        Traefik -->|Content| Strapi[Strapi v5 Enterprise]
-        Traefik -->|Commerce| Saleor[Saleor API]
+    subgraph Core ["**Core Domain Services**"]
+        direction TB
+        Traefik -->|Content| Strapi["📝 Strapi v5 Enterprise"]
+        Traefik -->|Commerce| Saleor["🛒 Saleor API"]
     end
 
-    subgraph "Data Persistence & HA Layer"
-        Strapi & CustomAPI --> PgPool[PgBouncer]
-        PgPool --> PgMaster[(PostgreSQL Master)]
-        PgMaster -->|Replication| PgSlave1[(Postgres Replica 1)]
-        PgMaster -->|Replication| PgSlave2[(Postgres Replica 2)]
-        
-        Saleor & CustomAPI --> RedisM[Redis Master]
-        RedisM -.->|Failover| RedisSentinel[Redis Sentinels]
-        
-        Saleor --> ClickHouse[ClickHouse Analytics]
-        Strapi --> MinIO[MinIO Object Storage]
+    subgraph Data ["**Data Persistence & HA Layer**"]
+        direction TB
+        Strapi & CustomAPI --> PgPool["🔗 PgBouncer<br/>(Connection Pool)"]
+        PgPool --> PgMaster["💾 PostgreSQL Master<br/>(Database)"]
+        PgMaster -->|Replication| PgSlave1["💾 Postgres Replica 1"]
+        PgMaster -->|Replication| PgSlave2["💾 Postgres Replica 2"]
+
+        Saleor & CustomAPI --> RedisM["🔴 Redis Master"]
+        RedisM -.->|Failover| RedisSentinel["🛡️ Redis Sentinels"]
+
+        Saleor --> ClickHouse["📊 ClickHouse Analytics"]
+        Strapi --> MinIO["📦 MinIO Object Storage"]
     end
 
-    subgraph "Observability Stack"
-        Prometheus -->|Scrape Metrics| Traefik & PgMaster & RedisM
-        Grafana -->|Visualize| Prometheus & ClickHouse
-        Jaeger -->|Trace| CustomAPI & Saleor
+    subgraph Obs ["**Observability Stack**"]
+        direction TB
+        Prometheus["📈 Prometheus"] -->|Scrape Metrics| Traefik & PgMaster & RedisM
+        Grafana["📊 Grafana"] -->|Visualize| Prometheus & ClickHouse
+        Jaeger["🔍 Jaeger"] -->|Trace| CustomAPI & Saleor
     end
+
+    %% Styling classes - سازگار با GitHub
+    classDef frontend fill:#e8f5e8,stroke:#4caf50,stroke-width:2px,color:#1b5e20
+    classDef core fill:#e3f2fd,stroke:#2196f3,stroke-width:2px,color:#0d47a1
+    classDef data fill:#fff3e0,stroke:#ff9800,stroke-width:2px,color:#e65100
+    classDef obs fill:#f3e5f5,stroke:#9c27b0,stroke-width:2px,color:#4a148c
+    classDef router fill:#ffebee,stroke:#f44336,stroke-width:3px,color:#b71c1c
+    classDef client fill:#bbdefb,stroke:#2196f3,stroke-dasharray:5,5
+
+    class NextJS,AdminFE frontend
+    class Strapi,Saleor core
+    class PgMaster,PgSlave1,PgSlave2,PgPool,RedisM,RedisSentinel,ClickHouse,MinIO data
+    class Prometheus,Grafana,Jaeger obs
+    class Traefik router
+    class Client client
 ```
 
 ## ✨ Key Capabilities
