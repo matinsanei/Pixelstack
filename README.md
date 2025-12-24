@@ -1,6 +1,19 @@
 # IgniteStack Enterprise
 
-![CI/CD](https://github.com/matinsanei/IgniteStack-Enterprise/actions/workflows/ignitestack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)
+## 🚀 CI/CD Pipeline Status
+
+[![CI/CD](https://github.com/matinsanei/IgniteStack-Enterprise/actions/workflows/ignitestack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)](https://github.com/matinsanei/IgniteStack-Enterprise/actions/workflows/ignitestack-ci-cd.yml)
+
+**Automated testing and deployment pipeline for IgniteStack Enterprise.**
+
+- ✅ Code Quality & Security Scanning
+- 🏗️ Multi-Service Docker Builds & Registry Push
+- 🧪 Integration Testing with PostgreSQL & Redis
+- 🚀 Production Deployment (Reddy-Production branch only)
+- 📊 Performance Analysis & Health Checks
+
+---
+
 ![Status](https://img.shields.io/badge/status-production--ready-blue?style=flat-square)
 ![Architecture](https://img.shields.io/badge/architecture-microservices-orange?style=flat-square)
 ![License](https://img.shields.io/badge/license-proprietary-red?style=flat-square)
