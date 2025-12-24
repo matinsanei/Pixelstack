@@ -116,7 +116,7 @@ jobs:
     name: 🧪 Integration Tests
     runs-on: ubuntu-latest
     needs: build-and-test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/Reddy-Production' || github.ref == 'refs/heads/contrib/matinsanei-verify')
     
     services:
       postgres:
@@ -173,7 +173,7 @@ jobs:
     name: 🚀 Deploy to Production
     runs-on: ubuntu-latest
     needs: [build-and-test, integration-tests]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/Reddy-Production' || github.ref == 'refs/heads/contrib/matinsanei-verify')
     environment:
       name: production
       url: http://192.168.183.128
@@ -312,7 +312,7 @@ jobs:
     name: 📊 Performance Analysis
     runs-on: ubuntu-latest
     needs: deploy-production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/Reddy-Production' || github.ref == 'refs/heads/contrib/matinsanei-verify')
     
     steps:
       - name: 🌐 Lighthouse Performance Test
