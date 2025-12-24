@@ -150,6 +150,7 @@ jobs:
         with:
           node-version: '20'
           cache: 'pnpm'
+          cache-dependency-path: 'ghaem-plastic-project/pnpm-lock.yaml'
 
       - name: 📚 Install Dependencies
         run: |
