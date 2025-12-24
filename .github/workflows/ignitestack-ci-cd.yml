@@ -2,9 +2,9 @@ name: 🚀 IgniteStack CI/CD Pipeline
 
 on:
   push:
-    branches: [Reddy-Production, main, develop]
+    branches: [Reddy-Production, main, develop, contrib/matinsanei-verify]
   pull_request:
-    branches: [Reddy-Production, main]
+    branches: [Reddy-Production, main, contrib/matinsanei-verify]
 
 env:
   REGISTRY: ghcr.io
