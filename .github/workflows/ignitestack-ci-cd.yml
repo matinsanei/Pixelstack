@@ -272,9 +272,8 @@ jobs:
             📦 Commit: ${{ github.event.head_commit.message }}
             👤 By: ${{ github.actor }}
             🌐 URL: http://192.168.183.128
-          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   # ═══════════════════════════════════════════════════════════
   # 🔄 Rollback on Failure
