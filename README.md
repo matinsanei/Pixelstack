@@ -1,5 +1,6 @@
 # IgniteStack Enterprise
 
+![CI/CD](https://github.com/matinsanei/IgniteStack-Enterprise/actions/workflows/ignitestack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)
 ![Status](https://img.shields.io/badge/status-production--ready-blue?style=flat-square)
 ![Architecture](https://img.shields.io/badge/architecture-microservices-orange?style=flat-square)
 ![License](https://img.shields.io/badge/license-proprietary-red?style=flat-square)
