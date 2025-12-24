@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
 
       - name: 🔐 Run Security Scan
-        uses: aquasecurity/trivy-action@v0.18.0
+        uses: aquasecurity/trivy-action@v0.17.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
