@@ -18,6 +18,9 @@ jobs:
   code-quality:
     name: 🔍 Code Quality & Security
     runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
     steps:
       - name: 📥 Checkout Code
         uses: actions/checkout@v4
@@ -25,7 +28,7 @@ jobs:
           fetch-depth: 0
 
       - name: 🔐 Run Security Scan
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.18.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -34,7 +37,7 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: 📤 Upload Security Results
-        uses: github/codeql-action/upload-sarif@v2
+        uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
