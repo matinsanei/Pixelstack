@@ -87,8 +87,27 @@ button:not(:disabled):active {
 }
 
 /* Card hover effects */
+.hover-lift {
+  will-change: transform, box-shadow;
+  transform: translateZ(0) scale(1);
+}
 .hover-lift:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
+  /* Use a small uniform scale and shadow for emphasis without moving element vertically */
+  transform: translateZ(0) scale(1.01);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.35), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
+  outline: 1px solid rgba(255,255,255,0.03);
+}
+
+/* Disable hover effects inside the Setup page to avoid visual jumps */
+.setup-page *:hover {
+  transform: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+
+/* Keep focus styles for accessibility (do not remove outlines when focusing via keyboard) */
+.setup-page *:focus {
+  outline: 2px solid rgba(59,130,246,0.6);
+  outline-offset: 2px;
 }
 

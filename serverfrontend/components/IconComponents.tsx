@@ -46,3 +46,9 @@ export const AiIcon: React.FC<IconProps> = ({ className = "w-5 h-5" }) => (
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
   </svg>
 );
+
+export const SetupIcon: React.FC<IconProps> = ({ className = "w-6 h-6" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0a1 1 0 00.95.69h.1a2 2 0 011.85 1.96v.1c.68.22 1.32.53 1.9.92l.08.05a2 2 0 01.66 2.64l-.06.09a6.99 6.99 0 010 4.2l.06.09a2 2 0 01-.66 2.64l-.08.05c-.58.39-1.22.7-1.9.92v.1a2 2 0 01-1.85 1.96h-.1a1 1 0 00-.95.69c-.3.921-1.603.921-1.902 0a1 1 0 00-.95-.69h-.1a2 2 0 01-1.85-1.96v-.1c-.68-.22-1.32-.53-1.9-.92l-.08-.05a2 2 0 01-.66-2.64l.06-.09a6.99 6.99 0 010-4.2l-.06-.09a2 2 0 01.66-2.64l.08-.05c.58-.39 1.22-.7 1.9-.92v-.1a2 2 0 011.85-1.96h.1c.3-.921 1.603-.921 1.902 0zM15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+  </svg>
+);

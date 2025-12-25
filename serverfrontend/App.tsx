@@ -2,8 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { StatusIndicator } from './components/StatusIndicator';
 import { WelcomePage } from './components/WelcomePage';
+import { LoginPage } from './components/LoginPage';
 import { AiIcon, ContainerIcon, DatabaseIcon, LogsIcon, RequestsIcon, SecurityIcon } from './components/IconComponents';
 import * as api from './services/apiClient';
+import { useAuth, AuthProvider } from './components/AuthContext';
 import * as gemini from './services/geminiService';
 import * as dockerApi from './services/dockerApiService';
 import { DockerContainer, LogEntry, ApiRequest, DatabaseStatus, SecurityEvent, LogLevel, SecurityRiskLevel } from './types';
@@ -569,10 +571,463 @@ const SecurityView: React.FC = () => {
 };
 
 
+const SetupView: React.FC = () => {
+    const [envFile, setEnvFile] = useState<{ filename: string; content: string } | null>(null);
+    const [loadingEnv, setLoadingEnv] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
+    const [isRestarting, setIsRestarting] = useState(false);
+
+    const loadEnv = async () => {
+        setLoadingEnv(true);
+        setMessage(null);
+        try {
+            const ef = await api.fetchEnvFile();
+            setEnvFile(ef);
+        } catch (e) {
+            setMessage('Failed to load env file.');
+        } finally {
+            setLoadingEnv(false);
+        }
+    };
+
+    useEffect(() => { loadEnv(); }, []);
+
+    const validateEnv = () => {
+        if (!envFile) return;
+        const lines = envFile.content.split('\n').filter(Boolean);
+        const invalid = lines.some(l => !/^[A-Z0-9_]+=/.test(l));
+        setMessage(invalid ? 'Validation failed: some lines are not KEY=VALUE' : 'Validation passed: all lines look OK');
+    };
+
+    const saveEnv = async () => {
+        if (!envFile) return;
+        setIsSaving(true);
+        try {
+            const res: any = await api.writeEnvFile(envFile.content);
+            setMessage(res?.message || 'Saved');
+        } catch (e) {
+            setMessage('Failed to save env file.');
+        } finally { setIsSaving(false); }
+    };
+
+    const restart = async (scope: string) => {
+        if (!confirm(`Are you sure you want to restart ${scope}?`)) return;
+        setIsRestarting(true);
+        try {
+            const res: any = await api.restartSystem(scope);
+            setMessage(res?.message || 'Restart triggered.');
+        } catch (e) {
+            setMessage('Failed to trigger restart.');
+        } finally { setIsRestarting(false); }
+    };
+
+    // Certificates
+    const [certs, setCerts] = useState<Array<{ id: string; name: string; issuedTo: string; expiresAt: string; valid: boolean; content?: string }>>([]);
+    const [loadingCerts, setLoadingCerts] = useState(false);
+    const [uploadName, setUploadName] = useState('');
+    const [uploadContent, setUploadContent] = useState('');
+    const [certMessage, setCertMessage] = useState<string | null>(null);
+
+    const loadCerts = async () => {
+        setLoadingCerts(true);
+        try {
+            const list = await api.fetchCertificates();
+            setCerts(list as any);
+        } catch (e) {
+            setCertMessage('Failed to load certificates.');
+        } finally { setLoadingCerts(false); }
+    };
+
+    const handleUpload = async () => {
+        if (!uploadName || !uploadContent) { setCertMessage('Provide name and certificate content.'); return; }
+        setCertMessage(null);
+        try {
+            const res: any = await api.uploadCertificate(uploadName, uploadContent);
+            setCertMessage(res?.message || 'Uploaded');
+            await loadCerts();
+            setUploadName(''); setUploadContent('');
+        } catch (e) {
+            setCertMessage('Upload failed.');
+        }
+    };
+
+    const handleValidate = async (id: string) => {
+        setCertMessage(null);
+        try {
+            const res: any = await api.validateCertificate(id);
+            setCertMessage(res?.message || 'Validation complete.');
+            await loadCerts();
+        } catch (e) {
+            setCertMessage('Validation failed.');
+        }
+    };
+
+    useEffect(() => { loadCerts(); }, []);
+
+    // Auth UI helper component (uses AuthContext)
+    const AuthControls: React.FC = () => {
+        const { isAdmin, signInAsAdmin, signOut } = useAuth();
+        return (
+            <div className="flex items-center gap-3">
+                <div className={`text-xs px-2 py-1 rounded ${isAdmin ? 'bg-green-600 text-white' : 'bg-gray-700 text-gray-300'}`}>{isAdmin ? 'Signed in as Admin' : 'Not signed in'}</div>
+                {!isAdmin ? (
+                    <button onClick={signInAsAdmin} className="bg-accent text-black px-3 py-1 rounded text-sm" data-testid="signin-button">Sign in as admin (mock)</button>
+                ) : (
+                    <button onClick={signOut} className="bg-gray-700 text-white px-3 py-1 rounded text-sm" data-testid="signout-button">Sign out</button>
+                )}
+            </div>
+        );
+    };
+
+    // services state
+    const [services, setServices] = useState<Array<{ id: string; category: string; name: string; url: string; description: string }>>([]);
+    const [loadingServices, setLoadingServices] = useState(false);
+    const [serviceMsg, setServiceMsg] = useState<string | null>(null);
+
+    const loadServiceAccessPoints = async () => {
+        setLoadingServices(true);
+        try {
+            const list: any = await api.fetchServiceAccessPoints();
+            setServices(list || []);
+        } catch (e) {
+            setServiceMsg('Failed to load service endpoints.');
+        } finally { setLoadingServices(false); }
+    };
+
+    // Auth hook used in SetupView (top-level hook in component scope)
+    const auth = useAuth();
+    const isAdmin = auth.isAdmin;
+    // System / monitoring state
+    const [systemPrereqs, setSystemPrereqs] = useState<{ os: string; cpuCores: number; ramGB: number; storageGB: number; dockerVersion: string } | null>(null);
+    const [metrics, setMetrics] = useState<{ cpuUsagePercent: number; ramUsagePercent: number; diskUsagePercent: number; loadAvg: string } | null>(null);
+    const [monitoring, setMonitoring] = useState(true);
+
+    const loadSystemPrereqs = async () => {
+        try {
+            const s: any = await api.fetchSystemPrereqs();
+            setSystemPrereqs(s);
+        } catch (e) {
+            setCertMessage('Failed to load system prerequisites.');
+        }
+    };
+
+    const loadSystemMetrics = async () => {
+        try {
+            const m: any = await api.fetchSystemMetrics();
+            setMetrics(m);
+        } catch (e) {
+            setCertMessage('Failed to load system metrics.');
+        }
+    };
+
+    useEffect(() => {
+        loadSystemPrereqs();
+        loadSystemMetrics();
+        loadServiceAccessPoints();
+        let interval: any = null;
+        if (monitoring) {
+            interval = setInterval(() => loadSystemMetrics(), 5000);
+        }
+        return () => { if (interval) clearInterval(interval); };
+    }, [monitoring]);
+
+    return (
+        <div className="setup-page">
+            <PageHeader title="Setup" subtitle="Validate env files, certificates, and restart services safely.">
+                <div className="flex gap-2 items-center">
+                    <button className="bg-primary text-white px-4 py-2 rounded" onClick={() => { loadEnv(); loadCerts(); }}>Reload</button>
+                    {/* Mock auth controls */}
+                    <AuthControls />
+                </div>
+            </PageHeader>
+
+            {loadingEnv ? <LoadingSpinner /> : (
+                <>
+                    <Card className="mb-6">
+                        <h2 className="text-xl font-semibold text-white mb-3">{envFile?.filename || '.env'}</h2>
+                        <textarea value={envFile?.content || ''} onChange={(e) => setEnvFile({ ...(envFile || { filename: '.env', content: '' }), content: e.target.value })} rows={10} className="w-full bg-gray-800 p-3 rounded text-sm text-white" />
+                        <div className="mt-3 flex gap-3">
+                            <button onClick={validateEnv} className="bg-accent text-black font-bold px-4 py-2 rounded">Validate</button>
+                            <button onClick={saveEnv} disabled={isSaving} className="bg-primary text-white px-4 py-2 rounded">{isSaving ? 'Saving...' : 'Save'}</button>
+                        </div>
+                        {message && <p className="text-sm mt-3 text-gray-300">{message}</p>}
+                    </Card>
+
+                    <Card className="mb-6">
+                        <h2 className="text-xl font-semibold text-white mb-3">Certificates (Mock)</h2>
+                        <p className="text-gray-400 mb-4">Upload and validate TLS/SSL certificates. This is currently mock-only and does not touch any system cert stores.</p>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                            <div>
+                                <input type="text" placeholder="Certificate name (e.g. example.com)" value={uploadName} onChange={e => setUploadName(e.target.value)} className="w-full p-2 rounded bg-gray-800 text-white mb-2" />
+                                <textarea rows={6} placeholder="Paste certificate content here (mock)" value={uploadContent} onChange={e => setUploadContent(e.target.value)} className="w-full p-2 rounded bg-gray-800 text-white" />
+                                <div className="mt-3 flex gap-3">
+                                    <button onClick={handleUpload} disabled={!isAdmin} className="bg-primary text-white px-4 py-2 rounded" data-testid="upload-button">Upload</button>
+                                    <button onClick={() => { setUploadName(''); setUploadContent(''); }} className="bg-gray-700 text-white px-4 py-2 rounded">Clear</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h3 className="text-lg font-semibold text-white mb-2">Installed Certificates</h3>
+                                {loadingCerts ? <LoadingSpinner /> : (
+                                    <div className="space-y-3">
+                                        {certs.length === 0 ? <p className="text-gray-400">No certificates installed.</p> : certs.map(c => (
+                                            <div key={c.id} className="p-3 rounded bg-gray-800">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <div className="font-semibold text-white">{c.name}</div>
+                                                        <div className="text-gray-400 text-sm">Issued To: {c.issuedTo}</div>
+                                                        <div className="text-gray-400 text-sm">Expires: {new Date(c.expiresAt).toLocaleDateString()}</div>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <div className={`inline-block px-2 py-1 rounded text-xs ${c.valid ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>{c.valid ? 'Valid' : 'Invalid'}</div>
+                                                        <div className="mt-2 flex flex-col gap-2">
+                                                            <button onClick={() => handleValidate(c.id)} className="bg-accent text-black px-3 py-1 rounded text-sm">Validate</button>
+                                                            <button onClick={() => { navigator.clipboard?.writeText(c.content || ''); setCertMessage('Certificate content copied to clipboard (mock).'); }} className="bg-gray-700 text-white px-3 py-1 rounded text-sm">Copy</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {certMessage && <p className="text-sm mt-3 text-gray-300">{certMessage}</p>}
+                    </Card>
+
+                    <Card className="mb-6">
+                        <h2 className="text-xl font-semibold text-white mb-3">System Requirements</h2>
+                        <p className="text-gray-400 mb-4">Check if the host meets minimum and recommended requirements.</p>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead>
+                                    <tr className="text-xs text-gray-400 uppercase tracking-wide border-b border-gray-700">
+                                        <th className="p-3">Component</th>
+                                        <th className="p-3">Minimum</th>
+                                        <th className="p-3">Recommended</th>
+                                        <th className="p-3">Current</th>
+                                        <th className="p-3">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {systemPrereqs && (
+                                        <>
+                                            <tr className="border-b border-gray-700">
+                                                <td className="p-3">OS</td>
+                                                <td className="p-3">Linux (Ubuntu/Debian)</td>
+                                                <td className="p-3">Linux (Native)</td>
+                                                <td className="p-3">{systemPrereqs.os}</td>
+                                                <td className="p-3"><span className={`px-2 py-1 rounded text-sm ${systemPrereqs.os.toLowerCase().includes('linux') ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>{systemPrereqs.os.toLowerCase().includes('linux') ? 'OK' : 'Unsupported'}</span></td>
+                                            </tr>
+                                            <tr className="border-b border-gray-700">
+                                                <td className="p-3">CPU Cores</td>
+                                                <td className="p-3">2</td>
+                                                <td className="p-3">4+</td>
+                                                <td className="p-3">{systemPrereqs.cpuCores}</td>
+                                                <td className="p-3">{systemPrereqs.cpuCores >= 4 ? <span className="px-2 py-1 rounded bg-green-600 text-white">Recommended</span> : systemPrereqs.cpuCores >= 2 ? <span className="px-2 py-1 rounded bg-yellow-600 text-black">Minimum</span> : <span className="px-2 py-1 rounded bg-red-600 text-white">Insufficient</span>}</td>
+                                            </tr>
+                                            <tr className="border-b border-gray-700">
+                                                <td className="p-3">RAM</td>
+                                                <td className="p-3">6 GB</td>
+                                                <td className="p-3">8 GB+</td>
+                                                <td className="p-3">{systemPrereqs.ramGB} GB</td>
+                                                <td className="p-3">{systemPrereqs.ramGB >= 8 ? <span className="px-2 py-1 rounded bg-green-600 text-white">Recommended</span> : systemPrereqs.ramGB >= 6 ? <span className="px-2 py-1 rounded bg-yellow-600 text-black">Minimum</span> : <span className="px-2 py-1 rounded bg-red-600 text-white">Insufficient</span>}</td>
+                                            </tr>
+                                            <tr className="border-b border-gray-700">
+                                                <td className="p-3">Storage</td>
+                                                <td className="p-3">20 GB HDD</td>
+                                                <td className="p-3">50 GB SSD</td>
+                                                <td className="p-3">{systemPrereqs.storageGB} GB</td>
+                                                <td className="p-3">{systemPrereqs.storageGB >= 50 ? <span className="px-2 py-1 rounded bg-green-600 text-white">Recommended</span> : systemPrereqs.storageGB >= 20 ? <span className="px-2 py-1 rounded bg-yellow-600 text-black">Minimum</span> : <span className="px-2 py-1 rounded bg-red-600 text-white">Insufficient</span>}</td>
+                                            </tr>
+                                            <tr className="border-b border-gray-700">
+                                                <td className="p-3">Docker</td>
+                                                <td className="p-3">v24.0+</td>
+                                                <td className="p-3">Latest Stable</td>
+                                                <td className="p-3">{systemPrereqs.dockerVersion}</td>
+                                                <td className="p-3">{parseFloat(systemPrereqs.dockerVersion) >= 24 ? <span className="px-2 py-1 rounded bg-green-600 text-white">OK</span> : <span className="px-2 py-1 rounded bg-red-600 text-white">Update</span>}</td>
+                                            </tr>
+                                        </>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+
+                    <Card className="mb-6">
+                        <h2 className="text-xl font-semibold text-white mb-3">Server Pressure</h2>
+                        <p className="text-gray-400 mb-4">Real-time indicators showing current CPU, RAM and Disk usage.</p>
+
+                        <div className="space-y-4">
+                            <div>
+                                <div className="flex justify-between mb-1"><div className="text-sm text-gray-300">CPU</div><div className="text-sm text-gray-300">{metrics ? `${metrics.cpuUsagePercent}%` : '—'}</div></div>
+                                <div className="w-full bg-gray-700 h-3 rounded overflow-hidden">
+                                    <div style={{ width: `${metrics?.cpuUsagePercent || 0}%` }} className={`h-3 ${metrics && metrics.cpuUsagePercent > 90 ? 'bg-red-600' : metrics && metrics.cpuUsagePercent > 70 ? 'bg-yellow-500' : 'bg-green-500'}`}></div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="flex justify-between mb-1"><div className="text-sm text-gray-300">RAM</div><div className="text-sm text-gray-300">{metrics ? `${metrics.ramUsagePercent}%` : '—'}</div></div>
+                                <div className="w-full bg-gray-700 h-3 rounded overflow-hidden">
+                                    <div style={{ width: `${metrics?.ramUsagePercent || 0}%` }} className={`h-3 ${metrics && metrics.ramUsagePercent > 90 ? 'bg-red-600' : metrics && metrics.ramUsagePercent > 70 ? 'bg-yellow-500' : 'bg-green-500'}`}></div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="flex justify-between mb-1"><div className="text-sm text-gray-300">Disk</div><div className="text-sm text-gray-300">{metrics ? `${metrics.diskUsagePercent}%` : '—'}</div></div>
+                                <div className="w-full bg-gray-700 h-3 rounded overflow-hidden">
+                                    <div style={{ width: `${metrics?.diskUsagePercent || 0}%` }} className={`h-3 ${metrics && metrics.diskUsagePercent > 90 ? 'bg-red-600' : metrics && metrics.diskUsagePercent > 70 ? 'bg-yellow-500' : 'bg-green-500'}`}></div>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-3">
+                                <button onClick={() => { loadSystemPrereqs(); loadSystemMetrics(); loadServiceAccessPoints(); }} className="bg-primary text-white px-4 py-2 rounded">Refresh</button>
+                                <label className="text-sm text-gray-400 flex items-center gap-2"><input type="checkbox" checked={monitoring} onChange={(e) => setMonitoring(e.target.checked)} /> Live monitor</label>
+                                <div className="ml-auto text-xs text-gray-400">Load Avg: {metrics?.loadAvg || '—'}</div>
+                            </div>
+                        </div>
+
+                    </Card>
+
+                    <Card className="mb-6">
+                        <h2 className="text-xl font-semibold text-white mb-3">Service Access Points & Dashboards</h2>
+                        <p className="text-gray-400 mb-4">Clickable service endpoints exposed by Traefik (mock data). Open in a new tab or copy the URL.</p>
+
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead>
+                                    <tr className="text-xs text-gray-400 uppercase tracking-wide border-b border-gray-700">
+                                        <th className="p-3">Category</th>
+                                        <th className="p-3">Service</th>
+                                        <th className="p-3">URL</th>
+                                        <th className="p-3">Description</th>
+                                        <th className="p-3">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {loadingServices ? (
+                                        <tr><td colSpan={5} className="p-6 text-center"><LoadingSpinner /></td></tr>
+                                    ) : services.length === 0 ? (
+                                        <tr><td colSpan={5} className="p-6 text-center text-gray-400">No service endpoints available.</td></tr>
+                                    ) : services.map(s => (
+                                        <tr key={s.id} className="border-b border-gray-700 hover:bg-gray-800/60 cursor-pointer">
+                                            <td className="p-3 align-top text-sm text-gray-300">{s.category}</td>
+                                            <td className="p-3 align-top font-semibold text-white">{s.name}</td>
+                                            <td className="p-3 align-top text-sm text-blue-300 break-words max-w-[260px]">{s.url}</td>
+                                            <td className="p-3 align-top text-sm text-gray-400">{s.description}</td>
+                                            <td className="p-3 align-top text-sm">
+                                                <div className="flex gap-2">
+                                                    <button onClick={() => window.open(s.url, '_blank')} className="bg-primary text-white px-3 py-1 rounded text-sm">Open</button>
+                                                    <button onClick={() => { navigator.clipboard?.writeText(s.url); setServiceMsg('URL copied to clipboard (mock).'); }} className="bg-gray-700 text-white px-3 py-1 rounded text-sm">Copy</button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {serviceMsg && <p className="text-sm mt-3 text-gray-300">{serviceMsg}</p>}
+                    </Card>
+
+                    <Card>
+                        <h2 className="text-xl font-semibold text-white mb-3">System Controls</h2>
+                        <p className="text-gray-400 mb-4">Restart services when configuration changes. Use with care — this will restart running containers and services.</p>
+                        <div className="flex gap-3">
+                            <button onClick={() => restart('all')} disabled={isRestarting || !isAdmin} className="bg-danger text-white px-4 py-2 rounded">{isRestarting ? 'Restarting...' : 'Restart All'}</button>
+                            <button onClick={() => restart('backend')} disabled={isRestarting || !isAdmin} className="bg-warning text-black px-4 py-2 rounded">Restart Backend</button>
+                            <button onClick={() => restart('frontend')} disabled={isRestarting || !isAdmin} className="bg-primary text-white px-4 py-2 rounded">Restart Frontend</button>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-3">If your services do not restart, check the server logs.</p>
+                    </Card>
+                </>
+            )}
+        </div>
+    );
+};
+
 // --- App Component ---
 
 const App: React.FC = () => {
-  const [activeView, setActiveView] = useState('dashboard');
+  // Persist active view in URL hash so refresh/back preserves current page
+  const initialView = typeof window !== 'undefined' ? (window.location.hash.replace('#/', '').split(/[?#]/)[0] || 'dashboard') : 'dashboard';
+  const [activeView, setActiveViewState] = useState(initialView);
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+
+  const { isAdmin } = useAuth();
+
+  // Centralized navigation that enforces auth: if not admin, redirect to login and remember desired route
+  const setActiveView = (view: string) => {
+    if (!isAdmin && view !== 'login') {
+      setPendingRoute(view);
+      try { localStorage.setItem('ignitestack:pendingRoute', view); } catch (e) {}
+      setActiveViewState('login');
+      if (typeof window !== 'undefined') window.location.hash = '#/login';
+      return;
+    }
+
+    setActiveViewState(view);
+    try { localStorage.removeItem('ignitestack:pendingRoute'); } catch (e) {}
+    if (typeof window !== 'undefined' && window.location.hash !== `#/${view}`) {
+      window.location.hash = `#/${view}`;
+    }
+  };
+
+  // Keep state in sync when user uses back/forward or manually changes hash
+  useEffect(() => {
+    const onHashChange = () => {
+      const m = window.location.hash.replace('#/', '').split(/[?#]/)[0] || 'dashboard';
+      setActiveViewState(m);
+    };
+    window.addEventListener('hashchange', onHashChange);
+
+    // Listen for auth change events (dispatched by AuthProvider)
+    const onAuthChange = () => {
+      // Read pending route if any (set when redirecting to login)
+      const pending = (typeof localStorage !== 'undefined' && localStorage.getItem('ignitestack:pendingRoute')) || null;
+      if (isAdminStored()) {
+        if (window.location.hash.replace('#/', '').split(/[?#]/)[0] === 'login') {
+          if (pending) {
+            window.location.hash = `#/${pending}`;
+            try { localStorage.removeItem('ignitestack:pendingRoute'); } catch (e) {}
+          } else {
+            window.location.hash = '#/setup';
+          }
+        }
+      }
+      // force state sync
+      setActiveViewState(prev => prev);
+    };
+    window.addEventListener('ignitestack:auth-change', onAuthChange as EventListener);
+
+    // Ensure there's a hash present for direct links
+    if (!window.location.hash) window.location.hash = `#/${initialView}`;
+
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('ignitestack:auth-change', onAuthChange as EventListener);
+    };
+  }, []);
+
+  // If the user becomes admin while on login, go to pendingRoute or dashboard
+  useEffect(() => {
+    if (isAdmin && activeView === 'login') {
+      if (pendingRoute) {
+        setActiveView(pendingRoute);
+        setPendingRoute(null);
+      } else {
+        setActiveView('dashboard');
+      }
+    }
+    // If user is not admin and is on a non-login route, force to login
+    if (!isAdmin && activeView !== 'login') {
+      setPendingRoute(activeView);
+      setActiveView('login');
+    }
+  }, [isAdmin]);
   const [showWelcome, setShowWelcome] = useState(false);
 
   useEffect(() => {
@@ -595,6 +1050,10 @@ const App: React.FC = () => {
     switch (activeView) {
       case 'dashboard':
         return <DashboardView />;
+      case 'login':
+        return <LoginPage onSuccess={() => { if (pendingRoute) { setActiveView(pendingRoute); setPendingRoute(null); } else { setActiveView('dashboard'); } }} />;
+      case 'setup':
+        return <SetupView />;
       case 'containers':
         return <ContainersView />;
       case 'logs':
@@ -611,7 +1070,8 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-gradient-dark">
+    <AuthProvider>
+      <div className="flex min-h-screen bg-gradient-dark">
       {/* Background decorative elements */}
       <div className="fixed top-0 right-0 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl opacity-30 pointer-events-none"></div>
       <div className="fixed bottom-0 left-0 w-96 h-96 bg-accent-500/10 rounded-full blur-3xl opacity-30 pointer-events-none"></div>
@@ -622,7 +1082,8 @@ const App: React.FC = () => {
           {renderView()}
         </div>
       </main>
-    </div>
+      </div>
+    </AuthProvider>
   );
 };
 

@@ -6,6 +6,14 @@
 
 This contains everything you need to run your app locally.
 
+> Note: Several features in the `Setup` view are mock-only in development mode (controlled by `REACT_APP_USE_MOCKS`). These include:
+>
+> - Mock certificate upload / validation
+> - Mock system prerequisites & metrics
+> - Mock Service Access Points & Dashboards list (click to open or copy URLs)
+>
+> To wire these to your real backend, implement the `/api/setup/*` endpoints on the server and set `REACT_APP_USE_MOCKS=false`.
+
 View your app in AI Studio: https://ai.studio/apps/drive/1thc-2lxIBlJzVSOiwg2lSh8EdkxhWnCs
 
 ## Run Locally

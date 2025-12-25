@@ -1,6 +1,7 @@
 
 import React from 'react';
-import { ContainerIcon, DashboardIcon, DatabaseIcon, LogsIcon, RequestsIcon, SecurityIcon } from './IconComponents';
+import { ContainerIcon, DashboardIcon, DatabaseIcon, LogsIcon, RequestsIcon, SecurityIcon, SetupIcon } from './IconComponents';
+import { isAdminStored } from './AuthContext';
 
 interface SidebarProps {
   activeView: string;
@@ -15,10 +16,14 @@ const NavItem: React.FC<{
 }> = ({ icon, label, isActive, onClick }) => (
   <li
     onClick={onClick}
+    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
+    role="button"
+    tabIndex={0}
+    aria-pressed={isActive}
     className={`flex items-center p-3 my-1 rounded-xl cursor-pointer transition-all duration-200 group ${
       isActive 
         ? 'bg-gradient-primary text-white shadow-glow scale-105' 
-        : 'text-gray-400 hover:bg-gray-700/50 hover:text-white hover:translate-x-1'
+        : 'text-gray-400 hover:bg-gray-700/50 hover:text-white'
     }`}
   >
     <div className={`transition-transform duration-200 ${isActive ? '' : 'group-hover:scale-110'}`}>
@@ -34,12 +39,21 @@ const NavItem: React.FC<{
 export const Sidebar: React.FC<SidebarProps> = ({ activeView, setActiveView }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
+    { id: 'setup', label: 'Setup', icon: <SetupIcon /> },
     { id: 'containers', label: 'Containers', icon: <ContainerIcon /> },
     { id: 'logs', label: 'Logs', icon: <LogsIcon /> },
     { id: 'requests', label: 'API Requests', icon: <RequestsIcon /> },
     { id: 'database', label: 'Database', icon: <DatabaseIcon /> },
     { id: 'security', label: 'Security', icon: <SecurityIcon /> },
   ];
+
+  // Keyboard accessibility: allow Enter/Space to activate nav items
+  const handleKey = (e: React.KeyboardEvent, id: string) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setActiveView(id);
+    }
+  };
 
   return (
     <aside className="w-64 glass p-6 flex flex-col fixed h-full border-r-2 border-gray-700/50 backdrop-blur-xl z-20">
@@ -67,7 +81,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, setActiveView }) =
                 icon={item.icon}
                 label={item.label}
                 isActive={activeView === item.id}
-                onClick={() => setActiveView(item.id)}
+                onClick={() => {
+                  // Protect setup: if user not admin, send them to login
+                  if (item.id === 'setup') {
+                    if (!isAdminStored()) {
+                      setActiveView('login');
+                      return;
+                    }
+                  }
+                  setActiveView(item.id);
+                }}
               />
             </div>
           ))}
