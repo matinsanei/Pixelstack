@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 
 /**
- * Custom Hook برای مدیریت API calls با loading و error handling
+ * Custom Hook for managing API calls with loading and error handling
  * 
- * @param {Function} apiFunction - تابع API که باید فراخوانی شود
- * @param {Array} dependencies - وابستگی‌ها برای useEffect
+ * @param {Function} apiFunction - The API function to be called
+ * @param {Array} dependencies - Dependencies for useEffect
  * @returns {Object} { data, loading, error, refetch }
  */
 export function useAdminApi(apiFunction, dependencies = []) {
@@ -19,7 +19,7 @@ export function useAdminApi(apiFunction, dependencies = []) {
       const result = await apiFunction();
       setData(result);
     } catch (err) {
-      setError(err.message || 'خطا در دریافت اطلاعات');
+      setError(err.message || 'Error fetching data');
       console.error('API Error:', err);
     } finally {
       setLoading(false);
@@ -40,9 +40,9 @@ export function useAdminApi(apiFunction, dependencies = []) {
 }
 
 /**
- * Custom Hook برای dashboard کامل (تمام sections)
+ * Custom Hook for full dashboard (all sections)
  * 
- * @param {Function} getDashboardFunction - تابع دریافت کل داشبورد
+ * @param {Function} getDashboardFunction - Function to get the full dashboard
  * @returns {Object} { data, loading, error, refetch }
  */
 export function useDashboard(getDashboardFunction) {
@@ -50,10 +50,10 @@ export function useDashboard(getDashboardFunction) {
 }
 
 /**
- * Custom Hook با auto-refresh
+ * Custom Hook with auto-refresh
  * 
- * @param {Function} apiFunction - تابع API
- * @param {number} intervalMs - فاصله زمانی به میلی‌ثانیه (پیش‌فرض: 30 ثانیه)
+ * @param {Function} apiFunction - API function
+ * @param {number} intervalMs - Time interval in milliseconds (default: 30 seconds)
  * @returns {Object} { data, loading, error, refetch }
  */
 export function useAdminApiWithRefresh(apiFunction, intervalMs = 30000) {

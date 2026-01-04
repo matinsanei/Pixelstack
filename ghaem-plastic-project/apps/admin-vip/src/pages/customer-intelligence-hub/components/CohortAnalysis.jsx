@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../../../components/AppIcon';
 
-const CohortAnalysis = ({ cohortData }) => {
+const CohortAnalysis = ({ cohortData = {} }) => {
   const [selectedMetric, setSelectedMetric] = useState('retention');
   const [selectedPeriod, setSelectedPeriod] = useState('monthly');
 
@@ -25,10 +25,13 @@ const CohortAnalysis = ({ cohortData }) => {
     return 'bg-surface-700 text-text-secondary';
   };
 
-  const currentData = cohortData[selectedPeriod][selectedMetric];
-  const allValues = currentData.data.flat().filter(val => val !== null);
-  const maxValue = Math.max(...allValues);
-  const minValue = Math.min(...allValues);
+  // Safe data extraction with defaults
+  const periodData = cohortData[selectedPeriod] || {};
+  const metricData = periodData[selectedMetric] || { data: [[]], cohorts: [], periods: [] };
+  const currentData = metricData;
+  const allValues = (currentData.data || [[]]).flat().filter(val => val !== null && val !== undefined);
+  const maxValue = allValues.length > 0 ? Math.max(...allValues) : 100;
+  const minValue = allValues.length > 0 ? Math.min(...allValues) : 0;
 
   const formatValue = (value) => {
     if (value === null) return '-';

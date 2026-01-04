@@ -112,7 +112,7 @@ const SalesAnalyticsDashboard = () => {
   };
 
   const formatLastUpdated = () => {
-    return lastUpdated.toLocaleTimeString('fa-IR', {
+    return lastUpdated.toLocaleTimeString('en-US', {
       hour: '2-digit',
       minute: '2-digit'
     });
@@ -284,7 +284,7 @@ const SalesAnalyticsDashboard = () => {
                         <div>
                           <div className="font-medium text-text-primary">{product.name}</div>
                           <div className="text-sm text-text-secondary">
-                            {new Intl.NumberFormat('fa-IR', {
+                            {new Intl.NumberFormat('en-US', {
                               style: 'currency',
                               currency: 'IRR',
                               notation: 'compact'

@@ -11,7 +11,7 @@ const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
   ];
 
   const formatNumber = (num) => {
-    return new Intl.NumberFormat('fa-IR').format(num);
+    return new Intl.NumberFormat('en-US').format(num);
   };
 
   const getStagePercentage = (stageId) => {

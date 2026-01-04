@@ -104,7 +104,7 @@ const ProductInventoryShipping = ({
                   </span>
                 </div>
                 <span className="text-xs text-text-muted">
-                  Stock value: {new Intl.NumberFormat('fa-IR').format(stock)} units
+                  Stock value: {new Intl.NumberFormat('en-US').format(stock)} units
                 </span>
               </div>
             </div>

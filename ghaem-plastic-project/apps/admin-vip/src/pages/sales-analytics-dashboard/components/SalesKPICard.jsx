@@ -4,7 +4,7 @@ import Icon from '../../../components/AppIcon';
 const SalesKPICard = ({ title, value, change, changeType, icon, sparklineData, benchmark, unit = "" }) => {
   const formatValue = (val) => {
     if (unit === 'currency') {
-      return new Intl.NumberFormat('fa-IR', {
+      return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'IRR',
         minimumFractionDigits: 0,
@@ -14,7 +14,7 @@ const SalesKPICard = ({ title, value, change, changeType, icon, sparklineData, b
     if (unit === 'percentage') {
       return `${val}%`;
     }
-    return new Intl.NumberFormat('fa-IR').format(val);
+    return new Intl.NumberFormat('en-US').format(val);
   };
 
   const getChangeColor = () => {

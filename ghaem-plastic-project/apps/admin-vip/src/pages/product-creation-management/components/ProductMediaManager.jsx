@@ -60,7 +60,7 @@ const ProductMediaManager = ({
 
   const handleFiles = async (files) => {
     if (!productId) {
-      setUploadError('ابتدا محصول را ذخیره کنید تا بتوانید تصویر آپلود کنید.');
+      setUploadError('First save the product to be able to upload images.');
       return;
     }
     setUploading(true);
@@ -87,7 +87,7 @@ const ProductMediaManager = ({
       }
       onImagesChange([...images, ...uploadedImages]);
     } catch (err) {
-      setUploadError('خطا در آپلود تصویر: ' + (err.message || ''));
+      setUploadError('Error uploading image: ' + (err.message || ''));
     } finally {
       setUploading(false);
     }
@@ -181,7 +181,7 @@ const ProductMediaManager = ({
               </p>
             </div>
             {uploadError && <div className="text-danger text-xs">{uploadError}</div>}
-            {uploading && <div className="text-xs text-primary">در حال آپلود...</div>}
+            {uploading && <div className="text-xs text-primary">Uploading...</div>}
             <Button variant="secondary" className="mx-auto" disabled={uploading}>
               Choose Files
             </Button>

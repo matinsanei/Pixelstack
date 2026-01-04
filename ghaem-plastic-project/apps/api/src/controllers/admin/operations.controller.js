@@ -157,6 +157,7 @@ export const getOperationsDashboard = async (req, res, next) => {
       success: true,
       data: {
         kpis: operationsData.operationsKPIData,
+        pipelineData: operationsData.pipelineData,
         orders: operationsData.realtimeOrdersData,
         inventoryAlerts: operationsData.inventoryAlertsData,
         systemHealth: operationsData.systemHealthData,

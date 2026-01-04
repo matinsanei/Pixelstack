@@ -1,7 +1,10 @@
 import React from 'react';
 import Icon from '../../../components/AppIcon';
 
-const CustomerMetricsCard = ({ title, value, change, changeType, icon, color, subtitle }) => {
+const CustomerMetricsCard = ({ label, title, value, change, changeType, icon, color, subtitle }) => {
+  // Use label if title is not provided (for API compatibility)
+  const displayTitle = title || label;
+  
   const getChangeColor = () => {
     if (changeType === 'positive') return 'text-success';
     if (changeType === 'negative') return 'text-error';
@@ -28,7 +31,7 @@ const CustomerMetricsCard = ({ title, value, change, changeType, icon, color, su
       
       <div className="space-y-2">
         <h3 className="text-2xl font-bold text-text-primary font-heading">{value}</h3>
-        <p className="text-sm text-text-secondary">{title}</p>
+        <p className="text-sm text-text-secondary">{displayTitle}</p>
         {subtitle && (
           <p className="text-xs text-text-muted">{subtitle}</p>
         )}

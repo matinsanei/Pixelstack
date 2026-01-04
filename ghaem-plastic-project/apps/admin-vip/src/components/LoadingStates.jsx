@@ -1,10 +1,10 @@
 import React from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, AlertTriangle, Inbox } from 'lucide-react';
 
 /**
  * Loading Spinner Component
  */
-export function LoadingSpinner({ message = 'در حال بارگذاری...', size = 'md' }) {
+export function LoadingSpinner({ message = 'Loading...', size = 'md' }) {
   const sizeClasses = {
     sm: 'w-6 h-6',
     md: 'w-10 h-10',
@@ -13,7 +13,7 @@ export function LoadingSpinner({ message = 'در حال بارگذاری...', si
 
   return (
     <div className="flex flex-col items-center justify-center py-12">
-      <Loader2 className={`${sizeClasses[size]} text-blue-600 animate-spin`} />
+      <Loader2 className={`${sizeClasses[size]} text-primary-600 animate-spin`} />
       <p className="mt-4 text-slate-600 text-sm font-medium">{message}</p>
     </div>
   );
@@ -25,23 +25,23 @@ export function LoadingSpinner({ message = 'در حال بارگذاری...', si
 export function ErrorDisplay({ error, onRetry }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
-      <div className="bg-red-50 border-2 border-red-200 rounded-lg p-6 max-w-md w-full">
-        <div className="flex items-start gap-3">
+      <div className="bg-red-50 border border-red-200 rounded-xl p-8 max-w-md w-full shadow-sm">
+        <div className="flex items-start gap-4">
           <div className="flex-shrink-0">
-            <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-              <span className="text-red-600 text-xl">⚠️</span>
+            <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6 text-red-600" />
             </div>
           </div>
           <div className="flex-1">
-            <h3 className="text-red-800 font-semibold mb-1">خطا در دریافت اطلاعات</h3>
-            <p className="text-red-700 text-sm mb-4">{error}</p>
+            <h3 className="text-red-900 font-semibold mb-2 text-lg">Unable to Load Data</h3>
+            <p className="text-red-700 text-sm mb-6 leading-relaxed">{error}</p>
             {onRetry && (
               <button
                 onClick={onRetry}
-                className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
+                className="flex items-center gap-2 px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-all duration-200 text-sm font-medium shadow-sm hover:shadow-md"
               >
                 <RefreshCw className="w-4 h-4" />
-                تلاش مجدد
+                Try Again
               </button>
             )}
           </div>
@@ -54,10 +54,14 @@ export function ErrorDisplay({ error, onRetry }) {
 /**
  * Empty State Component
  */
-export function EmptyState({ message = 'اطلاعاتی یافت نشد', icon = '📭' }) {
+export function EmptyState({ message = 'No data found', icon = Inbox }) {
+  const IconComponent = icon;
+
   return (
-    <div className="flex flex-col items-center justify-center py-12">
-      <div className="text-6xl mb-4">{icon}</div>
+    <div className="flex flex-col items-center justify-center py-16">
+      <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mb-6">
+        <IconComponent className="w-8 h-8 text-slate-400" />
+      </div>
       <p className="text-slate-500 text-sm font-medium">{message}</p>
     </div>
   );
@@ -69,7 +73,7 @@ export function EmptyState({ message = 'اطلاعاتی یافت نشد', icon 
 export function DashboardSection({ loading, error, onRetry, children, minHeight = '200px' }) {
   if (loading) {
     return (
-      <div style={{ minHeight }}>
+      <div style={{ minHeight }} className="flex items-center justify-center">
         <LoadingSpinner />
       </div>
     );
@@ -77,7 +81,7 @@ export function DashboardSection({ loading, error, onRetry, children, minHeight 
 
   if (error) {
     return (
-      <div style={{ minHeight }}>
+      <div style={{ minHeight }} className="flex items-center justify-center">
         <ErrorDisplay error={error} onRetry={onRetry} />
       </div>
     );

@@ -40,90 +40,14 @@ styleSheet.textContent = styles;
 document.head.appendChild(styleSheet);
 
 const CONSTANTS = {
-  periods: [
-    { value: 'daily', label: 'روزانه' },
-    { value: 'weekly', label: 'هفتگی' },
-    { value: 'monthly', label: 'ماهانه' },
-    { value: 'quarterly', label: 'فصلی' },
-    { value: 'yearly', label: 'سالانه' },
-  ],
-  departments: [
-    { value: 'all', label: 'همه بخش‌ها' },
-    { value: 'production', label: 'تولید' },
-    { value: 'sales', label: 'فروش' },
-    { value: 'marketing', label: 'بازاریابی' },
-    { value: 'admin', label: 'اداری' },
-  ],
-  currencies: [
-    { value: 'IRR', label: 'ریال' },
-    { value: 'USD', label: 'دلار' },
-    { value: 'EUR', label: 'یورو' },
-  ],
-  financialKPIs: [
-    { title: 'کل درآمد', value: 2850000000, change: '+12.5%', changeType: 'positive', icon: 'TrendingUp', subtitle: 'ماه جاری' },
-    { title: 'سود ناخالص', value: 1425000000, change: '+8.3%', changeType: 'positive', icon: 'DollarSign', subtitle: 'حاشیه 50%' },
-    { title: 'هزینه‌های عملیاتی', value: 950000000, change: '+5.2%', changeType: 'negative', icon: 'TrendingDown', subtitle: 'کنترل هزینه' },
-    { title: 'سود خالص', value: 475000000, change: '+15.7%', changeType: 'positive', icon: 'Target', subtitle: 'حاشیه 16.7%' },
-    { title: 'جریان نقدی', value: 380000000, change: '+22.1%', changeType: 'positive', icon: 'Banknote', subtitle: 'موجودی نقد' },
-  ],
-  profitLossData: [
-    { month: 'فروردین', revenue: 2200000000, expenses: 1650000000, profit: 550000000 },
-    { month: 'اردیبهشت', revenue: 2400000000, expenses: 1800000000, profit: 600000000 },
-    { month: 'خرداد', revenue: 2600000000, expenses: 1950000000, profit: 650000000 },
-    { month: 'تیر', revenue: 2350000000, expenses: 1760000000, profit: 590000000 },
-    { month: 'مرداد', revenue: 2750000000, expenses: 2060000000, profit: 690000000 },
-    { month: 'شهریور', revenue: 2850000000, expenses: 2140000000, profit: 710000000 },
-    { month: 'مهر', revenue: 2950000000, expenses: 2210000000, profit: 740000000 },
-    { month: 'آبان', revenue: 3100000000, expenses: 2325000000, profit: 775000000 },
-    { month: 'آذر', revenue: 2900000000, expenses: 2175000000, profit: 725000000 },
-    { month: 'دی', revenue: 3200000000, expenses: 2400000000, profit: 800000000 },
-    { month: 'بهمن', revenue: 3050000000, expenses: 2287500000, profit: 762500000 },
-    { month: 'اسفند', revenue: 2850000000, expenses: 2137500000, profit: 712500000 },
-  ],
-  accountsReceivableData: [
-    { period: '0-30 روز', amount: 450000000, count: 125, days: 15 },
-    { period: '31-60 روز', amount: 280000000, count: 78, days: 45 },
-    { period: '61-90 روز', amount: 150000000, count: 42, days: 75 },
-    { period: 'بیش از 90 روز', amount: 95000000, count: 28, days: 120 },
-  ],
-  cashFlowData: [
-    { month: 'مهر', inflow: 2800000000, outflow: 2100000000, balance: 700000000 },
-    { month: 'آبان', inflow: 3100000000, outflow: 2300000000, balance: 800000000 },
-    { month: 'آذر', inflow: 2900000000, outflow: 2200000000, balance: 700000000 },
-    { month: 'دی', inflow: 3300000000, outflow: 2450000000, balance: 850000000 },
-  ],
-  budgetAlerts: [
-    {
-      category: 'هزینه‌های بازاریابی',
-      description: 'هزینه‌های تبلیغات دیجیتال از بودجه مصوب فراتر رفته است',
-      severity: 'high',
-      budget: 180000000,
-      actual: 225000000,
-      variance: 45000000,
-      variancePercent: 25,
-      date: '2025-11-05',
-    },
-    {
-      category: 'هزینه‌های پرسنل',
-      description: 'پرداخت اضافه‌کار و پاداش عملکرد بالاتر از پیش‌بینی',
-      severity: 'medium',
-      budget: 850000000,
-      actual: 920000000,
-      variance: 70000000,
-      variancePercent: 8.2,
-      date: '2025-11-02',
-    },
-    {
-      category: 'هزینه‌های حمل و نقل',
-      description: 'افزایش قیمت سوخت و هزینه‌های لجستیک',
-      severity: 'low',
-      budget: 120000000,
-      actual: 135000000,
-      variance: 15000000,
-      variancePercent: 12.5,
-      date: '2025-10-31',
-    },
-  ],
+  periods: ['ماهانه', 'سه‌ماهه', 'سالانه'],
+  departments: ['فروش', 'تولید', 'اداری'],
+  currencies: ['IRR', 'USD', 'EUR'],
+  financialKPIs: [],
+  profitLossData: [],
+  accountsReceivableData: [],
+  cashFlowData: [],
+  budgetAlerts: [],
   taxComplianceData: [
     {
       requirement: 'اظهارنامه مالیات بر ارزش افزوده',
@@ -357,7 +281,7 @@ const FinancialPerformanceDashboard = () => {
             <div className="flex items-center space-x-3 mb-4 sm:mb-0">
               <div className="w-2 h-2 bg-success rounded-full animate-pulse-subtle" />
               <span className="text-sm text-text-secondary persian-font persian-number">
-                آخرین به‌روزرسانی: {refreshTime.toLocaleTimeString('fa-IR', { numberingSystem: 'latn', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                آخرین به‌روزرسانی: {refreshTime.toLocaleTimeString('en-US', { numberingSystem: 'latn', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
               </span>
             </div>
             <div className="flex items-center space-x-4 text-sm text-text-muted persian-font">

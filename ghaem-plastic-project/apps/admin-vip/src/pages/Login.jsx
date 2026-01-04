@@ -31,10 +31,10 @@ const Login = () => {
         localStorage.setItem('saleor_token', token);
         window.location.replace('/admin-panel/');
       } else {
-        setError(errors?.map(e => e.message).join(', ') || 'ورود ناموفق بود');
+        setError(errors?.map(e => e.message).join(', ') || 'Login failed');
       }
     } catch (err) {
-      setError('خطا در ارتباط با سرور');
+      setError('Error connecting to server');
     } finally {
       setLoading(false);
     }
@@ -62,8 +62,8 @@ const Login = () => {
       <div className="flex-1 flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
           <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-slate-900 mb-2">ورود به پنل مدیریت</h1>
-            <p className="text-sm text-slate-600">اطلاعات خود را وارد کنید</p>
+            <h1 className="text-2xl font-bold text-slate-900 mb-2">Login to Admin Panel</h1>
+            <p className="text-sm text-slate-600">Enter your information</p>
           </div>
 
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm">
@@ -76,7 +76,7 @@ const Login = () => {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  ایمیل
+                  Email
                 </label>
                 <input
                   type="email"
@@ -92,7 +92,7 @@ const Login = () => {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  رمز عبور
+                  Password
                 </label>
                 <div className="relative">
                   <input
@@ -101,7 +101,7 @@ const Login = () => {
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     required
-                    placeholder="رمز عبور"
+                    placeholder="Password"
                     dir="ltr"
                   />
                   <button
@@ -128,13 +128,13 @@ const Login = () => {
                 className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={loading}
               >
-                {loading ? 'در حال ورود...' : 'ورود'}
+                {loading ? 'Logging in...' : 'Login'}
               </button>
             </form>
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-500">
-            © 2025 IgniteStack. تمامی حقوق محفوظ است.
+            © 2025 IgniteStack. All rights reserved.
           </p>
         </div>
       </div>

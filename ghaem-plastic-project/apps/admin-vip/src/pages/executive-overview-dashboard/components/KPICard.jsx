@@ -1,15 +1,12 @@
 import React from 'react';
-import Icon from '../../../components/AppIcon';
+import { TrendingUp, TrendingDown, Minus, DollarSign, Users, Package, TrendingUp as ChartIcon, Star, ShoppingCart } from 'lucide-react';
 
 const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix = '', trend = [] }) => {
   const formatValue = (val) => {
     if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
-        style: 'currency',
-        currency: 'IRR',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0
-      }).format(val);
+      if (val >= 1_000_000_000) return `${(val / 1_000_000_000).toFixed(1)}B`;
+      if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
+      return val.toLocaleString('en-US');
     } else if (currency === 'USD') {
       return new Intl.NumberFormat('en-US', {
         style: 'currency',
@@ -18,60 +15,97 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
         maximumFractionDigits: 0
       }).format(val);
     } else if (typeof val === 'number') {
-      return new Intl.NumberFormat('fa-IR').format(val);
+      return val.toLocaleString('en-US');
     }
     return val;
   };
 
   const getChangeColor = () => {
-    if (changeType === 'positive') return 'text-success';
-    if (changeType === 'negative') return 'text-error';
-    return 'text-text-secondary';
+    if (changeType === 'positive') return 'text-emerald-600 bg-emerald-50';
+    if (changeType === 'negative') return 'text-red-600 bg-red-50';
+    return 'text-slate-600 bg-slate-50';
   };
 
   const getChangeIcon = () => {
-    if (changeType === 'positive') return 'TrendingUp';
-    if (changeType === 'negative') return 'TrendingDown';
-    return 'Minus';
+    if (changeType === 'positive') return TrendingUp;
+    if (changeType === 'negative') return TrendingDown;
+    return Minus;
   };
 
+  const getTrendGradient = () => {
+    if (changeType === 'positive') return 'from-emerald-400 to-emerald-500';
+    if (changeType === 'negative') return 'from-rose-400 to-rose-500';
+    return 'from-blue-400 to-blue-500';
+  };
+
+  const getIconComponent = () => {
+    const iconMap = {
+      'DollarSign': DollarSign,
+      'Users': Users,
+      'Package': Package,
+      'ShoppingCart': ShoppingCart,
+      'Star': Star,
+      'TrendingUp': ChartIcon
+    };
+    return iconMap[icon] || DollarSign;
+  };
+
+  const getIconColor = () => {
+    if (changeType === 'positive') return 'text-emerald-600 bg-emerald-100';
+    if (changeType === 'negative') return 'text-rose-600 bg-rose-100';
+    return 'text-blue-600 bg-blue-100';
+  };
+
+  const ChangeIcon = getChangeIcon();
+  const IconComponent = getIconComponent();
+
   return (
-    <div className="card p-6 hover:shadow-md transition-all duration-200">
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center space-x-3 rtl:space-x-reverse">
-          <div className="w-10 h-10 bg-primary-100 rounded-lg flex items-center justify-center">
-            <Icon name={icon} size={20} color="var(--color-primary)" />
-          </div>
-          <div>
-            <h3 className="text-sm font-medium text-text-secondary">{title}</h3>
-          </div>
+    <div className="group bg-white rounded-xl border border-slate-200 p-5 hover:shadow-lg hover:border-slate-300 transition-all duration-300 h-full flex flex-col">
+      {/* Header with icon */}
+      <div className="flex items-center gap-3 mb-4">
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${getIconColor()} transition-colors duration-300`}>
+          <IconComponent size={20} strokeWidth={2.5} />
         </div>
-        <div className="flex items-center space-x-1 rtl:space-x-reverse">
-          <div className="w-2 h-2 bg-success rounded-full animate-pulse-subtle"></div>
-          <span className="text-xs text-text-muted">Live</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold text-slate-700 leading-tight">{title}</h3>
         </div>
       </div>
 
-      <div className="mb-4">
-        <div className="text-2xl font-bold text-text-primary mb-1">
+      {/* Value */}
+      <div className="mb-3">
+        <div className="text-2xl font-bold text-slate-900 tracking-tight leading-none mb-3">
           {formatValue(value)}{suffix}
         </div>
-        <div className={`flex items-center space-x-2 rtl:space-x-reverse text-sm ${getChangeColor()}`}>
-          <Icon name={getChangeIcon()} size={14} />
-          <span>{Math.abs(change)}%</span>
-          <span className="text-text-muted">vs last period</span>
+        
+        {/* Change indicator - compact single line */}
+        <div className="flex items-center gap-2">
+          <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold ${getChangeColor()}`}>
+            <ChangeIcon size={11} strokeWidth={3} />
+            <span>{Math.abs(change)}%</span>
+          </div>
+          <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">vs last period</span>
         </div>
       </div>
 
+      {/* Trend chart */}
       {trend.length > 0 && (
-        <div className="h-12 flex items-end space-x-1 rtl:space-x-reverse">
-          {trend.map((point, index) => (
-            <div
-              key={index}
-              className="flex-1 bg-primary-200 rounded-sm opacity-60"
-              style={{ height: `${(point / Math.max(...trend)) * 100}%` }}
-            ></div>
-          ))}
+        <div className="h-12 flex items-end gap-1 mt-auto">
+          {trend.slice(-15).map((point, index) => {
+            const maxValue = Math.max(...trend);
+            const minValue = Math.min(...trend);
+            const range = maxValue - minValue;
+            const height = range > 0 ? Math.max(((point - minValue) / range) * 100, 10) : 10;
+            return (
+              <div
+                key={index}
+                className={`flex-1 bg-gradient-to-t ${getTrendGradient()} rounded-t-sm hover:opacity-80 transition-all duration-200 shadow-sm`}
+                style={{ 
+                  height: `${height}%`,
+                  minHeight: '6px'
+                }}
+              ></div>
+            );
+          })}
         </div>
       )}
     </div>

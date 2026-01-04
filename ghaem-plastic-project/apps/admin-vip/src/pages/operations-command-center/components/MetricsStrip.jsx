@@ -3,11 +3,12 @@ import Icon from '../../../components/AppIcon';
 
 const MetricsStrip = ({ metrics, onMetricClick }) => {
   const formatNumber = (num) => {
-    return new Intl.NumberFormat('fa-IR').format(num);
+    return new Intl.NumberFormat('en-US').format(num || 0);
   };
 
   const formatPercentage = (num) => {
-    return `${num.toFixed(1)}%`;
+    const value = typeof num === 'number' ? num : parseFloat(num) || 0;
+    return `${value.toFixed(1)}%`;
   };
 
   const formatTime = (seconds) => {

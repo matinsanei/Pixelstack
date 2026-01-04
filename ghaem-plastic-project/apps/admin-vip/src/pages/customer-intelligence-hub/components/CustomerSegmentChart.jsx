@@ -1,8 +1,16 @@
 import React from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts';
 
-const CustomerSegmentChart = ({ data }) => {
+const CustomerSegmentChart = ({ data = [] }) => {
+  // Use fill colors from API data or fallback to default colors
   const COLORS = ['#0066CC', '#00D4AA', '#ED8936', '#F56565', '#48BB78', '#9F7AEA'];
+  
+  // Ensure data has the correct structure
+  const chartData = data.map((item, index) => ({
+    name: item.name,
+    value: item.value,
+    fill: item.fill || COLORS[index % COLORS.length]
+  }));
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -13,7 +21,7 @@ const CustomerSegmentChart = ({ data }) => {
             <span className="text-accent font-bold">{payload[0].value.toLocaleString()}</span> customers
           </p>
           <p className="text-text-muted text-sm">
-            {((payload[0].value / data.reduce((sum, item) => sum + item.value, 0)) * 100).toFixed(1)}% of total
+            {((payload[0].value / chartData.reduce((sum, item) => sum + item.value, 0)) * 100).toFixed(1)}% of total
           </p>
         </div>
       );
@@ -44,7 +52,7 @@ const CustomerSegmentChart = ({ data }) => {
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
-              data={data}
+              data={chartData}
               cx="50%"
               cy="50%"
               innerRadius={60}
@@ -52,8 +60,8 @@ const CustomerSegmentChart = ({ data }) => {
               paddingAngle={2}
               dataKey="value"
             >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+              {chartData.map((entry, index) => (
+                <Cell key={`cell-${index}`} fill={entry.fill} />
               ))}
             </Pie>
             <Tooltip content={<CustomTooltip />} />

@@ -16,7 +16,7 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
   ];
 
   const formatNumber = (value) => {
-    return new Intl.NumberFormat('fa-IR').format(value);
+    return new Intl.NumberFormat('en-US').format(value);
   };
 
   const calculateConversionRate = (current, previous) => {

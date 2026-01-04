@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../../../components/AppIcon';
 
-const CustomerBehaviorHeatmap = ({ heatmapData }) => {
+const CustomerBehaviorHeatmap = ({ heatmapData = {} }) => {
   const [selectedMetric, setSelectedMetric] = useState('purchases');
   const [selectedTimeframe, setSelectedTimeframe] = useState('week');
 
@@ -30,8 +30,30 @@ const CustomerBehaviorHeatmap = ({ heatmapData }) => {
     return 'bg-surface-700';
   };
 
-  const currentData = heatmapData[selectedTimeframe][selectedMetric];
-  const maxValue = Math.max(...currentData.flat());
+  // Transform heatmap data from API format [day, hour, value] to 2D grid
+  const transformHeatmapData = (rawData) => {
+    if (!Array.isArray(rawData) || rawData.length === 0) {
+      return Array(7).fill().map(() => Array(24).fill(0));
+    }
+
+    // Create empty 7x24 grid
+    const grid = Array(7).fill().map(() => Array(24).fill(0));
+    
+    // Fill grid with data
+    rawData.forEach(([day, hour, value]) => {
+      if (day >= 0 && day < 7 && hour >= 0 && hour < 24) {
+        grid[day][hour] = value || 0;
+      }
+    });
+    
+    return grid;
+  };
+
+  // Get and transform data based on selected timeframe
+  const timeframeData = heatmapData[selectedTimeframe] || [];
+  const currentData = transformHeatmapData(timeframeData);
+  const flatData = currentData.flat();
+  const maxValue = flatData.length > 0 ? Math.max(...flatData) : 1;
 
   return (
     <div className="card p-6">

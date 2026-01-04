@@ -580,7 +580,8 @@ services:
     ports:
       - "5174:5173" # مپ کردن پورت برای دسترسی دولوپمنت
     environment:
-      - VITE_ADMIN_API_URL=http://192.168.183.128/api
+      - VITE_API_URL=http://api-saleor.ignitestack.cloud/graphql/
+      - VITE_ADMIN_API_URL=http://api.ignitestack.cloud/api
       - NODE_ENV=development
     volumes:
       - ./ghaem-plastic-project/apps/admin-vip/src:/app/apps/admin-vip/src:rw

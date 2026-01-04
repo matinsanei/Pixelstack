@@ -1,0 +1,273 @@
+{
+  "id": "b5e2c3d4-8f9a-4b6c-9d7e-1f2a3b4c5d6e",
+  "name": "mock_operations_command_center",
+  "description": "Mock API for Operations Command Center Dashboard",
+  "path": "/admin/operations/dashboard",
+  "method": "GET",
+  "route_type": "http",
+  "logic": [
+    {
+      "return": {
+        "value": {
+          "success": true,
+          "data": {
+            "kpis": [
+              {
+                "id": "order_processing",
+                "name": "Order Processing Rate",
+                "value": 342,
+                "change": 8.5,
+                "benchmark": 425,
+                "unit": "orders/hour"
+              },
+              {
+                "id": "fulfillment_efficiency",
+                "name": "Fulfillment Efficiency",
+                "value": 94.2,
+                "change": 2.3,
+                "unit": "percentage"
+              },
+              {
+                "id": "inventory_alerts",
+                "name": "Inventory Alerts",
+                "value": 23,
+                "change": -15.2,
+                "additionalData": {
+                  "new": 5,
+                  "critical": 8,
+                  "lowStock": 10
+                }
+              },
+              {
+                "id": "response_time",
+                "name": "Average Response Time",
+                "value": 145,
+                "change": -12.5,
+                "additionalData": {
+                  "best": 89
+                },
+                "unit": "seconds"
+              }
+            ],
+            "pipelineData": [
+              {
+                "id": "placed",
+                "name": "Placed",
+                "count": 1245,
+                "avgTime": 0,
+                "issues": 0,
+                "isBottleneck": false
+              },
+              {
+                "id": "confirmed",
+                "name": "Confirmed",
+                "count": 987,
+                "avgTime": 15,
+                "issues": 2,
+                "isBottleneck": false
+              },
+              {
+                "id": "processing",
+                "name": "Processing",
+                "count": 734,
+                "avgTime": 45,
+                "issues": 12,
+                "isBottleneck": true
+              },
+              {
+                "id": "shipped",
+                "name": "Shipped",
+                "count": 456,
+                "avgTime": 120,
+                "issues": 3,
+                "isBottleneck": false
+              },
+              {
+                "id": "delivered",
+                "name": "Delivered",
+                "count": 289,
+                "avgTime": 2880,
+                "issues": 1,
+                "isBottleneck": false
+              }
+            ],
+            "teamActivity": [
+              {
+                "id": 1,
+                "severity": "critical",
+                "title": "Payment Gateway Down",
+                "message": "Payment processing system is currently offline. Orders are queuing.",
+                "timestamp": "2026-01-04T10:45:00Z",
+                "category": "system",
+                "actionRequired": true,
+                "affectedOrders": 45
+              },
+              {
+                "id": 2,
+                "severity": "warning",
+                "title": "High Order Volume",
+                "message": "Order volume is 35% above average for this time period.",
+                "timestamp": "2026-01-04T10:30:00Z",
+                "category": "operations",
+                "actionRequired": false,
+                "affectedOrders": 0
+              },
+              {
+                "id": 3,
+                "severity": "critical",
+                "title": "Inventory Low - Electronics",
+                "message": "Stock level for Electronics category is below 15%. Immediate reorder recommended.",
+                "timestamp": "2026-01-04T10:15:00Z",
+                "category": "inventory",
+                "actionRequired": true,
+                "affectedOrders": 0
+              },
+              {
+                "id": 4,
+                "severity": "warning",
+                "title": "Shipping Delay - Zone 3",
+                "message": "Delivery delays reported in Zone 3 due to weather conditions.",
+                "timestamp": "2026-01-04T10:00:00Z",
+                "category": "shipping",
+                "actionRequired": false,
+                "affectedOrders": 23
+              },
+              {
+                "id": 5,
+                "severity": "info",
+                "title": "New Supplier Added",
+                "message": "Supplier 'ABC Corp' has been successfully onboarded.",
+                "timestamp": "2026-01-04T09:45:00Z",
+                "category": "system",
+                "actionRequired": false,
+                "affectedOrders": 0
+              },
+              {
+                "id": 6,
+                "severity": "success",
+                "title": "Fulfillment Milestone",
+                "message": "Team achieved 95% fulfillment rate for the week!",
+                "timestamp": "2026-01-04T09:30:00Z",
+                "category": "operations",
+                "actionRequired": false,
+                "affectedOrders": 0
+              },
+              {
+                "id": 7,
+                "severity": "warning",
+                "title": "Server Load High",
+                "message": "Server CPU usage at 85%. Consider scaling resources.",
+                "timestamp": "2026-01-04T09:15:00Z",
+                "category": "system",
+                "actionRequired": true,
+                "affectedOrders": 0
+              },
+              {
+                "id": 8,
+                "severity": "critical",
+                "title": "Inventory Low - Clothing",
+                "message": "Multiple SKUs in Clothing category are out of stock.",
+                "timestamp": "2026-01-04T09:00:00Z",
+                "category": "inventory",
+                "actionRequired": true,
+                "affectedOrders": 0
+              }
+            ],
+            "inventoryAlerts": [
+              {
+                "name": "Electronics",
+                "stockLevel": 14,
+                "totalItems": 1250,
+                "inStock": 175,
+                "lowStock": 450,
+                "outOfStock": 625,
+                "needsReorder": true,
+                "trend": "declining"
+              },
+              {
+                "name": "Clothing",
+                "stockLevel": 28,
+                "totalItems": 3200,
+                "inStock": 896,
+                "lowStock": 1100,
+                "outOfStock": 1204,
+                "needsReorder": true,
+                "trend": "stable"
+              },
+              {
+                "name": "Home & Garden",
+                "stockLevel": 67,
+                "totalItems": 890,
+                "inStock": 596,
+                "lowStock": 200,
+                "outOfStock": 94,
+                "needsReorder": false,
+                "trend": "improving"
+              },
+              {
+                "name": "Sports",
+                "stockLevel": 82,
+                "totalItems": 560,
+                "inStock": 459,
+                "lowStock": 80,
+                "outOfStock": 21,
+                "needsReorder": false,
+                "trend": "stable"
+              },
+              {
+                "name": "Books",
+                "stockLevel": 91,
+                "totalItems": 1890,
+                "inStock": 1720,
+                "lowStock": 120,
+                "outOfStock": 50,
+                "needsReorder": false,
+                "trend": "improving"
+              },
+              {
+                "name": "Toys",
+                "stockLevel": 45,
+                "totalItems": 780,
+                "inStock": 351,
+                "lowStock": 300,
+                "outOfStock": 129,
+                "needsReorder": true,
+                "trend": "declining"
+              },
+              {
+                "name": "Beauty",
+                "stockLevel": 73,
+                "totalItems": 420,
+                "inStock": 307,
+                "lowStock": 80,
+                "outOfStock": 33,
+                "needsReorder": false,
+                "trend": "stable"
+              },
+              {
+                "name": "Automotive",
+                "stockLevel": 56,
+                "totalItems": 670,
+                "inStock": 375,
+                "lowStock": 200,
+                "outOfStock": 95,
+                "needsReorder": true,
+                "trend": "stable"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "ws_hooks": null,
+  "parameters": [],
+  "response_schema": null,
+  "auth_required": false,
+  "rate_limit": null,
+  "enabled": true,
+  "version": "1.0.0",
+  "created_at": "2026-01-04T11:00:00.000000000+00:00",
+  "updated_at": "2026-01-04T11:00:00.000000000+00:00",
+  "created_by": "system"
+}

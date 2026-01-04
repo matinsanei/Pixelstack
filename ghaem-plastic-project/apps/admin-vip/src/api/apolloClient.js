@@ -2,23 +2,23 @@ import { ApolloClient, InMemoryCache, createHttpLink, from } from '@apollo/clien
 import { setContext } from '@apollo/client/link/context';
 import { onError } from '@apollo/client/link/error';
 
-// لینک برای مدیریت هوشمند خطاها
+// Link for smart error handling
 const errorLink = onError(({ graphQLErrors, networkError }) => {
   if (graphQLErrors) {
     for (let err of graphQLErrors) {
-      // کد خطا را از پاسخ سرور استخراج می‌کنیم
+      // Extract error code from server response
       const errorCode = err.extensions?.exception?.code;
 
-      // اگر توکن منقضی یا نامعتبر بود
+      // If the token is expired or invalid
       if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError') {
         console.error("Token expired or invalid. Logging out automatically.");
         
-        // 1. توکن را از حافظه مرورگر پاک می‌کنیم
-        // از همان کلیدی استفاده می‌کنیم که برای ذخیره توکن به کار بردی: 'saleor_token'
+        // 1. Remove the token from local storage
+        // Using the same key used to store token: 'saleor_token'
         localStorage.removeItem('saleor_token');
 
-        // 2. کاربر را به صفحه لاگین هدایت می‌کنیم
-        // این کار باعث رفرش کامل و پاک شدن state های قدیمی می‌شود
+        // 2. Redirect user to login page
+        // This triggers a full refresh and clears stale state
         if (typeof window !== 'undefined') {
           window.location.href = '/login';
         }
@@ -31,12 +31,12 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
   }
 });
 
-// لینک اصلی برای ارتباط با API
+// Main HTTP link for API
 const httpLink = createHttpLink({
   uri: import.meta.env.VITE_API_URL,
 });
 
-// لینک برای اضافه کردن توکن به هدر درخواست‌ها (کد خودتان)
+// Link to add token to request headers (customize as needed)
 const authLink = setContext((_, { headers }) => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('saleor_token') : null;
   return {
@@ -47,9 +47,9 @@ const authLink = setContext((_, { headers }) => {
   };
 });
 
-// ساخت کلاینت نهایی با ترکیب صحیح لینک‌ها
+// Compose final client with links
 const client = new ApolloClient({
-  // ترتیب لینک‌ها مهم است: errorLink باید اول باشد تا خطاهای بعدی را مدیریت کند
+  // Link order matters: errorLink should be first so it can handle errors early
   link: from([errorLink, authLink, httpLink]),
   cache: new InMemoryCache(),
 });

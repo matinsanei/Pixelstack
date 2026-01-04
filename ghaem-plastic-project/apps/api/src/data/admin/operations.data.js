@@ -4,7 +4,7 @@
 
 export const operationsKPIData = [
   {
-    title: 'سفارشات فعال',
+    title: 'Active Orders',
     value: 1247,
     change: 8.3,
     changeType: 'positive',
@@ -12,15 +12,15 @@ export const operationsKPIData = [
     priority: 'high'
   },
   {
-    title: 'میانگین زمان پردازش',
-    value: '2.3 ساعت',
+    title: 'Average Processing Time',
+    value: '2.3 hours',
     change: -12.5,
     changeType: 'positive',
     icon: 'Clock',
     priority: 'medium'
   },
   {
-    title: 'نرخ تکمیل به موقع',
+    title: 'On-Time Completion Rate',
     value: 94.2,
     change: 3.1,
     changeType: 'positive',
@@ -29,7 +29,7 @@ export const operationsKPIData = [
     unit: 'percentage'
   },
   {
-    title: 'مشکلات فعال',
+    title: 'Active Issues',
     value: 23,
     change: 15.0,
     changeType: 'negative',
@@ -41,73 +41,106 @@ export const operationsKPIData = [
 export const realtimeOrdersData = [
   {
     id: 'ORD-2025-10847',
-    customer: 'علی احمدی',
+    customer: 'Ali Ahmadi',
     products: 3,
     total: 2850000,
     status: 'processing',
     priority: 'high',
     timestamp: new Date(Date.now() - 300000).toISOString(),
-    location: 'تهران'
+    location: 'Tehran'
   },
   {
     id: 'ORD-2025-10846',
-    customer: 'فاطمه رضایی',
+    customer: 'Fatima Rezaei',
     products: 1,
     total: 1250000,
     status: 'pending',
     priority: 'medium',
     timestamp: new Date(Date.now() - 600000).toISOString(),
-    location: 'اصفهان'
+    location: 'Isfahan'
   },
   {
     id: 'ORD-2025-10845',
-    customer: 'محمد کریمی',
+    customer: 'Mohammad Karimi',
     products: 5,
     total: 4500000,
     status: 'shipped',
     priority: 'high',
     timestamp: new Date(Date.now() - 900000).toISOString(),
-    location: 'مشهد'
+    location: 'Mashhad'
   },
   {
     id: 'ORD-2025-10844',
-    customer: 'زهرا محمدی',
+    customer: 'Zahra Mohammadi',
     products: 2,
     total: 1800000,
     status: 'delivered',
     priority: 'low',
     timestamp: new Date(Date.now() - 1200000).toISOString(),
-    location: 'شیراز'
+    location: 'Shiraz'
   }
 ];
 
 export const inventoryAlertsData = [
   {
-    id: 1,
-    product: 'گوشی سامسونگ S24',
-    sku: 'SAM-S24-BLK',
-    currentStock: 5,
-    minStock: 20,
-    status: 'critical',
-    warehouse: 'انبار مرکزی تهران'
+    name: 'Electronics',
+    stockLevel: 15, // percentage
+    totalProducts: 245,
+    lowStockItems: 12,
+    outOfStockItems: 3,
+    needsReorder: true,
+    reorderUrgency: 'high',
+    lastUpdated: new Date(Date.now() - 1800000).toISOString()
   },
   {
-    id: 2,
-    product: 'لپ‌تاپ ایسوس ROG',
-    sku: 'ASUS-ROG-15',
-    currentStock: 12,
-    minStock: 15,
-    status: 'warning',
-    warehouse: 'انبار اصفهان'
+    name: 'Clothing',
+    stockLevel: 78,
+    totalProducts: 189,
+    lowStockItems: 5,
+    outOfStockItems: 0,
+    needsReorder: false,
+    reorderUrgency: 'low',
+    lastUpdated: new Date(Date.now() - 900000).toISOString()
   },
   {
-    id: 3,
-    product: 'هدفون سونی WH-1000',
-    sku: 'SONY-WH1000',
-    currentStock: 8,
-    minStock: 10,
-    status: 'warning',
-    warehouse: 'انبار مشهد'
+    name: 'Home & Garden',
+    stockLevel: 45,
+    totalProducts: 156,
+    lowStockItems: 18,
+    outOfStockItems: 2,
+    needsReorder: true,
+    reorderUrgency: 'medium',
+    lastUpdated: new Date(Date.now() - 3600000).toISOString()
+  },
+  {
+    name: 'Sports',
+    stockLevel: 92,
+    totalProducts: 98,
+    lowStockItems: 2,
+    outOfStockItems: 0,
+    needsReorder: false,
+    reorderUrgency: 'low',
+    lastUpdated: new Date(Date.now() - 7200000).toISOString()
+  },
+  {
+    name: 'Books',
+    stockLevel: 23,
+    totalProducts: 312,
+    lowStockItems: 45,
+    outOfStockItems: 8,
+    needsReorder: true,
+    reorderUrgency: 'critical',
+    lastUpdated: new Date(Date.now() - 5400000).toISOString()
+  },
+  {
+    name: 'Beauty',
+    stockLevel: 67,
+    totalProducts: 134,
+    lowStockItems: 12,
+    outOfStockItems: 1,
+    needsReorder: true,
+    reorderUrgency: 'medium',
+    lastUpdated: new Date(Date.now() - 2700000).toISOString()
   }
 ];
 
@@ -163,23 +196,66 @@ export const performanceMetricsData = [
 export const teamActivityData = [
   {
     id: 1,
-    user: 'محمد رضایی',
-    action: 'پردازش سفارش #10847',
+    user: 'Mohammad Rezaei',
+    action: 'Processing order #10847',
     timestamp: new Date(Date.now() - 120000).toISOString(),
     status: 'success'
   },
   {
     id: 2,
-    user: 'فاطمه احمدی',
-    action: 'تایید موجودی انبار',
+    user: 'Fatima Ahmadi',
+    action: 'Confirming warehouse stock',
     timestamp: new Date(Date.now() - 240000).toISOString(),
     status: 'success'
   },
   {
     id: 3,
-    user: 'علی کریمی',
-    action: 'رفع مشکل پرداخت',
+    user: 'Ali Karimi',
+    action: 'Resolving payment issue',
     timestamp: new Date(Date.now() - 360000).toISOString(),
     status: 'warning'
+  }
+];
+
+export const pipelineData = [
+  {
+    id: 'placed',
+    name: 'Placed',
+    count: 247,
+    avgTime: 5, // minutes
+    issues: 3,
+    isBottleneck: false
+  },
+  {
+    id: 'confirmed',
+    name: 'Confirmed',
+    count: 189,
+    avgTime: 12, // minutes
+    issues: 1,
+    isBottleneck: false
+  },
+  {
+    id: 'processing',
+    name: 'Processing',
+    count: 156,
+    avgTime: 45, // minutes
+    issues: 8,
+    isBottleneck: true
+  },
+  {
+    id: 'shipped',
+    name: 'Shipped',
+    count: 134,
+    avgTime: 180, // minutes (3 hours)
+    issues: 2,
+    isBottleneck: false
+  },
+  {
+    id: 'delivered',
+    name: 'Delivered',
+    count: 521,
+    avgTime: 1440, // minutes (24 hours)
+    issues: 0,
+    isBottleneck: false
   }
 ];

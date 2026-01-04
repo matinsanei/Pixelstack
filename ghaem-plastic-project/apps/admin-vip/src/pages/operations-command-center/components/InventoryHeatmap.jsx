@@ -20,7 +20,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
   };
 
   const formatNumber = (num) => {
-    return new Intl.NumberFormat('fa-IR').format(num);
+    return new Intl.NumberFormat('en-US').format(num);
   };
 
   const getCategoryIcon = (category) => {
@@ -227,7 +227,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
                 <div>
                   <h3 className="text-sm font-medium text-text-primary">{category.name}</h3>
                   <p className="text-xs text-text-muted">
-                    {formatNumber(category.totalItems)} total items • {formatNumber(category.inStock)} in stock
+                    {formatNumber(category.totalProducts)} total items • {formatNumber(category.totalProducts - category.lowStockItems - category.outOfStockItems)} in stock
                   </p>
                 </div>
               </div>

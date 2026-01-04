@@ -4,7 +4,7 @@ import Icon from '../../../components/AppIcon';
 const FinancialKPICard = ({ title, value, change, changeType, icon, currency = 'IRR', subtitle }) => {
   const formatCurrency = (amount) => {
     if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
+      return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'IRR',
         minimumFractionDigits: 0,

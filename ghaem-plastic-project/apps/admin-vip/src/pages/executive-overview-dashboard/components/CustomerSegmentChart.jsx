@@ -3,36 +3,36 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
 const CustomerSegmentChart = ({ data = [] }) => {
   const COLORS = [
-    'var(--color-primary)',
-    'var(--color-accent)',
-    'var(--color-warning)',
-    'var(--color-success)',
-    'var(--color-secondary)'
+    '#3b82f6', // blue-500
+    '#8b5cf6', // violet-500
+    '#f59e0b', // amber-500
+    '#10b981', // emerald-500
+    '#6b7280'  // gray-500
   ];
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
       const data = payload[0];
       return (
-        <div className="bg-surface border border-border rounded-lg p-3 shadow-lg">
-          <p className="text-text-primary font-medium mb-1">{data.name}</p>
+        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-lg">
+          <p className="text-slate-900 font-medium mb-1">{data.name}</p>
           <div className="space-y-1">
             <div className="flex items-center justify-between space-x-4">
-              <span className="text-text-secondary text-sm">Customers:</span>
-              <span className="text-text-primary font-medium">
-                {new Intl.NumberFormat('fa-IR').format(data.value)}
+              <span className="text-slate-600 text-sm">Customers:</span>
+              <span className="text-slate-900 font-medium">
+                {new Intl.NumberFormat('en-US').format(data.value)}
               </span>
             </div>
             <div className="flex items-center justify-between space-x-4">
-              <span className="text-text-secondary text-sm">Percentage:</span>
-              <span className="text-text-primary font-medium">
+              <span className="text-slate-600 text-sm">Percentage:</span>
+              <span className="text-slate-900 font-medium">
                 {data.payload.percentage}%
               </span>
             </div>
             <div className="flex items-center justify-between space-x-4">
-              <span className="text-text-secondary text-sm">Revenue:</span>
-              <span className="text-text-primary font-medium">
-                {new Intl.NumberFormat('fa-IR', {
+              <span className="text-slate-600 text-sm">Revenue:</span>
+              <span className="text-slate-900 font-medium">
+                {new Intl.NumberFormat('en-US', {
                   style: 'currency',
                   currency: 'IRR',
                   notation: 'compact'
@@ -51,14 +51,14 @@ const CustomerSegmentChart = ({ data = [] }) => {
       <div className="flex flex-col space-y-2 mt-4">
         {payload.map((entry, index) => (
           <div key={index} className="flex items-center justify-between">
-            <div className="flex items-center space-x-2 rtl:space-x-reverse">
+            <div className="flex items-center space-x-2">
               <div 
                 className="w-3 h-3 rounded-full" 
                 style={{ backgroundColor: entry.color }}
               ></div>
-              <span className="text-sm text-text-secondary">{entry.value}</span>
+              <span className="text-sm text-slate-600">{entry.value}</span>
             </div>
-            <span className="text-sm font-medium text-text-primary">
+            <span className="text-sm font-medium text-slate-900">
               {entry.payload.percentage}%
             </span>
           </div>
@@ -91,13 +91,13 @@ const CustomerSegmentChart = ({ data = [] }) => {
   };
 
   return (
-    <div className="card p-6">
+    <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary mb-1">Customer Segments</h3>
-          <p className="text-text-secondary text-sm">Customer distribution by segment</p>
+          <h3 className="text-lg font-semibold text-slate-900 mb-1">Customer Segments</h3>
+          <p className="text-slate-600 text-sm">Customer distribution by segment</p>
         </div>
-        <button className="text-accent hover:text-accent-400 text-sm transition-colors">
+        <button className="text-blue-600 hover:text-blue-700 text-sm transition-colors">
           Analyze
         </button>
       </div>
@@ -130,19 +130,19 @@ const CustomerSegmentChart = ({ data = [] }) => {
         payload: item
       }))} />
 
-      <div className="mt-6 pt-4 border-t border-border">
+      <div className="mt-6 pt-4 border-t border-slate-200">
         <div className="grid grid-cols-2 gap-4">
           <div className="text-center">
-            <div className="text-lg font-bold text-text-primary">
-              {new Intl.NumberFormat('fa-IR').format(
+            <div className="text-lg font-bold text-slate-900">
+              {new Intl.NumberFormat('en-US').format(
                 data.reduce((sum, segment) => sum + segment.value, 0)
               )}
             </div>
-            <div className="text-sm text-text-secondary">Total Customers</div>
+            <div className="text-sm text-slate-600">Total Customers</div>
           </div>
           <div className="text-center">
-            <div className="text-lg font-bold text-text-primary">
-              {new Intl.NumberFormat('fa-IR', {
+            <div className="text-lg font-bold text-slate-900">
+              {new Intl.NumberFormat('en-US', {
                 style: 'currency',
                 currency: 'IRR',
                 notation: 'compact'
@@ -150,7 +150,7 @@ const CustomerSegmentChart = ({ data = [] }) => {
                 data.reduce((sum, segment) => sum + segment.revenue, 0)
               )}
             </div>
-            <div className="text-sm text-text-secondary">Total Revenue</div>
+            <div className="text-sm text-slate-600">Total Revenue</div>
           </div>
         </div>
       </div>

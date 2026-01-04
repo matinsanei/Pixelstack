@@ -19,7 +19,7 @@ const ProductPricing = ({
     if (!price) return '0';
     
     const selectedCurrency = currencies.find(c => c.value === currency);
-    return new Intl.NumberFormat('fa-IR', {
+    return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: currency,
       minimumFractionDigits: 0,

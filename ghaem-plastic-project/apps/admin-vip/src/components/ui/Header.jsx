@@ -1,219 +1,142 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import Icon from '../AppIcon';
 import Button from './Button';
 
-// Updated to use Link instead of <a> for proper SPA navigation with basename
-
+// Navigation items for the SaaS dashboard
 const NAV_ITEMS = [
-  { label: 'داشبورد مدیریتی', path: '/executive-overview-dashboard', icon: 'BarChart3', desc: 'داشبورد استراتژیک با نظارت جامع KPI' },
-  { label: 'مرکز عملیات', path: '/operations-command-center', icon: 'Command', desc: 'مرکز فرماندهی عملیاتی بلادرنگ' },
-  { label: 'تحلیل فروش', path: '/sales-analytics-dashboard', icon: 'TrendingUp', desc: 'هوش درآمدی و عملکرد فروش' },
-  { label: 'هوش مشتری', path: '/customer-intelligence-hub', icon: 'Users', desc: 'تحلیل رفتار مشتری و بخش‌بندی' },
-  { label: 'عملکرد مالی', path: '/financial-performance-dashboard', icon: 'DollarSign', desc: 'گزارش مالی جامع و انطباق' },
-  { label: 'کاتالوگ محصولات', path: '/product-catalog-management', icon: 'Package', desc: 'مدیریت کاتالوگ و موجودی محصولات' },
+  { label: 'Executive', path: '/executive-overview-dashboard', icon: 'BarChart3', desc: 'Strategic overview and KPIs' },
+  { label: 'Operations', path: '/operations-command-center', icon: 'Command', desc: 'Real-time operations center' },
+  { label: 'Sales', path: '/sales-analytics-dashboard', icon: 'TrendingUp', desc: 'Revenue and sales analytics' },
+  { label: 'Customers', path: '/customer-intelligence-hub', icon: 'Users', desc: 'Customer insights and segmentation' },
+  { label: 'Finance', path: '/financial-performance-dashboard', icon: 'DollarSign', desc: 'Financial performance and reporting' },
+  { label: 'Products', path: '/product-catalog-management', icon: 'Package', desc: 'Product catalog management' },
 ];
 
 const Header = () => {
   const { pathname } = useLocation();
-  const [lastUpdate, setLastUpdate] = useState(new Date());
-  const [isConnected, setIsConnected] = useState(true);
-  const [alertCount, setAlertCount] = useState(3);
-  const [dateRange, setDateRange] = useState('7d');
-  const [currency, setCurrency] = useState('IRR');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    const updateTimer = setInterval(() => setLastUpdate(new Date()), 30000);
-    return () => {
-      clearInterval(updateTimer);
-    };
-  }, []);
-
-  const formatLastUpdate = (date) => {
-    const diff = Math.floor((new Date() - date) / 1000);
-    return diff < 60 ? `${diff} ثانیه پیش` : diff < 3600 ? `${Math.floor(diff / 60)} دقیقه پیش` : `${Math.floor(diff / 3600)} ساعت پیش`;
-  };
 
   const activeItem = NAV_ITEMS.find((item) => item.path === pathname);
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 bg-surface border-b border-border">
-      <div className="flex items-center justify-between px-4 md:px-8 py-4 h-16">
-        {/* لوگو */}
-        <div className="flex items-center space-x-4 rtl:space-x-reverse">
-          <div className="w-8 h-8 bg-gradient-to-br from-primary to-accent rounded-lg flex items-center justify-center">
-            <Icon name="Zap" size={20} color="#FFFFFF" />
+    <header className="fixed top-0 inset-x-0 z-50 bg-white border-b border-slate-200 shadow-sm">
+      <div className="flex items-center justify-between px-6 py-4 h-16">
+        {/* Logo */}
+        <div className="flex items-center space-x-4">
+          <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center shadow-sm">
+            <Icon name="Zap" size={24} color="#FFFFFF" />
           </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-lg font-semibold text-text-primary">IgniteStack</span>
-            <span className="text-xs text-text-secondary mt-0.5">مرکز فرماندهی</span>
+          <div className="flex flex-col">
+            <span className="text-xl font-bold text-slate-900">IgniteStack</span>
+            <span className="text-xs text-slate-500 font-medium">Enterprise Dashboard</span>
           </div>
         </div>
 
-        {/* منوی دسکتاپ */}
-        <nav className="hidden xl:flex items-center space-x-2 2xl:space-x-4 rtl:space-x-reverse">
+        {/* Desktop Navigation */}
+        <nav className="hidden xl:flex items-center space-x-1">
           {NAV_ITEMS.map(({ path, label, icon, desc }, index) => {
             const isActive = pathname === path;
-            const isOperations = path === '/operations-command-center';
 
             return (
-              <div key={index} className="relative">
-                <Link
-                  to={path}
-                  className={`flex items-center space-x-2 rtl:space-x-reverse px-3 py-2 rounded-lg transition-all duration-200 ${
-                    isActive ? 'bg-blue-600 text-white shadow-md' : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                  title={desc}
-                >
-                  <Icon name={icon} size={16} color={isActive ? '#FFFFFF' : 'currentColor'} />
-                  <span className="text-sm font-semibold whitespace-nowrap">{label}</span>
-                  {isOperations && alertCount > 0 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center border-2 border-white">
-                      <span className="text-xs font-bold text-white">{alertCount > 9 ? '9+' : alertCount}</span>
-                    </div>
-                  )}
-                </Link>
-              </div>
+              <Link
+                key={index}
+                to={path}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-lg transition-all duration-200 font-medium ${
+                  isActive
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+                title={desc}
+              >
+                <Icon name={icon} size={18} color={isActive ? '#FFFFFF' : '#64748b'} />
+                <span className="text-sm">{label}</span>
+              </Link>
             );
           })}
         </nav>
 
-        {/* کنترل‌های عمومی */}
-        <div className="flex items-center space-x-3 md:space-x-6 rtl:space-x-reverse">
-          {/* انتخاب بازه زمانی */}
-          <div className="hidden lg:flex items-center space-x-2 rtl:space-x-reverse">
-            <Icon name="Calendar" size={16} color="#A0AEC0" />
-            <select
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value)}
-              className="bg-surface-700 text-text-primary text-sm border border-border rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              {['1d:1 روز', '7d:7 روز', '30d:30 روز', '90d:90 روز'].map((opt) => {
-                const [value, label] = opt.split(':');
-                return (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          {/* انتخاب ارز */}
-          <div className="hidden lg:flex items-center space-x-2 rtl:space-x-reverse">
-            <Icon name="DollarSign" size={16} color="#A0AEC0" />
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="bg-surface-700 text-text-primary text-sm border border-border rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              {['IRR:ریال', 'USD:دلار', 'EUR:یورو'].map((opt) => {
-                const [value, label] = opt.split(':');
-                return (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          {/* وضعیت بلادرنگ */}
-          <div className="flex items-center space-x-3 rtl:space-x-reverse">
-            <Button variant="ghost" onClick={() => setLastUpdate(new Date())} className="p-2" title="تازه‌سازی داده‌ها">
-              <Icon name="RefreshCw" size={18} color="#64748b" />
-            </Button>
-            <div className="flex items-center space-x-2 rtl:space-x-reverse">
-              <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
-              <span className="text-xs text-slate-600 font-medium">{formatLastUpdate(lastUpdate)}</span>
-            </div>
-          </div>
-
-          {/* دکمه منوی موبایل */}
+        {/* User Menu */}
+        <div className="flex items-center space-x-4">
           <Button
             variant="ghost"
             className="xl:hidden p-2"
             onClick={() => setMobileMenuOpen(true)}
-            aria-label="باز کردن منو"
+            aria-label="Open menu"
           >
-            <Icon name="Menu" size={24} color="#A0AEC0" />
+            <Icon name="Menu" size={24} color="#64748b" />
           </Button>
+
+          <div className="hidden md:flex items-center space-x-3">
+            <div className="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center">
+              <Icon name="User" size={16} color="#64748b" />
+            </div>
+            <span className="text-sm font-medium text-slate-700">Admin</span>
+          </div>
         </div>
       </div>
 
-      {/* منوی موبایل */}
+      {/* Mobile Menu */}
       {mobileMenuOpen && (
-        <div className="xl:hidden fixed inset-0 z-50 bg-background bg-opacity-95 backdrop-blur-sm flex flex-col">
-          <div className="flex items-center justify-between p-4 md:p-6 border-b border-border">
-            <div className="flex items-center space-x-3 rtl:space-x-reverse">
-              <div className="w-8 h-8 bg-gradient-to-br from-primary to-accent rounded-lg flex items-center justify-center">
-                <Icon name="Zap" size={20} color="#FFFFFF" />
+        <div className="xl:hidden fixed inset-0 z-50 bg-white flex flex-col shadow-xl">
+          <div className="flex items-center justify-between p-6 border-b border-slate-200">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
+                <Icon name="Zap" size={24} color="#FFFFFF" />
               </div>
               <div>
-                <h1 className="text-lg font-semibold text-text-primary">IgniteStack</h1>
-                <span className="text-xs text-text-secondary">مرکز فرماندهی</span>
+                <h1 className="text-xl font-bold text-slate-900">IgniteStack</h1>
+                <span className="text-xs text-slate-500 font-medium">Enterprise Dashboard</span>
               </div>
             </div>
-            <Button variant="ghost" className="p-2" onClick={() => setMobileMenuOpen(false)} aria-label="بستن منو">
-              <Icon name="X" size={28} color="#A0AEC0" />
+            <Button
+              variant="ghost"
+              className="p-2"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close menu"
+            >
+              <Icon name="X" size={24} color="#64748b" />
             </Button>
           </div>
 
-          <nav className="flex-1 p-4 md:p-6 overflow-y-auto">
-            <div className="space-y-4">
+          <nav className="flex-1 p-6">
+            <div className="space-y-2">
               {NAV_ITEMS.map(({ path, label, icon, desc }, index) => {
                 const isActive = pathname === path;
-                const isOperations = path === '/operations-command-center';
 
                 return (
                   <Link
                     key={index}
                     to={path}
-                    className={`flex items-center space-x-3 rtl:space-x-reverse p-4 rounded-lg transition-all duration-200 ${
-                      isActive ? 'bg-primary text-primary-foreground' : 'text-text-secondary hover:text-text-primary hover:bg-surface-700'
+                    className={`flex items-center space-x-3 p-4 rounded-lg transition-all duration-200 ${
+                      isActive
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
+                    onClick={() => setMobileMenuOpen(false)}
                   >
-                    <Icon name={icon} size={20} color={isActive ? '#FFFFFF' : 'currentColor'} />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium truncate">{label}</div>
-                      <div className="text-sm text-text-muted truncate">{desc}</div>
+                    <Icon name={icon} size={20} color={isActive ? '#FFFFFF' : '#64748b'} />
+                    <div className="flex-1">
+                      <div className="font-medium">{label}</div>
+                      <div className="text-sm text-slate-500">{desc}</div>
                     </div>
-                    {isOperations && alertCount > 0 && (
-                      <div className="w-6 h-6 bg-error rounded-full flex items-center justify-center">
-                        <span className="text-xs font-bold text-error-foreground">{alertCount > 9 ? '9+' : alertCount}</span>
-                      </div>
-                    )}
                   </Link>
                 );
               })}
             </div>
           </nav>
 
-          {/* کنترل‌های موبایل */}
-          <div className="p-4 md:p-6 border-t border-border space-y-4">
-            {[
-              { label: 'بازه زمانی', value: dateRange, onChange: setDateRange, options: ['1d:1 روز', '7d:7 روز', '30d:30 روز', '90d:90 روز'] },
-              { label: 'ارز', value: currency, onChange: setCurrency, options: ['IRR:ریال', 'USD:دلار', 'EUR:یورو'] },
-            ].map(({ label, value, onChange, options }, index) => (
-              <div key={index} className="flex items-center justify-between">
-                <span className="text-sm text-text-secondary">{label}</span>
-                <select
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  className="bg-surface-700 text-text-primary text-sm border border-border rounded-md px-3 py-2"
-                >
-                  {options.map((opt) => {
-                    const [val, text] = opt.split(':');
-                    return (
-                      <option key={val} value={val}>
-                        {text}
-                      </option>
-                    );
-                  })}
-                </select>
+          {/* User Section */}
+          <div className="p-6 border-t border-slate-200">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center">
+                <Icon name="User" size={20} color="#64748b" />
               </div>
-            ))}
+              <div>
+                <div className="font-medium text-slate-900">Admin User</div>
+                <div className="text-sm text-slate-500">admin@company.com</div>
+              </div>
+            </div>
           </div>
         </div>
       )}

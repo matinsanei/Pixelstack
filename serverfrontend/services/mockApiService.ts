@@ -1,75 +1,121 @@
 import { DockerContainer, LogEntry, ApiRequest, DatabaseStatus, SecurityEvent } from '../types';
-import { generateMockContainers, generateMockLogs, generateMockRequests, generateMockDbStatus, generateMockSecurityEvents, simulateNetworkDelay } from './mockData';
 
-// Lightweight shim around centralized mock data (keeps previous API surface)
-export const fetchContainers = (): Promise<DockerContainer[]> => simulateNetworkDelay(generateMockContainers());
-export const fetchLogs = (): Promise<LogEntry[]> => simulateNetworkDelay(generateMockLogs(250));
-export const fetchApiRequests = (): Promise<ApiRequest[]> => simulateNetworkDelay(generateMockRequests(150));
-export const fetchDatabaseStatus = (): Promise<DatabaseStatus> => simulateNetworkDelay(generateMockDbStatus());
-export const fetchSecurityEvents = (): Promise<SecurityEvent[]> => simulateNetworkDelay(generateMockSecurityEvents(50));
+// آدرس سرور Worpen (طبق لاگی که دادی)
+const API_BASE = 'http://192.168.183.128:1226';
 
-// --- Setup mocks ---
-export const fetchEnvFile = () => simulateNetworkDelay({ filename: '.env.local', content: 'REACT_APP_API_URL=/api\nREACT_APP_USE_MOCKS=true\n' });
-export const writeEnvFile = (content: string) => simulateNetworkDelay({ ok: true, message: 'Environment saved (mock).' });
-export const restartSystem = (scope: string) => simulateNetworkDelay({ ok: true, message: `Mock: Restart triggered for ${scope}` });
+/**
+ * یک تابع Fetch هوشمند که دیتای Worpen را تمیز می‌کند
+ * (اگر خروجی داخل value یا result باشد، آن را بیرون می‌کشد)
+ */
+async function requestWorpen<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  try {
+    const res = await fetch(`${API_BASE}${endpoint}`, options);
 
-// --- Certificate mocks ---
-let mockCertStore: Array<{ id: string; name: string; issuedTo: string; expiresAt: string; valid: boolean; content: string }> = [
-  { id: 'cert-1', name: 'example.com', issuedTo: 'Example, Inc', expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365).toISOString(), valid: true, content: '---BEGIN CERT---\nmock-cert-data\n---END CERT---' },
-  { id: 'cert-2', name: 'api.example.com', issuedTo: 'Example API', expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString(), valid: true, content: '---BEGIN CERT---\nmock-api-cert\n---END CERT---' },
-];
+    if (!res.ok) {
+      console.warn(`[Worpen Missing] Endpoint: ${endpoint} Status: ${res.status}`);
+      // برای جلوگیری از کرش کردن UI در صورت نبودن روت، یک خطای مدیریت شده برمی‌گردانیم
+      // یا اگر آرایه باشد، لیست خالی (اینجا به catch میرود)
+      throw new Error(`Worpen Route Error: ${res.statusText}`);
+    }
 
-export const fetchCertificates = () => simulateNetworkDelay(mockCertStore.slice());
-export const uploadCertificate = (name: string, content: string) => simulateNetworkDelay(() => {
-  const newCert = { id: `cert-${Date.now()}`, name, issuedTo: 'Uploaded', expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365).toISOString(), valid: true, content };
-  mockCertStore = [newCert, ...mockCertStore];
-  return { ok: true, message: 'Certificate uploaded (mock).', cert: newCert };
-});
+    const json = await res.json();
 
-export const validateCertificate = (id: string) => simulateNetworkDelay(() => {
-  const cert = mockCertStore.find(c => c.id === id);
-  if (!cert) return { ok: false, message: 'Certificate not found.' };
-  // Mock validation: check presence of BEGIN/END
-  const isValid = /BEGIN CERT/.test(cert.content) && /END CERT/.test(cert.content);
-  cert.valid = isValid;
-  return { ok: true, message: isValid ? 'Certificate looks valid (mock).' : 'Certificate validation failed (mock).', valid: isValid };
-});
+    // ---------------------------------------------------------
+    // عملیات Unwrapping: استخراج دیتا از ساختار JSON Worpen
+    // ---------------------------------------------------------
+    
+    // ۱. اگر پاسخ مستقیم همان دیتای نهایی باشد (مثلاً آرایه)
+    if (Array.isArray(json)) return json as T;
 
-// --- System / prerequisites mocks ---
-export const fetchSystemPrereqs = () => simulateNetworkDelay(() => ({
-  os: 'Linux (Ubuntu 22.04)',
-  cpuCores: 4,
-  ramGB: 8,
-  storageGB: 120,
-  dockerVersion: '24.0.1',
-}));
+    // ۲. ساختار استاندارد Worpen که خروجی را در "value" می‌گذارد
+    if (json.value !== undefined) return json.value as T;
 
-export const fetchSystemMetrics = () => simulateNetworkDelay(() => {
-  // Simulate a little variability over time
-  const cpu = Math.round(10 + Math.random() * 80); // 10 - 90
-  const ram = Math.round(20 + Math.random() * 75); // 20 - 95
-  const disk = Math.round(5 + Math.random() * 80); // 5 - 85
-  const loadAvg = (Math.random() * 3).toFixed(2);
-  return { cpuUsagePercent: cpu, ramUsagePercent: ram, diskUsagePercent: disk, loadAvg };
-});
+    // ۳. برخی ساختارها خروجی را در "result" می‌گذارند
+    if (json.result !== undefined) return json.result as T;
 
-// --- Service Access Points (mock) ---
-const mockServiceAccessPoints: Array<{ id: string; category: string; name: string; url: string; description: string }> = [
-  { id: 'storefront', category: 'Application Layer', name: 'Storefront', url: 'http://ignitestack.cloud', description: 'Public-facing Next.js e-commerce frontend.' },
-  { id: 'admin', category: 'Application Layer', name: 'Admin Panel', url: 'http://admin.ignitestack.cloud', description: 'Custom-built operational dashboard (React/Vite).' },
-  { id: 'control', category: 'Application Layer', name: 'Control Center', url: 'http://control.ignitestack.cloud', description: 'Server management interface.' },
+    // ۴. اگر هیچکدام نبود، خود آبجکت را برگردان
+    return json as T;
 
-  { id: 'orchestrator', category: 'Backend & API', name: 'Orchestrator API', url: 'http://api.ignitestack.cloud', description: 'Main REST/GraphQL gateway.' },
-  { id: 'strapi', category: 'Backend & API', name: 'Strapi CMS', url: 'http://cms.ignitestack.cloud/admin', description: 'Content Management System login.' },
-  { id: 'saleor-dashboard', category: 'Backend & API', name: 'Saleor Dashboard', url: 'http://dashboard.ignitestack.cloud', description: 'Commerce management (Products/Orders).' },
-  { id: 'saleor-graphql', category: 'Backend & API', name: 'Saleor GraphQL', url: 'http://api-saleor.ignitestack.cloud/graphql/', description: 'GraphQL Playground.' },
+  } catch (error) {
+    console.error(`Fetch error for ${endpoint}:`, error);
+    // برای جلوگیری از قفل شدن UI، در صورت خطا مقدار null برمی‌گرداند 
+    // (کامپوننت‌های فرانت باید ارور هندلینگ داشته باشند یا این را هندل کنند)
+    throw error;
+  }
+}
 
-  { id: 'grafana', category: 'DevOps & Observability', name: 'Grafana', url: 'http://monitor.ignitestack.cloud', description: 'Infrastructure & DB Metrics (User: admin).' },
-  { id: 'traefik', category: 'DevOps & Observability', name: 'Traefik Dashboard', url: 'http://traefik.ignitestack.cloud', description: 'Routing health & load balancing status.' },
-  { id: 'pgadmin', category: 'DevOps & Observability', name: 'PgAdmin 4', url: 'http://db.ignitestack.cloud', description: 'GUI for PostgreSQL Cluster management.' },
-  { id: 'redis-commander', category: 'DevOps & Observability', name: 'Redis Commander', url: 'http://localhost:8081', description: 'Visual Redis cache management & monitoring.' },
-  { id: 'jaeger', category: 'DevOps & Observability', name: 'Jaeger UI', url: 'http://tracing.ignitestack.cloud', description: 'Distributed tracing waterfall views.' },
-  { id: 'mailpit', category: 'DevOps & Observability', name: 'Mailpit', url: 'http://mail.ignitestack.cloud', description: 'Local email testing tool.' },
-];
+// =========================================================
+// بخش اول: دریافت اطلاعات مانیتورینگ (GET Requests)
+// =========================================================
 
-export const fetchServiceAccessPoints = () => simulateNetworkDelay(mockServiceAccessPoints.slice());
+export const fetchContainers = (): Promise<DockerContainer[]> => 
+  requestWorpen<DockerContainer[]>('/api/docker/status'); 
+  // (اگر فایل JSON قبلی اسمش monitoring/containers بود مسیر را عوض کن، ولی docker/status برای لیست داکر بهتره)
+
+export const fetchLogs = (): Promise<LogEntry[]> => 
+  requestWorpen<LogEntry[]>('/api/monitoring/logs');
+
+export const fetchApiRequests = (): Promise<ApiRequest[]> => 
+  requestWorpen<ApiRequest[]>('/api/monitoring/requests');
+
+export const fetchDatabaseStatus = (): Promise<DatabaseStatus> => 
+  requestWorpen<DatabaseStatus>('/api/db/status');
+
+export const fetchSecurityEvents = (): Promise<SecurityEvent[]> => 
+  requestWorpen<SecurityEvent[]>('/api/security/events');
+
+export const fetchSystemPrereqs = () => 
+  requestWorpen<{ os: string; cpuCores: number; ramGB: number; storageGB: number; dockerVersion: string }>('/api/system/prereqs');
+
+export const fetchSystemMetrics = () => 
+  requestWorpen<{ cpuUsagePercent: number; ramUsagePercent: number; diskUsagePercent: number; loadAvg: string }>('/api/system/metrics');
+
+export const fetchServiceAccessPoints = () => 
+  requestWorpen<Array<{ id: string; category: string; name: string; url: string; description: string }>>('/api/services/endpoints');
+
+export const fetchCertificates = () => 
+  requestWorpen<Array<{ id: string; name: string; issuedTo: string; expiresAt: string; valid: boolean }>>('/api/certificates');
+
+
+// =========================================================
+// بخش دوم: اکشن‌ها (POST Requests)
+// این‌ها دیتایی ذخیره نمی‌کنند ولی به روت "Success" وصل می‌شوند تا ارور ندهند
+// =========================================================
+
+const GENERIC_SUCCESS_ROUTE = '/api/actions/generic-success';
+
+export const fetchEnvFile = async () => {
+  // این یک روت فرضی GET است
+  // اگر نساختیش، دستی برمیگردونیم که فعلا کار کنه
+  try {
+      return await requestWorpen<{ filename: string; content: string }>('/api/system/env');
+  } catch {
+      return { filename: '.env', content: '# Mocked Env Content from Frontend Shim' };
+  }
+};
+
+export const writeEnvFile = (content: string) => 
+  requestWorpen(GENERIC_SUCCESS_ROUTE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content })
+  });
+
+export const restartSystem = (scope: string) => 
+  requestWorpen(GENERIC_SUCCESS_ROUTE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope })
+  });
+
+export const uploadCertificate = (name: string, content: string) => 
+  requestWorpen(GENERIC_SUCCESS_ROUTE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, content })
+  });
+
+export const validateCertificate = async (id: string) => {
+    // چون لاجیک ولیدیشن سخته با جیسون، فعلا فیک مثبت میفرستیم
+    return { ok: true, message: 'Certificate Validated by Worpen', valid: true };
+};

@@ -1,117 +1,108 @@
 import React from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { TrendingUp } from 'lucide-react';
 
-const TopProductsChart = ({ data = [], currency = 'IRR' }) => {
+const TopProductsChart = ({ data = [] }) => {
   const formatCurrency = (value) => {
-    if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
-        style: 'currency',
-        currency: 'IRR',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-        notation: 'compact'
-      }).format(value);
-    } else {
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: 'USD',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-        notation: 'compact'
-      }).format(value);
-    }
+    if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+    if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+    return value.toLocaleString('en-US');
   };
 
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-surface border border-border rounded-lg p-3 shadow-lg">
-          <p className="text-text-primary font-medium mb-2">{label}</p>
-          <div className="space-y-1">
-            <div className="flex items-center justify-between space-x-4">
-              <span className="text-text-secondary text-sm">Sales:</span>
-              <span className="text-text-primary font-medium">
-                {formatCurrency(payload[0]?.value || 0)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between space-x-4">
-              <span className="text-text-secondary text-sm">Units:</span>
-              <span className="text-text-primary font-medium">
-                {new Intl.NumberFormat('fa-IR').format(payload[0]?.payload?.units || 0)}
-              </span>
-            </div>
-          </div>
+  if (!data || data.length === 0) {
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+        <div className="text-center text-slate-500 py-8">
+          <p>No product data available</p>
         </div>
-      );
-    }
-    return null;
-  };
+      </div>
+    );
+  }
+
+  const maxSales = Math.max(...data.map(p => p.sales || 0));
 
   return (
-    <div className="card p-6">
+    <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary mb-1">Top Products</h3>
-          <p className="text-text-secondary text-sm">Best performing products by revenue</p>
+          <h3 className="text-lg font-semibold text-slate-900 mb-1">Top Products</h3>
+          <p className="text-slate-600 text-sm">Best performing products by revenue</p>
         </div>
-        <button className="text-accent hover:text-accent-400 text-sm transition-colors">
+        <button className="text-blue-600 hover:text-blue-700 text-sm font-semibold transition-colors px-3 py-1.5 hover:bg-blue-50 rounded-lg">
           View All
         </button>
       </div>
 
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-            layout="horizontal"
-          >
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-            <XAxis 
-              type="number"
-              stroke="var(--color-text-secondary)"
-              fontSize={12}
-              tickFormatter={formatCurrency}
-            />
-            <YAxis 
-              type="category"
-              dataKey="name"
-              stroke="var(--color-text-secondary)"
-              fontSize={12}
-              width={80}
-            />
-            <Tooltip content={<CustomTooltip />} />
-            <Bar 
-              dataKey="sales" 
-              fill="var(--color-primary)"
-              radius={[0, 4, 4, 0]}
-            />
-          </BarChart>
-        </ResponsiveContainer>
+      {/* Custom Bar Chart */}
+      <div className="space-y-4 mb-6">
+        {data.slice(0, 5).map((product, index) => {
+          const percentage = maxSales > 0 ? (product.sales / maxSales) * 100 : 0;
+          const colors = [
+            'bg-gradient-to-r from-blue-500 to-blue-600',
+            'bg-gradient-to-r from-violet-500 to-violet-600',
+            'bg-gradient-to-r from-emerald-500 to-emerald-600',
+            'bg-gradient-to-r from-amber-500 to-amber-600',
+            'bg-gradient-to-r from-rose-500 to-rose-600'
+          ];
+          
+          return (
+            <div key={product.id || index} className="group">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-slate-700">{product.name}</span>
+                <span className="text-sm font-bold text-slate-900">{formatCurrency(product.sales)}</span>
+              </div>
+              <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden">
+                <div
+                  className={`absolute inset-y-0 left-0 ${colors[index % colors.length]} rounded-lg transition-all duration-500 ease-out group-hover:opacity-90 shadow-sm`}
+                  style={{ width: `${Math.max(percentage, 5)}%` }}
+                >
+                  <div className="flex items-center justify-end h-full pr-3">
+                    {percentage > 20 && (
+                      <span className="text-white text-xs font-semibold">{percentage.toFixed(0)}%</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      <div className="mt-4 space-y-3">
-        {data.slice(0, 3).map((product, index) => (
-          <div key={product.id} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
-            <div className="flex items-center space-x-3 rtl:space-x-reverse">
-              <div className="w-8 h-8 bg-primary-100 rounded-lg flex items-center justify-center">
-                <span className="text-primary font-bold text-sm">{index + 1}</span>
+      {/* Top 3 List */}
+      <div className="border-t border-slate-200 pt-6">
+        <h4 className="text-sm font-semibold text-slate-700 mb-4">Top Performers</h4>
+        <div className="space-y-3">
+          {data.slice(0, 3).map((product, index) => {
+            const badges = [
+              'bg-blue-100 text-blue-700 border-blue-200',
+              'bg-violet-100 text-violet-700 border-violet-200',
+              'bg-emerald-100 text-emerald-700 border-emerald-200'
+            ];
+            
+            return (
+              <div key={product.id || index} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors">
+                <div className="flex items-center space-x-3">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center border ${badges[index]}`}>
+                    <span className="font-bold text-sm">{index + 1}</span>
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-900">{product.name}</h4>
+                    <p className="text-xs text-slate-500">{product.category}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-sm font-bold text-slate-900">
+                    {formatCurrency(product.sales)}
+                  </div>
+                  <div className="text-xs text-slate-500 flex items-center gap-1">
+                    <TrendingUp size={10} className="text-emerald-600" />
+                    {new Intl.NumberFormat('en-US').format(product.units)} units
+                  </div>
+                </div>
               </div>
-              <div>
-                <h4 className="text-sm font-medium text-text-primary">{product.name}</h4>
-                <p className="text-xs text-text-muted">{product.category}</p>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-medium text-text-primary">
-                {formatCurrency(product.sales)}
-              </div>
-              <div className="text-xs text-text-secondary">
-                {new Intl.NumberFormat('fa-IR').format(product.units)} units
-              </div>
-            </div>
-          </div>
-        ))}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 const ProfitLossChart = ({ data, chartType = 'line', currency = 'IRR' }) => {
   const formatCurrency = (value) => {
     if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
+      return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'IRR',
         minimumFractionDigits: 0,

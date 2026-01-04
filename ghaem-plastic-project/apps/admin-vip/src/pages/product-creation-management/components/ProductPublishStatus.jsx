@@ -49,7 +49,7 @@ const ProductPublishStatus = ({
   const formatScheduledDate = (dateString) => {
     if (!dateString) return '';
     const date = new Date(dateString);
-    return date.toLocaleString('fa-IR', {
+    return date.toLocaleString('en-US', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

@@ -1,4 +1,4 @@
-// مسیر: packages/identity-logic/src/models/user.model.js
+// Path: packages/identity-logic/src/models/user.model.js
 
 import mongoose from 'mongoose';
 
@@ -13,7 +13,7 @@ const sessionSchema = new mongoose.Schema({
 });
 
 const userSchema = new mongoose.Schema({
-    // --- فیلدهای موجود ---
+    // --- Existing fields ---
     username: { 
       type: String, 
       unique: true, 
@@ -24,17 +24,17 @@ const userSchema = new mongoose.Schema({
       type: String, 
       default: '/assets/images/no_image.png' 
     },
-    // آبجکتی برای ذخیره تنظیمات شخصی‌سازی
+    // Object to store personalization settings
     settings: {
       theme: { type: String, default: 'light' },
       language: { type: String, default: 'fa' },
     },
     
-    // ✅=========== فیلد جدید برای سیستم پیشنهاددهنده ===========✅
+    // ✅=========== New field for recommender system ===========✅
     interestProfile: {
       type: Map,
-      of: Number, // مقادیر عددی برای ذخیره امتیازها
-      // مثال: { "category:123": 10, "brand:456": 5, "tag:laptop": 20 }
+      of: Number, // numeric values to store scores
+      // Example: { "category:123": 10, "brand:456": 5, "tag:laptop": 20 }
       default: {}
     },
     // ✅=======================================================✅

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import Header from '../../components/ui/Header';
 import Button from '../../components/ui/Button';
 import Icon from '../../components/AppIcon';
+import { productApi } from '../../services/adminApi';
 
 // Import components
 import ProductGeneralInfo from './components/ProductGeneralInfo';
@@ -53,55 +54,38 @@ const ProductCreationManagement = () => {
   useEffect(() => {
     if (isEditing && editId) {
       setLoading(true);
-      // Simulate API call to load product
-      setTimeout(() => {
-        // Mock data for editing
-        const mockProduct = {
-          id: editId,
-          name: 'iPhone 14 Pro Max',
-          description: 'Latest iPhone with advanced camera system and A16 Bionic chip.',
-          images: [],
-          price: 54990000,
-          comparePrice: 59990000,
-          currency: 'IRR',
-          sku: 'IPH-14PM-256',
-          stock: 45,
-          trackInventory: true,
-          weight: 0.24,
-          dimensions: { length: 16, width: 7.8, height: 0.8 },
-          variants: [],
-          attributes: [],
-          selectedCategories: ['electronics'],
-          selectedCollections: ['new-arrivals', 'premium'],
-          seoTitle: 'iPhone 14 Pro Max - Premium Smartphone | Ghaem Plast',
-          seoDescription: 'Discover the latest iPhone 14 Pro Max with advanced features, superior camera, and powerful performance. Best prices guaranteed.',
-          publishStatus: 'published',
-          scheduledDate: ''
-        };
-
-        // Set form data
-        setProductName(mockProduct.name);
-        setDescription(mockProduct.description);
-        setImages(mockProduct.images);
-        setPrice(mockProduct.price);
-        setComparePrice(mockProduct.comparePrice);
-        setCurrency(mockProduct.currency);
-        setSku(mockProduct.sku);
-        setStock(mockProduct.stock);
-        setTrackInventory(mockProduct.trackInventory);
-        setWeight(mockProduct.weight);
-        setDimensions(mockProduct.dimensions);
-        setVariants(mockProduct.variants);
-        setAttributes(mockProduct.attributes);
-        setSelectedCategories(mockProduct.selectedCategories);
-        setSelectedCollections(mockProduct.selectedCollections);
-        setSeoTitle(mockProduct.seoTitle);
-        setSeoDescription(mockProduct.seoDescription);
-        setPublishStatus(mockProduct.publishStatus);
-        setScheduledDate(mockProduct.scheduledDate);
-
-        setLoading(false);
-      }, 1000);
+      // 🔌 Connect to API to load product
+      productApi.getProduct(editId)
+        .then((product) => {
+          // Set form data from API response
+          setProductName(product.name || '');
+          setDescription(product.description || '');
+          setImages(product.images || []);
+          setPrice(product.price || 0);
+          setComparePrice(product.comparePrice || 0);
+          setCurrency(product.currency || 'IRR');
+          setSku(product.sku || '');
+          setStock(product.stock || 0);
+          setTrackInventory(product.trackInventory || false);
+          setWeight(product.weight || 0);
+          setDimensions(product.dimensions || { length: 0, width: 0, height: 0 });
+          setVariants(product.variants || []);
+          setAttributes(product.attributes || []);
+          setSelectedCategories(product.selectedCategories || []);
+          setSelectedCollections(product.selectedCollections || []);
+          setSeoTitle(product.seoTitle || '');
+          setSeoDescription(product.seoDescription || '');
+          setPublishStatus(product.publishStatus || 'draft');
+          setScheduledDate(product.scheduledDate || '');
+        })
+        .catch((error) => {
+          console.error('Failed to load product:', error);
+          // Show error to the user
+          alert('Failed to load product. Please try again.');
+        })
+        .finally(() => {
+          setLoading(false);
+        });
     }
   }, [isEditing, editId]);
 

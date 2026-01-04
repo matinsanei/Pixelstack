@@ -8,7 +8,7 @@ const FinancialTable = ({ data, currency = 'IRR' }) => {
 
   const formatCurrency = (amount) => {
     if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
+      return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'IRR',
         minimumFractionDigits: 0,

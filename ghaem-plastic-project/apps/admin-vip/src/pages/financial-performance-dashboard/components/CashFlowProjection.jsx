@@ -5,7 +5,7 @@ import Icon from '../../../components/AppIcon';
 const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
   const formatCurrency = (value) => {
     if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
+      return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'IRR',
         minimumFractionDigits: 0,
@@ -21,7 +21,7 @@ const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
     }).format(value);
   };
 
-  // اطمینان از اینکه data یک آرایه است
+  // Ensure that data is an array
   const safeData = Array.isArray(data) ? data : [];
 
   const CustomTooltip = ({ active, payload, label }) => {
@@ -35,7 +35,7 @@ const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
                 className="w-3 h-3 rounded-full" 
                 style={{ backgroundColor: entry.color }}
               ></div>
-              <span className="text-text-secondary text-sm">{entry.dataKey === 'inflow' ? 'ورودی' : 'خروجی'}:</span>
+              <span className="text-text-secondary text-sm">{entry.dataKey === 'inflow' ? 'Inflow' : 'Outflow'}:</span>
               <span className="text-text-primary font-medium font-data">
                 {formatCurrency(entry.value)}
               </span>
@@ -59,8 +59,8 @@ const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
             <Icon name="TrendingUp" size={20} color="var(--color-primary)" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-text-primary">پیش‌بینی جریان نقدی</h3>
-            <p className="text-sm text-text-secondary">۳ ماه آینده</p>
+            <h3 className="text-lg font-semibold text-text-primary">Cash Flow Projection</h3>
+            <p className="text-sm text-text-secondary">Next 3 months</p>
           </div>
         </div>
       </div>
@@ -69,7 +69,7 @@ const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
         <div className="bg-surface-700 p-4 rounded-lg">
           <div className="flex items-center space-x-2 rtl:space-x-reverse mb-2">
             <Icon name="ArrowUp" size={16} color="var(--color-success)" />
-            <span className="text-sm text-text-secondary">ورودی پیش‌بینی</span>
+            <span className="text-sm text-text-secondary">Projected inflow</span>
           </div>
           <p className="text-lg font-bold text-success font-data">
             {formatCurrency(safeData.reduce((sum, item) => sum + item.inflow, 0))}
@@ -78,7 +78,7 @@ const CashFlowProjection = ({ data = [], currency = 'IRR' }) => {
         <div className="bg-surface-700 p-4 rounded-lg">
           <div className="flex items-center space-x-2 rtl:space-x-reverse mb-2">
             <Icon name="ArrowDown" size={16} color="var(--color-error)" />
-            <span className="text-sm text-text-secondary">خروجی پیش‌بینی</span>
+            <span className="text-sm text-text-secondary">Projected outflow</span>
           </div>
           <p className="text-lg font-bold text-error font-data">
             {formatCurrency(safeData.reduce((sum, item) => sum + item.outflow, 0))}

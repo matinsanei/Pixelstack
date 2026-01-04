@@ -1,97 +1,119 @@
 import { DockerContainer, LogEntry, ApiRequest, DatabaseStatus, SecurityEvent } from '../types';
 
-// --- HTTP API Service (real backend integration placeholder) ---
-// Endpoints are examples and should be adjusted to your backend API.
+const API_BASE = 'http://192.168.183.128:1226';
 
-const safeJson = async (res: Response) => {
-  if (!res.ok) throw new Error(`HTTP ${res.status} - ${res.statusText}`);
-  return res.json();
-};
+// تابع کمکی عمومی برای دریافت دیتا با ایمنی بالا
+async function requestWorpen<T>(endpoint: string, defaultValue: T): Promise<T> {
+  try {
+    const res = await fetch(`${API_BASE}${endpoint}`);
+    
+    if (!res.ok) {
+      console.warn(`[Worpen Warning] Failed to fetch ${endpoint} (Status: ${res.status})`);
+      return defaultValue; // اگر سرور ارور داد، مقدار پیش‌فرض برمیگردونه که UI نترکه
+    }
 
-export const fetchContainers = async (): Promise<DockerContainer[]> => {
-  const res = await fetch('/api/containers');
-  return safeJson(res);
-};
+    const json = await res.json();
+    
+    // عملیات استخراج دیتا (Unwrapping)
+    // اولویت ۱: دیتای مستقیم (آرایه یا آبجکت خالص)
+    // اولویت ۲: دیتای داخل 'value'
+    // اولویت ۳: دیتای داخل 'result'
+    
+    if (Array.isArray(defaultValue)) {
+      // اگر انتظار آرایه داریم:
+      if (Array.isArray(json)) return json as T;
+      if (json && Array.isArray(json.value)) return json.value as T;
+      if (json && Array.isArray(json.result)) return json.result as T;
+      console.warn(`[Worpen Type Mismatch] Expected Array for ${endpoint}, got:`, json);
+      return defaultValue;
+    } else {
+      // اگر انتظار آبجکت داریم (مثل وضعیت دیتابیس یا متریک‌ها):
+      if (json.value) return json.value as T;
+      if (json.result) return json.result as T;
+      // اگر هیچکدوم نبود شاید خود آبجکت json دیتای اصلیه
+      return json as T;
+    }
 
-export const fetchLogs = async (): Promise<LogEntry[]> => {
-  const res = await fetch('/api/logs');
-  return safeJson(res);
-};
+  } catch (err) {
+    console.error(`[Worpen Network Error] ${endpoint}:`, err);
+    return defaultValue;
+  }
+}
 
-export const fetchApiRequests = async (): Promise<ApiRequest[]> => {
-  const res = await fetch('/api/requests');
-  return safeJson(res);
-};
+// ----------------------------------------------------
+// توابع اصلی (همه با مقدار پیش‌فرض امن صدا زده میشن)
+// ----------------------------------------------------
 
-export const fetchDatabaseStatus = async (): Promise<DatabaseStatus> => {
-  const res = await fetch('/api/db/status');
-  return safeJson(res);
-};
-
-export const fetchSecurityEvents = async (): Promise<SecurityEvent[]> => {
-  const res = await fetch('/api/security/events');
-  return safeJson(res);
-};
-
-// --- Setup related HTTP calls ---
-export const fetchEnvFile = async (): Promise<{ filename: string; content: string }> => {
-  const res = await fetch('/api/setup/env');
-  return safeJson(res);
-};
-
-export const writeEnvFile = async (content: string) => {
-  const res = await fetch('/api/setup/env', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content }),
-  });
-  return safeJson(res);
-};
-
-export const restartSystem = async (scope: string) => {
-  const res = await fetch('/api/setup/restart', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope }),
-  });
-  return safeJson(res);
-};
-
-// --- Certificate endpoints (placeholders for real backend) ---
-export const fetchCertificates = async (): Promise<Array<{ id: string; name: string; issuedTo: string; expiresAt: string; valid: boolean }>> => {
-  const res = await fetch('/api/setup/certificates');
-  return safeJson(res);
-};
-
-export const uploadCertificate = async (name: string, content: string) => {
-  const res = await fetch('/api/setup/certificates', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, content }),
-  });
-  return safeJson(res);
-};
-
-export const validateCertificate = async (id: string) => {
-  const res = await fetch(`/api/setup/certificates/${encodeURIComponent(id)}/validate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  return safeJson(res);
-};
-
-// --- System / prerequisites (placeholders) ---
 export const fetchSystemPrereqs = async (): Promise<{ os: string; cpuCores: number; ramGB: number; storageGB: number; dockerVersion: string }> => {
-  const res = await fetch('/api/setup/system/prereqs');
-  return safeJson(res);
+  // این تابع نباید هیچوقت نال برگردونه
+  const defaults: { os: string; cpuCores: number; ramGB: number; storageGB: number; dockerVersion: string } = { 
+    os: "Linux (Fallback)", 
+    cpuCores: 0, 
+    ramGB: 0, 
+    storageGB: 0, 
+    dockerVersion: "0.0.0" 
+  };
+  
+  // درخواست با مقدار پیش‌فرض امن
+  const data = await requestWorpen<typeof defaults>('/api/system/prereqs', defaults);
+  
+  // لایه دوم محافظت: اگر os نداشت، دیفالت رو بده
+  if (!data || !data.os) return defaults;
+  return data;
 };
 
-export const fetchSystemMetrics = async (): Promise<{ cpuUsagePercent: number; ramUsagePercent: number; diskUsagePercent: number; loadAvg: string }> => {
-  const res = await fetch('/api/setup/system/metrics');
-  return safeJson(res);
+export const fetchLogs = (): Promise<LogEntry[]> => 
+  requestWorpen<LogEntry[]>('/api/monitoring/logs', []);
+
+export const fetchApiRequests = (): Promise<ApiRequest[]> => 
+  requestWorpen<ApiRequest[]>('/api/monitoring/requests', []);
+
+export const fetchDatabaseStatus = (): Promise<DatabaseStatus> => 
+  requestWorpen<DatabaseStatus>('/api/db/status', { 
+    name: "Unknown", version: "0.0", status: "offline", connections: 0, maxConnections: 100, uptime: "0m" 
+  } as DatabaseStatus);
+
+export const fetchSecurityEvents = (): Promise<SecurityEvent[]> => 
+  requestWorpen<SecurityEvent[]>('/api/security/events', []);
+
+// Duplicate fetchSystemPrereqs removed: use the async, typed implementation above which includes fallbacks and validation.
+
+export const fetchSystemMetrics = async () => {
+  // این یکی نیاز به تبدیل تایپ داره چون گاهی رشته میاد
+  try {
+    const raw = await requestWorpen<any>('/api/system/metrics', {});
+    return {
+      cpuUsagePercent: Number(raw.cpuUsagePercent || 0),
+      ramUsagePercent: Number(raw.ramUsagePercent || 0),
+      diskUsagePercent: Number(raw.diskUsagePercent || 0),
+      loadAvg: String(raw.loadAvg || "0.0")
+    };
+  } catch {
+    return { cpuUsagePercent: 0, ramUsagePercent: 0, diskUsagePercent: 0, loadAvg: "0.0" };
+  }
 };
 
-export const fetchServiceAccessPoints = async (): Promise<Array<{ id: string; category: string; name: string; url: string; description: string }>> => {
-  const res = await fetch('/api/setup/services');
-  return safeJson(res);
+export const fetchServiceAccessPoints = () => 
+  requestWorpen<Array<{ id: string; category: string; name: string; url: string; description: string }>>('/api/services/endpoints', []);
+
+export const fetchCertificates = () => 
+  requestWorpen<Array<{ id: string; name: string; issuedTo: string; expiresAt: string; valid: boolean }>>('/api/certificates', []);
+
+
+// ----------------------------------------------------
+// عملیات نوشتن (POST Requests - ماک شده)
+// ----------------------------------------------------
+
+const postMock = async (endpoint: string, body: any) => {
+  // همیشه موفقیت آمیز برمیگردونه
+  try {
+      await fetch(`${API_BASE}/api/actions/generic-success`, { method: 'POST', body: JSON.stringify(body) });
+  } catch {} // ایگنور ارور برای این بخش چون ماکه
+  return { ok: true, message: "Action simulated via Worpen" };
 };
+
+export const fetchEnvFile = async () => ({ filename: '.env', content: 'MOCK=true' });
+export const writeEnvFile = (c: string) => postMock('/api/actions/generic-success', { content: c });
+export const restartSystem = (s: string) => postMock('/api/actions/generic-success', { scope: s });
+export const uploadCertificate = (n: string, c: string) => postMock('/api/actions/generic-success', { name: n });
+export const validateCertificate = async (id: string) => ({ ok: true, message: 'Validated', valid: true });

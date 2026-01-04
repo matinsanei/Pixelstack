@@ -1088,3 +1088,12 @@ const App: React.FC = () => {
 };
 
 export default App;
+function isAdminStored(): boolean {
+    try {
+        if (typeof localStorage === 'undefined') return false;
+        return localStorage.getItem('ignitestack:isAdmin') === 'true';
+    } catch (e) {
+        return false;
+    }
+}
+

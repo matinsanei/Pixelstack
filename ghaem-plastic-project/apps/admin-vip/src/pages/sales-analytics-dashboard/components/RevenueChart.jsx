@@ -8,7 +8,7 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
   const [chartType, setChartType] = useState('combined');
 
   const formatCurrency = (value) => {
-    return new Intl.NumberFormat('fa-IR', {
+    return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'IRR',
       minimumFractionDigits: 0,

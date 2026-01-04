@@ -6,21 +6,21 @@ import Button from '../../../components/ui/Button';
 // Helper Functions
 // =================================================================
 const formatPrice = (price) =>
-  new Intl.NumberFormat('fa-IR', { style: 'currency', currency: 'IRR', minimumFractionDigits: 0 }).format(price);
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'IRR', minimumFractionDigits: 0 }).format(price);
 
-const formatStock = (stock) => new Intl.NumberFormat('fa-IR').format(stock);
+const formatStock = (stock) => new Intl.NumberFormat('en-US').format(stock);
 
 const getStockStatus = (stock) => {
-  if (stock === null) return { label: 'عدم دسترسی', color: 'text-gray-500', bg: 'bg-gray-100' };
-  if (stock === 0) return { label: 'ناموجود', color: 'text-error', bg: 'bg-error bg-opacity-10' };
-  if (stock <= 10) return { label: 'موجودی کم', color: 'text-warning', bg: 'bg-warning bg-opacity-10' };
-  return { label: 'موجود', color: 'text-success', bg: 'bg-success bg-opacity-10' };
+  if (stock === null) return { label: 'No access', color: 'text-gray-500', bg: 'bg-gray-100' };
+  if (stock === 0) return { label: 'Out of stock', color: 'text-error', bg: 'bg-error bg-opacity-10' };
+  if (stock <= 10) return { label: 'Low stock', color: 'text-warning', bg: 'bg-warning bg-opacity-10' };
+  return { label: 'In stock', color: 'text-success', bg: 'bg-success bg-opacity-10' };
 };
 
 const getPublishStatus = (status) =>
   status === 'published'
-    ? { label: 'منتشر شده', color: 'text-success', bg: 'bg-success bg-opacity-10' }
-    : { label: 'پیش‌نویس', color: 'text-warning', bg: 'bg-warning bg-opacity-10' };
+    ? { label: 'Published', color: 'text-success', bg: 'bg-success bg-opacity-10' }
+    : { label: 'Draft', color: 'text-warning', bg: 'bg-warning bg-opacity-10' };
 
 // =================================================================
 // Main Component
@@ -59,7 +59,7 @@ const ProductDataGrid = ({
         <div className="flex items-center justify-center h-96">
             <div className="flex items-center space-x-3 rtl:space-x-reverse">
                 <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                <span className="text-text-secondary">در حال بارگذاری محصولات...</span>
+                <span className="text-text-secondary">Loading products...</span>
             </div>
         </div>
     );
@@ -69,13 +69,13 @@ const ProductDataGrid = ({
     <div className="bg-surface rounded-lg border border-border overflow-hidden">
       <div className="border-b border-border bg-surface-700 px-6 py-4">
         <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-text-primary">محصولات ({products.length})</h3>
+            <h3 className="text-lg font-semibold text-text-primary">Products ({products.length})</h3>
             {selectedProducts.length > 0 && (
                 <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                    <span className="text-sm text-text-secondary">{selectedProducts.length} انتخاب شده</span>
-                    <Button variant="secondary" size="sm" onClick={() => onBulkAction('publish')}>انتشار</Button>
-                    <Button variant="secondary" size="sm" onClick={() => onBulkAction('unpublish')}>لغو انتشار</Button>
-                    <Button variant="danger" size="sm" onClick={() => onBulkAction('delete')}>حذف</Button>
+                    <span className="text-sm text-text-secondary">{selectedProducts.length} selected</span>
+                    <Button variant="secondary" size="sm" onClick={() => onBulkAction('publish')}>Publish</Button>
+                    <Button variant="secondary" size="sm" onClick={() => onBulkAction('unpublish')}>Unpublish</Button>
+                    <Button variant="danger" size="sm" onClick={() => onBulkAction('delete')}>Delete</Button>
                 </div>
             )}
         </div>
@@ -87,12 +87,12 @@ const ProductDataGrid = ({
               <th className="w-12 px-6 py-4">
                 <input type="checkbox" checked={isAllSelected} ref={(el) => el && (el.indeterminate = isIndeterminate)} onChange={handleSelectAll} />
               </th>
-              <th className="px-6 py-4 text-right">محصول</th>
-              <th className="px-6 py-4 text-right">اسلاگ</th>
-              <th className="px-6 py-4 text-right">موجودی</th>
-              <th className="px-6 py-4 text-right">قیمت</th>
-              <th className="px-6 py-4 text-right">وضعیت</th>
-              <th className="px-6 py-4 text-right">اقدامات</th>
+              <th className="px-6 py-4 text-right">Product</th>
+              <th className="px-6 py-4 text-right">Slug</th>
+              <th className="px-6 py-4 text-right">Stock</th>
+              <th className="px-6 py-4 text-right">Price</th>
+              <th className="px-6 py-4 text-right">Status</th>
+              <th className="px-6 py-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -138,8 +138,8 @@ const ProductDataGrid = ({
         {!products.length && !loading && (
           <div className="px-6 py-12 text-center">
             <Icon name="Package" size={48} color="#4A5568" className="mx-auto mb-4" />
-            <h3 className="text-lg font-medium">هیچ محصولی با این فیلترها یافت نشد</h3>
-            <p className="text-sm text-text-muted">فیلترهای خود را تغییر دهید یا یک محصول جدید اضافه کنید.</p>
+            <h3 className="text-lg font-medium">No products found with these filters</h3>
+            <p className="text-sm text-text-muted">Change your filters or add a new product.</p>
           </div>
         )}
       </div>

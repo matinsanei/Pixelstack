@@ -1,17 +1,63 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
 import GlobalControlBar from './components/GlobalControlBar';
 import MetricsStrip from './components/MetricsStrip';
 import OrderPipelineVisualization from './components/OrderPipelineVisualization';
 import AlertFeed from './components/AlertFeed';
 import InventoryHeatmap from './components/InventoryHeatmap';
-import { operationsApi } from '../../services/adminApi';
 import { useDashboard } from '../../hooks/useAdminApi';
 import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 const OperationsCommandCenter = () => {
-  // 🔌 اتصال به API
-  const { data: dashboardData, loading, error, refetch } = useDashboard(operationsApi.getDashboard);
+  const WORPEN_API_URL = 'http://192.168.183.128:16326';
+
+  const getOperationsDashboardFromWorpen = useCallback(async () => {
+    const endpoint = '/admin/operations/dashboard';
+    const response = await fetch(`${WORPEN_API_URL}${endpoint}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      const errorMsg = `Worpen API Error: ${response.status} ${response.statusText}`;
+      console.error('❌ API Response Error:', errorMsg);
+      throw new Error(errorMsg);
+    }
+
+    const data = await response.json();
+    
+    if (!data.success) {
+      const errorMsg = data.message || 'Worpen API call failed';
+      console.error('❌ API Success Flag False:', errorMsg);
+      throw new Error(errorMsg);
+    }
+
+    // Validate required data
+    const requiredFields = {
+      'kpis': Array.isArray(data.data?.kpis) && data.data.kpis.length >= 4,
+      'pipelineData': Array.isArray(data.data?.pipelineData) && data.data.pipelineData.length > 0,
+      'teamActivity': Array.isArray(data.data?.teamActivity) && data.data.teamActivity.length > 0,
+      'inventoryAlerts': Array.isArray(data.data?.inventoryAlerts) && data.data.inventoryAlerts.length > 0
+    };
+
+    const missingFields = Object.entries(requiredFields)
+      .filter(([_, isValid]) => !isValid)
+      .map(([field]) => field);
+
+    if (missingFields.length > 0) {
+      console.error('❌ CRITICAL DATA VALIDATION ERROR - Missing or invalid fields:', missingFields);
+      console.error('📋 Received data structure:', JSON.stringify(data.data, null, 2));
+      throw new Error(`Required data missing or invalid: ${missingFields.join(', ')}`);
+    }
+
+    console.log('✅ All operations data validated successfully');
+    return data.data;
+  }, []);
+
+  // 🔌 Connect to API
+  const { data: dashboardData, loading, error, refetch } = useDashboard(getOperationsDashboardFromWorpen);
   
   const [refreshInterval, setRefreshInterval] = useState(30);
   const [alertFilter, setAlertFilter] = useState('all');
@@ -19,234 +65,30 @@ const OperationsCommandCenter = () => {
   const [connectionStatus, setConnectionStatus] = useState('connected');
   const [selectedMetric, setSelectedMetric] = useState(null);
 
-  // 📊 استخراج data از API یا استفاده از mock برای fallback
-  const [metrics] = useState(dashboardData?.kpis ? {
-    orderProcessingRate: dashboardData.kpis[0]?.value || 247,
-    orderGrowth: dashboardData.kpis[0]?.change || 12.5,
-    peakOrderRate: dashboardData.kpis[0]?.benchmark || 312,
-    fulfillmentEfficiency: dashboardData.kpis[1]?.value || 94.2,
-    fulfillmentImprovement: dashboardData.kpis[1]?.change || 3.1,
-    inventoryAlerts: dashboardData.kpis[2]?.value || 23,
-    newAlerts: 5,
-    criticalAlerts: 3,
-    lowStockAlerts: 20,
-    averageResponseTime: dashboardData.kpis[3]?.value || 95,
-    responseImprovement: dashboardData.kpis[3]?.change || 8.3,
-    bestResponseTime: 45
-  } : {
-    orderProcessingRate: 247,
-    orderGrowth: 12.5,
-    peakOrderRate: 312,
-    fulfillmentEfficiency: 94.2,
-    fulfillmentImprovement: 3.1,
-    inventoryAlerts: 23,
-    newAlerts: 5,
-    criticalAlerts: 3,
-    lowStockAlerts: 20,
-    averageResponseTime: 95,
-    responseImprovement: 8.3,
-    bestResponseTime: 45
-  });
+  // 📊 Extract data from API
+  const metrics = {
+    orderProcessingRate: dashboardData?.kpis?.[0]?.value || 0,
+    orderGrowth: dashboardData?.kpis?.[0]?.change || 0,
+    peakOrderRate: dashboardData?.kpis?.[0]?.benchmark || 0,
+    fulfillmentEfficiency: dashboardData?.kpis?.[1]?.value || 0,
+    fulfillmentImprovement: dashboardData?.kpis?.[1]?.change || 0,
+    inventoryAlerts: dashboardData?.kpis?.[2]?.value || 0,
+    newAlerts: dashboardData?.kpis?.[2]?.additionalData?.new || 0,
+    criticalAlerts: dashboardData?.kpis?.[2]?.additionalData?.critical || 0,
+    lowStockAlerts: dashboardData?.kpis?.[2]?.additionalData?.lowStock || 0,
+    averageResponseTime: dashboardData?.kpis?.[3]?.value || 0,
+    responseImprovement: dashboardData?.kpis?.[3]?.change || 0,
+    bestResponseTime: dashboardData?.kpis?.[3]?.additionalData?.best || 0
+  };
 
-  // Mock data for order pipeline
-  const [pipelineData] = useState([
-    {
-      id: 'placed',
-      count: 156,
-      avgTime: 15,
-      issues: 2,
-      isBottleneck: false
-    },
-    {
-      id: 'confirmed',
-      count: 142,
-      avgTime: 45,
-      issues: 1,
-      isBottleneck: false
-    },
-    {
-      id: 'processing',
-      count: 89,
-      avgTime: 180,
-      issues: 8,
-      isBottleneck: true
-    },
-    {
-      id: 'shipped',
-      count: 67,
-      avgTime: 120,
-      issues: 3,
-      isBottleneck: false
-    },
-    {
-      id: 'delivered',
-      count: 234,
-      avgTime: 60,
-      issues: 0,
-      isBottleneck: false
-    }
-  ]);
+  // Extract pipeline data from API
+  const pipelineData = dashboardData?.pipelineData || [];
 
-  // استخراج alerts از API یا mock  
-  const alerts = dashboardData?.teamActivity || [
-    {
-      id: 1,
-      severity: 'critical',
-      title: 'Inventory Critical Low',
-      message: 'Electronics category has reached critical stock levels',
-      timestamp: new Date(Date.now() - 300000),
-      category: 'Inventory',
-      source: 'Warehouse System',
-      details: {
-        affectedItems: '15 products in Electronics category',
-        recommendedAction: 'Initiate emergency reorder for top-selling items',
-        impact: 'Potential stockout within 2-3 hours at current sales rate'
-      }
-    },
-    {
-      id: 2,
-      severity: 'warning',
-      title: 'Processing Bottleneck Detected',
-      message: 'Order processing stage showing delays above normal threshold',
-      timestamp: new Date(Date.now() - 600000),
-      category: 'Operations',
-      source: 'Pipeline Monitor',
-      details: {
-        affectedItems: '89 orders currently in processing queue',
-        recommendedAction: 'Allocate additional processing resources',
-        impact: 'Average processing time increased by 25%'
-      }
-    },
-    {
-      id: 3,
-      severity: 'info',
-      title: 'Peak Hour Approaching',
-      message: 'Historical data indicates peak order volume expected in 30 minutes',
-      timestamp: new Date(Date.now() - 900000),
-      category: 'Forecast',
-      source: 'Analytics Engine',
-      details: {
-        affectedItems: 'All operational departments',
-        recommendedAction: 'Prepare additional staff and resources',
-        impact: 'Expected 40% increase in order volume'
-      }
-    },
-    {
-      id: 4,
-      severity: 'warning',
-      title: 'Shipping Delay Alert',
-      message: 'Carrier XYZ reporting delays in Zone 3 deliveries',
-      timestamp: new Date(Date.now() - 1200000),
-      category: 'Logistics',
-      source: 'Shipping API',
-      details: {
-        affectedItems: '23 shipments to Zone 3',
-        recommendedAction: 'Switch to alternative carrier for new shipments',
-        impact: 'Delivery delays of 1-2 business days expected'
-      }
-    },
-    {
-      id: 5,
-      severity: 'critical',
-      title: 'Payment Gateway Error',
-      message: 'Primary payment processor experiencing intermittent failures',
-      timestamp: new Date(Date.now() - 1800000),
-      category: 'Payment',
-      source: 'Payment System',
-      details: {
-        affectedItems: 'All online transactions',
-        recommendedAction: 'Activate backup payment processor',
-        impact: 'Potential revenue loss and customer frustration'
-      }
-    }
-  ];
+  // Extract alerts from API
+  const alerts = dashboardData?.teamActivity || [];
 
-  // استخراج inventory data از API یا استفاده از mock
-  const inventoryData = dashboardData?.inventoryAlerts ? 
-    // TODO: تبدیل فرمت inventoryAlerts به فرمت مورد نیاز component
-    [] : 
-    [
-    {
-      name: 'Electronics',
-      stockLevel: 15,
-      totalItems: 1250,
-      inStock: 187,
-      reserved: 45,
-      lowStockItems: 23,
-      needsReorder: true,
-      suggestedReorderQty: 500
-    },
-    {
-      name: 'Clothing',
-      stockLevel: 67,
-      totalItems: 2100,
-      inStock: 1407,
-      reserved: 156,
-      lowStockItems: 8,
-      needsReorder: false,
-      suggestedReorderQty: 0
-    },
-    {
-      name: 'Home & Garden',
-      stockLevel: 43,
-      totalItems: 890,
-      inStock: 383,
-      reserved: 67,
-      lowStockItems: 12,
-      needsReorder: true,
-      suggestedReorderQty: 300
-    },
-    {
-      name: 'Sports',
-      stockLevel: 82,
-      totalItems: 650,
-      inStock: 533,
-      reserved: 89,
-      lowStockItems: 2,
-      needsReorder: false,
-      suggestedReorderQty: 0
-    },
-    {
-      name: 'Books',
-      stockLevel: 91,
-      totalItems: 1800,
-      inStock: 1638,
-      reserved: 234,
-      lowStockItems: 1,
-      needsReorder: false,
-      suggestedReorderQty: 0
-    },
-    {
-      name: 'Toys',
-      stockLevel: 28,
-      totalItems: 450,
-      inStock: 126,
-      reserved: 34,
-      lowStockItems: 18,
-      needsReorder: true,
-      suggestedReorderQty: 200
-    },
-    {
-      name: 'Beauty',
-      stockLevel: 55,
-      totalItems: 780,
-      inStock: 429,
-      reserved: 78,
-      lowStockItems: 6,
-      needsReorder: false,
-      suggestedReorderQty: 0
-    },
-    {
-      name: 'Automotive',
-      stockLevel: 73,
-      totalItems: 320,
-      inStock: 234,
-      reserved: 23,
-      lowStockItems: 3,
-      needsReorder: false,
-      suggestedReorderQty: 0
-    }
-  ];
+  // Extract inventory data from API
+  const inventoryData = dashboardData?.inventoryAlerts || [];
 
   // Auto-refresh simulation
   useEffect(() => {
@@ -308,7 +150,7 @@ const OperationsCommandCenter = () => {
         <Header />
         <main className="pt-16">
           <div className="max-w-[1600px] mx-auto px-6 py-8">
-            <LoadingSpinner message="در حال بارگذاری مرکز عملیات..." size="lg" />
+            <LoadingSpinner message="Loading Operations Center..." size="lg" />
           </div>
         </main>
       </div>

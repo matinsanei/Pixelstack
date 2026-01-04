@@ -118,7 +118,7 @@ const ProductVariantsManager = ({
   };
 
   const formatPrice = (price) => {
-    return new Intl.NumberFormat('fa-IR').format(price);
+    return new Intl.NumberFormat('en-US').format(price);
   };
 
   const getAttributeName = (attributeId) => {

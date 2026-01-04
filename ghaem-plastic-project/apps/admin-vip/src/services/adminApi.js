@@ -140,15 +140,15 @@ export const executiveApi = {
 
 export const operationsApi = {
   /**
-   * دریافت KPI های عملیاتی
+   * Get operational KPIs
    */
   async getKPIs() {
     return apiCall('/admin/operations/kpis');
   },
 
   /**
-   * دریافت سفارشات لحظه‌ای
-   * @param {string} status - فیلتر وضعیت: 'all', 'pending', 'processing', 'completed'
+   * Get realtime orders
+   * @param {string} status - Status filter: 'all', 'pending', 'processing', 'completed'
    */
   async getRealtimeOrders(status = 'all') {
     const query = status !== 'all' ? `?status=${status}` : '';
@@ -156,35 +156,35 @@ export const operationsApi = {
   },
 
   /**
-   * دریافت هشدارهای موجودی
+   * Get inventory alerts
    */
   async getInventoryAlerts() {
     return apiCall('/admin/operations/inventory-alerts');
   },
 
   /**
-   * دریافت وضعیت سلامت سیستم
+   * Get system health status
    */
   async getSystemHealth() {
     return apiCall('/admin/operations/system-health');
   },
 
   /**
-   * دریافت معیارهای عملکرد
+   * Get performance metrics
    */
   async getPerformanceMetrics() {
     return apiCall('/admin/operations/performance');
   },
 
   /**
-   * دریافت فعالیت‌های تیم
+   * Get team activity
    */
   async getTeamActivity() {
     return apiCall('/admin/operations/team-activity');
   },
 
   /**
-   * دریافت کل داشبورد عملیات
+   * Get full operations dashboard
    */
   async getDashboard() {
     return apiCall('/admin/operations/dashboard');
@@ -298,6 +298,70 @@ export const financialApi = {
    */
   async getDashboard() {
     return apiCall('/admin/financial/dashboard');
+  },
+};
+
+// ============================================
+// Product Management APIs
+// ============================================
+
+export const productApi = {
+  /**
+   * دریافت لیست محصولات
+   */
+  async getProducts(params = {}) {
+    const queryString = new URLSearchParams(params).toString();
+    return apiCall(`/admin/products?${queryString}`);
+  },
+
+  /**
+   * دریافت محصول بر اساس ID
+   */
+  async getProduct(id) {
+    return apiCall(`/admin/products/${id}`);
+  },
+
+  /**
+   * ایجاد محصول جدید
+   */
+  async createProduct(productData) {
+    return apiCall('/admin/products', {
+      method: 'POST',
+      body: JSON.stringify(productData),
+    });
+  },
+
+  /**
+   * بروزرسانی محصول
+   */
+  async updateProduct(id, productData) {
+    return apiCall(`/admin/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(productData),
+    });
+  },
+
+  /**
+   * حذف محصول
+   */
+  async deleteProduct(id) {
+    return apiCall(`/admin/products/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /**
+   * دریافت دسته‌بندی‌های محصول
+   */
+  async getCategories() {
+    return apiCall('/admin/products/categories');
+  },
+
+  /**
+   * دریافت مجموعه‌های محصول
+   */
+  async getCollections() {
+    return apiCall('/admin/products/collections');
   },
 };
 

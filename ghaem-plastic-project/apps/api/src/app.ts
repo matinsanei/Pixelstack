@@ -39,15 +39,28 @@ const ALLOWED_ORIGINS = [
   'https://ignitestack.cloud',
   'https://www.ignitestack.cloud',
   
+  // Admin Panel
+  'http://admin.ignitestack.cloud',
+  'https://admin.ignitestack.cloud',
+  
   // Local Development
   'http://localhost:3000',
   'http://localhost:3001',
+  'http://localhost:4028',
+  'http://localhost:5173',
+  'http://localhost:5174',
   'http://127.0.0.1:3000',
   'http://127.0.0.1:3001',
+  'http://127.0.0.1:4028',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:5174',
   
   // VM/Network Development
   'http://192.168.183.128:3000',
   'http://192.168.183.128:3001',
+  'http://192.168.183.128:4028',
+  'http://192.168.183.128:5173',
+  'http://192.168.183.128:5174',
   
   // Alternative local domain
   'http://ignitestack.local:3000',

@@ -253,3 +253,81 @@ export const customerEngagementData = [
     description: 'درصد مشتریانی که با ایمیل‌ها تعامل دارند'
   }
 ];
+
+export const heatmapData = {
+  week: {
+    purchases: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 50))),
+    visits: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 100))),
+    engagement: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 30))),
+    support: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 10)))
+  },
+  month: {
+    purchases: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 200))),
+    visits: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 400))),
+    engagement: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 120))),
+    support: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 40)))
+  },
+  quarter: {
+    purchases: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 800))),
+    visits: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 1600))),
+    engagement: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 480))),
+    support: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 160)))
+  }
+};
+
+export const predictiveData = {
+  churn: {
+    riskLevels: [
+      { level: 'High Risk', count: 245, percentage: 12 },
+      { level: 'Medium Risk', count: 456, percentage: 23 },
+      { level: 'Low Risk', count: 1299, percentage: 65 }
+    ],
+    trend: [
+      { month: 'Jan', churnRate: 8.5 },
+      { month: 'Feb', churnRate: 7.2 },
+      { month: 'Mar', churnRate: 9.1 },
+      { month: 'Apr', churnRate: 6.8 },
+      { month: 'May', churnRate: 8.9 },
+      { month: 'Jun', churnRate: 7.5 }
+    ],
+    topFactors: [
+      { factor: 'Low Engagement', impact: 35 },
+      { factor: 'Price Sensitivity', impact: 28 },
+      { factor: 'Competitor Offers', impact: 22 },
+      { factor: 'Poor Support', impact: 15 }
+    ],
+    predictions: [
+      { period: 'Next 30 days', predictedChurn: 185, confidence: 87 },
+      { period: 'Next 90 days', predictedChurn: 420, confidence: 82 },
+      { period: 'Next 6 months', predictedChurn: 890, confidence: 76 }
+    ],
+    highRiskCustomers: [
+      { id: 1, name: 'Ali Ahmadi', churnProbability: 92, lastPurchase: '2024-01-15' },
+      { id: 2, name: 'Fatima Rezaei', churnProbability: 89, lastPurchase: '2024-01-08' },
+      { id: 3, name: 'Mohammad Karimi', churnProbability: 87, lastPurchase: '2024-01-12' },
+      { id: 4, name: 'Zahra Mohammadi', churnProbability: 85, lastPurchase: '2024-01-10' },
+      { id: 5, name: 'Hossein Abdi', churnProbability: 83, lastPurchase: '2024-01-05' }
+    ]
+  },
+  ltv: {
+    riskLevels: [],
+    trend: [],
+    topFactors: [],
+    predictions: [],
+    highRiskCustomers: []
+  },
+  purchase: {
+    riskLevels: [],
+    trend: [],
+    topFactors: [],
+    predictions: [],
+    highRiskCustomers: []
+  },
+  segment: {
+    riskLevels: [],
+    trend: [],
+    topFactors: [],
+    predictions: [],
+    highRiskCustomers: []
+  }
+};

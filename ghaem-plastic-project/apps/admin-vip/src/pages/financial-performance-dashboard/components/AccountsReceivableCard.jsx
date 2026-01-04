@@ -4,7 +4,7 @@ import Icon from '../../../components/AppIcon';
 const AccountsReceivableCard = ({ data, currency = 'IRR' }) => {
   const formatCurrency = (amount) => {
     if (currency === 'IRR') {
-      return new Intl.NumberFormat('fa-IR', {
+      return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'IRR',
         minimumFractionDigits: 0,
@@ -38,8 +38,8 @@ const AccountsReceivableCard = ({ data, currency = 'IRR' }) => {
             <Icon name="Receipt" size={20} color="var(--color-accent)" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-text-primary">حساب‌های دریافتنی</h3>
-            <p className="text-sm text-text-secondary">تحلیل سنی مطالبات</p>
+            <h3 className="text-lg font-semibold text-text-primary">Accounts Receivable</h3>
+            <p className="text-sm text-text-secondary">Aging analysis of receivables</p>
           </div>
         </div>
         <Icon name="ChevronRight" size={20} color="var(--color-text-secondary)" />
@@ -54,7 +54,7 @@ const AccountsReceivableCard = ({ data, currency = 'IRR' }) => {
               </div>
               <div>
                 <p className="text-sm font-medium text-text-primary">{item.period}</p>
-                <p className="text-xs text-text-secondary">{item.count} فاکتور</p>
+                <p className="text-xs text-text-secondary">{item.count} invoice</p>
               </div>
             </div>
             <div className="text-right">
@@ -71,7 +71,7 @@ const AccountsReceivableCard = ({ data, currency = 'IRR' }) => {
 
       <div className="mt-6 pt-4 border-t border-border">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-text-secondary">مجموع مطالبات</span>
+          <span className="text-sm font-medium text-text-secondary">Total receivables</span>
           <span className="text-lg font-bold text-text-primary font-data">
             {formatCurrency(data.reduce((sum, item) => sum + item.amount, 0))}
           </span>

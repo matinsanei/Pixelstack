@@ -3,12 +3,12 @@ import { useDashboard } from '../hooks/useAdminApi';
 import { LoadingSpinner, ErrorDisplay } from '../components/LoadingStates';
 
 /**
- * Higher Order Component برای wrap کردن dashboardها
- * مدیریت خودکار loading/error states
+ * Higher Order Component to wrap dashboards
+ * Automatically manages loading/error states
  * 
- * @param {Function} getDashboardApi - تابع API برای دریافت dashboard
- * @param {Function} DashboardComponent - کامپوننت dashboard
- * @param {Object} options - تنظیمات اضافی
+ * @param {Function} getDashboardApi - API function to fetch dashboard
+ * @param {Function} DashboardComponent - Dashboard component
+ * @param {Object} options - Additional options
  */
 export function withDashboardData(getDashboardApi, DashboardComponent, options = {}) {
   return function DashboardWrapper(props) {
@@ -19,7 +19,7 @@ export function withDashboardData(getDashboardApi, DashboardComponent, options =
       return (
         <div className="min-h-screen bg-background flex items-center justify-center">
           <LoadingSpinner 
-            message={options.loadingMessage || 'در حال بارگذاری داشبورد...'} 
+            message={options.loadingMessage || 'Loading dashboard...'} 
             size="lg" 
           />
         </div>
@@ -35,7 +35,7 @@ export function withDashboardData(getDashboardApi, DashboardComponent, options =
       );
     }
 
-    // Render dashboard با data
+    // Render dashboard with data
     return (
       <DashboardComponent 
         {...props} 
