@@ -193,6 +193,7 @@ async function fetchLayoutFromStrapi(slug) {
   logger.info('[LAYOUT_DEBUG] Raw response received from Strapi.', { status: response.status });
   
   const layout = response.data?.data?.[0]?.layout || [];
+  
   if (layout.length === 0) {
     logger.warn('[LAYOUT_DEBUG] No layout components found in Strapi response.', { context, responseData: JSON.stringify(response.data, null, 2) });
   } else {
@@ -244,10 +245,12 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
   if (response.data && response.data.errors) {
     logger.error('[SALEOR_DEBUG] GraphQL query returned errors!', { errors: response.data.errors });
   }
-  logger.info('================ [SALEOR_DEBUG] END ==================');
   
-  const products = response.data?.data?.products?.edges?.map((edge) => edge.node) || [];
+  let products = response.data?.data?.products?.edges?.map((edge) => edge.node) || [];
+
+  // Map to Object
   const productMap = products.reduce((map, product) => { map[product.id] = product; return map; }, {});
+  
   logger.info(`[LAYOUT_DEBUG] Fetched ${products.length} products from Saleor.`, context);
   return productMap;
 }
@@ -298,39 +301,49 @@ export async function fetchPageLayout(pageSlug) {
   }
 
   const cacheKey = `layout:final:${pageSlug}`;
+  
+  // 1. Check Cache
   try {
     const cachedLayout = await redisClient.get(cacheKey);
     if (cachedLayout) {
-      logger.info(`[LAYOUT_DEBUG] Cache HIT for key: ${cacheKey}. Returning cached data.`, context);
+      logger.info(`[LAYOUT_DEBUG] Cache HIT for key: ${cacheKey}.`, context);
       return JSON.parse(cachedLayout);
     }
     logger.info(`[LAYOUT_DEBUG] Cache MISS for key: ${cacheKey}.`, context);
   } catch (error) {
-    logger.warn('[LAYOUT_DEBUG] Redis cache check failed. Fetching fresh data.', { ...context, error: error.message });
+    logger.warn('[LAYOUT_DEBUG] Redis cache check failed.', { ...context, error: error.message });
   }
 
-  logger.info(`[LAYOUT_DEBUG] Fetching fresh data for slug: "${pageSlug}"...`, context);
   const startTime = Date.now();
 
   try {
+    // 2. Fetch Data (Parallel is better, but sequential is fine for now)
     const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
-    if (strapiLayout.length === 0) {
-      logger.warn(`[LAYOUT_DEBUG] fetchLayoutFromStrapi returned an empty array. Aborting further processing for slug: "${pageSlug}"`, context);
+    
+    if (!strapiLayout || strapiLayout.length === 0) {
+      logger.warn(`[LAYOUT_DEBUG] No layout found.`, context);
       return [];
     }
+
     const productIds = collectProductIds(strapiLayout);
     const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
+    
+    // 3. Enrich Layout
     const finalLayout = enrichLayout(strapiLayout, productsMap);
     
-    logger.info(`[LAYOUT_DEBUG] Preparing to cache final layout for key: ${cacheKey}`, context);
+    // ❌ خط حذف شده: finalLayout = deepSanitizeUrls(finalLayout); 
+    // (دیگه لازمش نداریم چون Saleor لینک درست میده)
+
+    // 4. Cache Result
+    logger.info(`[LAYOUT_DEBUG] Caching result for key: ${cacheKey}`, context);
     await redisClient.setEx(cacheKey, 600, JSON.stringify(finalLayout));
 
-    logger.info(`[LAYOUT_DEBUG] Orchestrator finished successfully in ${Date.now() - startTime}ms.`, context);
+    logger.info(`[LAYOUT_DEBUG] Finished in ${Date.now() - startTime}ms.`, context);
     return finalLayout;
 
   } catch (error) {
-    logger.error('[LAYOUT_DEBUG] CRITICAL FAILURE in fetchPageLayout orchestrator.', { error: error.message, stack: error.stack, ...context });
-    throw new Error(`Failed to fetch page layout for slug "${pageSlug}".`);
+    logger.error('[LAYOUT_DEBUG] CRITICAL FAILURE.', { error: error.message, stack: error.stack, ...context });
+    throw new Error(`Failed to fetch page layout.`);
   }
 }
 
@@ -348,4 +361,4 @@ export async function debugFetchFromStrapi(slug) {
   });
   console.log('[DEBUG] Full Strapi Response:', JSON.stringify(response.data, null, 2));
   return response.data;
-}
+}   

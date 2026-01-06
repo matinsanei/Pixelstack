@@ -134,7 +134,7 @@ const Login = () => {
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-500">
-            © 2025 IgniteStack. All rights reserved.
+            © 2026 IgniteStack. All rights reserved.
           </p>
         </div>
       </div>

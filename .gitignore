@@ -67,7 +67,6 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
 lib64/
 parts/
 sdist/
@@ -227,7 +226,8 @@ temp/
 # Security & Sensitive Files
 # =======================
 # API keys and secrets
-*.pem
+!private_key.pem
+# *.pem
 *.key
 *.crt
 *.p12

@@ -387,6 +387,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
+      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
     ports:
       - "9110:9000"
       - "9111:9001"
@@ -406,6 +407,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
+      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
     ports:
       - "9120:9000"
       - "9121:9001"
@@ -425,6 +427,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
+      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
     ports:
       - "9130:9000"
       - "9131:9001"
@@ -451,9 +454,6 @@ services:
     networks:
       - ignitestack-network
     restart: unless-stopped
-
-  # ... ادامه در بخش سوم ...
-
 
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -668,7 +668,12 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   saleor-api:
-    image: ghcr.io/saleor/saleor:3.22
+    # image: ghcr.io/saleor/saleor:3.22
+    build:
+      context: ./saleor-core
+      dockerfile: Dockerfile
+      args:
+        STATIC_URL: /static/
     container_name: ignitestack_saleor_api
     restart: unless-stopped
     networks:
@@ -682,16 +687,36 @@ services:
         condition: service_healthy
     volumes:
       - saleor-media:/app/media
+      - ./saleor-core/saleor:/app/saleor
+      - ./saleor-core/templates:/app/templates
+      - ./private_key.pem:/app/private_key.pem:ro
     environment:
+      - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
+      - RSA_PRIVATE_KEY=/app/private_key.pem
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - DASHBOARD_URL=http://dashboard.ignitestack.cloud
-      - ALLOWED_HOSTS=saleor-api,api-saleor.ignitestack.cloud,localhost,127.0.0.1,192.168.183.128
+      - ALLOWED_HOSTS=api.ignitestack.cloud,localhost,127.0.0.1,saleor-api
+      - SITE_SETTINGS_DOMAIN=api.ignitestack.cloud
+      - ALLOWED_CLIENT_HOSTS=http://ignitestack.cloud,https://ignitestack.cloud,http://localhost:3000
+      - SITE_SETTINGS_NAME=IgniteStack
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      - AWS_STORAGE_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=192.168.183.128:9005/saleor-media
+      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      - "AWS_S3_URL_PROTOCOL=http:"
+      - AWS_QUERYSTRING_AUTH=False
+      - DOMAIN=api.ignitestack.cloud
+      - ENABLE_SSL=false
+      - USE_X_FORWARDED_HOST=true
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.saleor-api.rule=Host(`api-saleor.ignitestack.cloud`)"
-      - "traefik.http.routers.saleor-api.entrypoints=web"
+      - "traefik.http.routers.saleor-api.rule=Host(`api.ignitestack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
+      - "traefik.http.routers.saleor-api.service=saleor-api"
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
 
   saleor-dashboard:
@@ -741,6 +766,58 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  saleor-worker:
+    build:
+      context: ./saleor-core
+      dockerfile: Dockerfile
+    container_name: ignitestack_saleor_worker
+    command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B
+    restart: unless-stopped
+    networks:
+      - ignitestack-network
+    depends_on:
+      - saleor-redis
+      - saleor-db
+    volumes:
+      - saleor-media:/app/media
+      - ./saleor-core/saleor:/app/saleor
+      - ./private_key.pem:/app/private_key.pem:ro
+    environment:
+      - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
+      - RSA_PRIVATE_KEY=/app/private_key.pem
+      - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
+      - REDIS_URL=redis://saleor-redis:6379/0
+      - CELERY_BROKER_URL=redis://saleor-redis:6379/1
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      - AWS_STORAGE_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=192.168.183.128:9005/saleor-media
+      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      - "AWS_S3_URL_PROTOCOL=http:"
+      - AWS_QUERYSTRING_AUTH=False
+
+  createbuckets:
+    image: minio/mc:latest
+    container_name: ignitestack_minio_setup
+    depends_on:
+      - minio-lb
+      - minio-1
+      - minio-2
+      - minio-3
+      - minio-4
+    entrypoint: >
+      /bin/sh -c "
+      sleep 10;
+      mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025};
+      mc mb mycluster/saleor-media --ignore-existing;
+      mc anonymous set download mycluster/saleor-media;
+      exit 0;
+      "
+    networks:
+      - ignitestack-network
 
   jaeger:
     image: jaegertracing/all-in-one:latest
@@ -923,6 +1000,7 @@ volumes:
   saleor_db_data:
   saleor_redis_data:
   saleor-media:
+  minio_data:
   strapi_data:
   custom_redis_data:
   serverfrontend_node_modules:

@@ -8,6 +8,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import { getServerSession } from "@/lib/auth";
 import type { User } from "@/types";
+import PerformanceDashboard from "@/components/PerformanceDashboard";
 
 // Force dynamic rendering since we use getServerSession which calls headers()
 export const dynamic = 'force-dynamic';
@@ -66,6 +67,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <CartProvider>
               <Toaster position="bottom-right" richColors duration={3000} />
               {children}
+              {/* <PerformanceDashboard /> */}
             </CartProvider>
           </AuthProvider>
         </ApolloWrapper>

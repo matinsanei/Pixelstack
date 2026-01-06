@@ -52,7 +52,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
-      const userResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://custom-api:3000'}/api/auth/me`, {
+      // ✅ FIX: استفاده از آدرس عمومی برای مرورگر (نه custom-api:3000 که داخلی است)
+      const apiUrl = typeof window !== 'undefined' 
+        ? 'http://api.ignitestack.cloud'  // Browser: آدرس عمومی
+        : (process.env.API_BASE_URL || 'http://custom-api:3000'); // SSR: آدرس داخلی
+      
+      const userResponse = await fetch(`${apiUrl}/api/auth/me`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         cache: "no-store",
       });

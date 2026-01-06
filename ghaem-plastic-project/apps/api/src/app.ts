@@ -70,24 +70,29 @@ const ALLOWED_ORIGINS = [
 const createApp = (): Express => {
   const app = express();
 
+  // ✅ Trust proxy for Docker deployments
+  app.set('trust proxy', 1);
+
   // 1. Security & Headers
   app.use(helmet());
   app.use(cors({
-    origin: (origin, callback) => {
-      // اگر origin نباشه (مثل curl یا درخواست‌های مستقیم سرور‌به‌سرور)
-      if (!origin) return callback(null, true);
-      
-      // بررسی اینکه آیا origin توی لیست مجاز است
-      if (ALLOWED_ORIGINS.includes(origin)) {
-        return callback(null, true);
-      }
-      
-      logger.warn(`🚫 CORS blocked for origin: ${origin}`);
-      return callback(new Error('CORS Not Allowed'));
-    },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    origin: true, // Allow all origins for development
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Cache-Control'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+    
+    // ✅ Updated allowed headers including x-device-id
+    allowedHeaders: [
+      'Content-Type', 
+      'Authorization', 
+      'X-Requested-With', 
+      'Accept', 
+      'Origin', 
+      'x-device-id',
+      
+      // 👇👇👇 این دو تا رو اضافه کن تا مشکل قرمز حل بشه 👇👇👇
+      'Cache-Control',
+      'Pragma' 
+    ],
     exposedHeaders: ['X-Total-Count', 'X-Page-Count'],
     maxAge: 86400, // 24 ساعت
   }));
@@ -140,8 +145,11 @@ const createApp = (): Express => {
   // Mount Admin to /api/admin
   apiRouter.use('/admin', adminRouter);
 
-  // Mount Main Router to /api
+  // Mount Main Router to /api (standard path)
   app.use('/api', apiRouter);
+
+  // Mount Main Router to / (for frontend compatibility)
+  app.use('/', apiRouter);
 
   // 5. Error Handling
   app.use((_, res) => {

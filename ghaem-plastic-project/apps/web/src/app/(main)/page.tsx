@@ -4,8 +4,11 @@ import DynamicPageClient from '@/components/DynamicPageClient';
 // src/app/page.tsx
 // src/app/page.tsx
 
-// ✅ آدرس سرور Express خود را اینجا وارد کنید
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || 'http://custom-api:3000'; // پورت خود را وارد کنید
+// ✅ آدرس API - در SSR از آدرس داخلی، در browser از آدرس عمومی
+const IS_SERVER = typeof window === 'undefined';
+const API_BASE_URL = IS_SERVER 
+  ? (process.env.API_BASE_URL || 'http://custom-api:3000')  // SSR: آدرس داخلی
+  : 'http://api.ignitestack.cloud';  // Browser: آدرس عمومی
 
 async function getPageLayout(slug: string) {
   console.log('Fetching layout for slug:', slug);

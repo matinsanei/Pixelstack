@@ -363,7 +363,10 @@ const CheckoutClient: React.FC = () => {
     }
     setLoading(true);
     try {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://custom-api:3000';
+      // ✅ FIX: استفاده از آدرس عمومی در مرورگر (browser)
+      const API_BASE_URL = typeof window !== 'undefined' 
+        ? 'http://api.ignitestack.cloud' 
+        : (process.env.API_BASE_URL || 'http://custom-api:3000');
       const response = await fetch(`${API_BASE_URL}/api/cart?checkoutId=${checkoutId}`, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },

@@ -30,9 +30,9 @@ const SmartImage: React.FC<SmartImageProps> = ({
       alt={alt}
       className={`object-cover ${className}`}
       fill
-      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
       onError={handleError}
-      quality={75}
+      quality={95}
       priority={false}
       {...props}
     />

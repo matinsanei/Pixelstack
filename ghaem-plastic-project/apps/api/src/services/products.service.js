@@ -120,7 +120,7 @@ const transformProduct = (productNode, cursor) => {
   const isActuallyAvailable = productNode.isAvailable && totalStock > 0;
   
   // فال‌بک برای عکس (اگر images خالی بود)
-  const mainImage = productNode.images?.[0]?.url || null;
+  const mainImage = productNode.images?.[0]?.url;
 
   return {
     id: productNode.id,
@@ -158,7 +158,7 @@ const transformProductDetails = (product) => {
     currency: priceObj?.currency || 'IRR',
     
     // تصاویر
-    thumbnail: product.thumbnail || { url: product.media?.[0]?.url },
+    thumbnail: product.thumbnail ? { url: product.thumbnail.url, alt: product.thumbnail.alt } : { url: product.media?.[0]?.url },
     media: product.media?.map(m => ({ 
         url: m.url, 
         alt: m.alt,

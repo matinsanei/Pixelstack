@@ -1,4 +1,4 @@
-import * as tokenService from '@ghaem-plastic/identity-logic/security/token.service.js';
+import * as tokenService from '../services/token.service.js';
 
 export const authMiddleware = (req, res, next) => {
   try {

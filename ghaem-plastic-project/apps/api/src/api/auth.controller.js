@@ -2,8 +2,8 @@
 
 import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
-import * as userService from '@ghaem-plastic/identity-logic/core/user.service.js';
-import * as tokenService from '@ghaem-plastic/identity-logic/security/token.service.js';
+import * as userService from '../services/auth-orchestrator.service.js';
+import * as tokenService from '../services/token.service.js';
 import * as emailService from "../services/email.service.js";
 import * as smsService from "../services/sms.service.js";
 import {
@@ -55,7 +55,7 @@ export const handleRegister = async (req, res, next) => {
     const newUser = await userService.registerWithEmailPassword(email, password, injectedServices);
 
     const verificationToken = jwt.sign(
-      { userId: newUser._id },
+      { userId: newUser.id },
       JWT_EMAIL_VERIFICATION_SECRET,
       { expiresIn: "1h" }
     );
@@ -88,7 +88,7 @@ export const handleLogin = async (req, res, next) => {
       throw error;
     }
 
-    const tokenPayload = { userId: user._id, roles: user.roles };
+    const tokenPayload = { userId: user.id, roles: user.roles };
     const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
     const sessionInfo = {
@@ -97,23 +97,25 @@ export const handleLogin = async (req, res, next) => {
     };
 
     const { newSession, isNewDevice } = await userService.createSession(
-      user._id,
+      user.id,
       tempRefreshToken,
       sessionInfo,
       deviceId,
       "password-email"
     );
-    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession._id, jwtSecrets);
+    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
 
     if (isNewDevice) {
-      logger.warn(`New device detected for user ${user._id}. Device ID: ${deviceId}`);
+      logger.warn(`New device detected for user ${user.id}. Device ID: ${deviceId}`);
     }
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: false, // Must be false for HTTP (change to true only with HTTPS)
+      sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
     res.status(200).json({ success: true, accessToken });
@@ -143,9 +145,9 @@ export const handleGoogleCallback = async (req, res, next) => {
     logger.info("Google callback: User info from Google received.");
 
     const user = await userService.findOrCreateUserByGoogle(googleUserInfo, injectedServices);
-    logger.info(`Google callback: User found/created: ${user._id}`);
+    logger.info(`Google callback: User found/created: ${user.id}`);
 
-    const tokenPayload = { userId: user._id, roles: user.roles };
+    const tokenPayload = { userId: user.id, roles: user.roles };
     const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
     const sessionInfo = {
@@ -154,22 +156,24 @@ export const handleGoogleCallback = async (req, res, next) => {
     };
 
     const { newSession } = await userService.createSession(
-      user._id,
+      user.id,
       tempRefreshToken,
       sessionInfo,
       null,
       "google"
     );
-    logger.info(`Google callback: Session created with ID: ${newSession._id}`);
+    logger.info(`Google callback: Session created with ID: ${newSession.id}`);
 
-    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession._id, jwtSecrets);
+    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
     logger.info("Google callback: Token pair issued.");
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: false, // Must be false for HTTP (change to true only with HTTPS)
+      sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
     logger.info("Google callback: Refresh Token cookie set.");
 
@@ -202,16 +206,18 @@ export const handleRefreshToken = async (req, res, next) => {
     }
 
     const { accessToken, refreshToken: newRefreshToken } = tokenService.issueTokenPair(
-      { userId: user._id, roles: user.roles },
+      { userId: user.id, roles: user.roles },
       payload.sid,
       jwtSecrets
     );
 
     res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: false, // Must be false for HTTP (change to true only with HTTPS)
+      sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
     res.status(200).json({ success: true, accessToken });
@@ -253,7 +259,7 @@ export const handleRegisterWithPhone = async (req, res, next) => {
 
     const newUser = await userService.registerWithPhone({ phone, password }, injectedServices);
 
-    const tokenPayload = { userId: newUser._id, roles: newUser.roles };
+    const tokenPayload = { userId: newUser.id, roles: newUser.roles };
     const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
     const sessionInfo = {
@@ -262,23 +268,25 @@ export const handleRegisterWithPhone = async (req, res, next) => {
     };
 
     const { newSession, isNewDevice } = await userService.createSession(
-      newUser._id,
+      newUser.id,
       tempRefreshToken,
       sessionInfo,
       deviceId,
       "password-phone"
     );
-    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession._id, jwtSecrets);
+    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
 
     if (isNewDevice) {
-      logger.warn(`New device detected for user ${newUser._id}. Device ID: ${deviceId}`);
+      logger.warn(`New device detected for user ${newUser.id}. Device ID: ${deviceId}`);
     }
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: false, // Must be false for HTTP (change to true only with HTTPS)
+      sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
     res.status(201).json({ success: true, accessToken });
@@ -298,7 +306,7 @@ export const handleLoginWithPhone = async (req, res, next) => {
 
     const user = await userService.loginWithPhonePassword(phone, password);
 
-    const tokenPayload = { userId: user._id, roles: user.roles };
+    const tokenPayload = { userId: user.id, roles: user.roles };
     const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
     const sessionInfo = {
@@ -307,23 +315,25 @@ export const handleLoginWithPhone = async (req, res, next) => {
     };
 
     const { newSession, isNewDevice } = await userService.createSession(
-      user._id,
+      user.id,
       tempRefreshToken,
       sessionInfo,
       deviceId,
       "password-phone"
     );
-    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession._id, jwtSecrets);
+    const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
 
     if (isNewDevice) {
-      logger.warn(`New device detected for user ${user._id}. Device ID: ${deviceId}`);
+      logger.warn(`New device detected for user ${user.id}. Device ID: ${deviceId}`);
     }
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: false, // Must be false for HTTP (change to true only with HTTPS)
+      sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
     res.status(200).json({
@@ -402,7 +412,7 @@ export const handleMagicLinkRequest = async (req, res, next) => {
 
     const user = await userService.findUserByEmailOrPhone({ email });
 
-    const isTrusted = await userService.isTrustedDevice(user._id, deviceId);
+    const isTrusted = await userService.isTrustedDevice(user.id, deviceId);
     if (!isTrusted) {
       const error = new Error("Magic links can only be requested from a trusted device.");
       error.statusCode = 403;
@@ -411,7 +421,7 @@ export const handleMagicLinkRequest = async (req, res, next) => {
 
     const jti = randomUUID();
     const magicToken = jwt.sign(
-      { userId: user._id, jti },
+      { userId: user.id, jti },
       JWT_MAGIC_LINK_SECRET,
       { expiresIn: "15m" }
     );
@@ -446,7 +456,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       const user = await userService.activateUserAccount(decoded.userId);
 
       const completeProfileToken = jwt.sign(
-        { userId: user._id, action: "complete-profile" },
+        { userId: user.id, action: "complete-profile" },
         JWT_REFRESH_SECRET,
         { expiresIn: "1h" }
       );
@@ -458,7 +468,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
         throw new Error("User not found or account not active.");
       }
 
-      const tokenPayload = { userId: user._id, roles: user.roles };
+      const tokenPayload = { userId: user.id, roles: user.roles };
       const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
       const sessionInfo = {
@@ -467,19 +477,21 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       };
 
       const { newSession } = await userService.createSession(
-        user._id,
+        user.id,
         tempRefreshToken,
         sessionInfo,
         null,
         "magic-link"
       );
-      const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession._id, jwtSecrets);
+      const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
 
       res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 7 * 24 * 60 * 60 * 1000,
+        secure: false, // Must be false for HTTP (change to true only with HTTPS)
+        sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+        domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+        path: "/",
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       });
 
       return res.redirect(`http://localhost:4029/auth/callback?token=${accessToken}`);
@@ -527,10 +539,10 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
     const user = await userService.findUserByEmailOrPhone({ phone });
 
     if (user.status === "inactive") {
-      await userService.activateUserAccount(user._id);
+      await userService.activateUserAccount(user.id);
 
       const completeProfileToken = jwt.sign(
-        { userId: user._id, action: "complete-profile" },
+        { userId: user.id, action: "complete-profile" },
         JWT_REFRESH_SECRET,
         { expiresIn: "1h" }
       );
@@ -542,7 +554,7 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
         token: completeProfileToken,
       });
     } else {
-      const tokenPayload = { userId: user._id, roles: user.roles };
+      const tokenPayload = { userId: user.id, roles: user.roles };
       const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
       const sessionInfo = {
@@ -551,23 +563,25 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       };
 
       const { newSession, isNewDevice } = await userService.createSession(
-        user._id,
+        user.id,
         tempRefreshToken,
         sessionInfo,
         deviceId,
         "otp"
       );
-      const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession._id, jwtSecrets);
+      const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
 
       if (isNewDevice) {
-        logger.warn(`New device detected for user ${user._id}. Device ID: ${deviceId}`);
+        logger.warn(`New device detected for user ${user.id}. Device ID: ${deviceId}`);
       }
 
       res.cookie("refreshToken", refreshToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 7 * 24 * 60 * 60 * 1000,
+        secure: false, // Must be false for HTTP (change to true only with HTTPS)
+        sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+        domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+        path: "/",
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       });
 
       return res.status(200).json({
@@ -596,7 +610,7 @@ export const handleCompleteProfile = async (req, res, next) => {
 
     const user = await userService.completeUserProfile(userId, username, injectedServices);
 
-    const tokenPayload = { userId: user._id, roles: user.roles };
+    const tokenPayload = { userId: user.id, roles: user.roles };
     const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
     const sessionInfo = {
@@ -605,7 +619,7 @@ export const handleCompleteProfile = async (req, res, next) => {
     };
 
     const { newSession } = await userService.createSession(
-      user._id,
+      user.id,
       tempRefreshToken,
       sessionInfo,
       deviceId,
@@ -614,15 +628,17 @@ export const handleCompleteProfile = async (req, res, next) => {
 
     const { accessToken, refreshToken } = tokenService.issueTokenPair(
       tokenPayload,
-      newSession._id,
+      newSession.id,
       jwtSecrets
     );
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      secure: false, // Must be false for HTTP (change to true only with HTTPS)
+      sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
+      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
     res.status(200).json({ success: true, accessToken });
@@ -652,7 +668,7 @@ export const handleGetUserProfile = async (req, res, next) => {
     }
 
     const userProfile = {
-      _id: user._id,
+      _id: user.id,
       email: user.authMethods?.email?.email || user.external?.saleorEmail,
       phone: user.authMethods?.phone,
       roles: user.roles,

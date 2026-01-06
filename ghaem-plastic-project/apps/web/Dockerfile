@@ -9,15 +9,22 @@ WORKDIR /app
 # Enable corepack which includes pnpm
 RUN corepack enable
 
-# 👈 کپی کردن فایل‌های ورک‌اسپیس از ریشه
+# ⚡ فقط package files برای استفاده از Docker cache
 COPY ./ghaem-plastic-project/package.json ./ghaem-plastic-project/
 COPY ./ghaem-plastic-project/pnpm-lock.yaml ./ghaem-plastic-project/
 COPY ./ghaem-plastic-project/pnpm-workspace.yaml ./ghaem-plastic-project/
+
+# کپی فقط package.json های packages و apps
+COPY ./ghaem-plastic-project/packages/*/package.json ./ghaem-plastic-project/packages/
+COPY ./ghaem-plastic-project/apps/*/package.json ./ghaem-plastic-project/apps/
+
+# کپی باقی فایل‌ها (برای local packages)
 COPY ./ghaem-plastic-project/packages ./ghaem-plastic-project/packages
 COPY ./ghaem-plastic-project/apps ./ghaem-plastic-project/apps
 
-# Install dependencies for "web" and its local dependencies
-RUN pnpm install --filter web...
+# ⚡ نصب با BuildKit cache mount - خیلی سریعتر از install معمولی!
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    cd ghaem-plastic-project && pnpm install --filter web... --frozen-lockfile 
 
 # ===== STAGE 2: Builder =====
 FROM node:18-alpine AS builder
@@ -36,7 +43,7 @@ ENV API_BASE_URL=$API_BASE_URL
 COPY --from=deps /app .
 
 # Build the Next.js app
-RUN pnpm --filter web build
+RUN cd ghaem-plastic-project && pnpm --filter web build
 
 # ===== STAGE 3: Runner =====
 FROM node:18-alpine AS runner
@@ -49,16 +56,15 @@ ENV PORT=3000
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 --ingroup nodejs nextjs
 
-# کپی کردن خروجی Standalone از استیج Builder
-COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/.next/standalone ./ghaem-plastic-project/apps/web/
-# 👈 جابجایی فایل‌های اجرایی به ریشه
-WORKDIR /app/ghaem-plastic-project/apps/web
+# ⚡ کپی کردن خروجی Standalone (شامل node_modules و server.js)
+COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/.next/standalone ./
 
-# کپی کردن فایل‌های استاتیک و پابلیک به محل درست
-COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/.next/static ./.next/static
+# ⚡ کپی کردن static و public
+COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/public ./apps/web/public
 
 USER nextjs
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+# ⚡ اجرای server از مسیر درست
+CMD ["node", "apps/web/server.js"]

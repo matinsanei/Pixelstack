@@ -218,12 +218,6 @@ body {
 /* Prevent zooming and touch gestures on mobile */
 html, body {
   touch-action: manipulation;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  -khtml-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -240,4 +234,14 @@ input, textarea, [contenteditable] {
   -moz-user-select: text;
   -ms-user-select: text;
   user-select: text;
+}
+
+/* Apply user-select: none ONLY to interactive elements (buttons, links, navigation) */
+button, a, nav, [role="button"], [role="navigation"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
 }
