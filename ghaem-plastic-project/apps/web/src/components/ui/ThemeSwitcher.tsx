@@ -21,10 +21,9 @@ const ThemeSwitcher: React.FC = () => {
 
       // Optional: Sync with system preference or localStorage
       const storedTheme = localStorage.getItem("theme");
-      const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       const initialTheme = storedTheme
         ? storedTheme === "dark"
-        : systemDark;
+        : false;
       setIsDarkMode(initialTheme);
       document.documentElement.classList.toggle("dark", initialTheme);
     }

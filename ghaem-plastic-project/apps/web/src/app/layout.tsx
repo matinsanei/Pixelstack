@@ -55,8 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 if (savedTheme) {
                   setTheme(savedTheme);
                 } else {
-                  var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                  setTheme(prefersDark ? 'dark' : 'light');
+                  setTheme('light');
                 }
               })();
             `,
