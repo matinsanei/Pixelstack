@@ -1,4 +1,5 @@
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
+import { logger } from '@/lib/logger';
 
 // ===========================================================================
 // CONFIGURATION: URL Strategy (Smart Client/Server Detection) 🧠
@@ -19,21 +20,21 @@ if (IS_SERVER) {
     process.env.API_BASE_URL || 
     process.env.NEXT_PUBLIC_API_URL || 
     'http://custom-api:3000';
-  console.log(`🔗 [API:SERVER] Using: ${resolvedBaseUrl}`);
+  logger.log(`🔗 [API:SERVER] Using: ${resolvedBaseUrl}`);
 } else {
   // --- سمت مرورگر (Client Side/Browser) ---
   // ⚠️ مرورگر نباید به custom-api یا شبکه داخلی وصل شود!
   // اولویت ۱: NEXT_PUBLIC_API_URL (متغیر عمومی)
   // اولویت ۲: دامنه عمومی (هاردکد شده برای اطمینان)
   resolvedBaseUrl = process.env.NEXT_PUBLIC_API_URL || PUBLIC_DOMAIN_API;
-  console.log(`🔗 [API:CLIENT] Using: ${resolvedBaseUrl}`);
+  logger.log(`🔗 [API:CLIENT] Using: ${resolvedBaseUrl}`);
 }
 
 // تمیز کردن URL: حذف اسلش اضافی در انتهای URL
 const API_BASE_URL = resolvedBaseUrl.replace(/\/$/, '') || PUBLIC_DOMAIN_API;
 const REQUEST_TIMEOUT = 10000; // 10 seconds timeout
 
-console.log(`🚀 [API Config] Environment: ${IS_SERVER ? '🖥️ SERVER (SSR)' : '🌐 CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`);
+logger.log(`🚀 [API Config] Environment: ${IS_SERVER ? '🖥️ SERVER (SSR)' : '🌐 CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`);
 
 // --- Rate Limiter ---
 interface RateLimitRecord {
@@ -71,13 +72,13 @@ class RateLimiter {
     }
 
     this.attempts.set(key, { count: record.count + 1, lastReset: record.lastReset });
-    console.log(`🔢 [RateLimiter:API]: Attempt ${record.count + 1}/${this.MAX_ATTEMPTS} for ${endpoint}`);
+    logger.log(`🔢 [RateLimiter:API]: Attempt ${record.count + 1}/${this.MAX_ATTEMPTS} for ${endpoint}`);
     return true;
   }
 
   reset(): void {
     this.attempts.clear();
-    console.log('🔄 [RateLimiter:API]: All rate limit counters reset');
+    logger.log('🔄 [RateLimiter:API]: All rate limit counters reset');
   }
 }
 
@@ -115,7 +116,7 @@ api.interceptors.request.use(
     if (!rateLimiter.canAttempt(endpoint)) {
       throw new ApiError(ApiErrorCode.RATE_LIMIT_EXCEEDED, `Rate limit exceeded for ${endpoint}`);
     }
-    console.log(`🟢 [API:${endpoint}]: Sending request to ${config.url}`);
+    logger.log(`🟢 [API:${endpoint}]: Sending request to ${config.url}`);
     return config;
   },
   (error: unknown) => {
@@ -128,7 +129,7 @@ api.interceptors.request.use(
 // --- Response Interceptor ---
 api.interceptors.response.use(
   (response: AxiosResponse) => {
-    console.log(`✅ [API:${response.config.url}]: Response received - Status ${response.status}`);
+    logger.log(`✅ [API:${response.config.url}]: Response received - Status ${response.status}`);
     return response;
   },
   (error: AxiosError) => {

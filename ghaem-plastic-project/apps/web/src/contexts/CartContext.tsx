@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { CartData } from '@/types';
 import { getCookie, setCookie } from '@/utils/cookie';
+import { logger } from '@/lib/logger';
 
 interface CartContextType {
   cart: CartData | null;
@@ -46,7 +47,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      console.log('Refreshing cart with checkoutId:', checkoutId);
+      logger.log('Refreshing cart with checkoutId:', checkoutId);
       
       const response = await fetch('/api/cart', {
         method: 'GET',
@@ -54,11 +55,11 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         credentials: 'include',
       });
 
-      console.log('Refresh cart response status:', response.status);
+      logger.log('Refresh cart response status:', response.status);
 
       if (!response.ok) {
         if (response.status === 404) {
-          console.log('Cart not found, setting cart to null');
+          logger.log('Cart not found, setting cart to null');
           setCart(null);
           return;
         }
@@ -68,7 +69,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const cartData = await response.json();
-      console.log('Refresh cart success result:', cartData);
+      logger.log('Refresh cart success result:', cartData);
       setCart(cartData);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch cart';
@@ -84,7 +85,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      console.log('Adding item to cart:', { variantId, quantity, channel });
+      logger.log('Adding item to cart:', { variantId, quantity, channel });
       
       const response = await fetch('/api/cart/add-item', {
         method: 'POST',
@@ -93,7 +94,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         credentials: 'include',
       });
 
-      console.log('Add to cart response status:', response.status);
+      logger.log('Add to cart response status:', response.status);
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -102,7 +103,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      console.log('Add to cart success result:', result);
+      logger.log('Add to cart success result:', result);
       
       // Update checkoutId if provided
       if (result.checkoutId) {
@@ -136,7 +137,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      console.log('Removing item from cart:', { lineId });
+      logger.log('Removing item from cart:', { lineId });
       
       const response = await fetch('/api/cart/remove-item', {
         method: 'POST',
@@ -145,7 +146,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         credentials: 'include',
       });
 
-      console.log('Remove item response status:', response.status);
+      logger.log('Remove item response status:', response.status);
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -154,7 +155,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      console.log('Remove item success result:', result);
+      logger.log('Remove item success result:', result);
       
       if (result.cart) {
         setCart(result.cart);
@@ -179,7 +180,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      console.log('Updating quantity:', { lineId, quantity });
+      logger.log('Updating quantity:', { lineId, quantity });
       
       const response = await fetch('/api/cart/update-quantity', {
         method: 'POST',
@@ -188,7 +189,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         credentials: 'include',
       });
 
-      console.log('Update quantity response status:', response.status);
+      logger.log('Update quantity response status:', response.status);
 
       if (!response.ok) {
         let errorMessage = 'Failed to update quantity';
@@ -203,7 +204,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      console.log('Update quantity success result:', result);
+      logger.log('Update quantity success result:', result);
       
       if (result.cart) {
         setCart(result.cart);
@@ -228,7 +229,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      console.log('Clearing cart');
+      logger.log('Clearing cart');
       
       const response = await fetch('/api/cart/clear', {
         method: 'POST',
@@ -236,7 +237,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         credentials: 'include',
       });
 
-      console.log('Clear cart response status:', response.status);
+      logger.log('Clear cart response status:', response.status);
 
       if (!response.ok) {
         let errorMessage = 'Failed to clear cart';
@@ -251,7 +252,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      console.log('Clear cart success result:', result);
+      logger.log('Clear cart success result:', result);
       
       setCart(null);
       

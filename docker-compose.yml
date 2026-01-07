@@ -513,6 +513,9 @@ services:
   
       environment:
         - NODE_ENV=production
+        # Performance Optimization
+        - UV_THREADPOOL_SIZE=32
+        - NODE_OPTIONS=--max-old-space-size=2048
   
         # ================== تنظیمات سمت کاربر (Client Side) ==================
         # آدرس‌هایی که مرورگر کاربر می‌بیند و درخواست می‌دهد.
@@ -551,6 +554,16 @@ services:
         - custom-api
       
       restart: unless-stopped
+      
+      # محدودیت منابع برای Performance
+      deploy:
+        resources:
+          limits:
+            cpus: '4.0'
+            memory: 3G
+          reservations:
+            cpus: '2.0'
+            memory: 1.5G
       
       # ------------------- تنظیمات Traefik -------------------
       labels:

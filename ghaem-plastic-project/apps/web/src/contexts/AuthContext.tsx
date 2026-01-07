@@ -4,6 +4,7 @@ import React, { createContext, useState, useContext, useEffect, useMemo, useCall
 import api from "../services/api";
 import type { User } from '@/types';
 import type { ServerSession } from '@/lib/auth';
+import { logger } from '@/lib/logger';
 
 interface AuthContextType {
   user: User | null;
@@ -30,25 +31,25 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
 
   useEffect(() => {
     if (initialSession?.user) {
-      console.log(`%c[AuthProvider] Initialized with user: ${initialSession.user._id}`, logStyle);
+      logger.log(`%c[AuthProvider] Initialized with user: ${initialSession.user._id}`, logStyle);
     } else {
-      console.log(`%c[AuthProvider] Initialized without an active session.`, logStyle);
+      logger.log(`%c[AuthProvider] Initialized without an active session.`, logStyle);
     }
     setIsLoading(false);
   }, [initialSession]);
 
   useEffect(() => {
     if (accessToken) {
-      console.log("%c[AuthProvider] Access Token set. Configuring API headers.", logStyle);
+      logger.log("%c[AuthProvider] Access Token set. Configuring API headers.", logStyle);
       api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
     } else {
-      console.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
+      logger.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
       delete api.defaults.headers.common["Authorization"];
     }
   }, [accessToken]);
 
   const login = useCallback(async (accessToken: string) => {
-    console.log("%c[AuthProvider] Login process started...", logStyle);
+    logger.log("%c[AuthProvider] Login process started...", logStyle);
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
@@ -72,7 +73,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
       }
 
       setUser(user);
-      console.log(`%c[AuthProvider] Login successful for user: ${user._id}`, logStyle);
+      logger.log(`%c[AuthProvider] Login successful for user: ${user._id}`, logStyle);
     } catch (error: unknown) {
       console.error("%c[AuthProvider] Login failed.", logStyle, error);
       setAccessToken(null);
@@ -84,16 +85,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
   }, []);
 
   const logout = useCallback(async () => {
-    console.log("%c[AuthProvider] Logout process started...", logStyle);
+    logger.log("%c[AuthProvider] Logout process started...", logStyle);
     setUser(null);
     setAccessToken(null);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      console.log("%c[AuthProvider] Logout API call successful. Server-side cookie should be cleared.", logStyle);
+      logger.log("%c[AuthProvider] Logout API call successful. Server-side cookie should be cleared.", logStyle);
     } catch (error) {
       console.error("[AuthProvider] Logout API call failed, but proceeding with client-side cleanup.", error);
     } finally {
-      console.log("%c[AuthProvider] Forcing full page reload to clear session.", logStyle);
+      logger.log("%c[AuthProvider] Forcing full page reload to clear session.", logStyle);
       // ✅ FIX: به جای router.push از window.location.href استفاده می‌کنیم
       // این کار یک رفرش کامل را اجبار می‌کند و تمام وضعیت‌ها را پاک می‌کند.
       window.location.href = '/auth?reason=logout';
@@ -101,7 +102,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
   }, []);
 
   const updateUser = useCallback((updatedUserData: Partial<User>) => {
-    console.log("%c[AuthProvider] Updating user state locally with:", logStyle, updatedUserData);
+    logger.log("%c[AuthProvider] Updating user state locally with:", logStyle, updatedUserData);
     setUser((prevUser) => prevUser ? { ...prevUser, ...updatedUserData } : null);
   }, []);
 

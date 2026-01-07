@@ -51,7 +51,11 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV PORT=3000  
+ENV PORT=3000
+ENV UV_THREADPOOL_SIZE=32
+
+# نصب PM2 برای cluster mode
+RUN npm install -g pm2
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 --ingroup nodejs nextjs
@@ -66,5 +70,5 @@ COPY --from=builder --chown=nextjs:nodejs /app/ghaem-plastic-project/apps/web/pu
 USER nextjs
 EXPOSE 3000
 
-# ⚡ اجرای server از مسیر درست
-CMD ["node", "apps/web/server.js"]
+# ⚡ اجرای با PM2 در حالت cluster (استفاده از تمام CPUها)
+CMD ["pm2-runtime", "start", "apps/web/server.js", "-i", "max", "--name", "nextjs"]

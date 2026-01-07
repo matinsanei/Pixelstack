@@ -3,6 +3,7 @@ import 'server-only';
 // Removed React cache to ensure session reflects latest cookies per request
 import { headers } from 'next/headers';
 import type { User } from '@/types';
+import { logger } from './logger';
 
 // --- انواع داده ---
 export interface ServerSession {
@@ -15,12 +16,12 @@ export interface ServerSession {
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 
 export const getServerSession = async (): Promise<ServerSession | null> => {
-  console.log("🟢 [Auth Server]: Attempting to retrieve server session via HTTP fetch...");
+  logger.log("🟢 [Auth Server]: Attempting to retrieve server session via HTTP fetch...");
   
   try {
     const cookieHeader = (await headers()).get("cookie");
     if (!cookieHeader) {
-      console.log("🟡 [Auth Server]: No cookie found for fetch.");
+      logger.log("🟡 [Auth Server]: No cookie found for fetch.");
       return null;
     }
 
@@ -31,7 +32,7 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
     });
 
     if (!response.ok) {
-      console.log(`🟡 [Auth Server]: HTTP Token refresh failed with status ${response.status}.`);
+      logger.log(`🟡 [Auth Server]: HTTP Token refresh failed with status ${response.status}.`);
       return null;
     }
     
@@ -55,7 +56,7 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
       authMethod: 'token' // Default auth method; adjust based on API response if needed
     };
     
-    console.log(`✅ [Auth Server]: Session successfully retrieved via HTTP for user: ${user.authMethods?.email?.email}`);
+    logger.log(`✅ [Auth Server]: Session successfully retrieved via HTTP for user: ${user.authMethods?.email?.email}`);
     return session;
 
   } catch (error: unknown) {

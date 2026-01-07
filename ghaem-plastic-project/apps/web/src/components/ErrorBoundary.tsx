@@ -38,7 +38,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   componentDidCatch(error: CustomError, errorInfo: React.ErrorInfo): void {
     error.__ErrorBoundary = true;
     window.__COMPONENT_ERROR__?.(error, errorInfo);
-    // console.log("Error caught by ErrorBoundary:", error, errorInfo);
+    // logger.log("Error caught by ErrorBoundary:", error, errorInfo);
   }
 
   render(): ReactNode {

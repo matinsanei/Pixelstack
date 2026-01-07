@@ -5,6 +5,7 @@
 'use client';
 
 import { useEffect, useCallback, useRef } from 'react';
+import { logger } from '@/lib/logger';
 import { performanceMonitor } from '@/lib/performance-monitor';
 import { getApiClientStats } from '@/lib/api-client';
 import { 
@@ -27,8 +28,9 @@ export function usePerformanceMonitor(componentName: string) {
     const mountDuration = Date.now() - mountTime.current;
     performanceMonitor.recordMetric(`component_mount_${componentName}`, mountDuration);
 
+    const startTime = mountTime.current; // Capture the current value
     return () => {
-      const lifetime = Date.now() - mountTime.current;
+      const lifetime = Date.now() - startTime;
       performanceMonitor.recordMetric(`component_lifetime_${componentName}`, lifetime);
     };
   }, [componentName]);
@@ -93,7 +95,7 @@ export function useApiMetrics() {
 
   const clearCache = useCallback(() => {
     clearProductCache();
-    console.log('✅ Cache cleared');
+    logger.log('✅ Cache cleared');
   }, []);
 
   const exportMetrics = useCallback(() => {

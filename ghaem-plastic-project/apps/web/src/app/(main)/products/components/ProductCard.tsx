@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useCallback, useMemo } from 'react';
+import { logger } from '@/lib/logger';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/AppIcon';
 import SmartImage from '@/components/ui/SmartImage';
@@ -32,7 +33,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
   const router = useRouter();
 
   // لاگ اطلاعات محصول
-  console.log('[ProductCard] Rendered for product:', product);
+  logger.log('[ProductCard] Rendered for product:', product);
 
   const outOfStock = useMemo(() => 
     product.isAvailable === false || product.stock === 0, 
@@ -54,11 +55,11 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
   // مدیریت URL تصویر با لاگ بیشتر
   const imageUrl = useMemo(() => {
     if (!product.image || typeof product.image !== 'string' || product.image.trim() === '') {
-      console.log(`[ProductCard] No image for product ${product.id}, using DEFAULT_IMAGE`);
+      logger.log(`[ProductCard] No image for product ${product.id}, using DEFAULT_IMAGE`);
       return DEFAULT_IMAGE;
     }
     if (product.image.startsWith('http')) {
-      console.log(`[ProductCard] Absolute image for product ${product.id}: ${product.image}`);
+      logger.log(`[ProductCard] Absolute image for product ${product.id}: ${product.image}`);
       return product.image;
     }
     let relative = product.image;
@@ -66,12 +67,12 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
       relative = `/media/${relative.replace(/^\/+/, '')}`;
     }
     const fullUrl = `${SALEOR_URL}${relative}`;
-    console.log(`[ProductCard] Relative image for product ${product.id}: ${fullUrl}`);
+    logger.log(`[ProductCard] Relative image for product ${product.id}: ${fullUrl}`);
     return fullUrl;
   }, [product.image, product.id]);
 
   // لاگ قبل از رندر تصویر
-  console.log(`[ProductCard] Will render Image for product ${product.id} with src: ${imageUrl}`);
+  logger.log(`[ProductCard] Will render Image for product ${product.id} with src: ${imageUrl}`);
 
   const handleWishlistToggle = useCallback((e: React.MouseEvent) => {
     e.preventDefault();

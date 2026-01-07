@@ -1,8 +1,9 @@
 // src/app/page.tsx
 
 import DynamicPageClient from '@/components/DynamicPageClient';
+import { logger } from '@/lib/logger';
 // src/app/page.tsx
-// src/app/page.tsx
+// src/app/page.tsx 
 
 // ✅ آدرس API - در SSR از آدرس داخلی، در browser از آدرس عمومی
 const IS_SERVER = typeof window === 'undefined';
@@ -11,7 +12,7 @@ const API_BASE_URL = IS_SERVER
   : 'http://api.ignitestack.cloud';  // Browser: آدرس عمومی
 
 async function getPageLayout(slug: string) {
-  console.log('Fetching layout for slug:', slug);
+  logger.log('Fetching layout for slug:', slug);
 
   try {
     // ✅ تغییر آدرس درخواست به Endpoint سرور Express
@@ -19,14 +20,14 @@ async function getPageLayout(slug: string) {
       cache: 'no-store',
     });
 
-    console.log('Response Status:', response.status);
+    logger.log('Response Status:', response.status);
 
     if (!response.ok) {
       throw new Error(`Failed to fetch layout data for slug: ${slug}, Status: ${response.status}`);
     }
 
     const data = await response.json();
-    console.log('Received data:', data);
+    logger.log('Received data:', data);
     return data;
   } catch (error) {
     console.error('Error fetching layout:', error);

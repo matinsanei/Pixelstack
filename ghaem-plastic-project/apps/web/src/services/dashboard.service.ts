@@ -1,14 +1,8 @@
 // مسیر: src/services/dashboard.service.ts
 
 import api from './api'; // کلاینت Axios شما
+import { logger } from '@/lib/logger';
 import type { DashboardData, Profile, Session } from '@/types';
-
-// Simple logger utility
-const logger = {
-  info: (message: string, ...args: unknown[]) => console.log(message, ...args),
-  success: (message: string, ...args: unknown[]) => console.log('✅', message, ...args),
-  error: (message: string, ...args: unknown[]) => console.error('❌', message, ...args),
-};
 
 /**
  * داده‌های مورد نیاز برای صفحه داشبورد را از اندپوینت‌های مختلف واکشی می‌کند.

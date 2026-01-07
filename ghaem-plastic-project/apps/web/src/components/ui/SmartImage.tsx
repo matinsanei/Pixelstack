@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { logger } from '@/lib/logger';
 import Image, { ImageProps } from "next/image";
 
 const NO_IMAGE_SRC = "/images/placeholder.png";
@@ -8,7 +9,7 @@ const NO_IMAGE_SRC = "/images/placeholder.png";
 interface SmartImageProps extends Omit<ImageProps, 'src' | 'alt'> {
   src?: string | null;
   alt?: string;
-}
+} 
 
 const SmartImage: React.FC<SmartImageProps> = ({
   src: initialSrc,
@@ -20,7 +21,7 @@ const SmartImage: React.FC<SmartImageProps> = ({
 
 
   const handleError = () => {
-    console.log('[SmartImage] Image load failed, falling back to:', NO_IMAGE_SRC);
+    logger.log('[SmartImage] Image load failed, falling back to:', NO_IMAGE_SRC);
     setCurrentSrc(NO_IMAGE_SRC);
   };
 

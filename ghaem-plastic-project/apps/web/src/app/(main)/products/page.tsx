@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
+import { logger } from '@/lib/logger';
 import ProductListingClient from './ProductListingClient';
+
 import ProductListingSkeleton from './components/ProductCardSkeleton';
 import { ActiveFilters, SortValue, FilterItem, ALL_SORT_VALUES } from '@/types/filters';
 import NavigationMenu from '@/components/ui/NavigationMenu';
@@ -13,7 +15,7 @@ const isValidSortValue = (sort: string): sort is SortValue => {
 };
 
 const parseFiltersFromParams = (searchParams: URLSearchParams): ActiveFilters => {
-  console.log('Parsing searchParams:', Object.fromEntries(searchParams));
+  logger.log('Parsing searchParams:', Object.fromEntries(searchParams));
   const filters: ActiveFilters = {};
   const minPrice = searchParams.get('minPrice');
   const maxPrice = searchParams.get('maxPrice');
@@ -37,7 +39,7 @@ const ErrorFallback = () => (
 
 async function ProductListDataContainer({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const resolvedSearchParams = await searchParams;
-  console.log('Received searchParams:', resolvedSearchParams);
+  logger.log('Received searchParams:', resolvedSearchParams);
 
   const urlSearchParams = new URLSearchParams();
   // فقط کلیدهای مورد نیاز رو اضافه می‌کنیم
@@ -53,7 +55,7 @@ async function ProductListDataContainer({ searchParams }: { searchParams: Promis
     }
   });
 
-  console.log('Converted URLSearchParams:', Object.fromEntries(urlSearchParams));
+  logger.log('Converted URLSearchParams:', Object.fromEntries(urlSearchParams));
 
   const sortParam = urlSearchParams.get('sort');
   const initialSort = isValidSortValue(sortParam || '') ? (sortParam as SortValue) : 'newest';
@@ -82,7 +84,7 @@ async function ProductListDataContainer({ searchParams }: { searchParams: Promis
       filter,
     });
 
-    console.log('Fetching products from:', url, 'with body:', body);
+    logger.log('Fetching products from:', url, 'with body:', body);
 
     const response = await fetch(url, {
       method: 'POST',
@@ -102,7 +104,7 @@ async function ProductListDataContainer({ searchParams }: { searchParams: Promis
     }
 
     const data = await response.json();
-    console.log('API Response:', data);
+    logger.log('API Response:', data);
 
     // بررسی ساختار پاسخ API
     if (!data?.data?.products || !data?.data?.pageInfo) {

@@ -4,6 +4,7 @@
 // ===========================================================================
 
 import { Product } from '@/types/product';
+import { logger } from '@/lib/logger';
 
 // ===========================================================================
 // BASE URL CONFIGURATION (Smart SSR/Client Detection)
@@ -19,7 +20,7 @@ const API_BASE = IS_SERVER
 // Clean up trailing slashes
 const API_BASE_URL = API_BASE.replace(/\/$/, '');
 
-console.log(`🚀 [ProductService] Environment: ${IS_SERVER ? '🖥️ SERVER (SSR)' : '🌐 CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`);
+logger.log(`🚀 [ProductService] Environment: ${IS_SERVER ? '🖥️ SERVER (SSR)' : '🌐 CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`);
 
 // ===========================================================================
 // ADVANCED CACHING CONFIGURATION
@@ -74,7 +75,7 @@ function checkCircuitBreaker(): boolean {
   if (circuitBreaker.state === 'OPEN') {
     if (now - circuitBreaker.lastFailureTime > CIRCUIT_BREAKER_CONFIG.TIMEOUT) {
       circuitBreaker.state = 'HALF_OPEN';
-      console.log('🟡 [CircuitBreaker] State changed to HALF_OPEN');
+      logger.log('🟡 [CircuitBreaker] State changed to HALF_OPEN');
       return true;
     }
     console.error('🔴 [CircuitBreaker] Circuit is OPEN - rejecting request');
@@ -88,7 +89,7 @@ function recordSuccess(): void {
   if (circuitBreaker.state === 'HALF_OPEN') {
     circuitBreaker.state = 'CLOSED';
     circuitBreaker.failures = 0;
-    console.log('✅ [CircuitBreaker] State changed to CLOSED');
+    logger.log('✅ [CircuitBreaker] State changed to CLOSED');
   }
   
   // Reset failures after timeout
@@ -122,7 +123,7 @@ async function fetchWithRetry<T>(
   } catch (error) {
     if (retries <= 0) throw error;
     
-    console.log(`⚠️ [Retry] Retrying... (${retries} attempts left)`);
+    logger.log(`⚠️ [Retry] Retrying... (${retries} attempts left)`);
     await new Promise(resolve => setTimeout(resolve, delay));
     
     return fetchWithRetry(fetcher, retries - 1, delay * 2); // Exponential backoff
@@ -144,18 +145,18 @@ function getCachedProduct(key: string): Product | null {
   
   // اگر داده fresh باشه، بده
   if (age < CACHE_CONFIG.TTL) {
-    console.log('✅ [Cache] HIT (Fresh):', key);
+    logger.log('✅ [Cache] HIT (Fresh):', key);
     return cached.data;
   }
   
   // اگر داده stale باشه ولی هنوز قابل استفاده
   if (age < cached.staleTime) {
-    console.log('🟡 [Cache] HIT (Stale):', key);
+    logger.log('🟡 [Cache] HIT (Stale):', key);
     return cached.data;
   }
   
   // داده expired شده
-  console.log('❌ [Cache] MISS (Expired):', key);
+  logger.log('❌ [Cache] MISS (Expired):', key);
   clientCache.delete(key);
   return null;
 }
@@ -177,7 +178,7 @@ function setCachedProduct(key: string, data: Product): void {
     staleTime: CACHE_CONFIG.STALE_TIME,
   });
   
-  console.log('💾 [Cache] SET:', key);
+  logger.log('💾 [Cache] SET:', key);
 }
 
 
@@ -202,7 +203,7 @@ export async function fetchProductBySlug(
     // اگر circuit باز باشه، سعی کن از cache قدیمی استفاده کنی
     const staleData = getCachedProduct(cacheKey);
     if (staleData) {
-      console.log('🟡 [CircuitBreaker] Serving stale data due to open circuit');
+      logger.log('🟡 [CircuitBreaker] Serving stale data due to open circuit');
       return staleData;
     }
     throw new Error('Service temporarily unavailable');
@@ -215,7 +216,7 @@ export async function fetchProductBySlug(
     const now = Date.now();
     const cacheEntry = clientCache.get(cacheKey);
     if (cacheEntry && now - cacheEntry.timestamp > CACHE_CONFIG.TTL) {
-      console.log('🔄 [Cache] Background revalidation started');
+      logger.log('🔄 [Cache] Background revalidation started');
       // Fire and forget - don't await
       fetchProductFromAPI(productSlug, channelSlug, cacheKey).catch(console.error);
     }
@@ -224,7 +225,7 @@ export async function fetchProductBySlug(
   
   // 3️⃣ Request Deduplication - جلوگیری از request های تکراری
   if (pendingRequests.has(cacheKey)) {
-    console.log('⏳ [Dedup] Waiting for pending request:', cacheKey);
+    logger.log('⏳ [Dedup] Waiting for pending request:', cacheKey);
     return pendingRequests.get(cacheKey)!;
   }
   
@@ -252,7 +253,7 @@ async function fetchProductFromAPI(
     const result = await fetchWithRetry(async () => {
       const url = `${API_BASE_URL}/api/products/${productSlug}?channel=${channelSlug}`;
       
-      console.log('🌐 Fetching from API:', url);
+      logger.log('🌐 Fetching from API:', url);
 
       const response = await fetch(url, {
         method: 'GET',
@@ -276,7 +277,7 @@ async function fetchProductFromAPI(
 
       const data = await response.json();
       
-      console.log('✅ [API] Product fetched:', data.name);
+      logger.log('✅ [API] Product fetched:', data.name);
 
       // Transform API response to Product interface
       const product: Product = {
@@ -319,7 +320,7 @@ async function fetchProductFromAPI(
     // سعی کن از stale cache استفاده کنی
     const staleData = getCachedProduct(cacheKey);
     if (staleData) {
-      console.log('🟡 [Fallback] Serving stale cache after error');
+      logger.log('🟡 [Fallback] Serving stale cache after error');
       return staleData;
     }
     
@@ -366,7 +367,7 @@ export async function fetchProducts(params?: {
       
       const url = `${API_BASE_URL}/api/products?${queryParams.toString()}`;
       
-      console.log('🌐 [Products] Fetching list from:', url);
+      logger.log('🌐 [Products] Fetching list from:', url);
 
       const response = await fetch(url, {
         method: 'GET',
@@ -408,7 +409,7 @@ export async function fetchProducts(params?: {
 export function clearProductCache(): void {
   if (!IS_SERVER) {
     clientCache.clear();
-    console.log('🧹 [Cache] Cleared all product cache');
+    logger.log('🧹 [Cache] Cleared all product cache');
   }
 }
 

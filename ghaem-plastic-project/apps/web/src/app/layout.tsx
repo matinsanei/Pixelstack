@@ -8,7 +8,6 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import { getServerSession } from "@/lib/auth";
 import type { User } from "@/types";
-import PerformanceDashboard from "@/components/PerformanceDashboard";
 
 // Force dynamic rendering since we use getServerSession which calls headers()
 export const dynamic = 'force-dynamic';
@@ -17,7 +16,7 @@ export const metadata = {
   title: "IgniteStack Store",
   description: "فروش عمده و خرده محصولات پلاستیکی",
   // Viewport settings are now exported separately — see `export const viewport` below.
-};
+}; 
 
 export const viewport: Viewport = {
   width: 'device-width',

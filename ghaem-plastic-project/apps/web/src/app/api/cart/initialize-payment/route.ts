@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logger } from '@/lib/logger';
 
 // Backend runs on port 3000
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
@@ -8,7 +9,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { amount, paymentGateway } = body;
 
-    console.log('Initialize payment request body:', body);
+    logger.log('Initialize payment request body:', body);
 
     if (!amount || !paymentGateway) {
       return NextResponse.json(
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
 
     // Get checkoutId from cookies
     const checkoutId = request.cookies.get('checkoutId')?.value;
-    console.log('CheckoutId from cookies:', checkoutId);
+    logger.log('CheckoutId from cookies:', checkoutId);
     
     if (!checkoutId) {
       return NextResponse.json(
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
       amount, 
       paymentGateway 
     };
-    console.log('Sending request to backend:', {
+    logger.log('Sending request to backend:', {
       url: `${API_BASE_URL}/api/cart/initialize-payment`,
       body: requestBody,
       checkoutId
@@ -48,8 +49,8 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify(requestBody),
     });
 
-    console.log('Backend response status:', response.status);
-    console.log('Backend response headers:', Object.fromEntries(response.headers.entries()));
+    logger.log('Backend response status:', response.status);
+    logger.log('Backend response headers:', Object.fromEntries(response.headers.entries()));
 
     if (!response.ok) {
       let errorData;
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await response.json();
-    console.log('Backend success response:', data);
+    logger.log('Backend success response:', data);
     
     // Clear the checkoutId cookie after successful payment
     const responseHeaders = new Headers();

@@ -1,12 +1,13 @@
 // app/blog/page.tsx
 import React from 'react';
+import { logger } from '@/lib/logger';
 import { getBlogPosts, BlogPost } from '@/services/blog.api.service';
 import BlogPostCard from '@/components/blog/BlogPostCard';
 
 const fetchPosts = async () => {
   try {
     const posts: BlogPost[] = await getBlogPosts();
-    console.log('Fetched posts:', posts); // دیباگ
+    logger.log('Fetched posts:', posts); // دیباگ
     return posts || [];
   } catch (error) {
     console.error('Error fetching posts:', error);

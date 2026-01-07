@@ -1,6 +1,8 @@
 // src/utils/cookie.ts
 "use client";
 
+import { logger } from '@/lib/logger';
+
 /**
  * Sets a cookie with a given name, value, and expiration days.
  * @param name The name of the cookie.
@@ -8,7 +10,7 @@
  * @param days The number of days until the cookie expires.
  */
 export const setCookie = (name: string, value: string, days = 7): void => {
-  console.log(`[Cookies] Setting cookie: ${name}`);
+  logger.log(`[Cookies] Setting cookie: ${name}`);
   
   // Ensure the code runs only in the browser
   if (typeof document === 'undefined') {
@@ -21,12 +23,12 @@ export const setCookie = (name: string, value: string, days = 7): void => {
     const date = new Date();
     date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
     expires = `; expires=${date.toUTCString()}`;
-    console.log(`[Cookies] Expiry date for ${name}: ${date.toUTCString()}`);
+    logger.log(`[Cookies] Expiry date for ${name}: ${date.toUTCString()}`);
   }
   
   const cookieString = `${name}=${value || ""}${expires}; path=/`;
   document.cookie = cookieString;
-  console.log(`[Cookies] Cookie set successfully: ${cookieString}`);
+  logger.log(`[Cookies] Cookie set successfully: ${cookieString}`);
 };
 
 /**
@@ -35,7 +37,7 @@ export const setCookie = (name: string, value: string, days = 7): void => {
  * @returns The cookie's value or null if not found.
  */
 export const getCookie = (name: string): string | null => {
-  console.log(`[Cookies] Getting cookie: ${name}`);
+  logger.log(`[Cookies] Getting cookie: ${name}`);
   
   // Ensure the code runs only in the browser
   if (typeof document === 'undefined') {
@@ -45,7 +47,7 @@ export const getCookie = (name: string): string | null => {
   
   const nameEQ = name + "=";
   const ca = document.cookie.split(';');
-  console.log(`[Cookies] Found all cookies: ${document.cookie}`);
+  logger.log(`[Cookies] Found all cookies: ${document.cookie}`);
   
   for(let i = 0; i < ca.length; i++) {
     let c = ca[i];
@@ -54,12 +56,12 @@ export const getCookie = (name: string): string | null => {
     }
     if (c.indexOf(nameEQ) === 0) {
       const value = c.substring(nameEQ.length, c.length);
-      console.log(`[Cookies] Cookie found for ${name}: ${value}`);
+      logger.log(`[Cookies] Cookie found for ${name}: ${value}`);
       return value;
     }
   }
   
-  console.log(`[Cookies] Cookie not found for ${name}`);
+  logger.log(`[Cookies] Cookie not found for ${name}`);
   return null;
 };
 
@@ -68,7 +70,7 @@ export const getCookie = (name: string): string | null => {
  * @param name The name of the cookie to delete.
  */
 export const deleteCookie = (name: string): void => {
-  console.log(`[Cookies] Deleting cookie: ${name}`);
+  logger.log(`[Cookies] Deleting cookie: ${name}`);
   
   // Ensure the code runs only in the browser
   if (typeof document === 'undefined') {
@@ -77,5 +79,5 @@ export const deleteCookie = (name: string): void => {
   }
   
   document.cookie = `${name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT;`;
-  console.log(`[Cookies] Cookie '${name}' deleted.`);
+  logger.log(`[Cookies] Cookie '${name}' deleted.`);
 };

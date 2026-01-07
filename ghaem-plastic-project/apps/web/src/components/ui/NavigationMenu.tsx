@@ -21,12 +21,6 @@ interface Category {
   subcategories: Subcategory[];
 }
 
-interface QuickLink {
-  name: string;
-  path: string;
-  icon: string;
-}
-
 interface NavigationMenuProps extends HTMLAttributes<HTMLElement> {
   className?: string;
 }

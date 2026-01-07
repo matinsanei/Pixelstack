@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useMemo, Suspense, useState, useEffect } from 'react';
+import { logger } from '@/lib/logger';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/contexts/CartContext';
 import { CartData } from '@/types';
@@ -75,7 +76,7 @@ const ShoppingCartClient: React.FC<ShoppingCartClientProps> = () => {
     try {
       // این تابع برای CrossSellRecommendations استفاده می‌شود
       // فعلاً یک پیام نمایش می‌دهیم
-      console.log('Adding to cart:', productId, quantity);
+      logger.log('Adding to cart:', productId, quantity);
     } catch (error) {
       console.error('Error adding to cart:', error);
     }
@@ -83,18 +84,18 @@ const ShoppingCartClient: React.FC<ShoppingCartClientProps> = () => {
 
   const handleMoveToCart = (id: string) => {
     // این تابع برای SavedForLater استفاده می‌شود
-    console.log('Moving to cart:', id);
+    logger.log('Moving to cart:', id);
   };
 
   const handleRemoveFromSaved = (id: string) => {
     // این تابع برای SavedForLater استفاده می‌شود
-    console.log('Removing from saved:', id);
+    logger.log('Removing from saved:', id);
   };
 
   const handleApplyPromoCode = async (code?: string) => {
     try {
       // Use the code parameter so linters won't complain about an unused variable
-      console.log('Applying promo code:', code);
+      logger.log('Applying promo code:', code);
       return Promise.resolve({
         success: false,
         message: 'قابلیت اعمال کد تخفیف هنوز پیاده‌سازی نشده است.',

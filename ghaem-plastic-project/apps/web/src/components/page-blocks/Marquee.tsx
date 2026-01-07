@@ -1,4 +1,5 @@
-import React, { memo, useEffect } from 'react';
+import React, { memo } from 'react';
+import { logger } from '@/lib/logger';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
@@ -32,8 +33,8 @@ interface MarqueeProps {
 // ============================================================================
 const normalizeTags = (inputTags: unknown): TagData[] => {
   // 🔍 لاگ دیباگ داخلی برای دیدن دیتای خام
-  console.log('[Marquee-Helper] 📦 Normalizing input:', inputTags);
-  console.log('[Marquee-Helper] 📦 Input type:', typeof inputTags, 'Is Array:', Array.isArray(inputTags));
+  logger.log('[Marquee-Helper] 📦 Normalizing input:', inputTags);
+  logger.log('[Marquee-Helper] 📦 Input type:', typeof inputTags, 'Is Array:', Array.isArray(inputTags));
 
   if (!inputTags) {
     console.warn('[Marquee-Helper] ⚠️ Input is null or undefined');
@@ -42,7 +43,7 @@ const normalizeTags = (inputTags: unknown): TagData[] => {
 
   // 1. اگر آرایه بود
   if (Array.isArray(inputTags)) {
-    console.log('[Marquee-Helper] ✅ Input is Array. Length:', inputTags.length);
+    logger.log('[Marquee-Helper] ✅ Input is Array. Length:', inputTags.length);
     return inputTags as TagData[];
   }
 
@@ -50,7 +51,7 @@ const normalizeTags = (inputTags: unknown): TagData[] => {
   if (typeof inputTags === 'object' && inputTags !== null && 'data' in inputTags) {
     const wrapper = inputTags as { data: TagData[] };
     if (Array.isArray(wrapper.data)) {
-      console.log('[Marquee-Helper] ✅ Found data array. Length:', wrapper.data.length);
+      logger.log('[Marquee-Helper] ✅ Found data array. Length:', wrapper.data.length);
       return wrapper.data;
     }
   }
@@ -59,7 +60,7 @@ const normalizeTags = (inputTags: unknown): TagData[] => {
   if (typeof inputTags === 'object' && inputTags !== null && 'tags' in inputTags) {
      const wrapper = inputTags as { tags: TagData[] };
      if (Array.isArray(wrapper.tags)) {
-       console.log('[Marquee-Helper] ✅ Found tags array. Length:', wrapper.tags.length);
+       logger.log('[Marquee-Helper] ✅ Found tags array. Length:', wrapper.tags.length);
        return wrapper.tags;
      }
   }
@@ -74,7 +75,7 @@ const normalizeTags = (inputTags: unknown): TagData[] => {
 
 const Tag: React.FC<{ tag: TagData; variant?: 'primary' | 'secondary' }> = ({ tag, variant = 'secondary' }) => {
   // 🔍 لاگ: دیدن محتوای تگ
-  console.log('[Tag] 🏷️ Rendering tag:', { id: tag.id, text: tag.text, title: tag.title });
+  logger.log('[Tag] 🏷️ Rendering tag:', { id: tag.id, text: tag.text, title: tag.title });
   
   // 👇 تغییر حیاتی: هم text رو چک کن، هم title رو (برای Strapi 5)
   const displayText = tag.text || tag.title;
@@ -121,7 +122,7 @@ const Tag: React.FC<{ tag: TagData; variant?: 'primary' | 'secondary' }> = ({ ta
 const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 12, speed = 3000, ...rest }) => {
   
   // 🔍 لاگ ۱: ببینیم اصلاً پراپ‌ها چی میان؟
-  console.log('[Marquee] 🚀 Initial Props Received:', { tags, items, rest });
+  logger.log('[Marquee] 🚀 Initial Props Received:', { tags, items, rest });
 
   const [emblaRef] = useEmblaCarousel(
     {
@@ -140,8 +141,8 @@ const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 12
   const tagList = normalizeTags(tags || items || rest.data || rest.tags);
 
   // 🔍 لاگ ۲: ببینیم نتیجه نرمال‌سازی چی شد؟
-  console.log('[Marquee] ✅ Normalized List Length:', tagList.length);
-  if(tagList.length > 0) console.log('[Marquee] List Sample:', tagList[0]);
+  logger.log('[Marquee] ✅ Normalized List Length:', tagList.length);
+  if(tagList.length > 0) logger.log('[Marquee] List Sample:', tagList[0]);
 
   if (tagList.length === 0) {
     console.warn('[Marquee] ⚠️ Warning: Render aborted because tagList is empty!');

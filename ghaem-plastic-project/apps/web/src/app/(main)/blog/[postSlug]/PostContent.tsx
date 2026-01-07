@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useMemo } from 'react';
+import { logger } from '@/lib/logger';
 import ReactMarkdown, { Components } from 'react-markdown';
 import { getStrapiMediaUrl } from '../../../../lib/strapi';
 import remarkGfm from 'remark-gfm';
@@ -21,7 +22,7 @@ const RenderSafeHTML: React.FC<RenderSafeHTMLProps> = ({ htmlContent, className 
       /(<img[^>]+src=["'])(\/[^"']+)(["'][^>]*>)/gi,
       (match, p1, p2, p3) => `${p1}${getStrapiMediaUrl(p2) || p2}${p3}`
     );
-    console.log('[RenderSafeHTML] Processed HTML:', replacedHtml);
+    logger.log('[RenderSafeHTML] Processed HTML:', replacedHtml);
     return replacedHtml;
   }, [htmlContent]);
 
@@ -32,7 +33,7 @@ const RenderSafeHTML: React.FC<RenderSafeHTMLProps> = ({ htmlContent, className 
       ADD_ATTR: ['class', 'style', 'id', 'align', 'width', 'height', 'src', 'alt'], // اضافه کردن src و alt
       FORBID_ATTR: ['onerror', 'onload', 'onclick'],
     });
-    console.log('[RenderSafeHTML] Sanitized HTML:', sanitized);
+    logger.log('[RenderSafeHTML] Sanitized HTML:', sanitized);
     return sanitized;
   }, [processedHtml]);
 
@@ -51,7 +52,7 @@ interface PostContentProps {
 }
 
 const PostContent: React.FC<PostContentProps> = ({ content, isFencedHtml, htmlContent }) => {
-  console.log('[PostContent] isFencedHtml:', isFencedHtml, 'htmlContent:', htmlContent);
+  logger.log('[PostContent] isFencedHtml:', isFencedHtml, 'htmlContent:', htmlContent);
   return (
     <>
       {isFencedHtml ? (
@@ -72,7 +73,7 @@ const PostContent: React.FC<PostContentProps> = ({ content, isFencedHtml, htmlCo
                     ? (getStrapiMediaUrl(props.src) || props.src)
                     : props.src;
                 }
-                console.log('[ReactMarkdown] Image src:', finalSrc);
+                logger.log('[ReactMarkdown] Image src:', finalSrc);
 
                 return (
                   <div className="relative w-full h-80 my-4 rounded-lg overflow-hidden">

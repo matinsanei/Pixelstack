@@ -3,6 +3,8 @@
 // Optimized for 1M+ concurrent users
 // ===========================================================================
 
+import { logger } from './logger';
+
 // ===========================================================================
 // RATE LIMITER (Token Bucket Algorithm)
 // ===========================================================================
@@ -39,7 +41,7 @@ class RateLimiter {
     
     // اگر توکن کافی نداری، منتظر بمون
     const waitTime = ((tokens - this.tokens) / this.refillRate) * 1000;
-    console.log(`⏳ [RateLimiter] Waiting ${waitTime}ms for tokens`);
+    logger.log(`⏳ [RateLimiter] Waiting ${waitTime}ms for tokens`);
     
     await new Promise(resolve => setTimeout(resolve, waitTime));
     this.tokens = 0;
@@ -94,7 +96,7 @@ class RequestQueue {
       this.queue.push(request);
       this.queue.sort((a, b) => a.priority - b.priority);
       
-      console.log(`📋 [Queue] Added request (priority: ${priority}), queue size: ${this.queue.length}`);
+      logger.log(`📋 [Queue] Added request (priority: ${priority}), queue size: ${this.queue.length}`);
       
       this.processQueue();
     });
@@ -113,7 +115,7 @@ class RequestQueue {
 
       this.activeRequests++;
       
-      console.log(`🚀 [Queue] Processing request, active: ${this.activeRequests}/${this.maxConcurrent}`);
+      logger.log(`🚀 [Queue] Processing request, active: ${this.activeRequests}/${this.maxConcurrent}`);
 
       request
         .execute()
@@ -226,7 +228,7 @@ export function getApiClientStats() {
 
 export function logApiClientStats(): void {
   const stats = getApiClientStats();
-  console.log('📊 [API Client Stats]', {
+  logger.log('📊 [API Client Stats]', {
     rateLimiter: stats.rateLimiter,
     requestQueue: stats.requestQueue,
   });

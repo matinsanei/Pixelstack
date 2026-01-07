@@ -3,6 +3,8 @@
 // For 1M+ concurrent users
 // ===========================================================================
 
+import { logger } from './logger';
+
 // ===========================================================================
 // METRICS COLLECTION
 // ===========================================================================
@@ -86,7 +88,7 @@ class PerformanceMonitor {
           rating: lcpValue < 2500 ? 'good' : lcpValue < 4000 ? 'needs-improvement' : 'poor'
         });
         
-        console.log('📊 [LCP]', lcpValue.toFixed(0), 'ms');
+        logger.log('📊 [LCP]', lcpValue.toFixed(0), 'ms');
       });
 
       observer.observe({ entryTypes: ['largest-contentful-paint'] });
@@ -108,7 +110,7 @@ class PerformanceMonitor {
             rating: fidValue < 100 ? 'good' : fidValue < 300 ? 'needs-improvement' : 'poor'
           });
           
-          console.log('📊 [FID]', fidValue.toFixed(0), 'ms');
+          logger.log('📊 [FID]', fidValue.toFixed(0), 'ms');
         });
       });
 
@@ -136,7 +138,7 @@ class PerformanceMonitor {
           rating: clsValue < 0.1 ? 'good' : clsValue < 0.25 ? 'needs-improvement' : 'poor'
         });
         
-        console.log('📊 [CLS]', clsValue.toFixed(3));
+        logger.log('📊 [CLS]', clsValue.toFixed(3));
       });
 
       observer.observe({ entryTypes: ['layout-shift'] });
@@ -157,7 +159,7 @@ class PerformanceMonitor {
           rating: ttfb < 800 ? 'good' : ttfb < 1800 ? 'needs-improvement' : 'poor'
         });
         
-        console.log('📊 [TTFB]', ttfb.toFixed(0), 'ms');
+        logger.log('📊 [TTFB]', ttfb.toFixed(0), 'ms');
       }
     } catch (error) {
       console.warn('⚠️ [Monitor] TTFB observer failed:', error);
@@ -211,7 +213,7 @@ class PerformanceMonitor {
     return () => {
       const duration = performance.now() - start;
       this.recordMetric(`timer_${label}`, duration);
-      console.log(`⏱️ [${label}]`, duration.toFixed(2), 'ms');
+      logger.log(`⏱️ [${label}]`, duration.toFixed(2), 'ms');
     };
   }
 
@@ -281,18 +283,18 @@ class PerformanceMonitor {
 
   logSummary(): void {
     console.group('📊 Performance Summary');
-    console.log('LCP (Largest Contentful Paint):', this.getAverageMetric('web_vitals_lcp').toFixed(0), 'ms');
-    console.log('FID (First Input Delay):', this.getAverageMetric('web_vitals_fid').toFixed(0), 'ms');
-    console.log('CLS (Cumulative Layout Shift):', this.getAverageMetric('web_vitals_cls').toFixed(3));
-    console.log('TTFB (Time to First Byte):', this.getAverageMetric('web_vitals_ttfb').toFixed(0), 'ms');
-    console.log('Request Stats:', this.getRequestStats());
+    logger.log('LCP (Largest Contentful Paint):', this.getAverageMetric('web_vitals_lcp').toFixed(0), 'ms');
+    logger.log('FID (First Input Delay):', this.getAverageMetric('web_vitals_fid').toFixed(0), 'ms');
+    logger.log('CLS (Cumulative Layout Shift):', this.getAverageMetric('web_vitals_cls').toFixed(3));
+    logger.log('TTFB (Time to First Byte):', this.getAverageMetric('web_vitals_ttfb').toFixed(0), 'ms');
+    logger.log('Request Stats:', this.getRequestStats());
     console.groupEnd();
   }
 
   clear(): void {
     this.metrics = [];
     this.requestMetrics = [];
-    console.log('🧹 [Monitor] Cleared all metrics');
+    logger.log('🧹 [Monitor] Cleared all metrics');
   }
 }
 
@@ -314,7 +316,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {
     const metrics = performanceMonitor.exportMetrics();
     // اینجا می‌تونی به سرور بفرستی
-    console.log('📤 [Monitor] Exporting metrics:', metrics);
+    logger.log('📤 [Monitor] Exporting metrics:', metrics);
   });
 }
 

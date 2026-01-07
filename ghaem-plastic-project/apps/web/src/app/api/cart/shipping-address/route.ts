@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logger } from '@/lib/logger';
 
 // Backend runs on port 3000
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
@@ -8,7 +9,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { address } = body;
 
-    console.log('Update shipping address request body:', body);
+    logger.log('Update shipping address request body:', body);
 
     if (!address) {
       return NextResponse.json(
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
 
     // Get checkoutId from cookies
     const checkoutId = request.cookies.get('checkoutId')?.value;
-    console.log('CheckoutId from cookies:', checkoutId);
+    logger.log('CheckoutId from cookies:', checkoutId);
     
     if (!checkoutId) {
       return NextResponse.json(
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     const requestBody = { address };
-    console.log('Sending request to backend:', {
+    logger.log('Sending request to backend:', {
       url: `${API_BASE_URL}/api/cart/shipping-address`,
       body: requestBody,
       checkoutId
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify(requestBody),
     });
 
-    console.log('Backend response status:', response.status);
+    logger.log('Backend response status:', response.status);
 
     if (!response.ok) {
       let errorData;
@@ -68,7 +69,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = await response.json();
-    console.log('Backend success response:', data);
+    logger.log('Backend success response:', data);
     return NextResponse.json(data, { status: 200 });
   } catch (error) {
     console.error('Error in cart shipping-address route:', error);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, createContext, useMemo } from "react";
+import { logger } from '@/lib/logger';
 import { COMPONENT_MAP, FallbackComponent } from "./ComponentMap";
 
 // ============================================================================
@@ -102,7 +103,7 @@ const DynamicPageClient: React.FC<DynamicPageClientProps> = ({ initialLayout: la
   }), [wishlistItems, toggleWishlist, isInWishlist]);
 
   const handleAddToCart = useCallback((productId: string, quantity: number = 1) => {
-    console.log(`Product ${productId} with quantity ${quantity} added to cart.`);
+    logger.log(`Product ${productId} with quantity ${quantity} added to cart.`);
   }, []);
 
   if (!layout || layout.length === 0) {

@@ -85,11 +85,6 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   const leftRight = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [16, 0]);
   const height = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [64, 48]);
   const borderRadius = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [8, 0]);
-  const borderColor = useTransform(
-    scrollY,
-    [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION],
-    ["rgb(229, 231, 235)", "rgba(0,0,0,0)"]
-  );
 
   const [isHidden, setIsHidden] = useState(false);
   const HIDE_THRESHOLD = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION + SCROLL_CONFIG.STICKY_DURATION;
@@ -105,7 +100,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
     } else {
       setIsHidden(false);
     }
-  });
+  }); 
 
   const handleSuggestionClick = useCallback(
     (sugg: Suggestion) => {
