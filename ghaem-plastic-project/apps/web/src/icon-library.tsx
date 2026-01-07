@@ -43,7 +43,7 @@ import {
   ShoppingCart,
   Star,
   StarHalf,
-  Sun, // ✅ Added Sun icon
+  Sun, 
   ThumbsUp,
   TrendingDown,
   TrendingUp,
