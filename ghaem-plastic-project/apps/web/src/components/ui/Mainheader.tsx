@@ -243,12 +243,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>
       <motion.header
-        className="fixed z-50 bg-surface/70 dark:bg-background/70 border-border/50 backdrop-blur-md"
+        className="fixed z-50 bg-surface/70 dark:bg-background/70 backdrop-blur-md"
         style={{
           ...headerStyle,
-          borderColor,
-          borderWidth: 1,
-          borderStyle: "solid",
+          borderWidth: 0,
           top: effectiveVariant === "dynamic" ? top : headerStyle.top,
           left: effectiveVariant === "dynamic" ? leftRight : headerStyle.left,
           right: effectiveVariant === "dynamic" ? leftRight : headerStyle.right,

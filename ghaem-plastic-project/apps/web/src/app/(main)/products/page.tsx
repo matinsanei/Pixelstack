@@ -143,7 +143,7 @@ export default async function ProductListingPage({ searchParams }: { searchParam
     <div className="pt-[5px] lg:pt-[4px] min-h-screen"> 
       
       {/* منوی نویگیشن دوم (مخصوص محصولات) */}
-      <div className="sticky top-[48px] z-40 bg-white/95 backdrop-blur-md shadow-sm">
+      <div className="sticky top-[48px] z-40 bg-transparent shadow-sm">
          <NavigationMenu className="relative w-full" />
       </div>
 
