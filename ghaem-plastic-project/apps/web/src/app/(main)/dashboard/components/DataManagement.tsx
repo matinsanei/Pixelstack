@@ -1,23 +1,17 @@
 import React from "react";
 import { motion } from "framer-motion";
 import Button from "@/components/ui/Button";
-import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 
 const DataManagement: React.FC = () => {
   const handleDeleteAccount = () => {
-    Swal.fire({
-      title: "مطمئن هستید؟",
-      text: "این عملیات قابل بازگشت نیست!",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "بله، حذف کن",
-      cancelButtonText: "خیر",
-    }).then((result) => {
-      if (result.isConfirmed) {
+    // استفاده از confirm native browser به جای sweetalert2
+    if (window.confirm("⚠️ مطمئن هستید؟\n\nاین عملیات قابل بازگشت نیست!")) {
+      // شبیه‌سازی API call
+      setTimeout(() => {
         toast.success("اکانت با موفقیت حذف شد!");
-      }
-    });
+      }, 500);
+    }
   };
 
   return (

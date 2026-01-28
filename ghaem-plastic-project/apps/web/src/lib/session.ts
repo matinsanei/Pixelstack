@@ -10,7 +10,6 @@
 
 import { cookies } from 'next/headers';
 import { cache } from 'react';
-import type { ServerSession } from './auth';
 
 /**
  * Lightweight session for static pages

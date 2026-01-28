@@ -61,12 +61,18 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({ product, onToggleWish
       href={`/product/${product.slug || ''}`}
       className="group flex flex-col h-full w-full max-w-[400px] bg-white rounded-2xl border border-gray-200 shadow-md shadow-gray-300/10 overflow-hidden cursor-pointer transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-gray-400/20 dark:bg-gray-800 dark:border-gray-700 dark:shadow-gray-900/20"
       aria-label={`مشاهده جزئیات ${product.name || 'محصول بدون نام'}`}
+      style={{ transform: 'translateZ(0)' }}
     >
       <div className="relative w-full aspect-square min-h-[240px] max-h-[340px] overflow-hidden bg-gray-100 dark:bg-gray-700">
         <SmartImage
           src={imageUrl}
           alt={product.name || 'محصول بدون نام'}
           className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+          style={{ 
+            backfaceVisibility: 'hidden', 
+            transform: 'translateZ(0)',
+            imageRendering: 'auto'
+          }}
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         />
 

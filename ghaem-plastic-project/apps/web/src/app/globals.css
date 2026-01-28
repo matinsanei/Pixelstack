@@ -80,6 +80,12 @@ body {
     font-family: 'Estedad', sans-serif !important;
     font-feature-settings: 'rlig' 1, 'calt' 1;
     direction: rtl;
+    /* Font smoothing for all browsers */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-smooth: always;
+    -webkit-font-smoothing: subpixel-antialiased;
   }
   
   html {
@@ -175,15 +181,15 @@ body {
 
 .card-hidden {
   opacity: 0;
-  filter: blur(5px);
-  transform: scale(0.95);
-  transition: opacity 0.6s ease-out, filter 0.6s ease-out, transform 0.6s ease-out;
+  transform: translateY(20px) scale(0.95);
+  transition: opacity 0.3s ease-out, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity, transform;
 }
 
 .card-visible {
   opacity: 1;
-  filter: blur(0);
-  transform: scale(1);
+  transform: translateY(0) scale(1);
+  will-change: auto;
 }
 
 /* Custom scrollbar for filter sidebar */
@@ -244,4 +250,133 @@ button, a, nav, [role="button"], [role="navigation"] {
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
+}
+
+/* ===== FIREFOX & CROSS-BROWSER OPTIMIZATIONS ===== */
+/* Fix Firefox rendering issues on Linux */
+@supports (-moz-appearance: none) {
+  /* CRITICAL: Font smoothing for Firefox on Linux */
+  * {
+    -moz-osx-font-smoothing: grayscale !important;
+    text-rendering: optimizeLegibility !important;
+  }
+  
+  body, div, p, h1, h2, h3, h4, h5, h6, span, a, button, input, textarea {
+    -moz-osx-font-smoothing: grayscale !important;
+    text-rendering: optimizeLegibility !important;
+    font-smooth: always !important;
+  }
+  
+  /* Fix backdrop-filter issues */
+  [class*="backdrop-blur"] {
+    background-color: rgba(255, 255, 255, 0.8);
+  }
+  
+  .dark [class*="backdrop-blur"] {
+    background-color: rgba(31, 41, 55, 0.8);
+  }
+  
+  /* Optimize transform and transitions */
+  .card-hidden,
+  .card-visible,
+  [class*="transition-transform"] {
+    backface-visibility: hidden;
+    -moz-backface-visibility: hidden;
+    transform: translateZ(0);
+  }
+  
+  /* Critical: Fix Firefox scroll lag */
+  body {
+    scroll-behavior: auto !important;
+  }
+  
+  /* CRITICAL: Smooth high-quality image rendering for Firefox */
+  img {
+    image-rendering: auto !important;
+    image-rendering: -webkit-optimize-contrast !important;
+    -ms-interpolation-mode: bicubic !important;
+  }
+  
+  /* Smooth SVG rendering */
+  svg {
+    shape-rendering: geometricPrecision;
+  }
+}
+
+/* Ensure smooth scrolling works in all browsers */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Force GPU acceleration for better performance */
+.group:hover [class*="scale-"],
+[class*="hover:scale-"],
+[class*="transition-transform"] {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  perspective: 1000px;
+}
+
+/* ===== SCROLL PERFORMANCE OPTIMIZATION ===== */
+/* CSS Containment for better scroll performance */
+[class*="grid"] > * {
+  contain: layout style paint;
+  content-visibility: auto;
+  image-rendering: auto;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  -ms-interpolation-mode: bicubic;
+}
+
+/* HIGH QUALITY font rendering for all elements */
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-smooth: always;
+}
+
+/* Specific smoothing for text elements */
+h1, h2, h3, h4, h5, h6, p, span, a, button, input, textarea, label {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-smooth: always;
+}
+
+/* HIGH QUALITY Image Rendering - CRITICAL FOR FIREFOX */
+img, picture, canvas, video {
+  content-visibility: auto;
+  contain: layout paint;
+  /* Force smooth anti-aliased rendering - NO pixelation */
+  image-rendering: auto !important;
+  image-rendering: -webkit-optimize-contrast !important;
+  image-rendering: smooth !important;
+  image-rendering: high-quality !important;
+  -ms-interpolation-mode: bicubic !important;
+  /* GPU acceleration */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Reduce paint complexity */
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeSpeed;
+}
+
+/* Optimize transitions for scrolling */
+@media (prefers-reduced-motion: no-preference) {
+  * {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Passive scroll optimization */
+body {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }

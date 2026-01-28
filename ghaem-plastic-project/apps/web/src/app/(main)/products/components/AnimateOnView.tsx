@@ -19,6 +19,7 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({ children, className = '',
     const element = ref.current;
     if (!element) return;
 
+    // Optimized for Firefox: rootMargin for earlier trigger, higher threshold
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -26,7 +27,10 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({ children, className = '',
           observer.unobserve(element);
         }
       },
-      { threshold: 0.1 }
+      { 
+        threshold: 0.01, // Lower threshold for faster trigger
+        rootMargin: '50px' // Trigger 50px before visible
+      }
     );
 
     observer.observe(element);

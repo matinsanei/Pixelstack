@@ -35,11 +35,11 @@ type OptimizedImageProps = Omit<ImageProps, 'loader'> & {
 export function OptimizedImage({ direct = false, ...props }: OptimizedImageProps) {
   // If direct mode, bypass Next.js image optimization completely
   if (direct) {
-    return <Image {...props} unoptimized />;
+    return <Image {...props} unoptimized alt={props.alt || ''} />;
   }
   
   // Use custom loader that handles server/client URL routing
-  return <Image {...props} loader={imageLoader} />;
+  return <Image {...props} loader={imageLoader} alt={props.alt || ''} />;
 }
 
 // Re-export for convenience

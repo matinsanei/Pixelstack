@@ -81,6 +81,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
       role="button"
       tabIndex={0}
       aria-label={`مشاهده جزئیات ${product.name}`}
+      style={{ transform: 'translateZ(0)' }}
     >
       <div className="relative w-full h-64 overflow-hidden bg-gray-50 rounded-t-2xl dark:bg-gray-700">
         <Image
@@ -88,7 +89,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
           alt={product.name}
           fill
           className="object-contain object-center transition-transform duration-300 group-hover:scale-105"
+          style={{ 
+            backfaceVisibility: 'hidden', 
+            transform: 'translateZ(0)',
+            imageRendering: 'auto'
+          }}
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          quality={95}
         />
         {discountPercentage() > 0 && (
           <div className="absolute top-3 left-3 z-10 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">

@@ -43,6 +43,9 @@ const ProductGrid: React.FC<ProductGridProps> = ({
   const gridClasses = "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6";
   const listClasses = "flex flex-col gap-4 lg:gap-6";
 
+  // Disable animations on scroll for better Firefox performance
+  const isFirefox = typeof window !== 'undefined' && navigator.userAgent.toLowerCase().indexOf('firefox') > -1;
+
   if (isLoading && products.length === 0) {
     return (
       <div className={viewMode === 'list' ? listClasses : gridClasses}>
@@ -69,16 +72,29 @@ const ProductGrid: React.FC<ProductGridProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className={viewMode === 'list' ? listClasses : gridClasses}>
+      <div className={viewMode === 'list' ? listClasses : gridClasses} style={{ contain: 'layout style paint' }}>
         {products.map((product) => (
-          <AnimateOnView key={product.id}>
-            <ProductCardComponent
-              product={product}
-              onAddToCart={onAddToCart}
-              onToggleWishlist={onToggleWishlist}
-              isInWishlist={isInWishlist(product.id)}
-            />
-          </AnimateOnView>
+          isFirefox ? (
+            // Firefox: No animation wrapper for better scroll performance
+            <div key={product.id}>
+              <ProductCardComponent
+                product={product}
+                onAddToCart={onAddToCart}
+                onToggleWishlist={onToggleWishlist}
+                isInWishlist={isInWishlist(product.id)}
+              />
+            </div>
+          ) : (
+            // Chrome: Full animation
+            <AnimateOnView key={product.id}>
+              <ProductCardComponent
+                product={product}
+                onAddToCart={onAddToCart}
+                onToggleWishlist={onToggleWishlist}
+                isInWishlist={isInWishlist(product.id)}
+              />
+            </AnimateOnView>
+          )
         ))}
       </div>
 

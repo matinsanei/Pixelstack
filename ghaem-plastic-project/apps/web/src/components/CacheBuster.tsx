@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 // این کامپوننت کش مرورگر را بررسی و در صورت لزوم پاک می‌کند
 export function CacheBuster() {
   const [showNotification, setShowNotification] = useState(false);
-  const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '1.0.0';
+  const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '1.0.2'; // Changed from 1.0.0
 
   useEffect(() => {
     const checkVersion = async () => {

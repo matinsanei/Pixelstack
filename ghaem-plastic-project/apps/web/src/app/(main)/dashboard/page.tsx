@@ -1,8 +1,6 @@
 // src/app/(main)/dashboard/page.tsx
 
 import { Suspense } from "react";
-import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
 
 // کامپوننت‌های UI
 import { DashboardClient } from "./dashboard-client";

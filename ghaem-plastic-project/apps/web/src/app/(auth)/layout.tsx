@@ -4,7 +4,8 @@ import { getServerSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import React from "react";
 
-// ✅ Removed force-dynamic - redirect works fine without it
+// Mark as dynamic since it uses getServerSession (which calls headers/cookies)
+export const dynamic = 'force-dynamic';
 
 export default async function AuthLayout({
   children,

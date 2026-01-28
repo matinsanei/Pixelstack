@@ -35,6 +35,11 @@ const SmartImage: React.FC<SmartImageProps> = ({
       onError={handleError}
       quality={95}
       priority={false}
+      style={{ 
+        imageRendering: 'auto',
+        WebkitFontSmoothing: 'antialiased',
+        ...props.style 
+      }}
       {...props}
     />
   );
