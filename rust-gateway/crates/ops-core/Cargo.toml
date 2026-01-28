@@ -1,0 +1,14 @@
+[package]
+name = "ops-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true

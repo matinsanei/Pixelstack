@@ -7,10 +7,9 @@ import Image from 'next/image';
 import { ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
 import { getStrapiMediaUrl } from '../../lib/strapi';
 
-// --- وارد کردن کامپوننت‌ها و ماژول‌های Swiper ---
+// ✅ Import Swiper directly (not lazy) - fixes image display issue
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Pagination, Autoplay, Navigation } from 'swiper/modules';
-import type { Swiper as SwiperCore } from 'swiper';
 
 // --- وارد کردن استایل‌های Swiper ---
 import 'swiper/css';
@@ -251,12 +250,23 @@ SlideComponent.displayName = 'SlideComponent';
 
 // --- Main Hero Section Component ---
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
-  const [swiperInstance, setSwiperInstance] = useState<SwiperCore | null>(null);
+  const [swiperInstance, setSwiperInstance] = useState<unknown | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const scrollPrev = useCallback(() => swiperInstance?.slidePrev(), [swiperInstance]);
-  const scrollNext = useCallback(() => swiperInstance?.slideNext(), [swiperInstance]);
-  const scrollTo = useCallback((index: number) => swiperInstance?.slideToLoop(index), [swiperInstance]);
+  const scrollPrev = useCallback(() => {
+    const swiper = swiperInstance as { slidePrev?: () => void };
+    swiper?.slidePrev?.();
+  }, [swiperInstance]);
+  
+  const scrollNext = useCallback(() => {
+    const swiper = swiperInstance as { slideNext?: () => void };
+    swiper?.slideNext?.();
+  }, [swiperInstance]);
+  
+  const scrollTo = useCallback((index: number) => {
+    const swiper = swiperInstance as { slideToLoop?: (index: number) => void };
+    swiper?.slideToLoop?.(index);
+  }, [swiperInstance]);
 
   if (!slides.length) return null;
 
@@ -266,7 +276,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
         <Swiper
           modules={[Autoplay, Pagination, Navigation]}
           onSwiper={setSwiperInstance}
-          onSlideChange={(swiper) => setSelectedIndex(swiper.realIndex)}
+          onSlideChange={(swiper: { realIndex: number }) => setSelectedIndex(swiper.realIndex)}
           loop={true}
           dir="rtl"
           autoplay={{ delay: 8000, disableOnInteraction: false }}

@@ -115,11 +115,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       const body = { first: 20, after: afterCursor, sortBy, filter };
 
       try {
-        const response = await api.post('/api/products', body, {
-        headers: {
-          'Cache-Control': 'public, max-age=10, stale-while-revalidate=59'
-        }
-      });
+        const response = await api.post('/api/products', body);
         const data = response.data.data;
 
         // Validate API response

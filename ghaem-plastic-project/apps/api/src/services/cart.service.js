@@ -328,8 +328,23 @@ export async function fetchCartById(checkoutId) {
       return null;
     }
 
+    // Fix image URLs in cart items
+    const checkout = response.data.checkout;
+    if (checkout?.lines) {
+      checkout.lines = checkout.lines.map(line => ({
+        ...line,
+        variant: {
+          ...line.variant,
+          product: {
+            ...line.variant?.product,
+            thumbnail: line.variant?.product?.thumbnail
+          }
+        }
+      }));
+    }
+
     logger.info(`[CART_SERVICE] Successfully fetched cart ${checkoutId}.`);
-    return response.data.checkout;
+    return checkout;
   } catch (error) {
     logger.error(`[CART_SERVICE] Critical error in fetchCartById for ${checkoutId}`, error);
     throw error;

@@ -1,0 +1,16 @@
+[package]
+name = "ops-api"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ops-core = { path = "../ops-core" }
+ops-monitoring = { path = "../ops-monitoring" }
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+prometheus.workspace = true

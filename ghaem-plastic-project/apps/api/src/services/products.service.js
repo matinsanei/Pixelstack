@@ -119,8 +119,14 @@ const transformProduct = (productNode, cursor) => {
   const totalStock = productNode.variants?.reduce((total, v) => total + (v.quantityAvailable ?? 0), 0) ?? 0;
   const isActuallyAvailable = productNode.isAvailable && totalStock > 0;
   
-  // فال‌بک برای عکس (اگر images خالی بود)
-  const mainImage = productNode.images?.[0]?.url;
+  // استفاده از تصویر اصلی با کیفیت بالا (بجای thumbnail_256)
+  const firstImage = productNode.images?.[0];
+  let imageUrl = firstImage?.url || null;
+  
+  // تبدیل thumbnail_256 به تصویر اصلی برای کیفیت بالاتر
+  if (imageUrl && imageUrl.includes('thumbnail_256')) {
+    imageUrl = imageUrl.replace('/thumbnails/products/', '/products/').replace(/_thumbnail_256/, '');
+  }
 
   return {
     id: productNode.id,
@@ -129,8 +135,8 @@ const transformProduct = (productNode, cursor) => {
     rating: productNode.rating,
     price: productNode.pricing?.priceRange?.start?.gross?.amount ?? 0,
     originalPrice: productNode.pricing?.priceRange?.stop?.gross?.amount ?? 0,
-    image: mainImage,
-    thumbnail: { url: mainImage, alt: productNode.name },
+    image: imageUrl,
+    thumbnail: firstImage ? { url: imageUrl, alt: firstImage.alt || productNode.name } : null,
     stock: totalStock,
     isAvailable: isActuallyAvailable,
     cursor, 
@@ -157,13 +163,9 @@ const transformProductDetails = (product) => {
     price: priceObj?.amount ?? 0,
     currency: priceObj?.currency || 'IRR',
     
-    // تصاویر
-    thumbnail: product.thumbnail ? { url: product.thumbnail.url, alt: product.thumbnail.alt } : { url: product.media?.[0]?.url },
-    media: product.media?.map(m => ({ 
-        url: m.url, 
-        alt: m.alt,
-        type: m.type 
-    })) || [],
+    // تصاویر - از Saleor به صورت مستقیم
+    thumbnail: product.thumbnail || { url: product.media?.[0]?.url },
+    media: product.media || [],
 
     // ویژگی‌ها و متغیرها
     attributes: product.attributes?.map(a => ({

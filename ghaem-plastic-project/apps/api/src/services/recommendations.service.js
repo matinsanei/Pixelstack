@@ -35,7 +35,7 @@ const transformProduct = (productNode) => {
     slug: productNode.slug,
     price: productNode.pricing?.priceRange?.start?.gross?.amount,
     originalPrice: productNode.pricing?.priceRange?.stop?.gross?.amount,
-    image: productNode.thumbnail?.url, // ۳. اصلاح فیلد تصویر
+    image: productNode.thumbnail?.url,
     stock: totalStock,
     isAvailable: productNode.isAvailable && totalStock > 0,
     category: productNode.category?.name,

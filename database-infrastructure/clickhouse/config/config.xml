@@ -4,7 +4,8 @@
         <console>1</console>
     </logger>
     
-    <listen_host>::</listen_host>
+    <!-- Listen on IPv4 only to avoid IPv6 issues -->
+    <listen_host>0.0.0.0</listen_host>
     <http_port>8123</http_port>
     <tcp_port>9000</tcp_port>
     <!-- Prometheus metrics endpoint for ClickHouse -->
@@ -20,6 +21,8 @@
     <tmp_path>/var/lib/clickhouse/tmp/</tmp_path>
     <users_config>users.xml</users_config>
 
+    <!-- Remote servers disabled for now - can be enabled when needed -->
+    <!--
     <remote_servers>
         <ignite_cluster>
             <shard>
@@ -36,4 +39,5 @@
             </shard>
         </ignite_cluster>
     </remote_servers>
+    -->
 </clickhouse>

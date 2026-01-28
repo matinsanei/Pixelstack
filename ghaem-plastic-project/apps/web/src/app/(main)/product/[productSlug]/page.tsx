@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import ProductDetailClient from './ProductDetailClient';
 import { fetchProductBySlug } from '@/services/product.api.service';
 import type { Metadata } from 'next';
+import { ProductSchema } from '@/components/schemas/ProductSchema';
+import { BreadcrumbSchema } from '@/components/schemas/BreadcrumbSchema';
 
 // ============================================================================
 // NEXT.JS PERFORMANCE OPTIMIZATIONS
@@ -10,14 +12,45 @@ import type { Metadata } from 'next';
 // ✅ Enable ISR (Incremental Static Regeneration)
 export const revalidate = 300; // Revalidate every 5 minutes
 
-// ✅ Generate static params for popular products (Optional - برای بهترین محصولات)
-// export async function generateStaticParams() {
-//   // این رو بعداً می‌تونی uncomment کنی و محصولات پرفروش رو pre-render کنی
-//   return [
-//     { productSlug: 'popular-product-1' },
-//     { productSlug: 'popular-product-2' },
-//   ];
-// }
+// ✅ Allow dynamic params for products not in generateStaticParams
+// این محصولات در اولین request به صورت dynamic render می‌شوند
+// و سپس cache می‌شوند تا ISR کار کند
+export const dynamicParams = true;
+
+// ✅ Generate static params for popular/featured products
+// این محصولات در build time pre-render می‌شوند
+export async function generateStaticParams() {
+  try {
+    const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
+    
+    // فقط محصولات پرفروش/ویژه را pre-render می‌کنیم (20 محصول اول)
+    const response = await fetch(`${API_BASE_URL}/api/products`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        first: 20, // فقط 20 محصول برتر
+        sortBy: { field: 'CREATED_AT', direction: 'DESC' },
+        filter: {},
+      }),
+      next: { revalidate: 86400 }, // Revalidate daily
+    });
+    
+    if (!response.ok) {
+      console.warn('Failed to fetch products for static generation');
+      return [];
+    }
+    
+    const data = await response.json();
+    const products = data?.data?.products?.edges || [];
+    
+    return products.map((edge: { node: { slug: string } }) => ({
+      productSlug: edge.node.slug,
+    }));
+  } catch (error) {
+    console.error('Error in generateStaticParams:', error);
+    return []; // در صورت خطا، هیچ صفحه‌ای pre-render نمی‌شود
+  }
+}
 
 // ✅ Dynamic Metadata for SEO
 export async function generateMetadata({ 
@@ -72,5 +105,31 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  return <ProductDetailClient initialProduct={product} channelSlug={channelSlug} />;
+  // تولید Breadcrumb برای SEO
+  const breadcrumbs = [
+    { name: 'خانه', url: 'https://ignitestack.cloud' },
+    { name: 'محصولات', url: 'https://ignitestack.cloud/products' },
+    { name: product.name, url: `https://ignitestack.cloud/product/${productSlug}` },
+  ];
+
+  return (
+    <>
+      {/* ✅ Structured Data for SEO */}
+      <ProductSchema 
+        product={{
+          name: product.name,
+          description: product.description || null,
+          image: product.image || null,
+          price: product.pricing?.priceRange?.start?.gross?.amount || 0,
+          currency: 'IRR',
+          availability: product.isAvailable ? 'InStock' : 'OutOfStock',
+          brand: 'قائم پلاستیک',
+        }} 
+      />
+      <BreadcrumbSchema items={breadcrumbs} />
+      
+      {/* محتوای اصلی */}
+      <ProductDetailClient initialProduct={product} channelSlug={channelSlug} />
+    </>
+  );
 }

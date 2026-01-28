@@ -6,11 +6,11 @@ import { Toaster } from "sonner";
 import { ApolloWrapper } from "@/lib/apollo-wrapper";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
-import { getServerSession } from "@/lib/auth";
-import type { User } from "@/types";
+import ErrorBoundary from "@/components/ErrorBoundary";
+import { CacheBuster } from "@/components/CacheBuster";
 
-// Force dynamic rendering since we use getServerSession which calls headers()
-export const dynamic = 'force-dynamic';
+// ✅ Removed force-dynamic for better performance
+// Session preferences are fetched with proper caching strategy
 
 export const metadata = {
   title: "IgniteStack Store",
@@ -24,19 +24,17 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const session = await getServerSession();
+  // ✅ Enterprise Solution: Remove server-side session fetch from root layout
+  // This prevents all pages from becoming dynamic due to cookies() call
+  // Protected routes use requireAuthentication() in their page.tsx instead
+  
+  // Static defaults for theme and language
+  const language = 'fa';
+  const theme = 'light';
+  const direction = 'rtl';
 
-  // زبان و تم را از session کاربر یا مقادیر پیش‌فرض می‌خوانیم
-  const user = session?.user as User | undefined;
-  const lang = user?.settings?.language || 'fa';
-  const theme = user?.settings?.theme || 'light';
-  const dir = lang === 'fa' ? 'rtl' : 'ltr';
-
-  // مسیر فعلی را از window.location.pathname یا usePathname بگیرید
-  // چون این فایل سروری است، باید از client component برای شرط استفاده کنیم
   return (
-    // مقادیر داینامیک به تگ <html> پاس داده شده و هشدار هیدراتاسیون خاموش شده است
-    <html lang={lang} dir={dir} className={theme === 'dark' ? 'dark' : ''} suppressHydrationWarning>
+    <html lang={language} dir={direction} className={theme === 'light' ? '' : 'dark'} suppressHydrationWarning>
       <body className="bg-background text-text-primary transition-colors duration-300">
         {/* این اسکریپت برای جلوگیری از "چشمک زدن تم" حیاتی است */}
         <script
@@ -60,15 +58,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             `,
           }}
         />
-        <ApolloWrapper>
-          <AuthProvider initialSession={session}>
-            <CartProvider>
-              <Toaster position="bottom-right" richColors duration={3000} />
-              {children}
-              {/* <PerformanceDashboard /> */}
-            </CartProvider>
-          </AuthProvider>
-        </ApolloWrapper>
+        <CacheBuster />
+        <ErrorBoundary>
+          <ApolloWrapper>
+            {/* ✅ AuthProvider now works with optional session for static pages */}
+            <AuthProvider>
+              <CartProvider>
+                <Toaster position="bottom-right" richColors duration={3000} />
+                {children}
+                {/* <PerformanceDashboard /> */}
+              </CartProvider>
+            </AuthProvider>
+          </ApolloWrapper>
+        </ErrorBoundary>
       </body>
     </html>
   );

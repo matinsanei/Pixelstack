@@ -3,7 +3,6 @@
 import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from "react";
 import api from "../services/api";
 import type { User } from '@/types';
-import type { ServerSession } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 
 interface AuthContextType {
@@ -19,12 +18,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 interface AuthProviderProps {
   children: React.ReactNode;
-  initialSession: ServerSession | null;
+  initialSession?: { user: User; accessToken: string } | null;
 }
 
 const logStyle = "color: #4F46E5; font-weight: bold;";
 
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSession }) => {
+export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSession = null }) => {
   const [user, setUser] = useState<User | null>(initialSession?.user || null);
   const [accessToken, setAccessToken] = useState<string | null>(initialSession?.accessToken || null);
   const [isLoading, setIsLoading] = useState(true);
@@ -53,9 +52,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
-      // ✅ FIX: استفاده از آدرس عمومی برای مرورگر (نه custom-api:3000 که داخلی است)
+      // ✅ استفاده از env variable به جای hardcoded URL
       const apiUrl = typeof window !== 'undefined' 
-        ? 'http://api.ignitestack.cloud'  // Browser: آدرس عمومی
+        ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud')  // Browser: آدرس عمومی
         : (process.env.API_BASE_URL || 'http://custom-api:3000'); // SSR: آدرس داخلی
       
       const userResponse = await fetch(`${apiUrl}/api/auth/me`, {

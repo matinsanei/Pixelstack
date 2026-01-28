@@ -13,9 +13,10 @@ import { logger } from '@/lib/logger';
 const IS_SERVER = typeof window === 'undefined';
 
 // Determine the correct base URL based on environment
+// 🔥 در محیط پروداکشن Docker: همیشه از نام سرویس استفاده کن نه localhost
 const API_BASE = IS_SERVER
-  ? (process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || 'http://custom-api:3000') // Server-side
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud'); // Client-side
+  ? (process.env.API_BASE_URL || 'http://custom-api:3000') // Server-side: اتصال مستقیم به سرویس داکر
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud'); // Client-side: آدرس عمومی
 
 // Clean up trailing slashes
 const API_BASE_URL = API_BASE.replace(/\/$/, '');

@@ -10,33 +10,37 @@ import DashboardSkeleton from "./components/DashboardSkeleton";
 import { DashboardLayoutClient } from "./dashboard-layout.client";
 
 // ابزار واقعی احراز هویت سمت سرور شما
-import { getServerSession } from "@/lib/auth";
+import { requireAuthentication } from "@/components/DynamicPage";
 import type { DashboardData } from "@/types";
 
-// Force dynamic rendering since we use getServerSession and headers()
+// ✅ Mark as dynamic since it requires authentication
+// This page cannot be statically generated
 export const dynamic = 'force-dynamic';
 
-// ✅ اصلاح شد: پیشوند /api از اینجا حذف می‌شود تا با سایر بخش‌های پروژه هماهنگ باشد
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.API_BASE_URL || 'http://custom-api:3000';
+// ===========================================================================
+// Smart SSR/Client Detection for API Base URL
+// ===========================================================================
+const IS_SERVER = typeof window === 'undefined';
+
+// SSR uses internal service mesh (low latency), Client uses load balancer
+const API_BASE_URL = IS_SERVER
+  ? (process.env.API_BASE_URL || 'http://custom-api:3000')          // Server: Direct Service Mesh
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud'); // Browser: Load Balancer
 
 export default async function DashboardPage() {
 
-  const session = await getServerSession();
-
-  if (!session?.accessToken) {
-    redirect('/auth/login?reason=unauthenticated');
-  }
+  // ✅ Enterprise: Use authentication wrapper that forces dynamic rendering
+  const session = await requireAuthentication();
 
   let dashboardData: DashboardData;
 
   try {
-    const cookieHeader = (await headers()).get("cookie");
     const fetchOptions = {
         headers: {
             'Authorization': `Bearer ${session.accessToken}`,
-            ...(cookieHeader && { 'Cookie': cookieHeader }),
         },
-        cache: "no-store" as const,
+        // ✅ Dashboard data can be cached for 60 seconds per user
+        next: { revalidate: 60 },
     };
 
     // ✅ اصلاح شد: پیشوند /api به صورت دستی به مسیرها اضافه می‌شود

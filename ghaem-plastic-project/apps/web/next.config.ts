@@ -21,9 +21,9 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https: http:;
+  img-src 'self' data: blob: https: http: media.ignitestack.cloud api-saleor.ignitestack.cloud;
   font-src 'self' data:;
-  connect-src 'self' http://api.ignitestack.cloud http://192.168.183.128:9005;
+  connect-src 'self' http://api.ignitestack.cloud http://media.ignitestack.cloud;
   frame-ancestors 'self';
 `.replace(/\s{2,}/g, ' ').trim();
 
@@ -108,6 +108,14 @@ interface WebpackContext {
 }
 
 const nextConfig: NextConfig = {
+  // ===========================================================================
+  // ENVIRONMENT VARIABLES - INLINE AT BUILD TIME
+  // ===========================================================================
+  env: {
+    API_BASE_URL: process.env.API_BASE_URL || 'http://custom-api:3000',
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud',
+  },
+  
   // ===========================================================================
   // OUTPUT & BUILD
   // ===========================================================================
@@ -305,11 +313,17 @@ const nextConfig: NextConfig = {
   // ===========================================================================
   images: {
     remotePatterns: [
-      // MinIO
+      // MinIO Media Server - Production Domain
       { 
         protocol: 'http', 
-        hostname: '192.168.183.128', 
-        port: '9005',
+        hostname: 'media.ignitestack.cloud', 
+        pathname: '/**'
+      },
+      // MinIO Load Balancer - Internal Direct Access
+      { 
+        protocol: 'http', 
+        hostname: 'minio-lb', 
+        port: '9000',
         pathname: '/**'
       },
       // API Domain
@@ -323,6 +337,12 @@ const nextConfig: NextConfig = {
         hostname: 'api.ignitestack.cloud',
         pathname: '/**'
       },
+      // Saleor API - accessible through Traefik
+      { 
+        protocol: 'http', 
+        hostname: 'api-saleor.ignitestack.cloud',
+        pathname: '/**'
+      },
       // CMS
       { 
         protocol: 'http', 
@@ -334,13 +354,6 @@ const nextConfig: NextConfig = {
         hostname: 'strapi', 
         port: '1337', 
         pathname: '/uploads/**' 
-      },
-      // Development
-      { 
-        protocol: 'http', 
-        hostname: 'localhost', 
-        port: '8000',
-        pathname: '/**'
       }
     ],
     

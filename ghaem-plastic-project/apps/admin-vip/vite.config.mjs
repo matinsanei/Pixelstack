@@ -25,6 +25,20 @@ export default defineConfig({
       'all',
       '.amazonaws.com',
       '.builtwithrocket.new',
-    ]
+    ],
+    // Proxy configuration to handle CORS issues
+    proxy: {
+      '/graphql': {
+        target: 'http://api-saleor.ignitestack.cloud',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (path) => path.replace(/^\/graphql/, '/graphql')
+      },
+      '/api': {
+        target: 'http://api.ignitestack.cloud',
+        changeOrigin: true,
+        secure: false
+      }
+    }
   }
 });

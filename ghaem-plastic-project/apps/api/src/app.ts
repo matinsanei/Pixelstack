@@ -88,10 +88,9 @@ const createApp = (): Express => {
       'Accept', 
       'Origin', 
       'x-device-id',
-      
-      // 👇👇👇 این دو تا رو اضافه کن تا مشکل قرمز حل بشه 👇👇👇
       'Cache-Control',
-      'Pragma' 
+      'Pragma',
+      'Expires'
     ],
     exposedHeaders: ['X-Total-Count', 'X-Page-Count'],
     maxAge: 86400, // 24 ساعت

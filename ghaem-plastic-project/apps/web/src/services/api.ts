@@ -104,7 +104,7 @@ const api: AxiosInstance = axios.create({
   withCredentials: true,
   timeout: REQUEST_TIMEOUT,
   headers: {
-    'Content-Type': 'application/json', // هدر پیش‌فرض
+    'Content-Type': 'application/json',
   },
 });
 

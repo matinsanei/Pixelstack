@@ -42,6 +42,9 @@ ENV API_BASE_URL=$API_BASE_URL
 # 👈 کپی کردن همه چیز از استیج قبلی (شامل node_modules)
 COPY --from=deps /app .
 
+# 🔥 کپی کردن .env.local برای build-time
+COPY ./ghaem-plastic-project/apps/web/.env.local ./ghaem-plastic-project/apps/web/.env.local
+
 # Build the Next.js app
 RUN cd ghaem-plastic-project && pnpm --filter web build
 

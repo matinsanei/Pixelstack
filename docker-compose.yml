@@ -17,9 +17,9 @@ services:
       - "--log.level=INFO"
       - "--accesslog=true"
     ports:
-      - "80:80"
-      - "443:443"
-      - "8080:8080" # داشبور ترافیک
+      - "80:80"        # Traefik HTTP
+      - "443:443"      # Traefik HTTPS
+      - "8089:8080"    # Traefik Dashboard (changed from 8080 to avoid conflict with HAProxy)
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
       - "./traefik/letsencrypt:/letsencrypt"
@@ -32,6 +32,58 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 1.1. Verdaccio Local Registry (Dependency Cache)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  verdaccio:
+    image: verdaccio/verdaccio
+    container_name: ignitestack_verdaccio
+    ports:
+      - "4873:4873"
+    volumes:
+      - ./verdaccio/storage:/verdaccio/storage
+      - ./verdaccio/config:/verdaccio/conf
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:4873/-/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 1.2. Operations Center (Rust-based Management & Troubleshooting CLI/API)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  ops-center:
+    build:
+      context: ./rust-gateway
+      dockerfile: Dockerfile
+    container_name: ignitestack_ops_center
+    ports:
+      - "10101:10101"
+    environment:
+      - RUST_LOG=info
+      - OPS_API_URL=http://ops-center:10101
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://ops-center:10101/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ops-center.rule=Host(`ops.ignitestack.cloud`)"
+      - "traefik.http.routers.ops-center.entrypoints=web"
+      - "traefik.http.services.ops-center.loadbalancer.server.port=10101"
+      - "traefik.docker.network=ignitestack-network"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 2. PostgreSQL Cluster (Infrastructure DB)
@@ -367,7 +419,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
+      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
     ports:
       - "9100:9000"
       - "9101:9001"
@@ -387,7 +439,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
+      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
     ports:
       - "9110:9000"
       - "9111:9001"
@@ -407,7 +459,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
+      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
     ports:
       - "9120:9000"
       - "9121:9001"
@@ -427,7 +479,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://192.168.183.128:5115
+      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
     ports:
       - "9130:9000"
       - "9131:9001"
@@ -454,6 +506,12 @@ services:
     networks:
       - ignitestack-network
     restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.minio-media.rule=Host(`media.ignitestack.cloud`)"
+      - "traefik.http.routers.minio-media.entrypoints=web"
+      - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
+      - "traefik.docker.network=ignitestack-network"
 
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -478,7 +536,8 @@ services:
       # Format: redis://:<PASSWORD>@<HOST>:<PORT>
       - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379 
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - STRAPI_API_URL=http://strapi:1337
+      - STRAPI_API_URL=http://strapi-enterprise:1337
+      - STRAPI_API_TOKEN=${STRAPI_API_TOKEN}
       # Postgres connection (used by drizzle config)
       - DB_HOST=${DB_HOST:-postgres-primary}
       - DB_PORT=${DB_PORT:-5432}
@@ -492,10 +551,25 @@ services:
         condition: service_healthy
       postgres-primary:
         condition: service_healthy
+      saleor-api:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      strapi-enterprise:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.cloud`) || Host(`192.168.183.128`)"
+      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.cloud`) || Host(`127.0.0.1`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
+      # Compression middleware برای API
+      - "traefik.http.routers.custom-api.middlewares=api-compress"
+      - "traefik.http.middlewares.api-compress.compress=true"
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
 
@@ -504,12 +578,23 @@ services:
       build:
         context: .
         dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
+        args:
+          # 🔥 پاس کردن environment variables به build time
+          - API_BASE_URL=http://custom-api:3000
+          - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
       container_name: ignitestack_web_frontend
       
       # DNS برای حل مشکل دانلود پکیج‌ها در بیلد (اختیاری ولی خوبه باشه)
       dns:
         - 8.8.8.8
         - 1.1.1.1
+      
+      # Map domains to host machine for Traefik routing
+      extra_hosts:
+        - "media.ignitestack.cloud:host-gateway"
+        - "api-saleor.ignitestack.cloud:host-gateway"
+        - "api.ignitestack.cloud:host-gateway"
+        - "cms.ignitestack.cloud:host-gateway"
   
       environment:
         - NODE_ENV=production
@@ -540,18 +625,22 @@ services:
         # 5. اتصال داخلی به Strapi (بسیار مهم برای SSR)
         # اشاره مستقیم به اسم کانتینر استرپی
         - STRAPI_API_URL=http://strapi-enterprise:1337
-        # Map hostnames to the host VM IP inside the container (like /etc/hosts)
-      extra_hosts:
-          - "ignitestack.cloud:192.168.183.128"
-          - "cms.ignitestack.cloud:192.168.183.128"
-          - "api.ignitestack.cloud:192.168.183.128"
+        
+        # 6. MinIO Media Server URLs
+        # Public URL (for client-side image requests)
+        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-http://media.ignitestack.cloud}
+        # Internal URL (for server-side image optimization - CRITICAL FIX)
+        - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
   
       env_file:
         - .env
       
-      # منتظر ماندن برای بالا آمدن API اصلی
+      # منتظر ماندن برای بالا آمدن API اصلی و MinIO
       depends_on:
-        - custom-api
+        custom-api:
+          condition: service_healthy
+        minio-lb:
+          condition: service_started
       
       restart: unless-stopped
       
@@ -565,14 +654,26 @@ services:
             cpus: '2.0'
             memory: 1.5G
       
+      # healthcheck:
+      #   test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000"]
+      #   interval: 30s
+      #   timeout: 10s
+      #   retries: 5
+      #   start_period: 120s
+      
       # ------------------- تنظیمات Traefik -------------------
+      # NOTE: Traefik now routes through HAProxy for enterprise performance
+      # Main domain is handled by HAProxy (see haproxy-lb service)
       labels:
-        - "traefik.enable=true"
-        # دامنه سایت اصلی فروشگاه
-        - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.cloud`)"
-        - "traefik.http.routers.web-frontend.entrypoints=web"
+        - "traefik.enable=false"
+        # دامنه سایت اصلی فروشگاه - DISABLED (using HAProxy)
+        # - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.cloud`)"
+        # - "traefik.http.routers.web-frontend.entrypoints=web"
+        # Compression middleware برای سرعت بالا - MOVED to HAProxy
+        # - "traefik.http.routers.web-frontend.middlewares=web-compress"
+        # - "traefik.http.middlewares.web-compress.compress=true"
         # اشاره به پورت داخلی 3000 (پورت استاندارد Next.js)
-        - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
+        # - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
         # تضمین اتصال به شبکه درست
         - "traefik.docker.network=ignitestack-network"
   
@@ -601,7 +702,10 @@ services:
     env_file:
       - .env
     depends_on:
-      - custom-api
+      custom-api:
+        condition: service_healthy
+      saleor-api:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - ignitestack-network
@@ -670,6 +774,12 @@ services:
     depends_on:
       postgres-primary:
          condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:1337/admin"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.cloud`)"
@@ -698,6 +808,12 @@ services:
         condition: service_healthy
       saleor-redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     volumes:
       - saleor-media:/app/media
       - ./saleor-core/saleor:/app/saleor
@@ -710,15 +826,18 @@ services:
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - DASHBOARD_URL=http://dashboard.ignitestack.cloud
-      - ALLOWED_HOSTS=api.ignitestack.cloud,localhost,127.0.0.1,saleor-api
+      - ALLOWED_HOSTS=api.ignitestack.cloud,api-saleor.ignitestack.cloud,localhost,127.0.0.1,saleor-api
       - SITE_SETTINGS_DOMAIN=api.ignitestack.cloud
-      - ALLOWED_CLIENT_HOSTS=http://ignitestack.cloud,https://ignitestack.cloud,http://localhost:3000
+      - ALLOWED_CLIENT_HOSTS=dashboard.ignitestack.cloud,ignitestack.cloud,127.0.0.1:3000,127.0.0.1:9000
       - SITE_SETTINGS_NAME=IgniteStack
+      - EMAIL_URL=smtp://mailpit:1025
+      - DEFAULT_FROM_EMAIL=noreply@ignitestack.cloud
+      - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
-      - AWS_MEDIA_CUSTOM_DOMAIN=192.168.183.128:9005/saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.ignitestack.cloud/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=http:"
@@ -731,6 +850,16 @@ services:
       - "traefik.http.routers.saleor-api.rule=Host(`api.ignitestack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
       - "traefik.http.routers.saleor-api.service=saleor-api"
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
+      # Dedicated API domain with CORS
+      - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.ignitestack.cloud`)"
+      - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
+      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
+      # CORS middleware
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=*"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
   saleor-dashboard:
     image: ghcr.io/saleor/saleor-dashboard:3.22
@@ -792,6 +921,7 @@ services:
     depends_on:
       - saleor-redis
       - saleor-db
+      - mailpit
     volumes:
       - saleor-media:/app/media
       - ./saleor-core/saleor:/app/saleor
@@ -802,11 +932,18 @@ services:
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
+      - EMAIL_URL=smtp://mailpit:1025
+      - DEFAULT_FROM_EMAIL=noreply@ignitestack.cloud
+      - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+      - DASHBOARD_URL=http://dashboard.ignitestack.cloud
+      - ALLOWED_HOSTS=api.ignitestack.cloud,api-saleor.ignitestack.cloud,localhost,127.0.0.1,saleor-api
+      - SITE_SETTINGS_DOMAIN=api.ignitestack.cloud
+      - ALLOWED_CLIENT_HOSTS=dashboard.ignitestack.cloud,ignitestack.cloud,127.0.0.1:3000,127.0.0.1:9000
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
-      - AWS_MEDIA_CUSTOM_DOMAIN=192.168.183.128:9005/saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.ignitestack.cloud/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=http:"
@@ -880,9 +1017,161 @@ services:
 
   # ... ادامه در بخش آخر (Monitoring & Volumes) ...
 
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 9. Performance Layer - HAProxy + Varnish + NGINX Cluster
+  # ENTERPRISE MODE: Main entry point for ignitestack.cloud traffic
+  # ═══════════════════════════════════════════════════════════════════════════════
+  
+  haproxy-lb:
+    image: haproxy:3.0-alpine
+    container_name: haproxy-lb
+    restart: always
+    ports:
+      - "8080:80"      # HAProxy HTTP - Alternative direct access
+      - "8443:443"     # HAProxy HTTPS
+      - "8404:8404"    # Stats + Prometheus metrics
+    volumes:
+      - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - haproxy_logs:/var/log/haproxy
+    # Traefik routing - Main domain routes through HAProxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.haproxy.rule=Host(`ignitestack.cloud`)"
+      - "traefik.http.routers.haproxy.entrypoints=web"
+      - "traefik.http.services.haproxy.loadbalancer.server.port=80"
+      - "traefik.docker.network=ignitestack-network"
+    networks:
+      - ignitestack-network
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 2G
+        reservations:
+          cpus: '2'
+          memory: 1G
+    sysctls:
+      net.core.somaxconn: 65535
+      net.ipv4.ip_local_port_range: "1024 65535"
+      net.ipv4.tcp_tw_reuse: 1
+      net.ipv4.tcp_fin_timeout: 15
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+      nproc:
+        soft: 65535
+        hard: 65535
+    # healthcheck:
+    #   test: ["CMD", "wget", "-q", "--spider", "http://localhost:8404/stats"]
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 3
+    #   start_period: 30s
+    depends_on:
+      varnish-cache:
+        condition: service_healthy
+      nginx-static:
+        condition: service_healthy
+      web-frontend:
+        condition: service_started
+
+  varnish-cache:
+    image: varnish:7.5-alpine
+    container_name: varnish-cache
+    restart: always
+    environment:
+      - VARNISH_SIZE=10G
+      - VARNISH_HTTP_PORT=80
+    command:
+      - "-p"
+      - "thread_pool_min=200"
+      - "-p"
+      - "thread_pool_max=4000"
+      - "-p"
+      - "thread_pools=4"
+      - "-p"
+      - "workspace_client=128k"
+      - "-p"
+      - "workspace_backend=128k"
+      - "-p"
+      - "http_resp_hdr_len=32768"
+      - "-p"
+      - "http_resp_size=65536"
+      - "-p"
+      - "nuke_limit=500"
+      - "-p"
+      - "lru_interval=10"
+    volumes:
+      - ./performance/varnish/default.vcl:/etc/varnish/default.vcl:ro
+      - varnish_cache:/var/lib/varnish
+    networks:
+      - ignitestack-network
+    expose:
+      - "80"
+    deploy:
+      resources:
+        limits:
+          cpus: '8'
+          memory: 12G
+        reservations:
+          cpus: '4'
+          memory: 10G
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      memlock:
+        soft: -1
+        hard: -1
+    healthcheck:
+      test: ["CMD", "varnishadm", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      - web-frontend
+
+  nginx-static:
+    image: fholzer/nginx-brotli:latest
+    container_name: nginx-static
+    restart: always
+    volumes:
+      - ./performance/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx_cache:/var/cache/nginx
+      - ./ghaem-plastic-project/apps/web/public:/var/www/static:ro
+    networks:
+      - ignitestack-network
+    expose:
+      - "80"
+      - "9113"
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 4G
+        reservations:
+          cpus: '2'
+          memory: 2G
+    sysctls:
+      net.core.somaxconn: 65535
+      net.ipv4.tcp_tw_reuse: 1
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      - web-frontend
 
   # ═══════════════════════════════════════════════════════════════════════════════
-  # 9. Monitoring & Admin Tools
+  # 10. Monitoring & Admin Tools
   # ═══════════════════════════════════════════════════════════════════════════════
 
   prometheus:
@@ -1007,6 +1296,11 @@ volumes:
   prometheus_data:
   grafana_data:
   pgadmin_data:
+  
+  # --- Performance Layer ---
+  varnish_cache:
+  nginx_cache:
+  haproxy_logs:
   
   # --- Application Specific ---
   mongodb_data:

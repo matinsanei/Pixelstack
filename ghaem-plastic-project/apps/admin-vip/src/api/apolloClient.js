@@ -34,6 +34,10 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
 // Main HTTP link for API
 const httpLink = createHttpLink({
   uri: import.meta.env.VITE_API_URL,
+  credentials: 'include',
+  fetchOptions: {
+    mode: 'cors',
+  },
 });
 
 // Link to add token to request headers (customize as needed)

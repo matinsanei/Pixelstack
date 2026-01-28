@@ -30,7 +30,10 @@ COPY ghaem-plastic-project/packages ./packages
 COPY ghaem-plastic-project/apps/api/package.json ./apps/api/package.json
 
 # تنظیمات شبکه pnpm و نصب وابستگی‌ها
-RUN pnpm config set registry https://registry.npmjs.org \
+# استفاده از --mount=type=cache برای کش کردن پکیج‌ها و جلوگیری از دانلود مجدد
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm config set store-dir /root/.local/share/pnpm/store \
+ && pnpm config set registry https://registry.npmjs.org \
  && pnpm config set fetch-retries 5 \
  && pnpm config set fetch-retry-mintimeout 20000 \
  && pnpm config set fetch-retry-maxtimeout 120000 \

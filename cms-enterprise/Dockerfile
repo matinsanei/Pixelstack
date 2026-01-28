@@ -2,39 +2,46 @@
 #  IgniteStack - Strapi Enterprise Dockerfile (Final Floating Version)
 # ==============================================================================
 
-FROM node:18-slim
+# استفاده از syntax جدید برای قابلیت‌های کش پیشرفته
+# syntax=docker/dockerfile:1
 
-# 1. نصب ابزارهای سیستم
-RUN apt-get update && apt-get install -y \
+FROM node:20-slim
+
+# 1. نصب ابزارهای سیستم و PNPM
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y \
     libvips-dev \
     git \
     python3 \
     make \
     g++ \
-    && rm -rf /var/lib/apt/lists/*
+    curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g pnpm
 
 WORKDIR /opt/app
 
-# 2. تنظیمات شبکه
-RUN npm config set fetch-retry-maxtimeout 60000 \
-    && npm config set fetch-retry-mintimeout 10000 \
-    && npm config set fetch-retries 3 \
-    && npm config set registry https://registry.npmjs.org/
-
-# 3. فقط پکیج.جیسون
+# 2. کپی فایل‌های پروژه
 COPY package.json ./
 
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 ENV NODE_ENV=development
 
-# 4. نصب (NPM خودش بهترین نسخه 5 رو پیدا میکنه)
-RUN npm install --no-audit --fund
+# 3. نصب وابستگی‌ها با PNPM (بسیار سریع‌تر و مقاوم‌تر در برابر قطعی شبکه)
+# تنظیمات timeout بالا و غیرفعال کردن strict-ssl برای شرایط شبکه ناپایدار
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm config set store-dir /root/.local/share/pnpm/store \
+    && pnpm config set registry https://registry.npmjs.org/ \
+    && pnpm config set network-timeout 300000 \
+    && pnpm config set fetch-retries 5 \
+    && pnpm config set strict-ssl false \
+    && pnpm install --no-frozen-lockfile
 
-# 5. بیلد نهایی
+# 5. کپی سورس
 COPY . .
-RUN npm run build
 
 ENV PATH /opt/app/node_modules/.bin:$PATH
 EXPOSE 1337
 
-CMD ["npm", "run", "develop"]
+CMD ["pnpm", "run", "develop"]

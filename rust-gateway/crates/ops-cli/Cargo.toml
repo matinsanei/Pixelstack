@@ -1,0 +1,15 @@
+[package]
+name = "ops-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ops-core = { path = "../ops-core" }
+clap.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

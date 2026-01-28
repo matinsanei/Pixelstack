@@ -44,7 +44,8 @@ const fetchInitialCart = async (checkoutId: string | null) => {
     const response = await fetch(`${process.env.API_BASE_URL || 'http://custom-api:3000'}/api/cart`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store', // اطمینان از تازه‌ترین اطلاعات
+      // ✅ ISR: Revalidate every 1 minute (60s) for cart freshness
+      next: { revalidate: 60 },
     });
 
     if (!response.ok) {

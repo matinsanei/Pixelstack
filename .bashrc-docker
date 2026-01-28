@@ -1,0 +1,30 @@
+docker() {
+  if [[ "$1" == "compose" && "$2" == "up" ]]; then
+    # Define colors
+    BLUE='\033[0;34m'
+    CYAN='\033[0;36m'
+    RED='\033[0;31m'
+    NC='\033[0m' # No Color
+    
+    echo ""
+    echo -e "${RED}IGNITE${NC}${CYAN}STACK${NC} ${BLUE}ENTERPRISE EDITION${NC}"
+    echo ""
+    echo -e "${BLUE}      +--------------+${NC}"
+    echo -e "${BLUE}     /|             /|${NC}"
+    echo -e "${BLUE}    / |            / |${NC}"
+    echo -e "${BLUE}   *--+-----------*  |${NC}"
+    echo -e "${BLUE}   |  |  ${CYAN}[---]${BLUE}    |  |${NC}   Status: ${CYAN}BOOTING${NC}"
+    echo -e "${BLUE}   |  |  ${CYAN}[---]${BLUE}    |  |${NC}   Mem:    ${CYAN}ALLOCATED${NC}"
+    echo -e "${BLUE}   |  |  ${CYAN}[---]${BLUE}    |  |${NC}   Net:    ${CYAN}BRIDGED${NC}"
+    echo -e "${BLUE}   |  +-----------+--+${NC}"
+    echo -e "${BLUE}   | /            | /${NC}"
+    echo -e "${BLUE}   |/             |/${NC}"
+    echo -e "${BLUE}   *--------------*${NC}"
+    echo ""
+    echo -e "${RED}[!]${NC} Sending wake-up signal to daemon..."
+    echo ""
+  fi
+  command docker "$@"
+}
+
+

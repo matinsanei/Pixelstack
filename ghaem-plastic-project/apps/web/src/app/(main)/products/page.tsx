@@ -7,8 +7,15 @@ import { ActiveFilters, SortValue, FilterItem, ALL_SORT_VALUES } from '@/types/f
 import NavigationMenu from '@/components/ui/NavigationMenu';
 import { ErrorBoundary } from '@/utils/ErrorBoundary';
 
-// تعریف پایه URL از متغیر محیطی یا مقدار پیش‌فرض
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.API_BASE_URL || 'http://custom-api:3000';
+// ===========================================================================
+// Smart SSR/Client Detection for API Base URL
+// ===========================================================================
+const IS_SERVER = typeof window === 'undefined';
+
+// SSR uses internal service mesh (low latency), Client uses load balancer
+const API_BASE_URL = IS_SERVER
+  ? (process.env.API_BASE_URL || 'http://custom-api:3000')          // Server: Direct Service Mesh
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud'); // Browser: Load Balancer
 
 const isValidSortValue = (sort: string): sort is SortValue => {
   return (ALL_SORT_VALUES as string[]).includes(sort);
@@ -90,7 +97,8 @@ async function ProductListDataContainer({ searchParams }: { searchParams: Promis
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
-      cache: 'no-store',
+      // ✅ ISR: Revalidate every 5 minutes (300s) for fresh product data
+      next: { revalidate: 300 },
     });
 
     if (!response.ok) {

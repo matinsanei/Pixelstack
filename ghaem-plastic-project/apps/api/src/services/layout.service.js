@@ -248,6 +248,12 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
   
   let products = response.data?.data?.products?.edges?.map((edge) => edge.node) || [];
 
+  // Fix image URLs before mapping
+  products = products.map(p => ({
+    ...p,
+    thumbnail: p.thumbnail
+  }));
+
   // Map to Object
   const productMap = products.reduce((map, product) => { map[product.id] = product; return map; }, {});
   

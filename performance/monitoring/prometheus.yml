@@ -1,0 +1,89 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Prometheus Configuration - Performance Monitoring
+# Target: Real-time metrics for 700K concurrent users
+# ═══════════════════════════════════════════════════════════════════════════════
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'ignitestack-production'
+    environment: 'production'
+
+# Alertmanager configuration (optional)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Scrape configurations
+scrape_configs:
+  # ═════════════════════════════════════════════════════════════════════════
+  # HAProxy Metrics
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'haproxy'
+    static_configs:
+      - targets: ['haproxy:8404']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # NGINX Metrics
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'nginx'
+    static_configs:
+      - targets: ['nginx-static:9113']
+    scrape_interval: 10s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # Next.js Frontend Cluster
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'nextjs-frontend'
+    static_configs:
+      - targets: 
+          - 'web-frontend-1:3000'
+          - 'web-frontend-2:3000'
+          - 'web-frontend-3:3000'
+          - 'web-frontend-4:3000'
+    metrics_path: '/api/metrics'
+    scrape_interval: 10s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # Custom API
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'custom-api'
+    static_configs:
+      - targets: ['custom-api:3000']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # Redis Monitoring
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+    scrape_interval: 15s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # PostgreSQL Monitoring
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+    scrape_interval: 15s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # Node Exporter (System Metrics)
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+    scrape_interval: 15s
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # Prometheus Self-Monitoring
+  # ═════════════════════════════════════════════════════════════════════════
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
