@@ -43,9 +43,8 @@
     "embla-carousel-react": "^8.1.8",
     "embla-carousel-autoplay": "^8.1.8",
     "lucide-react": "^0.484.0",
-    "@apollo/client": "^3.13.8",
-    "@apollo/experimental-nextjs-app-support": "^0.10.0",
     "graphql": "^16.11.0",
+    "graphql-request": "^7.1.0",
     "uuid": "^9.0.1",
     "html-react-parser": "^5.1.10",
     "axios": "^1.8.4"

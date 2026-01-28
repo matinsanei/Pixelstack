@@ -3,7 +3,6 @@
 import "./globals.css";
 import type { Viewport } from 'next';
 import { Toaster } from "sonner";
-import { ApolloWrapper } from "@/lib/apollo-wrapper";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -60,16 +59,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         <CacheBuster />
         <ErrorBoundary>
-          <ApolloWrapper>
-            {/* ✅ AuthProvider now works with optional session for static pages */}
-            <AuthProvider>
-              <CartProvider>
-                <Toaster position="bottom-right" richColors duration={3000} />
-                {children}
-                {/* <PerformanceDashboard /> */}
-              </CartProvider>
-            </AuthProvider>
-          </ApolloWrapper>
+          {/* ✅ AuthProvider now works with optional session for static pages */}
+          <AuthProvider>
+            <CartProvider>
+              <Toaster position="bottom-right" richColors duration={3000} />
+              {children}
+              {/* <PerformanceDashboard /> */}
+            </CartProvider>
+          </AuthProvider>
         </ErrorBoundary>
       </body>
     </html>

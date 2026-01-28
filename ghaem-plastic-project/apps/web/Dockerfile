@@ -25,7 +25,7 @@ COPY ./ghaem-plastic-project/apps ./ghaem-plastic-project/apps
 # ⚡ نصب با BuildKit cache mount - خیلی سریعتر از install معمولی!
 # Note: Using --no-frozen-lockfile until pnpm-lock.yaml is fixed
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    cd ghaem-plastic-project && pnpm install --filter web... --no-frozen-lockfile
+    cd ghaem-plastic-project && pnpm install --filter web... --frozen-lockfile
 
 # ===== STAGE 2: Builder =====
 FROM node:18-alpine AS builder
