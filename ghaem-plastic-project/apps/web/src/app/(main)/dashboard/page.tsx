@@ -23,7 +23,7 @@ const IS_SERVER = typeof window === 'undefined';
 // SSR uses internal service mesh (low latency), Client uses load balancer
 const API_BASE_URL = IS_SERVER
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')          // Server: Direct Service Mesh
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud'); // Browser: Load Balancer
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud'); // Browser: Load Balancer
 
 export default async function DashboardPage() {
 

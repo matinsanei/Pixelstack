@@ -1,5 +1,5 @@
 # ==============================================================================
-#  IgniteStack - Strapi Enterprise Dockerfile (Final Floating Version)
+#  PixelStack - Strapi Enterprise Dockerfile (Final Floating Version)
 # ==============================================================================
 
 # استفاده از syntax جدید برای قابلیت‌های کش پیشرفته

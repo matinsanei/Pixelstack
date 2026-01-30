@@ -1,4 +1,4 @@
-# 🚀 IgniteStack Monitoring Stack
+# 🚀 PixelStack Monitoring Stack
 
 Complete enterprise-grade monitoring infrastructure with Prometheus, Grafana, and comprehensive alerting.
 
@@ -154,7 +154,7 @@ curl http://localhost:3000/metrics
 
 1. Open Grafana: http://localhost:3001
 2. Login (admin / admin)
-3. Navigate to "Dashboards" → "IgniteStack"
+3. Navigate to "Dashboards" → "PixelStack"
 4. Available dashboards:
    - **API Performance**: Real-time performance metrics
    - **Business Metrics**: KPIs and business analytics
@@ -177,7 +177,7 @@ database-infrastructure/
 │   │   │   ├── datasources/
 │   │   │   │   └── prometheus.yml     # Auto-configure datasource
 │   │   │   └── dashboards/
-│   │   │       └── ignitestack.yml    # Auto-load dashboards
+│   │   │       └── pixelstack.yml    # Auto-load dashboards
 │   │   └── dashboards/
 │   │       ├── api-performance.json   # API dashboard
 │   │       └── business-metrics.json  # Business dashboard
@@ -250,7 +250,7 @@ Uncomment Slack/PagerDuty sections if needed.
 **1. Define metric in metrics.service.ts:**
 ```typescript
 export const customMetric = new promClient.Counter({
-  name: 'ignitestack_custom_metric_total',
+  name: 'pixelstack_custom_metric_total',
   help: 'Description of custom metric',
   labelNames: ['label1', 'label2']
 });
@@ -266,7 +266,7 @@ customMetric.inc({ label1: 'value1', label2: 'value2' });
 - **Summary**: Similar to histogram with quantiles
 
 **3. Best Practices:**
-- Use descriptive names with `ignitestack_` prefix
+- Use descriptive names with `pixelstack_` prefix
 - Add helpful descriptions
 - Use labels for dimensions (but not too many)
 - Keep cardinality low (<1000 unique combinations)
@@ -277,19 +277,19 @@ customMetric.inc({ label1: 'value1', label2: 'value2' });
 
 ```promql
 # Request rate over last 5 minutes
-rate(ignitestack_http_requests_total[5m])
+rate(pixelstack_http_requests_total[5m])
 
 # P95 response time
-histogram_quantile(0.95, rate(ignitestack_http_request_duration_seconds_bucket[5m]))
+histogram_quantile(0.95, rate(pixelstack_http_request_duration_seconds_bucket[5m]))
 
 # Error rate percentage
-(rate(ignitestack_http_requests_total{status=~"5.."}[5m]) / rate(ignitestack_http_requests_total[5m])) * 100
+(rate(pixelstack_http_requests_total{status=~"5.."}[5m]) / rate(pixelstack_http_requests_total[5m])) * 100
 
 # Average order value
-increase(ignitestack_revenue_total[24h]) / increase(ignitestack_orders_total[24h])
+increase(pixelstack_revenue_total[24h]) / increase(pixelstack_orders_total[24h])
 
 # Top 10 endpoints by traffic
-topk(10, sum by (route) (rate(ignitestack_http_requests_total[5m])))
+topk(10, sum by (route) (rate(pixelstack_http_requests_total[5m])))
 ```
 
 ## 🔔 Alert Management
@@ -436,13 +436,13 @@ http://localhost:9090/targets
 **Debug:**
 ```bash
 # Test metrics endpoint
-curl http://ignitestack_custom_api:3000/metrics
+curl http://pixelstack_custom_api:3000/metrics
 
 # Check Prometheus logs
 docker logs prometheus
 
 # Verify network connectivity
-docker exec prometheus ping ignitestack_custom_api
+docker exec prometheus ping pixelstack_custom_api
 ```
 
 ### Grafana Not Showing Data

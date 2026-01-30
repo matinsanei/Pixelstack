@@ -1,4 +1,4 @@
-# 🚀 IgniteStack High-Performance Infrastructure
+# 🚀 PixelStack High-Performance Infrastructure
 
 **Architecture for 700,000 Concurrent Users @ 50 Gbps Network Capacity**
 
@@ -172,7 +172,7 @@ Total          → 16 CPU, 16GB RAM
 ### مرحله 1: Build Frontend
 
 ```bash
-cd /home/matin/Desktop/dev/IgniteStack-Enterprise
+cd /home/matin/Desktop/dev/PixelStack-Enterprise
 
 # Build Next.js با output: standalone
 docker-compose build web-frontend
@@ -232,8 +232,8 @@ cd performance/k6
 k6 run quick-test.js
 
 # با custom URL
-k6 run -e BASE_URL=http://ignitestack.cloud \
-       -e API_URL=http://api.ignitestack.cloud \
+k6 run -e BASE_URL=http://pixelstack.cloud \
+       -e API_URL=http://api.pixelstack.cloud \
        quick-test.js
 ```
 
@@ -541,14 +541,14 @@ docker-compose -f docker-compose.performance.yml up -d --scale web-frontend=2
 ## 📞 Support
 
 برای مشکلات و سوالات:
-- **GitHub Issues**: [IgniteStack-Enterprise/issues](https://github.com/matinsanei/IgniteStack-Enterprise/issues)
+- **GitHub Issues**: [PixelStack-Enterprise/issues](https://github.com/matinsanei/PixelStack-Enterprise/issues)
 - **Documentation**: این فایل را به‌روز نگه دارید
 
 ---
 
 ## 📜 License
 
-این معماری بخشی از پروژه IgniteStack Enterprise است.
+این معماری بخشی از پروژه PixelStack Enterprise است.
 
 ---
 

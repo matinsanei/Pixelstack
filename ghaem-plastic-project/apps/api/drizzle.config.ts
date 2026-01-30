@@ -2,7 +2,7 @@ import { defineConfig } from 'drizzle-kit';
 import * as dotenv from 'dotenv';
 dotenv.config();
 
-const dbUrl = `postgres://${process.env.POSTGRES_USER || 'ignitestack'}:${process.env.POSTGRES_PASSWORD || 'ignitestack_secure_password_2025'}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || '5432'}/${process.env.POSTGRES_DB || 'ignitestack_db'}`;
+const dbUrl = `postgres://${process.env.POSTGRES_USER || 'pixelstack'}:${process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025'}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || '5432'}/${process.env.POSTGRES_DB || 'pixelstack_db'}`;
 
 export default defineConfig({
   schema: './src/db/schema.ts',

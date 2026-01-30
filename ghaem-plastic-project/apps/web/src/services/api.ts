@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 
 // شناخت محیط (سرور یا کلاینت)
 const IS_SERVER = typeof window === 'undefined';
-const PUBLIC_DOMAIN_API = 'http://api.ignitestack.cloud'; // آدرس عمومی بک‌ند (از طریق Traefik)
+const PUBLIC_DOMAIN_API = 'http://api.pixelstack.cloud'; // آدرس عمومی بک‌ند (از طریق Traefik)
 
 let resolvedBaseUrl = '';
 

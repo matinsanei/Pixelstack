@@ -1,7 +1,7 @@
 {
   "dashboard": {
-    "title": "IgniteStack Performance - 700K Users",
-    "tags": ["ignitestack", "performance", "production"],
+    "title": "PixelStack Performance - 700K Users",
+    "tags": ["pixelstack", "performance", "production"],
     "timezone": "browser",
     "panels": [
       {

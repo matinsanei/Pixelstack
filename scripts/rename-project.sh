@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Script to rename project from ignitestack to IgniteStack
+# Script to rename project from pixelstack to PixelStack
 # Usage: ./rename-project.sh
 
 set -e
@@ -10,11 +10,11 @@ YELLOW='\033[1;33m'
 RED='\033[0;31m'
 NC='\033[0m' # No Color
 
-OLD_NAME="ignitestack"
-NEW_NAME="ignitestack"  # lowercase for containers
-NEW_NAME_CAPS="IgniteStack"  # for display/comments
+OLD_NAME="pixelstack"
+NEW_NAME="pixelstack"  # lowercase for containers
+NEW_NAME_CAPS="PixelStack"  # for display/comments
 
-PROJECT_DIR="/home/matin/IgniteStack"
+PROJECT_DIR="/home/matin/PixelStack"
 BACKUP_DIR="$PROJECT_DIR/.backup_before_rename_$(date +%Y%m%d_%H%M%S)"
 
 echo -e "${YELLOW}════════════════════════════════════════════════════${NC}"

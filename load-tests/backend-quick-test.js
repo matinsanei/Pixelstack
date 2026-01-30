@@ -22,7 +22,7 @@ export const options = {
   },
 };
 
-const BASE_URL = __ENV.API_URL || 'http://ignitestack_custom_api:3000';
+const BASE_URL = __ENV.API_URL || 'http://pixelstack_custom_api:3000';
 
 const endpoints = [
   { url: '/api/health', weight: 10 },

@@ -91,6 +91,6 @@ export default async function ShoppingCartPage() {
 
 // برای SEO
 export const metadata = {
-  title: 'سبد خرید | فروشگاه IgniteStack',
+  title: 'سبد خرید | فروشگاه PixelStack',
   description: 'محصولات موجود در سبد خرید خود را مشاهده و ویرایش کنید.',
 };

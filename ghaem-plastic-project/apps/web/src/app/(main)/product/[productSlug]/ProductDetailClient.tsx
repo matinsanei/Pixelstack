@@ -327,7 +327,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
       </div>
 
       <Head>
-        <title>{productInfoForDisplay?.name || product.name} | IgniteStack</title>
+        <title>{productInfoForDisplay?.name || product.name} | PixelStack</title>
         <meta name="description" content={product.seoDescription || product.description} />
         {productInfoForDisplay?.images?.[0] && (
           <link rel="preload" href={productInfoForDisplay.images[0]} as="image" />

@@ -15,8 +15,8 @@ Users experienced an infinite authentication loop:
 3. 🟡 Server logs: `No cookie found for fetch` (repeated)
 
 ### **Infrastructure Context**
-- **Frontend:** `http://ignitestack.cloud`
-- **Backend API:** `http://api.ignitestack.cloud`
+- **Frontend:** `http://pixelstack.cloud`
+- **Backend API:** `http://api.pixelstack.cloud`
 - **Protocol:** HTTP (Not HTTPS)
 - **Cookie Name:** `refreshToken`
 
@@ -38,13 +38,13 @@ res.cookie("refreshToken", refreshToken, {
 ```
 
 **Problems:**
-1. ❌ **No Domain Attribute:** Cookie set by `api.ignitestack.cloud` was ONLY visible to `api.ignitestack.cloud`
+1. ❌ **No Domain Attribute:** Cookie set by `api.pixelstack.cloud` was ONLY visible to `api.pixelstack.cloud`
 2. ❌ **sameSite: "strict":** Prevents cross-subdomain cookie sharing (even with correct domain)
 3. ❌ **secure: true in production:** Would fail on HTTP (requires HTTPS)
 
 **Result:**
-- Cookie stored in browser under `api.ignitestack.cloud` domain
-- Frontend at `ignitestack.cloud` **CANNOT** read the cookie
+- Cookie stored in browser under `api.pixelstack.cloud` domain
+- Frontend at `pixelstack.cloud` **CANNOT** read the cookie
 - `headers().get("cookie")` returns `null` in Next.js server
 - Authentication loop initiated
 
@@ -60,15 +60,15 @@ res.cookie("refreshToken", refreshToken, {
   httpOnly: true,
   secure: false, // ✅ Must be false for HTTP (change to true with HTTPS)
   sameSite: "lax", // ✅ Allows cross-subdomain cookies
-  domain: ".ignitestack.cloud", // ✅ Leading dot = visible to ALL subdomains
+  domain: ".pixelstack.cloud", // ✅ Leading dot = visible to ALL subdomains
   path: "/", // ✅ Explicit root path
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
 });
 ```
 
 ### **Key Changes:**
-1. ✅ **`domain: ".ignitestack.cloud"`** (note the leading dot)
-   - Makes cookie visible to: `ignitestack.cloud`, `api.ignitestack.cloud`, `www.ignitestack.cloud`
+1. ✅ **`domain: ".pixelstack.cloud"`** (note the leading dot)
+   - Makes cookie visible to: `pixelstack.cloud`, `api.pixelstack.cloud`, `www.pixelstack.cloud`
    
 2. ✅ **`sameSite: "lax"`**
    - Allows cross-subdomain navigation (GET requests)
@@ -142,7 +142,7 @@ if (pathname.startsWith('/api/')) {
   ```bash
   # In browser DevTools → Application → Cookies
   # Verify cookie shows:
-  Domain: .ignitestack.cloud
+  Domain: .pixelstack.cloud
   Path: /
   HttpOnly: ✓
   Secure: (blank for HTTP)
@@ -151,7 +151,7 @@ if (pathname.startsWith('/api/')) {
 
 - [ ] **2. Login Flow Test**
   ```bash
-  # 1. Navigate to http://ignitestack.cloud
+  # 1. Navigate to http://pixelstack.cloud
   # 2. Login with email/password
   # 3. Verify no redirect to /auth/login
   # 4. Check browser storage shows refreshToken cookie
@@ -169,8 +169,8 @@ if (pathname.startsWith('/api/')) {
 
 - [ ] **4. Cross-Subdomain Test**
   ```bash
-  # 1. Login at http://ignitestack.cloud
-  # 2. Navigate to http://api.ignitestack.cloud/api/auth/me
+  # 1. Login at http://pixelstack.cloud
+  # 2. Navigate to http://api.pixelstack.cloud/api/auth/me
   # 3. Verify authenticated response (cookie should be sent)
   ```
 
@@ -180,7 +180,7 @@ if (pathname.startsWith('/api/')) {
 
 ### **Step 1: Rebuild Backend API**
 ```bash
-cd /home/matin/IgniteStack
+cd /home/matin/PixelStack
 docker compose build custom-api
 docker compose up -d custom-api
 ```
@@ -194,13 +194,13 @@ docker compose logs -f custom-api | grep "cookie"
 ```bash
 # Clear browser cookies first
 # Then test login flow
-curl -X POST http://api.ignitestack.cloud/api/auth/login \
+curl -X POST http://api.pixelstack.cloud/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"test@example.com","password":"password","deviceId":"test-device"}' \
   -v | grep "Set-Cookie"
 
 # Should see:
-# Set-Cookie: refreshToken=...; Domain=.ignitestack.cloud; Path=/; HttpOnly; SameSite=Lax
+# Set-Cookie: refreshToken=...; Domain=.pixelstack.cloud; Path=/; HttpOnly; SameSite=Lax
 ```
 
 ---
@@ -215,7 +215,7 @@ res.cookie("refreshToken", refreshToken, {
   httpOnly: true,
   secure: true, // ✅ Change to true for HTTPS
   sameSite: "lax",
-  domain: ".ignitestack.cloud",
+  domain: ".pixelstack.cloud",
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000,
 });
@@ -226,7 +226,7 @@ res.cookie("refreshToken", refreshToken, {
 1. ✅ **HttpOnly:** Prevents XSS attacks (JavaScript cannot access cookie)
 2. ✅ **SameSite: lax:** Protects against CSRF while allowing cross-subdomain
 3. ⚠️ **Secure: false:** Currently required for HTTP, but MUST be `true` with HTTPS
-4. ✅ **Domain: .ignitestack.cloud:** Enables cross-subdomain sharing while maintaining boundary
+4. ✅ **Domain: .pixelstack.cloud:** Enables cross-subdomain sharing while maintaining boundary
 
 ### **Common Pitfalls to Avoid:**
 
@@ -234,7 +234,7 @@ res.cookie("refreshToken", refreshToken, {
 - Strict mode blocks ALL cross-site cookies, including subdomains
 
 ❌ **Do NOT omit the leading dot in domain**
-- `domain: "ignitestack.cloud"` ≠ `domain: ".ignitestack.cloud"`
+- `domain: "pixelstack.cloud"` ≠ `domain: ".pixelstack.cloud"`
 - Without dot, cookie only visible to exact domain match
 
 ❌ **Do NOT use `secure: true` without HTTPS**
@@ -247,7 +247,7 @@ res.cookie("refreshToken", refreshToken, {
 ### **Expected Behavior After Fix:**
 
 ```
-✅ User logs in → Cookie set with domain: .ignitestack.cloud
+✅ User logs in → Cookie set with domain: .pixelstack.cloud
 ✅ Next.js server reads cookie from headers
 ✅ Server calls /api/auth/refresh with cookie
 ✅ Refresh succeeds → New accessToken issued
@@ -258,8 +258,8 @@ res.cookie("refreshToken", refreshToken, {
 
 | Domain Set          | Visible From                     | Status |
 |---------------------|----------------------------------|--------|
-| `api.ignitestack.cloud` | api.ignitestack.cloud ONLY   | ❌ OLD |
-| `.ignitestack.cloud`    | *.ignitestack.cloud (all)    | ✅ NEW |
+| `api.pixelstack.cloud` | api.pixelstack.cloud ONLY   | ❌ OLD |
+| `.pixelstack.cloud`    | *.pixelstack.cloud (all)    | ✅ NEW |
 
 ---
 
@@ -267,9 +267,9 @@ res.cookie("refreshToken", refreshToken, {
 
 **The authentication loop was caused by cookie domain misconfiguration.**
 
-By setting `domain: ".ignitestack.cloud"` with `sameSite: "lax"` and `secure: false` (for HTTP), cookies are now properly shared across:
-- `http://ignitestack.cloud` (frontend)
-- `http://api.ignitestack.cloud` (backend)
+By setting `domain: ".pixelstack.cloud"` with `sameSite: "lax"` and `secure: false` (for HTTP), cookies are now properly shared across:
+- `http://pixelstack.cloud` (frontend)
+- `http://api.pixelstack.cloud` (backend)
 
 **Status:** ✅ **RESOLVED** - All 8 cookie configurations updated  
 **Impact:** 🟢 **HIGH** - Fixes critical authentication flow  

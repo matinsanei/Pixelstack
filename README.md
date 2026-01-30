@@ -1,10 +1,10 @@
-# IgniteStack Enterprise
+# PixelStack Enterprise
 
 ## 🚀 CI/CD Pipeline Status
 
-[![CI/CD](https://github.com/matinsanei/IgniteStack-Enterprise/actions/workflows/ignitestack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)](https://github.com/matinsanei/IgniteStack-Enterprise/actions/workflows/ignitestack-ci-cd.yml)
+[![CI/CD](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/pixelstack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/pixelstack-ci-cd.yml)
 
-**Automated testing and deployment pipeline for IgniteStack Enterprise.**
+**Automated testing and deployment pipeline for PixelStack Enterprise.**
 
 - ✅ Code Quality & Security Scanning
 - 🏗️ Multi-Service Docker Builds & Registry Push
@@ -19,9 +19,9 @@
 ![License](https://img.shields.io/badge/license-proprietary-red?style=flat-square)
 ![Infrastructure](https://img.shields.io/badge/infrastructure-Docker_Orchestrated-blueviolet?style=flat-square)
 
-**IgniteStack** is a high-performance, high-availability **Digital Experience Platform (DXP)** engineered for modern enterprise commerce.
+**PixelStack** is a high-performance, high-availability **Digital Experience Platform (DXP)** engineered for modern enterprise commerce.
 
-It unifies the flexibility of **Headless Architecture** with the robustness of a **Clustered Infrastructure**. Unlike monolithic solutions, IgniteStack decouples the presentation layer from complex business logic and data persistence, orchestrated entirely via Docker for a consistent, reproducible environment.
+It unifies the flexibility of **Headless Architecture** with the robustness of a **Clustered Infrastructure**. Unlike monolithic solutions, PixelStack decouples the presentation layer from complex business logic and data persistence, orchestrated entirely via Docker for a consistent, reproducible environment.
 
 ---
 
@@ -37,7 +37,7 @@ This platform was built to solve specific enterprise challenges: **Scale, Observ
 
 ## 🏗️ High-Level Architecture
 
-The system operates within a secure internal network (`ignitestack-network`), isolated from the host, with **Traefik** serving as the exclusive Edge Router and Load Balancer.
+The system operates within a secure internal network (`pixelstack-network`), isolated from the host, with **Traefik** serving as the exclusive Edge Router and Load Balancer.
 
 ```mermaid
 flowchart LR
@@ -124,10 +124,10 @@ This infrastructure operates continuously with over 35 active microservices. Ens
 
 ## 📂 Project Structure (Monorepo)
 
-IgniteStack follows a strict modular structure to separate infrastructure definition from application logic.
+PixelStack follows a strict modular structure to separate infrastructure definition from application logic.
 
 ```text
-IgniteStack/
+PixelStack/
 ├── docker-compose.yml          # The Central Brain. Orchestrates all 35+ services.
 ├── .env.example                # Template for environment variables and secrets.
 ├── .gitignore                  # Standard git exclusions.
@@ -164,7 +164,7 @@ Clone the repository and initialize the secure environment variables.
 
 ```bash
 git clone [repository-url]
-cd IgniteStack
+cd PixelStack
 
 # Copy the example environment file
 cp .env.example .env
@@ -174,26 +174,26 @@ nano .env
 ```
 
 ### 2. Network & DNS Configuration (The Magic Step)
-Since IgniteStack runs on a dedicated internal network with a Traefik Edge Router, you must map the service domains to your server's IP address.
+Since PixelStack runs on a dedicated internal network with a Traefik Edge Router, you must map the service domains to your server's IP address.
 
 **For Local Development (Windows/Linux/Mac):**
 Update your hosts file (`/etc/hosts` or `C:\Windows\System32\drivers\etc\hosts`) and map the following domains to your VM IP (e.g., `192.168.183.128`) or `127.0.0.1` if running locally via WSL2 localhost forwarding.
 
 ```text
-# IgniteStack Network Resolution
-<YOUR_SERVER_IP>  ignitestack.cloud
-<YOUR_SERVER_IP>  api.ignitestack.cloud
-<YOUR_SERVER_IP>  cms.ignitestack.cloud
-<YOUR_SERVER_IP>  admin.ignitestack.cloud
-<YOUR_SERVER_IP>  dashboard.ignitestack.cloud
-<YOUR_SERVER_IP>  api-saleor.ignitestack.cloud
-<YOUR_SERVER_IP>  traefik.ignitestack.cloud
-<YOUR_SERVER_IP>  monitor.ignitestack.cloud
-<YOUR_SERVER_IP>  db.ignitestack.cloud
+# PixelStack Network Resolution
+<YOUR_SERVER_IP>  pixelstack.cloud
+<YOUR_SERVER_IP>  api.pixelstack.cloud
+<YOUR_SERVER_IP>  cms.pixelstack.cloud
+<YOUR_SERVER_IP>  admin.pixelstack.cloud
+<YOUR_SERVER_IP>  dashboard.pixelstack.cloud
+<YOUR_SERVER_IP>  api-saleor.pixelstack.cloud
+<YOUR_SERVER_IP>  traefik.pixelstack.cloud
+<YOUR_SERVER_IP>  monitor.pixelstack.cloud
+<YOUR_SERVER_IP>  db.pixelstack.cloud
 ```
 
 ### 3. Launching the Infrastructure
-IgniteStack uses a unified build process. The initial build may take 5-10 minutes as it compiles Rust dependencies (for infrastructure tools) and builds the Node.js layers.
+PixelStack uses a unified build process. The initial build may take 5-10 minutes as it compiles Rust dependencies (for infrastructure tools) and builds the Node.js layers.
 
 ```bash
 # Build and Start in Detached Mode
@@ -218,25 +218,25 @@ Once the stack is operational, the internal Traefik Edge Router exposes the foll
 
 | Application Layer | Domain URL | Description |
 | :--- | :--- | :--- |
-| **Storefront** | `http://ignitestack.cloud` | Public-facing Next.js e-commerce frontend. |
-| **Admin Panel** | `http://admin.ignitestack.cloud` | Custom-built operational dashboard (React/Vite). |
-| **Control Center** | `http://control.ignitestack.cloud` | Server management interface. |
+| **Storefront** | `http://pixelstack.cloud` | Public-facing Next.js e-commerce frontend. |
+| **Admin Panel** | `http://admin.pixelstack.cloud` | Custom-built operational dashboard (React/Vite). |
+| **Control Center** | `http://control.pixelstack.cloud` | Server management interface. |
 
 | Backend & API | Domain URL | Description |
 | :--- | :--- | :--- |
-| **Orchestrator API** | `http://api.ignitestack.cloud` | Main REST/GraphQL gateway. |
-| **Strapi CMS** | `http://cms.ignitestack.cloud/admin` | Content Management System login. |
-| **Saleor Dashboard** | `http://dashboard.ignitestack.cloud` | Commerce management (Products/Orders). |
-| **Saleor GraphQL** | `http://api-saleor.ignitestack.cloud/graphql/` | GraphQL Playground. |
+| **Orchestrator API** | `http://api.pixelstack.cloud` | Main REST/GraphQL gateway. |
+| **Strapi CMS** | `http://cms.pixelstack.cloud/admin` | Content Management System login. |
+| **Saleor Dashboard** | `http://dashboard.pixelstack.cloud` | Commerce management (Products/Orders). |
+| **Saleor GraphQL** | `http://api-saleor.pixelstack.cloud/graphql/` | GraphQL Playground. |
 
 | DevOps & Observability | Domain URL | Description |
 | :--- | :--- | :--- |
-| **Grafana** | `http://monitor.ignitestack.cloud` | Infrastructure & DB Metrics (User: `admin`). |
-| **Traefik Dashboard** | `http://traefik.ignitestack.cloud` | Routing health & load balancing status. |
-| **PgAdmin 4** | `http://db.ignitestack.cloud` | GUI for PostgreSQL Cluster management. |
+| **Grafana** | `http://monitor.pixelstack.cloud` | Infrastructure & DB Metrics (User: `admin`). |
+| **Traefik Dashboard** | `http://traefik.pixelstack.cloud` | Routing health & load balancing status. |
+| **PgAdmin 4** | `http://db.pixelstack.cloud` | GUI for PostgreSQL Cluster management. |
 | **Redis Commander** | `http://localhost:8081` | Visual Redis cache management & monitoring. |
-| **Jaeger UI** | `http://tracing.ignitestack.cloud` | Distributed tracing waterfall views. |
-| **Mailpit** | `http://mail.ignitestack.cloud` | Local email testing tool. |
+| **Jaeger UI** | `http://tracing.pixelstack.cloud` | Distributed tracing waterfall views. |
+| **Mailpit** | `http://mail.pixelstack.cloud` | Local email testing tool. |
 
 ---
 
@@ -246,9 +246,9 @@ Once the stack is operational, the internal Traefik Edge Router exposes the foll
 
 | Service | Username / Email | Password | Context |
 | :--- | :--- | :--- | :--- |
-| **PostgreSQL (System)** | `ignitestack` | `ignitestack_secure_password_2025` | DB Internal Access |
+| **PostgreSQL (System)** | `pixelstack` | `pixelstack_secure_password_2025` | DB Internal Access |
 | **Grafana** | `admin` | `grafana_secure_password` | Monitoring Access |
-| **PgAdmin 4** | `admin@ignitestack.com` | `pgadmin_secure_password` | DB Admin UI |
+| **PgAdmin 4** | `admin@pixelstack.com` | `pgadmin_secure_password` | DB Admin UI |
 | **MinIO** | `minioadmin` | `minio_secure_password_2025` | Object Storage Root |
 | **Redis** | `default` | `redis_secure_password_2025` | Cache Access |
 | **Strapi** | *(First Run)* | *(User defined)* | Creates first admin on launch. |
@@ -277,7 +277,7 @@ docker compose restart custom-api
 
 **View Real-time Logs:**
 ```bash
-docker logs -f --tail 100 ignitestack_custom_api
+docker logs -f --tail 100 pixelstack_custom_api
 ```
 
 ---
@@ -286,7 +286,7 @@ docker logs -f --tail 100 ignitestack_custom_api
 
 ### 1. "Bad Gateway" or "404" on Domain Access
 *   **Cause:** The local DNS is not mapping the domain to the container IP.
-*   **Fix:** Ensure your `hosts` file points `ignitestack.cloud` to the correct VM IP. Use `ping ignitestack.cloud` to verify resolution.
+*   **Fix:** Ensure your `hosts` file points `pixelstack.cloud` to the correct VM IP. Use `ping pixelstack.cloud` to verify resolution.
 
 ### 2. Database Connection Refused (Initial Boot)
 *   **Cause:** PostgreSQL Cluster takes time to initialize replication slots.
@@ -306,6 +306,6 @@ docker logs -f --tail 100 ignitestack_custom_api
 ## 📜 Legal
 
 **Proprietary Software.**
-This codebase and its architecture are the intellectual property of **IgniteStack Development Group**. Unauthorized distribution, reproduction, or reverse engineering is strictly prohibited.
+This codebase and its architecture are the intellectual property of **PixelStack Development Group**. Unauthorized distribution, reproduction, or reverse engineering is strictly prohibited.
 
 Built with ❤️ and Engineering Precision.

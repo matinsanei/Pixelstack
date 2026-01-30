@@ -1,4 +1,4 @@
-name: 🚀 IgniteStack CI/CD Pipeline
+name: 🚀 PixelStack CI/CD Pipeline
 
 on:
   push:
@@ -197,11 +197,11 @@ jobs:
             set -e
             
             echo "════════════════════════════════════════════════════"
-            echo "   🚀 IgniteStack Production Deployment"
+            echo "   🚀 PixelStack Production Deployment"
             echo "════════════════════════════════════════════════════"
             
             # Navigate to project
-            cd /home/matin/IgniteStack
+            cd /home/matin/PixelStack
             
             # Pull latest changes
             echo "📥 Pulling latest code..."
@@ -268,7 +268,7 @@ jobs:
         with:
           status: ${{ job.status }}
           text: |
-            🚀 IgniteStack Deployment ${{ job.status }}
+            🚀 PixelStack Deployment ${{ job.status }}
             📦 Commit: ${{ github.event.head_commit.message }}
             👤 By: ${{ github.actor }}
             🌐 URL: http://192.168.183.128
@@ -293,7 +293,7 @@ jobs:
       - name: 🔄 Rollback Deployment
         run: |
           ssh ${{ secrets.SSH_USER }}@192.168.183.128 << 'ENDSSH'
-            cd /home/matin/IgniteStack
+            cd /home/matin/PixelStack
             
             echo "🔄 Rolling back to previous version..."
             git reset --hard HEAD~1
@@ -340,7 +340,7 @@ jobs:
       - name: 🎊 Celebrate Integration Success
         run: |
           echo "════════════════════════════════════════════════════"
-          echo "   🎉 IgniteStack Integration Tests Passed!"
+          echo "   🎉 PixelStack Integration Tests Passed!"
           echo "════════════════════════════════════════════════════"
           echo ""
           echo "✅ Code quality checks passed"

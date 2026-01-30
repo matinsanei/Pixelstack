@@ -2158,7 +2158,7 @@ EOF
     cat >> "$deployment_dir/docker-compose.yml" << EOF
     
     networks:
-      - ignitestack-network
+      - pixelstack-network
     
     labels:
       # Traefik Configuration
@@ -2192,7 +2192,7 @@ EOF
       start_period: 40s
 
 networks:
-  ignitestack-network:
+  pixelstack-network:
     external: true
 EOF
     

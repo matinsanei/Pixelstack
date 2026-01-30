@@ -1,6 +1,6 @@
-# IgniteStack Operations Center Architecture
+# PixelStack Operations Center Architecture
 
-This system is designed as a high-performance management layer for the IgniteStack Enterprise ecosystem. It provides both a background service (API) for automated monitoring/auto-healing and a command-line interface (CLI) for engineers.
+This system is designed as a high-performance management layer for the PixelStack Enterprise ecosystem. It provides both a background service (API) for automated monitoring/auto-healing and a command-line interface (CLI) for engineers.
 
 ## Components
 
@@ -11,7 +11,7 @@ This system is designed as a high-performance management layer for the IgniteSta
 
 ## Features
 
-- **Service Status**: Real-time health tracking of all IgniteStack components.
+- **Service Status**: Real-time health tracking of all PixelStack components.
 - **Diagnostics**: Specialized scripts and tools to pinpoint issues in Postgres, Redis, or Node.js services.
 - **Auto-Healing**: (Planned) Logic to restart degraded services or clear caches when thresholds are met.
 - **Performance Monitoring**: Integration with ClickHouse and Prometheus for deep insights.

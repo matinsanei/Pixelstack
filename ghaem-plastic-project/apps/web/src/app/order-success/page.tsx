@@ -75,6 +75,6 @@ export default function OrderSuccessPage() {
 }
 
 export const metadata = {
-  title: 'سفارش موفق | فروشگاه IgniteStack',
+  title: 'سفارش موفق | فروشگاه PixelStack',
   description: 'سفارش شما با موفقیت ثبت شد. از خرید شما متشکریم.',
 };

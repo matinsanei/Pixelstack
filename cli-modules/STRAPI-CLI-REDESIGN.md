@@ -163,7 +163,7 @@ services:
       - "3001:1337"
     
     networks:
-      - ignitestack-network
+      - pixelstack-network
     
     labels:
       # Traefik Configuration
@@ -179,7 +179,7 @@ services:
       - "traefik.http.services.strapi-my-blog.loadbalancer.server.port=1337"
 
 networks:
-  ignitestack-network:
+  pixelstack-network:
     external: true
 ```
 
@@ -292,10 +292,10 @@ NODE_ENV=development
 ## 📝 نکات مهم
 
 ### ⚠️ Network خارجی
-همه دیپلویمنت‌ها به `ignitestack-network` متصل می‌شوند که باید از قبل ساخته شده باشد:
+همه دیپلویمنت‌ها به `pixelstack-network` متصل می‌شوند که باید از قبل ساخته شده باشد:
 
 ```bash
-docker network create ignitestack-network
+docker network create pixelstack-network
 ```
 
 ### ⚠️ PostgreSQL مشترک

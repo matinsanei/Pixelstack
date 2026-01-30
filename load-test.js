@@ -17,7 +17,7 @@ export const options = {
 
 export default function () {
   // تست صفحه Auth (فقط Frontend - Next.js SSR)
-  const resAuth = http.get('http://ignitestack.cloud/auth');
+  const resAuth = http.get('http://pixelstack.cloud/auth');
   
   check(resAuth, {
     'Auth page status is 200': (r) => r.status === 200,

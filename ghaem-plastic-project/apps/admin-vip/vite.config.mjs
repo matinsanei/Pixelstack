@@ -18,10 +18,10 @@ export default defineConfig({
     port: "4028",
     host: "0.0.0.0",
     strictPort: true,
-    // Allow local development hostnames + production/test hostnames used by IgniteStack
+    // Allow local development hostnames + production/test hostnames used by PixelStack
     allowedHosts: [
-      'admin.ignitestack.cloud',
-      'ignitestack.cloud',
+      'admin.pixelstack.cloud',
+      'pixelstack.cloud',
       'all',
       '.amazonaws.com',
       '.builtwithrocket.new',
@@ -29,13 +29,13 @@ export default defineConfig({
     // Proxy configuration to handle CORS issues
     proxy: {
       '/graphql': {
-        target: 'http://api-saleor.ignitestack.cloud',
+        target: 'http://api-saleor.pixelstack.cloud',
         changeOrigin: true,
         secure: false,
         rewrite: (path) => path.replace(/^\/graphql/, '/graphql')
       },
       '/api': {
-        target: 'http://api.ignitestack.cloud',
+        target: 'http://api.pixelstack.cloud',
         changeOrigin: true,
         secure: false
       }

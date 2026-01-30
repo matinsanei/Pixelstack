@@ -113,7 +113,7 @@ export const handleLogin = async (req, res, next) => {
       httpOnly: true,
       secure: false, // Must be false for HTTP (change to true only with HTTPS)
       sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
@@ -171,7 +171,7 @@ export const handleGoogleCallback = async (req, res, next) => {
       httpOnly: true,
       secure: false, // Must be false for HTTP (change to true only with HTTPS)
       sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
@@ -215,7 +215,7 @@ export const handleRefreshToken = async (req, res, next) => {
       httpOnly: true,
       secure: false, // Must be false for HTTP (change to true only with HTTPS)
       sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
@@ -284,7 +284,7 @@ export const handleRegisterWithPhone = async (req, res, next) => {
       httpOnly: true,
       secure: false, // Must be false for HTTP (change to true only with HTTPS)
       sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
@@ -331,7 +331,7 @@ export const handleLoginWithPhone = async (req, res, next) => {
       httpOnly: true,
       secure: false, // Must be false for HTTP (change to true only with HTTPS)
       sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
@@ -489,7 +489,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
         httpOnly: true,
         secure: false, // Must be false for HTTP (change to true only with HTTPS)
         sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-        domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+        domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
         path: "/",
         maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       });
@@ -579,7 +579,7 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
         httpOnly: true,
         secure: false, // Must be false for HTTP (change to true only with HTTPS)
         sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-        domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+        domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
         path: "/",
         maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       });
@@ -636,7 +636,7 @@ export const handleCompleteProfile = async (req, res, next) => {
       httpOnly: true,
       secure: false, // Must be false for HTTP (change to true only with HTTPS)
       sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-      domain: ".ignitestack.cloud", // Leading dot makes cookie visible to all subdomains
+      domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });

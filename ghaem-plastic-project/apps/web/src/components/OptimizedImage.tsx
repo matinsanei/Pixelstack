@@ -5,7 +5,7 @@
  * internal/external URL routing for MinIO media server.
  * 
  * Fixes 403 Forbidden errors when server-side rendering tries to fetch
- * images from media.ignitestack.cloud through Traefik.
+ * images from media.pixelstack.cloud through Traefik.
  */
 
 import Image, { ImageProps } from 'next/image';

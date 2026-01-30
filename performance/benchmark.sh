@@ -17,9 +17,9 @@ NC='\033[0m' # No Color
 
 # Configuration
 API_URL="${API_URL:-http://localhost:3000}"
-CONTAINER_NAME="ignitestack_custom_api"
-POSTGRES_CONTAINER="ignitestack_postgres_primary"
-REDIS_CONTAINER="ignitestack_redis_master"
+CONTAINER_NAME="pixelstack_custom_api"
+POSTGRES_CONTAINER="pixelstack_postgres_primary"
+REDIS_CONTAINER="pixelstack_redis_master"
 
 echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${CYAN}║       Performance Benchmarking Suite                       ║${NC}"
@@ -37,7 +37,7 @@ echo -e "${BLUE}═════════════════════�
 echo -e "${CYAN}Testing query performance...${NC}"
 
 # Simple SELECT benchmark
-docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -c "
+docker exec ${POSTGRES_CONTAINER} psql -U pixelstack -d pixelstack_db -c "
   EXPLAIN ANALYZE 
   SELECT * FROM users 
   WHERE email LIKE 'test%' 
@@ -45,7 +45,7 @@ docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -c "
 " | grep "Execution Time"
 
 # Index scan test
-docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -c "
+docker exec ${POSTGRES_CONTAINER} psql -U pixelstack -d pixelstack_db -c "
   EXPLAIN ANALYZE 
   SELECT * FROM sessions 
   WHERE user_id IN (
@@ -54,7 +54,7 @@ docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -c "
 " | grep "Execution Time"
 
 # Aggregate query test
-docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -c "
+docker exec ${POSTGRES_CONTAINER} psql -U pixelstack -d pixelstack_db -c "
   EXPLAIN ANALYZE 
   SELECT COUNT(*) as total, state 
   FROM pg_stat_activity 
@@ -65,14 +65,14 @@ echo ""
 
 # Connection stats
 echo -e "${CYAN}Current connection statistics:${NC}"
-docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -c "
+docker exec ${POSTGRES_CONTAINER} psql -U pixelstack -d pixelstack_db -c "
   SELECT 
     COUNT(*) FILTER (WHERE state = 'active') as active,
     COUNT(*) FILTER (WHERE state = 'idle') as idle,
     COUNT(*) FILTER (WHERE state = 'idle in transaction') as idle_in_transaction,
     COUNT(*) as total
   FROM pg_stat_activity
-  WHERE datname = 'ignitestack_db';
+  WHERE datname = 'pixelstack_db';
 "
 
 echo ""
@@ -193,7 +193,7 @@ else
 fi
 
 # Check PostgreSQL connections
-ACTIVE_CONNS=$(docker exec ${POSTGRES_CONTAINER} psql -U ignitestack -d ignitestack_db -t -c "SELECT COUNT(*) FROM pg_stat_activity WHERE state = 'active';" | xargs)
+ACTIVE_CONNS=$(docker exec ${POSTGRES_CONTAINER} psql -U pixelstack -d pixelstack_db -t -c "SELECT COUNT(*) FROM pg_stat_activity WHERE state = 'active';" | xargs)
 if [ "$ACTIVE_CONNS" -gt 50 ]; then
     echo -e "${RED}⚠️  High number of active connections ($ACTIVE_CONNS). Consider:${NC}"
     echo -e "   - Optimizing slow queries"

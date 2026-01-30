@@ -34,7 +34,7 @@ services:
       - prometheus-data:/prometheus
     networks:
       - monitoring-network
-      - ignitestack-network
+      - pixelstack-network
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
       interval: 30s
@@ -166,10 +166,10 @@ services:
     ports:
       - "9187:9187"
     environment:
-      - DATA_SOURCE_NAME=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres-primary:5432/${DB_NAME:-ignitestack}?sslmode=disable
+      - DATA_SOURCE_NAME=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres-primary:5432/${DB_NAME:-pixelstack}?sslmode=disable
     networks:
       - monitoring-network
-      - ignitestack-network
+      - pixelstack-network
     depends_on:
       - prometheus
     deploy:
@@ -205,9 +205,9 @@ networks:
   monitoring-network:
     name: monitoring-network
     driver: bridge
-  ignitestack-network:
+  pixelstack-network:
     external: true
-    name: ignitestack-network
+    name: pixelstack-network
   redis-sentinel-network:
     external: true
     name: redis-sentinel-network

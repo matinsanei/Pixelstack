@@ -36,14 +36,14 @@ import adminFinancialRoutes from './routes/admin/financial.routes.js';
 
 const ALLOWED_ORIGINS = [
   // Production Domains
-  'http://ignitestack.cloud',
-  'http://www.ignitestack.cloud',
-  'https://ignitestack.cloud',
-  'https://www.ignitestack.cloud',
+  'http://pixelstack.cloud',
+  'http://www.pixelstack.cloud',
+  'https://pixelstack.cloud',
+  'https://www.pixelstack.cloud',
   
   // Admin Panel
-  'http://admin.ignitestack.cloud',
-  'https://admin.ignitestack.cloud',
+  'http://admin.pixelstack.cloud',
+  'https://admin.pixelstack.cloud',
   
   // Local Development
   'http://localhost:3000',
@@ -65,8 +65,8 @@ const ALLOWED_ORIGINS = [
   'http://192.168.183.128:5174',
   
   // Alternative local domain
-  'http://ignitestack.local:3000',
-  'http://ignitestack.local:3001',
+  'http://pixelstack.local:3000',
+  'http://pixelstack.local:3001',
 ];
 
 const createApp = (): Express => {

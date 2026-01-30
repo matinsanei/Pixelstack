@@ -98,7 +98,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
                 // 🛑 گارد: اگه کلاً هیچی نبود، این آیتم رو نشون نده
                 if (!rawUrl) return null;
 
-                // 🚀 تبدیل نهایی آدرس با تابع کمکی (localhost -> ignitestack.cloud)
+                // 🚀 تبدیل نهایی آدرس با تابع کمکی (localhost -> pixelstack.cloud)
                 const finalSrc = getStrapiMediaUrl(rawUrl);
                 const altText = imageObj?.alternativeText || category.title;
 

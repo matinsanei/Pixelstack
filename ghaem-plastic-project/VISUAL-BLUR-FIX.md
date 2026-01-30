@@ -168,7 +168,7 @@ button, a, nav { user-select: none; } /* Scoped to specific elements */
 ## 🧪 TESTING CHECKLIST
 
 - [x] **Visual Inspection**
-  - Open `http://ignitestack.cloud`
+  - Open `http://pixelstack.cloud`
   - Verify text is sharp and clear (not blurry/dim)
   - Compare before/after screenshots
 
@@ -246,7 +246,7 @@ button, a, nav { user-select: none; } /* Scoped to specific elements */
 
 ### **Rebuild Required**
 ```bash
-cd /home/matin/IgniteStack
+cd /home/matin/PixelStack
 docker compose build web-frontend
 docker compose up -d web-frontend
 ```
@@ -257,7 +257,7 @@ docker compose up -d web-frontend
 docker compose logs -f web-frontend
 
 # Access site
-open http://ignitestack.cloud
+open http://pixelstack.cloud
 ```
 
 ---

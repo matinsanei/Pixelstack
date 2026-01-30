@@ -28,8 +28,8 @@ export const options = {
   },
 };
 
-const BASE_URL = __ENV.BASE_URL || 'http://ignitestack.cloud';
-const API_URL = __ENV.API_URL || 'http://api.ignitestack.cloud';
+const BASE_URL = __ENV.BASE_URL || 'http://pixelstack.cloud';
+const API_URL = __ENV.API_URL || 'http://api.pixelstack.cloud';
 
 export default function() {
   // Test 1: Homepage

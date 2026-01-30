@@ -237,7 +237,7 @@ const ExecutiveOverviewDashboard = () => {
           <div className="mt-12 pt-8 border-t border-slate-200">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between">
               <div className="text-sm text-slate-500 mb-4 md:mb-0">
-                <p>© 2026 IgniteStack Enterprise Dashboard. All rights reserved.</p>
+                <p>© 2026 PixelStack Enterprise Dashboard. All rights reserved.</p>
                 <p>Data refreshes every 15 minutes</p>
               </div>
               <div className="flex items-center space-x-4">

@@ -1,6 +1,6 @@
 # 🔐 GitHub Secrets Setup Guide
 
-این فایل راهنمای تنظیم secrets برای CI/CD پایپلاین IgniteStack است.
+این فایل راهنمای تنظیم secrets برای CI/CD پایپلاین PixelStack است.
 
 ## 🔑 Required Secrets
 
@@ -13,7 +13,7 @@
 # روی سرور لوکال خودت اجرا کن:
 cat ~/.ssh/id_rsa
 # یا اگر نداری، یکی بساز:
-ssh-keygen -t rsa -b 4096 -C "github-actions@ignitestack"
+ssh-keygen -t rsa -b 4096 -C "github-actions@pixelstack"
 ```
 
 **مقدار:** کل محتوای کلید private (شامل `-----BEGIN RSA PRIVATE KEY-----`)
@@ -140,4 +140,4 @@ Pipeline در این حالات اجرا میشه:
 
 ---
 
-**🎉 حالا هر بار که push می‌کنی، IgniteStack خودکار deploy میشه!**
+**🎉 حالا هر بار که push می‌کنی، PixelStack خودکار deploy میشه!**

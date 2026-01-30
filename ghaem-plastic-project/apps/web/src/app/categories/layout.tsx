@@ -4,8 +4,8 @@ import Mainheader from '@/components/ui/Mainheader';
 import MobileFooter from '@/components/ui/mobilefooter';
 
 export const metadata: Metadata = {
-  title: 'دسته‌بندی محصولات | IgniteStackیک',
-  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات IgniteStackیک',
+  title: 'دسته‌بندی محصولات | PixelStackیک',
+  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات PixelStackیک',
 };
 
 export default function CategoriesLayout({

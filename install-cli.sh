@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# IgniteStack CLI Installer
-# This script installs the IgniteStack CLI globally on your system
+# PixelStack CLI Installer
+# This script installs the PixelStack CLI globally on your system
 
 # Colors
 RED='\033[0;31m'
@@ -23,7 +23,7 @@ SPARKLES="✨"
 
 echo ""
 echo -e "${PURPLE}╔═══════════════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${PURPLE}║${CYAN}           ${FIRE}${FIRE}${FIRE} ${WHITE}IgniteStack CLI Installer${NC}${CYAN} ${FIRE}${FIRE}${FIRE}                  ${PURPLE}║${NC}"
+echo -e "${PURPLE}║${CYAN}           ${FIRE}${FIRE}${FIRE} ${WHITE}PixelStack CLI Installer${NC}${CYAN} ${FIRE}${FIRE}${FIRE}                  ${PURPLE}║${NC}"
 echo -e "${PURPLE}╚═══════════════════════════════════════════════════════════════════════════╝${NC}"
 echo ""
 
@@ -41,7 +41,7 @@ CLI_SCRIPT="$CURRENT_DIR/ignite-cli.sh"
 # Check if CLI script exists
 if [ ! -f "$CLI_SCRIPT" ]; then
     echo -e "${RED}${CROSS} CLI script not found: $CLI_SCRIPT${NC}"
-    echo -e "${YELLOW}Please run this installer from the IgniteStack project directory.${NC}"
+    echo -e "${YELLOW}Please run this installer from the PixelStack project directory.${NC}"
     exit 1
 fi
 
@@ -123,7 +123,7 @@ if [ "$EUID" -ne 0 ]; then
         fi
         
         echo "" >> "$CONFIG_FILE"
-        echo "# IgniteStack CLI Path" >> "$CONFIG_FILE"
+        echo "# PixelStack CLI Path" >> "$CONFIG_FILE"
         echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$CONFIG_FILE"
         
         echo -e "${GREEN}${CHECK} Added to $CONFIG_FILE${NC}"
@@ -155,7 +155,7 @@ if [[ $install_aliases =~ ^[Yy]$ ]]; then
         fi
         
         echo "" >> "$CONFIG_FILE"
-        echo "# IgniteStack CLI Aliases" >> "$CONFIG_FILE"
+        echo "# PixelStack CLI Aliases" >> "$CONFIG_FILE"
         echo "source \"$ALIASES_SCRIPT\"" >> "$CONFIG_FILE"
         
         echo -e "${GREEN}${CHECK} Aliases installed!${NC}"
@@ -185,5 +185,5 @@ if [[ $install_aliases =~ ^[Yy]$ ]]; then
 fi
 
 echo ""
-echo -e "${PURPLE}${FIRE} Happy coding with IgniteStack! ${FIRE}${NC}"
+echo -e "${PURPLE}${FIRE} Happy coding with PixelStack! ${FIRE}${NC}"
 echo ""

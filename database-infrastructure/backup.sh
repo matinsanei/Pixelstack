@@ -7,7 +7,7 @@
 set -e
 
 # تنظیمات
-BACKUP_DIR="/home/matin/IgniteStack/database-infrastructure/backups"
+BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
 DATE=$(date +%Y%m%d_%H%M%S)
 RETENTION_DAYS=7
 
@@ -29,14 +29,14 @@ mkdir -p "${BACKUP_DIR}/minio"
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${YELLOW}📦 Backing up PostgreSQL...${NC}"
 
-docker exec ignitestack_postgres_primary pg_dump \
-  -U ignitestack \
+docker exec pixelstack_postgres_primary pg_dump \
+  -U pixelstack \
   -Fc \
-  ignitestack_db > "${BACKUP_DIR}/postgres/ignitestack_db_${DATE}.dump"
+  pixelstack_db > "${BACKUP_DIR}/postgres/pixelstack_db_${DATE}.dump"
 
 # Backup globals (users, roles)
-docker exec ignitestack_postgres_primary pg_dumpall \
-  -U ignitestack \
+docker exec pixelstack_postgres_primary pg_dumpall \
+  -U pixelstack \
   --globals-only > "${BACKUP_DIR}/postgres/globals_${DATE}.sql"
 
 echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
@@ -47,10 +47,10 @@ echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
 echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
 # Trigger SAVE
-docker exec ignitestack_redis_master redis-cli -a "redis_secure_password_2025" SAVE > /dev/null 2>&1
+docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" SAVE > /dev/null 2>&1
 
 # Copy RDB file
-docker cp ignitestack_redis_master:/data/dump.rdb \
+docker cp pixelstack_redis_master:/data/dump.rdb \
   "${BACKUP_DIR}/redis/redis_${DATE}.rdb"
 
 echo -e "${GREEN}✅ Redis backup completed${NC}"
@@ -61,11 +61,11 @@ echo -e "${GREEN}✅ Redis backup completed${NC}"
 echo -e "${YELLOW}📦 Backing up ClickHouse...${NC}"
 
 # Export all databases
-docker exec ignitestack_clickhouse_shard1 clickhouse-client \
+docker exec pixelstack_clickhouse_shard1 clickhouse-client \
   --query="SHOW DATABASES" | while read db; do
     if [ "$db" != "system" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
       echo "  Backing up database: $db"
-      docker exec ignitestack_clickhouse_shard1 clickhouse-client \
+      docker exec pixelstack_clickhouse_shard1 clickhouse-client \
         --query="SELECT * FROM $db.* FORMAT Native" > \
         "${BACKUP_DIR}/clickhouse/${db}_${DATE}.native"
     fi
@@ -80,7 +80,7 @@ echo -e "${YELLOW}📦 Backing up MinIO metadata...${NC}"
 
 # Note: For full MinIO backup, use mc mirror or similar tools
 # This is a basic metadata backup
-docker cp ignitestack_minio_1:/data1/.minio.sys \
+docker cp pixelstack_minio_1:/data1/.minio.sys \
   "${BACKUP_DIR}/minio/minio_metadata_${DATE}" 2>/dev/null || true
 
 echo -e "${GREEN}✅ MinIO metadata backup completed${NC}"

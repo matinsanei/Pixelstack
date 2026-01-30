@@ -22,21 +22,21 @@ show_header() {
     clear
     echo ""
     echo -e "${PURPLE}╔══════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║                    ${WHITE}${FIRE} IgniteStack Platform ${FIRE}${PURPLE}                     ║${NC}"
+    echo -e "${PURPLE}║                    ${WHITE}${FIRE} PixelStack Platform ${FIRE}${PURPLE}                     ║${NC}"
     echo -e "${PURPLE}╚══════════════════════════════════════════════════════════════╝${NC}"
     echo ""
 }
 
 if [ "$1" = "up" ] || [ "$1" = "start" ]; then
     show_header
-    echo -e "${GREEN}${ROCKET} Starting IgniteStack Platform...${NC}"
+    echo -e "${GREEN}${ROCKET} Starting PixelStack Platform...${NC}"
     echo ""
     
     echo -e "${CYAN}${LIGHTNING} Building and starting all services...${NC}"
     sudo docker compose up -d --build
     
     echo ""
-    echo -e "${GREEN}${SPARKLES} IgniteStack is igniting! ${SPARKLES}${NC}"
+    echo -e "${GREEN}${SPARKLES} PixelStack is igniting! ${SPARKLES}${NC}"
     echo -e "${YELLOW}${GEAR} Running status check in 3 seconds...${NC}"
     sleep 3
     
@@ -44,18 +44,18 @@ if [ "$1" = "up" ] || [ "$1" = "start" ]; then
 
 elif [ "$1" = "down" ] || [ "$1" = "stop" ]; then
     show_header
-    echo -e "${YELLOW}${STOP} Stopping IgniteStack Platform...${NC}"
+    echo -e "${YELLOW}${STOP} Stopping PixelStack Platform...${NC}"
     echo ""
     
     sudo docker compose down
     
     echo ""
-    echo -e "${RED}${STOP} IgniteStack has been stopped gracefully${NC}"
+    echo -e "${RED}${STOP} PixelStack has been stopped gracefully${NC}"
     echo ""
 
 elif [ "$1" = "restart" ]; then
     show_header
-    echo -e "${YELLOW}${GEAR} Restarting IgniteStack Platform...${NC}"
+    echo -e "${YELLOW}${GEAR} Restarting PixelStack Platform...${NC}"
     echo ""
     
     echo -e "${RED}${STOP} Stopping services...${NC}"
@@ -66,7 +66,7 @@ elif [ "$1" = "restart" ]; then
     sudo docker compose up -d --build
     
     echo ""
-    echo -e "${GREEN}${SPARKLES} IgniteStack has been restarted! ${SPARKLES}${NC}"
+    echo -e "${GREEN}${SPARKLES} PixelStack has been restarted! ${SPARKLES}${NC}"
     echo -e "${YELLOW}${GEAR} Running status check in 3 seconds...${NC}"
     sleep 3
     
@@ -74,7 +74,7 @@ elif [ "$1" = "restart" ]; then
 
 elif [ "$1" = "logs" ]; then
     show_header
-    echo -e "${BLUE}${GEAR} Showing IgniteStack logs...${NC}"
+    echo -e "${BLUE}${GEAR} Showing PixelStack logs...${NC}"
     echo ""
     
     if [ -n "$2" ]; then

@@ -15,7 +15,7 @@ NC='\033[0m' # No Color
 
 echo -e "${BLUE}"
 echo "═══════════════════════════════════════════════════════════════════"
-echo "   🚀 Database Infrastructure Setup - IgniteStack E-commerce"
+echo "   🚀 Database Infrastructure Setup - PixelStack E-commerce"
 echo "═══════════════════════════════════════════════════════════════════"
 echo -e "${NC}"
 
@@ -98,7 +98,7 @@ echo -e "${NC}"
 
 # PostgreSQL
 echo -e "${YELLOW}Testing PostgreSQL...${NC}"
-if docker exec ignitestack_postgres_primary pg_isready -U ignitestack > /dev/null 2>&1; then
+if docker exec pixelstack_postgres_primary pg_isready -U pixelstack > /dev/null 2>&1; then
     echo -e "${GREEN}✅ PostgreSQL Primary is ready${NC}"
 else
     echo -e "${RED}❌ PostgreSQL Primary is not ready${NC}"
@@ -106,7 +106,7 @@ fi
 
 # Redis
 echo -e "${YELLOW}Testing Redis...${NC}"
-if docker exec ignitestack_redis_master redis-cli -a "redis_secure_password_2025" ping > /dev/null 2>&1; then
+if docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" ping > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Redis Master is ready${NC}"
 else
     echo -e "${RED}❌ Redis Master is not ready${NC}"
@@ -144,7 +144,7 @@ echo "  • MinIO S3 API:               localhost:9000"
 echo ""
 
 echo -e "${YELLOW}📝 Default Credentials (change in production!):${NC}"
-echo "  • PostgreSQL: ignitestack / ignitestack_secure_password_2025"
+echo "  • PostgreSQL: pixelstack / pixelstack_secure_password_2025"
 echo "  • Redis:      redis_secure_password_2025"
 echo "  • MinIO:      minioadmin / minio_secure_password_2025"
 echo "  • Grafana:    admin / grafana_secure_password"

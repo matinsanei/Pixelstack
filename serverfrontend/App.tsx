@@ -963,14 +963,14 @@ const App: React.FC = () => {
   const setActiveView = (view: string) => {
     if (!isAdmin && view !== 'login') {
       setPendingRoute(view);
-      try { localStorage.setItem('ignitestack:pendingRoute', view); } catch (e) {}
+      try { localStorage.setItem('pixelstack:pendingRoute', view); } catch (e) {}
       setActiveViewState('login');
       if (typeof window !== 'undefined') window.location.hash = '#/login';
       return;
     }
 
     setActiveViewState(view);
-    try { localStorage.removeItem('ignitestack:pendingRoute'); } catch (e) {}
+    try { localStorage.removeItem('pixelstack:pendingRoute'); } catch (e) {}
     if (typeof window !== 'undefined' && window.location.hash !== `#/${view}`) {
       window.location.hash = `#/${view}`;
     }
@@ -987,12 +987,12 @@ const App: React.FC = () => {
     // Listen for auth change events (dispatched by AuthProvider)
     const onAuthChange = () => {
       // Read pending route if any (set when redirecting to login)
-      const pending = (typeof localStorage !== 'undefined' && localStorage.getItem('ignitestack:pendingRoute')) || null;
+      const pending = (typeof localStorage !== 'undefined' && localStorage.getItem('pixelstack:pendingRoute')) || null;
       if (isAdminStored()) {
         if (window.location.hash.replace('#/', '').split(/[?#]/)[0] === 'login') {
           if (pending) {
             window.location.hash = `#/${pending}`;
-            try { localStorage.removeItem('ignitestack:pendingRoute'); } catch (e) {}
+            try { localStorage.removeItem('pixelstack:pendingRoute'); } catch (e) {}
           } else {
             window.location.hash = '#/setup';
           }
@@ -1001,14 +1001,14 @@ const App: React.FC = () => {
       // force state sync
       setActiveViewState(prev => prev);
     };
-    window.addEventListener('ignitestack:auth-change', onAuthChange as EventListener);
+    window.addEventListener('pixelstack:auth-change', onAuthChange as EventListener);
 
     // Ensure there's a hash present for direct links
     if (!window.location.hash) window.location.hash = `#/${initialView}`;
 
     return () => {
       window.removeEventListener('hashchange', onHashChange);
-      window.removeEventListener('ignitestack:auth-change', onAuthChange as EventListener);
+      window.removeEventListener('pixelstack:auth-change', onAuthChange as EventListener);
     };
   }, []);
 
@@ -1031,7 +1031,7 @@ const App: React.FC = () => {
   const [showWelcome, setShowWelcome] = useState(false);
 
   useEffect(() => {
-    const hasVisited = localStorage.getItem('ignitestack-visited');
+    const hasVisited = localStorage.getItem('pixelstack-visited');
     if (!hasVisited) {
       setShowWelcome(true);
     }
@@ -1039,7 +1039,7 @@ const App: React.FC = () => {
 
   const handleWelcomeContinue = () => {
     setShowWelcome(false);
-    localStorage.setItem('ignitestack-visited', 'true');
+    localStorage.setItem('pixelstack-visited', 'true');
   };
 
   if (showWelcome) {
@@ -1091,7 +1091,7 @@ export default App;
 function isAdminStored(): boolean {
     try {
         if (typeof localStorage === 'undefined') return false;
-        return localStorage.getItem('ignitestack:isAdmin') === 'true';
+        return localStorage.getItem('pixelstack:isAdmin') === 'true';
     } catch (e) {
         return false;
     }

@@ -3,7 +3,7 @@
 ## مرحله 1: آماده‌سازی (5 دقیقه)
 
 ```bash
-cd /home/matin/IgniteStack/database-infrastructure
+cd /home/matin/PixelStack/database-infrastructure
 
 # کپی فایل محیطی
 cp .env.example .env
@@ -37,7 +37,7 @@ nano .env
 | پنل | آدرس | کاربر | پسورد |
 |-----|------|-------|-------|
 | **Grafana** | http://localhost:3000 | admin | (از .env) |
-| **pgAdmin** | http://localhost:5050 | admin@ignitestack.com | (از .env) |
+| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (از .env) |
 | **Redis Commander** | http://localhost:8081 | - | - |
 | **MinIO Console** | http://localhost:9001 | minioadmin | (از .env) |
 | **Prometheus** | http://localhost:9090 | - | - |
@@ -79,8 +79,8 @@ docker compose -f docker-compose.db.yml restart postgres-primary
 ```
 Host: localhost
 Port: 6432
-Database: ignitestack_db
-User: ignitestack
+Database: pixelstack_db
+User: pixelstack
 Password: (از .env)
 ```
 
@@ -95,7 +95,7 @@ Password: (از .env)
 ```
 Host: localhost
 Port: 8123 (HTTP) / 9000 (Native)
-User: ignitestack
+User: pixelstack
 Password: (از .env)
 ```
 
@@ -110,12 +110,12 @@ Secret Key: (از .env)
 
 ### PostgreSQL رو نمی‌بینی؟
 ```bash
-docker logs ignitestack_postgres_primary
+docker logs pixelstack_postgres_primary
 ```
 
 ### Redis خطا می‌ده؟
 ```bash
-docker exec -it ignitestack_redis_master redis-cli -a "PASSWORD" INFO
+docker exec -it pixelstack_redis_master redis-cli -a "PASSWORD" INFO
 ```
 
 ### MinIO کار نمی‌کنه؟

@@ -5,7 +5,7 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 
 networks:
-  ignitestack-network:
+  pixelstack-network:
     external: true
   performance-frontend:
     driver: bridge
@@ -41,7 +41,7 @@ services:
       - haproxy-logs:/var/log/haproxy
     networks:
       - performance-frontend
-      - ignitestack-network
+      - pixelstack-network
     deploy:
       resources:
         limits:
@@ -182,13 +182,13 @@ services:
   
   # Custom API (use existing running service)
   custom-api:
-    image: ignitestack-enterprise-custom-api:latest
+    image: pixelstack-enterprise-custom-api:latest
     pull_policy: never
     container_name: custom-api-performance
     restart: always
     networks:
       - performance-frontend
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "3000"
     environment:
@@ -200,7 +200,7 @@ services:
       retries: 3
   
   web-frontend-1:
-    image: ignitestack-enterprise-web-frontend:latest
+    image: pixelstack-enterprise-web-frontend:latest
     pull_policy: never
     container_name: web-frontend-1
     restart: always
@@ -209,11 +209,11 @@ services:
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - API_BASE_URL=http://custom-api:3000
-      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
+      - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       - NEXT_TELEMETRY_DISABLED=1
     networks:
       - performance-frontend
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "3000"
     deploy:
@@ -234,7 +234,7 @@ services:
       - custom-api
 
   web-frontend-2:
-    image: ignitestack-enterprise-web-frontend:latest
+    image: pixelstack-enterprise-web-frontend:latest
     pull_policy: never
     container_name: web-frontend-2
     restart: always
@@ -243,11 +243,11 @@ services:
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - API_BASE_URL=http://custom-api:3000
-      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
+      - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       - NEXT_TELEMETRY_DISABLED=1
     networks:
       - performance-frontend
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "3000"
     deploy:
@@ -268,7 +268,7 @@ services:
       - custom-api
 
   web-frontend-3:
-    image: ignitestack-enterprise-web-frontend:latest
+    image: pixelstack-enterprise-web-frontend:latest
     pull_policy: never
     container_name: web-frontend-3
     restart: always
@@ -277,11 +277,11 @@ services:
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - API_BASE_URL=http://custom-api:3000
-      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
+      - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       - NEXT_TELEMETRY_DISABLED=1
     networks:
       - performance-frontend
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "3000"
     deploy:
@@ -302,7 +302,7 @@ services:
       - custom-api
 
   web-frontend-4:
-    image: ignitestack-enterprise-web-frontend:latest
+    image: pixelstack-enterprise-web-frontend:latest
     pull_policy: never
     container_name: web-frontend-4
     restart: always
@@ -311,11 +311,11 @@ services:
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - API_BASE_URL=http://custom-api:3000
-      - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
+      - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       - NEXT_TELEMETRY_DISABLED=1
     networks:
       - performance-frontend
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "3000"
     deploy:

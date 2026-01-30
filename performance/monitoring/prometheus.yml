@@ -7,7 +7,7 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
   external_labels:
-    cluster: 'ignitestack-production'
+    cluster: 'pixelstack-production'
     environment: 'production'
 
 # Alertmanager configuration (optional)

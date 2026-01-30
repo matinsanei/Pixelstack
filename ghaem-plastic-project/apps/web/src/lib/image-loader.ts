@@ -2,9 +2,9 @@
  * Custom Image Loader for Next.js
  * 
  * Solves 403 Forbidden issue when Next.js server tries to optimize images
- * from media.ignitestack.cloud domain. 
+ * from media.pixelstack.cloud domain. 
  * 
- * Problem: web-frontend container accessing media.ignitestack.cloud via 
+ * Problem: web-frontend container accessing media.pixelstack.cloud via 
  * extra_hosts (172.17.0.1) gets 403 Forbidden from Traefik/MinIO.
  * 
  * Solution: Use internal MinIO hostname (minio-lb:9000) for server-side 
@@ -23,7 +23,7 @@ export default function imageLoader({ src, width, quality }: ImageLoaderProps): 
   // Get the appropriate base URL
   const baseUrl = isServer 
     ? process.env.INTERNAL_MEDIA_URL || 'http://minio-lb:9000'
-    : process.env.NEXT_PUBLIC_MEDIA_URL || 'http://media.ignitestack.cloud';
+    : process.env.NEXT_PUBLIC_MEDIA_URL || 'http://media.pixelstack.cloud';
   
   // If src is already a full URL, extract the path
   let imagePath = src;
@@ -62,7 +62,7 @@ export function directImageLoader({ src }: ImageLoaderProps): string {
   
   const baseUrl = isServer 
     ? process.env.INTERNAL_MEDIA_URL || 'http://minio-lb:9000'
-    : process.env.NEXT_PUBLIC_MEDIA_URL || 'http://media.ignitestack.cloud';
+    : process.env.NEXT_PUBLIC_MEDIA_URL || 'http://media.pixelstack.cloud';
   
   // If src is already a full URL, return as-is
   if (src.startsWith('http')) {

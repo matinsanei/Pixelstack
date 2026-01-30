@@ -28,7 +28,7 @@ const Header = () => {
             <Icon name="Zap" size={24} color="#FFFFFF" />
           </div>
           <div className="flex flex-col">
-            <span className="text-xl font-bold text-slate-900">IgniteStack</span>
+            <span className="text-xl font-bold text-slate-900">PixelStack</span>
             <span className="text-xs text-slate-500 font-medium">Enterprise Dashboard</span>
           </div>
         </div>
@@ -85,7 +85,7 @@ const Header = () => {
                 <Icon name="Zap" size={24} color="#FFFFFF" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">IgniteStack</h1>
+                <h1 className="text-xl font-bold text-slate-900">PixelStack</h1>
                 <span className="text-xs text-slate-500 font-medium">Enterprise Dashboard</span>
               </div>
             </div>

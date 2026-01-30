@@ -10,7 +10,7 @@
 import { MetadataRoute } from 'next';
 
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
-const BASE_URL = 'https://ignitestack.cloud';
+const BASE_URL = 'https://pixelstack.cloud';
 
 async function getAllProducts() {
   try {

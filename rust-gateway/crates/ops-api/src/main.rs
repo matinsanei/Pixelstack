@@ -8,7 +8,7 @@ use ops_monitoring::ClusterMonitor;
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
 
-    info!("Starting IgniteStack Operations API...");
+    info!("Starting PixelStack Operations API...");
 
     let app = Router::new()
         .route("/health", get(health_handler))
@@ -16,7 +16,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/metrics", get(metrics_handler));
 
     let addr = SocketAddr::from(([0, 0, 0, 0], 10101));
-    info!("IgniteStack Operations Service started on {}", addr);
+    info!("PixelStack Operations Service started on {}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;

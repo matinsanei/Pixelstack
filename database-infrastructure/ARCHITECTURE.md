@@ -1,4 +1,4 @@
-# 📋 خلاصه معماری دیتابیس - IgniteStack E-commerce
+# 📋 خلاصه معماری دیتابیس - PixelStack E-commerce
 
 ## 🎯 هدف طراحی
 معماری یکپارچه دیتابیس برای پشتیبانی از **100,000+ کاربر همزمان** در یک پلتفرم فروشگاه اینترنتی
@@ -310,25 +310,25 @@ Application (API/Web)
 ### PostgreSQL Issues
 ```bash
 # Check replication lag
-docker exec ignitestack_postgres_primary psql -U ignitestack -c "SELECT * FROM pg_stat_replication;"
+docker exec pixelstack_postgres_primary psql -U pixelstack -c "SELECT * FROM pg_stat_replication;"
 
 # Check slow queries
-docker exec ignitestack_postgres_primary psql -U ignitestack -c "SELECT * FROM pg_stat_statements ORDER BY mean_exec_time DESC LIMIT 10;"
+docker exec pixelstack_postgres_primary psql -U pixelstack -c "SELECT * FROM pg_stat_statements ORDER BY mean_exec_time DESC LIMIT 10;"
 ```
 
 ### Redis Issues
 ```bash
 # Check memory usage
-docker exec ignitestack_redis_master redis-cli -a "PASSWORD" INFO memory
+docker exec pixelstack_redis_master redis-cli -a "PASSWORD" INFO memory
 
 # Check replication
-docker exec ignitestack_redis_master redis-cli -a "PASSWORD" INFO replication
+docker exec pixelstack_redis_master redis-cli -a "PASSWORD" INFO replication
 ```
 
 ### ClickHouse Issues
 ```bash
 # Check query performance
-docker exec ignitestack_clickhouse_shard1 clickhouse-client --query="SELECT * FROM system.query_log ORDER BY query_duration_ms DESC LIMIT 10"
+docker exec pixelstack_clickhouse_shard1 clickhouse-client --query="SELECT * FROM system.query_log ORDER BY query_duration_ms DESC LIMIT 10"
 ```
 
 ---

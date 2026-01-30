@@ -12,7 +12,7 @@ export const revalidate = 0;
 const IS_SERVER = typeof window === 'undefined';
 const API_BASE_URL = IS_SERVER 
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')  // SSR: آدرس داخلی
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud');  // Browser: آدرس عمومی
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');  // Browser: آدرس عمومی
 
 async function getPageLayout(slug: string) {
   logger.log('Fetching layout for slug:', slug);
@@ -46,8 +46,8 @@ export default async function HomePage() {
       {/* ✅ Organization Schema for SEO */}
       <OrganizationSchema 
         name="فروشگاه پلاستیک قائم"
-        url="https://ignitestack.cloud"
-        logo="https://ignitestack.cloud/logo.png"
+        url="https://pixelstack.cloud"
+        logo="https://pixelstack.cloud/logo.png"
         telephone="+98-21-12345678"
         socialLinks={[
           'https://instagram.com/ghaemplastic',

@@ -24,7 +24,7 @@ clear
 
 echo ""
 echo -e "${PURPLE}╔══════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${PURPLE}║                    ${WHITE}${FIRE} IgniteStack Platform ${FIRE}${PURPLE}                     ║${NC}"
+echo -e "${PURPLE}║                    ${WHITE}${FIRE} PixelStack Platform ${FIRE}${PURPLE}                     ║${NC}"
 echo -e "${PURPLE}╚══════════════════════════════════════════════════════════════╝${NC}"
 echo ""
 
@@ -54,20 +54,20 @@ get_status() {
 
 # Service definitions
 declare -A services=(
-    ["ignitestack_nginx"]="${ROCKET} Nginx Proxy"
-    ["ignitestack_custom_api"]="${GEAR} Custom API"
-    ["ignitestack_web_frontend"]="${STAR} Web Frontend"
-    ["ignitestack_admin_frontend"]="${STAR} Admin Frontend"
-    ["ignitestack_serverfrontend"]="${STAR} Server Frontend"
-    ["ignitestack_strapi"]="${GEAR} Strapi CMS"
-    ["ignitestack_mongodb"]="${GEAR} MongoDB"
-    ["ignitestack_custom_redis"]="${GEAR} Custom Redis"
-    ["ignitestack_saleor_api"]="${ROCKET} Saleor API"
-    ["ignitestack_saleor_dashboard"]="${STAR} Saleor Dashboard"
-    ["ignitestack_saleor_db"]="${GEAR} Saleor Database"
-    ["ignitestack_saleor_redis"]="${GEAR} Saleor Redis"
-    ["ignitestack_jaeger"]="${GEAR} Jaeger Tracing"
-    ["ignitestack_mailpit"]="${GEAR} Mailpit"
+    ["pixelstack_nginx"]="${ROCKET} Nginx Proxy"
+    ["pixelstack_custom_api"]="${GEAR} Custom API"
+    ["pixelstack_web_frontend"]="${STAR} Web Frontend"
+    ["pixelstack_admin_frontend"]="${STAR} Admin Frontend"
+    ["pixelstack_serverfrontend"]="${STAR} Server Frontend"
+    ["pixelstack_strapi"]="${GEAR} Strapi CMS"
+    ["pixelstack_mongodb"]="${GEAR} MongoDB"
+    ["pixelstack_custom_redis"]="${GEAR} Custom Redis"
+    ["pixelstack_saleor_api"]="${ROCKET} Saleor API"
+    ["pixelstack_saleor_dashboard"]="${STAR} Saleor Dashboard"
+    ["pixelstack_saleor_db"]="${GEAR} Saleor Database"
+    ["pixelstack_saleor_redis"]="${GEAR} Saleor Redis"
+    ["pixelstack_jaeger"]="${GEAR} Jaeger Tracing"
+    ["pixelstack_mailpit"]="${GEAR} Mailpit"
 )
 
 # Check each service
@@ -93,12 +93,12 @@ echo -e "${CYAN}${GEAR} Jaeger:${NC}           http://localhost:16686"
 echo ""
 
 # Count running containers
-running_count=$(docker ps --filter "name=ignitestack_" --format "table {{.Names}}" | grep -c ignitestack_ 2>/dev/null || echo "0")
+running_count=$(docker ps --filter "name=pixelstack_" --format "table {{.Names}}" | grep -c pixelstack_ 2>/dev/null || echo "0")
 total_count=${#services[@]}
 
 if [ "$running_count" -eq "$total_count" ]; then
     echo -e "${GREEN}${FIRE} All services are running perfectly! ${FIRE}${NC}"
-    echo -e "${GREEN}${LIGHTNING} IgniteStack is fully operational! ${LIGHTNING}${NC}"
+    echo -e "${GREEN}${LIGHTNING} PixelStack is fully operational! ${LIGHTNING}${NC}"
 elif [ "$running_count" -gt 0 ]; then
     echo -e "${YELLOW}${CLOCK} $running_count/$total_count services are running${NC}"
 else
@@ -106,5 +106,5 @@ else
 fi
 
 echo ""
-echo -e "${PURPLE}${STAR} Happy coding with IgniteStack! ${STAR}${NC}"
+echo -e "${PURPLE}${STAR} Happy coding with PixelStack! ${STAR}${NC}"
 echo ""

@@ -14,20 +14,20 @@ echo -e "${CYAN}╚════════════════════�
 echo ""
 
 # Find all orphan containers
-ORPHANS=$(docker ps -a --format '{{.Names}}' | grep ignitestack | sort)
+ORPHANS=$(docker ps -a --format '{{.Names}}' | grep pixelstack | sort)
 
 if [ -z "$ORPHANS" ]; then
     echo -e "${GREEN}✅ No orphan containers found!${NC}"
     exit 0
 fi
 
-echo -e "${YELLOW}📋 Found ignitestack containers:${NC}"
+echo -e "${YELLOW}📋 Found pixelstack containers:${NC}"
 echo ""
 
 # Show status of each container
 echo -e "${CYAN}Container Status:${NC}"
 docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | head -1
-docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | grep ignitestack
+docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | grep pixelstack
 
 echo ""
 echo -e "${YELLOW}⚠️  This will remove all stopped/orphan containers${NC}"
@@ -46,12 +46,12 @@ echo ""
 
 # Stop all running containers first
 echo -e "${YELLOW}Stopping running containers...${NC}"
-docker stop $(docker ps -q --filter "name=ignitestack") 2>/dev/null
+docker stop $(docker ps -q --filter "name=pixelstack") 2>/dev/null
 echo ""
 
 # Remove all containers
 echo -e "${YELLOW}Removing containers...${NC}"
-docker rm $(docker ps -aq --filter "name=ignitestack") 2>/dev/null
+docker rm $(docker ps -aq --filter "name=pixelstack") 2>/dev/null
 echo ""
 
 # Remove unused networks
@@ -80,7 +80,7 @@ echo ""
 echo -e "${GREEN}✅ Cleanup completed!${NC}"
 echo ""
 echo -e "${CYAN}📊 Current status:${NC}"
-docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "NAMES|ignitestack" || echo "No ignitestack containers running"
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "NAMES|pixelstack" || echo "No pixelstack containers running"
 echo ""
 echo -e "${YELLOW}💡 To restart services:${NC}"
 echo -e "   ${WHITE}./ignite-cli.sh${NC}"

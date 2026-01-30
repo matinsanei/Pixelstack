@@ -107,9 +107,9 @@ export default async function ProductDetailPage({
 
   // تولید Breadcrumb برای SEO
   const breadcrumbs = [
-    { name: 'خانه', url: 'https://ignitestack.cloud' },
-    { name: 'محصولات', url: 'https://ignitestack.cloud/products' },
-    { name: product.name, url: `https://ignitestack.cloud/product/${productSlug}` },
+    { name: 'خانه', url: 'https://pixelstack.cloud' },
+    { name: 'محصولات', url: 'https://pixelstack.cloud/products' },
+    { name: product.name, url: `https://pixelstack.cloud/product/${productSlug}` },
   ];
 
   return (

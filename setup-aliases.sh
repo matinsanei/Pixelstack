@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# IgniteStack CLI Aliases and Shortcuts
+# PixelStack CLI Aliases and Shortcuts
 
 # Add this to your ~/.bashrc or ~/.zshrc for easy access:
 
 # Main CLI alias
-alias ignite="/home/matin/IgniteStack/ignite-cli.sh"
+alias ignite="/home/matin/PixelStack/ignite-cli.sh"
 
 # Quick commands
 alias ignite-start="ignite start"
@@ -38,7 +38,7 @@ ignite-watch() {
     watch -n 5 "ignite status"
 }
 
-echo "IgniteStack CLI aliases loaded! 🔥"
+echo "PixelStack CLI aliases loaded! 🔥"
 echo "Use 'ignite' to launch the CLI or try these shortcuts:"
 echo "  igs    - Start services"
 echo "  igx    - Stop services" 

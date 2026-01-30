@@ -45,7 +45,7 @@ const CategoryCard: React.FC<CardProps> = ({ title, link, buttonText, image, bac
   // اگر url نداشتیم، فال‌بک استفاده کن
   const rawUrl = mediaObj?.url;
   
-  // محاسبه آدرس نهایی (حذف localhost و تبدیل به ignitestack.cloud)
+  // محاسبه آدرس نهایی (حذف localhost و تبدیل به pixelstack.cloud)
   const finalSrc = rawUrl ? getStrapiMediaUrl(rawUrl) : '/fallback.jpg';
   
   const altText = mediaObj?.alternativeText || title;

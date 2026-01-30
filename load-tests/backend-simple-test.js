@@ -23,7 +23,7 @@ export const options = {
   },
 };
 
-const BASE_URL = 'http://ignitestack_custom_api:3000';
+const BASE_URL = 'http://pixelstack_custom_api:3000';
 
 export default function () {
   // Health check

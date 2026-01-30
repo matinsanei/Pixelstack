@@ -1,7 +1,7 @@
 {
-  "uid": "ignitestack-business",
-  "title": "IgniteStack Business Metrics",
-  "tags": ["ignitestack", "business"],
+  "uid": "pixelstack-business",
+  "title": "PixelStack Business Metrics",
+  "tags": ["pixelstack", "business"],
   "timezone": "browser",
   "schemaVersion": 27,
   "version": 1,
@@ -14,7 +14,7 @@
       "type": "stat",
       "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0},
       "targets": [
-        {"expr": "increase(ignitestack_orders_total[24h])", "refId": "A"}
+        {"expr": "increase(pixelstack_orders_total[24h])", "refId": "A"}
       ]
     },
     {
@@ -23,7 +23,7 @@
       "type": "stat",
       "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0},
       "targets": [
-        {"expr": "increase(ignitestack_revenue_total[24h])", "refId": "A"}
+        {"expr": "increase(pixelstack_revenue_total[24h])", "refId": "A"}
       ]
     },
     {
@@ -32,7 +32,7 @@
       "type": "stat",
       "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
       "targets": [
-        {"expr": "ignitestack_active_users", "refId": "A"}
+        {"expr": "pixelstack_active_users", "refId": "A"}
       ]
     },
     {
@@ -41,7 +41,7 @@
       "type": "gauge",
       "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
       "targets": [
-        {"expr": "(increase(ignitestack_orders_total{status=\\\"completed\\\"}[24h]) / increase(ignitestack_orders_total[24h])) * 100", "refId": "A"}
+        {"expr": "(increase(pixelstack_orders_total{status=\\\"completed\\\"}[24h]) / increase(pixelstack_orders_total[24h])) * 100", "refId": "A"}
       ]
     }
   ]

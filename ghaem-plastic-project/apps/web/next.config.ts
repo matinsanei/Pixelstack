@@ -21,9 +21,9 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https: http: media.ignitestack.cloud api-saleor.ignitestack.cloud;
+  img-src 'self' data: blob: https: http: media.pixelstack.cloud api-saleor.pixelstack.cloud;
   font-src 'self' data:;
-  connect-src 'self' http://api.ignitestack.cloud http://media.ignitestack.cloud;
+  connect-src 'self' http://api.pixelstack.cloud http://media.pixelstack.cloud;
   frame-ancestors 'self';
 `.replace(/\s{2,}/g, ' ').trim();
 
@@ -113,7 +113,7 @@ const nextConfig: NextConfig = {
   // ===========================================================================
   env: {
     API_BASE_URL: process.env.API_BASE_URL || 'http://custom-api:3000',
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud',
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud',
   },
   
   // ===========================================================================
@@ -144,7 +144,7 @@ const nextConfig: NextConfig = {
   experimental: {
     // Server Actions
     serverActions: {
-      allowedOrigins: ['ignitestack.cloud', 'www.ignitestack.cloud', 'localhost:3000'],
+      allowedOrigins: ['pixelstack.cloud', 'www.pixelstack.cloud', 'localhost:3000'],
       bodySizeLimit: 2 * 1024 * 1024, // 2MB in bytes
     },
     
@@ -316,7 +316,7 @@ const nextConfig: NextConfig = {
       // MinIO Media Server - Production Domain
       { 
         protocol: 'http', 
-        hostname: 'media.ignitestack.cloud', 
+        hostname: 'media.pixelstack.cloud', 
         pathname: '/**'
       },
       // MinIO Load Balancer - Internal Direct Access
@@ -329,24 +329,24 @@ const nextConfig: NextConfig = {
       // API Domain
       { 
         protocol: 'http', 
-        hostname: 'api.ignitestack.cloud',
+        hostname: 'api.pixelstack.cloud',
         pathname: '/**'
       },
       { 
         protocol: 'https', 
-        hostname: 'api.ignitestack.cloud',
+        hostname: 'api.pixelstack.cloud',
         pathname: '/**'
       },
       // Saleor API - accessible through Traefik
       { 
         protocol: 'http', 
-        hostname: 'api-saleor.ignitestack.cloud',
+        hostname: 'api-saleor.pixelstack.cloud',
         pathname: '/**'
       },
       // CMS
       { 
         protocol: 'http', 
-        hostname: 'cms.ignitestack.cloud', 
+        hostname: 'cms.pixelstack.cloud', 
         pathname: '/uploads/**' 
       },
       { 

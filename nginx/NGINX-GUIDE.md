@@ -1,4 +1,4 @@
-# Nginx Configuration - IgniteStack
+# Nginx Configuration - PixelStack
 
 ## 📁 Architecture Overview
 
@@ -47,7 +47,7 @@ nginx/
 ### 1️⃣ Switch to Clean Config
 
 ```bash
-cd /home/matin/IgniteStack
+cd /home/matin/PixelStack
 
 # Backup current config
 docker compose exec nginx cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.old
@@ -175,17 +175,17 @@ docker compose restart nginx
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name ignitestack.com www.ignitestack.com;
+    server_name pixelstack.com www.pixelstack.com;
     
-    ssl_certificate /etc/letsencrypt/live/ignitestack.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/ignitestack.com/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/pixelstack.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pixelstack.com/privkey.pem;
     # ... rest of SSL config
 }
 
 # Also uncomment HTTP to HTTPS redirect
 server {
     listen 80;
-    server_name ignitestack.com www.ignitestack.com;
+    server_name pixelstack.com www.pixelstack.com;
     return 301 https://$server_name$request_uri;
 }
 ```
@@ -194,8 +194,8 @@ server {
 ```bash
 docker compose run --rm certbot certonly --webroot \
     -w /var/www/certbot \
-    -d ignitestack.com \
-    -d www.ignitestack.com
+    -d pixelstack.com \
+    -d www.pixelstack.com
 ```
 
 ---
@@ -590,4 +590,4 @@ docker compose exec nginx sh
 
 **Created:** October 30, 2025  
 **Version:** 2.0  
-**Maintainer:** IgniteStack Team
+**Maintainer:** PixelStack Team

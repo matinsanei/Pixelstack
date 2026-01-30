@@ -23,7 +23,7 @@ export const options = {
   },
 };
 
-const BASE_URL = __ENV.API_URL || 'http://ignitestack_custom_api:3000';
+const BASE_URL = __ENV.API_URL || 'http://pixelstack_custom_api:3000';
 
 // فقط endpointهایی که الان وجود دارن
 const endpoints = [

@@ -445,7 +445,7 @@ psql -U postgres -d ghaem_plastic -c "\dt"
 
 ### **2. Rebuild API Container**
 ```bash
-cd /home/matin/IgniteStack
+cd /home/matin/PixelStack
 docker compose build custom-api
 docker compose up -d custom-api
 ```

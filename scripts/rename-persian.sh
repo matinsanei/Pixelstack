@@ -3,7 +3,7 @@
 set -e
 
 echo "════════════════════════════════════════════════════"
-echo "   Persian Name Rename: قائم پلاست → IgniteStack"
+echo "   Persian Name Rename: قائم پلاست → PixelStack"
 echo "════════════════════════════════════════════════════"
 echo ""
 
@@ -28,13 +28,13 @@ echo ""
 
 count=0
 for file in "${files[@]}"; do
-    if [ -f "/home/matin/IgniteStack/$file" ]; then
+    if [ -f "/home/matin/PixelStack/$file" ]; then
         # Replace all variations of Persian name
-        sed -i 's/قائم پلاست/IgniteStack/g' "/home/matin/IgniteStack/$file"
-        sed -i 's/قائم پلاستیک/IgniteStack/g' "/home/matin/IgniteStack/$file"
-        sed -i 's/قائمپلاست/IgniteStack/g' "/home/matin/IgniteStack/$file"
-        sed -i 's/قائم‌پلاست/IgniteStack/g' "/home/matin/IgniteStack/$file"
-        sed -i 's/قائمپلاستیک/IgniteStack/g' "/home/matin/IgniteStack/$file"
+        sed -i 's/قائم پلاست/PixelStack/g' "/home/matin/PixelStack/$file"
+        sed -i 's/قائم پلاستیک/PixelStack/g' "/home/matin/PixelStack/$file"
+        sed -i 's/قائمپلاست/PixelStack/g' "/home/matin/PixelStack/$file"
+        sed -i 's/قائم‌پلاست/PixelStack/g' "/home/matin/PixelStack/$file"
+        sed -i 's/قائمپلاستیک/PixelStack/g' "/home/matin/PixelStack/$file"
         
         echo "  → $file"
         ((count++))
@@ -50,6 +50,6 @@ echo "════════════════════════�
 echo ""
 echo "Next steps:"
 echo "  1. Review changes: git diff"
-echo "  2. Commit changes: git commit -am 'Replace Persian name with IgniteStack'"
+echo "  2. Commit changes: git commit -am 'Replace Persian name with PixelStack'"
 echo "  3. Push changes: git push"
 echo ""

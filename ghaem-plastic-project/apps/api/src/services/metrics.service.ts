@@ -14,7 +14,7 @@ import { Request, Response, NextFunction } from 'express';
 
 // Enable default metrics (CPU, memory, etc.)
 client.collectDefaultMetrics({
-  prefix: 'ignitestack_',
+  prefix: 'pixelstack_',
   gcDurationBuckets: [0.001, 0.01, 0.1, 1, 2, 5],
   eventLoopMonitoringPrecision: 10,
 });
@@ -25,14 +25,14 @@ client.collectDefaultMetrics({
 
 // HTTP Request Counter
 export const httpRequestTotal = new client.Counter({
-  name: 'ignitestack_http_requests_total',
+  name: 'pixelstack_http_requests_total',
   help: 'Total number of HTTP requests',
   labelNames: ['method', 'route', 'status'],
 });
 
 // HTTP Request Duration
 export const httpRequestDuration = new client.Histogram({
-  name: 'ignitestack_http_request_duration_seconds',
+  name: 'pixelstack_http_request_duration_seconds',
   help: 'HTTP request duration in seconds',
   labelNames: ['method', 'route', 'status'],
   buckets: [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 2, 5], // 1ms to 5s
@@ -40,21 +40,21 @@ export const httpRequestDuration = new client.Histogram({
 
 // HTTP Requests In Progress
 export const httpRequestsInProgress = new client.Gauge({
-  name: 'ignitestack_http_requests_in_progress',
+  name: 'pixelstack_http_requests_in_progress',
   help: 'Number of HTTP requests currently being processed',
   labelNames: ['method', 'route'],
 });
 
 // Database Query Counter
 export const dbQueryTotal = new client.Counter({
-  name: 'ignitestack_db_queries_total',
+  name: 'pixelstack_db_queries_total',
   help: 'Total number of database queries',
   labelNames: ['operation', 'table', 'status'],
 });
 
 // Database Query Duration
 export const dbQueryDuration = new client.Histogram({
-  name: 'ignitestack_db_query_duration_seconds',
+  name: 'pixelstack_db_query_duration_seconds',
   help: 'Database query duration in seconds',
   labelNames: ['operation', 'table'],
   buckets: [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1],
@@ -62,59 +62,59 @@ export const dbQueryDuration = new client.Histogram({
 
 // Cache Operations Counter
 export const cacheOperations = new client.Counter({
-  name: 'ignitestack_cache_operations_total',
+  name: 'pixelstack_cache_operations_total',
   help: 'Total number of cache operations',
   labelNames: ['operation', 'result'], // operation: get/set/del, result: hit/miss/success/error
 });
 
 // Cache Hit Rate
 export const cacheHitRate = new client.Gauge({
-  name: 'ignitestack_cache_hit_rate',
+  name: 'pixelstack_cache_hit_rate',
   help: 'Cache hit rate percentage',
 });
 
 // Redis Connection Status
 export const redisConnectionStatus = new client.Gauge({
-  name: 'ignitestack_redis_connection_status',
+  name: 'pixelstack_redis_connection_status',
   help: 'Redis connection status (1 = connected, 0 = disconnected)',
   labelNames: ['instance'], // master/replica-1/replica-2
 });
 
 // PostgreSQL Connection Pool
 export const dbPoolSize = new client.Gauge({
-  name: 'ignitestack_db_pool_size',
+  name: 'pixelstack_db_pool_size',
   help: 'Current database connection pool size',
   labelNames: ['state'], // active/idle/waiting
 });
 
 // Circuit Breaker State
 export const circuitBreakerState = new client.Gauge({
-  name: 'ignitestack_circuit_breaker_state',
+  name: 'pixelstack_circuit_breaker_state',
   help: 'Circuit breaker state (0 = closed, 1 = half-open, 2 = open)',
   labelNames: ['client'], // strapi/saleor/external
 });
 
 // Business Metrics
 export const orderTotal = new client.Counter({
-  name: 'ignitestack_orders_total',
+  name: 'pixelstack_orders_total',
   help: 'Total number of orders',
   labelNames: ['status'], // pending/confirmed/completed/cancelled
 });
 
 export const revenueTotal = new client.Counter({
-  name: 'ignitestack_revenue_total',
+  name: 'pixelstack_revenue_total',
   help: 'Total revenue in cents',
   labelNames: ['currency'],
 });
 
 export const activeUsers = new client.Gauge({
-  name: 'ignitestack_active_users',
+  name: 'pixelstack_active_users',
   help: 'Number of currently active users',
 });
 
 // Error Counter
 export const errorTotal = new client.Counter({
-  name: 'ignitestack_errors_total',
+  name: 'pixelstack_errors_total',
   help: 'Total number of errors',
   labelNames: ['type', 'severity'], // type: db/cache/http, severity: warning/error/critical
 });

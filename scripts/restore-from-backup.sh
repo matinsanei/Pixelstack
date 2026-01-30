@@ -10,7 +10,7 @@ YELLOW='\033[1;33m'
 RED='\033[0;31m'
 NC='\033[0m' # No Color
 
-PROJECT_DIR="/home/matin/IgniteStack"
+PROJECT_DIR="/home/matin/PixelStack"
 
 # Check if backup directory is provided
 if [ -z "$1" ]; then
@@ -51,7 +51,7 @@ docker compose -f docker-compose.db.yml down 2>/dev/null || true
 # Restore files
 echo -e "${YELLOW}Restoring files...${NC}"
 cd "$BACKUP_DIR"
-cp -rv home/matin/IgniteStack/* "$PROJECT_DIR/" 2>/dev/null || cp -rv ./* "$PROJECT_DIR/"
+cp -rv home/matin/PixelStack/* "$PROJECT_DIR/" 2>/dev/null || cp -rv ./* "$PROJECT_DIR/"
 
 echo -e "\n${GREEN}════════════════════════════════════════════════════${NC}"
 echo -e "${GREEN}   ✓ Restore Complete!${NC}"

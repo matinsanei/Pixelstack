@@ -54,7 +54,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
       setAccessToken(accessToken);
       // ✅ استفاده از env variable به جای hardcoded URL
       const apiUrl = typeof window !== 'undefined' 
-        ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.ignitestack.cloud')  // Browser: آدرس عمومی
+        ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud')  // Browser: آدرس عمومی
         : (process.env.API_BASE_URL || 'http://custom-api:3000'); // SSR: آدرس داخلی
       
       const userResponse = await fetch(`${apiUrl}/api/auth/me`, {

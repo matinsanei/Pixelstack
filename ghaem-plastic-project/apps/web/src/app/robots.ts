@@ -9,7 +9,7 @@
 import { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = 'https://ignitestack.cloud';
+  const baseUrl = 'https://pixelstack.cloud';
   
   return {
     rules: [

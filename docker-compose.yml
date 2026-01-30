@@ -1,17 +1,19 @@
+name: pixelstack
+
 services:
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1. Traefik Reverse Proxy (The Gateway)
   # ═══════════════════════════════════════════════════════════════════════════════
   traefik:
     image: "traefik:v2.11"
-    container_name: "ignitestack_traefik_proxy"
+    container_name: "pixelstack_traefik_proxy"
     command:
       - "--api.insecure=true"
       - "--api.dashboard=true"
       - "--ping=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=ignitestack-network" # اشاره به شبکه واحد جدید
+      - "--providers.docker.network=pixelstack-network" # اشاره به شبکه واحد جدید
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
       - "--log.level=INFO"
@@ -24,35 +26,35 @@ services:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
       - "./traefik/letsencrypt:/letsencrypt"
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1.1. Verdaccio Local Registry (Dependency Cache)
   # ═══════════════════════════════════════════════════════════════════════════════
   verdaccio:
     image: verdaccio/verdaccio
-    container_name: ignitestack_verdaccio
+    container_name: pixelstack_verdaccio
     ports:
       - "4873:4873"
     volumes:
       - ./verdaccio/storage:/verdaccio/storage
       - ./verdaccio/config:/verdaccio/conf
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:4873/-/ping"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:4873/"]
+      interval: 15s
+      timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 30s
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1.2. Operations Center (Rust-based Management & Troubleshooting CLI/API)
@@ -61,7 +63,7 @@ services:
     build:
       context: ./rust-gateway
       dockerfile: Dockerfile
-    container_name: ignitestack_ops_center
+    container_name: pixelstack_ops_center
     ports:
       - "10101:10101"
     environment:
@@ -70,20 +72,20 @@ services:
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://ops-center:10101/health"]
-      interval: 10s
-      timeout: 5s
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:10101/health"]
+      interval: 20s
+      timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.ops-center.rule=Host(`ops.ignitestack.cloud`)"
+      - "traefik.http.routers.ops-center.rule=Host(`ops.pixelstack.cloud`)"
       - "traefik.http.routers.ops-center.entrypoints=web"
       - "traefik.http.services.ops-center.loadbalancer.server.port=10101"
-      - "traefik.docker.network=ignitestack-network"
+      - "traefik.docker.network=pixelstack-network"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 2. PostgreSQL Cluster (Infrastructure DB)
@@ -92,12 +94,12 @@ services:
   # --- Primary Node ---
   postgres-primary:
     image: postgres:16-alpine
-    container_name: ignitestack_postgres_primary
+    container_name: pixelstack_postgres_primary
     hostname: postgres-primary
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-ignitestack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
-      POSTGRES_DB: ${POSTGRES_DB:-ignitestack_db}
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
@@ -108,15 +110,16 @@ services:
       - ./database-infrastructure/postgres/config/postgresql.primary.conf:/etc/postgresql/postgresql.conf
       - ./database-infrastructure/postgres/config/pg_hba.conf:/etc/postgresql/pg_hba.conf
       - ./database-infrastructure/postgres/init:/docker-entrypoint-initdb.d
+      - ./database-infrastructure/postgres/init-strapi-db.sh:/docker-entrypoint-initdb.d/02-init-strapi-db.sh
     command: >
       postgres
       -c config_file=/etc/postgresql/postgresql.conf
       -c hba_file=/etc/postgresql/pg_hba.conf
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ignitestack} -d ${POSTGRES_DB:-ignitestack_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -133,12 +136,12 @@ services:
   # --- Replica 1 ---
   postgres-replica-1:
     image: postgres:16-alpine
-    container_name: ignitestack_postgres_replica_1
+    container_name: pixelstack_postgres_replica_1
     hostname: postgres-replica-1
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-ignitestack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
-      POSTGRES_DB: ${POSTGRES_DB:-ignitestack_db}
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       POSTGRES_PRIMARY_HOST: postgres-primary
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
@@ -156,18 +159,24 @@ services:
       postgres-primary:
         condition: service_healthy
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # --- Replica 2 ---
   postgres-replica-2:
     image: postgres:16-alpine
-    container_name: ignitestack_postgres_replica_2
+    container_name: pixelstack_postgres_replica_2
     hostname: postgres-replica-2
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-ignitestack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
-      POSTGRES_DB: ${POSTGRES_DB:-ignitestack_db}
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       POSTGRES_PRIMARY_HOST: postgres-primary
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
@@ -185,15 +194,21 @@ services:
       postgres-primary:
         condition: service_healthy
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # --- PgBouncer ---
   pgbouncer:
     image: edoburu/pgbouncer:latest
-    container_name: ignitestack_pgbouncer
+    container_name: pixelstack_pgbouncer
     environment:
-      DATABASE_URL: "postgres://${POSTGRES_USER:-ignitestack}:${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-ignitestack_db}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 10000
       DEFAULT_POOL_SIZE: 100
@@ -207,8 +222,14 @@ services:
       postgres-primary:
         condition: service_healthy
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # ... ادامه در بخش دوم ...
 
@@ -220,7 +241,7 @@ services:
   # --- Redis Master ---
   redis-master:
     image: redis:7.2-alpine
-    container_name: ignitestack_redis_master
+    container_name: pixelstack_redis_master
     hostname: redis-master
     command: >
       redis-server
@@ -238,7 +259,7 @@ services:
     volumes:
       - redis_master_data:/data
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
@@ -254,7 +275,7 @@ services:
   # --- Redis Replica 1 ---
   redis-replica-1:
     image: redis:7.2-alpine
-    container_name: ignitestack_redis_replica_1
+    container_name: pixelstack_redis_replica_1
     hostname: redis-replica-1
     command: >
       redis-server
@@ -272,13 +293,18 @@ services:
       redis-master:
         condition: service_healthy
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   # --- Redis Replica 2 ---
   redis-replica-2:
     image: redis:7.2-alpine
-    container_name: ignitestack_redis_replica_2
+    container_name: pixelstack_redis_replica_2
     hostname: redis-replica-2
     command: >
       redis-server
@@ -296,13 +322,18 @@ services:
       redis-master:
         condition: service_healthy
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   # --- Redis Sentinels ---
   redis-sentinel-1:
     image: redis:7.2-alpine
-    container_name: ignitestack_redis_sentinel_1
+    container_name: pixelstack_redis_sentinel_1
     hostname: redis-sentinel-1
     command: redis-sentinel /etc/redis/sentinel.conf
     ports:
@@ -313,12 +344,17 @@ services:
     depends_on:
       - redis-master
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   redis-sentinel-2:
     image: redis:7.2-alpine
-    container_name: ignitestack_redis_sentinel_2
+    container_name: pixelstack_redis_sentinel_2
     hostname: redis-sentinel-2
     command: redis-sentinel /etc/redis/sentinel.conf
     ports:
@@ -329,12 +365,17 @@ services:
     depends_on:
       - redis-master
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   redis-sentinel-3:
     image: redis:7.2-alpine
-    container_name: ignitestack_redis_sentinel_3
+    container_name: pixelstack_redis_sentinel_3
     hostname: redis-sentinel-3
     command: redis-sentinel /etc/redis/sentinel.conf
     ports:
@@ -345,8 +386,13 @@ services:
     depends_on:
       - redis-master
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 4. ClickHouse Cluster (Analytics)
@@ -354,7 +400,7 @@ services:
   
   clickhouse-shard1:
     image: clickhouse/clickhouse-server:23.12-alpine
-    container_name: ignitestack_clickhouse_shard1
+    container_name: pixelstack_clickhouse_shard1
     hostname: clickhouse-shard1
     ports:
       - "8123:8123"
@@ -364,8 +410,14 @@ services:
       - ./database-infrastructure/clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
       - ./database-infrastructure/clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8123/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     ulimits:
       nofile:
         soft: 262144
@@ -373,7 +425,7 @@ services:
 
   clickhouse-shard2:
     image: clickhouse/clickhouse-server:23.12-alpine
-    container_name: ignitestack_clickhouse_shard2
+    container_name: pixelstack_clickhouse_shard2
     hostname: clickhouse-shard2
     ports:
       - "8124:8123"
@@ -383,8 +435,14 @@ services:
       - ./database-infrastructure/clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
       - ./database-infrastructure/clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8123/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     ulimits:
       nofile:
         soft: 262144
@@ -396,7 +454,7 @@ services:
 
   minio-1:
     image: minio/minio:latest
-    container_name: ignitestack_minio_1
+    container_name: pixelstack_minio_1
     hostname: minio-1
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
@@ -411,12 +469,18 @@ services:
       - minio_1_data_1:/data1
       - minio_1_data_2:/data2
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   minio-2:
     image: minio/minio:latest
-    container_name: ignitestack_minio_2
+    container_name: pixelstack_minio_2
     hostname: minio-2
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
@@ -431,12 +495,18 @@ services:
       - minio_2_data_1:/data1
       - minio_2_data_2:/data2
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   minio-3:
     image: minio/minio:latest
-    container_name: ignitestack_minio_3
+    container_name: pixelstack_minio_3
     hostname: minio-3
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
@@ -451,12 +521,18 @@ services:
       - minio_3_data_1:/data1
       - minio_3_data_2:/data2
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   minio-4:
     image: minio/minio:latest
-    container_name: ignitestack_minio_4
+    container_name: pixelstack_minio_4
     hostname: minio-4
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
@@ -471,12 +547,20 @@ services:
       - minio_4_data_1:/data1
       - minio_4_data_2:/data2
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   minio-lb:
     image: nginx:alpine
-    container_name: ignitestack_minio_lb
+    container_name: pixelstack_minio_lb
+    # پورت‌ها برای دیباگ خوبن ولی در محیط پروداکشن واقعی اگر ترفیک داری، نیازی به Expose پورت ۹۰۰۵ نیست
+    # اما اگر برای تست لازم داری بذار باشه
     ports:
       - "9005:9000"
       - "5115:9001"
@@ -488,15 +572,23 @@ services:
       - minio-3
       - minio-4
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://minio-1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.minio-media.rule=Host(`media.ignitestack.cloud`)"
-      - "traefik.http.routers.minio-media.entrypoints=web"
+      # سرویس S3 اصلی (برای مدیا)
+      - "traefik.http.routers.minio-media.rule=Host(`media.pixelstack.cloud`)"
+      - "traefik.http.routers.minio-media.entrypoints=web,websecure"
+      - "traefik.http.routers.minio-media.service=minio-media"
+      # پورت داخلی کانتینر Nginx (همون لود بالانسرت)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
-      - "traefik.docker.network=ignitestack-network"
-
+      - "traefik.docker.network=pixelstack-network"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 6. Core Applications (Custom Apps)
@@ -506,7 +598,7 @@ services:
     build:
       context: .
       dockerfile: ./ghaem-plastic-project/apps/api/Dockerfile
-    container_name: ignitestack_custom_api
+    container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
       - 8.8.8.8
@@ -516,7 +608,7 @@ services:
     environment:
       - NODE_ENV=${NODE_ENV:-development}
       # اتصال به دیتابیس کلاستر اصلی
-      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-ignitestack} 
+      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-pixelstack} 
       # Format: redis://:<PASSWORD>@<HOST>:<PORT>
       - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379 
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
@@ -525,11 +617,11 @@ services:
       # Postgres connection (used by drizzle config)
       - DB_HOST=${DB_HOST:-postgres-primary}
       - DB_PORT=${DB_PORT:-5432}
-      - POSTGRES_USER=${POSTGRES_USER:-ignitestack}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}
-      - POSTGRES_DB=${POSTGRES_DB:-ignitestack_db}
+      - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
     networks:
-      - ignitestack-network
+      - pixelstack-network
     depends_on:
       redis-master:
         condition: service_healthy
@@ -542,14 +634,14 @@ services:
       strapi-enterprise:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 40s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.custom-api.rule=Host(`api.ignitestack.cloud`) || Host(`127.0.0.1`)"
+      - "traefik.http.routers.custom-api.rule=Host(`api.pixelstack.cloud`) || Host(`127.0.0.1`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
       # Compression middleware برای API
       - "traefik.http.routers.custom-api.middlewares=api-compress"
@@ -565,8 +657,8 @@ services:
         args:
           # 🔥 پاس کردن environment variables به build time
           - API_BASE_URL=http://custom-api:3000
-          - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
-      container_name: ignitestack_web_frontend
+          - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
+      container_name: pixelstack_web_frontend
       
       # DNS برای حل مشکل دانلود پکیج‌ها در بیلد (اختیاری ولی خوبه باشه)
       dns:
@@ -575,13 +667,14 @@ services:
       
       # Map domains to host machine for Traefik routing
       extra_hosts:
-        - "media.ignitestack.cloud:host-gateway"
-        - "api-saleor.ignitestack.cloud:host-gateway"
-        - "api.ignitestack.cloud:host-gateway"
-        - "cms.ignitestack.cloud:host-gateway"
+        - "media.pixelstack.cloud:host-gateway"
+        - "api-saleor.pixelstack.cloud:host-gateway"
+        - "api.pixelstack.cloud:host-gateway"
+        - "cms.pixelstack.cloud:host-gateway"
   
       environment:
         - NODE_ENV=production
+        - HOST=0.0.0.0
         # Performance Optimization
         - UV_THREADPOOL_SIZE=32
         - NODE_OPTIONS=--max-old-space-size=2048
@@ -591,10 +684,10 @@ services:
         # چون دامنه اصلی روی 80 ست شده، نیازی به پورت نیست.
         
         # 1. آدرس بک‌ند اختصاصی شما (Custom API)
-        - NEXT_PUBLIC_API_URL=http://api.ignitestack.cloud
+        - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
         
         # 2. آدرس عمومی استرپی (برای لود عکس‌ها در مرورگر)
-        - NEXT_PUBLIC_STRAPI_API_URL=http://cms.ignitestack.cloud
+        - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
   
         # ================== تنظیمات سمت سرور (Server Side / Docker) ==================
         # آدرس‌هایی که خودِ Next.js از داخل کانتینر استفاده می‌کند.
@@ -612,7 +705,7 @@ services:
         
         # 6. MinIO Media Server URLs
         # Public URL (for client-side image requests)
-        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-http://media.ignitestack.cloud}
+        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-http://media.pixelstack.cloud}
         # Internal URL (for server-side image optimization - CRITICAL FIX)
         - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
   
@@ -640,6 +733,12 @@ services:
       
       # healthcheck:
       #   test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000"]
+      # healthcheck:
+      #   test: ["CMD", "sh", "-c", "wget -q --spider http://$(hostname):3000"]
+      #   interval: 10s
+      #   timeout: 5s
+      #   retries: 3
+      #   start_period: 30s
       #   interval: 30s
       #   timeout: 10s
       #   retries: 5
@@ -651,7 +750,7 @@ services:
       labels:
         - "traefik.enable=false"
         # دامنه سایت اصلی فروشگاه - DISABLED (using HAProxy)
-        # - "traefik.http.routers.web-frontend.rule=Host(`ignitestack.cloud`)"
+        # - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
         # - "traefik.http.routers.web-frontend.entrypoints=web"
         # Compression middleware برای سرعت بالا - MOVED to HAProxy
         # - "traefik.http.routers.web-frontend.middlewares=web-compress"
@@ -659,10 +758,10 @@ services:
         # اشاره به پورت داخلی 3000 (پورت استاندارد Next.js)
         # - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
         # تضمین اتصال به شبکه درست
-        - "traefik.docker.network=ignitestack-network"
+        - "traefik.docker.network=pixelstack-network"
   
       networks:
-        - ignitestack-network
+        - pixelstack-network
 
 
 
@@ -670,7 +769,7 @@ services:
     build:
       context: .
       dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile.dev
-    container_name: ignitestack_admin_frontend
+    container_name: pixelstack_admin_frontend
     # نکته مهم: network host حذف شد تا ترافیک کار کند
     dns:
       - 8.8.8.8
@@ -678,8 +777,8 @@ services:
     ports:
       - "5174:5173" # مپ کردن پورت برای دسترسی دولوپمنت
     environment:
-      - VITE_API_URL=http://api-saleor.ignitestack.cloud/graphql/
-      - VITE_ADMIN_API_URL=http://api.ignitestack.cloud/api
+      - VITE_API_URL=http://api-saleor.pixelstack.cloud/graphql/
+      - VITE_ADMIN_API_URL=http://api.pixelstack.cloud/api
       - NODE_ENV=development
     volumes:
       - ./ghaem-plastic-project/apps/admin-vip/src:/app/apps/admin-vip/src:rw
@@ -692,10 +791,16 @@ services:
         condition: service_healthy
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5173"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.admin-frontend.rule=Host(`admin.ignitestack.cloud`)"
+      - "traefik.http.routers.admin-frontend.rule=Host(`admin.pixelstack.cloud`)"
       - "traefik.http.routers.admin-frontend.entrypoints=web"
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
 
@@ -703,7 +808,7 @@ services:
     build:
       context: .
       dockerfile: ./serverfrontend/Dockerfile
-    container_name: ignitestack_serverfrontend
+    container_name: pixelstack_serverfrontend
     volumes:
       - ./serverfrontend:/app:rw
       - serverfrontend_node_modules:/app/node_modules
@@ -712,10 +817,16 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5173"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.serverfrontend.rule=Host(`control.ignitestack.cloud`)"
+      - "traefik.http.routers.serverfrontend.rule=Host(`control.pixelstack.cloud`)"
       - "traefik.http.routers.serverfrontend.entrypoints=web"
       - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
 
@@ -724,12 +835,12 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   strapi-enterprise:
-    container_name: ignitestack_cms
+    container_name: pixelstack_cms
     hostname: strapi  
     build:
       context: ./cms-enterprise
       dockerfile: Dockerfile
-    # نکته مهم: network host حذف شد. حالا در شبکه ignitestack است
+    # نکته مهم: network host حذف شد. حالا در شبکه pixelstack است
     ports:
       - "1337:1337" 
       - "5173:5173"
@@ -740,8 +851,8 @@ services:
       - DATABASE_HOST=postgres-primary 
       - DATABASE_PORT=5432
       - DATABASE_NAME=strapi_core_db
-      - DATABASE_USERNAME=ignitestack
-      - DATABASE_PASSWORD=ignitestack_secure_password_2025
+      - DATABASE_USERNAME=pixelstack
+      - DATABASE_PASSWORD=pixelstack_secure_password_2025
       - DATABASE_SSL=false
       - NODE_ENV=development
       - APP_KEYS=KeyA,KeyB,KeyC,KeyD
@@ -750,23 +861,24 @@ services:
       - TRANSFER_TOKEN_SALT=RandomTransferSalt
       - JWT_SECRET=RandomJWTSecret
     networks:
-      - ignitestack-network
+      - pixelstack-network
     volumes:
       - ./cms-enterprise:/opt/app            
       - /opt/app/node_modules                 
       - strapi_data:/opt/app/public/uploads   
+      - strapi_config:/opt/app/.strapi
     depends_on:
       postgres-primary:
          condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:1337/admin"]
+      test: ["CMD", "curl", "-f", "http://localhost:1337/"]
       interval: 30s
       timeout: 10s
-      retries: 5
+      retries: 3
       start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.cms.rule=Host(`cms.ignitestack.cloud`)"
+      - "traefik.http.routers.cms.rule=Host(`cms.pixelstack.cloud`)"
       - "traefik.http.routers.cms.entrypoints=web"
       - "traefik.http.services.cms.loadbalancer.server.port=1337"
 
@@ -781,10 +893,11 @@ services:
       dockerfile: Dockerfile
       args:
         STATIC_URL: /static/
-    container_name: ignitestack_saleor_api
+    container_name: pixelstack_saleor_api
+    command: sh -c "python manage.py migrate && python manage.py populatedb --createsuperuser --superuser_password admin123 && python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, \"SITE_ID\", 1), defaults={\"domain\":\"api.pixelstack.cloud\",\"name\":\"api.pixelstack.cloud\"})' && uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000"
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
     ports:
       - "8000:8000"
     depends_on:
@@ -792,12 +905,16 @@ services:
         condition: service_healthy
       saleor-redis:
         condition: service_healthy
+      minio-lb:
+        condition: service_healthy
+      createbuckets:
+        condition: service_completed_successfully # این خط تضمین می‌کند که باکت هم ساخته شده
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/').read()"]
+      test: ["CMD", "python3", "-c", "import urllib.request, sys; response = urllib.request.urlopen('http://localhost:8000/graphql/', timeout=3); sys.exit(0 if response.status < 500 else 1)"]
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 60s
+      start_period: 120s
     volumes:
       - saleor-media:/app/media
       - ./saleor-core/saleor:/app/saleor
@@ -809,61 +926,69 @@ services:
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
-      - DASHBOARD_URL=http://dashboard.ignitestack.cloud
-      - ALLOWED_HOSTS=api.ignitestack.cloud,api-saleor.ignitestack.cloud,localhost,127.0.0.1,saleor-api
-      - SITE_SETTINGS_DOMAIN=api.ignitestack.cloud
-      - ALLOWED_CLIENT_HOSTS=dashboard.ignitestack.cloud,ignitestack.cloud,127.0.0.1:3000,127.0.0.1:9000
-      - SITE_SETTINGS_NAME=IgniteStack
+      - DASHBOARD_URL=http://dashboard.pixelstack.cloud
+      - ALLOWED_HOSTS=api.pixelstack.cloud,api-saleor.pixelstack.cloud,localhost,127.0.0.1,saleor-api
+      - SITE_SETTINGS_DOMAIN=api.pixelstack.cloud
+      - ALLOWED_CLIENT_HOSTS=dashboard.pixelstack.cloud,pixelstack.cloud,127.0.0.1:3000,127.0.0.1:9000
+      - SITE_SETTINGS_NAME=PixelStack
       - EMAIL_URL=smtp://mailpit:1025
-      - DEFAULT_FROM_EMAIL=noreply@ignitestack.cloud
+      - DEFAULT_FROM_EMAIL=noreply@pixelstack.cloud
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
-      - AWS_MEDIA_CUSTOM_DOMAIN=media.ignitestack.cloud/saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.pixelstack.cloud/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=http:"
       - AWS_QUERYSTRING_AUTH=False
-      - DOMAIN=api.ignitestack.cloud
+      - MEDIA_URL=http://media.pixelstack.cloud/
+      - THUMBNAIL_URL=http://media.pixelstack.cloud/saleor-media/thumbnails/
+      - DOMAIN=api.pixelstack.cloud
       - ENABLE_SSL=false
       - USE_X_FORWARDED_HOST=true
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.saleor-api.rule=Host(`api.ignitestack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
+      - "traefik.http.routers.saleor-api.rule=Host(`api.pixelstack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
       - "traefik.http.routers.saleor-api.service=saleor-api"
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
       # Dedicated API domain with CORS
-      - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.ignitestack.cloud`)"
+      - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.pixelstack.cloud`)"
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
       - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=*"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://dashboard.pixelstack.cloud,https://dashboard.pixelstack.cloud,https://pixelstack.cloud"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
   saleor-dashboard:
     image: ghcr.io/saleor/saleor-dashboard:3.22
-    container_name: ignitestack_saleor_dashboard
+    container_name: pixelstack_saleor_dashboard
     ports:
       - "9000:80"
     environment:
-      - API_URL=http://api-saleor.ignitestack.cloud/graphql/
+      - API_URL=http://api-saleor.pixelstack.cloud/graphql/
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.ignitestack.cloud`)"
+      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.pixelstack.cloud`)"
       - "traefik.http.routers.saleor-dashboard.entrypoints=web"
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
 
   saleor-db:
     image: library/postgres:15-alpine
-    container_name: ignitestack_saleor_db
+    container_name: pixelstack_saleor_db
     volumes:
       - saleor_db_data:/var/lib/postgresql/data
     environment:
@@ -872,7 +997,7 @@ services:
       - POSTGRES_DB=saleor
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saleor"]
       interval: 5s
@@ -881,12 +1006,12 @@ services:
 
   saleor-redis:
     image: library/redis:7.0-alpine
-    container_name: ignitestack_saleor_redis
+    container_name: pixelstack_saleor_redis
     volumes:
       - saleor_redis_data:/data
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -897,15 +1022,21 @@ services:
     build:
       context: ./saleor-core
       dockerfile: Dockerfile
-    container_name: ignitestack_saleor_worker
+    container_name: pixelstack_saleor_worker
     command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
     depends_on:
       - saleor-redis
       - saleor-db
       - mailpit
+    healthcheck:
+      test: ["CMD", "celery", "-A", "saleor", "status"]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
     volumes:
       - saleor-media:/app/media
       - ./saleor-core/saleor:/app/saleor
@@ -917,17 +1048,17 @@ services:
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - EMAIL_URL=smtp://mailpit:1025
-      - DEFAULT_FROM_EMAIL=noreply@ignitestack.cloud
+      - DEFAULT_FROM_EMAIL=noreply@pixelstack.cloud
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-      - DASHBOARD_URL=http://dashboard.ignitestack.cloud
-      - ALLOWED_HOSTS=api.ignitestack.cloud,api-saleor.ignitestack.cloud,localhost,127.0.0.1,saleor-api
-      - SITE_SETTINGS_DOMAIN=api.ignitestack.cloud
-      - ALLOWED_CLIENT_HOSTS=dashboard.ignitestack.cloud,ignitestack.cloud,127.0.0.1:3000,127.0.0.1:9000
+      - DASHBOARD_URL=http://dashboard.pixelstack.cloud
+      - ALLOWED_HOSTS=api.pixelstack.cloud,api-saleor.pixelstack.cloud,localhost,127.0.0.1,saleor-api
+      - SITE_SETTINGS_DOMAIN=api.pixelstack.cloud
+      - ALLOWED_CLIENT_HOSTS=dashboard.pixelstack.cloud,pixelstack.cloud,127.0.0.1:3000,127.0.0.1:9000
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
-      - AWS_MEDIA_CUSTOM_DOMAIN=media.ignitestack.cloud/saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.pixelstack.cloud/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=http:"
@@ -935,7 +1066,7 @@ services:
 
   createbuckets:
     image: minio/mc:latest
-    container_name: ignitestack_minio_setup
+    container_name: pixelstack_minio_setup
     depends_on:
       - minio-lb
       - minio-1
@@ -951,59 +1082,77 @@ services:
       exit 0;
       "
     networks:
-      - ignitestack-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "exit", "0"]
+      interval: 30s
+      timeout: 10s
+      retries: 1
 
   jaeger:
     image: jaegertracing/all-in-one:latest
-    container_name: ignitestack_jaeger
+    container_name: pixelstack_jaeger
     ports:
       - "16686:16686"
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:16686/api/services"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.jaeger.rule=Host(`tracing.ignitestack.cloud`)"
+      - "traefik.http.routers.jaeger.rule=Host(`tracing.pixelstack.cloud`)"
       - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
 
   mailpit:
     image: axllent/mailpit
-    container_name: ignitestack_mailpit
+    container_name: pixelstack_mailpit
     ports:
       - "1025:1025"
       - "8025:8025"
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8025/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.mailpit.rule=Host(`mail.ignitestack.cloud`)"
+      - "traefik.http.routers.mailpit.rule=Host(`mail.pixelstack.cloud`)"
       - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
   
   # --- MongoDB for Custom API ---
   mongodb:
     image: mongo:6.0
-    container_name: ignitestack_mongodb
+    container_name: pixelstack_mongodb
     environment:
       - MONGO_INITDB_ROOT_USERNAME=${MONGODB_ROOT_USERNAME:-admin}
       - MONGO_INITDB_ROOT_PASSWORD=${MONGODB_ROOT_PASSWORD:-strongPassword123}
-      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-ignitestack}
+      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-pixelstack}
     volumes:
       - mongodb_data:/data/db
     restart: unless-stopped
     networks:
-      - ignitestack-network
+      - pixelstack-network
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
 
   # ... ادامه در بخش آخر (Monitoring & Volumes) ...
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 9. Performance Layer - HAProxy + Varnish + NGINX Cluster
-  # ENTERPRISE MODE: Main entry point for ignitestack.cloud traffic
+  # ENTERPRISE MODE: Main entry point for pixelstack.cloud traffic
   # ═══════════════════════════════════════════════════════════════════════════════
   
   haproxy-lb:
@@ -1020,12 +1169,12 @@ services:
     # Traefik routing - Main domain routes through HAProxy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.haproxy.rule=Host(`ignitestack.cloud`)"
+      - "traefik.http.routers.haproxy.rule=Host(`pixelstack.cloud`)"
       - "traefik.http.routers.haproxy.entrypoints=web"
       - "traefik.http.services.haproxy.loadbalancer.server.port=80"
-      - "traefik.docker.network=ignitestack-network"
+      - "traefik.docker.network=pixelstack-network"
     networks:
-      - ignitestack-network
+      - pixelstack-network
     deploy:
       resources:
         limits:
@@ -1046,8 +1195,12 @@ services:
       nproc:
         soft: 65535
         hard: 65535
-    # healthcheck:
-    #   test: ["CMD", "wget", "-q", "--spider", "http://localhost:8404/stats"]
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep haproxy | grep -v grep"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
+      start_period: 5s
     #   interval: 10s
     #   timeout: 5s
     #   retries: 3
@@ -1090,7 +1243,7 @@ services:
       - ./performance/varnish/default.vcl:/etc/varnish/default.vcl:ro
       - varnish_cache:/var/lib/varnish
     networks:
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "80"
     deploy:
@@ -1109,8 +1262,8 @@ services:
         soft: -1
         hard: -1
     healthcheck:
-      test: ["CMD", "varnishadm", "ping"]
-      interval: 10s
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/"]
+      interval: 15s
       timeout: 5s
       retries: 3
       start_period: 30s
@@ -1126,7 +1279,7 @@ services:
       - nginx_cache:/var/cache/nginx
       - ./ghaem-plastic-project/apps/web/public:/var/www/static:ro
     networks:
-      - ignitestack-network
+      - pixelstack-network
     expose:
       - "80"
       - "9113"
@@ -1146,9 +1299,9 @@ services:
         soft: 65536
         hard: 65536
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost/nginx-health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/nginx-health"]
       interval: 10s
-      timeout: 3s
+      timeout: 5s
       retries: 3
       start_period: 20s
     depends_on:
@@ -1160,7 +1313,7 @@ services:
 
   prometheus:
     image: prom/prometheus:latest
-    container_name: ignitestack_prometheus
+    container_name: pixelstack_prometheus
     ports:
       - "9090:9090"
     volumes:
@@ -1176,13 +1329,14 @@ services:
       - '--web.enable-lifecycle'
       - '--web.enable-admin-api'
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -1190,12 +1344,12 @@ services:
           cpus: '1.0'
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.prometheus.rule=Host(`prometheus.ignitestack.cloud`)"
+      - "traefik.http.routers.prometheus.rule=Host(`prometheus.pixelstack.cloud`)"
       - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
 
   grafana:
     image: grafana/grafana:latest
-    container_name: ignitestack_grafana
+    container_name: pixelstack_grafana
     user: "0"
     ports:
       - "3002:3000"
@@ -1215,13 +1369,14 @@ services:
     depends_on:
       - prometheus
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
     deploy:
       resources:
         limits:
@@ -1229,27 +1384,33 @@ services:
           cpus: '0.5'
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.grafana.rule=Host(`monitor.ignitestack.cloud`)"
+      - "traefik.http.routers.grafana.rule=Host(`monitor.pixelstack.cloud`)"
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
 
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:latest
-    container_name: ignitestack_postgres_exporter
+    container_name: pixelstack_postgres_exporter
     environment:
-      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-ignitestack}:${POSTGRES_PASSWORD:-ignitestack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-ignitestack_db}?sslmode=disable"
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}?sslmode=disable"
     ports:
       - "9187:9187"
     depends_on:
       - postgres-primary
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9187/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
 
   pgadmin:
     image: dpage/pgadmin4:latest
-    container_name: ignitestack_pgadmin
+    container_name: pixelstack_pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@ignitestack.com}
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@pixelstack.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-pgadmin_secure_password}
       PGADMIN_CONFIG_SERVER_MODE: 'True'
     ports:
@@ -1260,16 +1421,22 @@ services:
     depends_on:
       - postgres-primary
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:80/misc/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.pgadmin.rule=Host(`db.ignitestack.cloud`)"
+      - "traefik.http.routers.pgadmin.rule=Host(`db.pixelstack.cloud`)"
       - "traefik.http.services.pgadmin.loadbalancer.server.port=80"
 
   redis-commander:
     image: rediscommander/redis-commander:latest
-    container_name: ignitestack_redis_commander
+    container_name: pixelstack_redis_commander
     environment:
       REDIS_HOSTS: "master:redis-master:6379:0:${REDIS_PASSWORD:-redis_secure_password_2025},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-redis_secure_password_2025}"
     ports:
@@ -1277,11 +1444,17 @@ services:
     depends_on:
       - redis-master
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.redis.rule=Host(`redis.ignitestack.cloud`)"
+      - "traefik.http.routers.redis.rule=Host(`redis.pixelstack.cloud`)"
       - "traefik.http.services.redis.loadbalancer.server.port=8081"
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -1290,12 +1463,12 @@ services:
 
   redis-exporter:
     image: oliver006/redis_exporter:latest
-    container_name: ignitestack_redis_exporter
+    container_name: pixelstack_redis_exporter
     environment:
       - REDIS_ADDR=redis-master:6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
     networks:
-      - ignitestack-network
+      - pixelstack-network
     depends_on:
       - redis-master
       - prometheus
@@ -1308,7 +1481,7 @@ services:
 
   node-exporter:
     image: prom/node-exporter:latest
-    container_name: ignitestack_node_exporter
+    container_name: pixelstack_node_exporter
     command:
       - '--path.procfs=/host/proc'
       - '--path.sysfs=/host/sys'
@@ -1319,8 +1492,14 @@ services:
       - /sys:/host/sys:ro
       - /:/rootfs:ro
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9100/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     deploy:
       resources:
         limits:
@@ -1329,7 +1508,7 @@ services:
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
-    container_name: ignitestack_cadvisor
+    container_name: pixelstack_cadvisor
     privileged: true
     volumes:
       - /:/rootfs:ro
@@ -1339,11 +1518,15 @@ services:
       - /dev/disk/:/dev/disk:ro
     devices:
       - /dev/kmsg
-    healthcheck:
-      disable: true
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -1352,14 +1535,20 @@ services:
 
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
-    container_name: ignitestack_blackbox_exporter
+    container_name: pixelstack_blackbox_exporter
     command:
       - '--config.file=/etc/blackbox_exporter/blackbox.yml'
     volumes:
       - ./database-infrastructure/monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml
     networks:
-      - ignitestack-network
+      - pixelstack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9115/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     deploy:
       resources:
         limits:
@@ -1368,7 +1557,7 @@ services:
 
   alertmanager:
     image: prom/alertmanager:latest
-    container_name: ignitestack_alertmanager
+    container_name: pixelstack_alertmanager
     ports:
       - "9093:9093"
     command:
@@ -1379,10 +1568,16 @@ services:
       - ./database-infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml
       - alertmanager_data:/alertmanager
     networks:
-      - ignitestack-network
+      - pixelstack-network
     depends_on:
       - prometheus
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9093/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     deploy:
       resources:
         limits:
@@ -1390,7 +1585,7 @@ services:
           cpus: '0.25'
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.alertmanager.rule=Host(`alerts.ignitestack.cloud`)"
+      - "traefik.http.routers.alertmanager.rule=Host(`alerts.pixelstack.cloud`)"
       - "traefik.http.services.alertmanager.loadbalancer.server.port=9093"
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1435,6 +1630,7 @@ volumes:
   saleor-media:
   minio_data:
   strapi_data:
+  strapi_config:
   custom_redis_data:
   serverfrontend_node_modules:
 
@@ -1443,9 +1639,10 @@ volumes:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 networks:
-  ignitestack-network:
-    name: ignitestack-network   
+  pixelstack-network:
+    name: pixelstack-network   
     driver: bridge
+    external: true
     ipam:
       config:
         - subnet: 172.20.0.0/16

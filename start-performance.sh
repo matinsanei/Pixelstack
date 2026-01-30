@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# IgniteStack Performance Infrastructure - Quick Start
-# Author: IgniteStack Team
+# PixelStack Performance Infrastructure - Quick Start
+# Author: PixelStack Team
 # Description: One-command deployment for 700K concurrent users
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -22,7 +22,7 @@ NC='\033[0m' # No Color
 print_header() {
     echo -e "${BLUE}"
     echo "═══════════════════════════════════════════════════════════════"
-    echo "  🚀 IgniteStack Performance Infrastructure"
+    echo "  🚀 PixelStack Performance Infrastructure"
     echo "  Target: 700,000 Concurrent Users"
     echo "═══════════════════════════════════════════════════════════════"
     echo -e "${NC}"

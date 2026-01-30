@@ -244,7 +244,7 @@ http {
     # سرور برای داشبورد Saleor
     server {
         listen 80;
-        server_name dashboard.ignitestack.com;
+        server_name dashboard.pixelstack.com;
         client_max_body_size 50M;
 
         location / {
@@ -259,7 +259,7 @@ http {
     # سرور برای API Saleor
     server {
         listen 80;
-        server_name api-saleor.ignitestack.com;
+        server_name api-saleor.pixelstack.com;
         client_max_body_size 50M;
 
         location / {

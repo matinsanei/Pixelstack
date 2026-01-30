@@ -48,6 +48,8 @@ const allowedOrigins = [
   'http://192.168.183.128',
   'http://192.168.183.128:80',
   'http://192.168.183.128:4029',
+  'http://pixelstack.cloud',
+  'https://pixelstack.cloud',
   // این آدرس را برای تست از دستگاه‌های دیگر نگه دارید
 ];
 

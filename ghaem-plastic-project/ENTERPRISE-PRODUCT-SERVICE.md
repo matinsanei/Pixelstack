@@ -366,7 +366,7 @@ const product = await productLoader.load(productId);
 npm install -g artillery
 
 artillery quick --count 10000 --num 100 \
-  http://api.ignitestack.cloud/api/products
+  http://api.pixelstack.cloud/api/products
 
 # K6 for complex scenarios
 k6 run --vus 1000 --duration 30s load-test.js
@@ -379,7 +379,7 @@ k6 run --vus 1000 --duration 30s load-test.js
 npm install -g @lhci/cli
 
 lhci autorun \
-  --collect.url=http://ignitestack.cloud/product/test \
+  --collect.url=http://pixelstack.cloud/product/test \
   --assert.preset=lighthouse:recommended
 ```
 

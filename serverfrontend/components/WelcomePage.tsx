@@ -38,7 +38,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({ onContinue }) => {
             animate={{ y: 0, opacity: 1 }}
             transition={{ duration: 0.5, delay: 0.6 }}
           >
-            Welcome to IgniteStack
+            Welcome to PixelStack
           </motion.h1>
           <motion.p 
             className="text-lg text-gray-300 max-w-2xl mx-auto"

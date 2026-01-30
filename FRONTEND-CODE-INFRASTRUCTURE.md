@@ -774,7 +774,7 @@ jobs:
           username: ${{ secrets.PRODUCTION_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            cd /home/app/IgniteStack
+            cd /home/app/PixelStack
             docker-compose pull frontend
             docker-compose up -d --no-deps frontend
             docker system prune -f

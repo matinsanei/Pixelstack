@@ -3,7 +3,7 @@ import createApp from './app.js';
 import { PORT } from './config/index.js';
 import { logger } from './utils/logger.js';
 import { db } from './config/drizzle.js';
-// import connectDB from './config/database.js'; 
+import connectDB from './config/database.js'; 
 // import { connectPostgres } from './config/postgres.js'; // برای آینده
 import { initializeSearchIndex } from './services/search.service.js';
 
@@ -18,7 +18,7 @@ const startServer = async () => {
     logger.info('⏳ Starting server initialization...');
 
     // 1. Database Connections
-    // await connectDB(); 
+    await connectDB(); 
     // await connectPostgres(); // اتصال به پستگرس (جدید - بعداً فعال میشه)
     // await connectRedis();    // اتصال به ردیس (اگه داری)
     

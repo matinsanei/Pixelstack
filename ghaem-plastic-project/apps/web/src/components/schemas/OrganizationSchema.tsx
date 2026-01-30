@@ -17,7 +17,7 @@ interface OrganizationSchemaProps {
 
 export function OrganizationSchema({
   name = 'فروشگاه پلاستیک قائم',
-  url = 'https://ignitestack.cloud',
+  url = 'https://pixelstack.cloud',
   logo = '/logo.png',
   telephone = '+98-21-12345678',
   socialLinks = [],

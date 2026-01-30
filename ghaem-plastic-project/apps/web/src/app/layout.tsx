@@ -12,7 +12,7 @@ import { CacheBuster } from "@/components/CacheBuster";
 // Session preferences are fetched with proper caching strategy
 
 export const metadata = {
-  title: "IgniteStack Store",
+  title: "PixelStack Store",
   description: "فروش عمده و خرده محصولات پلاستیکی",
   // Viewport settings are now exported separately — see `export const viewport` below.
 }; 

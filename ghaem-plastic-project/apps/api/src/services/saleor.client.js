@@ -109,7 +109,7 @@ export const getArticleBySlugForSeo = async (articleSlug) => {
         title: `مقاله نمونه: ${articleSlug}`,
         imageUrl: '/images/fallback-article.jpg',
         publishedAt: new Date().toISOString(),
-        author: 'تیم IgniteStack'
+        author: 'تیم PixelStack'
     };
 
   } catch (error) {

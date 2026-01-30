@@ -67,14 +67,14 @@ deploy_new_instance() {
     # ═══════════════════════════════════════════════════════════════════
     # Check if base image exists
     # ═══════════════════════════════════════════════════════════════════
-    if ! docker image inspect ignitestack/strapi:latest &> /dev/null; then
+    if ! docker image inspect pixelstack/strapi:latest &> /dev/null; then
         color_error "Strapi base image not found!"
         echo ""
         echo -e "${YELLOW}You need to build the base image first:${NC}"
         echo -e "  ${CYAN}Main Menu → Advanced (23) → Build Strapi Base Image${NC}"
         echo ""
         echo -e "${DIM}Or build manually:${NC}"
-        echo -e "  ${CYAN}cd my-cms && docker build -f Dockerfile.base -t ignitestack/strapi:latest .${NC}"
+        echo -e "  ${CYAN}cd my-cms && docker build -f Dockerfile.base -t pixelstack/strapi:latest .${NC}"
         echo ""
         
         if prompt_confirm "Build image now?"; then
@@ -82,7 +82,7 @@ deploy_new_instance() {
             build_strapi_image
             
             # Check again
-            if ! docker image inspect ignitestack/strapi:latest &> /dev/null; then
+            if ! docker image inspect pixelstack/strapi:latest &> /dev/null; then
                 color_error "Image build failed. Cannot continue."
                 pause
                 return 1

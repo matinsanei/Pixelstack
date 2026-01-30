@@ -3,7 +3,7 @@ use tracing::info;
 
 #[derive(Parser)]
 #[command(name = "ignite-ops")]
-#[command(about = "IgniteStack Enterprise Operations CLI", long_about = None)]
+#[command(about = "PixelStack Enterprise Operations CLI", long_about = None)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -35,7 +35,7 @@ async fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Commands::Health => {
-            println!("🔍 Checking IgniteStack Enterprise Health...");
+            println!("🔍 Checking PixelStack Enterprise Health...");
             let res = client.get(format!("{}/status", api_url)).send().await?;
             let status: serde_json::Value = res.json().await?;
             println!("System Status: {}", status["status"]);

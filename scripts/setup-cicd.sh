@@ -4,14 +4,14 @@ set -e
 
 echo ""
 echo "════════════════════════════════════════════════════"
-echo "   🚀 IgniteStack CI/CD Setup Wizard"
+echo "   🚀 PixelStack CI/CD Setup Wizard"
 echo "════════════════════════════════════════════════════"
 echo ""
 
 # Check if SSH key exists
 if [ ! -f ~/.ssh/id_rsa ]; then
     echo "🔑 No SSH key found. Creating new SSH key pair..."
-    ssh-keygen -t rsa -b 4096 -C "github-actions@ignitestack" -f ~/.ssh/id_rsa -N ""
+    ssh-keygen -t rsa -b 4096 -C "github-actions@pixelstack" -f ~/.ssh/id_rsa -N ""
     echo "✅ SSH key created!"
 else
     echo "✅ SSH key already exists"

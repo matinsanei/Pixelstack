@@ -1,6 +1,6 @@
-# 🚀 IgniteStack CI/CD Pipeline
+# 🚀 PixelStack CI/CD Pipeline
 
-یک پایپلاین CI/CD تمام‌عیار و خودکار برای استقرار بدون دردسر IgniteStack!
+یک پایپلاین CI/CD تمام‌عیار و خودکار برای استقرار بدون دردسر PixelStack!
 
 ## ✨ ویژگی‌های خفن
 
@@ -88,7 +88,7 @@
 ### روش 1: استفاده از Setup Script (پیشنهادی)
 
 ```bash
-cd /home/matin/IgniteStack
+cd /home/matin/PixelStack
 ./scripts/setup-cicd.sh
 ```
 
@@ -103,7 +103,7 @@ cd /home/matin/IgniteStack
 #### گام 1: ساخت SSH Key
 
 ```bash
-ssh-keygen -t rsa -b 4096 -C "github-actions@ignitestack"
+ssh-keygen -t rsa -b 4096 -C "github-actions@pixelstack"
 cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
 ```
@@ -294,13 +294,13 @@ Cleanup:          پاک‌سازی خودکار image های قدیمی
 
 ## 📜 License
 
-این CI/CD pipeline بخشی از پروژه IgniteStack است.
+این CI/CD pipeline بخشی از پروژه PixelStack است.
 
 ---
 
 <div align="center">
 
-**ساخته شده با ❤️ برای IgniteStack**
+**ساخته شده با ❤️ برای PixelStack**
 
 🚀 Deploy سریع | 🛡️ امن | 🔄 Rollback خودکار
 

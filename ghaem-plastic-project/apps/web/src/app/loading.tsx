@@ -137,7 +137,7 @@ export default function Loading() {
           <div className="inline-flex items-center space-x-2">
             <div className="w-2 h-2 bg-primary-500 rounded-full animate-pulse" />
             <span className="text-sm font-medium text-gray-500">
-              IgniteStack
+              PixelStack
             </span>
             <div className="w-2 h-2 bg-primary-500 rounded-full animate-pulse" />
           </div>

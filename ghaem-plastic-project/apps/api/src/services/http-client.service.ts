@@ -159,7 +159,7 @@ export class ResilientHttpClient {
       baseURL: config.baseURL,
       timeout: config.timeout || 10000,
       headers: {
-        'User-Agent': 'IgniteStack-API/1.0',
+        'User-Agent': 'PixelStack-API/1.0',
         ...config.headers,
       },
       httpAgent,

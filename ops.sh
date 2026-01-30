@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# IgniteStack Ops Helper
+# PixelStack Ops Helper
 # This script runs the ops-cli from within the container or locally if available.
 
 set -e
@@ -12,4 +12,4 @@ if [ "$1" == "build" ]; then
 fi
 
 # Run the command in the container
-docker exec -it ignitestack_ops_center ops-cli "$@"
+docker exec -it pixelstack_ops_center ops-cli "$@"

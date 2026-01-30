@@ -5,6 +5,7 @@ import NodeCache from 'node-cache';
 import { logger } from '../utils/logger.js';
 // ✅ استفاده از repository جدید
 import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
+import ProductMetadata from '../models/productMetadata.model.js';
 
 const filterCache = new NodeCache({ stdTTL: 3600 }); // ۱ ساعت کش
 
@@ -61,9 +62,9 @@ const GET_PRODUCT_PRICE_RANGE_QUERY = `
  */
 const getDynamicFiltersFromDB = async () => {
   try {
-    // تنظیم timeout برای aggregation (5 ثانیه)
+    // تنظیم timeout برای aggregation (10 ثانیه)
     const timeoutPromise = new Promise((_, reject) => 
-      setTimeout(() => reject(new Error('Aggregation timeout')), 5000)
+      setTimeout(() => reject(new Error('Aggregation timeout')), 10000)
     );
 
     const aggregationPromise = ProductMetadata.aggregate([

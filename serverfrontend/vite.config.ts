@@ -9,10 +9,10 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 5173,
         host: '0.0.0.0',
-        // Allow requests from the control host used by IgniteStack
+        // Allow requests from the control host used by PixelStack
         // `all` is permissive for local/dev environments
         allowedHosts: [
-          'control.ignitestack.cloud',
+          'control.pixelstack.cloud',
           'all',
         ],
       },

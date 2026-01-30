@@ -16,8 +16,8 @@ BLUE='\033[0;34m'
 CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
-CONTAINER_NAME="ignitestack_pgbouncer"
-DB_USER="${POSTGRES_USER:-ignitestack}"
+CONTAINER_NAME="pixelstack_pgbouncer"
+DB_USER="${POSTGRES_USER:-pixelstack}"
 
 echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${CYAN}║         PgBouncer Real-Time Monitoring                     ║${NC}"

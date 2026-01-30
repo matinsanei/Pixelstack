@@ -26,7 +26,7 @@
 
 ```bash
 # اجرای CLI
-cd /home/matin/IgniteStack
+cd /home/matin/PixelStack
 ./ignite-cli.sh
 
 # از منو گزینه 7 رو انتخاب کن: Database Operations

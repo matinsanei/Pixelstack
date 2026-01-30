@@ -1,16 +1,16 @@
-# Prometheus Configuration for IgniteStack Enterprise
+# Prometheus Configuration for PixelStack Enterprise
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
   external_labels:
-    cluster: 'ignitestack-production'
+    cluster: 'pixelstack-production'
     environment: 'production'
 
 alerting:
   alertmanagers:
     - static_configs:
         - targets:
-            - 'ignitestack_alertmanager:9093'
+            - 'pixelstack_alertmanager:9093'
       timeout: 10s
       api_version: v2
 
@@ -20,12 +20,12 @@ rule_files:
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:
-      - targets: ['ignitestack_prometheus:9090']
+      - targets: ['pixelstack_prometheus:9090']
 
   - job_name: 'postgresql'
     static_configs:
       - targets:
-          - 'ignitestack_postgres_exporter:9187'
+          - 'pixelstack_postgres_exporter:9187'
         labels:
           instance: 'postgres-primary'
           role: 'master'
@@ -33,7 +33,7 @@ scrape_configs:
   - job_name: 'redis'
     static_configs:
       - targets:
-          - 'ignitestack_redis_exporter:9121'
+          - 'pixelstack_redis_exporter:9121'
         labels:
           instance: 'redis-master'
           role: 'master'
@@ -44,7 +44,7 @@ scrape_configs:
           - 'clickhouse-shard1:9363'
           - 'clickhouse-shard2:9363'
         labels:
-          cluster: 'ignitestack_cluster'
+          cluster: 'pixelstack_cluster'
     metrics_path: '/metrics'
 
   - job_name: 'minio'
@@ -61,22 +61,22 @@ scrape_configs:
 
   - job_name: 'node'
     static_configs:
-      - targets: ['ignitestack_node_exporter:9100']
+      - targets: ['pixelstack_node_exporter:9100']
         labels:
-          instance: 'ignitestack-host'
+          instance: 'pixelstack-host'
 
   - job_name: 'cadvisor'
     static_configs:
-      - targets: ['ignitestack_cadvisor:8080']
+      - targets: ['pixelstack_cadvisor:8080']
         labels:
-          instance: 'ignitestack-containers'
+          instance: 'pixelstack-containers'
 
   - job_name: 'custom-api'
     scrape_interval: 15s
     metrics_path: '/metrics'
     static_configs:
       - targets:
-          - 'ignitestack_custom_api:3000'
+          - 'pixelstack_custom_api:3000'
         labels:
           app: 'custom-api'
           environment: 'production'
@@ -98,4 +98,4 @@ scrape_configs:
       - source_labels: [__param_target]
         target_label: instance
       - target_label: __address__
-        replacement: ignitestack_blackbox_exporter:9115
+        replacement: pixelstack_blackbox_exporter:9115

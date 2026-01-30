@@ -2,8 +2,8 @@ import React from 'react';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'دسته‌بندی محصولات | IgniteStackیک',
-  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات IgniteStackیک',
+  title: 'دسته‌بندی محصولات | PixelStackیک',
+  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات PixelStackیک',
 };
 
 export default function CategoriesLayout({

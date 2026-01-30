@@ -14,7 +14,7 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => !!(typeof window !== 'undefined' && localStorage.getItem('ignitestack:isAdmin') === 'true'));
+  const [isAdmin, setIsAdmin] = useState<boolean>(() => !!(typeof window !== 'undefined' && localStorage.getItem('pixelstack:isAdmin') === 'true'));
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
 
@@ -34,11 +34,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Strict matching (mock). DO NOT log password.
     if (username === MOCK_ADMIN_USER && password === MOCK_ADMIN_PASS) {
       setIsAdmin(true);
-      localStorage.setItem('ignitestack:isAdmin', 'true');
+      localStorage.setItem('pixelstack:isAdmin', 'true');
       setFailedAttempts(0);
       setLockedUntil(null);
       // Broadcast auth change so other parts of the app can react immediately
-      try { window.dispatchEvent(new CustomEvent('ignitestack:auth-change', { detail: { isAdmin: true } })); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('pixelstack:auth-change', { detail: { isAdmin: true } })); } catch (e) {}
       return { ok: true };
     }
 
@@ -55,7 +55,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = () => {
     setIsAdmin(false);
-    localStorage.removeItem('ignitestack:isAdmin');
+    localStorage.removeItem('pixelstack:isAdmin');
   };
 
   return <AuthContext.Provider value={{ isAdmin, signIn, signOut, lockedUntil }}>{children}</AuthContext.Provider>;
@@ -69,5 +69,5 @@ export const useAuth = () => {
 
 // Helper to check admin state without React (safe for use in non-react modules)
 export function isAdminStored(): boolean {
-  return typeof window !== 'undefined' && localStorage.getItem('ignitestack:isAdmin') === 'true';
+  return typeof window !== 'undefined' && localStorage.getItem('pixelstack:isAdmin') === 'true';
 }

@@ -8,9 +8,9 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-OLD_NAME="ignitestack"
-NEW_NAME="ignitestack"
-PROJECT_DIR="/home/matin/IgniteStack"
+OLD_NAME="pixelstack"
+NEW_NAME="pixelstack"
+PROJECT_DIR="/home/matin/PixelStack"
 
 echo -e "${BLUE}════════════════════════════════════════════════════${NC}"
 echo -e "${BLUE}   Preview: Files that will be changed${NC}"

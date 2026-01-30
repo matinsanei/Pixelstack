@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ============================================================================
-#               🔥 IgniteStack Ultra CLI - The Ultimate Developer Tool 🔥
+#               🔥 PixelStack Ultra CLI - The Ultimate Developer Tool 🔥
 # ============================================================================
 
 # Colors & Styles
@@ -49,9 +49,9 @@ BRAIN="🧠"
 HEART="❤️"
 
 # Project Info
-PROJECT_NAME="IgniteStack"
+PROJECT_NAME="PixelStack"
 VERSION="2.0.0"
-AUTHOR="Team IgniteStack"
+AUTHOR="Team PixelStack"
 
 # Configuration
 DOCKER_COMPOSE_FILE="docker-compose.yml"
@@ -81,7 +81,7 @@ show_header() {
     clear
     echo ""
     echo -e "${PURPLE}╔═══════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║${CYAN}               ${FIRE}${FIRE}${FIRE} ${WHITE}${BOLD}IgniteStack Ultra CLI v${VERSION}${NC}${CYAN} ${FIRE}${FIRE}${FIRE}                  ${PURPLE}║${NC}"
+    echo -e "${PURPLE}║${CYAN}               ${FIRE}${FIRE}${FIRE} ${WHITE}${BOLD}PixelStack Ultra CLI v${VERSION}${NC}${CYAN} ${FIRE}${FIRE}${FIRE}                  ${PURPLE}║${NC}"
     echo -e "${PURPLE}║${DIM}                    The Ultimate Developer Experience                      ${PURPLE}║${NC}"
     echo -e "${PURPLE}╚═══════════════════════════════════════════════════════════════════════════╝${NC}"
     echo ""
@@ -143,11 +143,11 @@ check_compose_file() {
     fi
 }
 
-# Ensure ignitestack network exists
+# Ensure pixelstack network exists
 ensure_network() {
-    if ! docker network inspect ignitestack-network > /dev/null 2>&1; then
-        info_msg "Creating ignitestack-network..."
-        docker network create ignitestack-network --driver bridge
+    if ! docker network inspect pixelstack-network > /dev/null 2>&1; then
+        info_msg "Creating pixelstack-network..."
+        docker network create pixelstack-network --driver bridge
         success_msg "Network created successfully!"
     fi
 }
@@ -230,7 +230,7 @@ show_main_menu() {
 # Start all services
 start_services() {
     show_header
-    section_header "${ROCKET} Starting IgniteStack Platform"
+    section_header "${ROCKET} Starting PixelStack Platform"
     
     check_docker
     check_compose_file
@@ -261,7 +261,7 @@ start_services() {
 # Start all services with cache (Fast mode)
 start_services_cached() {
     show_header
-    section_header "${SPARKLES} Starting IgniteStack Platform (Cached Mode)"
+    section_header "${SPARKLES} Starting PixelStack Platform (Cached Mode)"
     
     check_docker
     check_compose_file
@@ -296,7 +296,7 @@ start_services_cached() {
 # Stop all services
 stop_services() {
     show_header
-    section_header "${STOP} Stopping IgniteStack Platform"
+    section_header "${STOP} Stopping PixelStack Platform"
     
     check_docker
     check_compose_file
@@ -327,7 +327,7 @@ stop_services() {
 # Restart all services
 restart_services() {
     show_header
-    section_header "${GEAR} Restarting IgniteStack Platform"
+    section_header "${GEAR} Restarting PixelStack Platform"
     
     check_docker
     check_compose_file
@@ -361,20 +361,20 @@ show_status_dashboard() {
     
     # Services list with their container names
     declare -A services=(
-        ["nginx"]="ignitestack_nginx"
-        ["custom-api"]="ignitestack_custom_api"
-        ["web-frontend"]="ignitestack_web_frontend"
-        ["admin-frontend"]="ignitestack_admin_frontend"
-        ["mongodb"]="ignitestack_mongodb"
-        ["custom-redis"]="ignitestack_custom_redis"
-        ["saleor-api"]="ignitestack_saleor_api"
-        ["saleor-dashboard"]="ignitestack_saleor_dashboard"
-        ["saleor-db"]="ignitestack_saleor_db"
-        ["saleor-redis"]="ignitestack_saleor_redis"
-        ["strapi"]="ignitestack_strapi"
-        ["jaeger"]="ignitestack_jaeger"
-        ["mailpit"]="ignitestack_mailpit"
-        ["serverfrontend"]="ignitestack_serverfrontend"
+        ["nginx"]="pixelstack_nginx"
+        ["custom-api"]="pixelstack_custom_api"
+        ["web-frontend"]="pixelstack_web_frontend"
+        ["admin-frontend"]="pixelstack_admin_frontend"
+        ["mongodb"]="pixelstack_mongodb"
+        ["custom-redis"]="pixelstack_custom_redis"
+        ["saleor-api"]="pixelstack_saleor_api"
+        ["saleor-dashboard"]="pixelstack_saleor_dashboard"
+        ["saleor-db"]="pixelstack_saleor_db"
+        ["saleor-redis"]="pixelstack_saleor_redis"
+        ["strapi"]="pixelstack_strapi"
+        ["jaeger"]="pixelstack_jaeger"
+        ["mailpit"]="pixelstack_mailpit"
+        ["serverfrontend"]="pixelstack_serverfrontend"
     )
     
     printf "${BOLD}%-20s %-15s %-15s %-10s${NC}\n" "SERVICE" "STATUS" "HEALTH" "UPTIME"
@@ -469,13 +469,13 @@ show_logs_menu() {
     
     case $choice in
         1) view_all_logs ;;
-        2) view_service_logs "ignitestack_custom_api" ;;
-        3) view_service_logs "ignitestack_web_frontend" ;;
-        4) view_service_logs "ignitestack_admin_frontend" ;;
-        5) view_service_logs "ignitestack_mongodb" ;;
-        6) view_service_logs "ignitestack_saleor_api" ;;
-        7) view_service_logs "ignitestack_strapi" ;;
-        8) view_service_logs "ignitestack_nginx" ;;
+        2) view_service_logs "pixelstack_custom_api" ;;
+        3) view_service_logs "pixelstack_web_frontend" ;;
+        4) view_service_logs "pixelstack_admin_frontend" ;;
+        5) view_service_logs "pixelstack_mongodb" ;;
+        6) view_service_logs "pixelstack_saleor_api" ;;
+        7) view_service_logs "pixelstack_strapi" ;;
+        8) view_service_logs "pixelstack_nginx" ;;
         9) export_system_logs ;;
         0) return ;;
         *) error_msg "Invalid option!"; sleep 1; show_logs_menu ;;
@@ -520,20 +520,20 @@ export_system_logs() {
     
     # Export logs for each service
     declare -A services=(
-        ["nginx"]="ignitestack_nginx"
-        ["custom-api"]="ignitestack_custom_api"
-        ["web-frontend"]="ignitestack_web_frontend"
-        ["admin-frontend"]="ignitestack_admin_frontend"
-        ["mongodb"]="ignitestack_mongodb"
-        ["custom-redis"]="ignitestack_custom_redis"
-        ["saleor-api"]="ignitestack_saleor_api"
-        ["saleor-dashboard"]="ignitestack_saleor_dashboard"
-        ["saleor-db"]="ignitestack_saleor_db"
-        ["saleor-redis"]="ignitestack_saleor_redis"
-        ["strapi"]="ignitestack_strapi"
-        ["jaeger"]="ignitestack_jaeger"
-        ["mailpit"]="ignitestack_mailpit"
-        ["serverfrontend"]="ignitestack_serverfrontend"
+        ["nginx"]="pixelstack_nginx"
+        ["custom-api"]="pixelstack_custom_api"
+        ["web-frontend"]="pixelstack_web_frontend"
+        ["admin-frontend"]="pixelstack_admin_frontend"
+        ["mongodb"]="pixelstack_mongodb"
+        ["custom-redis"]="pixelstack_custom_redis"
+        ["saleor-api"]="pixelstack_saleor_api"
+        ["saleor-dashboard"]="pixelstack_saleor_dashboard"
+        ["saleor-db"]="pixelstack_saleor_db"
+        ["saleor-redis"]="pixelstack_saleor_redis"
+        ["strapi"]="pixelstack_strapi"
+        ["jaeger"]="pixelstack_jaeger"
+        ["mailpit"]="pixelstack_mailpit"
+        ["serverfrontend"]="pixelstack_serverfrontend"
     )
     
     for service_name in "${!services[@]}"; do
@@ -543,7 +543,7 @@ export_system_logs() {
     done
     
     # Create summary
-    echo "IgniteStack Logs Export" > "$export_dir/README.txt"
+    echo "PixelStack Logs Export" > "$export_dir/README.txt"
     echo "Generated: $(date)" >> "$export_dir/README.txt"
     echo "Services: ${#services[@]}" >> "$export_dir/README.txt"
     echo "" >> "$export_dir/README.txt"
@@ -960,8 +960,8 @@ strapi_status() {
     
     # Check production
     echo -e "${GREEN}Production Mode:${NC}"
-    if docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ignitestack_strapi" > /dev/null 2>&1; then
-        docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ignitestack_strapi"
+    if docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "pixelstack_strapi" > /dev/null 2>&1; then
+        docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "pixelstack_strapi"
     else
         echo -e "${GRAY}Not running${NC}"
     fi
@@ -970,8 +970,8 @@ strapi_status() {
     
     # Check development
     echo -e "${YELLOW}Development Mode:${NC}"
-    if docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ignitestack_strapi_dev" > /dev/null 2>&1; then
-        docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "ignitestack_strapi_dev"
+    if docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "pixelstack_strapi_dev" > /dev/null 2>&1; then
+        docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep "pixelstack_strapi_dev"
     else
         echo -e "${GRAY}Not running${NC}"
     fi
@@ -990,7 +990,7 @@ view_strapi_logs_prod() {
     info_msg "Press Ctrl+C to stop watching logs"
     echo ""
     
-    docker logs -f --tail=50 ignitestack_strapi 2>&1 || error_msg "Strapi production not running!"
+    docker logs -f --tail=50 pixelstack_strapi 2>&1 || error_msg "Strapi production not running!"
     
     show_strapi_menu
 }
@@ -1003,7 +1003,7 @@ view_strapi_logs_dev() {
     info_msg "Press Ctrl+C to stop watching logs"
     echo ""
     
-    docker logs -f --tail=50 ignitestack_strapi_dev 2>&1 || error_msg "Strapi development not running!"
+    docker logs -f --tail=50 pixelstack_strapi_dev 2>&1 || error_msg "Strapi development not running!"
     
     show_strapi_menu
 }
@@ -1066,10 +1066,10 @@ open_strapi_admin() {
     section_header "${GLOBE} Opening Strapi Admin"
     
     # Check which mode is running
-    if docker ps | grep "ignitestack_strapi_dev" > /dev/null 2>&1; then
+    if docker ps | grep "pixelstack_strapi_dev" > /dev/null 2>&1; then
         info_msg "Opening Strapi Development Admin..."
         xdg-open http://localhost:1337/admin 2>/dev/null || open http://localhost:1337/admin 2>/dev/null || echo -e "${YELLOW}Please open http://localhost:1337/admin manually${NC}"
-    elif docker ps | grep "ignitestack_strapi" > /dev/null 2>&1; then
+    elif docker ps | grep "pixelstack_strapi" > /dev/null 2>&1; then
         info_msg "Opening Strapi Production Admin..."
         xdg-open http://localhost/strapi/admin 2>/dev/null || open http://localhost/strapi/admin 2>/dev/null || echo -e "${YELLOW}Please open http://localhost/strapi/admin manually${NC}"
     else
@@ -1242,25 +1242,25 @@ postgresql_cluster_shell() {
             info_msg "Connecting to PostgreSQL Primary..."
             echo -e "${YELLOW}Type '\q' to exit${NC}"
             echo ""
-            docker exec -it ignitestack_postgres_primary psql -U ignitestack -d ignitestack_db
+            docker exec -it pixelstack_postgres_primary psql -U pixelstack -d pixelstack_db
             ;;
         2)
             info_msg "Connecting to PostgreSQL Replica 1..."
             echo -e "${YELLOW}Type '\q' to exit${NC}"
             echo ""
-            docker exec -it ignitestack_postgres_replica_1 psql -U ignitestack -d ignitestack_db
+            docker exec -it pixelstack_postgres_replica_1 psql -U pixelstack -d pixelstack_db
             ;;
         3)
             info_msg "Connecting to PostgreSQL Replica 2..."
             echo -e "${YELLOW}Type '\q' to exit${NC}"
             echo ""
-            docker exec -it ignitestack_postgres_replica_2 psql -U ignitestack -d ignitestack_db
+            docker exec -it pixelstack_postgres_replica_2 psql -U pixelstack -d pixelstack_db
             ;;
         4)
             info_msg "Connecting via PgBouncer..."
             echo -e "${YELLOW}Type '\q' to exit${NC}"
             echo ""
-            docker exec -it ignitestack_pgbouncer psql -h localhost -p 5432 -U ignitestack -d ignitestack_db
+            docker exec -it pixelstack_pgbouncer psql -h localhost -p 5432 -U pixelstack -d pixelstack_db
             ;;
         *)
             error_msg "Invalid option!"
@@ -1293,25 +1293,25 @@ redis_cluster_shell() {
             info_msg "Connecting to Redis Master..."
             echo -e "${YELLOW}Type 'exit' to quit${NC}"
             echo ""
-            docker exec -it ignitestack_redis_master redis-cli -a redis_secure_password_2025
+            docker exec -it pixelstack_redis_master redis-cli -a redis_secure_password_2025
             ;;
         2)
             info_msg "Connecting to Redis Replica 1..."
             echo -e "${YELLOW}Type 'exit' to quit${NC}"
             echo ""
-            docker exec -it ignitestack_redis_replica_1 redis-cli -a redis_secure_password_2025
+            docker exec -it pixelstack_redis_replica_1 redis-cli -a redis_secure_password_2025
             ;;
         3)
             info_msg "Connecting to Redis Replica 2..."
             echo -e "${YELLOW}Type 'exit' to quit${NC}"
             echo ""
-            docker exec -it ignitestack_redis_replica_2 redis-cli -a redis_secure_password_2025
+            docker exec -it pixelstack_redis_replica_2 redis-cli -a redis_secure_password_2025
             ;;
         4)
             info_msg "Connecting to Redis Sentinel 1..."
             echo -e "${YELLOW}Type 'exit' to quit${NC}"
             echo ""
-            docker exec -it ignitestack_redis_sentinel_1 redis-cli -p 26379
+            docker exec -it pixelstack_redis_sentinel_1 redis-cli -p 26379
             ;;
         *)
             error_msg "Invalid option!"
@@ -1342,13 +1342,13 @@ clickhouse_shell() {
             info_msg "Connecting to ClickHouse Shard 1..."
             echo -e "${YELLOW}Type 'exit' or 'quit' to exit${NC}"
             echo ""
-            docker exec -it ignitestack_clickhouse_shard1 clickhouse-client
+            docker exec -it pixelstack_clickhouse_shard1 clickhouse-client
             ;;
         2)
             info_msg "Connecting to ClickHouse Shard 2..."
             echo -e "${YELLOW}Type 'exit' or 'quit' to exit${NC}"
             echo ""
-            docker exec -it ignitestack_clickhouse_shard2 clickhouse-client
+            docker exec -it pixelstack_clickhouse_shard2 clickhouse-client
             ;;
         *)
             error_msg "Invalid option!"
@@ -1414,7 +1414,7 @@ show_monitoring_dashboards() {
     echo ""
     echo -e "${PURPLE}${DATABASE} pgAdmin (PostgreSQL)${NC}"
     echo -e "  URL: ${CYAN}http://localhost:5050${NC}"
-    echo -e "  Email: ${YELLOW}admin@ignitestack.com${NC}"
+    echo -e "  Email: ${YELLOW}admin@pixelstack.com${NC}"
     echo ""
     echo -e "${ORANGE}${DATABASE} Redis Commander${NC}"
     echo -e "  URL: ${CYAN}http://localhost:8081${NC}"
@@ -1442,11 +1442,11 @@ cleanup_orphan_containers() {
     show_header
     section_header "${CLEAN} Remove Orphan Containers"
     
-    info_msg "Checking for orphan ignitestack containers..."
+    info_msg "Checking for orphan pixelstack containers..."
     echo ""
     
-    # Find all ignitestack containers
-    ORPHANS=$(docker ps -a --format '{{.Names}}' | grep ignitestack | sort)
+    # Find all pixelstack containers
+    ORPHANS=$(docker ps -a --format '{{.Names}}' | grep pixelstack | sort)
     
     if [ -z "$ORPHANS" ]; then
         success_msg "No orphan containers found!"
@@ -1460,12 +1460,12 @@ cleanup_orphan_containers() {
     echo -e "${YELLOW}📋 Found containers:${NC}"
     echo ""
     docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | head -1
-    docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | grep ignitestack
+    docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | grep pixelstack
     
     echo ""
     echo -e "${RED}⚠️  This will:${NC}"
-    echo -e "   ${YELLOW}1. Stop all running ignitestack containers${NC}"
-    echo -e "   ${YELLOW}2. Remove all ignitestack containers${NC}"
+    echo -e "   ${YELLOW}1. Stop all running pixelstack containers${NC}"
+    echo -e "   ${YELLOW}2. Remove all pixelstack containers${NC}"
     echo -e "   ${YELLOW}3. Clean up unused networks${NC}"
     echo ""
     echo -ne "${BOLD}Continue? (y/n): ${NC}"
@@ -1484,11 +1484,11 @@ cleanup_orphan_containers() {
     
     # Stop all running containers
     show_loading "Stopping running containers" 2
-    docker stop $(docker ps -q --filter "name=ignitestack") 2>/dev/null
+    docker stop $(docker ps -q --filter "name=pixelstack") 2>/dev/null
     
     # Remove all containers
     show_loading "Removing containers" 2
-    docker rm $(docker ps -aq --filter "name=ignitestack") 2>/dev/null
+    docker rm $(docker ps -aq --filter "name=pixelstack") 2>/dev/null
     
     # Remove unused networks
     show_loading "Cleaning up networks" 2
@@ -1517,7 +1517,7 @@ mongodb_shell() {
     echo -e "${YELLOW}Type 'exit' to return to CLI${NC}"
     echo ""
     
-    docker exec -it ignitestack_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin
+    docker exec -it pixelstack_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -1899,7 +1899,7 @@ edit_nginx_config() {
 test_nginx_config() {
     info_msg "Testing Nginx configuration..."
     
-    if docker exec ignitestack_nginx nginx -t 2>&1; then
+    if docker exec pixelstack_nginx nginx -t 2>&1; then
         success_msg "Nginx configuration is valid!"
     else
         error_msg "Nginx configuration has errors!"
@@ -1914,7 +1914,7 @@ test_nginx_config() {
 reload_nginx() {
     info_msg "Reloading Nginx configuration..."
     
-    if docker exec ignitestack_nginx nginx -s reload 2>&1; then
+    if docker exec pixelstack_nginx nginx -s reload 2>&1; then
         success_msg "Nginx reloaded successfully!"
     else
         error_msg "Failed to reload Nginx!"
@@ -1944,7 +1944,7 @@ view_nginx_logs() {
     info_msg "Showing last 50 lines of ${log_type} log..."
     echo ""
     
-    docker logs ignitestack_nginx 2>&1 | tail -50
+    docker logs pixelstack_nginx 2>&1 | tail -50
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2106,7 +2106,7 @@ show_service_ports() {
     echo -e "${CYAN}${ARROW} Current port mappings:${NC}"
     echo ""
     
-    docker ps --format "table {{.Names}}\t{{.Ports}}" | grep ignitestack
+    docker ps --format "table {{.Names}}\t{{.Ports}}" | grep pixelstack
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2121,11 +2121,11 @@ show_service_networks() {
     echo -e "${CYAN}${ARROW} Network information:${NC}"
     echo ""
     
-    docker network ls | grep ignitestack
+    docker network ls | grep pixelstack
     
     echo ""
     echo -e "${CYAN}${ARROW} Containers in network:${NC}"
-    docker network inspect ignitestack_ignitestack-network --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null || echo "Network not found"
+    docker network inspect pixelstack_pixelstack-network --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null || echo "Network not found"
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2140,7 +2140,7 @@ show_service_volumes() {
     echo -e "${CYAN}${ARROW} Volume information:${NC}"
     echo ""
     
-    docker volume ls | grep ignitestack
+    docker volume ls | grep pixelstack
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2266,7 +2266,7 @@ show_docker_networks() {
     
     echo ""
     echo -e "${CYAN}${ARROW} Detailed network info:${NC}"
-    docker network inspect ignitestack_ignitestack-network 2>/dev/null || echo "Network not found"
+    docker network inspect pixelstack_pixelstack-network 2>/dev/null || echo "Network not found"
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2284,7 +2284,7 @@ port_mappings_menu() {
     echo -e "${BOLD}${WHITE}Container Name${NC}                ${BOLD}${CYAN}Ports${NC}"
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     
-    docker ps --format "{{.Names}}\t{{.Ports}}" | grep ignitestack | column -t -s $'\t'
+    docker ps --format "{{.Names}}\t{{.Ports}}" | grep pixelstack | column -t -s $'\t'
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2493,7 +2493,7 @@ while true; do
         17) strapi_manager_menu ;;
         0) 
             show_header
-            echo -e "${GREEN}${HEART} Thank you for using IgniteStack Ultra CLI!${NC}"
+            echo -e "${GREEN}${HEART} Thank you for using PixelStack Ultra CLI!${NC}"
             echo -e "${CYAN}${SPARKLES} May your code always compile and your servers never crash! ${SPARKLES}${NC}"
             echo ""
             exit 0
@@ -2687,7 +2687,7 @@ postgresql_shell() {
     echo -e "${YELLOW}Type '\\q' to exit PostgreSQL shell${NC}"
     echo ""
     
-    docker exec -it ignitestack_saleor_db psql -U saleor -d saleor
+    docker exec -it pixelstack_saleor_db psql -U saleor -d saleor
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2708,12 +2708,12 @@ create_db_backup() {
     
     # MongoDB backup
     echo -e "${CYAN}${ARROW} Backing up MongoDB...${NC}"
-    docker exec ignitestack_mongodb mongodump --username admin --password strongPassword123 --authenticationDatabase admin --out /tmp/backup
-    docker cp ignitestack_mongodb:/tmp/backup "$backup_dir/mongodb_$timestamp"
+    docker exec pixelstack_mongodb mongodump --username admin --password strongPassword123 --authenticationDatabase admin --out /tmp/backup
+    docker cp pixelstack_mongodb:/tmp/backup "$backup_dir/mongodb_$timestamp"
     
     # PostgreSQL backup
     echo -e "${CYAN}${ARROW} Backing up PostgreSQL...${NC}"
-    docker exec ignitestack_saleor_db pg_dump -U saleor saleor > "$backup_dir/postgresql_$timestamp.sql"
+    docker exec pixelstack_saleor_db pg_dump -U saleor saleor > "$backup_dir/postgresql_$timestamp.sql"
     
     success_msg "Database backups created in: $backup_dir"
     
@@ -2741,16 +2741,16 @@ database_status() {
     section_header "${CHART} Database Status"
     
     echo -e "${BOLD}${CYAN}MongoDB Status:${NC}"
-    docker exec ignitestack_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin --eval "db.runCommand('ping')" 2>/dev/null || echo "MongoDB not accessible"
+    docker exec pixelstack_mongodb mongosh --username admin --password strongPassword123 --authenticationDatabase admin --eval "db.runCommand('ping')" 2>/dev/null || echo "MongoDB not accessible"
     
     echo ""
     echo -e "${BOLD}${CYAN}PostgreSQL Status:${NC}"
-    docker exec ignitestack_saleor_db pg_isready -U saleor 2>/dev/null || echo "PostgreSQL not accessible"
+    docker exec pixelstack_saleor_db pg_isready -U saleor 2>/dev/null || echo "PostgreSQL not accessible"
     
     echo ""
     echo -e "${BOLD}${CYAN}Redis Status:${NC}"
-    docker exec ignitestack_custom_redis redis-cli --no-auth-warning -a redisPassword123 ping 2>/dev/null || echo "Redis not accessible"
-    docker exec ignitestack_saleor_redis redis-cli ping 2>/dev/null || echo "Saleor Redis not accessible"
+    docker exec pixelstack_custom_redis redis-cli --no-auth-warning -a redisPassword123 ping 2>/dev/null || echo "Redis not accessible"
+    docker exec pixelstack_saleor_redis redis-cli ping 2>/dev/null || echo "Saleor Redis not accessible"
     
     echo ""
     echo -ne "${BOLD}Press Enter to continue...${NC}"
@@ -2797,10 +2797,10 @@ database_logs() {
     read choice
     
     case $choice in
-        1) view_service_logs "ignitestack_mongodb" ;;
-        2) view_service_logs "ignitestack_saleor_db" ;;
-        3) view_service_logs "ignitestack_custom_redis" ;;
-        4) view_service_logs "ignitestack_saleor_redis" ;;
+        1) view_service_logs "pixelstack_mongodb" ;;
+        2) view_service_logs "pixelstack_saleor_db" ;;
+        3) view_service_logs "pixelstack_custom_redis" ;;
+        4) view_service_logs "pixelstack_saleor_redis" ;;
         *) error_msg "Invalid option!" ;;
     esac
 }
@@ -2843,7 +2843,7 @@ service_inspection() {
         echo ""
         
         # Get container name
-        local container_name="ignitestack_$service"
+        local container_name="pixelstack_$service"
         
         echo -e "${BOLD}${CYAN}Container Details:${NC}"
         docker inspect "$container_name" | head -50

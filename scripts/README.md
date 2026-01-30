@@ -1,6 +1,6 @@
-# 🔥 IgniteStack Scripts
+# 🔥 PixelStack Scripts
 
-Beautiful and user-friendly scripts to manage your IgniteStack platform with colorful output, emojis, and real-time monitoring.
+Beautiful and user-friendly scripts to manage your PixelStack platform with colorful output, emojis, and real-time monitoring.
 
 ## 🚀 Available Scripts
 
@@ -165,5 +165,5 @@ Services with health checks:
 
 ---
 
-**Made with ❤️ for IgniteStack Platform**  
+**Made with ❤️ for PixelStack Platform**  
 *Beautiful, reliable, and developer-friendly container management*

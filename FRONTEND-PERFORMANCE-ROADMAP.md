@@ -113,7 +113,7 @@ export const dynamic = 'force-dynamic'; // ❌ بدی!
 // export const dynamic = 'force-dynamic'; ❌ DELETE THIS
 
 export const metadata = {
-  title: "IgniteStack Store",
+  title: "PixelStack Store",
   description: "فروش عمده و خرده محصولات پلاستیکی",
 };
 

@@ -117,7 +117,7 @@ docker compose version  # >= 2.20
 
 ### مرحله 1: تنظیمات اولیه
 ```bash
-cd /home/matin/IgniteStack/database-infrastructure
+cd /home/matin/PixelStack/database-infrastructure
 
 # کپی فایل .env
 cp .env.example .env
@@ -138,10 +138,10 @@ docker compose -f docker-compose.db.yml ps
 ### مرحله 3: تست سلامت سرویس‌ها
 ```bash
 # PostgreSQL
-docker exec -it ignitestack_postgres_primary psql -U ignitestack -d ignitestack_db -c "SELECT version();"
+docker exec -it pixelstack_postgres_primary psql -U pixelstack -d pixelstack_db -c "SELECT version();"
 
 # Redis
-docker exec -it ignitestack_redis_master redis-cli -a "YOUR_REDIS_PASSWORD" ping
+docker exec -it pixelstack_redis_master redis-cli -a "YOUR_REDIS_PASSWORD" ping
 
 # ClickHouse
 curl http://localhost:8123/ping
@@ -162,7 +162,7 @@ curl http://localhost:9000/minio/health/live
 const primaryPool = new Pool({
   host: 'pgbouncer',
   port: 6432,
-  database: 'ignitestack_db',
+  database: 'pixelstack_db',
   user: 'app_user',
   password: 'app_user_secure_password',
   max: 100, // PgBouncer handles pooling
@@ -172,7 +172,7 @@ const primaryPool = new Pool({
 const replicaPool = new Pool({
   host: 'postgres-replica-1', // or postgres-replica-2
   port: 5432,
-  database: 'ignitestack_db',
+  database: 'pixelstack_db',
   user: 'readonly_user',
   password: 'readonly_secure_password',
   max: 50,
@@ -182,13 +182,13 @@ const replicaPool = new Pool({
 **Connection String:**
 ```
 # Primary (via PgBouncer)
-postgresql://app_user:password@pgbouncer:6432/ignitestack_db
+postgresql://app_user:password@pgbouncer:6432/pixelstack_db
 
 # Direct Primary
-postgresql://ignitestack:password@postgres-primary:5432/ignitestack_db
+postgresql://pixelstack:password@postgres-primary:5432/pixelstack_db
 
 # Replica 1 (Read-only)
-postgresql://readonly_user:password@postgres-replica-1:5432/ignitestack_db
+postgresql://readonly_user:password@postgres-replica-1:5432/pixelstack_db
 ```
 
 ### Redis
@@ -203,7 +203,7 @@ const redis = new Redis({
     { host: 'redis-sentinel-2', port: 26379 },
     { host: 'redis-sentinel-3', port: 26379 },
   ],
-  name: 'ignitestack-redis',
+  name: 'pixelstack-redis',
   password: 'redis_secure_password_2025',
   db: 0,
 });
@@ -227,7 +227,7 @@ const clickhouse = new ClickHouse({
   url: 'http://clickhouse-shard1',
   port: 8123,
   basicAuth: {
-    username: 'ignitestack',
+    username: 'pixelstack',
     password: 'clickhouse_secure_password',
   },
   format: 'json',
@@ -258,7 +258,7 @@ const s3 = new AWS.S3({
 |-------|------|-------|-------|
 | **Grafana** | http://localhost:3000 | admin | (از .env) |
 | **Prometheus** | http://localhost:9090 | - | - |
-| **pgAdmin** | http://localhost:5050 | admin@ignitestack.com | (از .env) |
+| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (از .env) |
 | **Redis Commander** | http://localhost:8081 | - | - |
 | **MinIO Console** | http://localhost:9001 | minioadmin | (از .env) |
 
@@ -279,30 +279,30 @@ const s3 = new AWS.S3({
 
 ```bash
 # Full backup of primary
-docker exec ignitestack_postgres_primary pg_dump -U ignitestack ignitestack_db > backup_$(date +%Y%m%d_%H%M%S).sql
+docker exec pixelstack_postgres_primary pg_dump -U pixelstack pixelstack_db > backup_$(date +%Y%m%d_%H%M%S).sql
 
 # Backup with compression
-docker exec ignitestack_postgres_primary pg_dump -U ignitestack -Fc ignitestack_db > backup_$(date +%Y%m%d_%H%M%S).dump
+docker exec pixelstack_postgres_primary pg_dump -U pixelstack -Fc pixelstack_db > backup_$(date +%Y%m%d_%H%M%S).dump
 ```
 
 ### Restore PostgreSQL
 
 ```bash
 # Restore from SQL
-docker exec -i ignitestack_postgres_primary psql -U ignitestack ignitestack_db < backup.sql
+docker exec -i pixelstack_postgres_primary psql -U pixelstack pixelstack_db < backup.sql
 
 # Restore from dump
-docker exec -i ignitestack_postgres_primary pg_restore -U ignitestack -d ignitestack_db backup.dump
+docker exec -i pixelstack_postgres_primary pg_restore -U pixelstack -d pixelstack_db backup.dump
 ```
 
 ### Redis Backup
 
 ```bash
 # Trigger save
-docker exec ignitestack_redis_master redis-cli -a "YOUR_PASSWORD" SAVE
+docker exec pixelstack_redis_master redis-cli -a "YOUR_PASSWORD" SAVE
 
 # Copy RDB file
-docker cp ignitestack_redis_master:/data/dump.rdb ./redis_backup_$(date +%Y%m%d).rdb
+docker cp pixelstack_redis_master:/data/dump.rdb ./redis_backup_$(date +%Y%m%d).rdb
 ```
 
 ### Scale Services
@@ -344,13 +344,13 @@ CREATE INDEX CONCURRENTLY idx_table_column ON schema.table(column);
 
 ```bash
 # بررسی استفاده از memory
-docker exec ignitestack_redis_master redis-cli -a "PASSWORD" INFO memory
+docker exec pixelstack_redis_master redis-cli -a "PASSWORD" INFO memory
 
 # مشاهده slow log
-docker exec ignitestack_redis_master redis-cli -a "PASSWORD" SLOWLOG GET 10
+docker exec pixelstack_redis_master redis-cli -a "PASSWORD" SLOWLOG GET 10
 
 # پاک کردن expired keys
-docker exec ignitestack_redis_master redis-cli -a "PASSWORD" --scan --pattern "expired:*" | xargs redis-cli -a "PASSWORD" DEL
+docker exec pixelstack_redis_master redis-cli -a "PASSWORD" --scan --pattern "expired:*" | xargs redis-cli -a "PASSWORD" DEL
 ```
 
 ---
@@ -361,11 +361,11 @@ docker exec ignitestack_redis_master redis-cli -a "PASSWORD" --scan --pattern "e
 
 ```bash
 # PostgreSQL
-docker exec -it ignitestack_postgres_primary psql -U ignitestack
-ALTER USER ignitestack WITH PASSWORD 'new_secure_password';
+docker exec -it pixelstack_postgres_primary psql -U pixelstack
+ALTER USER pixelstack WITH PASSWORD 'new_secure_password';
 
 # Redis
-docker exec ignitestack_redis_master redis-cli -a "OLD_PASSWORD" CONFIG SET requirepass "NEW_PASSWORD"
+docker exec pixelstack_redis_master redis-cli -a "OLD_PASSWORD" CONFIG SET requirepass "NEW_PASSWORD"
 ```
 
 ### فعال‌سازی SSL/TLS
@@ -405,23 +405,23 @@ docker exec ignitestack_redis_master redis-cli -a "OLD_PASSWORD" CONFIG SET requ
 
 ```bash
 # بررسی logs
-docker logs ignitestack_postgres_primary -f
+docker logs pixelstack_postgres_primary -f
 
 # بررسی replication status
-docker exec ignitestack_postgres_primary psql -U ignitestack -c "SELECT * FROM pg_stat_replication;"
+docker exec pixelstack_postgres_primary psql -U pixelstack -c "SELECT * FROM pg_stat_replication;"
 
 # بررسی connection count
-docker exec ignitestack_postgres_primary psql -U ignitestack -c "SELECT count(*) FROM pg_stat_activity;"
+docker exec pixelstack_postgres_primary psql -U pixelstack -c "SELECT count(*) FROM pg_stat_activity;"
 ```
 
 ### Redis Issues
 
 ```bash
 # بررسی sentinel status
-docker exec ignitestack_redis_sentinel_1 redis-cli -p 26379 SENTINEL masters
+docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL masters
 
 # بررسی replication
-docker exec ignitestack_redis_master redis-cli -a "PASSWORD" INFO replication
+docker exec pixelstack_redis_master redis-cli -a "PASSWORD" INFO replication
 ```
 
 ---
@@ -430,16 +430,16 @@ docker exec ignitestack_redis_master redis-cli -a "PASSWORD" INFO replication
 
 ```bash
 # PostgreSQL
-docker logs ignitestack_postgres_primary --tail 100 -f
+docker logs pixelstack_postgres_primary --tail 100 -f
 
 # Redis
-docker logs ignitestack_redis_master --tail 100 -f
+docker logs pixelstack_redis_master --tail 100 -f
 
 # ClickHouse
-docker logs ignitestack_clickhouse_shard1 --tail 100 -f
+docker logs pixelstack_clickhouse_shard1 --tail 100 -f
 
 # MinIO
-docker logs ignitestack_minio_1 --tail 100 -f
+docker logs pixelstack_minio_1 --tail 100 -f
 
 # تمام سرویس‌ها
 docker compose -f docker-compose.db.yml logs -f

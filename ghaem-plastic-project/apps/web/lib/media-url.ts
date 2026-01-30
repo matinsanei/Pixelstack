@@ -3,10 +3,10 @@
  * 
  * Provides correct media server URL based on execution context:
  * - Server-side (SSR/ISR): Uses internal MinIO hostname (minio-lb:9000)
- * - Client-side: Uses public domain (media.ignitestack.cloud)
+ * - Client-side: Uses public domain (media.pixelstack.cloud)
  * 
  * This fixes 403 Forbidden errors when Next.js tries to optimize images
- * from media.ignitestack.cloud through Traefik reverse proxy.
+ * from media.pixelstack.cloud through Traefik reverse proxy.
  */
 
 /**
@@ -25,7 +25,7 @@ export function getMediaUrl(): string {
   }
   
   // Client-side: use public domain
-  return process.env.NEXT_PUBLIC_MEDIA_URL || 'http://media.ignitestack.cloud';
+  return process.env.NEXT_PUBLIC_MEDIA_URL || 'http://media.pixelstack.cloud';
 }
 
 /**
@@ -36,12 +36,12 @@ export function getMediaUrl(): string {
  * 
  * @example
  * // Server-side: returns http://minio-lb:9000/saleor-media/products/image.jpg
- * // Client-side: returns http://media.ignitestack.cloud/saleor-media/products/image.jpg
+ * // Client-side: returns http://media.pixelstack.cloud/saleor-media/products/image.jpg
  * getMediaImageUrl('/saleor-media/products/image.jpg')
  * 
  * @example
  * // Handles full URLs by extracting path
- * getMediaImageUrl('http://media.ignitestack.cloud/saleor-media/products/image.jpg')
+ * getMediaImageUrl('http://media.pixelstack.cloud/saleor-media/products/image.jpg')
  */
 export function getMediaImageUrl(urlOrPath: string): string {
   if (!urlOrPath) return '';

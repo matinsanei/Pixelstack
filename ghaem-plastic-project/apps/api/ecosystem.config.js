@@ -17,7 +17,7 @@ module.exports = {
       // ==========================================
       // Main API Application (Cluster Mode)
       // ==========================================
-      name: 'ignitestack-api',
+      name: 'pixelstack-api',
       script: './dist/index.js',
       
       // Cluster mode: spawn multiple instances
@@ -86,7 +86,7 @@ module.exports = {
     // Background Workers (Fork Mode)
     // ==========================================
     {
-      name: 'ignitestack-worker',
+      name: 'pixelstack-worker',
       script: './dist/workers/index.js',
       instances: 2, // Run 2 worker instances
       exec_mode: 'fork', // Fork mode for workers
@@ -139,8 +139,8 @@ module.exports = {
       user: 'deploy',
       host: ['api-1.example.com', 'api-2.example.com'],
       ref: 'origin/main',
-      repo: 'git@github.com:matinsanei/IgniteStack-Enterprise.git',
-      path: '/var/www/ignitestack-api',
+      repo: 'git@github.com:matinsanei/PixelStack-Enterprise.git',
+      path: '/var/www/pixelstack-api',
       'post-deploy': 'npm install && npm run build && pm2 reload ecosystem.config.js --env production',
       'pre-setup': 'apt-get update && apt-get install -y git nodejs npm',
       ssh_options: 'StrictHostKeyChecking=no',
@@ -150,8 +150,8 @@ module.exports = {
       user: 'deploy',
       host: 'staging.example.com',
       ref: 'origin/develop',
-      repo: 'git@github.com:matinsanei/IgniteStack-Enterprise.git',
-      path: '/var/www/ignitestack-api-staging',
+      repo: 'git@github.com:matinsanei/PixelStack-Enterprise.git',
+      path: '/var/www/pixelstack-api-staging',
       'post-deploy': 'npm install && npm run build && pm2 reload ecosystem.config.js --env staging',
     },
   },

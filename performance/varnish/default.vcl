@@ -242,7 +242,7 @@ sub vcl_deliver {
     unset resp.http.Via;
     
     # Add custom headers
-    set resp.http.X-Served-By = "Varnish-IgniteStack";
+    set resp.http.X-Served-By = "Varnish-PixelStack";
     
     return (deliver);
 }

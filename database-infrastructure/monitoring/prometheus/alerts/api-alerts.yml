@@ -11,7 +11,7 @@ groups:
     rules:
       # High Error Rate
       - alert: HighAPIErrorRate
-        expr: (rate(ignitestack_http_requests_total{status=~"5.."}[5m]) / rate(ignitestack_http_requests_total[5m])) > 0.05
+        expr: (rate(pixelstack_http_requests_total{status=~"5.."}[5m]) / rate(pixelstack_http_requests_total[5m])) > 0.05
         for: 2m
         labels:
           severity: critical
@@ -22,7 +22,7 @@ groups:
 
       # Slow Response Time
       - alert: SlowAPIResponseTime
-        expr: histogram_quantile(0.95, rate(ignitestack_http_request_duration_seconds_bucket[5m])) > 1
+        expr: histogram_quantile(0.95, rate(pixelstack_http_request_duration_seconds_bucket[5m])) > 1
         for: 5m
         labels:
           severity: warning
@@ -33,7 +33,7 @@ groups:
 
       # Very Slow Response Time
       - alert: VerySlowAPIResponseTime
-        expr: histogram_quantile(0.95, rate(ignitestack_http_request_duration_seconds_bucket[5m])) > 5
+        expr: histogram_quantile(0.95, rate(pixelstack_http_request_duration_seconds_bucket[5m])) > 5
         for: 2m
         labels:
           severity: critical
@@ -44,7 +44,7 @@ groups:
 
       # High Request Rate
       - alert: HighAPIRequestRate
-        expr: rate(ignitestack_http_requests_total[1m]) > 1000
+        expr: rate(pixelstack_http_requests_total[1m]) > 1000
         for: 5m
         labels:
           severity: warning
@@ -61,7 +61,7 @@ groups:
     rules:
       # Low Cache Hit Rate
       - alert: LowCacheHitRate
-        expr: ignitestack_cache_hit_rate < 80
+        expr: pixelstack_cache_hit_rate < 80
         for: 10m
         labels:
           severity: warning
@@ -72,7 +72,7 @@ groups:
 
       # Redis Connection Down
       - alert: RedisConnectionDown
-        expr: ignitestack_redis_connection_status == 0
+        expr: pixelstack_redis_connection_status == 0
         for: 1m
         labels:
           severity: critical
@@ -83,7 +83,7 @@ groups:
 
       # High Cache Error Rate
       - alert: HighCacheErrorRate
-        expr: (rate(ignitestack_cache_operations_total{result="error"}[5m]) / rate(ignitestack_cache_operations_total[5m])) > 0.1
+        expr: (rate(pixelstack_cache_operations_total{result="error"}[5m]) / rate(pixelstack_cache_operations_total[5m])) > 0.1
         for: 5m
         labels:
           severity: warning
@@ -100,7 +100,7 @@ groups:
     rules:
       # Slow Database Queries
       - alert: SlowDatabaseQueries
-        expr: histogram_quantile(0.95, rate(ignitestack_db_query_duration_seconds_bucket[5m])) > 0.5
+        expr: histogram_quantile(0.95, rate(pixelstack_db_query_duration_seconds_bucket[5m])) > 0.5
         for: 5m
         labels:
           severity: warning
@@ -111,7 +111,7 @@ groups:
 
       # High Database Error Rate
       - alert: HighDatabaseErrorRate
-        expr: (rate(ignitestack_db_queries_total{status="error"}[5m]) / rate(ignitestack_db_queries_total[5m])) > 0.05
+        expr: (rate(pixelstack_db_queries_total{status="error"}[5m]) / rate(pixelstack_db_queries_total[5m])) > 0.05
         for: 2m
         labels:
           severity: critical
@@ -122,7 +122,7 @@ groups:
 
       # Connection Pool Exhaustion
       - alert: DatabasePoolExhaustion
-        expr: ignitestack_db_pool_size{state="waiting"} > 10
+        expr: pixelstack_db_pool_size{state="waiting"} > 10
         for: 2m
         labels:
           severity: warning
@@ -139,7 +139,7 @@ groups:
     rules:
       # Circuit Breaker Open
       - alert: CircuitBreakerOpen
-        expr: ignitestack_circuit_breaker_state == 2
+        expr: pixelstack_circuit_breaker_state == 2
         for: 1m
         labels:
           severity: critical
@@ -150,7 +150,7 @@ groups:
 
       # Circuit Breaker Half-Open
       - alert: CircuitBreakerHalfOpen
-        expr: ignitestack_circuit_breaker_state == 1
+        expr: pixelstack_circuit_breaker_state == 1
         for: 5m
         labels:
           severity: warning
@@ -206,7 +206,7 @@ groups:
     rules:
       # High Error Rate
       - alert: HighApplicationErrorRate
-        expr: rate(ignitestack_errors_total[5m]) > 10
+        expr: rate(pixelstack_errors_total[5m]) > 10
         for: 2m
         labels:
           severity: warning
@@ -217,7 +217,7 @@ groups:
 
       # Critical Errors
       - alert: CriticalErrors
-        expr: rate(ignitestack_errors_total{severity="critical"}[5m]) > 0
+        expr: rate(pixelstack_errors_total{severity="critical"}[5m]) > 0
         for: 1m
         labels:
           severity: critical
@@ -234,7 +234,7 @@ groups:
     rules:
       # No Orders
       - alert: NoOrders
-        expr: rate(ignitestack_orders_total[10m]) == 0
+        expr: rate(pixelstack_orders_total[10m]) == 0
         for: 30m
         labels:
           severity: warning
@@ -245,7 +245,7 @@ groups:
 
       # High Order Cancellation Rate
       - alert: HighOrderCancellationRate
-        expr: (rate(ignitestack_orders_total{status="cancelled"}[10m]) / rate(ignitestack_orders_total[10m])) > 0.2
+        expr: (rate(pixelstack_orders_total{status="cancelled"}[10m]) / rate(pixelstack_orders_total[10m])) > 0.2
         for: 10m
         labels:
           severity: warning

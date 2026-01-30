@@ -81,7 +81,7 @@ export const options = {
 // =============================================
 // Base URL
 // =============================================
-const BASE_URL = __ENV.API_URL || 'http://ignitestack_custom_api:3000';
+const BASE_URL = __ENV.API_URL || 'http://pixelstack_custom_api:3000';
 
 // =============================================
 // Test Scenarios - مجموعه درخواست‌های واقعی

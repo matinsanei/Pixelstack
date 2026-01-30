@@ -1,7 +1,7 @@
 // src/lib/strapi.ts
 
 // چون فایل .env درسته، این مقادیر دقیق و صحیح میان
-const PUBLIC_URL = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://cms.ignitestack.cloud';
+const PUBLIC_URL = process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://cms.pixelstack.cloud';
 const INTERNAL_URL = process.env.STRAPI_API_URL || 'http://strapi-enterprise:1337';
 
 export function getStrapiBaseUrl(): string {

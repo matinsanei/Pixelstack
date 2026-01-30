@@ -14,9 +14,9 @@ apiVersion: 1
 
  
 providers:
-  - name: 'IgniteStack Dashboards'
+  - name: 'PixelStack Dashboards'
     orgId: 1
-    folder: 'IgniteStack'
+    folder: 'PixelStack'
     type: file
     disableDeletion: false
     updateIntervalSeconds: 30

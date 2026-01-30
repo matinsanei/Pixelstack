@@ -1,7 +1,7 @@
 {
-  "uid": "ignitestack-api-perf",
-  "title": "IgniteStack API Performance",
-  "tags": ["ignitestack", "api"],
+  "uid": "pixelstack-api-perf",
+  "title": "PixelStack API Performance",
+  "tags": ["pixelstack", "api"],
   "timezone": "browser",
   "schemaVersion": 27,
   "version": 1,
@@ -14,10 +14,10 @@
       "type": "graph",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
       "targets": [
-        {"expr": "rate(ignitestack_http_requests_total[5m])", "legendFormat": "Total", "refId": "A"},
-        {"expr": "rate(ignitestack_http_requests_total{status=~\\\"2..\\\"}[5m])", "legendFormat": "2xx", "refId": "B"},
-        {"expr": "rate(ignitestack_http_requests_total{status=~\\\"4..\\\"}[5m])", "legendFormat": "4xx", "refId": "C"},
-        {"expr": "rate(ignitestack_http_requests_total{status=~\\\"5..\\\"}[5m])", "legendFormat": "5xx", "refId": "D"}
+        {"expr": "rate(pixelstack_http_requests_total[5m])", "legendFormat": "Total", "refId": "A"},
+        {"expr": "rate(pixelstack_http_requests_total{status=~\\\"2..\\\"}[5m])", "legendFormat": "2xx", "refId": "B"},
+        {"expr": "rate(pixelstack_http_requests_total{status=~\\\"4..\\\"}[5m])", "legendFormat": "4xx", "refId": "C"},
+        {"expr": "rate(pixelstack_http_requests_total{status=~\\\"5..\\\"}[5m])", "legendFormat": "5xx", "refId": "D"}
       ]
     },
     {
@@ -26,8 +26,8 @@
       "type": "graph",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
       "targets": [
-        {"expr": "histogram_quantile(0.95, rate(ignitestack_http_request_duration_seconds_bucket[5m]))", "legendFormat": "P95", "refId": "A"},
-        {"expr": "histogram_quantile(0.99, rate(ignitestack_http_request_duration_seconds_bucket[5m]))", "legendFormat": "P99", "refId": "B"}
+        {"expr": "histogram_quantile(0.95, rate(pixelstack_http_request_duration_seconds_bucket[5m]))", "legendFormat": "P95", "refId": "A"},
+        {"expr": "histogram_quantile(0.99, rate(pixelstack_http_request_duration_seconds_bucket[5m]))", "legendFormat": "P99", "refId": "B"}
       ]
     },
     {
@@ -36,7 +36,7 @@
       "type": "graph",
       "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
       "targets": [
-        {"expr": "(rate(ignitestack_http_requests_total{status=~\\\"5..\\\"}[5m]) / rate(ignitestack_http_requests_total[5m])) * 100", "legendFormat": "5xx%", "refId": "A"}
+        {"expr": "(rate(pixelstack_http_requests_total{status=~\\\"5..\\\"}[5m]) / rate(pixelstack_http_requests_total[5m])) * 100", "legendFormat": "5xx%", "refId": "A"}
       ]
     },
     {
@@ -45,7 +45,7 @@
       "type": "stat",
       "gridPos": {"h": 8, "w": 8, "x": 8, "y": 8},
       "targets": [
-        {"expr": "ignitestack_http_requests_in_progress", "refId": "A"}
+        {"expr": "pixelstack_http_requests_in_progress", "refId": "A"}
       ]
     },
     {
@@ -54,7 +54,7 @@
       "type": "gauge",
       "gridPos": {"h": 8, "w": 8, "x": 16, "y": 8},
       "targets": [
-        {"expr": "ignitestack_cache_hit_rate", "refId": "A"}
+        {"expr": "pixelstack_cache_hit_rate", "refId": "A"}
       ]
     }
   ]

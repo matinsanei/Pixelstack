@@ -67,7 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, setActiveView }) =
           </svg>
         </div>
         <div>
-          <h1 className="text-xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">IgniteStack</h1>
+          <h1 className="text-xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">PixelStack</h1>
           <p className="text-xs text-gray-500">Server Control</p>
         </div>
       </div>
