@@ -3,7 +3,7 @@
 import NodeCache from 'node-cache';
 import { logger } from '../utils/logger.js';
 import { executeGraphQL } from './saleor.client.js';
-import ProductMetadata from '../models/productMetadata.model.js';
+import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
 
 const productCache = new NodeCache({ stdTTL: 300 }); // کش ۵ دقیقه‌ای
 

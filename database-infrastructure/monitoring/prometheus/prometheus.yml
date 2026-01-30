@@ -1,8 +1,4 @@
-# ═══════════════════════════════════════════════════════════════════
-# Prometheus Configuration
-# Monitoring for All Database Infrastructure
-# ═══════════════════════════════════════════════════════════════════
-
+# Prometheus Configuration for IgniteStack Enterprise
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -10,51 +6,38 @@ global:
     cluster: 'ignitestack-production'
     environment: 'production'
 
-# Alertmanager configuration
 alerting:
   alertmanagers:
     - static_configs:
         - targets:
-          # - alertmanager:9093
+            - 'ignitestack_alertmanager:9093'
+      timeout: 10s
+      api_version: v2
 
-# Load rules once and periodically evaluate them
 rule_files:
   - "/etc/prometheus/alerts/*.yml"
 
-# Scrape configurations
 scrape_configs:
-  # ─────────────────────────────────────────────────────────────────
-  # Prometheus Self-Monitoring
-  # ─────────────────────────────────────────────────────────────────
   - job_name: 'prometheus'
     static_configs:
-      - targets: ['localhost:9090']
+      - targets: ['ignitestack_prometheus:9090']
 
-  # ─────────────────────────────────────────────────────────────────
-  # PostgreSQL Monitoring
-  # ─────────────────────────────────────────────────────────────────
   - job_name: 'postgresql'
     static_configs:
-      - targets: 
-          - 'postgres-exporter:9187'
+      - targets:
+          - 'ignitestack_postgres_exporter:9187'
         labels:
           instance: 'postgres-primary'
-          role: 'primary'
+          role: 'master'
 
-  # ─────────────────────────────────────────────────────────────────
-  # Redis Monitoring
-  # ─────────────────────────────────────────────────────────────────
   - job_name: 'redis'
     static_configs:
-      - targets: 
-          - 'redis-exporter:9121'
+      - targets:
+          - 'ignitestack_redis_exporter:9121'
         labels:
           instance: 'redis-master'
           role: 'master'
 
-  # ─────────────────────────────────────────────────────────────────
-  # ClickHouse Monitoring
-  # ─────────────────────────────────────────────────────────────────
   - job_name: 'clickhouse'
     static_configs:
       - targets:
@@ -64,9 +47,6 @@ scrape_configs:
           cluster: 'ignitestack_cluster'
     metrics_path: '/metrics'
 
-  # ─────────────────────────────────────────────────────────────────
-  # MinIO Monitoring
-  # ─────────────────────────────────────────────────────────────────
   - job_name: 'minio'
     metrics_path: /minio/v2/metrics/cluster
     scheme: http
@@ -79,9 +59,43 @@ scrape_configs:
         labels:
           cluster: 'minio-cluster'
 
-  # ─────────────────────────────────────────────────────────────────
-  # Node Exporter (if you add it)
-  # ─────────────────────────────────────────────────────────────────
-  # - job_name: 'node'
-  #   static_configs:
-  #     - targets: ['node-exporter:9100']
+  - job_name: 'node'
+    static_configs:
+      - targets: ['ignitestack_node_exporter:9100']
+        labels:
+          instance: 'ignitestack-host'
+
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['ignitestack_cadvisor:8080']
+        labels:
+          instance: 'ignitestack-containers'
+
+  - job_name: 'custom-api'
+    scrape_interval: 15s
+    metrics_path: '/metrics'
+    static_configs:
+      - targets:
+          - 'ignitestack_custom_api:3000'
+        labels:
+          app: 'custom-api'
+          environment: 'production'
+
+  - job_name: 'blackbox-http'
+    scrape_interval: 30s
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://strapi:1337/
+          - http://saleor-api:8000/
+        labels:
+          app: 'backend-services'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: ignitestack_blackbox_exporter:9115

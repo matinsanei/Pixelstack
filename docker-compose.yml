@@ -348,22 +348,6 @@ services:
       - ignitestack-network
     restart: unless-stopped
 
-  # Redis Exporter (Prometheus)
-  redis-exporter:
-    image: oliver006/redis_exporter:latest
-    container_name: ignitestack_redis_exporter
-    hostname: redis-exporter
-    environment:
-      - REDIS_ADDR=redis://redis-master:6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
-    ports:
-      - "5121:9121"
-    depends_on:
-      - redis-master
-    networks:
-      - ignitestack-network
-    restart: unless-stopped
-
   # ═══════════════════════════════════════════════════════════════════════════════
   # 4. ClickHouse Cluster (Analytics)
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -1187,9 +1171,27 @@ services:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=30d'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
     networks:
       - ignitestack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 2GB
+          cpus: '1.0'
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.prometheus.rule=Host(`prometheus.ignitestack.cloud`)"
+      - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
 
   grafana:
     image: grafana/grafana:latest
@@ -1202,15 +1204,29 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana_secure_password}
       GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
       GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "grafana-clickhouse-datasource"
+      GF_INSTALL_PLUGINS: redis-datasource,grafana-clock-panel
+      GF_SERVER_ROOT_URL: http://localhost:3002
+      GF_SMTP_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
       - grafana_data:/var/lib/grafana
-      - ./database-infrastructure/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
-      - ./database-infrastructure/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+      - ./database-infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./database-infrastructure/monitoring/grafana/dashboards:/etc/grafana/dashboards
     depends_on:
       - prometheus
     networks:
       - ignitestack-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512MB
+          cpus: '0.5'
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.grafana.rule=Host(`monitor.ignitestack.cloud`)"
@@ -1268,6 +1284,113 @@ services:
       - "traefik.http.routers.redis.rule=Host(`redis.ignitestack.cloud`)"
       - "traefik.http.services.redis.loadbalancer.server.port=8081"
 
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 11. Advanced Monitoring Stack
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: ignitestack_redis_exporter
+    environment:
+      - REDIS_ADDR=redis-master:6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
+    networks:
+      - ignitestack-network
+    depends_on:
+      - redis-master
+      - prometheus
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128MB
+          cpus: '0.1'
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: ignitestack_node_exporter
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256MB
+          cpus: '0.25'
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: ignitestack_cadvisor
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    devices:
+      - /dev/kmsg
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256MB
+          cpus: '0.25'
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: ignitestack_blackbox_exporter
+    command:
+      - '--config.file=/etc/blackbox_exporter/blackbox.yml'
+    volumes:
+      - ./database-infrastructure/monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml
+    networks:
+      - ignitestack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128MB
+          cpus: '0.1'
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: ignitestack_alertmanager
+    ports:
+      - "9093:9093"
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+      - '--cluster.listen-address='
+    volumes:
+      - ./database-infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+      - alertmanager_data:/alertmanager
+    networks:
+      - ignitestack-network
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256MB
+          cpus: '0.25'
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.alertmanager.rule=Host(`alerts.ignitestack.cloud`)"
+      - "traefik.http.services.alertmanager.loadbalancer.server.port=9093"
+
 # ═══════════════════════════════════════════════════════════════════════════════
 #                          VOLUMES CONFIGURATION
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1295,6 +1418,7 @@ volumes:
   minio_4_data_2:
   prometheus_data:
   grafana_data:
+  alertmanager_data:
   pgadmin_data:
   
   # --- Performance Layer ---

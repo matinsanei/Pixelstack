@@ -1,6 +1,6 @@
 // مسیر: apps/api/src/api/analytics.controller.js
 
-import Event from '../models/event.model.js';
+import { eventsRepository } from '../repositories/events.repository.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError } from '../utils/customErrors.js';
 // ✅ 1. سرویس جدیدی که ساختیم رو ایمپورت می‌کنیم
@@ -22,14 +22,18 @@ export const handleTrackEvents = async (req, res, next) => {
     // اگر کاربر لاگین کرده باشد، authMiddleware اطلاعات او را در req.user قرار می‌دهد
     const userId = req.user ? req.user.userId : null;
 
-    const eventsToInsert = events.map(event => ({
-      ...event,
-      sessionId,
-      userId,
-    }));
-
-    // مرحله ۱: رویدادها را مثل قبل در دیتابیس ذخیره کن
-    await Event.insertMany(eventsToInsert, { ordered: false });
+    // مرحله ۱: رویدادها را در PostgreSQL ذخیره کن
+    const insertPromises = events.map(event => 
+      eventsRepository.createEvent({
+        sessionId,
+        userId: userId || undefined,
+        eventType: event.eventType,
+        pageUrl: event.pageUrl,
+        payload: event.payload || {}
+      })
+    );
+    
+    await Promise.allSettled(insertPromises);
 
     logger.info(`Tracked ${events.length} events for session ${sessionId}`);
     
@@ -61,12 +65,8 @@ export const handleGetPageClickSummary = async (req, res, next) => {
       throw new BadRequestError('pageUrl query parameter is required.');
     }
     
-    const summary = await Event.aggregate([
-      { $match: { pageUrl: pageUrl, eventType: 'click' } },
-      { $group: { _id: '$payload.elementId', clickCount: { $sum: 1 } } },
-      { $project: { _id: 0, elementId: '$_id', clickCount: 1 } },
-      { $sort: { clickCount: -1 } }
-    ]);
+    // استفاده از click events repository برای آمار
+    const summary = await eventsRepository.getClickStatsByPage(pageUrl);
 
     logger.info(`Click summary generated for page: ${pageUrl}`);
     res.status(200).json({ success: true, data: summary });

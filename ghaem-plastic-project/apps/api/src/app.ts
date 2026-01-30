@@ -5,6 +5,7 @@ import compression from 'compression';
 import helmet from 'helmet';
 import { logger } from './utils/logger.js';
 import { errorHandler } from './utils/errorHandler.js';
+import { metricsMiddleware, metricsService } from './services/metrics.service.js';
 
 // --- Imports: Core Routes ---
 import authRoutes from './api/auth.routes.js';
@@ -24,6 +25,7 @@ import seoRoutes from './api/seo.routes.js';
 import suggestionsRoutes from './api/suggestions.routes.js';
 import productMetadataRoutes from './api/productMetadata.routes.js';
 import dockerRoutes from './api/docker.routes.js';
+import dbMonitoringRoutes from './routes/db-monitoring.routes.js';
 
 // --- Imports: Admin Routes ---
 import adminSalesRoutes from './routes/admin/sales.routes.js';
@@ -101,14 +103,29 @@ const createApp = (): Express => {
   app.use(cookieParser());
   app.use(express.json({ limit: '10mb' }));
 
+  // Metrics tracking middleware
+  app.use(metricsMiddleware());
+
   app.use((req, res, next) => {
     logger.info(`[HTTP] ${req.method} ${req.url}`);
     next();
   });
 
-  // 3. Health Checks
+  // 3. Health Checks & Metrics
   app.get(['/health', '/api/health'], (_, res) => {
     res.status(200).json({ status: 'UP', timestamp: new Date().toISOString() });
+  });
+
+  // Prometheus metrics endpoint
+  app.get('/metrics', async (_, res) => {
+    try {
+      res.set('Content-Type', metricsService.register.contentType);
+      const metrics = await metricsService.register.metrics();
+      res.send(metrics);
+    } catch (error) {
+      logger.error('Error getting metrics:', error);
+      res.status(500).send('Error getting metrics');
+    }
   });
 
   // 4. API Routes (The Main Logic)
@@ -132,6 +149,7 @@ const createApp = (): Express => {
   apiRouter.use('/suggestions', suggestionsRoutes);
   apiRouter.use('/product-metadata', productMetadataRoutes);
   apiRouter.use('/docker', dockerRoutes); // این خطرناکه! باید محافظت شده باشه
+  apiRouter.use('/db', dbMonitoringRoutes); // Database monitoring & health
 
   // Admin Routes (Sub-router)
   const adminRouter = express.Router();

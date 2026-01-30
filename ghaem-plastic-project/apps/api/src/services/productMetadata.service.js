@@ -1,7 +1,6 @@
 // مسیر: apps/api/src/services/productMetadata.service.js
 
-import ProductMetadata from '../models/productMetadata.model.js';
-// ⚠️ لطفاً مسیر این دو فایل را بر اساس ساختار پروژه خودتان بررسی و اصلاح کنید
+import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
 import { executeGraphQL } from './saleor.client.js'; 
 import { logger } from '../utils/logger.js';     
 
@@ -12,14 +11,8 @@ import { logger } from '../utils/logger.js';
  * @returns {object} - داکیومنت آپدیت شده
  */
 export const updateMetadataForProduct = async (saleorId, newAttributes) => {
-  // از findOneAndUpdate با آپشن upsert: true استفاده می‌کنیم
-  // اگر محصولی با این saleorId وجود نداشت، یکی جدید می‌سازد
-  // اگر وجود داشت، آن را آپدیت می‌کند
-  const updatedMetadata = await ProductMetadata.findOneAndUpdate(
-    { saleorId },
-    { $set: { attributes: newAttributes } },
-    { new: true, upsert: true }
-  );
+  // استفاده از repository با Drizzle ORM
+  const updatedMetadata = await productMetadataRepository.upsert(saleorId, newAttributes);
   return updatedMetadata;
 };
 
@@ -62,21 +55,16 @@ export const syncProductsFromSaleor = async () => {
     const pageInfo = response.data?.products?.pageInfo;
 
     if (products.length > 0) {
-      // یک آرایه از دستورات برای ارسال به دیتابیس آماده می‌کنیم
-      const operations = products.map(edge => ({
-        updateOne: {
-          filter: { saleorId: edge.node.id },
-          // از $setOnInsert استفاده می‌کنیم تا فقط اگر داکیومنت جدیدی ساخته شد، این فیلدها را اضافه کند
-          update: { $setOnInsert: { saleorId: edge.node.id, attributes: {} } },
-          upsert: true // اگر وجود نداشت، بساز
-        }
+      // استفاده از bulk upsert repository
+      const items = products.map(edge => ({
+        saleorId: edge.node.id,
+        attributes: {}
       }));
 
-      // با یک دستور bulkWrite، تمام عملیات را به صورت بهینه انجام می‌دهیم
-      const result = await ProductMetadata.bulkWrite(operations);
+      const result = await productMetadataRepository.bulkUpsert(items);
       totalProductsFetched += products.length;
-      newRecordsCreated += result.upsertedCount || 0;
-      logger.info(`[Sync] Fetched page with ${products.length} products. Created ${result.upsertedCount || 0} new metadata records.`);
+      newRecordsCreated += result.length;
+      logger.info(`[Sync] Fetched page with ${products.length} products. Created ${result.length} metadata records.`);
     }
 
     hasNextPage = pageInfo?.hasNextPage || false;

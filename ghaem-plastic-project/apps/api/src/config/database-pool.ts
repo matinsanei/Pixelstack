@@ -49,24 +49,125 @@ export const replicaPools: Pool[] = replicaHosts.map((host, index) => {
 
 // ✅ Round-robin load balancer برای read replicas
 let replicaIndex = 0;
-export function getReplicaPool(): Pool {
+
+/**
+ * Get replica with least active connections (Enterprise Load Balancing)
+ */
+function getReplicaByLeastConnections(): Pool {
   if (replicaPools.length === 0) {
     logger.warn('⚠️  No replicas available, using primary pool');
     return primaryPool;
   }
+
+  let selectedPool = replicaPools[0];
+  let minActive = replicaPools[0].totalCount - replicaPools[0].idleCount;
+
+  for (const pool of replicaPools) {
+    const activeCount = pool.totalCount - pool.idleCount;
+    if (activeCount < minActive) {
+      minActive = activeCount;
+      selectedPool = pool;
+    }
+  }
+
+  return selectedPool;
+}
+
+/**
+ * Get replica pool با fallback mechanism
+ */
+export function getReplicaPool(): Pool {
+  const strategy = process.env.REPLICA_STRATEGY || 'least-connections';
   
-  const pool = replicaPools[replicaIndex];
-  replicaIndex = (replicaIndex + 1) % replicaPools.length;
-  return pool;
+  if (strategy === 'round-robin') {
+    if (replicaPools.length === 0) {
+      logger.warn('⚠️  No replicas available, using primary pool');
+      return primaryPool;
+    }
+    
+    const pool = replicaPools[replicaIndex];
+    replicaIndex = (replicaIndex + 1) % replicaPools.length;
+    return pool;
+  } else {
+    return getReplicaByLeastConnections();
+  }
 }
 
 // ✅ Drizzle instances
-export const dbPrimary = drizzle(primaryPool, { schema });
-export const dbReplica = drizzle(getReplicaPool(), { schema });
+export const dbPrimary = drizzle(primaryPool, { schema, logger: false });
 
-// ✅ Smart query router
-export function getDb(operation: 'read' | 'write' = 'read') {
-  return operation === 'write' ? dbPrimary : dbReplica;
+/**
+ * Get Drizzle instance for replica (با dynamic pool selection)
+ */
+export function getDbReplica() {
+  const pool = getReplicaPool();
+  return drizzle(pool, { schema, logger: false });
+}
+
+// ✅ Smart query router with retry mechanism
+export async function executeRead<T>(
+  queryFn: (db: typeof dbPrimary) => Promise<T>,
+  options: { preferPrimary?: boolean; maxRetries?: number } = {}
+): Promise<T> {
+  const { preferPrimary = false, maxRetries = 2 } = options;
+
+  if (preferPrimary) {
+    logger.debug('Read query executed on PRIMARY (strong consistency)');
+    return queryFn(dbPrimary);
+  }
+
+  let lastError: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const db = getDbReplica();
+      logger.debug(`Read query executed on REPLICA (attempt ${attempt + 1})`);
+      return await queryFn(db);
+    } catch (error) {
+      lastError = error;
+      logger.warn(`Read query failed (attempt ${attempt + 1}/${maxRetries + 1})`);
+      
+      if (attempt < maxRetries) {
+        await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
+      }
+    }
+  }
+
+  // Fallback to primary
+  logger.error('All read attempts failed, falling back to primary');
+  return queryFn(dbPrimary);
+}
+
+export async function executeWrite<T>(
+  queryFn: (db: typeof dbPrimary) => Promise<T>,
+  options: { maxRetries?: number } = {}
+): Promise<T> {
+  const { maxRetries = 2 } = options;
+
+  let lastError: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      logger.debug(`Write query executed on PRIMARY (attempt ${attempt + 1})`);
+      return await queryFn(dbPrimary);
+    } catch (error) {
+      lastError = error;
+      logger.error(`Write query failed (attempt ${attempt + 1}/${maxRetries + 1})`, error);
+      
+      if (attempt < maxRetries) {
+        await new Promise(resolve => setTimeout(resolve, 200 * (attempt + 1)));
+      }
+    }
+  }
+
+  throw lastError;
+}
+
+export async function executeTransaction<T>(
+  transactionFn: (tx: typeof dbPrimary) => Promise<T>
+): Promise<T> {
+  logger.debug('Transaction started on PRIMARY');
+  return dbPrimary.transaction(async (tx) => {
+    return transactionFn(tx as any);
+  });
 }
 
 // ✅ Health check برای همه pools

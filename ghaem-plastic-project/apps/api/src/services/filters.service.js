@@ -3,8 +3,8 @@
 import { executeGraphQL } from './saleor.client.js';
 import NodeCache from 'node-cache';
 import { logger } from '../utils/logger.js';
-// ✅ مدل جدید رو ایمپورت می‌کنیم
-import ProductMetadata from '../models/productMetadata.model.js';
+// ✅ استفاده از repository جدید
+import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
 
 const filterCache = new NodeCache({ stdTTL: 3600 }); // ۱ ساعت کش
 

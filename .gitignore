@@ -54,6 +54,8 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 .pnpm-debug.log
+.pnpm-store/
+**/.pnpm-store/
 
 # Python
 __pycache__/
