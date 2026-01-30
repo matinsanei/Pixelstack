@@ -1339,6 +1339,8 @@ services:
       - /dev/disk/:/dev/disk:ro
     devices:
       - /dev/kmsg
+    healthcheck:
+      disable: true
     networks:
       - ignitestack-network
     restart: unless-stopped
