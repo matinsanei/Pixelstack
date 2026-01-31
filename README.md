@@ -42,14 +42,10 @@ The system operates within a secure internal network (`pixelstack-network`), iso
 ```mermaid
 flowchart TD
     %% --- External Tier ---
-    Client["🌐 <b>Global Clients</b><br/>700k Concurrent / 50Gbps"]
-        -->|HTTPS/443|
-    Traefik["🚀 <b>Traefik Edge</b><br/>SSL & Service Discovery"]
+    Client["🌐 <b>Global Clients</b><br/>700k Concurrent / 50Gbps"] -->|HTTPS/443| Traefik["🚀 <b>Traefik Edge</b><br/>SSL & Service Discovery"]
     
     %% --- The Nervous System ---
-    OpsCenter(["🦀 <b>Worpen / Ops Center</b><br/><i>Rust Core & Agent Interface</i>"])
-        -.->|Monitor & Self-Heal|
-    Infra
+    OpsCenter(["🦀 <b>Worpen / Ops Center</b><br/><i>Rust Core & Agent Interface</i>"]) -.->|Monitor & Self-Heal| Infra
     OpsCenter -.->|Logic-as-Data| CustomAPI
 
     subgraph Infra ["🚦 High-Performance Delivery Stack"]
@@ -87,15 +83,12 @@ flowchart TD
 
     subgraph Monitoring ["📡 Observability & Alerting"]
         direction LR
-        Exporters["📡 Exporters<br/>Node / cAdvisor"]
-            --> Prometheus["📈 Prometheus"]
+        Exporters["📡 Exporters<br/>Node / cAdvisor"] --> Prometheus["📈 Prometheus"]
         Prometheus --> AlertManager["🔔 AlertManager"]
         AlertManager --> OpsCenter
-        Grafana["📊 Grafana"]
-            --> Prometheus
+        Grafana["📊 Grafana"] --> Prometheus
         Grafana --> ClickHouse
-        Jaeger["🔍 Jaeger Tracing"]
-            --> CustomAPI & Saleor
+        Jaeger["🔍 Jaeger Tracing"] --> CustomAPI & Saleor
     end
 
     %% =======================
