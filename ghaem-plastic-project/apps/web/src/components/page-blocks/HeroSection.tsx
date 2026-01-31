@@ -78,7 +78,7 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
 
     const mobileMedia = slide.image?.[0];
     const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
-    
+
     // --- تعریف کیفیت‌ها ---
     const qualityLevels = React.useMemo<('thumbnail' | 'small' | 'medium' | 'large' | 'original')[]>(() => ['thumbnail', 'small', 'medium', 'large', 'original'], []);
     const media = isDesktop ? desktopMedia : mobileMedia;
@@ -159,9 +159,8 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
                   setSelectedQuality(quality);
                   setIsLoaded(false);
                 }}
-                className={`px-2 py-1 rounded text-xs text-white ${
-                  selectedQuality === quality ? 'bg-blue-500' : 'bg-gray-500'
-                }`}
+                className={`px-2 py-1 rounded text-xs text-white ${selectedQuality === quality ? 'bg-blue-500' : 'bg-gray-500'
+                  }`}
               >
                 {quality.charAt(0).toUpperCase() + quality.slice(1)}
               </button>
@@ -176,15 +175,14 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
               src={finalSrc}
               alt={altText}
               fill
-              className={`object-cover transition-all duration-700 ease-in-out ${
-                isLoaded ? 'opacity-100 blur-0' : 'opacity-80 blur-sm'
-              }`}
+              className={`object-cover transition-all duration-700 ease-in-out ${isLoaded ? 'opacity-100 blur-0' : 'opacity-80 blur-sm'
+                }`}
               priority={isPriority}
               sizes="100vw"
               quality={isLoaded ? (isDesktop ? 80 : 75) : 20}
             />
             <div className={`absolute inset-0 ${isDesktop ? 'bg-black/10' : 'bg-gradient-to-t from-black/70 via-black/30 to-transparent'}`} />
-            
+
             {isDesktop ? (
               <div className="relative z-10 flex h-full w-full items-start justify-start text-white">
                 <motion.div
@@ -257,12 +255,12 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     const swiper = swiperInstance as { slidePrev?: () => void };
     swiper?.slidePrev?.();
   }, [swiperInstance]);
-  
+
   const scrollNext = useCallback(() => {
     const swiper = swiperInstance as { slideNext?: () => void };
     swiper?.slideNext?.();
   }, [swiperInstance]);
-  
+
   const scrollTo = useCallback((index: number) => {
     const swiper = swiperInstance as { slideToLoop?: (index: number) => void };
     swiper?.slideToLoop?.(index);
@@ -323,9 +321,8 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
           <button
             key={index}
             onClick={() => scrollTo(index)}
-            className={`rounded-full bg-white transition-all duration-300 ${
-              selectedIndex === index ? 'w-3 h-1.5 opacity-100' : 'w-1.5 h-1.5 opacity-50'
-            }`}
+            className={`rounded-full bg-white transition-all duration-300 ${selectedIndex === index ? 'w-3 h-1.5 opacity-100' : 'w-1.5 h-1.5 opacity-50'
+              }`}
             aria-label={`رفتن به اسلاید ${index + 1}`}
           />
         ))}

@@ -3,8 +3,8 @@
 import React, { useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import Icon from "@/components/AppIcon"; 
-import Button from "@/components/ui/Button"; 
+import Icon from "@/components/AppIcon";
+import Button from "@/components/ui/Button";
 
 const Footer: React.FC = () => {
   const router = useRouter();

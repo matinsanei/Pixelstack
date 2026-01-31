@@ -17,9 +17,15 @@ body {
 
 /* Custom Keyframes & Animations */
 @keyframes shimmer {
-  0% { background-position: -500px 0; }
-  100% { background-position: 500px 0; }
+  0% {
+    background-position: -500px 0;
+  }
+
+  100% {
+    background-position: 500px 0;
+  }
 }
+
 .animate-shimmer {
   background-size: 1000px 100%;
   animation: shimmer 1.8s infinite linear;
@@ -35,6 +41,7 @@ body {
 
 /* Base Styles from tailwind.css */
 @layer base {
+
   /* متغیرهای رنگی برای تم روشن (پیش‌فرض) */
   :root {
     --color-background: #FAFAFA;
@@ -57,12 +64,15 @@ body {
 
   /* ✅ متغیرهای رنگی برای تم تاریک */
   :root.dark {
-    --color-background: #111827; /* رنگ پس‌زمینه تاریک */
+    --color-background: #111827;
+    /* رنگ پس‌زمینه تاریک */
     --color-background-secondary: #1F2937;
     --color-background-tertiary: #374151;
-    --color-surface: #1F2937; /* رنگ سطح تاریک */
+    --color-surface: #1F2937;
+    /* رنگ سطح تاریک */
     --color-surface-secondary: #1F2937;
-    --color-text-primary: #F3F4F6; /* رنگ متن روشن */
+    --color-text-primary: #F3F4F6;
+    /* رنگ متن روشن */
     --color-text-secondary: #D1D5DB;
     --color-border: #4B5563;
     --color-primary-50: #31315b;
@@ -76,7 +86,8 @@ body {
   }
 
   body {
-    @apply bg-background text-text-primary transition-colors duration-300; /* ✅ اضافه کردن transition */
+    @apply bg-background text-text-primary transition-colors duration-300;
+    /* ✅ اضافه کردن transition */
     font-family: 'Estedad', sans-serif !important;
     font-feature-settings: 'rlig' 1, 'calt' 1;
     direction: rtl;
@@ -87,24 +98,48 @@ body {
     font-smooth: always;
     -webkit-font-smoothing: subpixel-antialiased;
   }
-  
+
   html {
     scroll-behavior: smooth;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     @apply font-semibold leading-tight;
     font-family: 'Estedad', sans-serif !important;
   }
 
-  h1 { @apply text-2xl lg:text-3xl; }
-  h2 { @apply text-xl lg:text-2xl; }
-  h3 { @apply text-lg lg:text-xl; }
-  h4 { @apply text-base lg:text-lg; }
-  h5 { @apply text-sm lg:text-base; }
-  h6 { @apply text-xs lg:text-sm; }
+  h1 {
+    @apply text-2xl lg:text-3xl;
+  }
 
-  p { @apply leading-relaxed; }
+  h2 {
+    @apply text-xl lg:text-2xl;
+  }
+
+  h3 {
+    @apply text-lg lg:text-xl;
+  }
+
+  h4 {
+    @apply text-base lg:text-lg;
+  }
+
+  h5 {
+    @apply text-sm lg:text-base;
+  }
+
+  h6 {
+    @apply text-xs lg:text-sm;
+  }
+
+  p {
+    @apply leading-relaxed;
+  }
 
   *:focus {
     @apply outline-none;
@@ -132,6 +167,7 @@ body {
   }
 
   @media (prefers-reduced-motion: reduce) {
+
     *,
     *::before,
     *::after {
@@ -148,21 +184,39 @@ body {
   .glass {
     @apply bg-white/90 border border-white/20;
   }
+
   .dark .glass {
     @apply bg-gray-900/60 border-gray-700/20;
   }
 
-  .elevation-1 { box-shadow: var(--shadow-sm); }
-  .elevation-2 { box-shadow: var(--shadow-md); }
-  .elevation-3 { box-shadow: var(--shadow-lg); }
+  .elevation-1 {
+    box-shadow: var(--shadow-sm);
+  }
 
-  .spacing-xs { @apply p-2 gap-2; }
-  .spacing-sm { @apply p-3 gap-3; }
-  .spacing-md { @apply p-4 gap-4; }
+  .elevation-2 {
+    box-shadow: var(--shadow-md);
+  }
+
+  .elevation-3 {
+    box-shadow: var(--shadow-lg);
+  }
+
+  .spacing-xs {
+    @apply p-2 gap-2;
+  }
+
+  .spacing-sm {
+    @apply p-3 gap-3;
+  }
+
+  .spacing-md {
+    @apply p-4 gap-4;
+  }
 
   .skeleton {
     @apply animate-shimmer bg-gradient-to-r from-gray-200 via-gray-300 to-gray-200 bg-[length:200%_100%];
   }
+
   .dark .skeleton {
     @apply from-gray-700 via-gray-800 to-gray-700;
   }
@@ -170,13 +224,29 @@ body {
 
 /* Utilities */
 @layer utilities {
-  .rtl { direction: rtl; }
-  .ltr { direction: ltr; }
+  .rtl {
+    direction: rtl;
+  }
 
-  .text-fluid-sm { font-size: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem); }
-  .text-fluid-base { font-size: clamp(0.875rem, 0.8rem + 0.375vw, 1rem); }
-  .text-fluid-lg { font-size: clamp(1rem, 0.9rem + 0.5vw, 1.125rem); }
-  .text-fluid-xl { font-size: clamp(1.125rem, 1rem + 0.625vw, 1.25rem); }
+  .ltr {
+    direction: ltr;
+  }
+
+  .text-fluid-sm {
+    font-size: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+  }
+
+  .text-fluid-base {
+    font-size: clamp(0.875rem, 0.8rem + 0.375vw, 1rem);
+  }
+
+  .text-fluid-lg {
+    font-size: clamp(1rem, 0.9rem + 0.5vw, 1.125rem);
+  }
+
+  .text-fluid-xl {
+    font-size: clamp(1.125rem, 1rem + 0.625vw, 1.25rem);
+  }
 }
 
 .card-hidden {
@@ -197,32 +267,40 @@ body {
   scrollbar-width: thin;
   scrollbar-color: #DBEAFE #EFF6FF;
 }
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   background: #EFF6FF;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: #DBEAFE;
   border-radius: 8px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #93C5FD;
 }
+
 .dark .custom-scrollbar {
   scrollbar-color: #4B5563 #1F2937;
 }
+
 .dark .custom-scrollbar::-webkit-scrollbar {
   background: #1F2937;
 }
+
 .dark .custom-scrollbar::-webkit-scrollbar-thumb {
   background: #4B5563;
 }
+
 .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #6B7280;
 }
 
 /* Prevent zooming and touch gestures on mobile */
-html, body {
+html,
+body {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -233,7 +311,9 @@ html, body {
 }
 
 /* Specific prevention for input fields to allow text selection */
-input, textarea, [contenteditable] {
+input,
+textarea,
+[contenteditable] {
   touch-action: auto;
   -webkit-user-select: text;
   -khtml-user-select: text;
@@ -243,7 +323,11 @@ input, textarea, [contenteditable] {
 }
 
 /* Apply user-select: none ONLY to interactive elements (buttons, links, navigation) */
-button, a, nav, [role="button"], [role="navigation"] {
+button,
+a,
+nav,
+[role="button"],
+[role="navigation"] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   -khtml-user-select: none;
@@ -255,27 +339,41 @@ button, a, nav, [role="button"], [role="navigation"] {
 /* ===== FIREFOX & CROSS-BROWSER OPTIMIZATIONS ===== */
 /* Fix Firefox rendering issues on Linux */
 @supports (-moz-appearance: none) {
+
   /* CRITICAL: Font smoothing for Firefox on Linux */
   * {
     -moz-osx-font-smoothing: grayscale !important;
     text-rendering: optimizeLegibility !important;
   }
-  
-  body, div, p, h1, h2, h3, h4, h5, h6, span, a, button, input, textarea {
+
+  body,
+  div,
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  span,
+  a,
+  button,
+  input,
+  textarea {
     -moz-osx-font-smoothing: grayscale !important;
     text-rendering: optimizeLegibility !important;
     font-smooth: always !important;
   }
-  
+
   /* Fix backdrop-filter issues */
   [class*="backdrop-blur"] {
     background-color: rgba(255, 255, 255, 0.8);
   }
-  
+
   .dark [class*="backdrop-blur"] {
     background-color: rgba(31, 41, 55, 0.8);
   }
-  
+
   /* Optimize transform and transitions */
   .card-hidden,
   .card-visible,
@@ -284,19 +382,19 @@ button, a, nav, [role="button"], [role="navigation"] {
     -moz-backface-visibility: hidden;
     transform: translateZ(0);
   }
-  
+
   /* Critical: Fix Firefox scroll lag */
   body {
     scroll-behavior: auto !important;
   }
-  
+
   /* CRITICAL: Smooth high-quality image rendering for Firefox */
   img {
     image-rendering: auto !important;
     image-rendering: -webkit-optimize-contrast !important;
     -ms-interpolation-mode: bicubic !important;
   }
-  
+
   /* Smooth SVG rendering */
   svg {
     shape-rendering: geometricPrecision;
@@ -321,7 +419,7 @@ button, a, nav, [role="button"], [role="navigation"] {
 
 /* ===== SCROLL PERFORMANCE OPTIMIZATION ===== */
 /* CSS Containment for better scroll performance */
-[class*="grid"] > * {
+[class*="grid"]>* {
   contain: layout style paint;
   content-visibility: auto;
   image-rendering: auto;
@@ -339,7 +437,19 @@ button, a, nav, [role="button"], [role="navigation"] {
 }
 
 /* Specific smoothing for text elements */
-h1, h2, h3, h4, h5, h6, p, span, a, button, input, textarea, label {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+span,
+a,
+button,
+input,
+textarea,
+label {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -347,7 +457,10 @@ h1, h2, h3, h4, h5, h6, p, span, a, button, input, textarea, label {
 }
 
 /* HIGH QUALITY Image Rendering - CRITICAL FOR FIREFOX */
-img, picture, canvas, video {
+img,
+picture,
+canvas,
+video {
   content-visibility: auto;
   contain: layout paint;
   /* Force smooth anti-aliased rendering - NO pixelation */

@@ -89,8 +89,8 @@ const ProductCard: React.FC<ProductCardProps> = ({
           alt={product.name}
           fill
           className="object-contain object-center transition-transform duration-300 group-hover:scale-105"
-          style={{ 
-            backfaceVisibility: 'hidden', 
+          style={{
+            backfaceVisibility: 'hidden',
             transform: 'translateZ(0)',
             imageRendering: 'auto'
           }}
@@ -102,14 +102,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
             %{discountPercentage()}
           </div>
         )}
-        
+
         {/* ✅ ۴. دکمه علاقه‌مندی‌ها فقط زمانی نمایش داده می‌شود که تابع آن وجود داشته باشد */}
         {onToggleWishlist && (
           <button
             onClick={handleWishlistToggle}
-            className={`absolute top-3 right-3 z-10 p-2 rounded-full bg-white/70 backdrop-blur-sm shadow-md transition-all duration-300 hover:bg-white dark:bg-gray-900/70 dark:hover:bg-gray-900 opacity-0 group-hover:opacity-100 ${
-              isInWishlist ? "text-red-500" : "text-gray-500 hover:text-red-500"
-            }`}
+            className={`absolute top-3 right-3 z-10 p-2 rounded-full bg-white/70 backdrop-blur-sm shadow-md transition-all duration-300 hover:bg-white dark:bg-gray-900/70 dark:hover:bg-gray-900 opacity-0 group-hover:opacity-100 ${isInWishlist ? "text-red-500" : "text-gray-500 hover:text-red-500"
+              }`}
             aria-label={isInWishlist ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
           >
             <Icon name="Heart" size={20} className={isInWishlist ? "fill-current" : ""} />
@@ -149,20 +148,20 @@ const ProductCard: React.FC<ProductCardProps> = ({
             </div>
             {/* ✅ ۵. دکمه افزودن به سبد خرید اضافه شد */}
             {!outOfStock && product.price && product.price > 0 ? (
-                <button
-                    onClick={handleAddToCart}
-                    aria-label={`افزودن ${product.name} به سبد خرید`}
-                    className="p-2 rounded-full bg-primary-50 text-primary-600 transition-all duration-300 hover:bg-primary-100 hover:scale-110 opacity-0 group-hover:opacity-100 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
-                >
-                    <Icon name="ShoppingCart" size={20} />
-                </button>
+              <button
+                onClick={handleAddToCart}
+                aria-label={`افزودن ${product.name} به سبد خرید`}
+                className="p-2 rounded-full bg-primary-50 text-primary-600 transition-all duration-300 hover:bg-primary-100 hover:scale-110 opacity-0 group-hover:opacity-100 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+              >
+                <Icon name="ShoppingCart" size={20} />
+              </button>
             ) : (
               product.rating && product.rating > 0 && (
-                 <div className="flex items-center gap-1 text-sm text-gray-500">
-                   <span className="font-semibold">{product.rating.toFixed(1)}</span>
-                   <Icon name="Star" size={16} className="text-yellow-400 fill-current" />
-                 </div>
-               )
+                <div className="flex items-center gap-1 text-sm text-gray-500">
+                  <span className="font-semibold">{product.rating.toFixed(1)}</span>
+                  <Icon name="Star" size={16} className="text-yellow-400 fill-current" />
+                </div>
+              )
             )}
           </div>
         </div>

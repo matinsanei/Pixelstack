@@ -100,7 +100,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
     } else {
       setIsHidden(false);
     }
-  }); 
+  });
 
   const handleSuggestionClick = useCallback(
     (sugg: Suggestion) => {
@@ -238,7 +238,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>
       <motion.header
-        className="fixed z-50 bg-surface/70 dark:bg-background/70 backdrop-blur-md"
+        className="fixed z-50 glass border-b border-white/10 dark:border-white/5 transition-all duration-300"
         style={{
           ...headerStyle,
           borderWidth: 0,
@@ -290,7 +290,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                       )}
                     </div>
                   </div>
-                  
+
                   {/* Suggestions Dropdown */}
                   {searchOpen && suggestions.length > 0 && (
                     <div className="absolute top-full left-0 right-0 mt-2 py-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-200/50 dark:border-gray-700/50 
@@ -367,18 +367,18 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
               transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.3, ease: "easeOut" }}
               className="flex items-center w-full py-2 px-2"
             >
-          <motion.div
-              initial={{ opacity: 0, x: 10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
-              onClick={() => router.push("/")}
-              aria-label="صفحه اصلی PixelStack"
-              className="ml-2 flex-shrink-0"
-            >
-              <div className="rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center w-9 h-9">
-                <Icon name="Package" size={18} className="text-gray-700 dark:text-gray-300" />
-              </div>
-            </motion.div>              <form onSubmit={handleSearchSubmit} className="flex-grow relative basis-0 mx-2">
+              <motion.div
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
+                onClick={() => router.push("/")}
+                aria-label="صفحه اصلی PixelStack"
+                className="ml-2 flex-shrink-0"
+              >
+                <div className="rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center w-9 h-9">
+                  <Icon name="Package" size={18} className="text-gray-700 dark:text-gray-300" />
+                </div>
+              </motion.div>              <form onSubmit={handleSearchSubmit} className="flex-grow relative basis-0 mx-2">
                 <input
                   ref={inputRef}
                   type="text"

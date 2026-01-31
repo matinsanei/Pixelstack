@@ -2,10 +2,20 @@ import { createClient } from 'redis';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL, STRAPI_API_TOKEN, SALEOR_API_URL, CHANNEL } from '../config/index.js';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 // =================================================================================
 // SECTION 0: INITIALIZATION AND CONFIG CONSTANTS
 // =================================================================================
+// Load COMPONENT_POPULATE_CONFIG from external JSON file
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const configPath = process.env.COMPONENT_POPULATE_CONFIG_PATH || path.join(__dirname, '../../../../../component-populate-config.json');
+const COMPONENT_POPULATE_CONFIG = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+logger.info('[LAYOUT_DEBUG] COMPONENT_POPULATE_CONFIG loaded from:', configPath);
+
 // Define default Saleor channel ID here for easy configuration
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || 'default-channel'; // Fallback to 'default-channel' if CHANNEL is undefined
 logger.info('[LAYOUT_DEBUG] Service loaded. Initializing with config:');
@@ -50,23 +60,8 @@ logger.info('[LAYOUT_DEBUG] Saleor client created.', { baseURL: saleorClient.def
 /**
  * Configuration map for populating Strapi components
  * Use `true` for components that don't require nested population
+ * Loaded from external JSON file: ../../../../component-populate-config.json
  */
-const COMPONENT_POPULATE_CONFIG = {
-  'blocks.hero-carousel': { populate: { heroslider: { populate: 'image' } } },
-  'blocks.icon-grid': { populate: { IconItem: { populate: 'icon' } } },
-  'blocks.featured-products': true,
-  'blocks.marquee': { populate: 'tags' },
-  'blocks.hero-grid': {populate: {  main_image: true,  side_cards: { populate: 'image' },  bottom_cards: { populate: 'image' }}},
-  'blocks.promotional-banner': { populate: 'background_image' },
-  'blocks.brand-slider': { populate: { BrandLogo: { populate: 'logo' } } },
-  'blocks.new-products': { populate: 'products' },
-  'blocks.daily-deal': true,
-
-  'blocks.hot-deals': { populate: {  icon: true,  deals: {     populate: 'product'   }}},
-  'blocks.category-showcase': { populate: { categories: { populate: 'image' } } },
-
-  'blocks.card-showcase': { populate: { Card: { populate: 'image' } } },
-};
 
 /**
  * Processor map for enriching data with product information

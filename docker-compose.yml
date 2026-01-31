@@ -620,6 +620,9 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
+      - COMPONENT_POPULATE_CONFIG_PATH=/app/component-populate-config.json
+    volumes:
+      - ./component-populate-config.json:/app/component-populate-config.json:ro
     networks:
       - pixelstack-network
     depends_on:

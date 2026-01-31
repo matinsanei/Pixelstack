@@ -206,14 +206,14 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
         {isLoading
           ? Array.from({ length: layout === 'grid' ? 8 : 4 }).map((_, index) => <SkeletonCard key={index} layout={layout} />) // بیشتر اسکلتون برای grid
           : hasContent
-          ? icons.map((item) => (
+            ? icons.map((item) => (
               <IconCard key={item.id} item={item} variants={itemVariants} layout={layout} />
             ))
-          : (
-            <div className="col-span-full py-12 text-center text-gray-500">
-              <p>در حال حاضر دسته‌بندی برای نمایش وجود ندارد.</p>
-            </div>
-          )}
+            : (
+              <div className="col-span-full py-12 text-center text-gray-500">
+                <p>در حال حاضر دسته‌بندی برای نمایش وجود ندارد.</p>
+              </div>
+            )}
       </motion.div>
 
       {hasContent && viewAllLink && (
