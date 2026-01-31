@@ -54,7 +54,6 @@ flowchart TD
         HAProxy --> Varnish["🛡️ **Varnish Cache**<br/>10GB In-Memory Shield"]
         Varnish --> NginxStatic["⚡ **NGINX Static**<br/>Brotli / Image Optimizer"]
     end
-    Infra:::delivery
 
     subgraph AppLayer ["**PixelStack Application Layer**"]
         direction TB
@@ -63,7 +62,6 @@ flowchart TD
         Varnish --> CustomAPI["⚙️ **Custom API Gateway**<br/>(Node/TS & Artemis Orchestrator)"]
         CustomAPI <--> |"UI State & Design Tokens"| Strapi
     end
-    AppLayer:::app
 
     subgraph CoreServices ["**Domain Logic Services**"]
         direction TB
@@ -71,7 +69,6 @@ flowchart TD
         CustomAPI --> Saleor["🛒 **Saleor Core API**<br/>Localized E-commerce"]
         Saleor --- SaleorWorker["👷 **Saleor Worker**<br/>Celery / Background Tasks"]
     end
-    CoreServices:::core
 
     subgraph DataPersistence ["**Persistence & HA Cluster Layer**"]
         direction TB
@@ -84,7 +81,6 @@ flowchart TD
         Saleor & CustomAPI --> ClickHouse["📊 **ClickHouse Cluster**<br/>Analytics Shards"]
         Strapi & CustomAPI --> MinIO["📦 **MinIO Distributed S3**<br/>4 Node Object Storage"]
     end
-    DataPersistence:::data
 
     subgraph Monitoring ["**Full Observability & Alerting**"]
         direction LR
@@ -94,7 +90,6 @@ flowchart TD
         Grafana["📊 Grafana 🛸"] -->|Query| Prometheus & ClickHouse
         Jaeger["🔍 Jaeger"] -->|Distributed Traces| CustomAPI & Saleor
     end
-    Monitoring:::obs
 
     %% --- Styling Classes ---
     classDef platform fill:#000,stroke:#bc00ff,stroke-width:4px,color:#fff
