@@ -94,12 +94,13 @@ flowchart TD
     %% --- Styling Classes ---
     classDef platform fill:#000,stroke:#bc00ff,stroke-width:4px,color:#fff
     classDef cluster fill:#f5f5f5,stroke:#333,stroke-width:2px,stroke-dasharray: 5 5
-    classDef app fill:#e1f5fe,stroke:#01579b,stroke-width:2px,color:#01579b
+    classDef app fill:#e8f5e8,stroke:#4caf50,stroke-width:2px,color:#1b5e20
     classDef delivery fill:#fff9c4,stroke:#fbc02d,stroke-width:3px,color:#453a1a
-    classDef data fill:#efebe9,stroke:#4e342e,stroke-width:2px,color:#3e2723
+    classDef core fill:#e3f2fd,stroke:#2196f3,stroke-width:2px,color:#0d47a1
+    classDef data fill:#fff3e0,stroke:#ff9800,stroke-width:2px,color:#e65100
     classDef rust fill:#ffedd5,stroke:#ea580c,stroke-width:3px,color:#9a3412
-    classDef obs fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#4a148c
-    classDef entry fill:#eceff1,stroke:#455a64,stroke-width:2px
+    classDef obs fill:#f3e5f5,stroke:#9c27b0,stroke-width:2px,color:#4a148c
+    classDef entry fill:#bbdefb,stroke:#2196f3,stroke-dasharray:5,5
 
     class OpsCenter rust
     class Traefik,HAProxy,Varnish,NginxStatic delivery
