@@ -40,57 +40,74 @@ This platform was built to solve specific enterprise challenges: **Scale, Observ
 The system operates within a secure internal network (`pixelstack-network`), isolated from the host, with **Traefik** serving as the exclusive Edge Router and Load Balancer.
 
 ```mermaid
-flowchart LR
-    Client["🌐 User Browser<br/>(Client)"] -->|HTTPS/443| Traefik["🚀 Traefik<br/>Edge Router"]
+flowchart TD
+    %% --- External Tier ---
+    Client["🌐 **Global Clients**<br/>700k Concurrent / 50Gbps"] -->|HTTPS/443| Traefik["🚀 **Traefik Edge**<br/>SSL & Service Discovery"]
+    
+    %% --- The Nervous System (Worpen/Ops Center) ---
+    OpsCenter(["🦀 **Worpen / Ops Center**<br/>*Rust Core & Agent Interface*"]) -.->|Monitor & Self-Heal| Infra
+    OpsCenter -.->|Logic-as-Data| CustomAPI
 
-    subgraph DMZ ["**DMZ - Application Layer**"]
+    subgraph Infra ["**High-Performance Delivery Stack**"]
         direction TB
-        Traefik -->|Storefront| NextJS["⭐ Next.js Frontend"]
-        Traefik -->|Admin Ops| AdminFE["⭐ Admin Dashboard"]
-        Traefik -->|Orchestrator| CustomAPI["⚙️ Node.js Logic Layer"]
+        Traefik --> HAProxy["⚖️ **HAProxy Layer 7**<br/>1M Conn / 8-Thread L.B."]
+        HAProxy --> Varnish["🛡️ **Varnish Cache**<br/>10GB In-Memory Shield"]
+        Varnish --> NginxStatic["⚡ **NGINX Static**<br/>Brotli / Image Optimizer"]
     end
 
-    subgraph Core ["**Core Domain Services**"]
+    subgraph AppLayer ["**PixelStack Application Layer**"]
         direction TB
-        Traefik -->|Content| Strapi["📝 Strapi v5 Enterprise"]
-        Traefik -->|Commerce| Saleor["🛒 Saleor API"]
+        Varnish & NginxStatic --> NextJS["⭐ **Next.js Cluster**<br/>(4x Instances / Standalone)"]
+        Varnish --> AdminFE["🎨 **Admin Panel**<br/>(React/Vite 8-bit Style)"]
+        Varnish --> CustomAPI["⚙️ **Custom API Gateway**<br/>(Node/TS & Artemis Orchestrator)"]
+        CustomAPI <--> |"UI State & Design Tokens"| Strapi
     end
 
-    subgraph Data ["**Data Persistence & HA Layer**"]
+    subgraph CoreServices ["**Domain Logic Services**"]
         direction TB
-        Strapi & CustomAPI --> PgPool["🔗 PgBouncer<br/>(Connection Pool)"]
-        PgPool --> PgMaster["💾 PostgreSQL Master<br/>(Database)"]
-        PgMaster -->|Replication| PgSlave1["💾 Postgres Replica 1"]
-        PgMaster -->|Replication| PgSlave2["💾 Postgres Replica 2"]
-
-        Saleor & CustomAPI --> RedisM["🔴 Redis Master"]
-        RedisM -.->|Failover| RedisSentinel["🛡️ Redis Sentinels"]
-
-        Saleor --> ClickHouse["📊 ClickHouse Analytics"]
-        Strapi --> MinIO["📦 MinIO Object Storage"]
+        CustomAPI --> Strapi["📝 **Strapi v5 Enterprise**<br/>Content Management"]
+        CustomAPI --> Saleor["🛒 **Saleor Core API**<br/>Localized E-commerce"]
+        Saleor --- SaleorWorker["👷 **Saleor Worker**<br/>Celery / Background Tasks"]
     end
 
-    subgraph Obs ["**Observability Stack**"]
+    subgraph DataPersistence ["**Persistence & HA Cluster Layer**"]
         direction TB
-        Prometheus["📈 Prometheus"] -->|Scrape Metrics| Traefik & PgMaster & RedisM
-        Grafana["📊 Grafana"] -->|Visualize| Prometheus & ClickHouse
-        Jaeger["🔍 Jaeger"] -->|Trace| CustomAPI & Saleor
+        Strapi & CustomAPI --> PgBouncer["🔗 **PgBouncer**"]
+        PgBouncer --> PgMaster["💾 **PostgreSQL Master**"]
+        PgMaster -->|Stream Replication| PgSlaves["💾 **Read Replicas (x2)**"]
+
+        Saleor & CustomAPI --> RedisSentinel["🛡️ **Redis Sentinel Cluster**<br/>(Master + 2 Replicas)"]
+        
+        Saleor & CustomAPI --> ClickHouse["📊 **ClickHouse Cluster**<br/>Analytics Shards"]
+        Strapi & CustomAPI --> MinIO["📦 **MinIO Distributed S3**<br/>4 Node Object Storage"]
     end
 
-    %% Styling classes - سازگار با GitHub
-    classDef frontend fill:#e8f5e8,stroke:#4caf50,stroke-width:2px,color:#1b5e20
-    classDef core fill:#e3f2fd,stroke:#2196f3,stroke-width:2px,color:#0d47a1
-    classDef data fill:#fff3e0,stroke:#ff9800,stroke-width:2px,color:#e65100
-    classDef obs fill:#f3e5f5,stroke:#9c27b0,stroke-width:2px,color:#4a148c
-    classDef router fill:#ffebee,stroke:#f44336,stroke-width:3px,color:#b71c1c
-    classDef client fill:#bbdefb,stroke:#2196f3,stroke-dasharray:5,5
+    subgraph Monitoring ["**Full Observability & Alerting**"]
+        direction LR
+        Exporters["📡 Exporters<br/>*(cAdvisor, Node, Blackbox)*"] --> Prometheus
+        Prometheus["📈 Prometheus"] --> AlertManager["🔔 AlertManager"]
+        AlertManager -->|Trigger| OpsCenter
+        Grafana["📊 Grafana 🛸"] -->|Query| Prometheus & ClickHouse
+        Jaeger["🔍 Jaeger"] -->|Distributed Traces| CustomAPI & Saleor
+    end
 
-    class NextJS,AdminFE frontend
+    %% --- Styling Classes ---
+    classDef platform fill:#000,stroke:#bc00ff,stroke-width:4px,color:#fff
+    classDef cluster fill:#f5f5f5,stroke:#333,stroke-width:2px,stroke-dasharray: 5 5
+    classDef app fill:#e1f5fe,stroke:#01579b,stroke-width:2px,color:#01579b
+    classDef delivery fill:#fff9c4,stroke:#fbc02d,stroke-width:3px,color:#453a1a
+    classDef data fill:#efebe9,stroke:#4e342e,stroke-width:2px,color:#3e2723
+    classDef rust fill:#ffedd5,stroke:#ea580c,stroke-width:3px,color:#9a3412
+    classDef obs fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,color:#4a148c
+    classDef entry fill:#eceff1,stroke:#455a64,stroke-width:2px
+
+    class OpsCenter rust
+    class Traefik,HAProxy,Varnish,NginxStatic delivery
+    class NextJS,AdminFE,CustomAPI app
     class Strapi,Saleor core
-    class PgMaster,PgSlave1,PgSlave2,PgPool,RedisM,RedisSentinel,ClickHouse,MinIO data
-    class Prometheus,Grafana,Jaeger obs
-    class Traefik router
-    class Client client
+    class DataPersistence,PgBouncer,PgMaster,PgSlaves,RedisSentinel,ClickHouse,MinIO data
+    class Monitoring,Prometheus,Grafana,Jaeger,AlertManager,Exporters obs
+    class Client entry
 ```
 
 ## ✨ Key Capabilities
