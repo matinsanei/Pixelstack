@@ -48,29 +48,32 @@ flowchart TD
     OpsCenter(["🦀 **Worpen / Ops Center**<br/>*Rust Core & Agent Interface*"]) -.->|Monitor & Self-Heal| Infra
     OpsCenter -.->|Logic-as-Data| CustomAPI
 
-    subgraph Infra ["**High-Performance Delivery Stack**"]:::delivery
+    subgraph Infra ["**High-Performance Delivery Stack**"]
         direction TB
         Traefik --> HAProxy["⚖️ **HAProxy Layer 7**<br/>1M Conn / 8-Thread L.B."]
         HAProxy --> Varnish["🛡️ **Varnish Cache**<br/>10GB In-Memory Shield"]
         Varnish --> NginxStatic["⚡ **NGINX Static**<br/>Brotli / Image Optimizer"]
     end
+    Infra:::delivery
 
-    subgraph AppLayer ["**PixelStack Application Layer**"]:::app
+    subgraph AppLayer ["**PixelStack Application Layer**"]
         direction TB
         Varnish & NginxStatic --> NextJS["⭐ **Next.js Cluster**<br/>(4x Instances / Standalone)"]
         Varnish --> AdminFE["🎨 **Admin Panel**<br/>(React/Vite 8-bit Style)"]
         Varnish --> CustomAPI["⚙️ **Custom API Gateway**<br/>(Node/TS & Artemis Orchestrator)"]
         CustomAPI <--> |"UI State & Design Tokens"| Strapi
     end
+    AppLayer:::app
 
-    subgraph CoreServices ["**Domain Logic Services**"]:::core
+    subgraph CoreServices ["**Domain Logic Services**"]
         direction TB
         CustomAPI --> Strapi["📝 **Strapi v5 Enterprise**<br/>Content Management"]
         CustomAPI --> Saleor["🛒 **Saleor Core API**<br/>Localized E-commerce"]
         Saleor --- SaleorWorker["👷 **Saleor Worker**<br/>Celery / Background Tasks"]
     end
+    CoreServices:::core
 
-    subgraph DataPersistence ["**Persistence & HA Cluster Layer**"]:::data
+    subgraph DataPersistence ["**Persistence & HA Cluster Layer**"]
         direction TB
         Strapi & CustomAPI --> PgBouncer["🔗 **PgBouncer**"]
         PgBouncer --> PgMaster["💾 **PostgreSQL Master**"]
@@ -81,8 +84,9 @@ flowchart TD
         Saleor & CustomAPI --> ClickHouse["📊 **ClickHouse Cluster**<br/>Analytics Shards"]
         Strapi & CustomAPI --> MinIO["📦 **MinIO Distributed S3**<br/>4 Node Object Storage"]
     end
+    DataPersistence:::data
 
-    subgraph Monitoring ["**Full Observability & Alerting**"]:::obs
+    subgraph Monitoring ["**Full Observability & Alerting**"]
         direction LR
         Exporters["📡 Exporters<br/>*(cAdvisor, Node, Blackbox)*"] --> Prometheus
         Prometheus["📈 Prometheus"] --> AlertManager["🔔 AlertManager"]
@@ -90,6 +94,7 @@ flowchart TD
         Grafana["📊 Grafana 🛸"] -->|Query| Prometheus & ClickHouse
         Jaeger["🔍 Jaeger"] -->|Distributed Traces| CustomAPI & Saleor
     end
+    Monitoring:::obs
 
     %% --- Styling Classes ---
     classDef platform fill:#000,stroke:#bc00ff,stroke-width:4px,color:#fff
