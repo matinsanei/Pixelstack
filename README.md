@@ -48,14 +48,14 @@ flowchart TD
     OpsCenter(["🦀 **Worpen / Ops Center**<br/>*Rust Core & Agent Interface*"]) -.->|Monitor & Self-Heal| Infra
     OpsCenter -.->|Logic-as-Data| CustomAPI
 
-    subgraph Infra ["**High-Performance Delivery Stack**"]
+    subgraph Infra ["**High-Performance Delivery Stack**"]:::delivery
         direction TB
         Traefik --> HAProxy["⚖️ **HAProxy Layer 7**<br/>1M Conn / 8-Thread L.B."]
         HAProxy --> Varnish["🛡️ **Varnish Cache**<br/>10GB In-Memory Shield"]
         Varnish --> NginxStatic["⚡ **NGINX Static**<br/>Brotli / Image Optimizer"]
     end
 
-    subgraph AppLayer ["**PixelStack Application Layer**"]
+    subgraph AppLayer ["**PixelStack Application Layer**"]:::app
         direction TB
         Varnish & NginxStatic --> NextJS["⭐ **Next.js Cluster**<br/>(4x Instances / Standalone)"]
         Varnish --> AdminFE["🎨 **Admin Panel**<br/>(React/Vite 8-bit Style)"]
@@ -63,14 +63,14 @@ flowchart TD
         CustomAPI <--> |"UI State & Design Tokens"| Strapi
     end
 
-    subgraph CoreServices ["**Domain Logic Services**"]
+    subgraph CoreServices ["**Domain Logic Services**"]:::core
         direction TB
         CustomAPI --> Strapi["📝 **Strapi v5 Enterprise**<br/>Content Management"]
         CustomAPI --> Saleor["🛒 **Saleor Core API**<br/>Localized E-commerce"]
         Saleor --- SaleorWorker["👷 **Saleor Worker**<br/>Celery / Background Tasks"]
     end
 
-    subgraph DataPersistence ["**Persistence & HA Cluster Layer**"]
+    subgraph DataPersistence ["**Persistence & HA Cluster Layer**"]:::data
         direction TB
         Strapi & CustomAPI --> PgBouncer["🔗 **PgBouncer**"]
         PgBouncer --> PgMaster["💾 **PostgreSQL Master**"]
@@ -82,7 +82,7 @@ flowchart TD
         Strapi & CustomAPI --> MinIO["📦 **MinIO Distributed S3**<br/>4 Node Object Storage"]
     end
 
-    subgraph Monitoring ["**Full Observability & Alerting**"]
+    subgraph Monitoring ["**Full Observability & Alerting**"]:::obs
         direction LR
         Exporters["📡 Exporters<br/>*(cAdvisor, Node, Blackbox)*"] --> Prometheus
         Prometheus["📈 Prometheus"] --> AlertManager["🔔 AlertManager"]
