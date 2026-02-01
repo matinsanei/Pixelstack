@@ -4,6 +4,7 @@ packages:
 
 ignoredBuiltDependencies:
   - core-js-pure
+  - electron
   - electron-winstaller
   - esbuild
   - sharp

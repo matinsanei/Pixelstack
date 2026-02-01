@@ -13,7 +13,8 @@ export const useDarkMode = () => {
       return window.matchMedia('(prefers-color-scheme: dark)').matches;
     }
     
-    return false;
+    // Default to dark mode for PixelStack
+    return true;
   });
 
   useEffect(() => {

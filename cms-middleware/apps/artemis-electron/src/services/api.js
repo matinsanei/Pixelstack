@@ -1,0 +1,157 @@
+/**
+ * Artemis API Client
+ * Frontend service for communicating with Artemis Backend
+ */
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3100';
+
+class ArtemisAPI {
+  constructor(baseURL = API_BASE_URL) {
+    this.baseURL = baseURL;
+  }
+
+  async request(endpoint, options = {}) {
+    const url = `${this.baseURL}${endpoint}`;
+    const config = {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      },
+      ...options
+    };
+
+    try {
+      const response = await fetch(url, config);
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
+
+      return data;
+    } catch (error) {
+      console.error('API Request Error:', error);
+      throw error;
+    }
+  }
+
+  // Canvas Methods
+  async getCanvasState() {
+    return this.request('/api/canvas/state');
+  }
+
+  async updateCanvasState(state) {
+    return this.request('/api/canvas/state', {
+      method: 'POST',
+      body: JSON.stringify(state)
+    });
+  }
+
+  async addElement(element) {
+    return this.request('/api/canvas/elements', {
+      method: 'POST',
+      body: JSON.stringify(element)
+    });
+  }
+
+  async updateElement(id, updates) {
+    return this.request(`/api/canvas/elements/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async deleteElement(id) {
+    return this.request(`/api/canvas/elements/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async undo() {
+    return this.request('/api/canvas/undo', { method: 'POST' });
+  }
+
+  async clearCanvas() {
+    return this.request('/api/canvas/clear', { method: 'POST' });
+  }
+
+  // Code Generation Methods
+  async generateCode(elements, options = {}) {
+    return this.request('/api/codegen/generate', {
+      method: 'POST',
+      body: JSON.stringify({ elements, options })
+    });
+  }
+
+  async generateProject(elements, projectName, framework = 'react') {
+    return this.request('/api/codegen/generate-project', {
+      method: 'POST',
+      body: JSON.stringify({ elements, projectName, framework })
+    });
+  }
+
+  // Effects Methods
+  async getEffectsList() {
+    return this.request('/api/effects/list');
+  }
+
+  async getEffect(id) {
+    return this.request(`/api/effects/${id}`);
+  }
+
+  async applyEffect(elementId, effectId, options = {}) {
+    return this.request('/api/effects/apply', {
+      method: 'POST',
+      body: JSON.stringify({ elementId, effectId, options })
+    });
+  }
+
+  async createCustomEffect(name, css, type = 'custom') {
+    return this.request('/api/effects/custom', {
+      method: 'POST',
+      body: JSON.stringify({ name, css, type })
+    });
+  }
+
+  // Project Methods
+  async getProjects() {
+    return this.request('/api/projects');
+  }
+
+  async getProject(id) {
+    return this.request(`/api/projects/${id}`);
+  }
+
+  async createProject(name, description, canvas = {}) {
+    return this.request('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ name, description, canvas })
+    });
+  }
+
+  async updateProject(id, updates) {
+    return this.request(`/api/projects/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates)
+    });
+  }
+
+  async deleteProject(id) {
+    return this.request(`/api/projects/${id}`, {
+      method: 'DELETE'
+    });
+  }
+
+  async exportProject(id, format = 'json') {
+    return this.request(`/api/projects/${id}/export?format=${format}`);
+  }
+
+  // Health Check
+  async healthCheck() {
+    return this.request('/health');
+  }
+}
+
+// Export singleton instance
+export const artemisAPI = new ArtemisAPI();
+export default artemisAPI;

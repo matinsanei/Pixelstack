@@ -80,17 +80,11 @@
     "three": "^0.181.1"
   },
   "scripts": {
+    "dev": "vite",
     "start": "vite",
-    "build": "vite build --sourcemap",
-    "serve": "vite preview",
-    "electron": "cross-env NODE_ENV=development electron .",
-    "dev:vite": "vite",
-    "dev:electron": "wait-on tcp:5173 && cross-env NODE_ENV=development electron .",
-    "electron:dev": "concurrently \"pnpm run dev:vite\" \"pnpm run dev:electron\"",
-    "electron:build": "pnpm run build && cross-env ELECTRON=true electron-builder",
-    "electron:build:win": "pnpm run build && cross-env ELECTRON=true electron-builder --win",
-    "electron:build:mac": "pnpm run build && cross-env ELECTRON=true electron-builder --mac",
-    "electron:build:linux": "pnpm run build && cross-env ELECTRON=true electron-builder --linux"
+    "build": "vite build",
+    "preview": "vite preview",
+    "build:production": "vite build --mode production && vite preview"
   },
   "eslintConfig": {
     "extends": [
@@ -123,6 +117,7 @@
     "@types/react-router-hash-link": "^2.4.9",
     "@vitejs/plugin-react": "4.3.4",
     "autoprefixer": "10.4.2",
+    "baseline-browser-mapping": "^2.9.19",
     "concurrently": "^9.2.1",
     "cross-env": "^10.1.0",
     "electron": "^39.1.1",

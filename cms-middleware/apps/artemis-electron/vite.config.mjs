@@ -6,20 +6,34 @@ import path from "path";
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  // Base path for Electron
-  base: process.env.ELECTRON === 'true' ? './' : '/',
+  // PixelStack SDUI - Web only (no Electron)
+  base: '/',
   
-  // Build configuration
+  // Build configuration optimized for production
   build: {
     outDir: "dist",
-    chunkSizeWarningLimit: 2000,
-    // Generate sourcemaps for debugging
+    chunkSizeWarningLimit: 1000,
+    minify: 'terser',
+    terserOptions: {
+      compress: {
+        drop_console: true,
+        drop_debugger: true,
+      },
+    },
+    // Generate sourcemaps only in development
     sourcemap: process.env.NODE_ENV === 'development',
     rollupOptions: {
       output: {
+        // Aggressive code splitting for better caching
         manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
           'monaco-editor': ['monaco-editor'],
+          'artemis-core': ['artemis-core'],
         },
+        // Optimize chunk file names
+        chunkFileNames: 'assets/js/[name]-[hash].js',
+        entryFileNames: 'assets/js/[name]-[hash].js',
+        assetFileNames: 'assets/[ext]/[name]-[hash].[ext]',
       },
     },
   },
@@ -48,16 +62,26 @@ export default defineConfig({
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development'),
   },
   
-  // Dev server configuration
+  // Dev server configuration (optimized for PixelStack)
   server: {
     port: 5173,
     host: "0.0.0.0",
-    strictPort: true,
-    allowedHosts: ['.amazonaws.com', '.builtwithrocket.new']
+    strictPort: false, // Allow fallback to other ports
+    open: false, // Don't auto-open browser
+    cors: true,
+    hmr: {
+      overlay: true,
+    },
   },
   
-  // Optimize dependencies
+  // Optimize dependencies for faster cold start
   optimizeDeps: {
-    include: ['monaco-editor'],
+    include: [
+      'react',
+      'react-dom',
+      'react-router-dom',
+      'monaco-editor',
+    ],
+    exclude: ['electron'],
   },
 });
