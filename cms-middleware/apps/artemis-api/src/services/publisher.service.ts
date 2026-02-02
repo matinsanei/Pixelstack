@@ -16,6 +16,8 @@ import { diskManager, type RollbackEntry } from './disk-manager.service.js';
 import { registryGenerator } from './registry-generator.service.js';
 import { componentVault } from './component-vault.service.js';
 import { websocketService } from './websocket.service.js';
+import { saleorHydrator, type HydrationMapping } from './saleor-hydrator.service.js';
+import { metricsService } from './metrics.service.js';
 import type { CanvasState } from '../schemas/canvas.js';
 
 export interface PublishOptions {
@@ -72,11 +74,56 @@ export class PublisherService {
     let registryUpdated = false;
     let databaseStored = false;
     let versionHash = '';
+    const startTime = Date.now();
 
     try {
-      // Step 1: Generate code
+      // Step 1: Auto-Hydrate Product Data (if ProductSource elements exist)
+      let hydratedCanvasState = canvasState;
+      const productMappings = this.extractProductMappings(canvasState);
+      
+      if (productMappings.length > 0) {
+        logger.info({ 
+          component: componentName, 
+          mappingsCount: productMappings.length 
+        }, 'Hydrating component with Saleor product data');
+        
+        hydratedCanvasState = await saleorHydrator.hydrateCanvasState(canvasState, productMappings);
+      }
+
+      // Step 2: Generate code
       logger.info({ component: componentName }, 'Starting publish flow');
-      const generatedCode = await this.generator.generate(canvasState);
+      const codeGenStartTime = Date.now();
+      const generatedCode = await this.generator.generate(hydratedCanvasState);
+      const codeGenDuration = Date.now() - codeGenStartTime;
+
+      // Performance Guard: Check component size
+      const componentSizeKB = Buffer.byteLength(generatedCode, 'utf-8') / 1024;
+      const SIZE_WARNING_THRESHOLD = 50; // KB
+      const SIZE_ERROR_THRESHOLD = 100; // KB
+
+      if (componentSizeKB > SIZE_ERROR_THRESHOLD) {
+        logger.error({ 
+          component: componentName, 
+          sizeKB: componentSizeKB.toFixed(2),
+          threshold: SIZE_ERROR_THRESHOLD
+        }, '🚨 Component size exceeds critical threshold');
+      } else if (componentSizeKB > SIZE_WARNING_THRESHOLD) {
+        logger.warn({ 
+          component: componentName, 
+          sizeKB: componentSizeKB.toFixed(2),
+          threshold: SIZE_WARNING_THRESHOLD
+        }, '⚠️  Component size exceeds warning threshold');
+      }
+
+      logger.info({ 
+        component: componentName,
+        renderTimeMs: codeGenDuration,
+        sizeKB: componentSizeKB.toFixed(2)
+      }, 'Code generation metrics');
+
+      // Record metrics
+      metricsService.recordRenderTime(componentName, codeGenDuration, 'success');
+      metricsService.recordComponentSize(componentName, Buffer.byteLength(generatedCode, 'utf-8'));
 
       // Step 2: Write to disk (atomic + backup)
       const writeResult = await diskManager.writeComponent({
@@ -135,6 +182,9 @@ export class PublisherService {
         hasBackup: !!backup
       }, 'Component published successfully');
 
+      // Record successful publish
+      metricsService.incrementPublish(componentName, 'success');
+
       return {
         success: true,
         componentName,
@@ -145,6 +195,10 @@ export class PublisherService {
         databaseStored
       };
     } catch (error: any) {
+      // Record error metrics
+      metricsService.incrementPublish(componentName, 'error');
+      metricsService.incrementPublishError(componentName, error.name || 'UnknownError');
+
       logger.error({
         error,
         component: componentName
@@ -302,6 +356,84 @@ export class PublisherService {
       }, 'Failed to get publish status');
 
       return {
+        isPublished: false,
+        onDisk: false,
+        inDatabase: false,
+        inRegistry: false
+      };
+    }
+  }
+
+  /**
+   * Extract product mappings from canvas state
+   * Finds all elements with ProductSource metadata and extracts variable placeholders
+   */
+  private extractProductMappings(canvasState: CanvasState): HydrationMapping[] {
+    const mappings: HydrationMapping[] = [];
+
+    const processElement = (element: any) => {
+      // Check if element has ProductSource metadata
+      if (element.metadata?.dataSource === 'product' || element.metadata?.productSource) {
+        const mapping: HydrationMapping = {
+          elementId: element.id,
+          productId: element.metadata?.productId,
+          productSlug: element.metadata?.productSlug,
+          categorySlug: element.metadata?.categorySlug,
+          variables: this.extractVariables(element)
+        };
+
+        if (mapping.productId || mapping.productSlug || mapping.categorySlug) {
+          mappings.push(mapping);
+          logger.debug({ mapping }, 'Found product mapping');
+        }
+      }
+
+      // Recursively process children
+      if (element.children && Array.isArray(element.children)) {
+        for (const child of element.children) {
+          processElement(child);
+        }
+      }
+    };
+
+    for (const element of canvasState.elements || []) {
+      processElement(element);
+    }
+
+    return mappings;
+  }
+
+  /**
+   * Extract {{product.X}} variables from element and its children
+   */
+  private extractVariables(element: any): string[] {
+    const variables = new Set<string>();
+    const regex = /\{\{product\.(\w+(?:\.\w+)*)\}\}/g;
+
+    const extractFromValue = (value: any) => {
+      if (typeof value === 'string') {
+        let match;
+        while ((match = regex.exec(value)) !== null) {
+          variables.add(match[1]);
+        }
+      } else if (Array.isArray(value)) {
+        for (const item of value) {
+          extractFromValue(item);
+        }
+      } else if (value && typeof value === 'object') {
+        for (const v of Object.values(value)) {
+          extractFromValue(v);
+        }
+      }
+    };
+
+    extractFromValue(element);
+
+    return Array.from(variables);
+  }
+}
+
+export const publisherService = new PublisherService();
         isPublished: false,
         onDisk: false,
         inDatabase: false,

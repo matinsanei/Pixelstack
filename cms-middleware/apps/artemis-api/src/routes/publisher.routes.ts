@@ -356,3 +356,53 @@ publisherRouter.post('/cleanup', async (req, res) => {
     });
   }
 });
+
+/**
+ * GET /api/publish/component/:componentName
+ * 
+ * Fetch component code by name (for ArtemisSlot)
+ */
+publisherRouter.get('/component/:componentName', async (req, res) => {
+  try {
+    const { componentName } = req.params;
+
+    // Get component code from disk manager
+    const componentCode = await diskManager.readComponent(componentName);
+    
+    if (!componentCode) {
+      return res.status(404).json({
+        error: 'Component not found',
+        componentName
+      });
+    }
+    
+    // Get version from vault if available
+    let versionHash = 'unknown';
+    try {
+      const vaultEntry = await componentVault.getVersion(componentName, 'latest');
+      versionHash = vaultEntry?.version_hash || 'unknown';
+    } catch (vaultError) {
+      logger.debug({ componentName }, 'Could not fetch version from vault');
+    }
+
+    res.json({
+      componentName,
+      code: componentCode,
+      versionHash,
+      timestamp: new Date().toISOString()
+    });
+  } catch (error: any) {
+    logger.error({ error }, 'Component fetch error');
+    
+    if (error.message?.includes('Invalid component name')) {
+      return res.status(400).json({
+        error: 'Invalid component name',
+        message: error.message
+      });
+    }
+    
+    res.status(500).json({
+      error: error.message || 'Internal server error'
+    });
+  }
+});

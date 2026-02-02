@@ -1,68 +1,93 @@
 # ==================
 # Multi-stage Dockerfile for Artemis API
-# Production-ready with optimizations
+# Production-ready with PixelStack HA Cluster integration
+# Optimized for 700k+ concurrent users with PgBouncer
 # ==================
 
-# Stage 1: Build
+# Stage 1: Dependencies
+FROM node:20-alpine AS deps
+
+WORKDIR /app
+
+# Install pnpm globally
+RUN npm install -g pnpm@8.15.1
+
+# Copy package files
+COPY package.json pnpm-lock.yaml ./
+
+# Install ALL dependencies (including dev for build)
+RUN pnpm install --frozen-lockfile
+
+# Stage 2: Builder
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
 # Install pnpm
-RUN npm install -g pnpm
+RUN npm install -g pnpm@8.15.1
 
-# Copy package files
-COPY package.json pnpm-lock.yaml ./
-
-# Install dependencies
-RUN pnpm install --frozen-lockfile
+# Copy node_modules from deps stage
+COPY --from=deps /app/node_modules ./node_modules
 
 # Copy source code
 COPY . .
 
-# Compile TypeScript (if needed)
-# RUN pnpm build
+# Type-check and compile if build script exists
+# RUN pnpm build 2>/dev/null || echo "No build script, using src directly"
 
-# Stage 2: Production
-FROM node:20-alpine AS production
+# Stage 3: Production Runtime
+FROM node:20-alpine AS runner
 
 WORKDIR /app
 
-# Install pnpm
-RUN npm install -g pnpm
+# Install pnpm and runtime essentials
+RUN npm install -g pnpm@8.15.1 && \
+    apk add --no-cache \
+      dumb-init \
+      curl \
+      ca-certificates && \
+    rm -rf /var/cache/apk/*
 
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
-
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Create non-root user for security
+RUN addgroup -g 1001 -S artemis && \
+    adduser -S artemis -u 1001 -G artemis
 
 # Copy package files
-COPY package.json pnpm-lock.yaml ./
+COPY --chown=artemis:artemis package.json pnpm-lock.yaml ./
 
-# Install production dependencies only
-RUN pnpm install --prod --frozen-lockfile
+# Install PRODUCTION dependencies only (smaller image)
+RUN pnpm install --prod --frozen-lockfile && \
+    pnpm store prune
 
-# Copy built application from builder
-COPY --from=builder /app/src ./src
-COPY --from=builder /app/drizzle.config.ts ./
+# Copy application code
+COPY --chown=artemis:artemis --from=builder /app/src ./src
+COPY --chown=artemis:artemis --from=builder /app/drizzle.config.ts ./
+COPY --chown=artemis:artemis --from=builder /app/scripts ./scripts
 
-# Change ownership
-RUN chown -R nodejs:nodejs /app
+# Create directories for runtime
+RUN mkdir -p /app/generated-components /app/logs /app/.registry && \
+    chown -R artemis:artemis /app
+
+# Environment variables (overridable at runtime)
+ENV NODE_ENV=production \
+    PORT=3100 \
+    LOG_LEVEL=info \
+    COMPONENTS_DIR=/app/generated-components \
+    DATABASE_POOL_MIN=2 \
+    DATABASE_POOL_MAX=10
 
 # Switch to non-root user
-USER nodejs
+USER artemis
 
-# Expose port
+# Expose API port
 EXPOSE 3100
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:3100/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+# Health check with retry logic
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD curl -f http://localhost:3100/api/status/health || exit 1
 
-# Use dumb-init to handle signals properly
+# Use dumb-init to handle PID 1 responsibilities
 ENTRYPOINT ["dumb-init", "--"]
 
-# Start application
+# Start with graceful shutdown support
 CMD ["pnpm", "start"]

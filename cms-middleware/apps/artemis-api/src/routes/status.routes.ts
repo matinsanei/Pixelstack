@@ -11,6 +11,7 @@ import { diskManager } from '../services/disk-manager.service.js';
 import { registryGenerator } from '../services/registry-generator.service.js';
 import { componentVault } from '../services/component-vault.service.js';
 import { websocketService } from '../services/websocket.service.js';
+import { metricsService } from '../services/metrics.service.js';
 import { db } from '../db/connection.js';
 
 export const statusRouter = Router();
@@ -315,6 +316,13 @@ statusRouter.get('/version', (req, res) => {
         publisher: true,
         healthChecks: true,
         websocket: true
+      },
+      phase7: {
+        dynamicSlotLoader: true,
+        saleorBridge: true,
+        dockerInfrastructure: true,
+        performanceGuard: true,
+        seamlessHMR: true
       }
     },
     devMode: process.env.DEV_MODE === 'true',

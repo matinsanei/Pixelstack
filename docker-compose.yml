@@ -886,6 +886,66 @@ services:
       - "traefik.http.services.cms.loadbalancer.server.port=1337"
 
   # ═══════════════════════════════════════════════════════════════════════════════
+  # 7.5. Artemis API (Dynamic Component Engine)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  artemis-api:
+    container_name: pixelstack_artemis_api
+    hostname: artemis-api
+    build:
+      context: ./cms-middleware/apps/artemis-api
+      dockerfile: Dockerfile
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+    environment:
+      # Core
+      - NODE_ENV=production
+      - PORT=3100
+      - LOG_LEVEL=info
+      
+      # Database (PostgreSQL via PgBouncer for 700k users)
+      - DATABASE_URL=postgres://pixelstack:pixelstack_secure_password_2025@pgbouncer:6432/pixelstack_db
+      - DATABASE_POOL_MIN=2
+      - DATABASE_POOL_MAX=10
+      
+      # Saleor Integration
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - SALEOR_CHANNEL=default-channel
+      
+      # File Storage
+      - COMPONENTS_DIR=/app/generated-components
+      
+      # WebSocket HMR
+      - WEBSOCKET_ENABLED=true
+      - WEBSOCKET_PORT=3100
+      
+      # Security
+      - CORS_ORIGIN=http://cms.pixelstack.cloud,https://cms.pixelstack.cloud,http://localhost:1337
+    networks:
+      - pixelstack-network
+    volumes:
+      - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
+      - ./cms-middleware/apps/artemis-api/logs:/app/logs
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3100/api/status/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.artemis-api.rule=Host(`artemis.pixelstack.cloud`)"
+      - "traefik.http.routers.artemis-api.entrypoints=web"
+      - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
+      - "traefik.docker.network=pixelstack-network"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
   # 8. Saleor Platform
   # ═══════════════════════════════════════════════════════════════════════════════
 
