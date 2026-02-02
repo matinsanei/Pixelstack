@@ -40,7 +40,7 @@ const ProjectCard = ({
       <div className="group relative bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 hover:shadow-md transition-all">
         <div className="flex items-center gap-4">
           {/* Icon */}
-          <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-lg flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 bg-blue-500 rounded-lg flex items-center justify-center shrink-0">
             <Folder className="w-6 h-6 text-white" />
           </div>
 
@@ -145,7 +145,7 @@ const ProjectCard = ({
       onClick={() => onOpen(project)}
     >
       {/* Thumbnail */}
-      <div className="h-24 bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 relative overflow-hidden">
+      <div className="h-24 bg-gradient-to-br from-blue-500 via-cyan-400 to-blue-400 relative overflow-hidden">
         <div className="absolute inset-0 bg-black/10 backdrop-blur-[2px]" />
         <div className="absolute inset-0 flex items-center justify-center">
           <FrameworkIcon className="w-10 h-10 text-white/80" />

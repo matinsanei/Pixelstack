@@ -1,0 +1,172 @@
+/**
+ * @fileoverview Main Server Application
+ * @module server
+ * 
+ * Enterprise-grade Express server for Artemis API.
+ * Port 3100 | TypeScript Microservice | Production-Ready
+ */
+
+import 'dotenv/config';
+import express, { type Application } from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import compression from 'compression';
+import { logger, requestLogger } from './config/logger.js';
+import { errorHandler, notFoundHandler, setupUncaughtExceptionHandlers } from './middleware/errorHandler.js';
+import { globalRateLimiter } from './middleware/rateLimit.js';
+import { testConnection as testDbConnection, closeConnection as closeDbConnection } from './db/connection.js';
+import { getCacheService } from './services/cache.service.js';
+
+// Import routes
+import healthRoutes from './routes/health.routes.js';
+import codegenRoutes from './routes/codegen.routes.js';
+import previewRoutes from './routes/preview.routes.js';
+import devRoutes from './routes/dev.routes.js';
+import transformRoutes from './routes/transform.routes.js';
+import { devModeIndicator } from './middleware/dev-mode.js';
+
+// Setup uncaught exception handlers
+setupUncaughtExceptionHandlers();
+
+// Create Express app
+const app: Application = express();
+const PORT = process.env.PORT || 3100;
+
+// ==================
+// Security Middleware
+// ==================
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+    },
+  },
+  hsts: {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true,
+  },
+}));
+
+// ==================
+// CORS Configuration
+// ==================
+const corsOrigins = process.env.CORS_ORIGIN?.split(',') || ['http://localhost:5173'];
+app.use(cors({
+  origin: corsOrigins,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-request-id'],
+}));
+
+// ==================
+// Performance & Parsing
+// ==================
+app.use(compression());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// ==================
+// Request Logging
+// ==================
+app.use(requestLogger());
+app.use(devModeIndicator);
+
+// ==================
+// Rate Limiting
+// ==================
+app.use(globalRateLimiter);
+
+// ==================
+// API Routes
+// ==================
+app.use('/health', healthRoutes);
+app.use('/api/codegen', codegenRoutes);
+app.use('/api/canvas/preview', previewRoutes);
+app.use('/api/transform', transformRoutes);
+app.use('/api/dev', devRoutes);
+
+// ==================
+// Error Handling
+// ==================
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+// ==================
+// Server Lifecycle
+// ==================
+
+/**
+ * Start server
+ */
+async function startServer(): Promise<void> {
+  try {
+    // Test database connection
+    const dbConnected = await testDbConnection();
+    if (!dbConnected) {
+      logger.error('Failed to connect to database - starting anyway');
+    }
+
+    // Connect to cache (Redis or Mock)
+    try {
+      const cache = await getCacheService();
+      logger.info('✅ Cache service initialized');
+    } catch (error) {
+      logger.warn('⚠️  Failed to initialize cache - continuing without cache');
+    }
+
+    // Start listening
+    const server = app.listen(PORT, () => {
+      logger.info(`
+╔═══════════════════════════════════════════════════════════╗
+║                                                           ║
+║   🚀 Artemis API Server                                   ║
+║                                                           ║
+║   Server:    http://localhost:${PORT}                        ║
+║   Health:    http://localhost:${PORT}/health                ║
+║   Status:    ✅ Running                                   ║
+║   Env:       ${process.env.NODE_ENV?.padEnd(14) || 'development'.padEnd(14)}║
+║                                                           ║
+╚═══════════════════════════════════════════════════════════╝
+      `);
+    });
+
+    // Graceful shutdown
+    const shutdown = async (signal: string) => {
+      logger.info(`${signal} received, shutting down gracefully...`);
+
+      server.close(async () => {
+        logger.info('HTTP server closed');
+
+        // Close database connection
+        await closeDbConnection();
+
+        // Close cache connection
+        const cache = await getCacheService();
+        await cache.disconnect();
+
+        logger.info('All connections closed - exiting');
+        process.exit(0);
+      });
+
+      // Force close after 30 seconds
+      setTimeout(() => {
+        logger.error('Forced shutdown after timeout');
+        process.exit(1);
+      }, 30000);
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
+
+  } catch (error) {
+    logger.fatal({ error }, 'Failed to start server');
+    process.exit(1);
+  }
+}
+
+// Start the server
+startServer();
+
+export default app;

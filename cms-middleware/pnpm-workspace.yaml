@@ -3,6 +3,7 @@ packages:
   - packages/*
 
 ignoredBuiltDependencies:
+  - bcrypt
   - core-js-pure
   - electron
   - electron-winstaller

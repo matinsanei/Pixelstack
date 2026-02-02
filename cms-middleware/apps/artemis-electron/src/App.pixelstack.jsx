@@ -113,11 +113,12 @@ function AppContent() {
           <div className="flex items-center justify-between h-16">
             {/* Left: Logo & Brand */}
             <div className="flex items-center space-x-3 flex-shrink-0">
-              <div className="w-9 h-9 bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 rounded-lg flex items-center justify-center shadow-lg">
-                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-                </svg>
-              </div>
+              <img 
+                src="/pixelstack-logo.png" 
+                alt="PixelStack Logo" 
+                className="w-12 h-12 object-cover"
+                style={{ imageRendering: '-webkit-optimize-contrast' }}
+              />
               <div className="flex items-center space-x-2">
                 <h1 className="text-xl font-semibold text-gray-900 dark:text-white tracking-tight">
                   PixelStack

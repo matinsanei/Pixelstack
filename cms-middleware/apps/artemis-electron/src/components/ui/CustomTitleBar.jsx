@@ -171,10 +171,13 @@ const CustomTitleBar = ({
       <div className="flex items-center space-x-3 pl-3" style={{ WebkitAppRegion: 'drag' }}>
         {/* Logo */}
         <div className="flex items-center space-x-2" style={{ WebkitAppRegion: 'no-drag' }}>
-          <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-indigo-600 rounded flex items-center justify-center shadow-sm">
-            <Icon name="Zap" size={14} className="text-white" />
-          </div>
-          <span className="text-gray-800 dark:text-gray-100 text-sm font-semibold tracking-tight">{title}</span>
+          <img 
+            src="/pixelstack-logo.png" 
+            alt="PixelStack Logo" 
+            className="w-8 h-8 object-cover"
+            style={{ imageRendering: '-webkit-optimize-contrast' }}
+          />
+          <span className="text-gray-800 dark:text-gray-100 text-sm font-semibold tracking-tight">PixelStack</span>
         </div>
 
         {/* Navigation */}
