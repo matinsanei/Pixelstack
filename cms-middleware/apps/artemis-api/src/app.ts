@@ -30,6 +30,7 @@ import constraintsRoutes from './routes/constraints.routes.js';
 import diffRoutes from './routes/diff.routes.js';
 import { publisherRouter } from './routes/publisher.routes.js';
 import { statusRouter } from './routes/status.routes.js';
+import { draftRouter } from './routes/draft.routes.js';
 import { devModeIndicator } from './middleware/dev-mode.js';
 
 // Setup uncaught exception handlers
@@ -90,6 +91,7 @@ app.use(globalRateLimiter);
 // ==================
 app.use('/health', healthRoutes);
 app.use('/api/codegen', codegenRoutes);
+app.use('/api/codegen', draftRouter);
 app.use('/api/canvas/preview', previewRoutes);
 app.use('/api/transform', transformRoutes);
 app.use('/api/constraints', constraintsRoutes);

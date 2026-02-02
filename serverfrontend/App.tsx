@@ -3,6 +3,7 @@ import { Sidebar } from './components/Sidebar';
 import { StatusIndicator } from './components/StatusIndicator';
 import { WelcomePage } from './components/WelcomePage';
 import { LoginPage } from './components/LoginPage';
+import { VisualEditor } from './components/VisualEditor';
 import { AiIcon, ContainerIcon, DatabaseIcon, LogsIcon, RequestsIcon, SecurityIcon } from './components/IconComponents';
 import * as api from './services/apiClient';
 import { useAuth, AuthProvider } from './components/AuthContext';
@@ -1064,6 +1065,8 @@ const App: React.FC = () => {
         return <DatabaseView />;
       case 'security':
         return <SecurityView />;
+      case 'visual-editor':
+        return <VisualEditor />;
       default:
         return <DashboardView />;
     }

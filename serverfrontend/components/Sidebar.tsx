@@ -39,6 +39,7 @@ const NavItem: React.FC<{
 export const Sidebar: React.FC<SidebarProps> = ({ activeView, setActiveView }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
+    { id: 'visual-editor', label: 'Visual Editor', icon: <span className="text-2xl">✨</span> },
     { id: 'setup', label: 'Setup', icon: <SetupIcon /> },
     { id: 'containers', label: 'Containers', icon: <ContainerIcon /> },
     { id: 'logs', label: 'Logs', icon: <LogsIcon /> },
