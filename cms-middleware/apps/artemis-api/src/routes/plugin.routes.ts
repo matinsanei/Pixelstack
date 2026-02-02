@@ -624,3 +624,64 @@ pluginRouter.post('/:pluginId/deprecate', async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+// ==================
+// Orchestration
+// ==================
+
+/**
+ * POST /api/plugins/orchestration/analyze
+ * Analyze component for orchestration (Suspense, SSR, state classification)
+ */
+pluginRouter.post('/orchestration/analyze', async (req, res) => {
+  try {
+    const { projectId, componentId, canvasState } = req.body;
+
+    if (!projectId || !componentId || !canvasState) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    // Import orchestration engine
+    const { orchestrationEngine } = await import('../services/orchestration-engine.service.js');
+
+    // Collect bindings
+    const actionBindings: any[] = [];
+    const stateBindings: any[] = [];
+    const pluginInstances: any[] = [];
+
+    if (canvasState.elements) {
+      for (const element of canvasState.elements) {
+        if (element.event_logic) {
+          actionBindings.push(...element.event_logic);
+        }
+        if (element.state_bindings) {
+          stateBindings.push(...element.state_bindings);
+        }
+      }
+    }
+
+    // Get plugin instances
+    const instances = await pluginRegistry.listPluginInstances(projectId);
+    pluginInstances.push(...instances);
+
+    // Build orchestration context
+    const context = orchestrationEngine.buildOrchestrationContext(
+      projectId,
+      componentId,
+      pluginInstances,
+      actionBindings,
+      stateBindings
+    );
+
+    // Generate report
+    const report = orchestrationEngine.generateOrchestrationReport(context);
+
+    res.json({
+      success: true,
+      context,
+      report
+    });
+  } catch (error: any) {
+    logger.error({ error }, 'Failed to analyze orchestration');
+    res.status(500).json({ error: error.message });
+  }
+});

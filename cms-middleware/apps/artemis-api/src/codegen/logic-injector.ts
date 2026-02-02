@@ -25,6 +25,7 @@ import {
   PluginContext 
 } from '../types/plugin.types.js';
 import { pluginRegistry } from '../services/plugin-registry.service.js';
+import { orchestrationEngine } from '../services/orchestration-engine.service.js';
 import { logger } from '../config/logger.js';
 import * as t from '@babel/types';
 import generate from '@babel/generator';
@@ -506,7 +507,7 @@ export class LogicInjectionEngine {
   }
 
   /**
-   * Generate complete component code
+   * Generate complete component code with orchestration
    */
   async generateComponentWithLogic(
     canvasState: any,
@@ -519,7 +520,39 @@ export class LogicInjectionEngine {
     const contexts = await this.buildCodegenContext(canvasState, projectId);
 
     // Inject logic
-    const finalAST = this.injectLogic(baseAST, contexts);
+    let finalAST = this.injectLogic(baseAST, contexts);
+
+    // Build orchestration context
+    const pluginInstances = contexts.map(ctx => ctx.plugin);
+    const actionBindings: ActionBinding[] = [];
+    const stateBindings: StateBinding[] = [];
+
+    // Collect all bindings from canvas state
+    if (canvasState.elements) {
+      for (const element of canvasState.elements) {
+        if (element.event_logic) {
+          actionBindings.push(...element.event_logic);
+        }
+        if (element.state_bindings) {
+          stateBindings.push(...element.state_bindings);
+        }
+      }
+    }
+
+    // Apply orchestration (Suspense, state sync, SSR)
+    const orchestrationContext = orchestrationEngine.buildOrchestrationContext(
+      projectId,
+      canvasState.id || 'component',
+      pluginInstances,
+      actionBindings,
+      stateBindings
+    );
+
+    finalAST = orchestrationEngine.applyOrchestration(finalAST, orchestrationContext);
+
+    // Generate orchestration report
+    const report = orchestrationEngine.generateOrchestrationReport(orchestrationContext);
+    logger.info(`Orchestration Report:\n${report}`);
 
     // Generate code
     const output = generate(finalAST, {
