@@ -16,6 +16,9 @@ import { errorHandler, notFoundHandler, setupUncaughtExceptionHandlers } from '.
 import { globalRateLimiter } from './middleware/rateLimit.js';
 import { testConnection as testDbConnection, closeConnection as closeDbConnection } from './db/connection.js';
 import { getCacheService } from './services/cache.service.js';
+import { publisher } from './services/publisher.service.js';
+import { initializeDatabaseWithRetry } from './scripts/init-db.js';
+import { websocketService } from './services/websocket.service.js';
 
 // Import routes
 import healthRoutes from './routes/health.routes.js';
@@ -23,6 +26,10 @@ import codegenRoutes from './routes/codegen.routes.js';
 import previewRoutes from './routes/preview.routes.js';
 import devRoutes from './routes/dev.routes.js';
 import transformRoutes from './routes/transform.routes.js';
+import constraintsRoutes from './routes/constraints.routes.js';
+import diffRoutes from './routes/diff.routes.js';
+import { publisherRouter } from './routes/publisher.routes.js';
+import { statusRouter } from './routes/status.routes.js';
 import { devModeIndicator } from './middleware/dev-mode.js';
 
 // Setup uncaught exception handlers
@@ -85,6 +92,10 @@ app.use('/health', healthRoutes);
 app.use('/api/codegen', codegenRoutes);
 app.use('/api/canvas/preview', previewRoutes);
 app.use('/api/transform', transformRoutes);
+app.use('/api/constraints', constraintsRoutes);
+app.use('/api/diff', diffRoutes);
+app.use('/api/publish', publisherRouter);
+app.use('/api/status', statusRouter);
 app.use('/api/dev', devRoutes);
 
 // ==================
@@ -108,12 +119,28 @@ async function startServer(): Promise<void> {
       logger.error('Failed to connect to database - starting anyway');
     }
 
+    // Initialize database schema (Phase 6.5: Auto-provisioning)
+    if (dbConnected) {
+      try {
+        await initializeDatabaseWithRetry();
+      } catch (error) {
+        logger.error({ error }, '⚠️  Failed to initialize database schema - continuing anyway');
+      }
+    }
+
     // Connect to cache (Redis or Mock)
     try {
       const cache = await getCacheService();
       logger.info('✅ Cache service initialized');
     } catch (error) {
       logger.warn('⚠️  Failed to initialize cache - continuing without cache');
+    }
+
+    // Initialize publisher (Phase 6: Disk manager & registry)
+    try {
+      await publisher.initialize();
+    } catch (error) {
+      logger.error({ error }, '⚠️  Failed to initialize publisher - file operations may fail');
     }
 
     // Start listening
@@ -125,6 +152,7 @@ async function startServer(): Promise<void> {
 ║                                                           ║
 ║   Server:    http://localhost:${PORT}                        ║
 ║   Health:    http://localhost:${PORT}/health                ║
+║   WebSocket: ws://localhost:${PORT}/ws/hmr                  ║
 ║   Status:    ✅ Running                                   ║
 ║   Env:       ${process.env.NODE_ENV?.padEnd(14) || 'development'.padEnd(14)}║
 ║                                                           ║
@@ -132,12 +160,26 @@ async function startServer(): Promise<void> {
       `);
     });
 
+    // Initialize WebSocket HMR (Phase 6.5: Real-time updates)
+    try {
+      websocketService.initialize(server);
+    } catch (error) {
+      logger.error({ error }, '⚠️  Failed to initialize WebSocket HMR');
+    }
+
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       logger.info(`${signal} received, shutting down gracefully...`);
 
       server.close(async () => {
         logger.info('HTTP server closed');
+
+        // Shutdown WebSocket service
+        try {
+          await websocketService.shutdown();
+        } catch (error) {
+          logger.error({ error }, 'Error shutting down WebSocket service');
+        }
 
         // Close database connection
         await closeDbConnection();

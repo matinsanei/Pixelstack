@@ -82,6 +82,31 @@ export const TailwindClassesSchema = z.object({
 /**
  * Element Property Schemas
  */
+
+/**
+ * Event Logic Schema (Worpen-lite)
+ * JSON-based event handlers for "Logic-as-Data" philosophy
+ */
+export const EventLogicSchema = z.object({
+  trigger: z.enum(['onClick', 'onHover', 'onFocus', 'onBlur', 'onChange', 'onSubmit', 'onLoad']),
+  action: z.enum([
+    'SET_VARIABLE',
+    'TOGGLE_VARIABLE',
+    'INCREMENT',
+    'DECREMENT',
+    'NAVIGATE',
+    'FETCH_DATA',
+    'SUBMIT_FORM',
+    'OPEN_MODAL',
+    'CLOSE_MODAL',
+    'SHOW_TOAST',
+  ]),
+  key: z.string().optional(), // Variable name
+  value: z.any().optional(), // Value to set
+  target: z.string().optional(), // Navigation target or API endpoint
+  params: z.record(z.string(), z.any()).optional(), // Additional parameters
+});
+
 export const BasePropsSchema = z.object({
   id: z.string().uuid(),
   type: z.string().min(1),
@@ -91,6 +116,7 @@ export const BasePropsSchema = z.object({
   style: StylePropertiesSchema.optional(),
   attributes: z.record(z.string(), z.any()).optional(),
   children: z.lazy(() => z.array(ElementSchema)).optional(),
+  event_logic: z.array(EventLogicSchema).optional(), // NEW: Event handlers
 });
 
 export const TextPropsSchema = BasePropsSchema.extend({
@@ -101,11 +127,11 @@ export const TextPropsSchema = BasePropsSchema.extend({
 
 export const ButtonPropsSchema = BasePropsSchema.extend({
   type: z.literal('button'),
-  label: z.string(),
-  variant: z.enum(['primary', 'secondary', 'outline', 'ghost', 'danger']).default('primary'),
-  size: z.enum(['sm', 'md', 'lg']).default('md'),
-  disabled: z.boolean().default(false),
-  onClick: z.string().optional(), // Event handler name/reference
+  label: z.string().optional(),
+  variant: z.enum(['primary', 'secondary', 'outline', 'ghost', 'danger']).optional(),
+  size: z.enum(['sm', 'md', 'lg']).optional(),
+  disabled: z.boolean().optional(),
+  onClick: z.string().optional(), // Event handler name/reference (legacy)
 });
 
 export const ContainerPropsSchema = BasePropsSchema.extend({
@@ -141,8 +167,9 @@ export const CardPropsSchema = BasePropsSchema.extend({
 
 /**
  * Union of all element types
+ * Using regular union (not discriminated) to support custom types via BasePropsSchema
  */
-export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion('type', [
+export const ElementSchema: z.ZodType<Element> = z.union([
   TextPropsSchema,
   ButtonPropsSchema,
   ContainerPropsSchema,

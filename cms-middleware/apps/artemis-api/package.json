@@ -9,7 +9,8 @@
     "dev": "tsx --watch src/app.ts",
     "start": "node --loader tsx src/app.ts",
     "build": "tsc",
-    "bootstrap": "tsx scripts/bootstrap.ts",
+    "bootstrap": "./scripts/bootstrap.sh",
+    "db:init": "tsx src/scripts/init-db.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
@@ -60,6 +61,7 @@
     "react-konva": "^18.2.14",
     "three": "^0.181.1",
     "vitest": "^4.0.18",
+    "ws": "^8.18.3",
     "zod": "^4.1.12",
     "zustand": "^4.5.7"
   },
@@ -69,6 +71,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^4.17.25",
     "@types/node": "^20.19.30",
+    "@types/ws": "^8.18.1",
     "nodemon": "^3.1.0",
     "tsx": "^4.21.0"
   },

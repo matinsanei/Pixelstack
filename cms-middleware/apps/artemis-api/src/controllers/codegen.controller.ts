@@ -76,18 +76,22 @@ export class CodegenController {
       // Cache the result (1 hour TTL)
       await cacheService.set(cacheKey, generatedCode, 3600);
 
-      // Track in history (async)
-      this.trackGeneration({
-        canvasStateId: canvasState.id,
-        requestPayload: requestData,
-        success: true,
-        generatedCode,
-        durationMs: duration,
-        codeSize,
-        cacheHit: false,
-        cacheKey,
-        req,
-      });
+      // Track in history (async, non-blocking, ignore errors)
+      try {
+        this.trackGeneration({
+          canvasStateId: canvasState.id,
+          requestPayload: requestData,
+          success: true,
+          generatedCode,
+          durationMs: duration,
+          codeSize,
+          cacheHit: false,
+          cacheKey,
+          req,
+        });
+      } catch (trackError) {
+        logger.debug('Failed to track generation - database unavailable');
+      }
 
       logger.info(
         {
@@ -98,6 +102,22 @@ export class CodegenController {
         },
         'Code generation completed'
       );
+
+      // Track generation (non-blocking, ignore errors)
+      try {
+        this.trackGeneration({
+          canvasStateId: requestData.canvasState.id,
+          requestPayload: requestData,
+          success: true,
+          generatedCode,
+          durationMs: duration,
+          codeSize,
+          cacheHit: false,
+          req,
+        });
+      } catch (trackError) {
+        logger.debug('Failed to track generation - database unavailable');
+      }
 
       sendSuccess(res, {
         code: generatedCode,
@@ -114,16 +134,20 @@ export class CodegenController {
     } catch (error) {
       const duration = Date.now() - startTime;
 
-      // Track failure (async)
-      this.trackGeneration({
-        canvasStateId: requestData.canvasState.id,
-        requestPayload: requestData,
-        success: false,
-        errorMessage: error instanceof Error ? error.message : 'Unknown error',
-        durationMs: duration,
-        cacheHit: false,
-        req,
-      });
+      // Track failure (non-blocking, ignore errors)
+      try {
+        this.trackGeneration({
+          canvasStateId: requestData.canvasState.id,
+          requestPayload: requestData,
+          success: false,
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+          durationMs: duration,
+          cacheHit: false,
+          req,
+        });
+      } catch (trackError) {
+        logger.debug('Failed to track generation - database unavailable');
+      }
 
       next(error);
     }
@@ -306,6 +330,12 @@ export class CodegenController {
     cacheKey?: string;
     req: Request;
   }): void {
+    // Skip tracking if database is unavailable (DEV_MODE)
+    if (!db || typeof db.insert !== 'function') {
+      logger.debug('Skipping generation tracking - database unavailable');
+      return;
+    }
+
     db.insert(generationHistory)
       .values({
         requestPayload: data.requestPayload,

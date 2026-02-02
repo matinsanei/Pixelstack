@@ -1,0 +1,321 @@
+{
+  "name": "Nested Landing Page Section",
+  "description": "Deeply nested component structure to test recursive rendering, scope resolution, and Tailwind class accuracy",
+  "canvasState": {
+    "id": "550e8400-e29b-41d4-a716-446655440999",
+    "name": "LandingPageHero",
+    "elements": [
+      {
+        "id": "root-container",
+        "type": "container",
+        "props": {
+          "className": "min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-20 px-4",
+          "children": [
+            {
+              "id": "content-grid",
+              "type": "container",
+              "props": {
+                "className": "max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8",
+                "children": [
+                  {
+                    "id": "card-1",
+                    "type": "container",
+                    "props": {
+                      "className": "bg-white/10 backdrop-blur-lg rounded-2xl p-6 hover:bg-white/20 transition-all duration-300 border border-white/20",
+                      "children": [
+                        {
+                          "id": "card-1-icon",
+                          "type": "text",
+                          "props": {
+                            "content": "🚀",
+                            "className": "text-6xl mb-4"
+                          },
+                          "position": { "left": 0, "top": 0 },
+                          "size": { "width": 80, "height": 80 }
+                        },
+                        {
+                          "id": "card-1-title",
+                          "type": "text",
+                          "props": {
+                            "content": "Lightning Fast",
+                            "className": "text-2xl font-bold text-white mb-3"
+                          },
+                          "position": { "left": 0, "top": 90 },
+                          "size": { "width": 300, "height": 40 }
+                        },
+                        {
+                          "id": "card-1-desc",
+                          "type": "text",
+                          "props": {
+                            "content": "Deploy in seconds with our optimized infrastructure",
+                            "className": "text-gray-300 text-sm leading-relaxed"
+                          },
+                          "position": { "left": 0, "top": 140 },
+                          "size": { "width": 300, "height": 60 }
+                        },
+                        {
+                          "id": "card-1-badges",
+                          "type": "container",
+                          "props": {
+                            "className": "flex flex-wrap gap-2 mt-4",
+                            "children": [
+                              {
+                                "id": "badge-1-1",
+                                "type": "text",
+                                "props": {
+                                  "content": "React 18",
+                                  "className": "px-3 py-1 bg-blue-500/20 text-blue-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 0, "top": 0 },
+                                "size": { "width": 80, "height": 28 }
+                              },
+                              {
+                                "id": "badge-1-2",
+                                "type": "text",
+                                "props": {
+                                  "content": "TypeScript",
+                                  "className": "px-3 py-1 bg-purple-500/20 text-purple-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 90, "top": 0 },
+                                "size": { "width": 90, "height": 28 }
+                              }
+                            ]
+                          },
+                          "position": { "left": 0, "top": 210 },
+                          "size": { "width": 300, "height": 40 }
+                        }
+                      ]
+                    },
+                    "position": { "left": 0, "top": 0 },
+                    "size": { "width": 350, "height": 280 }
+                  },
+                  {
+                    "id": "card-2",
+                    "type": "container",
+                    "props": {
+                      "className": "bg-white/10 backdrop-blur-lg rounded-2xl p-6 hover:bg-white/20 transition-all duration-300 border border-white/20",
+                      "children": [
+                        {
+                          "id": "card-2-icon",
+                          "type": "text",
+                          "props": {
+                            "content": "🎨",
+                            "className": "text-6xl mb-4"
+                          },
+                          "position": { "left": 0, "top": 0 },
+                          "size": { "width": 80, "height": 80 }
+                        },
+                        {
+                          "id": "card-2-title",
+                          "type": "text",
+                          "props": {
+                            "content": "Beautiful Design",
+                            "className": "text-2xl font-bold text-white mb-3"
+                          },
+                          "position": { "left": 0, "top": 90 },
+                          "size": { "width": 300, "height": 40 }
+                        },
+                        {
+                          "id": "card-2-desc",
+                          "type": "text",
+                          "props": {
+                            "content": "Stunning UI components built with Tailwind CSS",
+                            "className": "text-gray-300 text-sm leading-relaxed"
+                          },
+                          "position": { "left": 0, "top": 140 },
+                          "size": { "width": 300, "height": 60 }
+                        },
+                        {
+                          "id": "card-2-badges",
+                          "type": "container",
+                          "props": {
+                            "className": "flex flex-wrap gap-2 mt-4",
+                            "children": [
+                              {
+                                "id": "badge-2-1",
+                                "type": "text",
+                                "props": {
+                                  "content": "Tailwind",
+                                  "className": "px-3 py-1 bg-cyan-500/20 text-cyan-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 0, "top": 0 },
+                                "size": { "width": 80, "height": 28 }
+                              },
+                              {
+                                "id": "badge-2-2",
+                                "type": "text",
+                                "props": {
+                                  "content": "Responsive",
+                                  "className": "px-3 py-1 bg-green-500/20 text-green-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 90, "top": 0 },
+                                "size": { "width": 95, "height": 28 }
+                              }
+                            ]
+                          },
+                          "position": { "left": 0, "top": 210 },
+                          "size": { "width": 300, "height": 40 }
+                        }
+                      ]
+                    },
+                    "position": { "left": 370, "top": 0 },
+                    "size": { "width": 350, "height": 280 }
+                  },
+                  {
+                    "id": "card-3",
+                    "type": "container",
+                    "props": {
+                      "className": "bg-white/10 backdrop-blur-lg rounded-2xl p-6 hover:bg-white/20 transition-all duration-300 border border-white/20",
+                      "children": [
+                        {
+                          "id": "card-3-icon",
+                          "type": "text",
+                          "props": {
+                            "content": "⚡",
+                            "className": "text-6xl mb-4"
+                          },
+                          "position": { "left": 0, "top": 0 },
+                          "size": { "width": 80, "height": 80 }
+                        },
+                        {
+                          "id": "card-3-title",
+                          "type": "text",
+                          "props": {
+                            "content": "Performance",
+                            "className": "text-2xl font-bold text-white mb-3"
+                          },
+                          "position": { "left": 0, "top": 90 },
+                          "size": { "width": 300, "height": 40 }
+                        },
+                        {
+                          "id": "card-3-desc",
+                          "type": "text",
+                          "props": {
+                            "content": "Optimized for speed with code splitting and lazy loading",
+                            "className": "text-gray-300 text-sm leading-relaxed"
+                          },
+                          "position": { "left": 0, "top": 140 },
+                          "size": { "width": 300, "height": 60 }
+                        },
+                        {
+                          "id": "card-3-badges",
+                          "type": "container",
+                          "props": {
+                            "className": "flex flex-wrap gap-2 mt-4",
+                            "children": [
+                              {
+                                "id": "badge-3-1",
+                                "type": "text",
+                                "props": {
+                                  "content": "Next.js 14",
+                                  "className": "px-3 py-1 bg-amber-500/20 text-amber-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 0, "top": 0 },
+                                "size": { "width": 85, "height": 28 }
+                              },
+                              {
+                                "id": "badge-3-2",
+                                "type": "text",
+                                "props": {
+                                  "content": "Server Components",
+                                  "className": "px-3 py-1 bg-rose-500/20 text-rose-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 95, "top": 0 },
+                                "size": { "width": 140, "height": 28 }
+                              }
+                            ]
+                          },
+                          "position": { "left": 0, "top": 210 },
+                          "size": { "width": 300, "height": 40 }
+                        }
+                      ]
+                    },
+                    "position": { "left": 740, "top": 0 },
+                    "size": { "width": 350, "height": 280 }
+                  },
+                  {
+                    "id": "card-4",
+                    "type": "container",
+                    "props": {
+                      "className": "bg-white/10 backdrop-blur-lg rounded-2xl p-6 hover:bg-white/20 transition-all duration-300 border border-white/20",
+                      "children": [
+                        {
+                          "id": "card-4-icon",
+                          "type": "text",
+                          "props": {
+                            "content": "🔒",
+                            "className": "text-6xl mb-4"
+                          },
+                          "position": { "left": 0, "top": 0 },
+                          "size": { "width": 80, "height": 80 }
+                        },
+                        {
+                          "id": "card-4-title",
+                          "type": "text",
+                          "props": {
+                            "content": "Secure by Default",
+                            "className": "text-2xl font-bold text-white mb-3"
+                          },
+                          "position": { "left": 0, "top": 90 },
+                          "size": { "width": 300, "height": 40 }
+                        },
+                        {
+                          "id": "card-4-desc",
+                          "type": "text",
+                          "props": {
+                            "content": "Enterprise-grade security with built-in protections",
+                            "className": "text-gray-300 text-sm leading-relaxed"
+                          },
+                          "position": { "left": 0, "top": 140 },
+                          "size": { "width": 300, "height": 60 }
+                        },
+                        {
+                          "id": "card-4-badges",
+                          "type": "container",
+                          "props": {
+                            "className": "flex flex-wrap gap-2 mt-4",
+                            "children": [
+                              {
+                                "id": "badge-4-1",
+                                "type": "text",
+                                "props": {
+                                  "content": "Auth.js",
+                                  "className": "px-3 py-1 bg-indigo-500/20 text-indigo-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 0, "top": 0 },
+                                "size": { "width": 75, "height": 28 }
+                              },
+                              {
+                                "id": "badge-4-2",
+                                "type": "text",
+                                "props": {
+                                  "content": "Encrypted",
+                                  "className": "px-3 py-1 bg-teal-500/20 text-teal-300 rounded-full text-xs font-medium"
+                                },
+                                "position": { "left": 85, "top": 0 },
+                                "size": { "width": 85, "height": 28 }
+                              }
+                            ]
+                          },
+                          "position": { "left": 0, "top": 210 },
+                          "size": { "width": 300, "height": 40 }
+                        }
+                      ]
+                    },
+                    "position": { "left": 1110, "top": 0 },
+                    "size": { "width": 350, "height": 280 }
+                  }
+                ]
+              },
+              "position": { "left": 0, "top": 0 },
+              "size": { "width": 1480, "height": 300 }
+            }
+          ]
+        },
+        "position": { "left": 0, "top": 0 },
+        "size": { "width": 1520, "height": 350 }
+      }
+    ],
+    "metadata": {}
+  }
+}

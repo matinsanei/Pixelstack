@@ -76,8 +76,13 @@ export const db = new Proxy({} as DrizzleInstance, {
     if (!dbInstance) {
       if (isDev) {
         logger.debug(`Database not available - operation skipped: ${String(prop)}`);
-        // Return mock functions for dev mode
-        return () => Promise.resolve({ rows: [] });
+        // Return chainable mock functions for dev mode
+        const mockChain: any = () => mockChain;
+        mockChain.values = () => mockChain;
+        mockChain.execute = () => Promise.resolve({ rows: [] });
+        mockChain.then = (resolve: any) => Promise.resolve({ rows: [] }).then(resolve);
+        mockChain.catch = () => mockChain;
+        return mockChain;
       }
       throw new Error('Database not connected');
     }
