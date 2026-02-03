@@ -1,7 +1,6 @@
 /**
  * Mix Blend Mode Plugin Tests
- * Unit tests for blend mode effects
- */
+ * Unit tests for blend mode effects * @vitest-environment jsdom */
 
 import { describe, it, expect } from 'vitest';
 import { MixBlendModePlugin, MixBlendModePresets } from '../plugins/blend-mode';

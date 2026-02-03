@@ -30,11 +30,14 @@ export function sanitizeClassName(className: string | undefined): string {
 
   // Whitelist: Tailwind patterns only
   const allowedPatterns = [
-    // Utilities: text-*, bg-*, border-*, etc.
-    /^[a-z-]+:[a-z-]+$/,
+    // Simple utilities: grid, flex, block, inline, etc.
+    /^[a-z]+$/,
     
-    // With values: text-sm, p-4, mt-2, etc.
-    /^[a-z-]+(-[a-z0-9]+)+$/,
+    // With single value: text-sm, p-4, mt-2, gap-4, grid-cols-2, etc.
+    /^[a-z]+(-[a-z0-9]+)+$/,
+    
+    // With colon (variant): text-*, bg-*, border-*, etc.
+    /^[a-z-]+:[a-z-]+$/,
     
     // Responsive: md:text-lg, lg:p-8, etc.
     /^(sm|md|lg|xl|2xl):[a-z-]+(-[a-z0-9]+)*$/,
@@ -46,7 +49,7 @@ export function sanitizeClassName(className: string | undefined): string {
     /^dark:[a-z-]+(-[a-z0-9]+)*$/,
     
     // Combined: md:hover:text-blue-500
-    /^(sm|md|lg|xl|2xl):(hover|focus|active):[a-z-]+(-[a-z0-9]+)*$/,
+    /^(sm|md|lg|xl|2xl):(hover|focus|active|dark):[a-z-]+(-[a-z0-9]+)*$/,
   ];
 
   // Blocklist: Dangerous patterns

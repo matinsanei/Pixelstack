@@ -15,6 +15,8 @@ import type {
   StrapiMedia,
 } from '../types/transformer.js';
 import { logger } from '../config/logger.js';
+import { sanitizeClassName, sanitizeUrl } from '../utils/sanitize.js';
+import { randomUUID } from 'crypto';
 
 /**
  * Get full Strapi media URL
@@ -75,6 +77,22 @@ abstract class BaseStrategy implements ComponentStrategy {
     
     return [];
   }
+
+  /**
+   * Sanitize string value (removes scripts, dangerous URLs)
+   */
+  protected sanitize(value: any): any {
+    if (typeof value === 'string') {
+      // Remove script tags
+      let sanitized = value.replace(/<script[^>]*>.*?<\/script>/gi, '');
+      // Remove javascript: protocols
+      sanitized = sanitized.replace(/javascript:/gi, '');
+      // Remove on* event handlers
+      sanitized = sanitized.replace(/\s*on\w+\s*=/gi, '');
+      return sanitized;
+    }
+    return value;
+  }
 }
 
 /**
@@ -86,18 +104,19 @@ class HeroStrategy extends BaseStrategy {
 
   transform(component: StrapiComponent, context: TransformContext): Element {
     return {
+      id: randomUUID(),
       type: this.targetType,
       attributes: {
-        title: component.title || '',
-        subtitle: component.subtitle || '',
-        description: component.description || '',
+        title: this.sanitize(component.title) || '',
+        subtitle: this.sanitize(component.subtitle) || '',
+        description: this.sanitize(component.description) || '',
         backgroundImage: this.getMediaUrl(component.backgroundImage, context),
-        ctaText: component.ctaText || 'Learn More',
-        ctaLink: component.ctaLink || '#',
+        ctaText: this.sanitize(component.ctaText) || 'Learn More',
+        ctaLink: sanitizeUrl(component.ctaLink || '#'),
         variant: component.variant || 'default',
         showParticles: component.showParticles ?? true,
       },
-      className: component.className,
+      className: component.className ? sanitizeClassName(component.className) : undefined,
     };
   }
 }
@@ -111,16 +130,17 @@ class ButtonStrategy extends BaseStrategy {
 
   transform(component: StrapiComponent, context: TransformContext): Element {
     return {
+      id: randomUUID(),
       type: this.targetType,
       attributes: {
-        children: component.text || component.label || 'Button',
+        children: this.sanitize(component.text || component.label) || 'Button',
         variant: component.variant || 'primary',
         size: component.size || 'md',
-        href: component.link || component.href,
+        href: sanitizeUrl(component.link || component.href),
         disabled: component.disabled || false,
         onClick: component.onClick,
       },
-      className: component.className,
+      className: component.className ? sanitizeClassName(component.className) : undefined,
     };
   }
 }
@@ -134,15 +154,16 @@ class CardStrategy extends BaseStrategy {
 
   transform(component: StrapiComponent, context: TransformContext): Element {
     return {
+      id: randomUUID(),
       type: this.targetType,
       attributes: {
-        title: component.title || '',
-        description: component.description || '',
+        title: this.sanitize(component.title) || '',
+        description: this.sanitize(component.description) || '',
         image: this.getMediaUrl(component.image, context),
         variant: component.variant || 'default',
         showBorder: component.showBorder ?? true,
       },
-      className: component.className,
+      className: component.className ? sanitizeClassName(component.className) : undefined,
     };
   }
 }
@@ -162,6 +183,7 @@ class FallbackStrategy implements ComponentStrategy {
     logger.warn({ component: component.__component }, 'Using fallback strategy for unmapped component');
     
     return {
+      id: randomUUID(),
       type: 'container',
       attributes: {
         'data-strapi-component': component.__component,
@@ -228,6 +250,11 @@ class TransformerService {
     const strategiesUsed = new Set<string>();
     const warnings: string[] = [];
     const unmappedComponents: string[] = [];
+
+    // Handle null/undefined input
+    if (!strapiComponents) {
+      return { elements, metadata: { componentsTransformed: 0, strategiesUsed: [], warnings, unmappedComponents } };
+    }
 
     for (const component of strapiComponents) {
       try {

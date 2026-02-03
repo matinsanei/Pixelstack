@@ -1,6 +1,7 @@
 /**
  * Backdrop Filter Plugin Tests
  * Unit tests for backdrop-filter effects
+ * @vitest-environment jsdom
  */
 
 import { describe, it, expect } from 'vitest';

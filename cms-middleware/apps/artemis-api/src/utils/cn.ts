@@ -15,22 +15,24 @@ const CONFLICT_GROUPS = {
   margin: /^m[xytblr]?-/,
   width: /^w-/,
   height: /^h-/,
-  display: /^(block|inline|flex|grid|hidden)/,
-  position: /^(static|relative|absolute|fixed|sticky)/,
-  textAlign: /^text-(left|center|right|justify)/,
-  fontSize: /^text-(xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|8xl|9xl)/,
-  fontWeight: /^font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black)/,
+  display: /^(block|inline|flex|grid|hidden)$/,  // Must match exactly (with $)
+  position: /^(static|relative|absolute|fixed|sticky)$/,
+  textAlign: /^text-(left|center|right|justify)$/,
+  fontSize: /^text-(xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|8xl|9xl)$/,
+  fontWeight: /^font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black)$/,
   textColor: /^text-/,
   bgColor: /^bg-/,
   borderColor: /^border-/,
   borderWidth: /^border(-[0-9]+)?$/,
   borderRadius: /^rounded/,
   gap: /^gap-/,
-  flexDirection: /^flex-(row|col)/,
+  flexDirection: /^flex-(row|col)$/,
   justifyContent: /^justify-/,
   alignItems: /^items-/,
   opacity: /^opacity-/,
   zIndex: /^z-/,
+  gridCols: /^grid-cols-/,  // Separate from display
+  gridRows: /^grid-rows-/,
 };
 
 /**

@@ -495,6 +495,7 @@ ${vars}
       container: 'div',
       image: 'img',
       input: 'input',
+      form: 'form',
       card: 'div',
     };
 
@@ -741,14 +742,21 @@ ${vars}
   private buildChildren(element: Element): (t.JSXElement | t.JSXText | t.JSXExpressionContainer)[] {
     const children: (t.JSXElement | t.JSXText | t.JSXExpressionContainer)[] = [];
 
-    // Text content
-    if (element.type === 'text' && (element as any).content) {
-      children.push(t.jsxText((element as any).content));
-    }
-
-    // Button label
-    if (element.type === 'button' && (element as any).label) {
-      children.push(t.jsxText((element as any).label));
+    // Text content - support both 'content' and 'text' properties for ANY element type
+    const textContent = (element as any).content || (element as any).text;
+    if (textContent && typeof textContent === 'string') {
+      // Check if text contains data bindings {{variable}}
+      if (textContent.includes('{{') && textContent.includes('}}')) {
+        const bindingExpr = this.parseDataBinding(textContent);
+        if (bindingExpr) {
+          children.push(t.jsxExpressionContainer(bindingExpr));
+        } else {
+          // Fallback if parsing fails
+          children.push(t.jsxText(textContent));
+        }
+      } else {
+        children.push(t.jsxText(textContent));
+      }
     }
 
     // Child elements
