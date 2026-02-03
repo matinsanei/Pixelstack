@@ -6,16 +6,15 @@
  */
 
 import { Router } from 'express';
-import { z, type ZodError } from 'zod';
 import { transformerService } from '../services/transformer.service.js';
 import type { StrapiComponent } from '../types/transformer.js';
-import type { Response } from 'express';
 
 const router = Router();
 
 /**
  * Handle Zod validation errors
  */
+/*
 function handleValidationError(error: ZodError, res: Response): Response {
   const validationErrors: Record<string, string[]> = {};
 
@@ -33,6 +32,7 @@ function handleValidationError(error: ZodError, res: Response): Response {
     data: { errors: validationErrors },
   });
 }
+*/
 
 /**
  * Success response helper
@@ -51,13 +51,14 @@ function successResponse(data: unknown, message?: string) {
 /**
  * Request validation schema
  */
+/*
 const TransformRequestSchema = z.object({
-  components: z.array(z.record(z.any())).min(1),
+  components: z.array(z.record(z.string(), z.any())).min(1),
   context: z.object({
     strapiBaseUrl: z.string().url().optional(),
     locale: z.string().optional(),
-    designTokens: z.record(z.any()).optional(),
-    metadata: z.record(z.any()).optional(),
+    designTokens: z.record(z.string(), z.any()).optional(),
+    metadata: z.record(z.string(), z.any()).optional(),
   }).optional(),
   generateCode: z.boolean().optional(),
   codeOptions: z.object({
@@ -67,6 +68,7 @@ const TransformRequestSchema = z.object({
     serverComponent: z.boolean().optional(),
   }).optional(),
 });
+*/
 
 /**
  * POST /api/transform/strapi
@@ -115,7 +117,7 @@ router.post('/strapi', async (req, res, next) => {
       );
     }
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -176,7 +178,7 @@ router.post('/preview', async (req, res, next) => {
       )
     );
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -219,7 +221,7 @@ router.get('/preview/:snapshotId', async (req, res, next) => {
       successResponse(snapshot, 'Snapshot retrieved')
     );
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -233,9 +235,9 @@ router.get('/strategies', async (_req, res) => {
   // Access private strategies map via reflection (dev only)
   const strategies = (transformerService as any).strategies;
   
-  const strategyList = Array.from(strategies.entries()).map(([name, strategy]: [string, any]) => ({
-    componentName: name,
-    targetType: strategy.targetType,
+  const strategyList = Array.from(strategies.entries()).map((entry: any) => ({
+    componentName: entry[0],
+    targetType: entry[1].targetType,
   }));
 
   return res.json(

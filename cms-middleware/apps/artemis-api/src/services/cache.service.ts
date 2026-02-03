@@ -14,7 +14,7 @@ class CacheService {
   private client: Redis;
   private isConnected: boolean = false;
   private connectionAttempts: number = 0;
-  private readonly maxConnectionAttempts = 5;
+  // private readonly _maxConnectionAttempts = 5;
 
   constructor() {
     const redisConfig = {
@@ -76,7 +76,7 @@ class CacheService {
       if (!isDev || this.connectionAttempts <= 1) {
         logger.error(
           { 
-            error: isDev ? { code: error.code } : error,
+            error: isDev ? { code: (error as any).code } : error,
             host: this.client.options.host,
             port: this.client.options.port
           }, 

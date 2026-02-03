@@ -10,6 +10,7 @@
 import { drizzle as drizzlePostgres } from 'drizzle-orm/postgres-js';
 import { drizzle as drizzleSQLite } from 'drizzle-orm/better-sqlite3';
 import postgres from 'postgres';
+// @ts-expect-error - better-sqlite3 types not available
 import Database from 'better-sqlite3';
 import * as schema from './schema.js';
 import { logger } from '../config/logger.js';
@@ -137,7 +138,7 @@ export async function testConnection(retries = 3): Promise<boolean> {
   // If already using SQLite, just test it
   if (dbMode === 'sqlite' && sqliteClient) {
     try {
-      const result = sqliteClient.prepare('SELECT 1 as test').get();
+      sqliteClient.prepare('SELECT 1 as test').get();
       logger.info('✅ SQLite database connection verified');
       return true;
     } catch (error) {
@@ -256,7 +257,9 @@ export async function healthCheck(): Promise<{
   const start = Date.now();
   
   try {
-    await client`SELECT 1`;
+    if (postgresClient) {
+      await postgresClient`SELECT 1`;
+    }
     const latency = Date.now() - start;
     
     return {

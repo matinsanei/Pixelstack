@@ -134,7 +134,7 @@ async function startServer(): Promise<void> {
 
     // Connect to cache (Redis or Mock)
     try {
-      const cache = await getCacheService();
+      await getCacheService();
       logger.info('✅ Cache service initialized');
     } catch (error) {
       logger.warn('⚠️  Failed to initialize cache - continuing without cache');

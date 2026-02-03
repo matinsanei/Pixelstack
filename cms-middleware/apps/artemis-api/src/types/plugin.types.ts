@@ -641,7 +641,7 @@ export const PluginParameterSchema = z.object({
   required: z.boolean(),
   defaultValue: z.any().optional(),
   description: z.string().optional(),
-  validation: z.record(z.any()).optional(),
+  validation: z.record(z.string(), z.any()).optional(),
   example: z.any().optional()
 });
 
@@ -701,7 +701,7 @@ export const PluginConfigSchemaSchema = z.object({
   required: z.boolean(),
   defaultValue: z.any().optional(),
   description: z.string().optional(),
-  validation: z.record(z.any()).optional()
+  validation: z.record(z.string(), z.any()).optional()
 });
 
 export const PluginManifestSchema = z.object({
@@ -751,7 +751,7 @@ export const ActionBindingSchema = z.object({
   trigger: z.string(),
   pluginInstanceId: z.string(),
   actionId: z.string(),
-  inputMapping: z.record(z.any()),
+  inputMapping: z.record(z.string(), z.any()),
   outputMapping: z.object({
     target: z.string(),
     transform: z.string().optional()

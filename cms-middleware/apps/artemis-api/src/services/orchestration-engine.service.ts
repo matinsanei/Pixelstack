@@ -22,8 +22,7 @@ import {
 } from '../types/plugin.types.js';
 import { pluginRegistry } from './plugin-registry.service.js';
 import * as t from '@babel/types';
-import generate from '@babel/generator';
-import { logger } from '../lib/logger.js';
+import { logger } from '../config/logger.js';
 
 /**
  * State Type Classification
@@ -155,11 +154,11 @@ export class OrchestrationEngineService {
   /**
    * Analyze plugin actions and determine which need Suspense
    */
-  public analyzeAsyncActions(
+  public async analyzeAsyncActions(
     pluginInstance: PluginInstance,
     actionBindings: ActionBinding[]
-  ): { needsSuspense: boolean; asyncActions: PluginAction[] } {
-    const plugin = pluginRegistry.getPlugin(pluginInstance.pluginId);
+  ): Promise<{ needsSuspense: boolean; asyncActions: PluginAction[] }> {
+    const plugin = await pluginRegistry.getPlugin(pluginInstance.pluginId);
     if (!plugin) {
       return { needsSuspense: false, asyncActions: [] };
     }
@@ -167,7 +166,7 @@ export class OrchestrationEngineService {
     const asyncActions: PluginAction[] = [];
     
     for (const binding of actionBindings) {
-      const action = plugin.manifest.actions.find(a => a.id === binding.actionId);
+      const action = plugin.manifest.actions.find((a: any) => a.id === binding.actionId);
       if (!action) continue;
       
       // Async actions that fetch data need Suspense
@@ -189,14 +188,14 @@ export class OrchestrationEngineService {
   /**
    * Build state metadata for orchestration
    */
-  public buildStateMetadata(
+  public async buildStateMetadata(
     pluginInstances: PluginInstance[],
-    stateBindings: StateBinding[]
-  ): Map<string, StateMetadata> {
+    _stateBindings: StateBinding[]
+  ): Promise<Map<string, StateMetadata>> {
     const metadata = new Map<string, StateMetadata>();
     
     for (const instance of pluginInstances) {
-      const plugin = pluginRegistry.getPlugin(instance.pluginId);
+      const plugin = await pluginRegistry.getPlugin(instance.pluginId);
       if (!plugin) continue;
       
       for (const stateHook of plugin.manifest.stateHooks) {
@@ -332,7 +331,7 @@ export class OrchestrationEngineService {
    */
   private wrapWithErrorBoundary(
     componentAST: t.File,
-    errorFallback?: string
+    _errorFallback?: string
   ): t.File {
     // Add error boundary import
     const errorBoundaryImport = t.importDeclaration(
@@ -509,20 +508,20 @@ export class OrchestrationEngineService {
   /**
    * Generate complete orchestration context
    */
-  public buildOrchestrationContext(
+  public async buildOrchestrationContext(
     projectId: string,
     componentId: string,
     pluginInstances: PluginInstance[],
     actionBindings: ActionBinding[],
     stateBindings: StateBinding[]
-  ): OrchestrationContext {
+  ): Promise<OrchestrationContext> {
     // Build state metadata
-    const stateMetadata = this.buildStateMetadata(pluginInstances, stateBindings);
+    const stateMetadata = await this.buildStateMetadata(pluginInstances, stateBindings);
     
     // Analyze async actions for Suspense
     let needsSuspense = false;
     for (const instance of pluginInstances) {
-      const analysis = this.analyzeAsyncActions(instance, actionBindings);
+      const analysis = await this.analyzeAsyncActions(instance, actionBindings);
       if (analysis.needsSuspense) {
         needsSuspense = true;
         break;
@@ -531,7 +530,7 @@ export class OrchestrationEngineService {
     
     // Check if any domain state exists for SSR
     const hasDomainState = Array.from(stateMetadata.values()).some(
-      meta => meta.type === StateType.DOMAIN
+      (meta: any) => meta.type === StateType.DOMAIN
     );
     
     return {
@@ -582,12 +581,18 @@ export class OrchestrationEngineService {
       if (componentFunc && t.isBlockStatement(componentFunc.body)) {
         // Insert sync hooks after existing hooks
         const bodyStatements = componentFunc.body.body;
-        const lastHookIndex = bodyStatements.findLastIndex(
-          stmt => t.isExpressionStatement(stmt) &&
-                 t.isCallExpression(stmt.expression) &&
-                 t.isIdentifier(stmt.expression.callee) &&
-                 stmt.expression.callee.name.startsWith('use')
-        );
+        // Find last hook index (using reverse iteration instead of findLastIndex for ES2022 compatibility)
+        let lastHookIndex = -1;
+        for (let i = bodyStatements.length - 1; i >= 0; i--) {
+          const stmt = bodyStatements[i];
+          if (t.isExpressionStatement(stmt) &&
+              t.isCallExpression(stmt.expression) &&
+              t.isIdentifier(stmt.expression.callee) &&
+              stmt.expression.callee.name.startsWith('use')) {
+            lastHookIndex = i;
+            break;
+          }
+        }
         
         if (lastHookIndex !== -1) {
           bodyStatements.splice(lastHookIndex + 1, 0, ...syncHooks);

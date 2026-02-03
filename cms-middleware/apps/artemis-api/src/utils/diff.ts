@@ -81,7 +81,7 @@ export function calculateCanvasDiff(
   newElements.forEach(el => el.id && newMap.set(el.id, el));
 
   // Find removed elements
-  for (const [id, element] of oldMap) {
+  for (const [id, _element] of oldMap) {
     if (!newMap.has(id)) {
       removedElements.push(id);
       operations.push({

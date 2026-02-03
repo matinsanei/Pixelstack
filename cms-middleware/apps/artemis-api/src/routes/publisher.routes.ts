@@ -35,7 +35,7 @@ publisherRouter.post('/publish', async (req, res) => {
     const validation = CanvasStateSchema.safeParse(canvasState);
     if (!validation.success) {
       // Format Zod errors for client consumption
-      const formattedErrors = validation.error.errors.map(err => ({
+      const formattedErrors = validation.error.issues.map(err => ({
         path: err.path.join('.'),
         message: err.message,
         code: err.code,
@@ -71,13 +71,13 @@ publisherRouter.post('/publish', async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       data: result
     });
   } catch (error: any) {
     logger.error({ error }, 'Publish endpoint error');
-    res.status(500).json({
+    return res.status(500).json({
       error: error.message || 'Internal server error'
     });
   }
@@ -102,7 +102,7 @@ publisherRouter.post('/publish/batch', async (req, res) => {
 
     const failedCount = results.filter(r => !r.success).length;
 
-    res.json({
+    return res.json({
       success: failedCount === 0,
       total: results.length,
       succeeded: results.length - failedCount,
@@ -111,7 +111,7 @@ publisherRouter.post('/publish/batch', async (req, res) => {
     });
   } catch (error: any) {
     logger.error({ error }, 'Batch publish error');
-    res.status(500).json({
+    return res.status(500).json({
       error: error.message || 'Internal server error'
     });
   }
@@ -134,13 +134,13 @@ publisherRouter.delete('/publish/:componentName', async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       message: `Component ${componentName} unpublished`
     });
   } catch (error: any) {
     logger.error({ error }, 'Unpublish error');
-    res.status(500).json({
+    return res.status(500).json({
       error: error.message || 'Internal server error'
     });
   }
@@ -174,7 +174,7 @@ publisherRouter.get('/status/:componentName', async (req, res) => {
  * 
  * List all published components
  */
-publisherRouter.get('/list', async (req, res) => {
+publisherRouter.get('/list', async (_req, res) => {
   try {
     const components = await diskManager.listComponents();
 
@@ -196,7 +196,7 @@ publisherRouter.get('/list', async (req, res) => {
  * 
  * Get current registry content
  */
-publisherRouter.get('/registry', async (req, res) => {
+publisherRouter.get('/registry', async (_req, res) => {
   try {
     const registryContent = await registryGenerator.generateRegistry();
 
@@ -217,7 +217,7 @@ publisherRouter.get('/registry', async (req, res) => {
  * 
  * Force regenerate registry file
  */
-publisherRouter.post('/registry/regenerate', async (req, res) => {
+publisherRouter.post('/registry/regenerate', async (_req, res) => {
   try {
     const indexPath = await registryGenerator.writeRegistry();
 
@@ -239,7 +239,7 @@ publisherRouter.post('/registry/regenerate', async (req, res) => {
  * 
  * Validate registry is in sync with disk
  */
-publisherRouter.get('/registry/validate', async (req, res) => {
+publisherRouter.get('/registry/validate', async (_req, res) => {
   try {
     const validation = await registryGenerator.validateRegistry();
 
@@ -272,13 +272,13 @@ publisherRouter.get('/vault/:componentName', async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       data: vaultEntry
     });
   } catch (error: any) {
     logger.error({ error }, 'Vault retrieval error');
-    res.status(500).json({
+    return res.status(500).json({
       error: error.message || 'Internal server error'
     });
   }
@@ -314,7 +314,7 @@ publisherRouter.get('/vault/:componentName/history', async (req, res) => {
  * 
  * Get filesystem and vault statistics
  */
-publisherRouter.get('/stats', async (req, res) => {
+publisherRouter.get('/stats', async (_req, res) => {
   try {
     const [diskStats, vaultStats] = await Promise.all([
       diskManager.getStats(),
@@ -341,7 +341,7 @@ publisherRouter.get('/stats', async (req, res) => {
  * 
  * Clean old backups (maintenance endpoint)
  */
-publisherRouter.post('/cleanup', async (req, res) => {
+publisherRouter.post('/cleanup', async (_req, res) => {
   try {
     const deletedCount = await diskManager.cleanOldBackups();
 
@@ -379,13 +379,13 @@ publisherRouter.get('/component/:componentName', async (req, res) => {
     // Get version from vault if available
     let versionHash = 'unknown';
     try {
-      const vaultEntry = await componentVault.getVersion(componentName, 'latest');
+      const vaultEntry = await componentVault.retrieve(componentName);
       versionHash = vaultEntry?.version_hash || 'unknown';
     } catch (vaultError) {
       logger.debug({ componentName }, 'Could not fetch version from vault');
     }
 
-    res.json({
+    return res.json({
       componentName,
       code: componentCode,
       versionHash,
@@ -401,7 +401,7 @@ publisherRouter.get('/component/:componentName', async (req, res) => {
       });
     }
     
-    res.status(500).json({
+    return res.status(500).json({
       error: error.message || 'Internal server error'
     });
   }

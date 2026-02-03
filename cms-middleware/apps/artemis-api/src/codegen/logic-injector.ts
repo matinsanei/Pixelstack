@@ -21,8 +21,7 @@ import {
   PluginCodegenContext, 
   ActionBinding, 
   StateBinding,
-  PluginInstance,
-  PluginContext 
+  PluginInstance
 } from '../types/plugin.types.js';
 import { pluginRegistry } from '../services/plugin-registry.service.js';
 import { orchestrationEngine } from '../services/orchestration-engine.service.js';
@@ -189,7 +188,7 @@ export class LogicInjectionEngine {
       if (t.isFunctionDeclaration(componentDeclaration)) {
         componentBody = componentDeclaration.body;
       } else if (t.isVariableDeclaration(componentDeclaration)) {
-        const init = componentDeclaration.declarations[0].init;
+        const init = componentDeclaration.declarations[0]?.init;
         if (t.isArrowFunctionExpression(init)) {
           if (t.isBlockStatement(init.body)) {
             componentBody = init.body;
@@ -239,7 +238,7 @@ export class LogicInjectionEngine {
     const match = statement.match(/import\s+\{([^}]+)\}\s+from/);
     if (!match) return [];
 
-    const specifiers = match[1].split(',').map(s => s.trim());
+    const specifiers = match[1]!.split(',').map(s => s.trim());
     return specifiers.map(name =>
       t.importSpecifier(t.identifier(name), t.identifier(name))
     );
@@ -255,7 +254,7 @@ export class LogicInjectionEngine {
       if (!match) return null;
 
       const [, variables, hookName, configStr] = match;
-      const varNames = variables.split(',').map(v => v.trim());
+      const varNames = variables!.split(',').map(v => v.trim());
 
       const properties = varNames.map(name =>
         t.objectProperty(t.identifier(name), t.identifier(name), false, true)
@@ -263,16 +262,16 @@ export class LogicInjectionEngine {
 
       let configArg: t.Expression;
       try {
-        const config = JSON.parse(configStr);
+        const config = JSON.parse(configStr!);
         configArg = this.valueToAST(config);
       } catch {
-        configArg = t.identifier(configStr);
+        configArg = t.identifier(configStr!);
       }
 
       return t.variableDeclaration('const', [
         t.variableDeclarator(
           t.objectPattern(properties),
-          t.callExpression(t.identifier(hookName), [configArg])
+          t.callExpression(t.identifier(hookName!), [configArg])
         )
       ]);
     } catch (error) {
@@ -523,7 +522,7 @@ export class LogicInjectionEngine {
     let finalAST = this.injectLogic(baseAST, contexts);
 
     // Build orchestration context
-    const pluginInstances = contexts.map(ctx => ctx.plugin);
+    const pluginInstances = Array.from(contexts.values()).map((ctx: PluginCodegenContext) => ctx.plugin);
     const actionBindings: ActionBinding[] = [];
     const stateBindings: StateBinding[] = [];
 
@@ -540,7 +539,7 @@ export class LogicInjectionEngine {
     }
 
     // Apply orchestration (Suspense, state sync, SSR)
-    const orchestrationContext = orchestrationEngine.buildOrchestrationContext(
+    const orchestrationContext = await orchestrationEngine.buildOrchestrationContext(
       projectId,
       canvasState.id || 'component',
       pluginInstances,
@@ -567,7 +566,7 @@ export class LogicInjectionEngine {
   /**
    * Generate base component AST (placeholder - integrate with existing generator)
    */
-  private generateBaseComponent(canvasState: any): t.File {
+  private generateBaseComponent(_canvasState: any): t.File {
     // This would call the existing generator.ts logic
     // For now, return a minimal component
     const component = t.functionDeclaration(

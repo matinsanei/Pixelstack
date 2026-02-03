@@ -32,7 +32,7 @@ async function tableExists(tableName: string): Promise<boolean> {
       );
     `;
     
-    const result = await db.raw(query, [tableName]);
+    const result = await (db as any).$client.unsafe(query, [tableName]);
     return result?.rows?.[0]?.exists || false;
   } catch (error) {
     logger.debug({ error, tableName }, 'Table existence check failed');

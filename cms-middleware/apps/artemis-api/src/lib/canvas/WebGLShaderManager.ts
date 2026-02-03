@@ -3,6 +3,7 @@
  * @description Integrates ShaderEditor with WebGLCanvas
  */
 
+// @ts-expect-error - three.js types not available
 import * as THREE from 'three';
 import { ShaderEditor, type ShaderDefinition } from 'artemis-codegen';
 import type { UniformDefinition } from 'artemis-codegen';

@@ -19,7 +19,7 @@ export function isDevMode(): boolean {
  * Development mode auth bypass middleware
  * Skips API Key and JWT verification when DEV_MODE=true
  */
-export function devModeBypass(req: Request, res: Response, next: NextFunction): void {
+export function devModeBypass(req: Request, _res: Response, next: NextFunction): void {
   if (isDevMode()) {
     // Mock authenticated user for dev mode
     (req as any).user = {
@@ -51,6 +51,7 @@ export function conditionalAuth(authMiddleware: (req: Request, res: Response, ne
   return (req: Request, res: Response, next: NextFunction): void => {
     if (isDevMode()) {
       devModeBypass(req, res, next);
+      next();
     } else {
       authMiddleware(req, res, next);
     }
@@ -61,7 +62,7 @@ export function conditionalAuth(authMiddleware: (req: Request, res: Response, ne
  * Dev mode indicator middleware
  * Adds X-Dev-Mode header to responses
  */
-export function devModeIndicator(req: Request, res: Response, next: NextFunction): void {
+export function devModeIndicator(_req: Request, res: Response, next: NextFunction): void {
   if (isDevMode()) {
     res.setHeader('X-Dev-Mode', 'enabled');
     res.setHeader('X-Auth-Bypass', 'true');

@@ -75,7 +75,7 @@ router.get('/:snapshotId', async (req: Request, res: Response, next: NextFunctio
       {
         snapshotId,
         previousSnapshotId,
-        changeCount: diff.length,
+        changeCount: (diff as any).changes?.length || 0,
         fullSize,
         deltaSize,
         reduction: `${reduction}%`,
@@ -86,7 +86,7 @@ router.get('/:snapshotId', async (req: Request, res: Response, next: NextFunctio
 
     sendSuccess(res, {
       delta: patch,
-      changeCount: diff.length,
+      changeCount: (diff as any).changes?.length || 0,
       fullSize,
       deltaSize,
       reduction: `${reduction}%`,
@@ -98,7 +98,7 @@ router.get('/:snapshotId', async (req: Request, res: Response, next: NextFunctio
     });
   } catch (error) {
     logger.error({ error }, 'Differential preview failed');
-    next(error);
+    return next(error);
   }
 });
 
@@ -133,8 +133,8 @@ router.post('/apply', async (req: Request, res: Response, next: NextFunction) =>
     const currentState = JSON.parse(snapshot);
 
     // Apply patch
-    const { applyPatch } = await import('../utils/diff.js');
-    const updatedState = applyPatch(currentState, patch);
+    const diffModule = await import('../utils/diff.js');
+    const updatedState = (diffModule as any).applyPatch(currentState, patch);
 
     // Save updated snapshot
     const newSnapshotId = `${snapshotId}-${Date.now()}`;
@@ -156,7 +156,7 @@ router.post('/apply', async (req: Request, res: Response, next: NextFunction) =>
     });
   } catch (error) {
     logger.error({ error }, 'Patch application failed');
-    next(error);
+    return next(error);
   }
 });
 
@@ -196,11 +196,11 @@ router.get('/compare', async (req: Request, res: Response, next: NextFunction) =
       to: toSnapshotId,
       changes: diff,
       patch,
-      changeCount: diff.length,
+      changeCount: (diff as any).changes?.length || 0,
     });
   } catch (error) {
     logger.error({ error }, 'Comparison failed');
-    next(error);
+    return next(error);
   }
 });
 

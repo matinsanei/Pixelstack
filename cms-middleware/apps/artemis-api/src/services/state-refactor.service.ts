@@ -51,7 +51,7 @@ class StateRefactorService {
     } = {}
   ): RefactorResult {
     const startTime = Date.now();
-    const { minConfidence = 0.8, preserveOrder = true, generateIds = true } = options;
+    const { minConfidence = 0.8, preserveOrder: _preserveOrder = true, generateIds = true } = options;
 
     // Analyze layout
     const analysis = clusterDetector.analyzeLayout(elements);
@@ -262,7 +262,7 @@ class StateRefactorService {
     const uniqueClasses = Array.from(new Set(classes));
     
     // Sort classes (utilities, modifiers, custom)
-    const sorted = this.sortTailwindClasses(uniqueClasses);
+    const sorted = this.sortTailwindClasses(uniqueClasses as string[]);
 
     return {
       ...container,

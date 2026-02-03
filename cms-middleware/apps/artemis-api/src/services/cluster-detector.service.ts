@@ -10,9 +10,9 @@ import type { Element } from '../schemas/canvas.js';
 import type {
   GeometricBox,
   LayoutCluster,
-  TailwindSpacing,
+  // TailwindSpacing,
   LayoutAnalysis,
-  GuideLine,
+  // GuideLine,
   Constraint,
   LayoutRecommendation,
 } from '../types/geometry.js';
@@ -255,9 +255,9 @@ class ClusterDetectorService {
    * Detect CSS Grid layout
    */
   private detectGridCluster(
-    boxes: GeometricBox[],
-    startIndex: number,
-    used: Set<string>
+    _boxes: GeometricBox[],
+    _startIndex: number,
+    _used: Set<string>
   ): LayoutCluster | null {
     // Grid detection requires more sophisticated algorithm
     // For now, skip - can be enhanced later
@@ -268,7 +268,7 @@ class ClusterDetectorService {
    * Generate constraints between elements
    */
   private generateConstraints(
-    boxes: GeometricBox[],
+    _boxes: GeometricBox[],
     clusters: LayoutCluster[]
   ): Constraint[] {
     const constraints: Constraint[] = [];
@@ -296,7 +296,7 @@ class ClusterDetectorService {
    */
   private generateRecommendations(
     clusters: LayoutCluster[],
-    boxes: GeometricBox[]
+    _boxes: GeometricBox[]
   ): LayoutRecommendation[] {
     const recommendations: LayoutRecommendation[] = [];
 

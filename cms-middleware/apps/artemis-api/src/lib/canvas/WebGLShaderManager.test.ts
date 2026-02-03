@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WebGLShaderManager } from './WebGLShaderManager';
+// @ts-expect-error - three.js types not available
 import * as THREE from 'three';
 
 describe('WebGLShaderManager', () => {

@@ -74,7 +74,7 @@ export class PublisherService {
     let registryUpdated = false;
     let databaseStored = false;
     let versionHash = '';
-    const startTime = Date.now();
+    // const _startTime = Date.now();
 
     try {
       // Step 1: Auto-Hydrate Product Data (if ProductSource elements exist)
@@ -434,14 +434,6 @@ export class PublisherService {
 }
 
 export const publisherService = new PublisherService();
-        isPublished: false,
-        onDisk: false,
-        inDatabase: false,
-        inRegistry: false
-      };
-    }
-  }
-}
 
 /**
  * Singleton instance

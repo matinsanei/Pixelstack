@@ -11,8 +11,6 @@ import { diskManager } from '../services/disk-manager.service.js';
 import { registryGenerator } from '../services/registry-generator.service.js';
 import { componentVault } from '../services/component-vault.service.js';
 import { websocketService } from '../services/websocket.service.js';
-import { metricsService } from '../services/metrics.service.js';
-import { db } from '../db/connection.js';
 
 export const statusRouter = Router();
 
@@ -21,7 +19,7 @@ export const statusRouter = Router();
  * 
  * Comprehensive health status for Rust Ops-Center
  */
-statusRouter.get('/health-checks', async (req, res) => {
+statusRouter.get('/health-checks', async (_req, res) => {
   const startTime = Date.now();
 
   try {
@@ -197,7 +195,7 @@ statusRouter.get('/health-checks', async (req, res) => {
  * 
  * Simple readiness probe (Kubernetes/Docker)
  */
-statusRouter.get('/ready', async (req, res) => {
+statusRouter.get('/ready', async (_req, res) => {
   try {
     // Quick check: Can we list components?
     await diskManager.listComponents();
@@ -219,7 +217,7 @@ statusRouter.get('/ready', async (req, res) => {
  * 
  * Simple liveness probe (Kubernetes/Docker)
  */
-statusRouter.get('/live', (req, res) => {
+statusRouter.get('/live', (_req, res) => {
   res.json({
     status: 'alive',
     timestamp: new Date().toISOString(),
@@ -232,7 +230,7 @@ statusRouter.get('/live', (req, res) => {
  * 
  * Prometheus-style metrics
  */
-statusRouter.get('/metrics', async (req, res) => {
+statusRouter.get('/metrics', async (_req, res) => {
   try {
     const [diskStats, vaultStats] = await Promise.all([
       diskManager.getStats(),
@@ -289,7 +287,7 @@ statusRouter.get('/metrics', async (req, res) => {
  * 
  * API version and feature flags
  */
-statusRouter.get('/version', (req, res) => {
+statusRouter.get('/version', (_req, res) => {
   res.json({
     version: '2.0.0',
     phases: {

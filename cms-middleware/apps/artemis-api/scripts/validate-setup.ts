@@ -8,7 +8,7 @@
 
 import 'dotenv/config';
 import { componentRegistry } from '../src/services/component-registry.service.js';
-import { logger } from '../src/config/logger.js';
+import { _logger } from '../src/config/logger.js';
 
 interface ValidationResult {
   component: string;

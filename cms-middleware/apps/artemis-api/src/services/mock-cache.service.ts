@@ -10,7 +10,7 @@ import { logger } from '../config/logger.js';
 
 class MockCacheService {
   private cache: Map<string, { value: any; expiresAt: number }>;
-  private isConnected: boolean = true; // Always "connected" in mock mode
+  // private _isConnected: boolean = true; // Always "connected" in mock mode
 
   constructor() {
     this.cache = new Map();

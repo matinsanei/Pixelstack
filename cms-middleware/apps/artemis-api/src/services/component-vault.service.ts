@@ -7,7 +7,7 @@
 
 import { createHash } from 'crypto';
 import { logger } from '../config/logger.js';
-import { db, type DB } from '../db/connection.js';
+import { db } from '../db/connection.js';
 import { ComponentVault } from '../db/schema/components-vault.schema.js';
 
 export interface VaultStoreOptions {
@@ -54,13 +54,26 @@ export class ComponentVaultService {
       };
 
       // Upsert operation (DEV_MODE safe)
-      const result = await db
-        .insert('components_vault')
-        .values(vaultEntry)
-        .onConflict('component_name')
-        .doUpdate(vaultEntry)
-        .returning('*')
-        .execute();
+      const result = await db.$client.unsafe(`
+        INSERT INTO components_vault (component_name, raw_json, tsx_code, version_hash, metadata, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (component_name) 
+        DO UPDATE SET 
+          raw_json = EXCLUDED.raw_json,
+          tsx_code = EXCLUDED.tsx_code,
+          version_hash = EXCLUDED.version_hash,
+          metadata = EXCLUDED.metadata,
+          updated_at = EXCLUDED.updated_at
+        RETURNING *
+      `, [
+        vaultEntry.component_name,
+        vaultEntry.raw_json,
+        vaultEntry.tsx_code,
+        vaultEntry.version_hash,
+        JSON.stringify(vaultEntry.metadata),
+        vaultEntry.created_at,
+        vaultEntry.updated_at
+      ]);
 
       logger.info({
         component: componentName,
@@ -68,7 +81,7 @@ export class ComponentVaultService {
         size: vaultEntry.metadata.fileSize
       }, 'Component stored in vault');
 
-      return result?.[0] || null;
+      return (result?.[0] as any) || null;
     } catch (error) {
       logger.error({
         error,
@@ -104,28 +117,26 @@ export class ComponentVaultService {
   async archiveToHistory(componentName: string): Promise<void> {
     try {
       // Get current version
-      const current = await db
-        .select()
-        .from('components_vault')
-        .where('component_name', componentName)
-        .execute();
+      const current = await db.$client.unsafe<ComponentVault[]>(`
+        SELECT * FROM components_vault WHERE component_name = $1
+      `, [componentName]);
 
       if (!current || current.length === 0) {
         return;
       }
 
       // Copy to history table
-      await db
-        .insert('components_vault_history')
-        .values({
-          component_name: current[0].component_name,
-          raw_json: current[0].raw_json,
-          tsx_code: current[0].tsx_code,
-          version_hash: current[0].version_hash,
-          metadata: current[0].metadata,
-          created_at: new Date()
-        })
-        .execute();
+      await db.$client.unsafe(`
+        INSERT INTO components_vault_history (component_name, raw_json, tsx_code, version_hash, metadata, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6)
+      `, [
+        current[0].component_name,
+        current[0].raw_json,
+        current[0].tsx_code,
+        current[0].version_hash,
+        JSON.stringify(current[0].metadata),
+        new Date()
+      ]);
 
       logger.debug({
         component: componentName
@@ -143,11 +154,9 @@ export class ComponentVaultService {
    */
   async retrieve(componentName: string): Promise<ComponentVault | null> {
     try {
-      const result = await db
-        .select()
-        .from('components_vault')
-        .where('component_name', componentName)
-        .execute();
+      const result = await db.$client.unsafe<ComponentVault[]>(`
+        SELECT * FROM components_vault WHERE component_name = $1
+      `, [componentName]);
 
       return result?.[0] || null;
     } catch (error) {
@@ -164,11 +173,9 @@ export class ComponentVaultService {
    */
   async listAll(): Promise<ComponentVault[]> {
     try {
-      const result = await db
-        .select()
-        .from('components_vault')
-        .orderBy('updated_at', 'DESC')
-        .execute();
+      const result = await db.$client.unsafe<ComponentVault[]>(`
+        SELECT * FROM components_vault ORDER BY updated_at DESC
+      `);
 
       return result || [];
     } catch (error) {
@@ -182,13 +189,12 @@ export class ComponentVaultService {
    */
   async getHistory(componentName: string, limit: number = 10): Promise<any[]> {
     try {
-      const result = await db
-        .select()
-        .from('components_vault_history')
-        .where('component_name', componentName)
-        .orderBy('created_at', 'DESC')
-        .limit(limit)
-        .execute();
+      const result = await db.$client.unsafe(`
+        SELECT * FROM components_vault_history 
+        WHERE component_name = $1 
+        ORDER BY created_at DESC 
+        LIMIT $2
+      `, [componentName, limit]);
 
       return result || [];
     } catch (error) {
@@ -209,11 +215,9 @@ export class ComponentVaultService {
       await this.archiveToHistory(componentName);
 
       // Delete from vault
-      await db
-        .delete()
-        .from('components_vault')
-        .where('component_name', componentName)
-        .execute();
+      await db.$client.unsafe(`
+        DELETE FROM components_vault WHERE component_name = $1
+      `, [componentName]);
 
       logger.info({
         component: componentName
@@ -244,12 +248,11 @@ export class ComponentVaultService {
       }, 0);
 
       // Get history count
-      const historyResult = await db
-        .select('COUNT(*) as count')
-        .from('components_vault_history')
-        .execute();
+      const historyResult = await db.$client.unsafe<[{ count: string }]>(`
+        SELECT COUNT(*) as count FROM components_vault_history
+      `);
 
-      const historyCount = historyResult?.[0]?.count || 0;
+      const historyCount = parseInt(historyResult?.[0]?.count || '0', 10);
 
       return {
         totalComponents: components.length,

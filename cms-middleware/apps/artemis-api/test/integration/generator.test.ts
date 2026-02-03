@@ -3,9 +3,18 @@
  * @module test/integration/generator
  */
 
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { createCodeGenerator } from '../../src/codegen/generator.js';
 import type { CanvasState } from '../../src/schemas/canvas.js';
+import { randomUUID } from 'crypto';
+
+// Helper to create valid CanvasState
+const createCanvasState = (partial: Partial<CanvasState>): CanvasState => ({
+  id: randomUUID(),
+  version: 1,
+  framework: 'next' as const,
+  ...partial,
+} as CanvasState);
 
 describe('Code Generator - Next.js App Router', () => {
   describe('Client Component Detection', () => {
@@ -15,7 +24,7 @@ describe('Code Generator - Next.js App Router', () => {
         typescript: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'InteractiveButton',
         elements: [
           {
@@ -27,7 +36,7 @@ describe('Code Generator - Next.js App Router', () => {
             children: [],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -41,7 +50,7 @@ describe('Code Generator - Next.js App Router', () => {
         typescript: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'ServerComponent',
         elements: [
           {
@@ -58,7 +67,7 @@ describe('Code Generator - Next.js App Router', () => {
             ],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -72,7 +81,7 @@ describe('Code Generator - Next.js App Router', () => {
         typescript: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'FormComponent',
         elements: [
           {
@@ -85,7 +94,7 @@ describe('Code Generator - Next.js App Router', () => {
             children: [],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -101,7 +110,7 @@ describe('Code Generator - Next.js App Router', () => {
         useAbsoluteImports: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'PixelButtonDemo',
         elements: [
           {
@@ -114,7 +123,7 @@ describe('Code Generator - Next.js App Router', () => {
             children: [],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -129,7 +138,7 @@ describe('Code Generator - Next.js App Router', () => {
         typescript: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'CardDemo',
         elements: [
           {
@@ -143,7 +152,7 @@ describe('Code Generator - Next.js App Router', () => {
             children: [],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -171,7 +180,7 @@ describe('Code Generator - Next.js App Router', () => {
         },
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'ThemedComponent',
         elements: [
           {
@@ -180,7 +189,7 @@ describe('Code Generator - Next.js App Router', () => {
             children: [],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -206,10 +215,10 @@ describe('Code Generator - Next.js App Router', () => {
         },
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'TypographyTest',
         elements: [{ id: '1', type: 'text', content: 'Test', children: [] }],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -226,7 +235,7 @@ describe('Code Generator - Next.js App Router', () => {
         useAbsoluteImports: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'ImportTest',
         elements: [
           {
@@ -235,7 +244,7 @@ describe('Code Generator - Next.js App Router', () => {
             children: [],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       
@@ -251,7 +260,7 @@ describe('Code Generator - Next.js App Router', () => {
         typescript: true,
       });
 
-      const canvasState: CanvasState = {
+      const canvasState = createCanvasState({
         name: 'ComplexForm',
         elements: [
           {
@@ -290,7 +299,7 @@ describe('Code Generator - Next.js App Router', () => {
             ],
           },
         ],
-      };
+      });
 
       const code = await generator.generate(canvasState);
       

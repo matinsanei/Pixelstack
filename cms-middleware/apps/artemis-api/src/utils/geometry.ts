@@ -10,7 +10,7 @@ import type {
   Point,
   BoundingBox,
   GeometricBox,
-  AlignmentType,
+  // AlignmentType,
   ProximityMatch,
   TailwindSpacing,
   GuideLine,

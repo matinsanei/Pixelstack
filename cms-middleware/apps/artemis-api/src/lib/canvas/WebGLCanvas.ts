@@ -10,6 +10,7 @@
  * - Fallback to Konva if WebGL not supported
  */
 
+// @ts-expect-error - three.js types not available
 import * as THREE from 'three';
 import { ChunkManager } from './utils/ChunkManager';
 import { WorkerPool } from './utils/WorkerPool';

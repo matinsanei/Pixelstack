@@ -22,8 +22,8 @@ import { componentRegistry } from '../services/component-registry.service.js';
 import type { DesignTokens, ComponentImport } from '../types/registry.js';
 import { sanitizeClassName } from '../utils/sanitize.js';
 import { ScopeResolver } from '../utils/scope-resolver.js';
-import { cn, mergeTailwindClasses } from '../utils/cn.js';
-import { needsStrapiMediaHelper, generateStrapiMediaUtilityCode } from '../utils/strapi-media.js';
+import { mergeTailwindClasses } from '../utils/cn.js';
+import { generateStrapiMediaUtilityCode } from '../utils/strapi-media.js';
 
 export interface GeneratorOptions {
   typescript: boolean;
@@ -80,7 +80,6 @@ export class CodeGenerator {
   private scopeResolver: ScopeResolver;
   private needsCnUtility: boolean;
   private needsStrapiMedia: boolean;
-  private inlineUtilities: Set<string>; // For inline utility functions
 
   constructor(options: Partial<GeneratorOptions> = {}) {
     this.options = {
@@ -107,7 +106,6 @@ export class CodeGenerator {
     this.scopeResolver = new ScopeResolver();
     this.needsCnUtility = false;
     this.needsStrapiMedia = false;
-    this.inlineUtilities = new Set();
   }
 
   /**
@@ -131,7 +129,7 @@ export class CodeGenerator {
       // Process design tokens to CSS variables
       if (canvasState.designTokens || this.options.designTokens) {
         console.log('🎨 Processing design tokens...');
-        this.processDesignTokens(canvasState.designTokens || this.options.designTokens!);
+        this.processDesignTokens((canvasState.designTokens || this.options.designTokens) as any);
       }
 
       // Analyze component tree for client-side requirements
@@ -157,7 +155,7 @@ export class CodeGenerator {
 
       console.log('🎯 Generating code from AST...');
       // Generate code from AST
-      const generate = babelGenerate.default || babelGenerate;
+      const generate = (babelGenerate as any).default || babelGenerate;
       const { code } = generate(
         componentAST,
         {
@@ -400,16 +398,6 @@ ${vars}
    * Create typed component function (TypeScript)
    */
   private createTypedComponentFunction(canvasState: CanvasState): t.FunctionDeclaration {
-    const propsType = t.tsTypeAnnotation(
-      t.tsTypeLiteral([])
-    );
-
-    const returnType = t.tsTypeAnnotation(
-      t.tsTypeReference(
-        t.identifier('JSX.Element')
-      )
-    );
-
     const componentBody = this.buildComponentBody(canvasState.elements);
     const stateVariables = this.extractStateVariables(canvasState.elements);
 
@@ -692,11 +680,11 @@ ${vars}
 
     // Variant classes (hover, focus, etc)
     if (element.tailwind?.hover) {
-      classes.push(...element.tailwind.hover.map(c => `hover:${c}`));
+      classes.push(...element.tailwind.hover.map((c: string) => `hover:${c}`));
     }
 
     if (element.tailwind?.focus) {
-      classes.push(...element.tailwind.focus.map(c => `focus:${c}`));
+      classes.push(...element.tailwind.focus.map((c: string) => `focus:${c}`));
     }
 
     // Custom className override (Design-as-Data)
@@ -761,7 +749,7 @@ ${vars}
 
     // Child elements
     if (element.children && element.children.length > 0) {
-      element.children.forEach(child => {
+      element.children.forEach((child: any) => {
         children.push(this.elementToJSX(child));
       });
     }
@@ -818,8 +806,8 @@ ${vars}
       // Single variable binding without text
       if (variables.length === 1 && value.trim() === `{{${variables[0]}}}`) {
         // Infer fallback based on context
-        const fallback = this.inferFallback(variables[0]);
-        return this.scopeResolver.resolveVariable(variables[0], fallback);
+        const fallback = this.inferFallback(variables[0]!);
+        return this.scopeResolver.resolveVariable(variables[0]!, fallback);
       }
 
       // Template string with multiple variables or mixed content
@@ -870,36 +858,6 @@ ${vars}
   }
 
   /**
-   * Create optional chaining member expression
-   * product.name → data?.product?.name
-   */
-  private createOptionalMemberExpression(path: string): t.Expression {
-    const parts = path.split('.');
-    
-    if (parts.length === 0) {
-      return t.identifier('data');
-    }
-
-    // Start with data?.firstPart
-    let expression: t.Expression = t.optionalMemberExpression(
-      t.identifier('data'),
-      t.identifier(parts[0]),
-      false,
-      true
-    );
-
-    // Chain remaining parts with optional chaining
-    for (let i = 1; i < parts.length; i++) {
-      expression = t.optionalMemberExpression(
-        expression,
-        t.identifier(parts[i]),
-        false,
-        true
-      );
-    }
-
-    return expression;
-  }
 
   /**
    * Generate import statements
@@ -943,7 +901,7 @@ ${vars}
    * Convert CSS property to camelCase
    */
   private cssToCamelCase(str: string): string {
-    return str.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+    return str.replace(/-([a-z])/g, (g) => g[1]?.toUpperCase() || g);
   }
 
   /**
@@ -954,7 +912,7 @@ ${vars}
    * → () => setCount(5)
    */
   private compileEventLogic(logic: any): t.ArrowFunctionExpression | null {
-    const { action, key, value, target, params } = logic;
+    const { action, key, value, target } = logic;
 
     let handlerBody: t.Expression | t.BlockStatement;
 

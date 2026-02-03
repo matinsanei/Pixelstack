@@ -34,10 +34,11 @@ export class PluginRegistryService {
   private registry: Map<string, PluginRegistryEntry> = new Map();
   private instances: Map<string, PluginInstance> = new Map();
   private registryPath: string;
-  private cacheService = getCacheService();
+  private cacheService: Promise<any>;
 
   private constructor() {
     this.registryPath = path.join(process.cwd(), '.artemis', 'plugin-registry.json');
+    this.cacheService = getCacheService();
     this.init();
   }
 
@@ -102,8 +103,8 @@ export class PluginRegistryService {
     // Validate manifest
     const validation = PluginManifestSchema.safeParse(manifest);
     if (!validation.success) {
-      logger.error({ errors: validation.error.errors }, 'Invalid plugin manifest');
-      throw new Error(`Invalid plugin manifest: ${validation.error.errors[0].message}`);
+      logger.error({ errors: validation.error.issues }, 'Invalid plugin manifest');
+      throw new Error(`Invalid plugin manifest: ${validation.error.issues[0].message}`);
     }
 
     // Check if plugin already exists
@@ -146,7 +147,7 @@ export class PluginRegistryService {
     await this.persist();
     
     // Invalidate cache
-    await this.cacheService.invalidate(`plugin:registry:*`);
+    await (await this.cacheService).invalidate(`plugin:registry:*`);
     
     logger.info({ pluginId: manifest.id, version: manifest.version }, 'Plugin registered');
     return entry;
@@ -172,7 +173,7 @@ export class PluginRegistryService {
 
     this.registry.delete(pluginId);
     await this.persist();
-    await this.cacheService.invalidate(`plugin:registry:${pluginId}`);
+    await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
     
     logger.info({ pluginId }, 'Plugin unregistered');
   }
@@ -182,12 +183,12 @@ export class PluginRegistryService {
    */
   async getPlugin(pluginId: string): Promise<PluginRegistryEntry | null> {
     // Try cache first
-    const cached = await this.cacheService.get<PluginRegistryEntry>(`plugin:registry:${pluginId}`);
+    const cached = await (await this.cacheService).get<PluginRegistryEntry>(`plugin:registry:${pluginId}`);
     if (cached) return cached;
     
     const entry = this.registry.get(pluginId);
     if (entry) {
-      await this.cacheService.set(`plugin:registry:${pluginId}`, entry, 3600);
+      await (await this.cacheService).set(`plugin:registry:${pluginId}`, entry, 3600);
     }
     
     return entry || null;
@@ -308,7 +309,7 @@ export class PluginRegistryService {
     
     this.registry.set(pluginId, entry);
     await this.persist();
-    await this.cacheService.invalidate(`plugin:registry:${pluginId}`);
+    await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
     
     logger.info({ pluginId }, 'Plugin deprecated');
   }

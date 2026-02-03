@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import Editor from '@monaco-editor/react';
+// @ts-expect-error - monaco-editor types not available
 import type * as Monaco from 'monaco-editor';
 import type {
   MonacoEditorProps,

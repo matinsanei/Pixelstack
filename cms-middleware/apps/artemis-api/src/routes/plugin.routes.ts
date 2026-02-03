@@ -73,13 +73,13 @@ pluginRouter.get('/:pluginId', async (req, res) => {
       return res.status(404).json({ error: 'Plugin not found' });
     }
 
-    res.json({
+    return res.json({
       success: true,
       plugin
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get plugin');
-    res.status(500).json({ error: 'Failed to get plugin' });
+    return res.status(500).json({ error: 'Failed to get plugin' });
   }
 });
 
@@ -102,7 +102,7 @@ pluginRouter.post('/register', async (req, res) => {
     if (!validation.success) {
       return res.status(400).json({
         error: 'Invalid plugin manifest',
-        details: validation.error.errors
+        details: validation.error.issues
       });
     }
 
@@ -112,13 +112,13 @@ pluginRouter.post('/register', async (req, res) => {
       sourceUrl
     );
 
-    res.json({
+    return res.json({
       success: true,
       plugin: entry
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to register plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -201,13 +201,13 @@ pluginRouter.post('/load/npm', async (req, res) => {
 
     const manifest = await pluginLoader.loadFromNPM(packageName, version);
 
-    res.json({
+    return res.json({
       success: true,
       plugin: manifest
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from NPM');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -225,13 +225,13 @@ pluginRouter.post('/load/github', async (req, res) => {
 
     const manifest = await pluginLoader.loadFromGitHub(repo, ref);
 
-    res.json({
+    return res.json({
       success: true,
       plugin: manifest
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from GitHub');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -249,13 +249,13 @@ pluginRouter.post('/load/strapi', async (req, res) => {
 
     const manifest = await pluginLoader.loadFromStrapi(pluginId);
 
-    res.json({
+    return res.json({
       success: true,
       plugin: manifest
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from Strapi');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -273,13 +273,13 @@ pluginRouter.post('/load/local', async (req, res) => {
 
     const manifest = await pluginLoader.loadFromLocal(manifestPath);
 
-    res.json({
+    return res.json({
       success: true,
       plugin: manifest
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from local filesystem');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -308,13 +308,13 @@ pluginRouter.post('/install', async (req, res) => {
       env || {}
     );
 
-    res.json({
+    return res.json({
       success: true,
       instance
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to install plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -372,13 +372,13 @@ pluginRouter.get('/instance/:instanceId', async (req, res) => {
       return res.status(404).json({ error: 'Plugin instance not found' });
     }
 
-    res.json({
+    return res.json({
       success: true,
       instance
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get plugin instance');
-    res.status(500).json({ error: 'Failed to get plugin instance' });
+    return res.status(500).json({ error: 'Failed to get plugin instance' });
   }
 });
 
@@ -397,13 +397,13 @@ pluginRouter.put('/instance/:instanceId/config', async (req, res) => {
 
     const instance = await pluginRegistry.updatePluginConfig(instanceId, config);
 
-    res.json({
+    return res.json({
       success: true,
       instance
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to update plugin config');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -424,13 +424,13 @@ pluginRouter.get('/:pluginId/actions', async (req, res) => {
       return res.status(404).json({ error: 'Plugin not found' });
     }
 
-    res.json({
+    return res.json({
       success: true,
       actions: plugin.manifest.actions
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get plugin actions');
-    res.status(500).json({ error: 'Failed to get plugin actions' });
+    return res.status(500).json({ error: 'Failed to get plugin actions' });
   }
 });
 
@@ -447,20 +447,20 @@ pluginRouter.post('/bind/action', async (req, res) => {
     if (!validation.success) {
       return res.status(400).json({
         error: 'Invalid action binding',
-        details: validation.error.errors
+        details: validation.error.issues
       });
     }
 
     // Store binding (in practice, this would go to database)
     logger.info({ binding }, 'Action binding created');
 
-    res.json({
+    return res.json({
       success: true,
       binding
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to create action binding');
-    res.status(500).json({ error: 'Failed to create action binding' });
+    return res.status(500).json({ error: 'Failed to create action binding' });
   }
 });
 
@@ -481,13 +481,13 @@ pluginRouter.get('/:pluginId/states', async (req, res) => {
       return res.status(404).json({ error: 'Plugin not found' });
     }
 
-    res.json({
+    return res.json({
       success: true,
       stateHooks: plugin.manifest.stateHooks
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get plugin state hooks');
-    res.status(500).json({ error: 'Failed to get plugin state hooks' });
+    return res.status(500).json({ error: 'Failed to get plugin state hooks' });
   }
 });
 
@@ -504,20 +504,20 @@ pluginRouter.post('/bind/state', async (req, res) => {
     if (!validation.success) {
       return res.status(400).json({
         error: 'Invalid state binding',
-        details: validation.error.errors
+        details: validation.error.issues
       });
     }
 
     // Store binding (in practice, this would go to database)
     logger.info({ binding }, 'State binding created');
 
-    res.json({
+    return res.json({
       success: true,
       binding
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to create state binding');
-    res.status(500).json({ error: 'Failed to create state binding' });
+    return res.status(500).json({ error: 'Failed to create state binding' });
   }
 });
 
@@ -544,13 +544,13 @@ pluginRouter.post('/generate', async (req, res) => {
       projectId
     );
 
-    res.json({
+    return res.json({
       success: true,
       code
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to generate component');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -562,7 +562,7 @@ pluginRouter.post('/generate', async (req, res) => {
  * GET /api/plugins/stats
  * Get registry statistics
  */
-pluginRouter.get('/registry/stats', async (req, res) => {
+pluginRouter.get('/registry/stats', async (_req, res) => {
   try {
     const stats = pluginRegistry.getRegistryStats();
 
@@ -615,13 +615,13 @@ pluginRouter.post('/:pluginId/deprecate', async (req, res) => {
 
     await pluginRegistry.deprecatePlugin(pluginId, message);
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Plugin deprecated successfully'
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to deprecate plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 // ==================
@@ -664,7 +664,7 @@ pluginRouter.post('/orchestration/analyze', async (req, res) => {
     pluginInstances.push(...instances);
 
     // Build orchestration context
-    const context = orchestrationEngine.buildOrchestrationContext(
+    const context = await orchestrationEngine.buildOrchestrationContext(
       projectId,
       componentId,
       pluginInstances,
@@ -675,13 +675,13 @@ pluginRouter.post('/orchestration/analyze', async (req, res) => {
     // Generate report
     const report = orchestrationEngine.generateOrchestrationReport(context);
 
-    res.json({
+    return res.json({
       success: true,
       context,
       report
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to analyze orchestration');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });

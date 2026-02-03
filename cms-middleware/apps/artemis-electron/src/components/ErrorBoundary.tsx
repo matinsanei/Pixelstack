@@ -1,6 +1,6 @@
 import React from "react";
 import Icon from "./AppIcon";
-import { eventBus, EventType } from '@artemis/core';
+import { eventBus, EventType } from 'artemis-core';
 
 // Extend Window interface for custom error handler
 declare global {

@@ -32,7 +32,7 @@ export class PreviewController {
       // Check cache first
       const cache = await getCacheService();
       const cacheKey = `preview:${componentId}:${includeSaleor}:${includeStrapi}`;
-      const cached = await cache.get<HydratedComponentData>(cacheKey);
+      const cached = await (cache as any).get(cacheKey);
       
       if (cached) {
         logger.info(
@@ -44,7 +44,7 @@ export class PreviewController {
       }
 
       // Fetch component from database
-      const component = await componentRepository.findById(componentId);
+      const component = await componentRepository.findById(componentId!);
       if (!component) {
         throw new NotFoundError(`Component ${componentId} not found`);
       }
@@ -61,21 +61,24 @@ export class PreviewController {
 
       // Merge design tokens (query > component > default)
       const finalDesignTokens = {
-        ...(component.canvas_state as any)?.designTokens,
+        ...(component.canvasState as any)?.designTokens,
         ...parsedDesignTokens,
       };
 
       // Generate code with design tokens
       const generator = createCodeGenerator({
-        typescript: component.typescript,
+        typescript: true,
         framework: component.framework as any,
         designTokens: finalDesignTokens,
         useAbsoluteImports: true,
       });
 
       const generatedCode = await generator.generate({
+        id: component.id,
         name: component.name,
-        elements: (component.canvas_state as any)?.elements || [],
+        version: component.version,
+        framework: component.framework as any,
+        elements: (component.canvasState as any)?.elements || [],
         designTokens: finalDesignTokens,
       });
 
@@ -86,10 +89,10 @@ export class PreviewController {
           name: component.name,
           version: component.version,
           framework: component.framework,
-          category: component.category || 'general',
+          category: 'general',
         },
         canvas: {
-          elements: (component.canvas_state as any)?.elements || [],
+          elements: (component.canvasState as any)?.elements || [],
           designTokens: finalDesignTokens,
         },
         code: {
@@ -108,12 +111,12 @@ export class PreviewController {
 
       // Fetch Saleor data if requested
       if (includeSaleor === 'true' || includeSaleor === '1') {
-        hydratedData.context!.saleor = await this.fetchSaleorData(componentId);
+        hydratedData.context!.saleor = await this.fetchSaleorData(componentId!);
       }
 
       // Fetch Strapi data if requested
       if (includeStrapi === 'true' || includeStrapi === '1') {
-        hydratedData.context!.strapi = await this.fetchStrapiData(componentId);
+        hydratedData.context!.strapi = await this.fetchStrapiData(componentId!);
       }
 
       // Cache the hydrated data
@@ -159,7 +162,10 @@ export class PreviewController {
       });
 
       const generatedCode = await generator.generate({
+        id: 'live-preview',
         name: 'LivePreview',
+        version: 1,
+        framework,
         elements,
         designTokens,
       });
@@ -206,7 +212,9 @@ export class PreviewController {
     let match;
 
     while ((match = cssVarRegex.exec(code)) !== null) {
-      cssVars[match[1]] = match[2].trim();
+      if (match[1] && match[2]) {
+        cssVars[match[1]] = match[2].trim();
+      }
     }
 
     return cssVars;

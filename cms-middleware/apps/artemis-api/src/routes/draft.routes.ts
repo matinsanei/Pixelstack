@@ -52,14 +52,14 @@ draftRouter.post('/draft', async (req, res) => {
 
     logger.info({ draftId, componentName }, 'Draft saved');
 
-    res.json({
+    return res.json({
       success: true,
       draftId,
       message: 'Draft saved successfully'
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to save draft');
-    res.status(500).json({ error: 'Failed to save draft' });
+    return res.status(500).json({ error: 'Failed to save draft' });
   }
 });
 
@@ -75,13 +75,13 @@ draftRouter.get('/draft/:draftId', async (req, res) => {
     const content = await fs.readFile(draftPath, 'utf-8');
     const draft = JSON.parse(content);
 
-    res.json(draft);
+    return res.json(draft);
   } catch (error: any) {
     if (error.code === 'ENOENT') {
       return res.status(404).json({ error: 'Draft not found' });
     }
     logger.error({ error }, 'Failed to load draft');
-    res.status(500).json({ error: 'Failed to load draft' });
+    return res.status(500).json({ error: 'Failed to load draft' });
   }
 });
 
@@ -118,13 +118,13 @@ draftRouter.get('/drafts', async (req, res) => {
       new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
 
-    res.json({
+    return res.json({
       drafts: filteredDrafts,
       total: filteredDrafts.length
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to list drafts');
-    res.status(500).json({ error: 'Failed to list drafts' });
+    return res.status(500).json({ error: 'Failed to load draft' });
   }
 });
 
@@ -141,7 +141,7 @@ draftRouter.delete('/draft/:draftId', async (req, res) => {
 
     logger.info({ draftId }, 'Draft deleted');
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Draft deleted successfully'
     });
@@ -150,7 +150,7 @@ draftRouter.delete('/draft/:draftId', async (req, res) => {
       return res.status(404).json({ error: 'Draft not found' });
     }
     logger.error({ error }, 'Failed to delete draft');
-    res.status(500).json({ error: 'Failed to delete draft' });
+    return res.status(500).json({ error: 'Failed to delete draft' });
   }
 });
 
@@ -185,14 +185,14 @@ draftRouter.post('/draft/:draftId/publish', async (req, res) => {
 
     logger.info({ draftId, componentName: draft.componentName }, 'Draft published and deleted');
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Draft published successfully',
       componentName: draft.componentName
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to publish draft');
-    res.status(500).json({ error: 'Failed to publish draft' });
+    return res.status(500).json({ error: 'Failed to delete draft' });
   }
 });
 
@@ -216,7 +216,7 @@ draftRouter.put('/draft/:draftId', async (req, res) => {
 
     logger.info({ draftId }, 'Draft updated');
 
-    res.json({
+    return res.json({
       success: true,
       draft
     });
@@ -225,6 +225,6 @@ draftRouter.put('/draft/:draftId', async (req, res) => {
       return res.status(404).json({ error: 'Draft not found' });
     }
     logger.error({ error }, 'Failed to update draft');
-    res.status(500).json({ error: 'Failed to update draft' });
+    return res.status(500).json({ error: 'Failed to update draft' });
   }
 });

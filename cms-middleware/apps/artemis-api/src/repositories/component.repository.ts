@@ -6,7 +6,7 @@
  */
 
 import { db } from '../db/connection.js';
-import { componentsVault, type ComponentsVault, type NewComponent } from '../db/schema.js';
+import { componentsVault, type ComponentsVault } from '../db/schema.js';
 import { eq, and, isNull, desc, sql } from 'drizzle-orm';
 import { DatabaseError, NotFoundError } from '../errors/AppError.js';
 import { logger } from '../config/logger.js';
@@ -203,10 +203,11 @@ export class ComponentRepository {
         .offset(offset);
 
       // Get total count
-      const [{ count }] = await db
+      const countResult = await db
         .select({ count: sql<number>`count(*)` })
         .from(componentsVault)
         .where(and(...conditions));
+      const count = countResult[0]?.count ?? 0;
 
       return {
         items,

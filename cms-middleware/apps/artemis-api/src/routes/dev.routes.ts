@@ -10,7 +10,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { createCodeGenerator } from '../codegen/generator.js';
 import { componentRegistry } from '../services/component-registry.service.js';
-import { getDatabaseMode, getConnectionInfo } from '../db/connection.js';
+import { getConnectionInfo } from '../db/connection.js';
 import { cacheService } from '../services/cache.service.js';
 import { logger } from '../config/logger.js';
 import { isDevMode } from '../middleware/dev-mode.js';
@@ -18,7 +18,7 @@ import { isDevMode } from '../middleware/dev-mode.js';
 const router = Router();
 
 // Middleware to restrict dev routes
-router.use((req, res, next) => {
+router.use((_req, res, next) => {
   if (!isDevMode()) {
     return res.status(403).json({
       status: 'error',
@@ -26,7 +26,7 @@ router.use((req, res, next) => {
       code: 'DEV_MODE_DISABLED',
     });
   }
-  next();
+  return next();
 });
 
 /**
@@ -53,7 +53,11 @@ router.post('/test-generator', async (req: Request, res: Response) => {
     });
 
     const code = await generator.generate({
+      id: 'dev-test',
       name,
+      version: 1,
+      framework: 'next',
+
       elements,
       designTokens,
     });
@@ -99,7 +103,7 @@ router.post('/test-generator', async (req: Request, res: Response) => {
  * GET /api/dev/registry
  * List all registered components
  */
-router.get('/registry', (req: Request, res: Response) => {
+router.get('/registry', (_req: Request, res: Response) => {
   const components = componentRegistry.getAllComponents();
   
   res.json({
@@ -123,7 +127,7 @@ router.get('/registry', (req: Request, res: Response) => {
  * GET /api/dev/system-info
  * Get system information for debugging
  */
-router.get('/system-info', async (req: Request, res: Response) => {
+router.get('/system-info', async (_req: Request, res: Response) => {
   const dbInfo = getConnectionInfo();
   const cacheHealthy = await cacheService.healthCheck();
   
@@ -136,7 +140,6 @@ router.get('/system-info', async (req: Request, res: Response) => {
         PORT: process.env.PORT,
       },
       database: {
-        mode: getDatabaseMode(),
         ...dbInfo,
       },
       cache: {
@@ -159,7 +162,7 @@ router.get('/system-info', async (req: Request, res: Response) => {
  * POST /api/dev/cache/clear
  * Clear cache
  */
-router.post('/cache/clear', async (req: Request, res: Response) => {
+router.post('/cache/clear', async (_req: Request, res: Response) => {
   try {
     await cacheService.deletePattern('*');
     
@@ -211,7 +214,11 @@ router.post('/test-component', async (req: Request, res: Response) => {
     });
 
     const code = await generator.generate({
+      id: `test-${componentId}`,
       name: `Test${componentId}`,
+      version: 1,
+      framework: 'next',
+
       elements: [
         {
           id: '1',
@@ -228,7 +235,7 @@ router.post('/test-component', async (req: Request, res: Response) => {
     console.log(code);
     console.log('='.repeat(80) + '\n');
 
-    res.json({
+    return res.json({
       status: 'success',
       data: {
         component: {
@@ -243,7 +250,7 @@ router.post('/test-component', async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     logger.error({ error }, '❌ Component test failed');
-    res.status(500).json({
+    return res.status(500).json({
       status: 'error',
       message: error.message,
     });

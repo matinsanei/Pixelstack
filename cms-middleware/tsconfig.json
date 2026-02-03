@@ -26,15 +26,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    
-    /* Path Mapping */
-    "baseUrl": ".",
-    "paths": {
-      "@artemis/core": ["./packages/artemis-core/src"],
-      "@artemis/canvas": ["./packages/artemis-canvas/src"],
-      "@artemis/codegen": ["./packages/artemis-codegen/src"]
-    }
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["packages/**/*", "apps/**/*"],
   "exclude": ["node_modules", "dist", "build"]

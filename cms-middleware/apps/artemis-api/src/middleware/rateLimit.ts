@@ -48,7 +48,7 @@ export const codegenRateLimiter = rateLimit({
     // Use API key if available, otherwise IP (with IPv6 support)
     const apiKeyId = (req as any).apiKey?.id;
     if (apiKeyId) return `apikey:${apiKeyId}`;
-    return ipKeyGenerator(req);
+    return ipKeyGenerator(req as any);
   },
   handler: (_req, _res, _next, options) => {
     logger.warn(

@@ -6,13 +6,13 @@
  */
 
 import type { Request, Response, NextFunction } from 'express';
-import type { AnyZodObject, ZodError } from 'zod';
+import type { ZodObject, ZodError, ZodRawShape } from 'zod';
 import { ValidationError } from '../errors/AppError.js';
 
 export interface ValidateOptions {
-  body?: AnyZodObject;
-  query?: AnyZodObject;
-  params?: AnyZodObject;
+  body?: ZodObject<ZodRawShape>;
+  query?: ZodObject<ZodRawShape>;
+  params?: ZodObject<ZodRawShape>;
 }
 
 /**
@@ -22,15 +22,15 @@ export function validate(schemas: ValidateOptions) {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
       if (schemas.body) {
-        req.body = await schemas.body.parseAsync(req.body);
+        req.body = await schemas.body.parseAsync(req.body) as any;
       }
 
       if (schemas.query) {
-        req.query = await schemas.query.parseAsync(req.query);
+        req.query = await schemas.query.parseAsync(req.query) as any;
       }
 
       if (schemas.params) {
-        req.params = await schemas.params.parseAsync(req.params);
+        req.params = await schemas.params.parseAsync(req.params) as any;
       }
 
       next();

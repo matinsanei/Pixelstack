@@ -7,7 +7,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { sendSuccess } from '../utils/response.js';
-import { testConnection, getDatabaseMode, getConnectionInfo } from '../db/connection.js';
+import { testConnection, getConnectionInfo } from '../db/connection.js';
 import { getCacheService } from '../services/cache.service.js';
 
 const router = Router();
@@ -33,7 +33,6 @@ router.get('/', async (_req: Request, res: Response) => {
 router.get('/ready', async (_req: Request, res: Response) => {
   // Check database
   const dbConnected = await testConnection();
-  const dbMode = getDatabaseMode();
   const dbInfo = getConnectionInfo();
 
   // Check cache
@@ -48,7 +47,6 @@ router.get('/ready', async (_req: Request, res: Response) => {
     checks: {
       database: {
         status: dbConnected ? 'healthy' : 'unavailable',
-        mode: dbMode,
         ...dbInfo,
       },
       cache: {

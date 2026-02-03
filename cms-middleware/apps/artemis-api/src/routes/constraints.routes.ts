@@ -45,7 +45,7 @@ router.post('/constraints', async (req, res, next) => {
       },
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -92,7 +92,7 @@ router.post('/snap', async (req, res, next) => {
       },
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -129,7 +129,7 @@ router.post('/optimize', async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -178,7 +178,7 @@ router.get('/guides', async (req, res, next) => {
       },
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
@@ -232,12 +232,12 @@ router.post('/snap-realtime', async (req, res, next) => {
     );
 
     // Find nearest snap points
-    const allMatches = staticBoxes.flatMap(staticBox => 
+    const allMatches = staticBoxes.flatMap((staticBox: any) => 
       detectAlignment(movingBox, staticBox, threshold)
     );
 
     // Sort by distance
-    const sortedMatches = allMatches.sort((a, b) => a.distance - b.distance);
+    const sortedMatches = allMatches.sort((a: any, b: any) => a.distance - b.distance);
 
     if (sortedMatches.length === 0) {
       return res.json({
@@ -291,7 +291,7 @@ router.post('/snap-realtime', async (req, res, next) => {
       },
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 

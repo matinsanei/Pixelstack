@@ -33,7 +33,7 @@ export class CodegenController {
       );
 
       // Check cache first
-      const cached = await cacheService.get<string>(cacheKey);
+      const cached = await (cacheService as any).get(cacheKey);
       
       if (cached) {
         const duration = Date.now() - startTime;
@@ -205,7 +205,7 @@ export class CodegenController {
       }
 
       // Get from database
-      const component = await componentRepository.findById(id);
+      const component = await componentRepository.findById(id!);
 
       if (!component) {
         throw new Error('Component not found');
@@ -257,7 +257,7 @@ export class CodegenController {
       const { parentId } = req.params;
       const { canvasState, generatedCode, description, tags } = req.body;
 
-      const newVersion = await componentRepository.createVersion(parentId, {
+      const newVersion = await componentRepository.createVersion(parentId!, {
         canvasState,
         generatedCode,
         description,
@@ -293,7 +293,7 @@ export class CodegenController {
       const { targetVersion } = req.body;
 
       const rolledBack = await componentRepository.rollbackToVersion(
-        name,
+        name!,
         Number(targetVersion)
       );
 

@@ -128,7 +128,7 @@ class ButtonStrategy extends BaseStrategy {
   readonly componentName = 'blocks.button';
   readonly targetType = 'PixelButton';
 
-  transform(component: StrapiComponent, context: TransformContext): Element {
+  transform(component: StrapiComponent, _context: TransformContext): Element {
     return {
       id: randomUUID(),
       type: this.targetType,
@@ -316,7 +316,11 @@ class TransformerService {
     const generator = createCodeGenerator(generatorOptions);
     
     const code = await generator.generate({
+      id: 'dynamic-page',
       name: 'DynamicPage',
+      version: 1,
+      framework: 'next',
+
       elements,
       designTokens: context.designTokens,
     });

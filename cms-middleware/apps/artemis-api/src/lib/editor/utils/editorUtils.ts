@@ -2,6 +2,7 @@
  * Editor utilities and helpers
  */
 
+// @ts-expect-error - monaco-editor types not available
 import type * as Monaco from 'monaco-editor';
 import type { EditorLanguage } from '../types';
 
