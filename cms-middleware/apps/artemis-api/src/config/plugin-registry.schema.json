@@ -1,0 +1,225 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Artemis Plugin Registry",
+  "description": "Central registry for all Artemis logic plugins with configuration metadata",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "Registry schema version",
+      "default": "1.0.0"
+    },
+    "lastUpdated": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last registry update timestamp"
+    },
+    "plugins": {
+      "type": "array",
+      "description": "List of registered plugins",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "version", "type", "status"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique plugin identifier (kebab-case)",
+            "pattern": "^[a-z0-9-]+$",
+            "examples": ["stripe-payment", "nextauth", "saleor-cart"]
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable plugin name"
+          },
+          "description": {
+            "type": "string",
+            "description": "Plugin description and purpose"
+          },
+          "version": {
+            "type": "string",
+            "description": "Semantic version",
+            "pattern": "^\\d+\\.\\d+\\.\\d+$"
+          },
+          "author": {
+            "type": "string",
+            "description": "Plugin author or organization"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["payment", "auth", "commerce", "analytics", "email", "storage", "custom"],
+            "description": "Plugin category"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "inactive", "error", "deprecated"],
+            "description": "Current plugin status"
+          },
+          "icon": {
+            "type": "string",
+            "description": "Emoji or icon identifier"
+          },
+          "config": {
+            "type": "object",
+            "description": "Plugin-specific configuration",
+            "additionalProperties": true,
+            "examples": [
+              {
+                "apiKey": "sk_test_...",
+                "webhookUrl": "https://api.example.com/webhook",
+                "environment": "production"
+              }
+            ]
+          },
+          "secrets": {
+            "type": "array",
+            "description": "List of secret keys (stored encrypted)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Secret key name"
+                },
+                "encrypted": {
+                  "type": "string",
+                  "description": "Encrypted value"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "description": "NPM package dependencies",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hooks": {
+            "type": "array",
+            "description": "Available lifecycle hooks",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Hook name (e.g., onPaymentSuccess)"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "params": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": { "type": "string" },
+                      "type": { "type": "string" },
+                      "required": { "type": "boolean" }
+                    }
+                  }
+                },
+                "returns": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "endpoints": {
+            "type": "array",
+            "description": "API endpoints provided by plugin",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string" },
+                "method": { "type": "string", "enum": ["GET", "POST", "PUT", "DELETE", "PATCH"] },
+                "description": { "type": "string" }
+              }
+            }
+          },
+          "components": {
+            "type": "array",
+            "description": "UI components provided by plugin",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "path": { "type": "string" },
+                "props": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": { "type": "string" },
+                      "type": { "type": "string" },
+                      "required": { "type": "boolean" },
+                      "default": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "description": "Required system permissions",
+            "items": {
+              "type": "string",
+              "enum": ["database:read", "database:write", "filesystem:read", "filesystem:write", "network:external", "secrets:read"]
+            }
+          },
+          "redis": {
+            "type": "object",
+            "description": "Redis caching configuration",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              },
+              "ttl": {
+                "type": "number",
+                "description": "Cache TTL in seconds",
+                "default": 3600
+              },
+              "keys": {
+                "type": "array",
+                "description": "Cacheable data keys",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "manifest": {
+            "type": "object",
+            "description": "Plugin manifest metadata",
+            "properties": {
+              "homepage": { "type": "string", "format": "uri" },
+              "repository": { "type": "string", "format": "uri" },
+              "documentation": { "type": "string", "format": "uri" },
+              "license": { "type": "string" }
+            }
+          },
+          "installDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When plugin was installed"
+          },
+          "lastUsed": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last time plugin was invoked"
+          },
+          "usageCount": {
+            "type": "number",
+            "description": "Total invocation count",
+            "default": 0
+          }
+        }
+      }
+    }
+  }
+}

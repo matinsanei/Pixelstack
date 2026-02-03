@@ -146,6 +146,62 @@ class ArtemisAPI {
     return this.request(`/api/projects/${id}/export?format=${format}`);
   }
 
+  // Snapping & Guides
+  async snapRealtime(elementId, position, elements, threshold = 8) {
+    return this.request('/api/canvas/snap-realtime', {
+      method: 'POST',
+      body: JSON.stringify({ elementId, position, elements, threshold })
+    });
+  }
+
+  async getGuides() {
+    return this.request('/api/canvas/guides');
+  }
+
+  // Component Registry
+  async getComponentProperties(componentType) {
+    return this.request(`/api/components/registry/${componentType}`);
+  }
+
+  async getComponentStyles(componentType) {
+    return this.request(`/api/components/styles/${componentType}`);
+  }
+
+  // Logic Plugins
+  async getLogicPlugins() {
+    return this.request('/api/plugins/logic');
+  }
+
+  async getLogicPlugin(pluginId) {
+    return this.request(`/api/plugins/logic/${pluginId}`);
+  }
+
+  async bindLogicAction(elementId, eventType, pluginId, config) {
+    return this.request('/api/plugins/bind', {
+      method: 'POST',
+      body: JSON.stringify({ elementId, eventType, pluginId, config })
+    });
+  }
+
+  // Publishing
+  async publish(elements, options = {}) {
+    return this.request('/api/publish/publish', {
+      method: 'POST',
+      body: JSON.stringify({ elements, options })
+    });
+  }
+
+  async preview(elements) {
+    return this.request('/api/publish/preview', {
+      method: 'POST',
+      body: JSON.stringify({ elements })
+    });
+  }
+
+  async getBuildStatus(buildId) {
+    return this.request(`/api/publish/status/${buildId}`);
+  }
+
   // Health Check
   async healthCheck() {
     return this.request('/health');

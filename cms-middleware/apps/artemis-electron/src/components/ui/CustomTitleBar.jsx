@@ -82,6 +82,18 @@ const CustomTitleBar = ({
       label: 'Preview',
       icon: 'Eye',
       description: 'Live preview mode'
+    },
+    {
+      path: '/project-dashboard',
+      label: 'Dashboard',
+      icon: 'LayoutDashboard',
+      description: 'Project dashboard'
+    },
+    {
+      path: '/settings',
+      label: 'Settings',
+      icon: 'Settings',
+      description: 'Application settings'
     }
   ];
 
@@ -97,6 +109,18 @@ const CustomTitleBar = ({
       label: 'Files',
       icon: 'Files',
       description: 'File management'
+    },
+    {
+      path: '/project-dashboard',
+      label: 'Dashboard',
+      icon: 'LayoutDashboard',
+      description: 'Project dashboard'
+    },
+    {
+      path: '/settings',
+      label: 'Settings',
+      icon: 'Settings',
+      description: 'Application settings'
     }
   ];
 

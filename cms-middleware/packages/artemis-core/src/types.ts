@@ -7,6 +7,7 @@
  * - Full TypeScript strict mode
  * - Support for CSS-in-JS, Tailwind classes, and CSS variables
  * - Ready for code generation and runtime validation
+ * - Prop-driven configuration for Parametric UI Orchestrator
  */
 
 /**
@@ -29,6 +30,99 @@ export enum ElementType {
   CONTAINER = 'container',
   FLEX = 'flex',
   GRID = 'grid',
+}
+
+/**
+ * ==========================================
+ * PARAMETRIC UI ORCHESTRATOR TYPES
+ * ==========================================
+ * Prop-based schema system for configurable components
+ */
+
+/**
+ * Field types for prop schema
+ */
+export enum PropFieldType {
+  TEXT = 'text',
+  NUMBER = 'number',
+  BOOLEAN = 'boolean',
+  SELECT = 'select',
+  COLOR = 'color',
+  SLIDER = 'slider',
+  TOGGLE = 'toggle',
+  ICON = 'icon',
+  IMAGE = 'image',
+  TAILWIND_CLASS = 'tailwind_class',
+}
+
+/**
+ * Slider configuration for numeric props
+ */
+export interface SliderConfig {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly defaultValue: number;
+}
+
+/**
+ * Select option for dropdowns
+ */
+export interface SelectOption {
+  readonly label: string;
+  readonly value: string | number;
+}
+
+/**
+ * Tailwind mapping for value-to-class conversion
+ */
+export interface TailwindMapping {
+  readonly category: 'spacing' | 'sizing' | 'rounding' | 'opacity' | 'shadow' | 'colors';
+  readonly valueToClass: Record<number | string, string>;
+}
+
+/**
+ * Prop field definition for editable properties
+ */
+export interface PropField {
+  readonly name: string;
+  readonly label: string;
+  readonly type: PropFieldType;
+  readonly description?: string;
+  readonly defaultValue?: unknown;
+  readonly required?: boolean;
+  readonly options?: readonly SelectOption[]; // For select fields
+  readonly sliderConfig?: SliderConfig; // For slider fields
+  readonly tailwindMapping?: TailwindMapping; // For Tailwind class generation
+  readonly validation?: {
+    readonly min?: number;
+    readonly max?: number;
+    readonly pattern?: string;
+    readonly customValidator?: string; // Function name for custom validation
+  };
+}
+
+/**
+ * Component prop schema - defines editable properties
+ */
+export interface PropSchema {
+  readonly componentName: string;
+  readonly version: string;
+  readonly category: 'layout' | 'content' | 'interactive' | 'commerce' | 'custom';
+  readonly fields: readonly PropField[];
+  readonly presets?: Record<string, Record<string, unknown>>; // Named preset configurations
+}
+
+/**
+ * Tailwind variable mapping service types
+ */
+export interface TailwindVariableMap {
+  readonly spacing: Record<number, string>; // 0-20 → p-0 to p-20
+  readonly rounding: Record<number, string>; // 0-5 → rounded-none to rounded-full
+  readonly opacity: Record<number, string>; // 0-100 → opacity-0 to opacity-100
+  readonly shadow: Record<number, string>; // 0-5 → shadow-none to shadow-2xl
+  readonly fontSize: Record<number, string>; // 0-9 → text-xs to text-9xl
+  readonly fontWeight: Record<number, string>; // 100-900 → font-thin to font-black
 }
 
 /**
@@ -314,15 +408,21 @@ export interface ElementMetadata {
 
 /**
  * Base element interface - all elements extend this
+ * Updated for Parametric UI Orchestrator: prop-driven configuration
  */
 export interface BaseElement {
   readonly id: ElementId;
   readonly type: ElementType;
-  readonly transform: Transform;
+  readonly transform: Transform; // Still used for visual editor positioning/dragging
   readonly styles: CSSProperties;
   readonly metadata: ElementMetadata;
   readonly parentId?: ElementId;
   readonly children: readonly ElementId[];
+  
+  // NEW: Prop-based configuration system
+  readonly componentProps?: Record<string, unknown>; // Actual prop values for code generation
+  readonly propSchema?: PropSchema; // Schema definition (only for COMPONENT type)
+  readonly variant?: string; // Component variant (e.g., 'primary', 'retro', 'modern')
 }
 
 /**

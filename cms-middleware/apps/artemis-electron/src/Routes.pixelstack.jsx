@@ -11,6 +11,7 @@ import ProjectStructurePanel from './pages/project-structure-panel';
 import PreviewMode from './pages/preview-mode';
 import FileManagementInterface from './pages/file-management-interface';
 import MainVisualEditor from './pages/main-visual-editor';
+import VisualEditorLive from './pages/visual-editor-live';
 import CodeEditorPage from './pages/code-editor';
 import ProjectDashboard from './pages/project-dashboard';
 import ComponentPlayground from './pages/component-playground';
@@ -18,6 +19,9 @@ import TemplateGallery from './pages/template-gallery';
 import QuickStart from './pages/quick-start';
 import EffectEditor from './pages/effect-editor';
 import ShaderEditor from './pages/shader-editor';
+import AppSettings from './pages/AppSettings';
+import PluginDashboard from './pages/plugin-dashboard';
+import ComponentVault from './pages/component-vault';
 
 /**
  * PixelStack SDUI Routes - All Pages Available
@@ -35,9 +39,14 @@ const Routes = () => {
         <Route path="/quick-start" element={<QuickStart />} />
         <Route path="/playground" element={<ComponentPlayground />} />
         <Route path="/template-gallery" element={<TemplateGallery />} />
+        <Route path="/settings" element={<AppSettings />} />
+        <Route path="/plugins" element={<PluginDashboard />} />
+        <Route path="/component-vault" element={<ComponentVault />} />
         
         {/* Editors */}
         <Route path="/visual-editor" element={<MainVisualEditor />} />
+        <Route path="/visual-editor-live" element={<VisualEditorLive />} />
+        <Route path="/main-visual-editor" element={<MainVisualEditor />} />
         <Route path="/code-editor" element={<CodeEditorPage />} />
         <Route path="/effect-editor" element={<EffectEditor />} />
         <Route path="/shader-editor" element={<ShaderEditor />} />

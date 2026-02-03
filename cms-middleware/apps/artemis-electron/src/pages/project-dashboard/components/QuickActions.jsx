@@ -1,7 +1,10 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, FolderPlus, Upload, Download, Settings, FileCode2 } from 'lucide-react';
 
 const QuickActions = ({ onCreate }) => {
+  const navigate = useNavigate();
+  
   const actions = [
     { 
       id: 'new', 
@@ -22,14 +25,14 @@ const QuickActions = ({ onCreate }) => {
       icon: FileCode2, 
       label: 'Browse Templates', 
       color: 'bg-amber-500',
-      onClick: () => console.log('Browse templates')
+      onClick: () => navigate('/template-gallery')
     },
     { 
       id: 'settings', 
       icon: Settings, 
       label: 'Settings', 
       color: 'bg-cyan-500',
-      onClick: () => console.log('Open settings')
+      onClick: () => navigate('/settings')
     }
   ];
 

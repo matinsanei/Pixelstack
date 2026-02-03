@@ -1,0 +1,210 @@
+{
+  "version": "1.0.0",
+  "lastUpdated": "2026-02-03T00:00:00.000Z",
+  "plugins": [
+    {
+      "id": "stripe-payment",
+      "name": "Stripe Payment",
+      "description": "Complete payment processing with Stripe integration. Supports one-time payments, subscriptions, and webhooks.",
+      "version": "1.2.0",
+      "author": "Artemis Team",
+      "type": "payment",
+      "status": "active",
+      "icon": "💳",
+      "config": {
+        "environment": "production",
+        "currency": "usd",
+        "captureMethod": "automatic"
+      },
+      "secrets": [
+        {
+          "key": "apiKey",
+          "encrypted": "encrypted_sk_live_...",
+          "expiresAt": null
+        },
+        {
+          "key": "webhookSecret",
+          "encrypted": "encrypted_whsec_...",
+          "expiresAt": null
+        }
+      ],
+      "dependencies": [
+        "@stripe/stripe-js@^2.0.0",
+        "stripe@^14.0.0"
+      ],
+      "hooks": [
+        {
+          "name": "onPaymentSuccess",
+          "description": "Triggered when payment is successful",
+          "params": [
+            { "name": "paymentIntent", "type": "PaymentIntent", "required": true },
+            { "name": "metadata", "type": "object", "required": false }
+          ],
+          "returns": "Promise<void>"
+        },
+        {
+          "name": "onPaymentFailed",
+          "description": "Triggered when payment fails",
+          "params": [
+            { "name": "error", "type": "Error", "required": true }
+          ],
+          "returns": "Promise<void>"
+        }
+      ],
+      "endpoints": [
+        {
+          "path": "/api/stripe/create-payment-intent",
+          "method": "POST",
+          "description": "Create a new payment intent"
+        },
+        {
+          "path": "/api/stripe/webhook",
+          "method": "POST",
+          "description": "Handle Stripe webhook events"
+        }
+      ],
+      "components": [
+        {
+          "name": "StripeCheckout",
+          "path": "@artemis/plugins/stripe/StripeCheckout",
+          "props": [
+            { "name": "amount", "type": "number", "required": true },
+            { "name": "currency", "type": "string", "required": false, "default": "usd" },
+            { "name": "onSuccess", "type": "function", "required": false }
+          ]
+        }
+      ],
+      "permissions": [
+        "network:external",
+        "secrets:read"
+      ],
+      "redis": {
+        "enabled": true,
+        "ttl": 300,
+        "keys": ["stripe:config", "stripe:products"]
+      },
+      "manifest": {
+        "homepage": "https://artemis.dev/plugins/stripe",
+        "repository": "https://github.com/artemis/plugins/stripe",
+        "documentation": "https://docs.artemis.dev/plugins/stripe",
+        "license": "MIT"
+      },
+      "installDate": "2026-01-15T10:00:00.000Z",
+      "lastUsed": "2026-02-03T08:30:00.000Z",
+      "usageCount": 4782
+    },
+    {
+      "id": "nextauth",
+      "name": "NextAuth Authentication",
+      "description": "Complete authentication system with multiple providers (Google, GitHub, Email, Credentials)",
+      "version": "2.0.1",
+      "author": "Artemis Team",
+      "type": "auth",
+      "status": "active",
+      "icon": "🔐",
+      "config": {
+        "sessionStrategy": "jwt",
+        "sessionMaxAge": 2592000,
+        "providers": ["google", "github", "credentials"]
+      },
+      "secrets": [
+        {
+          "key": "jwtSecret",
+          "encrypted": "encrypted_jwt_secret_...",
+          "expiresAt": null
+        }
+      ],
+      "dependencies": [
+        "next-auth@^4.24.0"
+      ],
+      "hooks": [
+        {
+          "name": "onSignIn",
+          "description": "Triggered when user signs in",
+          "params": [
+            { "name": "user", "type": "User", "required": true },
+            { "name": "account", "type": "Account", "required": false }
+          ],
+          "returns": "Promise<boolean>"
+        },
+        {
+          "name": "onSignOut",
+          "description": "Triggered when user signs out",
+          "params": [
+            { "name": "session", "type": "Session", "required": true }
+          ],
+          "returns": "Promise<void>"
+        }
+      ],
+      "endpoints": [
+        {
+          "path": "/api/auth/[...nextauth]",
+          "method": "GET",
+          "description": "NextAuth API routes"
+        }
+      ],
+      "permissions": [
+        "database:read",
+        "database:write",
+        "secrets:read"
+      ],
+      "redis": {
+        "enabled": true,
+        "ttl": 1800,
+        "keys": ["session:*", "user:*"]
+      },
+      "installDate": "2026-01-10T12:00:00.000Z",
+      "lastUsed": "2026-02-03T09:15:00.000Z",
+      "usageCount": 8921
+    },
+    {
+      "id": "saleor-cart",
+      "name": "Saleor Shopping Cart",
+      "description": "Advanced cart management with Saleor GraphQL API. Full support for variants, promotions, and checkout.",
+      "version": "1.5.3",
+      "author": "Community",
+      "type": "commerce",
+      "status": "inactive",
+      "icon": "🛒",
+      "config": {
+        "apiEndpoint": "https://api.saleor.cloud/graphql",
+        "channel": "default-channel",
+        "autoSync": true
+      },
+      "secrets": [
+        {
+          "key": "apiToken",
+          "encrypted": "encrypted_saleor_token_...",
+          "expiresAt": null
+        }
+      ],
+      "dependencies": [
+        "@saleor/sdk@^0.8.0",
+        "graphql@^16.0.0"
+      ],
+      "hooks": [
+        {
+          "name": "onAddToCart",
+          "description": "Triggered when item is added to cart",
+          "params": [
+            { "name": "productId", "type": "string", "required": true },
+            { "name": "quantity", "type": "number", "required": true }
+          ],
+          "returns": "Promise<Cart>"
+        }
+      ],
+      "permissions": [
+        "network:external",
+        "database:write"
+      ],
+      "redis": {
+        "enabled": true,
+        "ttl": 600,
+        "keys": ["cart:*", "checkout:*"]
+      },
+      "installDate": "2026-01-20T14:00:00.000Z",
+      "lastUsed": "2026-02-01T16:45:00.000Z",
+      "usageCount": 1203
+    }
+  ]
+}

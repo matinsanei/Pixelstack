@@ -520,9 +520,9 @@ const MainVisualEditor = () => {
                   <div className="flex-1 overflow-y-auto custom-scrollbar">
                     {/* Quick Actions - Collapsible */}
                     <div className="border-b border-border">
-                      <button
+                      <div
                         onClick={() => togglePanelSection('quickActions')}
-                        className="w-full p-3 flex items-center justify-between hover:bg-accent/30 transition-colors bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900/30 dark:to-slate-800/30"
+                        className="w-full p-3 flex items-center justify-between hover:bg-accent/30 transition-colors bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900/30 dark:to-slate-800/30 cursor-pointer"
                       >
                         <div className="flex items-center gap-2">
                           <Zap className="w-3.5 h-3.5 text-amber-500" />
@@ -533,7 +533,7 @@ const MainVisualEditor = () => {
                         <ChevronRight className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${
                           panelSections.quickActions ? 'rotate-90' : ''
                         }`} />
-                      </button>
+                      </div>
                       
                       {panelSections.quickActions && (
                         <div className="p-3 bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900/30 dark:to-slate-800/30">
@@ -559,9 +559,9 @@ const MainVisualEditor = () => {
                     
                     {/* Component Library - Collapsible */}
                     <div className="border-b border-border">
-                      <button
+                      <div
                         onClick={() => togglePanelSection('components')}
-                        className="w-full p-3 flex items-center justify-between hover:bg-accent/30 transition-colors"
+                        className="w-full p-3 flex items-center justify-between hover:bg-accent/30 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-2">
                           <Package className="w-3.5 h-3.5 text-emerald-500" />
@@ -575,7 +575,7 @@ const MainVisualEditor = () => {
                         <ChevronRight className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${
                           panelSections.components ? 'rotate-90' : ''
                         }`} />
-                      </button>
+                      </div>
                       
                       {panelSections.components && (
                         <div className="p-3 space-y-1.5">
@@ -621,9 +621,9 @@ const MainVisualEditor = () => {
                     
                     {/* File Explorer - Collapsible */}
                     <div className="border-b border-border">
-                      <button
+                      <div
                         onClick={() => togglePanelSection('files')}
-                        className="w-full p-3 flex items-center justify-between hover:bg-accent/30 transition-colors"
+                        className="w-full p-3 flex items-center justify-between hover:bg-accent/30 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-2">
                           <FileCode2 className="w-3.5 h-3.5 text-blue-500" />
@@ -638,6 +638,7 @@ const MainVisualEditor = () => {
                           <button 
                             onClick={(e) => {
                               e.stopPropagation();
+                              console.log("Refresh clicked");
                             }}
                             className="p-1 hover:bg-accent rounded transition-colors" 
                             title="Refresh"
@@ -648,7 +649,7 @@ const MainVisualEditor = () => {
                             panelSections.files ? 'rotate-90' : ''
                           }`} />
                         </div>
-                      </button>
+                      </div>
                       
                       {panelSections.files && (
                         <div className="p-3 space-y-0.5">

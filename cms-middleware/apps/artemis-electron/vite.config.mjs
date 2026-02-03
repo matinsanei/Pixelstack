@@ -64,13 +64,24 @@ export default defineConfig({
   
   // Dev server configuration (optimized for PixelStack)
   server: {
-    port: 5173,
+    port: 32003,
     host: "0.0.0.0",
     strictPort: false, // Allow fallback to other ports
     open: false, // Don't auto-open browser
     cors: true,
     hmr: {
       overlay: true,
+    },
+    proxy: {
+      "/api": {
+        target: "http://localhost:3100",
+        changeOrigin: true,
+        secure: false,
+      },
+      "/ws/hmr": {
+        target: "ws://localhost:3100",
+        ws: true,
+      },
     },
   },
   

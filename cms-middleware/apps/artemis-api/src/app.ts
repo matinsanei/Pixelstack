@@ -32,6 +32,7 @@ import { publisherRouter } from './routes/publisher.routes.js';
 import { statusRouter } from './routes/status.routes.js';
 import { draftRouter } from './routes/draft.routes.js';
 import { pluginRouter } from './routes/plugin.routes.js';
+import proxyRoutes from './routes/proxy.routes.js';
 import { devModeIndicator } from './middleware/dev-mode.js';
 
 // Setup uncaught exception handlers
@@ -101,6 +102,7 @@ app.use('/api/diff', diffRoutes);
 app.use('/api/publish', publisherRouter);
 app.use('/api/status', statusRouter);
 app.use('/api/dev', devRoutes);
+app.use('/api/proxy', proxyRoutes);
 
 // ==================
 // Error Handling
