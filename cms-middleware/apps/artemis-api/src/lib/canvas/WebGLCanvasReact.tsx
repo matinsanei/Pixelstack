@@ -36,7 +36,7 @@ export const WebGLCanvasReact: React.FC<WebGLCanvasReactProps> = ({
    * Initialize WebGL canvas
    */
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current) return undefined;
     
     // Try to create WebGL canvas
     try {

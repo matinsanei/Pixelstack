@@ -206,8 +206,13 @@ export class CSSKeyframesEditor {
       throw new Error(`Keyframe with id ${keyframeId} not found`);
     }
 
+    const currentKeyframe = animation.keyframes[keyframeIndex];
+    if (!currentKeyframe) {
+      throw new Error(`Keyframe at index ${keyframeIndex} not found`);
+    }
+
     animation.keyframes[keyframeIndex] = {
-      ...animation.keyframes[keyframeIndex],
+      ...currentKeyframe,
       ...updates,
     };
 
@@ -216,7 +221,12 @@ export class CSSKeyframesEditor {
       animation.keyframes.sort((a, b) => a.percentage - b.percentage);
     }
 
-    return animation.keyframes[keyframeIndex];
+    const updatedKeyframe = animation.keyframes[keyframeIndex];
+    if (!updatedKeyframe) {
+      throw new Error(`Failed to update keyframe`);
+    }
+
+    return updatedKeyframe;
   }
 
   /**

@@ -9,7 +9,7 @@ import { Router } from 'express';
 import { clusterDetector } from '../services/cluster-detector.service.js';
 import type { Element } from '../schemas/canvas.js';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /api/canvas/constraints

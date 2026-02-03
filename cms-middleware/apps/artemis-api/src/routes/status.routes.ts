@@ -12,7 +12,7 @@ import { registryGenerator } from '../services/registry-generator.service.js';
 import { componentVault } from '../services/component-vault.service.js';
 import { websocketService } from '../services/websocket.service.js';
 
-export const statusRouter = Router();
+export const statusRouter: Router = Router();
 
 /**
  * GET /api/status/health-checks

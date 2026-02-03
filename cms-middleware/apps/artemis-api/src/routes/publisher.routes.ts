@@ -13,7 +13,7 @@ import { componentVault } from '../services/component-vault.service.js';
 import { CanvasStateSchema } from '../schemas/canvas.js';
 import { logger } from '../config/logger.js';
 
-export const publisherRouter = Router();
+export const publisherRouter: Router = Router();
 
 /**
  * POST /api/publish

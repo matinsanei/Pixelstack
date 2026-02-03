@@ -113,7 +113,8 @@ export class ComponentStyleGenerator {
         continue;
       }
       
-      const tailwindClass = this.convertCSSPropertyToTailwind(property, value);
+      if (typeof value === 'object') continue; // Skip nested objects
+      const tailwindClass = this.convertCSSPropertyToTailwind(property, value as string | number);
       if (tailwindClass) {
         classes.push(tailwindClass);
       }

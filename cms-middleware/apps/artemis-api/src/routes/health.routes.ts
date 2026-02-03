@@ -10,7 +10,7 @@ import { sendSuccess } from '../utils/response.js';
 import { testConnection, getConnectionInfo } from '../db/connection.js';
 import { getCacheService } from '../services/cache.service.js';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /health

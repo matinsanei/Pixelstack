@@ -5,6 +5,7 @@
 
 import express from 'express';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // In-memory projects storage

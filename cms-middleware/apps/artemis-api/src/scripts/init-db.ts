@@ -68,7 +68,7 @@ export async function initializeDatabase(): Promise<InitResult> {
     if (!vaultExists) {
       logger.info('Creating components_vault table...');
       try {
-        await db.raw(COMPONENTS_VAULT_MIGRATION);
+        await (db as any).$client.unsafe(COMPONENTS_VAULT_MIGRATION);
         result.tablesCreated.push('components_vault');
         logger.info('✅ components_vault table created');
       } catch (error: any) {
@@ -82,7 +82,7 @@ export async function initializeDatabase(): Promise<InitResult> {
     if (!historyExists) {
       logger.info('Creating components_vault_history table...');
       try {
-        await db.raw(COMPONENTS_VAULT_HISTORY_MIGRATION);
+        await (db as any).$client.unsafe(COMPONENTS_VAULT_HISTORY_MIGRATION);
         result.tablesCreated.push('components_vault_history');
         logger.info('✅ components_vault_history table created');
       } catch (error: any) {
@@ -170,7 +170,7 @@ export async function initializeDatabaseWithRetry(
 export async function verifyDatabaseHealth(): Promise<boolean> {
   try {
     // Simple ping query
-    await db.raw('SELECT 1');
+    await (db as any).$client.unsafe('SELECT 1');
     
     // Check if tables exist
     const vaultExists = await tableExists('components_vault');

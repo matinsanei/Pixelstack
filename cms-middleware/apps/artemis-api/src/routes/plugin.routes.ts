@@ -27,7 +27,7 @@ import {
   PluginContext 
 } from '../types/plugin.types.js';
 
-export const pluginRouter = Router();
+export const pluginRouter: Router = Router();
 
 // ==================
 // Plugin Registry Management

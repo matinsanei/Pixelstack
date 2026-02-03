@@ -8,7 +8,6 @@
 
 import 'dotenv/config';
 import { componentRegistry } from '../src/services/component-registry.service.js';
-import { _logger } from '../src/config/logger.js';
 
 interface ValidationResult {
   component: string;
@@ -100,32 +99,27 @@ async function validateDatabase(): Promise<void> {
   console.log('\n🔍 Validating Database Connection...\n');
 
   try {
-    const { testConnection, getDatabaseMode, getConnectionInfo } = await import('../src/db/connection.js');
+    const { testConnection, getDatabaseMode } = await import('../src/db/connection.js');
     const connected = await testConnection();
     
     if (connected) {
       const mode = getDatabaseMode();
-      const info = getConnectionInfo();
       
-      if (mode === 'sqlite') {
-        results.push({
-          component: 'Database',
-          status: 'warn',
-          message: `⚠️  Using SQLite fallback: ${info.database || './artemis_dev.db'}`,
-        });
+      if (mode === 'postgresql') {
         results.push({
           component: 'Database',
           status: 'pass',
-          message: '✅ SQLite connection successful',
+          message: `✅ PostgreSQL connection successful`,
+          details: {
+            url: process.env.DATABASE_URL?.replace(/:\/\/.*@/, '://***@'),
+            mode: mode,
+          },
         });
       } else {
         results.push({
           component: 'Database',
-          status: 'pass',
-          message: `✅ PostgreSQL connection successful (${info.host}:${info.port})`,
-          details: {
-            url: process.env.DATABASE_URL?.replace(/:\/\/.*@/, '://***@'),
-          },
+          status: 'warn',
+          message: `⚠️  Database unavailable - mode: ${mode}`,
         });
       }
     } else {

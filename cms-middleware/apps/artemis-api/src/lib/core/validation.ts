@@ -188,12 +188,12 @@ export const validate = {
       return {
         success: true as const,
         data: AnyElementSchema.parse(data),
-        error: null,
+        error: null as any,
       };
     } catch (error) {
       return {
         success: false as const,
-        data: null,
+        data: null as any,
         error: error instanceof z.ZodError ? error : new Error('Validation failed'),
       };
     }
@@ -207,12 +207,12 @@ export const validate = {
       return {
         success: true as const,
         data: CanvasStateSchema.parse(data),
-        error: null,
+        error: null as any,
       };
     } catch (error) {
       return {
         success: false as const,
-        data: null,
+        data: null as any,
         error: error instanceof z.ZodError ? error : new Error('Validation failed'),
       };
     }
@@ -226,12 +226,12 @@ export const validate = {
       return {
         success: true as const,
         data: TransformSchema.parse(data),
-        error: null,
+        error: null as any,
       };
     } catch (error) {
       return {
         success: false as const,
-        data: null,
+        data: null as any,
         error: error instanceof z.ZodError ? error : new Error('Validation failed'),
       };
     }
@@ -246,12 +246,12 @@ export const validate = {
       return {
         success: true as const,
         data: result.data,
-        error: null,
+        error: null as any,
       };
     } else {
       return {
         success: false as const,
-        data: null,
+        data: null as any,
         error: result.error,
       };
     }

@@ -13,7 +13,7 @@ import { computeDiff, generatePatch } from '../utils/diff.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { logger } from '../config/logger.js';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /api/canvas/diff/:snapshotId

@@ -19,7 +19,7 @@ import {
 } from '../schemas/canvas.js';
 import { z } from 'zod';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * POST /api/codegen/generate

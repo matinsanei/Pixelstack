@@ -568,6 +568,6 @@ export class AnimationGenerator {
       },
     };
 
-    return presets[preset];
+    return presets[preset] || presets.fadeIn;
   }
 }

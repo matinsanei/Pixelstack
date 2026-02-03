@@ -7,6 +7,7 @@ import express from 'express';
 import { EffectPluginRegistry } from '../lib/effects/core/registry.ts';
 import { EffectEngine } from '../lib/effects/core/engine.ts';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // Use singleton Effect Registry

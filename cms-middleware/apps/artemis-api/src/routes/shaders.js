@@ -10,6 +10,7 @@ import { WebGLContextManager } from '../lib/shaders/core/webgl-context.ts';
 import * as ShaderNodes from '../lib/shaders/nodes/index.ts';
 import * as PresetShaders from '../lib/shaders/shaders/index.ts';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // In-memory shader programs

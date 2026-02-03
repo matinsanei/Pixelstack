@@ -126,15 +126,20 @@ export class ComponentVaultService {
       }
 
       // Copy to history table
+      const currentItem = current[0];
+      if (!currentItem) {
+        throw new Error('Current component not found');
+      }
+      
       await db.$client.unsafe(`
         INSERT INTO components_vault_history (component_name, raw_json, tsx_code, version_hash, metadata, created_at)
         VALUES ($1, $2, $3, $4, $5, $6)
       `, [
-        current[0].component_name,
-        current[0].raw_json,
-        current[0].tsx_code,
-        current[0].version_hash,
-        JSON.stringify(current[0].metadata),
+        currentItem.component_name,
+        currentItem.raw_json,
+        currentItem.tsx_code,
+        currentItem.version_hash,
+        JSON.stringify(currentItem.metadata),
         new Date()
       ]);
 

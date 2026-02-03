@@ -113,7 +113,8 @@ export class ComponentStyleGenerator {
         continue;
       }
       
-      const tailwindClass = this.convertCSSPropertyToTailwind(property, value);
+      if (typeof value === 'object') continue; // Skip nested objects
+      const tailwindClass = this.convertCSSPropertyToTailwind(property, value as string | number);
       if (tailwindClass) {
         classes.push(tailwindClass);
       }
@@ -471,7 +472,10 @@ export class ComponentStyleGenerator {
           semibold: '600',
           bold: '700',
         };
-        return { fontWeight: weightMap[weight] };
+        const mappedWeight = weightMap[weight];
+        if (mappedWeight) {
+          return { fontWeight: mappedWeight };
+        }
       }
     }
 
@@ -516,7 +520,10 @@ export class ComponentStyleGenerator {
     // Effects
     if (className.startsWith('shadow-')) {
       const size = className.replace('shadow-', '');
-      return { boxShadow: this.theme.boxShadow![size] || this.theme.boxShadow!.base };
+      const shadowValue = this.theme.boxShadow?.[size] || this.theme.boxShadow?.base;
+      if (shadowValue) {
+        return { boxShadow: shadowValue };
+      }
     }
 
     // Dimensions

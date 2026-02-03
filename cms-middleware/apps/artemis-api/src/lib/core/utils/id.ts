@@ -91,9 +91,14 @@ function generateUUIDv7(): string {
   // Variant + Random (64 bits = 8 bytes)
   // Variant 10 in high 2 bits: 10xxxxxx
   const randomBytes = getRandomBytes(8);
-  bytes[8] = 0x80 | (randomBytes[0] & 0x3F);
+  if (randomBytes[0] !== undefined) {
+    bytes[8] = 0x80 | (randomBytes[0] & 0x3F);
+  }
   for (let i = 1; i < 8; i++) {
-    bytes[9 + i] = randomBytes[i];
+    const randomByte = randomBytes[i];
+    if (randomByte !== undefined) {
+      bytes[9 + i] = randomByte;
+    }
   }
   
   // Convert to UUID string format

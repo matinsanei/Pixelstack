@@ -15,7 +15,7 @@ import { cacheService } from '../services/cache.service.js';
 import { logger } from '../config/logger.js';
 import { isDevMode } from '../middleware/dev-mode.js';
 
-const router = Router();
+const router: Router = Router();
 
 // Middleware to restrict dev routes
 router.use((_req, res, next) => {

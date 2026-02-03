@@ -7,6 +7,7 @@ import express from 'express';
 import { useStore } from '../lib/core/index.ts';
 import { eventBus } from '../lib/core/index.ts';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // Initialize store

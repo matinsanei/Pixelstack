@@ -140,9 +140,11 @@ export function stylesToTailwind(element: AnyElement): string {
     
     if (boxShadow && boxShadow.length > 0) {
       const shadow = boxShadow[0];
-      if (shadow.blur < 5) classes.push('shadow-sm');
-      else if (shadow.blur < 15) classes.push('shadow-md');
-      else classes.push('shadow-lg');
+      if (shadow && shadow.blur !== undefined) {
+        if (shadow.blur < 5) classes.push('shadow-sm');
+        else if (shadow.blur < 15) classes.push('shadow-md');
+        else classes.push('shadow-lg');
+      }
     }
   }
   

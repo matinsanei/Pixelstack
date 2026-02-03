@@ -62,10 +62,10 @@ export const useShaderEngine = create<ShaderEngineState & ShaderEngineActions>()
   immer((set, get) => ({
     // Initial state
     graphs: new Map(),
-    activeGraph: null,
+    activeGraph: null as any,
     nodeTemplates: new Map(),
     shaderPresets: new Map(),
-    webglContext: null,
+    webglContext: null as any,
     performance: {
       fps: 60,
       compileTime: 0,
@@ -99,7 +99,8 @@ export const useShaderEngine = create<ShaderEngineState & ShaderEngineActions>()
       set((state) => {
         state.graphs.delete(id);
         if (state.activeGraph === id) {
-          state.activeGraph = state.graphs.size > 0 ? Array.from(state.graphs.keys())[0] : null;
+          const keys = Array.from(state.graphs.keys());
+          state.activeGraph = keys.length > 0 ? keys[0] || null : null;
         }
       });
       console.log(`🗑️ Shader graph deleted: ${id}`);

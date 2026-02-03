@@ -7,12 +7,12 @@ import { describe, it, expect, vi } from 'vitest';
 
 // Mock react-konva completely to avoid canvas dependency
 vi.mock('react-konva', () => ({
-  Stage: () => null,
-  Layer: () => null,
-  Rect: () => null,
-  Line: () => null,
-  Group: () => null,
-  Transformer: () => null,
+  Stage: (): null => null,
+  Layer: (): null => null,
+  Rect: (): null => null,
+  Line: (): null => null,
+  Group: (): null => null,
+  Transformer: (): null => null,
 }));
 
 // Import after mocking

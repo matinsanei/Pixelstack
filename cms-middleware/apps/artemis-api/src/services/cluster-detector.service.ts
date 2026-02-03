@@ -112,7 +112,8 @@ class ClusterDetectorService {
     const sorted = sortBoxesInReadingOrder(boxes);
 
     for (let i = 0; i < sorted.length; i++) {
-      if (used.has(sorted[i].elementId)) continue;
+      const currentBox = sorted[i];
+      if (!currentBox || used.has(currentBox.elementId)) continue;
 
       // Try to find horizontal row
       const rowCluster = this.detectHorizontalCluster(sorted, i, used);
@@ -150,15 +151,19 @@ class ClusterDetectorService {
     startIndex: number,
     used: Set<string>
   ): LayoutCluster | null {
-    const candidates: GeometricBox[] = [boxes[startIndex]];
+    const startBox = boxes[startIndex];
+    if (!startBox) return null;
+    
+    const candidates: GeometricBox[] = [startBox];
 
     // Find boxes on same horizontal line
     for (let i = startIndex + 1; i < boxes.length; i++) {
-      if (used.has(boxes[i].elementId)) continue;
+      const currentBox = boxes[i];
+      if (!currentBox || used.has(currentBox.elementId)) continue;
 
-      const isAligned = areHorizontallyAligned([...candidates, boxes[i]]);
+      const isAligned = areHorizontallyAligned([...candidates, currentBox]);
       if (isAligned) {
-        candidates.push(boxes[i]);
+        candidates.push(currentBox);
       }
     }
 
@@ -204,15 +209,19 @@ class ClusterDetectorService {
     startIndex: number,
     used: Set<string>
   ): LayoutCluster | null {
-    const candidates: GeometricBox[] = [boxes[startIndex]];
+    const startBox = boxes[startIndex];
+    if (!startBox) return null;
+    
+    const candidates: GeometricBox[] = [startBox];
 
     // Find boxes in same vertical line
     for (let i = startIndex + 1; i < boxes.length; i++) {
-      if (used.has(boxes[i].elementId)) continue;
+      const currentBox = boxes[i];
+      if (!currentBox || used.has(currentBox.elementId)) continue;
 
-      const isAligned = areVerticallyAligned([...candidates, boxes[i]]);
+      const isAligned = areVerticallyAligned([...candidates, currentBox]);
       if (isAligned) {
-        candidates.push(boxes[i]);
+        candidates.push(currentBox);
       }
     }
 
@@ -224,7 +233,11 @@ class ClusterDetectorService {
     // Calculate vertical gap
     const gaps: number[] = [];
     for (let i = 0; i < candidates.length - 1; i++) {
-      gaps.push(candidates[i + 1].top - candidates[i].bottom);
+      const current = candidates[i];
+      const next = candidates[i + 1];
+      if (current && next) {
+        gaps.push(next.top - current.bottom);
+      }
     }
 
     const avgGap = gaps.reduce((sum, g) => sum + g, 0) / gaps.length;

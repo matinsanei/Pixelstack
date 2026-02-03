@@ -4,10 +4,11 @@
  */
 
 import express from 'express';
-import { KonvaCanvas } from '../lib/canvas/KonvaCanvas.tsx';
-import { WebGLCanvas } from '../lib/canvas/WebGLCanvas.ts';
-import { WebGLShaderManager } from '../lib/canvas/WebGLShaderManager.ts';
+import { KonvaCanvas } from '../lib/canvas/KonvaCanvas.js';
+import { WebGLCanvas } from '../lib/canvas/WebGLCanvas.js';
+import { WebGLShaderManager } from '../lib/canvas/WebGLShaderManager.js';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // In-memory canvas instances (in production, use session management)

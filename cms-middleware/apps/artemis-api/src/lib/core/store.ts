@@ -512,7 +512,9 @@ export const useStore = create<StoreState>()(
 
             state.historyIndex--;
             const snapshot = state.history[state.historyIndex];
-            restoreSnapshot(state, snapshot);
+            if (snapshot) {
+              restoreSnapshot(state, snapshot);
+            }
 
             eventBus.emit(StoreEventType.HISTORY_CHANGED, {
               canUndo: state.historyIndex > 0,
@@ -526,7 +528,9 @@ export const useStore = create<StoreState>()(
 
             state.historyIndex++;
             const snapshot = state.history[state.historyIndex];
-            restoreSnapshot(state, snapshot);
+            if (snapshot) {
+              restoreSnapshot(state, snapshot);
+            }
 
             eventBus.emit(StoreEventType.HISTORY_CHANGED, {
               canUndo: state.historyIndex > 0,

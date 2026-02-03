@@ -7,6 +7,7 @@ import express from 'express';
 import { generateCode } from '../lib/codegen/generator.ts';
 import { ReactComponentGenerator } from '../lib/codegen/generators/react/ReactComponentGenerator.ts';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // Generate React component code (using real artemis-codegen)

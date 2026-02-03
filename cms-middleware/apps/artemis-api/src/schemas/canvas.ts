@@ -107,7 +107,7 @@ export const EventLogicSchema = z.object({
   params: z.record(z.string(), z.any()).optional(), // Additional parameters
 });
 
-export const BasePropsSchema = z.object({
+const BasePropsSchemaObject = z.object({
   id: z.string().uuid(),
   type: z.string().min(1),
   name: z.string().min(1).optional(),
@@ -119,13 +119,15 @@ export const BasePropsSchema = z.object({
   event_logic: z.array(EventLogicSchema).optional(), // NEW: Event handlers
 });
 
-export const TextPropsSchema = BasePropsSchema.extend({
+export const BasePropsSchema: z.ZodType<any> = BasePropsSchemaObject;
+
+export const TextPropsSchema = BasePropsSchemaObject.extend({
   type: z.literal('text'),
   content: z.string(),
   tag: z.enum(['span', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']).default('p'),
 });
 
-export const ButtonPropsSchema = BasePropsSchema.extend({
+export const ButtonPropsSchema = BasePropsSchemaObject.extend({
   type: z.literal('button'),
   label: z.string().optional(),
   variant: z.enum(['primary', 'secondary', 'outline', 'ghost', 'danger']).optional(),
@@ -134,14 +136,14 @@ export const ButtonPropsSchema = BasePropsSchema.extend({
   onClick: z.string().optional(), // Event handler name/reference (legacy)
 });
 
-export const ContainerPropsSchema = BasePropsSchema.extend({
+export const ContainerPropsSchema = BasePropsSchemaObject.extend({
   type: z.literal('container'),
   layout: z.enum(['flex', 'grid', 'block']).default('flex'),
   direction: z.enum(['row', 'column']).optional(),
   wrap: z.boolean().optional(),
 });
 
-export const ImagePropsSchema = BasePropsSchema.extend({
+export const ImagePropsSchema = BasePropsSchemaObject.extend({
   type: z.literal('image'),
   src: z.string().url(),
   alt: z.string(),
@@ -150,7 +152,7 @@ export const ImagePropsSchema = BasePropsSchema.extend({
   loading: z.enum(['lazy', 'eager']).default('lazy'),
 });
 
-export const InputPropsSchema = BasePropsSchema.extend({
+export const InputPropsSchema = BasePropsSchemaObject.extend({
   type: z.literal('input'),
   inputType: z.enum(['text', 'email', 'password', 'number', 'tel', 'url']).default('text'),
   placeholder: z.string().optional(),
@@ -159,7 +161,7 @@ export const InputPropsSchema = BasePropsSchema.extend({
   disabled: z.boolean().default(false),
 });
 
-export const CardPropsSchema = BasePropsSchema.extend({
+export const CardPropsSchema = BasePropsSchemaObject.extend({
   type: z.literal('card'),
   variant: z.enum(['elevated', 'outlined', 'filled']).default('elevated'),
   padding: z.enum(['none', 'sm', 'md', 'lg']).default('md'),
@@ -169,7 +171,7 @@ export const CardPropsSchema = BasePropsSchema.extend({
  * Union of all element types
  * Using regular union (not discriminated) to support custom types via BasePropsSchema
  */
-export const ElementSchema: z.ZodType<Element> = z.union([
+export const ElementSchema = z.union([
   TextPropsSchema,
   ButtonPropsSchema,
   ContainerPropsSchema,
@@ -177,7 +179,7 @@ export const ElementSchema: z.ZodType<Element> = z.union([
   InputPropsSchema,
   CardPropsSchema,
   BasePropsSchema, // Fallback for custom types
-]);
+]) as z.ZodType<Element>;
 
 export type Element = z.infer<typeof BasePropsSchema> & {
   children?: Element[];

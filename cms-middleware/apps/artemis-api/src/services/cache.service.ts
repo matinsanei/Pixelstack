@@ -240,8 +240,8 @@ class CacheService {
       const info = await this.client.info('stats');
       const hitsMatch = info.match(/keyspace_hits:(\d+)/);
       const missesMatch = info.match(/keyspace_misses:(\d+)/);
-      const hits = parseInt(hitsMatch ? hitsMatch[1] : '0', 10);
-      const misses = parseInt(missesMatch ? missesMatch[1] : '0', 10);
+      const hits = parseInt((hitsMatch && hitsMatch[1]) ? hitsMatch[1] : '0', 10);
+      const misses = parseInt((missesMatch && missesMatch[1]) ? missesMatch[1] : '0', 10);
       
       return { hits, misses };
     } catch (error) {

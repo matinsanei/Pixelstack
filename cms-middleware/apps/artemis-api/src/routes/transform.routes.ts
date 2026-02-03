@@ -9,7 +9,7 @@ import { Router } from 'express';
 import { transformerService } from '../services/transformer.service.js';
 import type { StrapiComponent } from '../types/transformer.js';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * Handle Zod validation errors

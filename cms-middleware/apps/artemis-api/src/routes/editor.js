@@ -9,6 +9,7 @@ import { MultiFileEditor } from '../lib/editor/components/MultiFileEditor.tsx';
 import { DiffEditor } from '../lib/editor/components/DiffEditor.tsx';
 import editorUtils from '../lib/editor/utils/editorUtils.ts';
 
+/** @type {express.Router} */
 const router = express.Router();
 
 // In-memory editor sessions

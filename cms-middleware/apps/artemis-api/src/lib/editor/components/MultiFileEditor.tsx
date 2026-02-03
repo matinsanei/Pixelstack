@@ -31,7 +31,7 @@ export const MultiFileEditor: React.FC<MultiFileEditorProps> = ({
   className = '',
 }) => {
   const [activeId, setActiveId] = useState<string>(
-    activeFileId || (files.length > 0 ? files[0].id : '')
+    activeFileId || (files.length > 0 ? files[0]?.id || '' : '')
   );
 
   const activeFile = files.find((f) => f.id === activeId);
@@ -56,7 +56,7 @@ export const MultiFileEditor: React.FC<MultiFileEditorProps> = ({
       if (fileId === activeId) {
         const remainingFiles = files.filter((f) => f.id !== fileId);
         if (remainingFiles.length > 0) {
-          setActiveId(remainingFiles[0].id);
+          setActiveId(remainingFiles[0]?.id || '');
         }
       }
     },

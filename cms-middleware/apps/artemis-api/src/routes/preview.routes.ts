@@ -9,7 +9,7 @@ import { Router } from 'express';
 import { previewController } from '../controllers/preview.controller.js';
 import { authenticateApiKey } from '../middleware/auth.js';
 
-const router = Router();
+const router: Router = Router();
 
 // All preview routes require API key authentication
 router.use(authenticateApiKey);

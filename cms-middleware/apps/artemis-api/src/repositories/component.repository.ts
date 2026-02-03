@@ -42,6 +42,7 @@ export class ComponentRepository {
         })
         .returning();
 
+      if (!component) throw new DatabaseError('Failed to create component');
       logger.info({ componentId: component.id }, 'Component created');
       return component;
     } catch (error) {
@@ -88,10 +89,10 @@ export class ComponentRepository {
         .returning();
 
       logger.info(
-        { componentId: newVersion.id, version: newVersion.version, parentId },
+        { componentId: newVersion?.id, version: newVersion?.version, parentId },
         'New component version created'
       );
-
+      if (!newVersion) throw new DatabaseError('Failed to create version');
       return newVersion;
     } catch (error) {
       logger.error({ error, parentId, data }, 'Failed to create component version');
@@ -252,6 +253,7 @@ export class ComponentRepository {
         .returning();
 
       logger.info({ componentId: id }, 'Component updated');
+      if (!updated) throw new DatabaseError('Failed to update component');
       return updated;
     } catch (error) {
       logger.error({ error, id, data }, 'Failed to update component');
@@ -318,10 +320,10 @@ export class ComponentRepository {
         .returning();
 
       logger.info(
-        { componentId: rolledBack.id, targetVersion, newVersion: rolledBack.version },
+        { componentId: rolledBack?.id, targetVersion, newVersion: rolledBack?.version },
         'Component rolled back'
       );
-
+      if (!rolledBack) throw new DatabaseError('Failed to rollback component');
       return rolledBack;
     } catch (error) {
       logger.error({ error, name, targetVersion }, 'Failed to rollback component');

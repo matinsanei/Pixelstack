@@ -183,7 +183,7 @@ export class PluginRegistryService {
    */
   async getPlugin(pluginId: string): Promise<PluginRegistryEntry | null> {
     // Try cache first
-    const cached = await (await this.cacheService).get<PluginRegistryEntry>(`plugin:registry:${pluginId}`);
+    const cached = await (await this.cacheService).get(`plugin:registry:${pluginId}`);
     if (cached) return cached;
     
     const entry = this.registry.get(pluginId);
@@ -327,7 +327,7 @@ export class PluginRegistryService {
     
     this.registry.set(pluginId, entry);
     await this.persist();
-    await this.cacheService.invalidate(`plugin:registry:${pluginId}`);
+    await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
     
     logger.info({ pluginId }, 'Plugin verified');
   }

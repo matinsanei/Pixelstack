@@ -11,7 +11,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { randomBytes } from 'crypto';
 
-export const draftRouter = Router();
+export const draftRouter: Router = Router();
 
 const DRAFTS_DIR = process.env.DRAFTS_DIR || path.join(process.cwd(), '.drafts');
 

@@ -258,13 +258,13 @@ export class TimelineEditor {
     const sorted = [...keyframes].sort((a, b) => a.time - b.time);
 
     // If time is before first keyframe
-    if (time <= sorted[0].time) {
-      return sorted[0].value;
+    if (sorted.length > 0 && time <= sorted[0]!.time) {
+      return sorted[0]!.value;
     }
 
     // If time is after last keyframe
-    if (time >= sorted[sorted.length - 1].time) {
-      return sorted[sorted.length - 1].value;
+    if (sorted.length > 0 && time >= sorted[sorted.length - 1]!.time) {
+      return sorted[sorted.length - 1]!.value;
     }
 
     // Find surrounding keyframes
@@ -272,9 +272,11 @@ export class TimelineEditor {
     let endKf: Keyframe | null = null;
 
     for (let i = 0; i < sorted.length - 1; i++) {
-      if (time >= sorted[i].time && time <= sorted[i + 1].time) {
-        startKf = sorted[i];
-        endKf = sorted[i + 1];
+      const current = sorted[i];
+      const next = sorted[i + 1];
+      if (current && next && time >= current.time && time <= next.time) {
+        startKf = current;
+        endKf = next;
         break;
       }
     }
@@ -517,6 +519,8 @@ export class TimelineEditor {
       for (let i = 0; i < sorted.length - 1; i++) {
         const start = sorted[i];
         const end = sorted[i + 1];
+        if (!start || !end) continue;
+        
         const duration = end.time - start.time;
 
         const gsapProperty = this.toGSAPProperty(property);
