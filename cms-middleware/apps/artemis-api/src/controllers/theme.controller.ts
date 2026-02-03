@@ -56,13 +56,13 @@ export function createThemeRouter(pgPool: Pool): Router {
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         data: theme,
       });
     } catch (error) {
       console.error('Get active theme error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to get active theme',
       });
@@ -85,13 +85,13 @@ export function createThemeRouter(pgPool: Pool): Router {
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         data: theme,
       });
     } catch (error) {
       console.error('Get theme by ID error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to get theme',
       });
@@ -120,13 +120,13 @@ export function createThemeRouter(pgPool: Pool): Router {
         createdBy
       );
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         data: theme,
       });
     } catch (error) {
       console.error('Create theme error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to create theme',
       });
@@ -231,10 +231,10 @@ export function createThemeRouter(pgPool: Pool): Router {
       const css = themeService.tokensToCSS(theme.tokens);
 
       res.setHeader('Content-Type', 'text/css');
-      res.send(css);
+      return res.send(css);
     } catch (error) {
       console.error('Get CSS error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to generate CSS',
       });
@@ -260,10 +260,10 @@ export function createThemeRouter(pgPool: Pool): Router {
       const component = themeService.generateThemeProvider(projectId, theme.tokens);
 
       res.setHeader('Content-Type', 'text/plain');
-      res.send(component);
+      return res.send(component);
     } catch (error) {
       console.error('Generate provider error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Failed to generate provider',
       });
