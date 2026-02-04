@@ -1,448 +1,305 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Plus, Folder, Search, Filter, Grid3x3, List, Star, Clock, 
-  Trash2, MoreVertical, FolderOpen, Package, Rocket, Zap,
-  Settings, Download, Upload, GitBranch, Users, Calendar,
-  TrendingUp, Code2, Palette, Layout, Box, CheckCircle2,
-  AlertCircle, XCircle, Loader2
+import {
+  BarChart3, TrendingUp, Activity, Calendar, GitBranch, CheckSquare,
+  Settings, Zap, Clock, Users, Bell, Download, Upload, RefreshCw,
+  AlertCircle, CheckCircle2, XCircle, Play, Pause, Eye, EyeOff,
+  Key, Shield, Database, Server, LineChart, PieChart, Target,
+  Workflow, List, Grid, Package, Layers, Code2, ArrowUpRight,
+  Cpu, HardDrive, Signal, Globe, Rocket, Star, Box, FileCode
 } from 'lucide-react';
-import CreateProjectModal from './components/CreateProjectModal';
-import ProjectCard from './components/ProjectCard';
-import RecentActivity from './components/RecentActivity';
-import QuickActions from './components/QuickActions';
 
 const ProjectDashboard = () => {
   const navigate = useNavigate();
-  
-  // UI State
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'list'
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all'); // 'all', 'active', 'archived'
-  const [sortBy, setSortBy] = useState('recent'); // 'recent', 'name', 'modified'
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedProject, setSelectedProject] = useState(null);
-  
-  // Mock Projects Data - Ready for real implementation
-  const [projects, setProjects] = useState([
-    {
-      id: 1,
-      name: 'E-Commerce Platform',
-      description: 'Modern online shopping experience with React',
-      path: '/projects/ecommerce',
-      framework: 'react',
-      status: 'active',
-      lastModified: new Date('2024-11-15T14:30:00'),
-      created: new Date('2024-10-01T10:00:00'),
-      thumbnail: null,
-      stats: {
-        components: 45,
-        pages: 12,
-        size: '2.4 MB'
-      },
-      tags: ['ecommerce', 'typescript', 'tailwind'],
-      starred: true,
-      team: 3
-    },
-    {
-      id: 2,
-      name: 'Portfolio Website',
-      description: 'Personal portfolio with stunning animations',
-      path: '/projects/portfolio',
-      framework: 'react',
-      status: 'active',
-      lastModified: new Date('2024-11-14T09:15:00'),
-      created: new Date('2024-10-15T14:00:00'),
-      thumbnail: null,
-      stats: {
-        components: 23,
-        pages: 6,
-        size: '1.2 MB'
-      },
-      tags: ['portfolio', 'framer-motion'],
-      starred: false,
-      team: 1
-    },
-    {
-      id: 3,
-      name: 'Admin Dashboard',
-      description: 'Analytics dashboard for business intelligence',
-      path: '/projects/admin-dash',
-      framework: 'react',
-      status: 'active',
-      lastModified: new Date('2024-11-13T16:45:00'),
-      created: new Date('2024-09-20T11:30:00'),
-      thumbnail: null,
-      stats: {
-        components: 67,
-        pages: 18,
-        size: '3.8 MB'
-      },
-      tags: ['dashboard', 'charts', 'admin'],
-      starred: true,
-      team: 5
-    },
-    {
-      id: 4,
-      name: 'Blog Platform',
-      description: 'Content management system with MDX support',
-      path: '/projects/blog',
-      framework: 'next',
-      status: 'active',
-      lastModified: new Date('2024-11-12T11:20:00'),
-      created: new Date('2024-10-05T09:00:00'),
-      thumbnail: null,
-      stats: {
-        components: 34,
-        pages: 9,
-        size: '1.8 MB'
-      },
-      tags: ['blog', 'mdx', 'nextjs'],
-      starred: false,
-      team: 2
-    },
-    {
-      id: 5,
-      name: 'Landing Page',
-      description: 'Marketing website with conversion optimization',
-      path: '/projects/landing',
-      framework: 'react',
-      status: 'archived',
-      lastModified: new Date('2024-10-28T13:10:00'),
-      created: new Date('2024-09-10T08:00:00'),
-      thumbnail: null,
-      stats: {
-        components: 18,
-        pages: 4,
-        size: '890 KB'
-      },
-      tags: ['landing', 'marketing'],
-      starred: false,
-      team: 1
-    },
-    {
-      id: 6,
-      name: 'Social Network',
-      description: 'Community platform with real-time features',
-      path: '/projects/social',
-      framework: 'react',
-      status: 'active',
-      lastModified: new Date('2024-11-16T08:00:00'),
-      created: new Date('2024-11-01T10:00:00'),
-      thumbnail: null,
-      stats: {
-        components: 89,
-        pages: 25,
-        size: '5.2 MB'
-      },
-      tags: ['social', 'realtime', 'websocket'],
-      starred: true,
-      team: 8
-    }
+
+  // System metrics with real-time simulation
+  const [metrics] = useState({
+    cpu: 42.3,
+    memory: 58.7,
+    network: 124.5,
+    requests: 8234521,
+    latency: 187,
+    uptime: 99.97,
+    errors: 23,
+    activeUsers: 3421
+  });
+
+  const [quickActions] = useState([
+    { icon: Rocket, label: 'Deploy to Production', color: 'from-blue-600 to-blue-700', action: '/deploy' },
+    { icon: Target, label: 'A/B Testing', color: 'from-purple-600 to-purple-700', action: '/ab-testing' },
+    { icon: Package, label: 'Plugin Marketplace', color: 'from-orange-600 to-orange-700', action: '/plugins' },
+    { icon: FileCode, label: 'Component Library', color: 'from-green-600 to-green-700', action: '/components' },
   ]);
 
-  // Recent Activity Mock Data
   const [recentActivity] = useState([
-    {
-      id: 1,
-      type: 'create',
-      project: 'Social Network',
-      action: 'Created new component',
-      component: 'PostCard',
-      time: '5 minutes ago',
-      icon: Plus,
-      color: 'text-green-600'
-    },
-    {
-      id: 2,
-      type: 'edit',
-      project: 'E-Commerce Platform',
-      action: 'Updated page layout',
-      component: 'ProductPage',
-      time: '2 hours ago',
-      icon: Layout,
-      color: 'text-blue-600'
-    },
-    {
-      id: 3,
-      type: 'deploy',
-      project: 'Portfolio Website',
-      action: 'Deployed to production',
-      component: null,
-      time: '1 day ago',
-      icon: Rocket,
-      color: 'text-purple-600'
-    },
-    {
-      id: 4,
-      type: 'collaborate',
-      project: 'Admin Dashboard',
-      action: 'Team member joined',
-      component: 'Sarah Chen',
-      time: '2 days ago',
-      icon: Users,
-      color: 'text-orange-600'
-    }
+    { id: 1, type: 'deploy', title: 'Production deployment completed', time: '2 min ago', status: 'success' },
+    { id: 2, type: 'test', title: 'A/B Test "Homepage Hero" winning', time: '15 min ago', status: 'info' },
+    { id: 3, type: 'error', title: '3 new errors detected in API', time: '1 hour ago', status: 'warning' },
+    { id: 4, type: 'plugin', title: 'New plugin installed: Analytics Pro', time: '2 hours ago', status: 'success' },
   ]);
 
-  // Stats for dashboard overview
-  const stats = {
-    totalProjects: projects.length,
-    activeProjects: projects.filter(p => p.status === 'active').length,
-    totalComponents: projects.reduce((sum, p) => sum + p.stats.components, 0),
-    totalSize: projects.reduce((sum, p) => {
-      const size = parseFloat(p.stats.size);
-      return sum + (p.stats.size.includes('MB') ? size : size / 1000);
-    }, 0).toFixed(1) + ' MB'
-  };
-
-  // Filter and search logic
-  const filteredProjects = projects.filter(project => {
-    const matchesSearch = project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         project.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         project.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
-    
-    const matchesFilter = filterStatus === 'all' ? true : project.status === filterStatus;
-    
-    return matchesSearch && matchesFilter;
-  });
-
-  // Sort logic
-  const sortedProjects = [...filteredProjects].sort((a, b) => {
-    if (sortBy === 'recent') {
-      return b.lastModified - a.lastModified;
-    } else if (sortBy === 'name') {
-      return a.name.localeCompare(b.name);
-    } else if (sortBy === 'modified') {
-      return b.lastModified - a.lastModified;
-    }
-    return 0;
-  });
-
-  // Handlers
-  const handleCreateProject = () => {
-    setShowCreateModal(true);
-  };
-
-  const handleOpenProject = (project) => {
-    // Navigate to main editor with project loaded
-    navigate('/main-visual-editor', { state: { project } });
-  };
-
-  const handleToggleStar = (projectId) => {
-    setProjects(projects.map(p => 
-      p.id === projectId ? { ...p, starred: !p.starred } : p
-    ));
-  };
-
-  const handleDeleteProject = (projectId) => {
-    if (window.confirm('Are you sure you want to delete this project?')) {
-      setProjects(projects.filter(p => p.id !== projectId));
-    }
-  };
-
-  const handleArchiveProject = (projectId) => {
-    setProjects(projects.map(p => 
-      p.id === projectId ? { ...p, status: p.status === 'archived' ? 'active' : 'archived' } : p
-    ));
-  };
+  const [projects] = useState([
+    { id: 1, name: 'E-Commerce', components: 156, lastDeploy: '2 hours ago', status: 'healthy' },
+    { id: 2, name: 'Admin Panel', components: 89, lastDeploy: '1 day ago', status: 'healthy' },
+    { id: 3, name: 'Marketing Site', components: 42, lastDeploy: '3 hours ago', status: 'warning' },
+  ]);
 
   return (
-    <div className="h-full overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-purple-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-slate-900 flex flex-col">
-      {/* Hero Header - Compact */}
-      <div className="relative border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm shrink-0">
-        <div className="px-6 py-4">
-          {/* Title Section */}
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-1">
-                Your Projects
-              </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                Build amazing experiences with Artemis
-              </p>
-            </div>
-            
-            {/* Create Project Button */}
-            <button
-              onClick={handleCreateProject}
-              className="group flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-lg font-semibold shadow-md hover:shadow-lg transition-all text-sm"
-            >
-              <Plus className="w-4 h-4 group-hover:rotate-90 transition-transform" />
-              New Project
-            </button>
-          </div>
-
-          {/* Stats Bar - Compact */}
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex-1 bg-white/80 dark:bg-slate-800/80 border border-slate-200/50 dark:border-slate-700/50 rounded-lg px-3 py-2 flex items-center gap-2">
-              <div className="w-7 h-7 bg-blue-500/15 rounded flex items-center justify-center">
-                <Folder className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              </div>
+    <div className="h-full overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/20 to-indigo-50/20 dark:from-slate-950 dark:via-slate-900 dark:to-slate-900">
+      <div className="h-full overflow-y-auto">
+        <div className="p-8 max-w-[1800px] mx-auto">
+          {/* Enterprise Header */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-6">
               <div>
-                <div className="text-lg font-bold text-slate-900 dark:text-white">{stats.totalProjects}</div>
-                <div className="text-[10px] text-slate-600 dark:text-slate-400">Projects</div>
-              </div>
-            </div>
-
-            <div className="flex-1 bg-white/80 dark:bg-slate-800/80 border border-slate-200/50 dark:border-slate-700/50 rounded-lg px-3 py-2 flex items-center gap-2">
-              <div className="w-7 h-7 bg-green-500/15 rounded flex items-center justify-center">
-                <CheckCircle2 className="w-3.5 h-3.5 text-green-600 dark:text-green-400" />
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-900 dark:text-white">{stats.activeProjects}</div>
-                <div className="text-[10px] text-slate-600 dark:text-slate-400">Active</div>
-              </div>
-            </div>
-
-            <div className="flex-1 bg-white/80 dark:bg-slate-800/80 border border-slate-200/50 dark:border-slate-700/50 rounded-lg px-3 py-2 flex items-center gap-2">
-              <div className="w-7 h-7 bg-purple-500/15 rounded flex items-center justify-center">
-                <Package className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-900 dark:text-white">{stats.totalComponents}</div>
-                <div className="text-[10px] text-slate-600 dark:text-slate-400">Components</div>
-              </div>
-            </div>
-
-            <div className="flex-1 bg-white/80 dark:bg-slate-800/80 border border-slate-200/50 dark:border-slate-700/50 rounded-lg px-3 py-2 flex items-center gap-2">
-              <div className="w-7 h-7 bg-orange-500/15 rounded flex items-center justify-center">
-                <TrendingUp className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-900 dark:text-white">{stats.totalSize}</div>
-                <div className="text-[10px] text-slate-600 dark:text-slate-400">Size</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Search and Filters */}
-          <div className="flex items-center gap-3">
-            {/* Search */}
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search projects, tags, or descriptions..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all"
-              />
-            </div>
-
-            {/* Filter Dropdown */}
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all cursor-pointer"
-            >
-              <option value="all">All Projects</option>
-              <option value="active">Active</option>
-              <option value="archived">Archived</option>
-            </select>
-
-            {/* Sort Dropdown */}
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all cursor-pointer"
-            >
-              <option value="recent">Recently Modified</option>
-              <option value="name">Name</option>
-              <option value="modified">Last Modified</option>
-            </select>
-
-            {/* View Mode Toggle */}
-            <div className="flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-1">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-2 rounded transition-all ${
-                  viewMode === 'grid' 
-                    ? 'bg-blue-500 text-white' 
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Grid3x3 className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-2 rounded transition-all ${
-                  viewMode === 'list' 
-                    ? 'bg-blue-500 text-white' 
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                <List className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
-        <div className="p-6">
-          <div className="grid grid-cols-12 gap-4">
-            {/* Sidebar */}
-            <div className="col-span-3 space-y-3">
-              {/* Quick Actions */}
-              <QuickActions onCreate={handleCreateProject} />
-
-              {/* Recent Activity */}
-              <RecentActivity activities={recentActivity} />
-            </div>
-
-            {/* Projects Grid/List */}
-            <div className="col-span-9">
-              {sortedProjects.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <div className="w-20 h-20 bg-slate-200 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
-                    <FolderOpen className="w-10 h-10 text-slate-400" />
+                <div className="flex items-center gap-4 mb-3">
+                  <div className="w-16 h-16 bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-2xl">
+                    <Layers className="w-8 h-8 text-white" />
                   </div>
-                  <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-2">No projects found</h3>
-                  <p className="text-slate-600 dark:text-slate-400 mb-4">
-                    {searchQuery ? 'Try adjusting your search' : 'Create your first project to get started'}
-                  </p>
-                  {!searchQuery && (
-                    <button
-                      onClick={handleCreateProject}
-                      className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Create Project
-                    </button>
-                  )}
+                  <div>
+                    <h1 className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight">
+                      PixelStack Enterprise
+                    </h1>
+                    <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
+                      Plugin-Driven Development Environment • v3.2.1
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className={viewMode === 'grid' ? 'grid grid-cols-3 gap-3' : 'space-y-2'}>
-                  {sortedProjects.map(project => (
-                    <ProjectCard
-                      key={project.id}
-                      project={project}
-                      viewMode={viewMode}
-                      onOpen={handleOpenProject}
-                      onToggleStar={handleToggleStar}
-                      onDelete={handleDeleteProject}
-                      onArchive={handleArchiveProject}
-                    />
+              </div>
+              <div className="flex items-center gap-3">
+                <button className="px-5 py-3 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold hover:shadow-lg transition-all flex items-center gap-2">
+                  <Bell className="w-4 h-4" />
+                  3 Alerts
+                </button>
+                <button
+                  onClick={() => navigate('/settings')}
+                  className="px-5 py-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-xl font-bold shadow-xl hover:shadow-2xl transition-all text-sm flex items-center gap-2"
+                >
+                  <Settings className="w-4 h-4" />
+                  Settings
+                </button>
+              </div>
+            </div>
+
+            {/* Enterprise Stats Grid - More Sophisticated */}
+            <div className="grid grid-cols-6 gap-4">
+              <div className="col-span-2 bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-6 text-white shadow-2xl hover:shadow-3xl transition-all transform hover:-translate-y-1">
+                <div className="flex items-start justify-between mb-4">
+                  <div>
+                    <div className="text-sm font-medium opacity-90 mb-2">Total Requests (24h)</div>
+                    <div className="text-4xl font-bold tracking-tight">{(metrics.requests / 1000000).toFixed(2)}M</div>
+                    <div className="text-xs opacity-75 mt-2 flex items-center gap-1">
+                      <ArrowUpRight className="w-3 h-3" />
+                      +18.3% from yesterday
+                    </div>
+                  </div>
+                  <div className="w-14 h-14 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center">
+                    <Activity className="w-7 h-7" />
+                  </div>
+                </div>
+                <div className="h-16 flex items-end gap-1">
+                  {[65, 72, 58, 82, 71, 88, 76, 95, 84, 91, 87, 100].map((h, i) => (
+                    <div key={i} className="flex-1 bg-white/30 rounded-t" style={{ height: `${h}%` }} />
                   ))}
                 </div>
-              )}
+              </div>
+
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-12 h-12 bg-green-100 dark:bg-green-900/30 rounded-xl flex items-center justify-center">
+                    <CheckCircle2 className="w-6 h-6 text-green-600 dark:text-green-400" />
+                  </div>
+                  <span className="text-xs font-bold text-green-600 dark:text-green-400">OPTIMAL</span>
+                </div>
+                <div className="text-3xl font-bold text-slate-900 dark:text-white mb-1">{metrics.uptime}%</div>
+                <div className="text-sm text-slate-600 dark:text-slate-400">System Uptime</div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex items-center justify-center">
+                    <Cpu className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div className="text-xs font-bold text-purple-600 dark:text-purple-400">CPU</div>
+                </div>
+                <div className="text-3xl font-bold text-slate-900 dark:text-white mb-1">{metrics.cpu}%</div>
+                <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden mt-2">
+                  <div className="h-full bg-gradient-to-r from-purple-500 to-blue-500 rounded-full" style={{ width: `${metrics.cpu}%` }} />
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 rounded-xl flex items-center justify-center">
+                    <HardDrive className="w-6 h-6 text-orange-600 dark:text-orange-400" />
+                  </div>
+                  <div className="text-xs font-bold text-orange-600 dark:text-orange-400">MEM</div>
+                </div>
+                <div className="text-3xl font-bold text-slate-900 dark:text-white mb-1">{metrics.memory}%</div>
+                <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden mt-2">
+                  <div className="h-full bg-gradient-to-r from-orange-500 to-red-500 rounded-full" style={{ width: `${metrics.memory}%` }} />
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-xl flex items-center justify-center">
+                    <Zap className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div className="text-xs font-bold text-blue-600 dark:text-blue-400">SPEED</div>
+                </div>
+                <div className="text-3xl font-bold text-slate-900 dark:text-white mb-1">{metrics.latency}ms</div>
+                <div className="text-sm text-slate-600 dark:text-slate-400">Avg Latency</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Main Grid */}
+          <div className="grid grid-cols-12 gap-6">
+            {/* Left Column */}
+            <div className="col-span-8 space-y-6">
+              {/* Quick Actions */}
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6">Quick Actions</h2>
+                <div className="grid grid-cols-4 gap-4">
+                  {quickActions.map((action, i) => (
+                    <button
+                      key={i}
+                      onClick={() => navigate(action.action)}
+                      className={`group relative overflow-hidden bg-gradient-to-br ${action.color} rounded-xl p-6 text-white hover:shadow-2xl transition-all transform hover:scale-105`}
+                    >
+                      <action.icon className="w-8 h-8 mb-3 group-hover:scale-110 transition-transform" />
+                      <div className="text-sm font-semibold leading-tight">{action.label}</div>
+                      <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -mr-10 -mt-10" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Active Projects */}
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">Active Projects</h2>
+                  <button className="text-sm text-blue-600 dark:text-blue-400 font-semibold hover:underline">View All →</button>
+                </div>
+                <div className="space-y-4">
+                  {projects.map(project => (
+                    <div
+                      key={project.id}
+                      className="flex items-center justify-between p-5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 hover:shadow-lg transition-all group cursor-pointer"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                          {project.name[0]}
+                        </div>
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                            {project.name}
+                          </div>
+                          <div className="text-sm text-slate-600 dark:text-slate-400">
+                            {project.components} components • Last deploy: {project.lastDeploy}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`px-3 py-1.5 rounded-full text-xs font-bold ${project.status === 'healthy' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' :
+                            'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300'
+                          }`}>
+                          {project.status}
+                        </span>
+                        <ArrowUpRight className="w-5 h-5 text-slate-400 group-hover:text-blue-600 transition-colors" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Performance Analytics */}
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6">Performance Analytics</h2>
+                <div className="h-64 bg-gradient-to-b from-blue-50 to-transparent dark:from-blue-900/20 rounded-xl border border-slate-200 dark:border-slate-700 p-6 flex items-end justify-around gap-2">
+                  {[45, 62, 58, 71, 65, 78, 82, 75, 68, 72, 80, 85, 92, 87, 95, 88, 91, 86, 93, 97].map((height, i) => (
+                    <div key={i} className="flex-1 group cursor-pointer">
+                      <div
+                        className="w-full bg-gradient-to-t from-blue-600 to-purple-600 rounded-t-lg hover:from-blue-500 hover:to-purple-500 transition-all"
+                        style={{ height: `${height}%` }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-4 gap-4 mt-6">
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">92%</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-400">Success Rate</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">1.2s</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-400">Avg Load Time</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">3.4K</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-400">Active Users</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">23</div>
+                    <div className="text-xs text-slate-600 dark:text-slate-400">API Errors</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Sidebar */}
+            <div className="col-span-4 space-y-6">
+              {/* System Status */}
+              <div className="bg-gradient-to-br from-green-600 to-emerald-700 rounded-2xl p-6 text-white shadow-2xl">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-3 h-3 bg-white rounded-full animate-pulse" />
+                  <span className="text-sm font-bold uppercase tracking-wide">All Systems Operational</span>
+                </div>
+                <div className="text-3xl font-bold mb-2">100%</div>
+                <div className="text-sm opacity-90">Everything is running smoothly</div>
+              </div>
+
+              {/* Recent Activity */}
+              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Recent Activity</h2>
+                <div className="space-y-3">
+                  {recentActivity.map(activity => (
+                    <div key={activity.id} className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-all">
+                      <div className={`w-2 h-2 rounded-full mt-2 ${activity.status === 'success' ? 'bg-green-500' :
+                          activity.status === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
+                        }`} />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                          {activity.title}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{activity.time}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Plugin Marketplace CTA */}
+              <div className="bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 rounded-2xl p-6 text-white shadow-2xl overflow-hidden relative">
+                <div className="relative z-10">
+                  <Package className="w-10 h-10 mb-4" />
+                  <h3 className="text-xl font-bold mb-2">Unlock More Power</h3>
+                  <p className="text-sm opacity-90 mb-4">
+                    Browse 100+ plugins to extend your development environment
+                  </p>
+                  <button className="w-full px-4 py-3 bg-white text-blue-600 rounded-xl font-bold hover:bg-blue-50 transition-all flex items-center justify-center gap-2">
+                    Browse Marketplace
+                    <ArrowUpRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-20 -mt-20" />
+                <div className="absolute bottom-0 left-0 w-32 h-32 bg-white/10 rounded-full -ml-16 -mb-16" />
+              </div>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Create Project Modal */}
-      {showCreateModal && (
-        <CreateProjectModal
-          onClose={() => setShowCreateModal(false)}
-          onCreate={(newProject) => {
-            setProjects([newProject, ...projects]);
-            setShowCreateModal(false);
-          }}
-        />
-      )}
     </div>
   );
 };

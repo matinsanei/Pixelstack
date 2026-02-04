@@ -3,11 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../AppIcon';
 import Button from './Button';
 
-const CustomTitleBar = ({ 
+const CustomTitleBar = ({
   title = "Artemis",
-  onModeSwitch, 
-  canSave = false, 
-  previewMode = false, 
+  onModeSwitch,
+  canSave = false,
+  previewMode = false,
   hasUnsavedChanges = false,
   onSave,
   onUndo,
@@ -42,28 +42,10 @@ const CustomTitleBar = ({
       description: 'Visual design workspace'
     },
     {
-      path: '/code-editor',
-      label: 'Code Editor',
-      icon: 'Code',
-      description: 'Monaco code editor'
-    },
-    {
       path: '/component-playground',
       label: 'Playground',
       icon: 'Sparkles',
       description: 'Component playground'
-    },
-    {
-      path: '/effect-editor',
-      label: 'Effects',
-      icon: 'Wand2',
-      description: 'Visual effect editor'
-    },
-    {
-      path: '/shader-editor',
-      label: 'Shaders',
-      icon: 'Sparkles',
-      description: 'Visual shader editor'
     },
     {
       path: '/component-library-panel',
@@ -76,12 +58,6 @@ const CustomTitleBar = ({
       label: 'Logic',
       icon: 'GitBranch',
       description: 'Node-based logic editor'
-    },
-    {
-      path: '/preview-mode',
-      label: 'Preview',
-      icon: 'Eye',
-      description: 'Live preview mode'
     },
     {
       path: '/project-dashboard',
@@ -128,7 +104,7 @@ const CustomTitleBar = ({
     // Check if running in Electron
     if (window.electronEnv?.isElectron) {
       setIsElectron(true);
-      
+
       // Get initial window state
       window.electron.window.getState().then(state => {
         setIsMaximized(state.isMaximized);
@@ -195,9 +171,9 @@ const CustomTitleBar = ({
       <div className="flex items-center space-x-3 pl-3" style={{ WebkitAppRegion: 'drag' }}>
         {/* Logo */}
         <div className="flex items-center space-x-2" style={{ WebkitAppRegion: 'no-drag' }}>
-          <img 
-            src="/pixelstack-logo.png" 
-            alt="PixelStack Logo" 
+          <img
+            src="/pixelstack-logo.png"
+            alt="PixelStack Logo"
             className="w-8 h-8 object-cover"
             style={{ imageRendering: '-webkit-optimize-contrast' }}
           />
@@ -248,9 +224,9 @@ const CustomTitleBar = ({
               className="h-7 px-2"
               title="Redo (Ctrl+Y)"
             />
-            
+
             <div className="w-px h-5 bg-border mx-1" />
-            
+
             {/* Grid & Snap Controls */}
             <Button
               variant={isGridVisible ? "default" : "ghost"}
@@ -270,9 +246,9 @@ const CustomTitleBar = ({
               className="h-7 px-2"
               title="Toggle Snap"
             />
-            
+
             <div className="w-px h-5 bg-border mx-1" />
-            
+
             {/* Zoom Controls */}
             <Button
               variant="ghost"
@@ -304,7 +280,7 @@ const CustomTitleBar = ({
               className="h-7 px-2"
               title="Reset Zoom"
             />
-            
+
             <div className="w-px h-5 bg-border mx-1" />
           </>
         )}
@@ -316,7 +292,7 @@ const CustomTitleBar = ({
             <span>Unsaved</span>
           </div>
         )}
-        
+
         <Button
           variant={hasUnsavedChanges ? "default" : "ghost"}
           size="sm"
@@ -329,7 +305,7 @@ const CustomTitleBar = ({
         >
           Save
         </Button>
-        
+
         {currentPath === '/main-visual-editor' && (
           <Button
             variant="outline"
@@ -354,9 +330,9 @@ const CustomTitleBar = ({
           style={{ WebkitAppRegion: 'no-drag' }}
           title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
         >
-          <Icon 
-            name={isDarkMode ? "Sun" : "Moon"} 
-            size={16} 
+          <Icon
+            name={isDarkMode ? "Sun" : "Moon"}
+            size={16}
             className="text-gray-600 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-gray-100"
             strokeWidth={2}
           />
@@ -371,9 +347,9 @@ const CustomTitleBar = ({
           style={{ WebkitAppRegion: 'no-drag' }}
           title="Minimize"
         >
-          <Icon 
-            name="Minus" 
-            size={14} 
+          <Icon
+            name="Minus"
+            size={14}
             className="text-gray-600 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-gray-100"
             strokeWidth={2.5}
           />
@@ -387,16 +363,16 @@ const CustomTitleBar = ({
           title={isMaximized ? "Restore" : "Maximize"}
         >
           {isMaximized ? (
-            <Icon 
-              name="Minimize2" 
-              size={14} 
+            <Icon
+              name="Minimize2"
+              size={14}
               className="text-gray-600 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-gray-100"
               strokeWidth={2.5}
             />
           ) : (
-            <Icon 
-              name="Square" 
-              size={14} 
+            <Icon
+              name="Square"
+              size={14}
               className="text-gray-600 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-gray-100"
               strokeWidth={2.5}
             />
@@ -410,9 +386,9 @@ const CustomTitleBar = ({
           style={{ WebkitAppRegion: 'no-drag' }}
           title="Close"
         >
-          <Icon 
-            name="X" 
-            size={14} 
+          <Icon
+            name="X"
+            size={14}
             className="text-gray-600 group-hover:text-white"
             strokeWidth={2.5}
           />

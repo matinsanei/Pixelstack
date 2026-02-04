@@ -22,6 +22,7 @@ import ShaderEditor from './pages/shader-editor';
 import AppSettings from './pages/AppSettings';
 import PluginDashboard from './pages/plugin-dashboard';
 import ComponentVault from './pages/component-vault';
+import ABTesting from './pages/ab-testing';
 
 /**
  * PixelStack SDUI Routes - All Pages Available
@@ -33,7 +34,7 @@ const Routes = () => {
       <RouterRoutes>
         {/* Home - Dashboard */}
         <Route path="/" element={<ProjectDashboard />} />
-        
+
         {/* Main Pages */}
         <Route path="/dashboard" element={<ProjectDashboard />} />
         <Route path="/quick-start" element={<QuickStart />} />
@@ -42,7 +43,8 @@ const Routes = () => {
         <Route path="/settings" element={<AppSettings />} />
         <Route path="/plugins" element={<PluginDashboard />} />
         <Route path="/component-vault" element={<ComponentVault />} />
-        
+        <Route path="/ab-testing" element={<ABTesting />} />
+
         {/* Editors */}
         <Route path="/visual-editor" element={<MainVisualEditor />} />
         <Route path="/visual-editor-live" element={<VisualEditorLive />} />
@@ -51,13 +53,13 @@ const Routes = () => {
         <Route path="/effect-editor" element={<EffectEditor />} />
         <Route path="/shader-editor" element={<ShaderEditor />} />
         <Route path="/node-editor" element={<NodeLogicEditor />} />
-        
+
         {/* Panels */}
         <Route path="/components" element={<ComponentLibraryPanel />} />
         <Route path="/project-structure" element={<ProjectStructurePanel />} />
         <Route path="/files" element={<FileManagementInterface />} />
         <Route path="/preview" element={<PreviewMode />} />
-        
+
         {/* Fallback */}
         <Route path="*" element={<NotFound />} />
       </RouterRoutes>

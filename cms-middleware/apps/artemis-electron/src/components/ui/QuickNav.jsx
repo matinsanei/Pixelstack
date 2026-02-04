@@ -10,10 +10,8 @@ export default function QuickNav() {
 
   const pages = [
     { path: '/', label: 'Visual Editor', icon: '🎨' },
-    { path: '/code-editor', label: 'Code Editor', icon: '💻' },
     { path: '/component-library-panel', label: 'Components', icon: '📦' },
     { path: '/node-logic-editor', label: 'Logic', icon: '🔗' },
-    { path: '/preview-mode', label: 'Preview', icon: '👁️' },
     { path: '/file-management-interface', label: 'Files', icon: '📁' },
   ];
 
@@ -26,10 +24,9 @@ export default function QuickNav() {
           className={`
             flex items-center gap-2 px-3 py-1.5 rounded text-sm whitespace-nowrap
             transition-colors
-            ${
-              location.pathname === page.path
-                ? 'bg-blue-600 text-white'
-                : 'text-gray-300 hover:bg-gray-700'
+            ${location.pathname === page.path
+              ? 'bg-blue-600 text-white'
+              : 'text-gray-300 hover:bg-gray-700'
             }
           `}
         >

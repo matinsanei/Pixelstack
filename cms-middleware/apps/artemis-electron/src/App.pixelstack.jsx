@@ -34,14 +34,11 @@ function AppContent() {
     { path: '/', label: 'Dashboard', icon: 'home', shortcut: '1' },
     { path: '/playground', label: 'Playground', icon: 'gamepad', shortcut: '2' },
     { path: '/visual-editor', label: 'Visual Editor', icon: 'palette', shortcut: '3' },
-    { path: '/code-editor', label: 'Code', icon: 'code', shortcut: '4' },
+    { path: '/ab-testing', label: 'A/B Testing', icon: 'target', shortcut: '4' },
     { path: '/components', label: 'Components', icon: 'puzzle', shortcut: '5' },
-    { path: '/effect-editor', label: 'Effects', icon: 'sparkles', shortcut: '6' },
-    { path: '/preview', label: 'Preview', icon: 'eye', shortcut: '7' },
   ];
 
   const moreItems = [
-    { path: '/shader-editor', label: 'Shaders', icon: 'rainbow' },
     { path: '/project-structure', label: 'Project', icon: 'folder' },
     { path: '/files', label: 'Files', icon: 'file' },
   ];
@@ -50,7 +47,7 @@ function AppContent() {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey) {
-        switch(e.key) {
+        switch (e.key) {
           case '1':
             e.preventDefault();
             navigate('/');
@@ -113,9 +110,9 @@ function AppContent() {
           <div className="flex items-center justify-between h-16">
             {/* Left: Logo & Brand */}
             <div className="flex items-center space-x-3 flex-shrink-0">
-              <img 
-                src="/pixelstack-logo.png" 
-                alt="PixelStack Logo" 
+              <img
+                src="/pixelstack-logo.png"
+                alt="PixelStack Logo"
                 className="w-12 h-12 object-cover"
                 style={{ imageRendering: '-webkit-optimize-contrast' }}
               />
@@ -128,7 +125,7 @@ function AppContent() {
                 </span>
               </div>
             </div>
-            
+
             {/* Center: Main Navigation with Scroll */}
             <nav className="flex items-center justify-center flex-1 px-8 overflow-hidden">
               <div className="flex items-center space-x-1 bg-gray-50 dark:bg-gray-900/50 rounded-lg p-1 overflow-x-auto max-w-full scrollbar-hide">
@@ -137,10 +134,9 @@ function AppContent() {
                     key={item.path}
                     to={item.path}
                     className={({ isActive }) =>
-                      `px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 flex items-center space-x-2 whitespace-nowrap flex-shrink-0 ${
-                        isActive
-                          ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-white/50 dark:hover:bg-gray-800/50'
+                      `px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 flex items-center space-x-2 whitespace-nowrap flex-shrink-0 ${isActive
+                        ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-white/50 dark:hover:bg-gray-800/50'
                       }`
                     }
                     title={item.shortcut ? `${item.label} (Ctrl+${item.shortcut})` : item.label}
@@ -191,16 +187,7 @@ function AppContent() {
         </div>
       </header>
 
-      {/* Simplified Breadcrumb */}
-      <div className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-        <div className="mx-auto px-6 py-2">
-          <div className="flex items-center space-x-2 text-sm">
-            <span className="text-gray-500 dark:text-gray-400">
-              {allNavItems.find(item => item.path === location.pathname)?.label || 'Dashboard'}
-            </span>
-          </div>
-        </div>
-      </div>
+
 
       {/* Main Content - Flex 1 to fill remaining space */}
       <main className="flex-1 overflow-hidden">
