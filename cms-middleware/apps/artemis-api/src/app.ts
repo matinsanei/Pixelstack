@@ -19,6 +19,7 @@ import { getCacheService } from './services/cache.service.js';
 import { publisher } from './services/publisher.service.js';
 import { initializeDatabaseWithRetry } from './scripts/init-db.js';
 import { websocketService } from './services/websocket.service.js';
+import { hotWatcherService } from './services/hot-watcher.service.js';
 
 // Import routes
 import healthRoutes from './routes/health.routes.js';
@@ -45,10 +46,14 @@ const PORT = process.env.PORT || 3100;
 // ==================
 // Security Middleware
 // ==================
+// Phase 27: Relaxed CSP for WebSocket & Dev Tools
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+      connectSrc: ["'self'", "http://localhost:*", "ws://localhost:*", "wss://localhost:*", "http://127.0.0.1:*", "ws://127.0.0.1:*"],
+      imgSrc: ["'self'", "data:", "blob:"],
       styleSrc: ["'self'", "'unsafe-inline'"],
     },
   },
@@ -62,12 +67,13 @@ app.use(helmet({
 // ==================
 // CORS Configuration
 // ==================
-const corsOrigins = process.env.CORS_ORIGIN?.split(',') || ['http://localhost:5173'];
+// Phase 27: Universal CORS for Local Dev
 app.use(cors({
-  origin: corsOrigins,
+  origin: true, // Reflects the request origin, allowing all
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-request-id'],
+  exposedHeaders: ['X-Request-Id', 'X-Response-Time'],
 }));
 
 // ==================
@@ -173,9 +179,24 @@ async function startServer(): Promise<void> {
       logger.error({ error }, '⚠️  Failed to initialize WebSocket HMR');
     }
 
+    // Initialize Hot-Watcher (Phase 26: Reverse-Plugin Engine)
+    try {
+      await hotWatcherService.start();
+      logger.info('✅ Hot-Watcher initialized - monitoring plugins directory');
+    } catch (error) {
+      logger.error({ error }, '⚠️  Failed to initialize Hot-Watcher');
+    }
+
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       logger.info(`${signal} received, shutting down gracefully...`);
+
+      // Shutdown Hot-Watcher service
+      try {
+        await hotWatcherService.stop();
+      } catch (error) {
+        logger.error({ error }, 'Error shutting down Hot-Watcher service');
+      }
 
       server.close(async () => {
         logger.info('HTTP server closed');

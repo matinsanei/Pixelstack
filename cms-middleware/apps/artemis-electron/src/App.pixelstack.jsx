@@ -34,8 +34,9 @@ function AppContent() {
     { path: '/', label: 'Dashboard', icon: 'home', shortcut: '1' },
     { path: '/playground', label: 'Playground', icon: 'gamepad', shortcut: '2' },
     { path: '/visual-editor', label: 'Visual Editor', icon: 'palette', shortcut: '3' },
-    { path: '/ab-testing', label: 'A/B Testing', icon: 'target', shortcut: '4' },
-    { path: '/components', label: 'Components', icon: 'puzzle', shortcut: '5' },
+    { path: '/plugins', label: 'Plugins', icon: 'zap', shortcut: '4' },
+    { path: '/ab-testing', label: 'A/B Testing', icon: 'target', shortcut: '5' },
+    { path: '/components', label: 'Components', icon: 'puzzle', shortcut: '6' },
   ];
 
   const moreItems = [
@@ -62,19 +63,15 @@ function AppContent() {
             break;
           case '4':
             e.preventDefault();
-            navigate('/code-editor');
+            navigate('/plugins');
             break;
           case '5':
             e.preventDefault();
-            navigate('/components');
+            navigate('/ab-testing');
             break;
           case '6':
             e.preventDefault();
-            navigate('/effect-editor');
-            break;
-          case '7':
-            e.preventDefault();
-            navigate('/preview');
+            navigate('/components');
             break;
           case 'd':
           case 'D':
@@ -223,26 +220,20 @@ function AppContent() {
                 <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + 3</kbd>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600 dark:text-gray-300">Code Editor</span>
+                <span className="text-gray-600 dark:text-gray-300">Plugins</span>
                 <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + 4</kbd>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600 dark:text-gray-300">Components</span>
+                <span className="text-gray-600 dark:text-gray-300">A/B Testing</span>
                 <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + 5</kbd>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600 dark:text-gray-300">Effects</span>
+                <span className="text-gray-600 dark:text-gray-300">Components</span>
                 <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + 6</kbd>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600 dark:text-gray-300">Preview</span>
-                <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + 7</kbd>
-              </div>
-              <div className="border-t border-gray-200 dark:border-gray-700 pt-3 mt-3">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600 dark:text-gray-300">Toggle Dark Mode</span>
-                  <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + D</kbd>
-                </div>
+                <span className="text-gray-600 dark:text-gray-300">Toggle Dark Mode</span>
+                <kbd className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-gray-900 dark:text-white font-mono text-xs">Ctrl + D</kbd>
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-gray-600 dark:text-gray-300">This Help</span>

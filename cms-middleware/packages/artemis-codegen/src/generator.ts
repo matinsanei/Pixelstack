@@ -229,6 +229,32 @@ export class CodeGenerator {
   private addElementProps(element: AnyElement, attributes: t.JSXAttribute[]): void {
     const elem = element as any;
     
+    // Phase 28: Dynamic Prop Injection from Plugin Schema
+    // Automatically injects all props defined in the plugin config
+    if (elem.props) {
+      Object.entries(elem.props).forEach(([key, value]) => {
+        // Skip internal props handled elsewhere or reserved keys
+        if (['content', 'label', 'children', 'style', 'className', 'placeholder', 'inputType', 'src', 'alt'].includes(key)) {
+           // These are either handled below explicitly or by generateChildren/generateTailwindClasses
+           return;
+        }
+
+        if (value === undefined || value === null) return;
+
+        attributes.push(
+          t.jSXAttribute(
+            t.jSXIdentifier(key),
+            typeof value === 'boolean' 
+              ? t.jSXExpressionContainer(t.booleanLiteral(value))
+              : typeof value === 'number'
+                  ? t.jSXExpressionContainer(t.numericLiteral(value))
+                  : t.stringLiteral(String(value))
+          )
+        );
+      });
+    }
+
+    // Legacy/Explicit handling for standard HTML attributes (keep for backward compatibility)
     if (elem.props?.placeholder) {
       attributes.push(
         t.jSXAttribute(
@@ -296,55 +322,32 @@ export class CodeGenerator {
   }
   
   /**
-   * Generate Tailwind classes (simplified)
+   * Generate Tailwind classes (Global Styles Only)
+   * Phase 28: Removed component-specific hardcoding.
+   * Only generates structural/layout classes managed by Artemis Core.
    */
   private generateTailwindClasses(element: AnyElement): string {
     const classes: string[] = [];
     
-    // Button specific styles
-    if (element.type === 'button') {
-      classes.push('px-6', 'py-3', 'rounded-lg', 'font-semibold');
-      classes.push('bg-blue-500', 'text-white');
-      classes.push('hover:bg-blue-600', 'transition-colors');
-      classes.push('cursor-pointer');
-      return classes.join(' ');
-    }
+    // Phase 28: Strict Separation - No more hardcoded "button" styles here.
+    // Button variants are now passed as props (e.g., variant="primary").
     
-    // Text specific styles
-    if (element.type === 'text') {
-      const fontSize = element.styles?.typography?.fontSize || '16px';
-      const fontWeight = element.styles?.typography?.fontWeight;
-      const color = element.styles?.typography?.color;
-      
-      if (fontSize === '32px') classes.push('text-3xl');
-      else if (fontSize === '24px') classes.push('text-2xl');
-      else if (fontSize === '20px') classes.push('text-xl');
-      else if (fontSize === '16px') classes.push('text-base');
-      
-      if (fontWeight === 'bold' || fontWeight === 700) classes.push('font-bold');
-      else if (fontWeight === 600) classes.push('font-semibold');
-      
-      if (color) classes.push(`text-[${color}]`);
-      
-      return classes.join(' ');
+    // Global: Flex/Grid Layout
+    if (element.styles?.layout?.display === 'flex') {
+        classes.push('flex');
+        if (element.styles?.layout?.direction === 'column') classes.push('flex-col');
+        if (element.styles?.layout?.justify) classes.push(`justify-${element.styles.layout.justify}`);
+        if (element.styles?.layout?.align) classes.push(`items-${element.styles.layout.align}`);
+    } else if (element.type === 'container' || element.type === 'section') {
+         // Default container behavior if not specified
+         classes.push('flex', 'flex-col');
     }
+
+    // Global: Spacing (Padding/Margin)
+    if (element.styles?.spacing?.padding) classes.push(element.styles.spacing.padding); // e.g., p-4
+    if (element.styles?.spacing?.margin) classes.push(element.styles.spacing.margin);   // e.g., m-4
     
-    // Use simple flex layout for containers
-    if (element.type === 'container' || element.type === 'section') {
-      classes.push('flex', 'flex-col', 'p-6');
-    }
-    
-    // Add background color if exists
-    if (element.styles?.background?.color) {
-      const color = element.styles.background.color;
-      if (color === '#3b82f6') classes.push('bg-blue-500');
-      else if (color === '#f3f4f6') classes.push('bg-gray-100');
-      else if (color.startsWith('#')) {
-        classes.push(`bg-[${color}]`);
-      }
-    }
-    
-    // Add basic sizing
+    // Global: Sizing
     const width = element.styles?.layout?.width;
     const height = element.styles?.layout?.height;
     
@@ -355,6 +358,16 @@ export class CodeGenerator {
     if (height === '100%') classes.push('h-full');
     else if (height === 'auto') classes.push('h-auto');
     else if (height) classes.push(`h-[${height}]`);
+    
+    // Global: Background Color
+    if (element.styles?.background?.color) {
+      const color = element.styles.background.color;
+      if (color.startsWith('#')) {
+        classes.push(`bg-[${color}]`);
+      } else {
+        classes.push(color); // Assume valid tailwind class
+      }
+    }
     
     // Add border radius
     const border = element.styles?.border;

@@ -259,7 +259,13 @@ export interface PluginManifest {
   /** Plugin unique identifier (e.g., "stripe-payment") */
   id: string;
   
-  /** Plugin display name */
+  /** Plugin display name (UI friendly) */
+  displayName?: string;
+  
+  /** Plugin category */
+  category?: string;
+
+  /** Plugin name (machine name) */
   name: string;
   
   /** Plugin version (semantic versioning) */
@@ -354,6 +360,12 @@ export interface PluginManifest {
   
   /** Plugin documentation URL */
   documentation?: string;
+
+  /** Plugin UI Props (for Component Plugins) */
+  props?: Record<string, any>;
+
+  /** Plugin static configuration */
+  config?: Record<string, any>;
   
   /** Plugin changelog URL */
   changelog?: string;
@@ -706,6 +718,8 @@ export const PluginConfigSchemaSchema = z.object({
 
 export const PluginManifestSchema = z.object({
   id: z.string(),
+  displayName: z.string().optional(),
+  category: z.string().optional(),
   name: z.string(),
   version: z.string(),
   description: z.string(),
@@ -734,6 +748,8 @@ export const PluginManifestSchema = z.object({
   nextjsVersion: z.string().optional(),
   reactVersion: z.string().optional(),
   documentation: z.string().optional(),
+  props: z.record(z.string(), z.any()).optional(),
+  config: z.record(z.string(), z.any()).optional(),
   changelog: z.string().optional(),
   examples: z.string().optional(),
   support: z.string().optional(),

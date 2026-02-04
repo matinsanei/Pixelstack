@@ -1,24 +1,70 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Package, 
   Plus, 
-  Download, 
-  Upload, 
+  Search, 
+  Filter, 
   Settings, 
-  Power,
-  CheckCircle,
+  Power, 
+  Download, 
+  RefreshCw, 
+  AlertCircle, 
+  CheckCircle2, 
   XCircle,
-  AlertCircle,
-  Search,
-  Filter,
-  RefreshCw
+  Activity,
+  Box,
+  Upload,
+  Clock,
+  Shield,
+  Zap,
+  Layout,
+  MousePointer2,
+  CreditCard,
+  Lock,
+  ShoppingCart,
+  Mail,
+  ChevronRight,
+  Code,
+  Layers,
+  ExternalLink,
+  MoreVertical
 } from 'lucide-react';
+import artemisAPI from '../../services/api';
+import { usePluginWebSocket } from '../../hooks/usePluginWebSocket';
+import ComponentUpload from '../../components/ComponentUpload';
+
+const PluginIcon = ({ name, className = "w-10 h-10" }) => {
+  const icons = {
+    'MousePointer2': MousePointer2,
+    'Layout': Layout,
+    'CreditCard': CreditCard,
+    'Lock': Lock,
+    'ShoppingCart': ShoppingCart,
+    'Mail': Mail,
+    'Zap': Zap,
+    'Shield': Shield,
+    'Box': Box,
+    'Code': Code,
+    'Layers': Layers
+  };
+
+  const IconComponent = icons[name];
+  
+  if (IconComponent) {
+    return <IconComponent className={className} />;
+  }
+
+  // Fallback for emojis or unknown icons
+  return <span className="text-3xl flex items-center justify-center">{name || '📦'}</span>;
+};
 
 /**
- * Plugin Management Dashboard
+ * Plugin Management Dashboard - PHASE 26 ENHANCED
  * 
- * A comprehensive interface for managing Artemis logic plugins
- * - View all registered plugins
+ * A comprehensive interface for managing Artemis plugins
+ * - Live Plugin Registry (hot-synced via Docker volumes)
+ * - Real-time updates via WebSocket
+ * - Upload React components and auto-convert to plugins
+ * - View all registered plugins with metadata
  * - Configure plugin settings (API keys, webhooks)
  * - Import/Export plugins as .artemis-plugin files
  * - Enable/Disable plugins
@@ -31,6 +77,28 @@ const PluginDashboard = () => {
   const [filterStatus, setFilterStatus] = useState('all'); // all, active, inactive, error
   const [selectedPlugin, setSelectedPlugin] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [watcherStatus, setWatcherStatus] = useState(null);
+
+  // WebSocket for real-time plugin updates
+  const { 
+    connected: wsConnected, 
+    plugins: wsPlugins, 
+    error: wsError,
+    lastEvent 
+  } = usePluginWebSocket({
+    autoConnect: true,
+    onPluginAdded: (plugin) => {
+      console.log('🎉 New plugin added:', plugin.name);
+      // Will be merged via wsPlugins state
+    },
+    onPluginChanged: (plugin) => {
+      console.log('🔄 Plugin updated:', plugin.name);
+    },
+    onPluginDeleted: (plugin) => {
+      console.log('🗑️ Plugin removed:', plugin.name);
+    }
+  });
 
   // Mock plugin data - replace with API call
   const mockPlugins = [
@@ -41,7 +109,7 @@ const PluginDashboard = () => {
       version: '1.2.0',
       author: 'Artemis Team',
       status: 'active',
-      icon: '💳',
+      icon: 'CreditCard',
       config: {
         apiKey: '****_****_****_abc123',
         webhookUrl: 'https://api.example.com/stripe/webhook',
@@ -57,7 +125,7 @@ const PluginDashboard = () => {
       version: '2.0.1',
       author: 'Artemis Team',
       status: 'active',
-      icon: '🔐',
+      icon: 'Lock',
       config: {
         providers: ['google', 'github', 'credentials'],
         sessionStrategy: 'jwt',
@@ -73,7 +141,7 @@ const PluginDashboard = () => {
       version: '1.5.3',
       author: 'Community',
       status: 'inactive',
-      icon: '🛒',
+      icon: 'ShoppingCart',
       config: {
         apiEndpoint: 'https://api.saleor.cloud/graphql',
         channel: 'default-channel',
@@ -89,7 +157,7 @@ const PluginDashboard = () => {
       version: '1.0.0',
       author: 'Artemis Team',
       status: 'error',
-      icon: '📧',
+      icon: 'Mail',
       config: {
         apiKey: '****_****_****_xyz789',
         fromEmail: 'noreply@artemis.dev',
@@ -102,15 +170,86 @@ const PluginDashboard = () => {
 
   useEffect(() => {
     loadPlugins();
+    loadWatcherStatus();
   }, []);
 
+  // Merge WebSocket plugins with API plugins
+  useEffect(() => {
+    if (wsPlugins.length > 0) {
+      setPlugins(prevPlugins => {
+        const merged = [...prevPlugins];
+        wsPlugins.forEach(wsPlugin => {
+          const existingIndex = merged.findIndex(p => p.id === wsPlugin.id);
+          if (existingIndex >= 0) {
+            merged[existingIndex] = { ...merged[existingIndex], ...wsPlugin };
+          } else {
+            merged.push(wsPlugin);
+          }
+        });
+        return merged;
+      });
+    }
+  }, [wsPlugins]);
+
+  // Load plugins from live registry API
   const loadPlugins = async () => {
     setLoading(true);
-    // TODO: Replace with actual API call
-    setTimeout(() => {
-      setPlugins(mockPlugins);
+    try {
+      const response = await artemisAPI.getPluginRegistry();
+      console.log('📦 Loaded plugins from registry:', response.plugins?.length || 0);
+      
+      if (response.success && response.plugins) {
+        // Map API response to UI format
+        const mappedPlugins = response.plugins.map(p => ({
+          id: p.id,
+          name: p.name,
+          description: p.description || 'No description',
+          version: p.version || '1.0.0',
+          author: p.author || 'Unknown',
+          status: 'active', // Default status
+          icon: p.icon || '📦',
+          category: p.category || 'general',
+          props: p.props || [],
+          dependencies: [],
+          hooks: []
+        }));
+        setPlugins(mappedPlugins);
+      }
+    } catch (error) {
+      console.error('Failed to load plugins:', error);
+      // Fall back to empty array on error
+      setPlugins([]);
+    } finally {
       setLoading(false);
-    }, 500);
+    }
+  };
+
+  // Load hot-watcher status
+  const loadWatcherStatus = async () => {
+    try {
+      const status = await artemisAPI.getWatcherStatus();
+      setWatcherStatus(status);
+      console.log('👀 Watcher status:', status);
+    } catch (error) {
+      console.error('Failed to load watcher status:', error);
+    }
+  };
+
+  // Refresh plugin registry
+  const handleRefresh = async () => {
+    try {
+      await artemisAPI.refreshPluginRegistry();
+      await loadPlugins();
+      await loadWatcherStatus();
+    } catch (error) {
+      console.error('Failed to refresh registry:', error);
+    }
+  };
+
+  // Handle component upload success
+  const handleUploadSuccess = (result) => {
+    console.log('✅ Upload successful, refreshing plugins...');
+    loadPlugins(); // Reload to show new plugin
   };
 
   const filteredPlugins = plugins.filter(plugin => {
@@ -136,25 +275,14 @@ const PluginDashboard = () => {
   };
 
   const handleImportPlugin = () => {
-    // TODO: Implement plugin import
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.artemis-plugin,.zip';
-    input.onchange = (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        console.log('Importing plugin:', file.name);
-        alert(`Importing plugin: ${file.name}...`);
-        // Upload and register plugin
-      }
-    };
-    input.click();
+    // Open ComponentUpload modal
+    setUploadModalOpen(true);
   };
 
   const getStatusIcon = (status) => {
     switch (status) {
       case 'active':
-        return <CheckCircle className="text-success" size={20} />;
+        return <CheckCircle2 className="text-success" size={20} />;
       case 'inactive':
         return <XCircle className="text-muted-foreground" size={20} />;
       case 'error':
@@ -184,16 +312,23 @@ const PluginDashboard = () => {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-3">
-              <Package size={28} className="text-primary" />
+              <Box size={28} className="text-primary" />
               Plugin Hub
+              {wsConnected && (
+                <span className="flex items-center gap-2 text-sm font-normal text-success">
+                  <Activity size={16} className="animate-pulse" />
+                  Live
+                </span>
+              )}
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Manage and configure your Artemis logic plugins
+              Manage and configure your Artemis plugins • {plugins.length} plugins loaded
+              {watcherStatus?.watching && ` • Watching ${watcherStatus.directory}`}
             </p>
           </div>
           <div className="flex gap-3">
             <button
-              onClick={loadPlugins}
+              onClick={handleRefresh}
               className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
             >
               <RefreshCw size={16} />
@@ -204,16 +339,35 @@ const PluginDashboard = () => {
               className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
             >
               <Upload size={16} />
-              Import Plugin
+              Upload Component
             </button>
             <button
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
             >
               <Plus size={16} />
-              Create Plugin
+              Add Plugin
             </button>
           </div>
         </div>
+
+        {/* WebSocket Status Banner */}
+        {wsError && (
+          <div className="mt-3 p-3 rounded-lg bg-destructive/10 border border-destructive/20 flex items-center gap-2">
+            <AlertCircle size={16} className="text-destructive" />
+            <span className="text-sm text-destructive">
+              WebSocket: {wsError}
+            </span>
+          </div>
+        )}
+
+        {lastEvent && (
+          <div className="mt-3 p-3 rounded-lg bg-primary/10 border border-primary/20 flex items-center gap-2">
+            <Zap size={16} className="text-primary" />
+            <span className="text-sm text-foreground">
+              <strong>{lastEvent.type}</strong>: {lastEvent.plugin?.name || 'Plugin updated'}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Search & Filters */}
@@ -259,69 +413,77 @@ const PluginDashboard = () => {
             {filteredPlugins.map((plugin) => (
               <div
                 key={plugin.id}
-                className="border border-border rounded-lg bg-card hover:shadow-lg transition-all duration-200 overflow-hidden"
+                className="group relative bg-card border border-border rounded-xl hover:border-primary/50 transition-all duration-300 overflow-hidden flex flex-col hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] dark:hover:shadow-[0_8px_30px_rgb(0,0,0,0.4)]"
               >
-                {/* Plugin Header */}
-                <div className="p-6 border-b border-border">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="text-4xl">{plugin.icon}</div>
+                {/* Plugin Header with Gradient Background */}
+                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 via-primary to-primary/50 opacity-0 group-hover:opacity-100 transition-opacity" />
+                
+                <div className="p-6 flex-1">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+                        <PluginIcon name={plugin.icon} className="w-6 h-6" />
+                      </div>
                       <div>
-                        <h3 className="font-semibold text-foreground">{plugin.name}</h3>
-                        <p className="text-xs text-muted-foreground">v{plugin.version}</p>
+                        <h3 className="font-bold text-foreground group-hover:text-primary transition-colors">{plugin.name}</h3>
+                        <p className="text-[10px] font-mono tracking-tighter text-muted-foreground uppercase">{plugin.id} • v{plugin.version}</p>
                       </div>
                     </div>
-                    {getStatusIcon(plugin.status)}
+                    <div className="flex flex-col items-end gap-2">
+                      {getStatusIcon(plugin.status)}
+                    </div>
                   </div>
-                  <p className="text-sm text-muted-foreground mb-3">
-                    {plugin.description}
+                  
+                  <p className="text-sm text-muted-foreground mb-6 line-clamp-2 leading-relaxed">
+                    {plugin.description || "No description provided for this component."}
                   </p>
-                  <div className="flex items-center justify-between">
-                    {getStatusBadge(plugin.status)}
-                    <span className="text-xs text-muted-foreground">by {plugin.author}</span>
+
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {plugin.tags?.map(tag => (
+                      <span key={tag} className="px-2 py-0.5 rounded text-[10px] bg-muted text-muted-foreground border border-border/50 uppercase tracking-widest">
+                        {tag}
+                      </span>
+                    )) || (
+                      <span className="px-2 py-0.5 rounded text-[10px] bg-muted/50 text-muted-foreground/50 border border-border/20 uppercase tracking-widest">
+                        General
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs border-t border-border/50 pt-4">
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      <Code size={12} />
+                      <span>{plugin.props ? Object.keys(plugin.props).length : 0} Props</span>
+                    </div>
+                    <span className="text-muted-foreground italic font-light">by {plugin.author || 'Internal'}</span>
                   </div>
                 </div>
 
-                {/* Plugin Info */}
-                <div className="p-4 bg-muted/30">
-                  <div className="space-y-2 mb-4">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Dependencies:</span>
-                      <span className="text-foreground font-mono">
-                        {plugin.dependencies.length}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">Hooks:</span>
-                      <span className="text-foreground font-mono">
-                        {plugin.hooks.length}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
+                {/* Modernized Actions Footer */}
+                <div className="p-4 bg-muted/20 border-t border-border/50 backdrop-blur-sm">
                   <div className="flex gap-2">
                     <button
                       onClick={() => setSelectedPlugin(plugin)}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-sm transition-colors"
+                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold shadow-sm transition-all hover:translate-y-[-1px] active:translate-y-[0px]"
                     >
                       <Settings size={14} />
-                      Configure
+                      Manage
                     </button>
                     <button
                       onClick={() => togglePluginStatus(plugin.id)}
-                      className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg border transition-colors text-sm ${
+                      className={`flex items-center justify-center p-2 rounded-lg border transition-all hover:scale-105 active:scale-95 ${
                         plugin.status === 'active'
                           ? 'border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20'
                           : 'border-success/20 bg-success/10 text-success hover:bg-success/20'
                       }`}
+                      title={plugin.status === 'active' ? 'Disable' : 'Enable'}
                     >
                       <Power size={14} />
-                      {plugin.status === 'active' ? 'Disable' : 'Enable'}
                     </button>
                     <button
                       onClick={() => handleExportPlugin(plugin)}
-                      className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-sm transition-colors"
+                      className="flex items-center justify-center p-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-all hover:scale-105 active:scale-95"
+                      title="Export Plugin"
                     >
                       <Download size={14} />
                     </button>
@@ -334,7 +496,7 @@ const PluginDashboard = () => {
 
         {!loading && filteredPlugins.length === 0 && (
           <div className="flex flex-col items-center justify-center h-64 text-center">
-            <Package size={48} className="text-muted-foreground mb-4" />
+            <Box size={48} className="text-muted-foreground mb-4" />
             <h3 className="text-lg font-semibold text-foreground mb-2">No plugins found</h3>
             <p className="text-muted-foreground mb-4">
               {searchTerm || filterStatus !== 'all'
@@ -376,7 +538,13 @@ const PluginDashboard = () => {
 
             <div className="p-6 overflow-auto max-h-[60vh]">
               <div className="space-y-4">
-                {Object.entries(selectedPlugin.config).map(([key, value]) => (
+                {(!selectedPlugin.config || Object.keys(selectedPlugin.config).length === 0) && (
+                  <div className="text-center text-muted-foreground py-8">
+                     No global configuration available for this plugin.
+                  </div>
+                )}
+                
+                {selectedPlugin.config && Object.entries(selectedPlugin.config).map(([key, value]) => (
                   <div key={key}>
                     <label className="block text-sm font-medium text-foreground mb-2 capitalize">
                       {key.replace(/([A-Z])/g, ' $1').trim()}
@@ -411,6 +579,13 @@ const PluginDashboard = () => {
           </div>
         </div>
       )}
+      
+      {/* ComponentUpload Modal */}
+      <ComponentUpload
+        isOpen={uploadModalOpen}
+        onClose={() => setUploadModalOpen(false)}
+        onUploadSuccess={handleUploadSuccess}
+      />
     </div>
   );
 };

@@ -1,0 +1,73 @@
+{
+  "name": "hero-section",
+  "displayName": "Hero Banner",
+  "version": "1.0.0",
+  "description": "A classic hero section with title, subtitle and CTA area.",
+  "author": "Matinsanei",
+  "icon": "Layout",
+  "license": "MIT",
+  "category": "layout",
+  "tags": ["layout", "hero"],
+  "context": "client",
+  "entry": "Component.tsx",
+  "props": [
+    {
+      "name": "title",
+      "type": "text",
+      "label": "Head line",
+      "defaultValue": "Welcome to Artemis",
+      "required": true
+    },
+    {
+      "name": "subtitle",
+      "type": "text",
+      "label": "Sub Headline",
+      "defaultValue": "Build faster with plugins.",
+      "required": true
+    },
+    {
+      "name": "theme",
+      "type": "select",
+      "label": "Color Theme",
+      "defaultValue": "light",
+      "required": true,
+      "options": [
+        { "value": "light", "label": "Light Clean" },
+        { "value": "dark", "label": "Dark Mode" },
+        { "value": "brand", "label": "Brand Color" }
+      ]
+    },
+    {
+      "name": "align",
+      "type": "select",
+      "label": "Text Alignment",
+      "defaultValue": "center",
+      "required": true,
+      "options": [
+        { "value": "left", "label": "Left Aligned" },
+        { "value": "center", "label": "Centered" }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "render",
+      "name": "Render",
+      "description": "Renders the component",
+      "async": false,
+      "requiresAuth": false,
+      "context": "client",
+      "inputs": [
+        { "name": "title", "type": "string", "required": true, "defaultValue": "Welcome" },
+        { "name": "subtitle", "type": "string", "required": true, "defaultValue": "Build faster..." },
+        { "name": "theme", "type": "string", "required": true, "defaultValue": "light" },
+        { "name": "align", "type": "string", "required": true, "defaultValue": "center" }
+      ],
+      "output": { "name": "component", "type": "object", "required": true }
+    }
+  ],
+  "events": [],
+  "stateHooks": [],
+  "dependencies": [],
+  "envVariables": []
+}

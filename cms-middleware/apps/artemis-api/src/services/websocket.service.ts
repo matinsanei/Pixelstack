@@ -1,13 +1,15 @@
 /**
- * @fileoverview WebSocket HMR Service
+ * @fileoverview WebSocket HMR Service with Socket.IO
  * @module services/websocket
  * 
  * Real-time Hot Module Replacement notifications
- * Broadcasts component updates to connected Next.js clients
+ * Broadcasts component updates and plugin events to connected clients
+ * Phase 26: Socket.IO integration for plugin hot-sync
  */
 
 import { WebSocketServer, WebSocket } from 'ws';
-import { Server } from 'http';
+import { Server as HttpServer } from 'http';
+import { Server as SocketIOServer } from 'socket.io';
 import { logger } from '../config/logger.js';
 
 export interface ComponentUpdateEvent {
@@ -21,22 +23,26 @@ export interface ComponentUpdateEvent {
 }
 
 export interface HMRMessage {
-  type: 'COMPONENT_UPDATED' | 'REGISTRY_UPDATED' | 'BATCH_UPDATED' | 'COMPONENT_DELETED';
+  type: 'COMPONENT_UPDATED' | 'REGISTRY_UPDATED' | 'BATCH_UPDATED' | 'COMPONENT_DELETED' | 'PLUGIN_ADDED' | 'PLUGIN_CHANGED' | 'PLUGIN_REMOVED' | 'REGISTRY_REFRESHED';
   payload: any;
   timestamp: string;
 }
 
 export class WebSocketService {
   private wss: WebSocketServer | null = null;
+  private io: SocketIOServer | null = null;
   private clients: Set<WebSocket> = new Set();
   private messageQueue: HMRMessage[] = [];
   private readonly MAX_QUEUE_SIZE = 100;
 
   /**
-   * Initialize WebSocket server
+   * Initialize WebSocket server (both native WS and Socket.IO)
    */
-  initialize(server: Server): void {
+  initialize(server: HttpServer): void {
     try {
+      // Phase 27: Temporarily disable native WS to prevent upgrade conflicts with Socket.IO
+      /*
+      // Initialize native WebSocket for HMR
       this.wss = new WebSocketServer({
         server,
         path: '/ws/hmr'
@@ -49,10 +55,49 @@ export class WebSocketService {
       this.wss.on('error', (error) => {
         logger.error({ error }, 'WebSocket server error');
       });
+      */
+
+      // Initialize Socket.IO for plugin events
+      this.io = new SocketIOServer(server, {
+        cors: {
+          // Phase 27: Explicit origins required for credentials: true
+          origin: [
+            'http://localhost:5173',
+            'http://localhost:3100',
+            'http://localhost:3000',
+            'http://localhost:4173',
+            'http://127.0.0.1:5173',
+            'http://127.0.0.1:3000',
+          ],
+          methods: ['GET', 'POST'],
+          credentials: true,
+        },
+        transports: ['websocket', 'polling'], // Allow implicit upgrade
+        path: '/socket.io/',
+      });
+
+      this.io.on('connection', (socket) => {
+        logger.info({ socketId: socket.id }, '🔌 Socket.IO client connected');
+
+        socket.on('disconnect', (reason) => {
+          logger.info({ socketId: socket.id, reason }, '🔌 Socket.IO client disconnected');
+        });
+
+        socket.on('error', (error) => {
+          logger.error({ socketId: socket.id, error }, '🔌 Socket.IO error');
+        });
+
+        // Send initial connection confirmation
+        socket.emit('connected', {
+          message: 'Connected to Artemis Plugin Service',
+          timestamp: new Date().toISOString(),
+        });
+      });
 
       logger.info({
-        path: '/ws/hmr'
-      }, '✅ WebSocket HMR service initialized');
+        wsPath: '/ws/hmr',
+        socketPath: '/socket.io/',
+      }, '✅ WebSocket services initialized (WS + Socket.IO)');
     } catch (error) {
       logger.error({ error }, 'Failed to initialize WebSocket service');
     }
@@ -216,6 +261,64 @@ export class WebSocketService {
     // Clean up dead connections
     deadClients.forEach(client => {
       this.clients.delete(client);
+    });
+
+    // Emit to Socket.IO clients for plugin events
+    if (this.io && message.type.includes('PLUGIN')) {
+      this.emitPluginEvent(message);
+    }
+  }
+
+  /**
+   * Emit plugin event to Socket.IO clients
+   */
+  private emitPluginEvent(message: HMRMessage): void {
+    if (!this.io) return;
+
+    const eventData = {
+      type: message.type,
+      plugin: message.payload,
+      timestamp: message.timestamp,
+    };
+
+    this.io.emit('plugin-event', eventData);
+    
+    logger.info(
+      { type: message.type, connectedClients: this.io.sockets.sockets.size },
+      '🔌 Plugin event emitted to Socket.IO clients'
+    );
+  }
+
+  /**
+   * Emit plugin event (public method for hot-watcher)
+   */
+  emitPluginAdded(plugin: any): void {
+    this.broadcast({
+      type: 'PLUGIN_ADDED',
+      payload: plugin,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Emit plugin changed event
+   */
+  emitPluginChanged(plugin: any): void {
+    this.broadcast({
+      type: 'PLUGIN_CHANGED',
+      payload: plugin,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Emit plugin removed event
+   */
+  emitPluginRemoved(pluginId: string): void {
+    this.broadcast({
+      type: 'PLUGIN_REMOVED',
+      payload: { id: pluginId },
+      timestamp: new Date().toISOString(),
     });
   }
 

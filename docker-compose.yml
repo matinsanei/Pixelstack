@@ -662,6 +662,8 @@ services:
           - API_BASE_URL=http://custom-api:3000
           - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       container_name: pixelstack_web_frontend
+      volumes:
+        - plugins-shared:/app/src/components/plugins:ro
       
       # DNS برای حل مشکل دانلود پکیج‌ها در بیلد (اختیاری ولی خوبه باشه)
       dns:
@@ -927,6 +929,7 @@ services:
     volumes:
       - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
       - ./cms-middleware/apps/artemis-api/logs:/app/logs
+      - plugins-shared:/app/plugins
     depends_on:
       pgbouncer:
         condition: service_healthy
@@ -1780,6 +1783,7 @@ volumes:
   strapi_config:
   custom_redis_data:
   serverfrontend_node_modules:
+  plugins-shared:  # Artemis Plugins Hot-Sync Volume
 
 # ═══════════════════════════════════════════════════════════════════════════════
 #                          NETWORK CONFIGURATION

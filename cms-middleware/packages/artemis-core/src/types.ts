@@ -52,7 +52,25 @@ export enum PropFieldType {
   TOGGLE = 'toggle',
   ICON = 'icon',
   IMAGE = 'image',
+  RICH_TEXT = 'rich-text', // Phase 28: Support for rich text
   TAILWIND_CLASS = 'tailwind_class',
+}
+
+/**
+ * Phase 28: Artemis Plugin Protocol (APP)
+ * Configuration schema for plugins to define their own strict props
+ */
+export interface ArtemisPluginConfigProp {
+  type: 'text' | 'number' | 'boolean' | 'select' | 'color' | 'image' | 'rich-text';
+  label: string;
+  defaultValue?: any;
+  options?: { label: string; value: string | number }[]; // For select type
+  description?: string;
+}
+
+export interface ArtemisPluginConfig {
+  componentName: string;
+  props: Record<string, ArtemisPluginConfigProp>;
 }
 
 /**

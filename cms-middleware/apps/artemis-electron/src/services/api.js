@@ -206,6 +206,104 @@ class ArtemisAPI {
   async healthCheck() {
     return this.request('/health');
   }
+
+  // ===== PHASE 26: Reverse-Plugin Engine & Hot-Sync =====
+
+  /**
+   * Get Live Plugin Registry
+   * Fetches all plugins from hot-watcher cache
+   * @returns {Promise<Array>} Array of plugin metadata with category, version, props, manifest
+   */
+  async getPluginRegistry() {
+    return this.request('/api/plugins/live-registry');
+  }
+
+  /**
+   * Upload React Component File
+   * Parses component and generates Artemis plugin automatically
+   * @param {File} file - React component file (.jsx or .tsx)
+   * @returns {Promise<Object>} Parsed plugin metadata
+   */
+  async uploadComponent(file) {
+    const formData = new FormData();
+    formData.append('component', file);
+
+    const url = `${this.baseURL}/api/plugins/upload`;
+    const response = await fetch(url, {
+      method: 'POST',
+      body: formData
+      // Don't set Content-Type - let browser set multipart/form-data boundary
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || `Upload failed: ${response.status}`);
+    }
+
+    return data;
+  }
+
+  /**
+   * Parse Component from String
+   * Analyzes React component source code and extracts metadata
+   * @param {string} componentCode - React component source code
+   * @returns {Promise<Object>} Parsed component metadata
+   */
+  async parseComponent(componentCode) {
+    return this.request('/api/plugins/parse', {
+      method: 'POST',
+      body: JSON.stringify({ componentCode })
+    });
+  }
+
+  /**
+   * Refresh Plugin Registry
+   * Forces hot-watcher to rescan /app/plugins directory
+   * @returns {Promise<Object>} Refresh status
+   */
+  async refreshPluginRegistry() {
+    return this.request('/api/plugins/refresh-registry', {
+      method: 'POST'
+    });
+  }
+
+  /**
+   * Get Plugin Categories
+   * Returns all unique plugin categories
+   * @returns {Promise<Array>} Array of category strings
+   */
+  async getPluginCategories() {
+    return this.request('/api/plugins/categories');
+  }
+
+  /**
+   * Search Plugins
+   * Search plugins by name, description, or tags
+   * @param {string} query - Search query
+   * @returns {Promise<Array>} Array of matching plugins
+   */
+  async searchPlugins(query) {
+    return this.request(`/api/plugins/search-live?q=${encodeURIComponent(query)}`);
+  }
+
+  /**
+   * Get Hot-Watcher Status
+   * Returns watcher status and monitored directory info
+   * @returns {Promise<Object>} Watcher status
+   */
+  async getWatcherStatus() {
+    return this.request('/api/plugins/watcher/status');
+  }
+
+  /**
+   * Get Single Plugin Details
+   * Fetches full manifest for specific plugin
+   * @param {string} pluginId - Plugin ID
+   * @returns {Promise<Object>} Full plugin manifest
+   */
+  async getPlugin(pluginId) {
+    return this.request(`/api/plugins/${pluginId}`);
+  }
 }
 
 // Export singleton instance

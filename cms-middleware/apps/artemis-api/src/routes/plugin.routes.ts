@@ -15,10 +15,13 @@
  */
 
 import { Router } from 'express';
+import multer from 'multer';
 import { logger } from '../config/logger.js';
 import { pluginRegistry } from '../services/plugin-registry.service.js';
 import { pluginLoader } from '../services/plugin-loader.service.js';
 import { logicInjector } from '../codegen/logic-injector.js';
+import { reversePluginService } from '../services/reverse-plugin.service.js';
+import { hotWatcherService } from '../services/hot-watcher.service.js';
 import { 
   PluginManifestSchema, 
   ActionBindingSchema, 
@@ -27,7 +30,255 @@ import {
   PluginContext 
 } from '../types/plugin.types.js';
 
+// Configure multer for file uploads (memory storage)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB max
+  },
+  fileFilter: (req, file, cb) => {
+    // Only accept .tsx, .ts, .jsx, .js files
+    if (file.mimetype === 'application/octet-stream' || 
+        file.originalname.match(/\.(tsx|ts|jsx|js)$/)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only React component files (.tsx, .jsx) are allowed'));
+    }
+  },
+});
+
 export const pluginRouter: Router = Router();
+
+// ==================
+// Phase 26: Reverse-Plugin Engine & Hot-Sync
+// ⚠️ IMPORTANT: These routes MUST come BEFORE /:pluginId to avoid conflicts
+// ==================
+
+/**
+ * GET /api/plugins/live-registry
+ * Get all plugins from the live registry (Redis cache)
+ */
+pluginRouter.get('/live-registry', async (req, res) => {
+  try {
+    logger.info('📋 Fetching live plugin registry');
+
+    // Get plugins from Redis cache (faster)
+    const rawPlugins = await hotWatcherService.getAllPluginsFromCache();
+
+    // Flatten plugins to match WebSocket format and Frontend expectations
+    const plugins = rawPlugins.map(entry => ({
+        id: entry.id,
+        name: entry.manifest.displayName || entry.manifest.name,
+        description: entry.manifest.description,
+        category: entry.manifest.category,
+        version: entry.manifest.version,
+        path: entry.path,
+        status: entry.status,
+        manifest: entry.manifest,
+        props: entry.manifest.props,
+        dependencies: entry.manifest.dependencies,
+        config: entry.manifest.config,
+        icon: entry.manifest.icon || '🔌'
+    }));
+
+    return res.json({
+      success: true,
+      plugins,
+      count: plugins.length,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to fetch live registry');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/plugins/watcher/status
+ * Get hot-watcher service status
+ */
+pluginRouter.get('/watcher/status', async (req, res) => {
+  try {
+    const status = hotWatcherService.getStatus();
+
+    return res.json({
+      success: true,
+      ...status,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to get hot-watcher status');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/plugins/upload
+ * Upload a React component and convert it to a plugin
+ */
+pluginRouter.post('/upload', upload.single('component'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const { version, author, license } = req.body;
+    const fileName = req.file.originalname;
+    const fileContent = req.file.buffer.toString('utf-8');
+
+    logger.info({ fileName, size: req.file.size }, '📤 Processing uploaded component');
+
+    // Process component
+    const result = await reversePluginService.processUploadedComponent(
+      fileContent,
+      fileName,
+      { version, author, license }
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: 'Component converted to plugin successfully',
+      plugin: result.manifest,
+      filePath: result.pluginDir,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to upload and process component');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/plugins/parse
+ * Parse a component without saving (preview mode)
+ */
+pluginRouter.post('/parse', async (req, res) => {
+  try {
+    const { componentCode } = req.body;
+
+    if (!componentCode) {
+      return res.status(400).json({ error: 'componentCode is required' });
+    }
+
+    logger.info('🔍 Parsing component (preview mode)');
+
+    // Parse component
+    const metadata = await reversePluginService.parseComponentFromString(componentCode, 'Component.tsx');
+    const manifest = reversePluginService.generatePluginManifest(metadata);
+
+    return res.json({
+      success: true,
+      message: 'Component parsed successfully',
+      metadata,
+      manifest,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to parse component');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/plugins/refresh-registry
+ * Force refresh the plugin registry from disk
+ */
+pluginRouter.post('/refresh-registry', async (req, res) => {
+  try {
+    logger.info('🔄 Refreshing plugin registry');
+
+    await hotWatcherService.refreshRegistry();
+    const plugins = await hotWatcherService.getAllPluginsFromCache();
+
+    return res.json({
+      success: true,
+      message: 'Plugin registry refreshed',
+      count: plugins.length,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to refresh registry');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/plugins/categories
+ * Get available plugin categories
+ */
+pluginRouter.get('/categories', async (req, res) => {
+  try {
+    const plugins = await hotWatcherService.getAllPluginsFromCache();
+
+    // Group by category
+    const categories = plugins.reduce((acc, plugin) => {
+      const category = plugin.manifest.category || 'other';
+      if (!acc[category]) {
+        acc[category] = [];
+      }
+      acc[category].push({
+        id: plugin.id,
+        name: plugin.manifest.displayName,
+        version: plugin.manifest.version,
+      });
+      return acc;
+    }, {} as Record<string, any[]>);
+
+    return res.json({
+      success: true,
+      categories,
+      totalCategories: Object.keys(categories).length,
+      totalPlugins: plugins.length,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to get categories');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/plugins/search-live
+ * Search plugins by name, description, or tags
+ */
+pluginRouter.get('/search-live', async (req, res) => {
+  try {
+    const { q, category, tag } = req.query;
+
+    logger.info({ q, category, tag }, '🔍 Searching plugins');
+
+    let plugins = await hotWatcherService.getAllPluginsFromCache();
+
+    // Filter by search query
+    if (q && typeof q === 'string') {
+      const query = q.toLowerCase();
+      plugins = plugins.filter(
+        (plugin) =>
+          plugin.manifest.displayName?.toLowerCase().includes(query) ||
+          plugin.manifest.description?.toLowerCase().includes(query) ||
+          plugin.manifest.tags?.some((t) => t.toLowerCase().includes(query))
+      );
+    }
+
+    // Filter by category
+    if (category && typeof category === 'string') {
+      plugins = plugins.filter((plugin) => plugin.manifest.category === category);
+    }
+
+    // Filter by tag
+    if (tag && typeof tag === 'string') {
+      plugins = plugins.filter((plugin) =>
+        plugin.manifest.tags?.includes(tag)
+      );
+    }
+
+    return res.json({
+      success: true,
+      plugins,
+      count: plugins.length,
+      filters: { q, category, tag },
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to search plugins');
+    return res.status(500).json({ error: error.message });
+  }
+});
 
 // ==================
 // Plugin Registry Management
@@ -63,6 +314,7 @@ pluginRouter.get('/', async (req, res) => {
 /**
  * GET /api/plugins/:pluginId
  * Get plugin details
+ * ⚠️ This is a catch-all route - must come AFTER all specific routes
  */
 pluginRouter.get('/:pluginId', async (req, res) => {
   try {
@@ -682,6 +934,222 @@ pluginRouter.post('/orchestration/analyze', async (req, res) => {
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to analyze orchestration');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// ==================
+// Phase 26: Reverse-Plugin Engine & Hot-Sync (Moved to top of file)
+// ==================
+
+/**
+ * GET /api/plugins/watcher/status
+ * Get hot-watcher service status
+ */
+pluginRouter.get('/watcher/status', async (req, res) => {
+  try {
+    const status = hotWatcherService.getStatus();
+
+    return res.json({
+      success: true,
+      ...status,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to get hot-watcher status');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/plugins/upload
+ * Upload a React component and convert it to a plugin
+ * 
+ * Multipart form-data:
+ * - file: .tsx/.jsx component file (required)
+ * - version: Plugin version (optional, default: 1.0.0)
+ * - author: Plugin author (optional, default: Artemis)
+ * - license: Plugin license (optional, default: MIT)
+ */
+pluginRouter.post('/upload', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const { version, author, license } = req.body;
+    const fileName = req.file.originalname;
+    const fileContent = req.file.buffer.toString('utf-8');
+
+    logger.info({ fileName, size: req.file.size }, '📤 Processing uploaded component');
+
+    // Process component
+    const result = await reversePluginService.processUploadedComponent(
+      fileContent,
+      fileName,
+      { version, author, license }
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: 'Component converted to plugin successfully',
+      plugin: {
+        id: result.manifest.name,
+        name: result.manifest.displayName,
+        version: result.manifest.version,
+        path: result.pluginDir,
+        metadata: result.metadata,
+        manifest: result.manifest,
+      },
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to upload and process component');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/plugins/parse
+ * Parse a component without saving (preview mode)
+ * 
+ * Body:
+ * - code: Component code (string)
+ * - fileName: File name (optional)
+ */
+pluginRouter.post('/parse', async (req, res) => {
+  try {
+    const { code, fileName = 'Component.tsx' } = req.body;
+
+    if (!code) {
+      return res.status(400).json({ error: 'Code is required' });
+    }
+
+    logger.info({ fileName }, '🔍 Parsing component (preview mode)');
+
+    // Parse component
+    const metadata = await reversePluginService.parseComponentFromString(code, fileName);
+
+    // Generate manifest (without saving)
+    const manifest = reversePluginService.generatePluginManifest(metadata);
+
+    return res.json({
+      success: true,
+      message: 'Component parsed successfully',
+      metadata,
+      manifest,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to parse component');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * POST /api/plugins/refresh-registry
+ * Force refresh the plugin registry from disk
+ */
+pluginRouter.post('/refresh-registry', async (req, res) => {
+  try {
+    logger.info('🔄 Refreshing plugin registry');
+
+    await hotWatcherService.refreshRegistry();
+
+    const plugins = await hotWatcherService.getAllPlugins();
+
+    return res.json({
+      success: true,
+      message: 'Plugin registry refreshed',
+      count: plugins.length,
+      plugins,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to refresh registry');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/plugins/categories
+ * Get available plugin categories
+ */
+pluginRouter.get('/categories', async (req, res) => {
+  try {
+    const plugins = await hotWatcherService.getAllPluginsFromCache();
+
+    // Group by category
+    const categories = plugins.reduce((acc, plugin) => {
+      const category = plugin.manifest.category || 'other';
+      if (!acc[category]) {
+        acc[category] = [];
+      }
+      acc[category].push({
+        id: plugin.id,
+        name: plugin.manifest.displayName,
+        version: plugin.manifest.version,
+      });
+      return acc;
+    }, {} as Record<string, any[]>);
+
+    return res.json({
+      success: true,
+      categories,
+      totalCategories: Object.keys(categories).length,
+      totalPlugins: plugins.length,
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to get categories');
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/plugins/search-live
+ * Search plugins by name, description, or tags
+ * 
+ * Query params:
+ * - q: Search query
+ * - category: Filter by category
+ * - tag: Filter by tag
+ */
+pluginRouter.get('/search-live', async (req, res) => {
+  try {
+    const { q, category, tag } = req.query;
+
+    logger.info({ q, category, tag }, '🔍 Searching plugins');
+
+    let plugins = await hotWatcherService.getAllPluginsFromCache();
+
+    // Filter by search query
+    if (q && typeof q === 'string') {
+      const query = q.toLowerCase();
+      plugins = plugins.filter(
+        (plugin) =>
+          plugin.manifest.displayName?.toLowerCase().includes(query) ||
+          plugin.manifest.description?.toLowerCase().includes(query) ||
+          plugin.manifest.tags?.some((t) => t.toLowerCase().includes(query))
+      );
+    }
+
+    // Filter by category
+    if (category && typeof category === 'string') {
+      plugins = plugins.filter((plugin) => plugin.manifest.category === category);
+    }
+
+    // Filter by tag
+    if (tag && typeof tag === 'string') {
+      plugins = plugins.filter((plugin) =>
+        plugin.manifest.tags?.includes(tag)
+      );
+    }
+
+    return res.json({
+      success: true,
+      plugins,
+      count: plugins.length,
+      filters: { q, category, tag },
+    });
+  } catch (error: any) {
+    logger.error({ error }, '❌ Failed to search plugins');
     return res.status(500).json({ error: error.message });
   }
 });

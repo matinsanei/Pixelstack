@@ -1,0 +1,74 @@
+{
+  "name": "pixel-button",
+  "displayName": "Pixel Button",
+  "version": "1.0.0",
+  "description": "A button component with strict variant controls.",
+  "author": "Matinsanei",
+  "icon": "MousePointer2",
+  "license": "MIT",
+  "category": "ui",
+  "tags": ["ui", "button"],
+  "context": "client",
+  "entry": "Component.tsx",
+  "props": [
+    {
+      "name": "label",
+      "type": "text",
+      "label": "Button Label",
+      "defaultValue": "Click Me",
+      "required": true
+    },
+    {
+      "name": "variant",
+      "type": "select",
+      "label": "Visual Style",
+      "defaultValue": "primary",
+      "required": true,
+      "options": [
+        { "value": "primary", "label": "Primary Action" },
+        { "value": "secondary", "label": "Secondary" },
+        { "value": "destructive", "label": "Destructive" }
+      ]
+    },
+    {
+      "name": "size",
+      "type": "select",
+      "label": "Size",
+      "defaultValue": "md",
+      "required": true,
+      "options": [
+        { "value": "sm", "label": "Small" },
+        { "value": "md", "label": "Medium" },
+        { "value": "lg", "label": "Large" }
+      ]
+    },
+    {
+      "name": "fullWidth",
+      "type": "boolean",
+      "label": "Full Width",
+      "defaultValue": false,
+      "required": false
+    }
+  ],
+  "actions": [
+    {
+      "id": "render",
+      "name": "Render",
+      "description": "Renders the component",
+      "async": false,
+      "requiresAuth": false,
+      "context": "client",
+      "inputs": [
+        { "name": "label", "type": "string", "required": true, "defaultValue": "Click Me" },
+        { "name": "variant", "type": "string", "required": true, "defaultValue": "primary" },
+        { "name": "size", "type": "string", "required": true, "defaultValue": "md" },
+        { "name": "fullWidth", "type": "boolean", "required": false, "defaultValue": false }
+      ],
+      "output": { "name": "component", "type": "object", "required": true }
+    }
+  ],
+  "events": [],
+  "stateHooks": [],
+  "dependencies": [],
+  "envVariables": []
+}
