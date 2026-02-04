@@ -59,6 +59,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS update_components_vault_updated_at ON components_vault;
 CREATE TRIGGER update_components_vault_updated_at
   BEFORE UPDATE ON components_vault
   FOR EACH ROW

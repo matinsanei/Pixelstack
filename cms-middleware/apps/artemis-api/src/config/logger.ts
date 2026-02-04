@@ -8,12 +8,13 @@
 import pino from 'pino';
 
 const isDevelopment = process.env.NODE_ENV === 'development';
+const usePrettyLogs = isDevelopment || process.env.PRETTY_LOGS === 'true';
 
 export const logger = pino({
   level: process.env.LOG_LEVEL || (isDevelopment ? 'debug' : 'info'),
   
-  // Performance: Disable in production, use pino-pretty in dev
-  transport: isDevelopment
+  // Performance: Disable in production unless explicitly requested, use pino-pretty in dev
+  transport: usePrettyLogs
     ? {
         target: 'pino-pretty',
         options: {

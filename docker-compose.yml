@@ -895,8 +895,8 @@ services:
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     build:
-      context: ./cms-middleware/apps/artemis-api
-      dockerfile: Dockerfile
+      context: ./cms-middleware
+      dockerfile: apps/artemis-api/Dockerfile
     ports:
       - "3100:3100"
     restart: unless-stopped
@@ -907,7 +907,7 @@ services:
       - LOG_LEVEL=info
       
       # Database (PostgreSQL via PgBouncer for 700k users)
-      - DATABASE_URL=postgres://pixelstack:pixelstack_secure_password_2025@pgbouncer:6432/pixelstack_db
+      - DATABASE_URL=postgres://pixelstack:pixelstack_secure_password_2025@postgres-primary:5432/pixelstack_db
       - DATABASE_POOL_MIN=2
       - DATABASE_POOL_MAX=10
       
@@ -922,8 +922,14 @@ services:
       - WEBSOCKET_ENABLED=true
       - WEBSOCKET_PORT=3100
       
+      # Logging
+      - PRETTY_LOGS=true
+      
       # Security
       - CORS_ORIGIN=http://cms.pixelstack.cloud,https://cms.pixelstack.cloud,http://localhost:1337
+      - REDIS_HOST=redis-master
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
     networks:
       - pixelstack-network
     volumes:
@@ -936,17 +942,45 @@ services:
       postgres-primary:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3100/api/status/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:3100/api/plugins/live-registry"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.pixelstack.cloud`)"
+      - "traefik.http.routers.artemis-api.entrypoints=web"
+      - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
+
+  artemis-frontend:
+    container_name: pixelstack_artemis_frontend
+    hostname: artemis-frontend
+    build:
+      context: ./cms-middleware
+      dockerfile: apps/artemis-electron/Dockerfile
+    ports:
+      - "3200:80"
+    restart: unless-stopped
+    depends_on:
+      - artemis-api
+    networks:
+      - pixelstack-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.pixelstack.cloud`)"
+      - "traefik.http.routers.artemis-frontend.entrypoints=web"
+      - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
+    volumes:
+      - ./cms-middleware/apps/artemis-api/logs:/app/logs
+      - plugins-shared:/app/plugins
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 60s
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.artemis-api.rule=Host(`artemis.pixelstack.cloud`)"
-      - "traefik.http.routers.artemis-api.entrypoints=web"
-      - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
-      - "traefik.docker.network=pixelstack-network"
+    # labels duplicated below were merged into the correct block above
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 8. Saleor Platform

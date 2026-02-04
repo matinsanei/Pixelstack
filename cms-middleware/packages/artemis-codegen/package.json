@@ -26,6 +26,7 @@
     "@babel/generator": "^7.26.2",
     "@babel/types": "^7.26.0",
     "artemis-core": "workspace:*",
+    "lucide-react": "^0.484.0",
     "prettier": "^3.4.2"
   },
   "devDependencies": {
