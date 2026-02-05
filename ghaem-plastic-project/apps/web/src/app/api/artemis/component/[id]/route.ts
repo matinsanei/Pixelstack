@@ -11,9 +11,9 @@ const ARTEMIS_API_URL = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await context.params;
 
   try {
     // Fetch component from Artemis API
@@ -55,9 +55,9 @@ export async function GET(
 
 export async function HEAD(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await context.params;
 
   try {
     // Check if component exists
@@ -66,7 +66,7 @@ export async function HEAD(
     });
 
     return new NextResponse(null, { status: response.status });
-  } catch (error) {
+  } catch {
     return new NextResponse(null, { status: 500 });
   }
 }

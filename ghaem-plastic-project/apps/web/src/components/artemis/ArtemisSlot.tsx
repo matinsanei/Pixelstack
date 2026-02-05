@@ -8,7 +8,7 @@
 
 'use client';
 
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArtemisHMRClient } from './ArtemisHMRClient';
 
 interface ArtemisSlotProps {
@@ -19,7 +19,7 @@ interface ArtemisSlotProps {
   fallback?: React.ReactNode;
   
   /** Additional props to pass to the loaded component */
-  componentProps?: Record<string, any>;
+  componentProps?: Record<string, unknown>;
   
   /** Enable HMR in development mode */
   enableHMR?: boolean;
@@ -50,7 +50,7 @@ export function ArtemisSlot({
   apiEndpoint = '/api/artemis/component',
   onError
 }: ArtemisSlotProps) {
-  const [Component, setComponent] = useState<React.ComponentType<any> | null>(null);
+  const [Component, setComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
   const [metadata, setMetadata] = useState<ComponentMetadata | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,14 +82,14 @@ export function ArtemisSlot({
       const url = URL.createObjectURL(blob);
       
       // Import the component
-      const module = await import(/* @vite-ignore */ url);
-      const LoadedComponent = module.default || module[data.componentName];
+      const loadedModule = await import(/* @vite-ignore */ url) as { default?: React.ComponentType<Record<string, unknown>>; [key: string]: unknown };
+      const LoadedComponent = loadedModule.default || loadedModule[data.componentName];
       
       if (!LoadedComponent) {
         throw new Error(`Component "${data.componentName}" not found in module`);
       }
 
-      setComponent(() => LoadedComponent);
+      setComponent(() => LoadedComponent as React.ComponentType<Record<string, unknown>>);
       URL.revokeObjectURL(url);
     } catch (err) {
       const error = err instanceof Error ? err : new Error('Unknown error');
@@ -104,10 +104,11 @@ export function ArtemisSlot({
   // Initial load
   useEffect(() => {
     fetchComponent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   // HMR update handler
-  const handleHMRUpdate = (event: any) => {
+  const handleHMRUpdate = (event: { payload?: { componentName?: string }; type: string }) => {
     if (event.payload?.componentName === metadata?.componentName) {
       console.log(`[ArtemisSlot] HMR update for "${id}"`);
       fetchComponent();

@@ -11,9 +11,15 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 
+interface HMREventPayload {
+  componentName?: string;
+  versionHash?: string;
+  [key: string]: unknown;
+}
+
 interface HMREvent {
-  type: 'COMPONENT_UPDATED' | 'REGISTRY_UPDATED' | 'BATCH_UPDATED' | 'COMPONENT_DELETED';
-  payload: any;
+  type: 'COMPONENT_UPDATED' | 'REGISTRY_UPDATED' | 'BATCH_UPDATED' | 'COMPONENT_DELETED' | 'PONG';
+  payload: HMREventPayload;
   timestamp: string;
 }
 
@@ -264,13 +270,19 @@ export function ArtemisHMRClient({
  *   }
  * }, [lastUpdate]);
  */
+interface ArtemisUpdateDetail {
+  componentName: string;
+  versionHash: string;
+  timestamp: string;
+}
+
 export function useArtemisHMR(componentName?: string) {
-  const [lastUpdate, setLastUpdate] = useState<any>(null);
+  const [lastUpdate, setLastUpdate] = useState<ArtemisUpdateDetail | null>(null);
   const router = useRouter();
 
   useEffect(() => {
-    const handler = (event: CustomEvent) => {
-      const detail = event.detail;
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<ArtemisUpdateDetail>).detail;
       
       // Filter by component name if provided
       if (componentName && detail.componentName !== componentName) {
@@ -280,10 +292,10 @@ export function useArtemisHMR(componentName?: string) {
       setLastUpdate(detail);
     };
 
-    window.addEventListener('artemis:component-updated' as any, handler);
+    window.addEventListener('artemis:component-updated', handler);
 
     return () => {
-      window.removeEventListener('artemis:component-updated' as any, handler);
+      window.removeEventListener('artemis:component-updated', handler);
     };
   }, [componentName]);
 

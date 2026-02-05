@@ -1,10 +1,10 @@
 import React, { memo } from 'react';
-import { logger } from '@/lib/logger';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
+import { Terminal, Cpu, Hash } from 'lucide-react';
 
 // ============================================================================
 // Types
@@ -12,10 +12,10 @@ import Autoplay from 'embla-carousel-autoplay';
 
 interface TagData {
   id: string | number;
-  text?: string; // اختیاری (برای نسخه قدیمی)
-  title?: string; // برای Strapi 5
+  text?: string;
+  title?: string;
   link?: string | null;
-  variant?: 'primary' | 'secondary' | null; 
+  variant?: 'primary' | 'secondary' | null;
 }
 
 interface MarqueeProps {
@@ -29,87 +29,56 @@ interface MarqueeProps {
 }
 
 // ============================================================================
-// Helper: استخراج لیست تگ‌ها (Safe Type + LOGGING)
+// Helper: Normalize Tags
 // ============================================================================
 const normalizeTags = (inputTags: unknown): TagData[] => {
-  // 🔍 لاگ دیباگ داخلی برای دیدن دیتای خام
-  logger.log('[Marquee-Helper] 📦 Normalizing input:', inputTags);
-  logger.log('[Marquee-Helper] 📦 Input type:', typeof inputTags, 'Is Array:', Array.isArray(inputTags));
+  if (!inputTags) return [];
+  if (Array.isArray(inputTags)) return inputTags as TagData[];
 
-  if (!inputTags) {
-    console.warn('[Marquee-Helper] ⚠️ Input is null or undefined');
-    return [];
+  if (typeof inputTags === 'object' && inputTags !== null) {
+    const wrapper = inputTags as { data?: unknown; tags?: unknown };
+    if (Array.isArray(wrapper.data)) return wrapper.data as TagData[];
+    if (Array.isArray(wrapper.tags)) return wrapper.tags as TagData[];
   }
-
-  // 1. اگر آرایه بود
-  if (Array.isArray(inputTags)) {
-    logger.log('[Marquee-Helper] ✅ Input is Array. Length:', inputTags.length);
-    return inputTags as TagData[];
-  }
-
-  // 2. اگر ساختار { data: [...] } بود
-  if (typeof inputTags === 'object' && inputTags !== null && 'data' in inputTags) {
-    const wrapper = inputTags as { data: TagData[] };
-    if (Array.isArray(wrapper.data)) {
-      logger.log('[Marquee-Helper] ✅ Found data array. Length:', wrapper.data.length);
-      return wrapper.data;
-    }
-  }
-
-  // 3. اگر ساختار { tags: [...] } بود (بعضی وقتا اینجوری میاد)
-  if (typeof inputTags === 'object' && inputTags !== null && 'tags' in inputTags) {
-     const wrapper = inputTags as { tags: TagData[] };
-     if (Array.isArray(wrapper.tags)) {
-       logger.log('[Marquee-Helper] ✅ Found tags array. Length:', wrapper.tags.length);
-       return wrapper.tags;
-     }
-  }
-
-  console.warn('[Marquee-Helper] ❌ Could not extract tags. Input:', inputTags);
   return [];
 };
 
 // ============================================================================
-// Sub-Component: Tag Item
+// Sub-Component: Tech Tag
 // ============================================================================
 
-const Tag: React.FC<{ tag: TagData; variant?: 'primary' | 'secondary' }> = ({ tag, variant = 'secondary' }) => {
-  // 🔍 لاگ: دیدن محتوای تگ
-  logger.log('[Tag] 🏷️ Rendering tag:', { id: tag.id, text: tag.text, title: tag.title });
-  
-  // 👇 تغییر حیاتی: هم text رو چک کن، هم title رو (برای Strapi 5)
+const TechTag: React.FC<{ tag: TagData; index: number }> = ({ tag, index }) => {
   const displayText = tag.text || tag.title;
+  if (!displayText) return null;
 
-  if (!displayText) {
-    console.warn('[Tag] ⚠️ No text or title found for tag:', tag.id);
-    return null;
-  }
-
-  const tagClasses = clsx(
-    'block w-full h-full px-2 py-3 text-xs sm:px-4 sm:py-4 sm:text-base font-semibold rounded-lg cursor-grab text-center',
-    'border border-gray-300/50 dark:border-gray-600/50',
-    'shadow-md hover:shadow-xl transition-all duration-300 whitespace-nowrap backdrop-blur-md',
-    {
-      'bg-gradient-to-r from-blue-800 to-purple-900 text-white': variant === 'primary',
-      'bg-gray-800/60 dark:bg-gray-900/60 text-white dark:text-gray-200 hover:bg-blue-700/70 dark:hover:bg-blue-800/70':
-        variant === 'secondary' || !variant,
-    }
-  );
+  // Random tech icon for visual variety
+  const Icon = index % 3 === 0 ? Terminal : (index % 3 === 1 ? Cpu : Hash);
 
   return (
-    <Link 
-      href={tag.link || '#'} 
-      aria-label={`مشاهده ${tag.text}`} 
-      className="block w-full"
-      prefetch={false}
+    <Link
+      href={tag.link || '#'}
+      className="block group relative"
     >
       <motion.div
-        className={tagClasses}
-        whileHover={{ scale: 1.05, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)' }}
-        whileTap={{ scale: 0.95, cursor: 'grabbing' }}
-        transition={{ duration: 0.2 }}
+        className={clsx(
+          "flex items-center gap-2 px-4 py-2 sm:px-6 sm:py-3",
+          "bg-black/80 border border-green-500/30",
+          "text-green-400 font-mono text-xs sm:text-sm tracking-wider uppercase",
+          "transition-all duration-300",
+          "hover:bg-green-500 hover:text-black hover:border-green-400 hover:shadow-[0_0_15px_rgba(34,197,94,0.6)]"
+        )}
+        whileHover={{ scale: 1.02 }}
+        whileTap={{ scale: 0.98 }}
       >
-        {displayText}
+        {/* Decorative corner markers */}
+        <span className="absolute top-0 left-0 w-1.5 h-1.5 border-t border-l border-green-500 opacity-50 group-hover:opacity-100 transition-opacity" />
+        <span className="absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-green-500 opacity-50 group-hover:opacity-100 transition-opacity" />
+
+        <Icon className="w-3 h-3 sm:w-4 sm:h-4 opacity-70 group-hover:opacity-100" />
+        <span className="relative">
+          <span className="opacity-50 mr-1 text-green-600 group-hover:text-black/60">&gt;_</span>
+          {displayText}
+        </span>
       </motion.div>
     </Link>
   );
@@ -119,65 +88,70 @@ const Tag: React.FC<{ tag: TagData; variant?: 'primary' | 'secondary' }> = ({ ta
 // Main Component
 // ============================================================================
 
-const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 12, speed = 3000, ...rest }) => {
-  
-  // 🔍 لاگ ۱: ببینیم اصلاً پراپ‌ها چی میان؟
-  logger.log('[Marquee] 🚀 Initial Props Received:', { tags, items, rest });
+const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 16, speed = 3000, ...rest }) => {
 
   const [emblaRef] = useEmblaCarousel(
     {
       loop: true,
       align: 'center',
-      direction: 'rtl',
-      slidesToScroll: 1,
-      skipSnaps: false,
       dragFree: true,
-      containScroll: 'trimSnaps',
+      direction: 'rtl',
+      skipSnaps: false,
     },
-    [Autoplay({ delay: speed, stopOnInteraction: false })]
+    [
+      Autoplay({
+        delay: speed,
+        stopOnInteraction: false,
+        stopOnMouseEnter: true
+      })
+    ]
   );
 
-  // استخراج هوشمند تگ‌ها (شامل tags داخل rest هم میشه)
   const tagList = normalizeTags(tags || items || rest.data || rest.tags);
 
-  // 🔍 لاگ ۲: ببینیم نتیجه نرمال‌سازی چی شد؟
-  logger.log('[Marquee] ✅ Normalized List Length:', tagList.length);
-  if(tagList.length > 0) logger.log('[Marquee] List Sample:', tagList[0]);
-
-  if (tagList.length === 0) {
-    console.warn('[Marquee] ⚠️ Warning: Render aborted because tagList is empty!');
-    return null;
-  }
+  if (tagList.length === 0) return null;
 
   return (
-    <section className={clsx('py-2 bg-transparent rounded-3xl overflow-hidden', className)}>
-      <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 max-w-[1920px]">
-        <div className="embla w-full rounded-3xl" ref={emblaRef} dir="rtl">
-          <div 
-            className="embla__container flex w-full" 
-            style={{ 
-              gap: `${gap}px`, 
-              padding: '16px 0' 
-            }}
-          >
+    <section className={clsx(
+      'relative w-full py-6 bg-black border-y border-green-900/30 overflow-hidden',
+      className
+    )}>
+      {/* Background Grid Effect */}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-10"
+        style={{
+          backgroundImage: `linear-gradient(to right, #22c55e 1px, transparent 1px), linear-gradient(to bottom, #22c55e 1px, transparent 1px)`,
+          backgroundSize: '40px 40px'
+        }}
+      />
+
+      {/* Scanline Effect - using raw CSS pattern if image missing, or just subtle gradient */}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-5 z-10"
+        style={{
+          background: 'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06))',
+          backgroundSize: '100% 2px, 3px 100%'
+        }}
+      />
+
+      {/* Side Fades */}
+      <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-black to-transparent z-20 pointer-events-none" />
+      <div className="absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-black to-transparent z-20 pointer-events-none" />
+
+      <div className="relative z-0 max-w-[1920px] mx-auto">
+        <div className="embla overflow-hidden" ref={emblaRef}>
+          <div className="flex touch-pan-y" style={{ gap: `${gap}px` }}>
             {tagList.map((tag, index) => (
               <div
                 key={tag.id || index}
-                className="embla__slide flex-[0_0_auto] min-w-[140px] sm:min-w-[180px] max-w-[250px]"
+                className="flex-[0_0_auto]"
               >
-                <Tag tag={tag} variant={tag.variant || 'secondary'} />
+                <TechTag tag={tag} index={index} />
               </div>
             ))}
           </div>
         </div>
       </div>
-
-      <style jsx global>{`
-        .embla__container {
-          touch-action: pan-y pinch-zoom;
-          flex-wrap: nowrap; 
-        }
-      `}</style>
     </section>
   );
 };
