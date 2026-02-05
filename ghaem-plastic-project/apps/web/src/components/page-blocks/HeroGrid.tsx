@@ -80,11 +80,11 @@ const PromoCard: React.FC<{
     <motion.div
       variants={itemVariants}
       className={`
-        group relative overflow-hidden bg-white
+        group relative overflow-hidden bg-white dark:bg-gray-900
         ${size === 'small' ? 'rounded-lg' : 'rounded-xl'}
         ${size === 'medium' ? 'aspect-[4/3]' : ''}
         hover:shadow-lg transition-all duration-300 ease-out
-        border border-gray-100 hover:border-gray-200
+        border border-gray-100 dark:border-gray-800 hover:border-gray-200 dark:hover:border-gray-700
       `}
     >
       {/* Image */}
@@ -158,9 +158,10 @@ const MainHeroPanel: React.FC<{
     <motion.div 
       variants={itemVariants}
       className="
-        relative overflow-hidden bg-gray-900
+        relative overflow-hidden bg-gray-900 dark:bg-black
         rounded-xl lg:rounded-2xl aspect-[4/3] sm:aspect-[3/2] lg:aspect-[5/3]
         shadow-lg hover:shadow-xl transition-all duration-300
+        border border-transparent dark:border-gray-800
       "
     >
       {/* Background Image */}
@@ -197,9 +198,9 @@ const MainHeroPanel: React.FC<{
                 <motion.button 
                   className="
                     inline-flex items-center gap-2 z-20 relative
-                    bg-white text-gray-900 font-medium 
+                    bg-white dark:bg-gray-100 text-gray-900 dark:text-black font-medium 
                     px-4 sm:px-6 py-2 sm:py-3 rounded-lg
-                    hover:bg-gray-100 
+                    hover:bg-gray-100 dark:hover:bg-white 
                     transition-all duration-200
                     text-sm sm:text-base
                     group
@@ -232,7 +233,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
   const allCards = [...(side_cards || []), ...(bottom_cards || [])];
 
   return (
-    <section className="py-6 sm:py-6 lg:py-12 bg-transparent" role="region" aria-label="پنل قهرمان">
+    <section className="py-6 sm:py-6 lg:py-12 bg-white dark:bg-gray-950" role="region" aria-label="پنل قهرمان">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div 
           className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6"

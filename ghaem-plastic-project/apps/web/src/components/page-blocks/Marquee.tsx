@@ -62,8 +62,8 @@ const TechTag: React.FC<{ tag: TagData; index: number }> = ({ tag, index }) => {
       <motion.div
         className={clsx(
           "flex items-center gap-2 px-4 py-2 sm:px-6 sm:py-3",
-          "bg-black/80 border border-green-500/30",
-          "text-green-400 font-mono text-xs sm:text-sm tracking-wider uppercase",
+          "bg-gray-100 dark:bg-black/80 border border-gray-300 dark:border-green-500/30",
+          "text-gray-700 dark:text-green-400 font-mono text-xs sm:text-sm tracking-wider uppercase",
           "transition-all duration-300",
           "hover:bg-green-500 hover:text-black hover:border-green-400 hover:shadow-[0_0_15px_rgba(34,197,94,0.6)]"
         )}
@@ -71,12 +71,12 @@ const TechTag: React.FC<{ tag: TagData; index: number }> = ({ tag, index }) => {
         whileTap={{ scale: 0.98 }}
       >
         {/* Decorative corner markers */}
-        <span className="absolute top-0 left-0 w-1.5 h-1.5 border-t border-l border-green-500 opacity-50 group-hover:opacity-100 transition-opacity" />
-        <span className="absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-green-500 opacity-50 group-hover:opacity-100 transition-opacity" />
+        <span className="absolute top-0 left-0 w-1.5 h-1.5 border-t border-l border-gray-400 dark:border-green-500 opacity-50 group-hover:opacity-100 transition-opacity" />
+        <span className="absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-gray-400 dark:border-green-500 opacity-50 group-hover:opacity-100 transition-opacity" />
 
         <Icon className="w-3 h-3 sm:w-4 sm:h-4 opacity-70 group-hover:opacity-100" />
         <span className="relative">
-          <span className="opacity-50 mr-1 text-green-600 group-hover:text-black/60">&gt;_</span>
+          <span className="opacity-50 mr-1 text-gray-500 dark:text-green-600 group-hover:text-black/60">&gt;_</span>
           {displayText}
         </span>
       </motion.div>
@@ -113,12 +113,12 @@ const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 16
 
   return (
     <section className={clsx(
-      'relative w-full py-6 bg-black border-y border-green-900/30 overflow-hidden',
+      'relative w-full py-6 bg-white dark:bg-black border-y border-gray-200 dark:border-green-900/30 overflow-hidden',
       className
     )}>
       {/* Background Grid Effect */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-10"
+        className="absolute inset-0 pointer-events-none opacity-5 dark:opacity-10"
         style={{
           backgroundImage: `linear-gradient(to right, #22c55e 1px, transparent 1px), linear-gradient(to bottom, #22c55e 1px, transparent 1px)`,
           backgroundSize: '40px 40px'
@@ -135,8 +135,8 @@ const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 16
       />
 
       {/* Side Fades */}
-      <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-black to-transparent z-20 pointer-events-none" />
-      <div className="absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-black to-transparent z-20 pointer-events-none" />
+      <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-white dark:from-black to-transparent z-20 pointer-events-none" />
+      <div className="absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-white dark:from-black to-transparent z-20 pointer-events-none" />
 
       <div className="relative z-0 max-w-[1920px] mx-auto">
         <div className="embla overflow-hidden" ref={emblaRef}>

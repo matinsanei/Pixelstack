@@ -34,8 +34,8 @@ interface CategoryShowcaseProps {
 // ============================================================================
 
 const SkeletonLoader: React.FC<{ width?: string; height?: string }> = ({ width = 'w-28', height = 'h-28' }) => (
-  <div className={`animate-pulse flex-shrink-0 ${width} ${height} rounded-2xl bg-gray-300 flex flex-col items-center justify-center`}>
-    <div className="w-full h-full bg-gray-400 rounded-2xl" />
+  <div className={`animate-pulse flex-shrink-0 ${width} ${height} rounded-2xl bg-gray-300 dark:bg-gray-700 flex flex-col items-center justify-center`}>
+    <div className="w-full h-full bg-gray-400 dark:bg-gray-600 rounded-2xl" />
   </div>
 );
 
@@ -55,20 +55,20 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
   if (!categories?.length) {
     // اگر کتگوری نبود، چیزی رندر نکن (یا پیام خالی بودن بذار)
     return (
-      <section className="bg-transparent py-6">
+      <section className="bg-white dark:bg-gray-950 py-6">
         <div className="mx-auto max-w-7xl px-4 text-center">
-          <p className="text-gray-900 font-medium">هیچ دسته‌بندی‌ای یافت نشد.</p>
+          <p className="text-gray-900 dark:text-gray-100 font-medium">هیچ دسته‌بندی‌ای یافت نشد.</p>
         </div>
       </section>
     );
   }
 
   return (
-    <section className="bg-transparent pt-2" aria-labelledby={title ? 'category-title' : undefined}>
+    <section className="bg-white dark:bg-gray-950 pt-2" aria-labelledby={title ? 'category-title' : undefined}>
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {title && (
           <header className="mb-5">
-            <h2 id="category-title" className="text-lg font-bold text-gray-900">
+            <h2 id="category-title" className="text-lg font-bold text-gray-900 dark:text-gray-100">
               {title}
             </h2>
           </header>
@@ -107,7 +107,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
                     key={category.id}
                     href={category.link || '/'}
                     aria-label={`مشاهده دسته‌بندی ${category.title}`}
-                    className="flex-shrink-0 w-28 h-28 rounded-2xl bg-gray-100 shadow-sm relative overflow-hidden hover:shadow-md hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="flex-shrink-0 w-28 h-28 rounded-2xl bg-gray-100 dark:bg-gray-800 shadow-sm relative overflow-hidden hover:shadow-md hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
                   >
                     <Image
                       src={finalSrc}

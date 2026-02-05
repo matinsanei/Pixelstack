@@ -238,7 +238,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>
       <motion.header
-        className="fixed z-50 glass border-b border-white/10 dark:border-white/5 transition-all duration-300"
+        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/80 dark:bg-gray-900/85 border-b border-gray-200/50 dark:border-white/10 shadow-sm dark:shadow-gray-950/50 transition-all duration-300"
         style={{
           ...headerStyle,
           borderWidth: 0,
