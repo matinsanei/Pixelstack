@@ -12,8 +12,8 @@ import {
 const ProjectDashboard = () => {
   const navigate = useNavigate();
 
-  // System metrics with real-time simulation
-  const [metrics] = useState({
+  // System metrics with real-time data from API
+  const [metrics, setMetrics] = useState({
     cpu: 42.3,
     memory: 58.7,
     network: 124.5,
@@ -21,8 +21,51 @@ const ProjectDashboard = () => {
     latency: 187,
     uptime: 99.97,
     errors: 23,
-    activeUsers: 3421
+    activeUsers: 3421,
+    status: 'OPTIMAL'
   });
+
+  const [loading, setLoading] = useState(true);
+
+  // Fetch real metrics from API
+  useEffect(() => {
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3100';
+    
+    const fetchMetrics = async () => {
+      try {
+        const response = await fetch(`${apiUrl}/api/dashboard/metrics`);
+        const result = await response.json();
+        
+        if (result.success) {
+          const data = result.data;
+          setMetrics({
+            cpu: data.cpu,
+            memory: data.memory,
+            network: 124.5, // Keep simulated for now
+            requests: data.requests.total,
+            latency: data.latency,
+            uptime: data.uptime,
+            errors: data.requests.error,
+            activeUsers: 3421, // Keep simulated for now
+            status: data.status,
+            requestsPerMinute: data.requests.requestsPerMinute,
+            successRate: data.requests.successRate
+          });
+        }
+        setLoading(false);
+      } catch (error) {
+        console.error('Failed to fetch metrics:', error);
+        setLoading(false);
+      }
+    };
+
+    fetchMetrics();
+    
+    // Refresh metrics every 5 seconds
+    const interval = setInterval(fetchMetrics, 5000);
+    
+    return () => clearInterval(interval);
+  }, []);
 
   const [quickActions] = useState([
     { icon: Rocket, label: 'Deploy to Production', color: 'from-blue-600 to-blue-700', action: '/deploy' },
@@ -109,10 +152,11 @@ const ProjectDashboard = () => {
                   <div className="w-12 h-12 bg-green-100 dark:bg-green-900/30 rounded-xl flex items-center justify-center">
                     <CheckCircle2 className="w-6 h-6 text-green-600 dark:text-green-400" />
                   </div>
-                  <span className="text-xs font-bold text-green-600 dark:text-green-400">OPTIMAL</span>
+                  <span className="text-xs font-bold text-green-600 dark:text-green-400">{metrics.status}</span>
                 </div>
                 <div className="text-3xl font-bold text-slate-900 dark:text-white mb-1">{metrics.uptime}%</div>
                 <div className="text-sm text-slate-600 dark:text-slate-400">System Uptime</div>
+                {loading && <div className="text-xs text-blue-500 mt-1">Updating...</div>}
               </div>
 
               <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
@@ -229,19 +273,27 @@ const ProjectDashboard = () => {
                 </div>
                 <div className="grid grid-cols-4 gap-4 mt-6">
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-slate-900 dark:text-white">92%</div>
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                      {metrics.successRate ? metrics.successRate.toFixed(1) : '92.0'}%
+                    </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400">Success Rate</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-slate-900 dark:text-white">1.2s</div>
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                      {metrics.latency ? (metrics.latency / 1000).toFixed(2) : '1.2'}s
+                    </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400">Avg Load Time</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-slate-900 dark:text-white">3.4K</div>
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                      {metrics.activeUsers ? (metrics.activeUsers / 1000).toFixed(1) : '3.4'}K
+                    </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400">Active Users</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-slate-900 dark:text-white">23</div>
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                      {metrics.errors || 23}
+                    </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400">API Errors</div>
                   </div>
                 </div>
@@ -262,21 +314,59 @@ const ProjectDashboard = () => {
 
               {/* Recent Activity */}
               <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-2xl transition-all">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Recent Activity</h2>
-                <div className="space-y-3">
-                  {recentActivity.map(activity => (
-                    <div key={activity.id} className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-all">
-                      <div className={`w-2 h-2 rounded-full mt-2 ${activity.status === 'success' ? 'bg-green-500' :
-                          activity.status === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
-                        }`} />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                          {activity.title}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{activity.time}</div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">Request Statistics</h2>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 rounded-lg border border-blue-200 dark:border-blue-700">
+                    <div>
+                      <div className="text-xs text-slate-600 dark:text-slate-400 mb-1">Total Requests</div>
+                      <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                        {metrics.requests ? (metrics.requests / 1000).toFixed(1) + 'K' : '0'}
                       </div>
                     </div>
-                  ))}
+                    <Activity className="w-8 h-8 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-700">
+                      <div className="text-xs text-slate-600 dark:text-slate-400 mb-1">Success</div>
+                      <div className="text-lg font-bold text-green-600 dark:text-green-400">
+                        {metrics.successRate ? metrics.successRate.toFixed(1) + '%' : '100%'}
+                      </div>
+                    </div>
+                    
+                    <div className="p-3 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-200 dark:border-red-700">
+                      <div className="text-xs text-slate-600 dark:text-slate-400 mb-1">Errors</div>
+                      <div className="text-lg font-bold text-red-600 dark:text-red-400">
+                        {metrics.errors || 0}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-200 dark:border-purple-700">
+                    <div className="text-xs text-slate-600 dark:text-slate-400 mb-1">Requests/Minute</div>
+                    <div className="text-lg font-bold text-purple-600 dark:text-purple-400">
+                      {metrics.requestsPerMinute || 0}
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Recent Activity</h3>
+                  <div className="space-y-2">
+                    {recentActivity.slice(0, 3).map(activity => (
+                      <div key={activity.id} className="flex items-start gap-2 p-2 bg-slate-50 dark:bg-slate-900/50 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-all">
+                        <div className={`w-1.5 h-1.5 rounded-full mt-1.5 ${activity.status === 'success' ? 'bg-green-500' :
+                            activity.status === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
+                          }`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                            {activity.title}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">{activity.time}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 

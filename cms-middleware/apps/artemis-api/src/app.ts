@@ -34,6 +34,8 @@ import { statusRouter } from './routes/status.routes.js';
 import { draftRouter } from './routes/draft.routes.js';
 import { pluginRouter } from './routes/plugin.routes.js';
 import proxyRoutes from './routes/proxy.routes.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
+import { systemMetricsService } from './services/system-metrics.service.js';
 import { devModeIndicator } from './middleware/dev-mode.js';
 
 // Setup uncaught exception handlers
@@ -87,6 +89,15 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Request Logging
 // ==================
 app.use(requestLogger());
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    const isError = res.statusCode >= 400;
+    systemMetricsService.recordRequest(duration, isError);
+  });
+  next();
+});
 app.use(devModeIndicator);
 
 // ==================
@@ -109,6 +120,7 @@ app.use('/api/publish', publisherRouter);
 app.use('/api/status', statusRouter);
 app.use('/api/dev', devRoutes);
 app.use('/api/proxy', proxyRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // ==================
 // Error Handling

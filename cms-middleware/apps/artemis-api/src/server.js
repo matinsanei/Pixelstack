@@ -714,6 +714,8 @@ import canvasRoutes from './routes/canvas.js';
 import codegenRoutes from './routes/codegen.js';
 import effectsRoutes from './routes/effects.js';
 import projectRoutes from './routes/project.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
+import { systemMetricsService } from './services/system-metrics.service.js';
 // Temporarily disabled - need React dependencies
 // import canvasRenderRoutes from './routes/canvas-render.js';
 // import editorRoutes from './routes/editor.js';
@@ -729,19 +731,28 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin: [
+    process.env.FRONTEND_URL || 'http://localhost:5173',
+    'http://localhost:3200',
+    'http://artemis.pixelstack.cloud',
+    'http://artemis-frontend'
+  ],
   credentials: true
 }));
 app.use(compression());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Request logging
+// Request logging and metrics tracking
 app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = Date.now() - start;
     console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} ${res.statusCode} - ${duration}ms`);
+    
+    // Track metrics for dashboard
+    const isError = res.statusCode >= 400;
+    systemMetricsService.recordRequest(duration, isError);
   });
   next();
 });
@@ -762,6 +773,7 @@ app.use('/api/canvas', canvasRoutes);
 app.use('/api/codegen', codegenRoutes);
 app.use('/api/effects', effectsRoutes);
 app.use('/api/projects', projectRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 // Temporarily disabled - need React dependencies
 // app.use('/api/canvas-render', canvasRenderRoutes);
 // app.use('/api/editor', editorRoutes);
