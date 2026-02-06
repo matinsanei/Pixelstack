@@ -1,0 +1,281 @@
+---
+# Web Frontend Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-frontend
+  namespace: pixelstack
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web-frontend
+  template:
+    metadata:
+      labels:
+        app: web-frontend
+        role: frontend
+    spec:
+      containers:
+      - name: web-frontend
+        image: your-registry/web-frontend:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: NODE_ENV
+          value: "production"
+        - name: NEXT_PUBLIC_API_URL
+          valueFrom:
+            configMapKeyRef:
+              name: pixelstack-config
+              key: CUSTOM_API_URL
+        - name: NEXT_PUBLIC_STRAPI_URL
+          valueFrom:
+            configMapKeyRef:
+              name: pixelstack-config
+              key: STRAPI_API_URL
+        resources:
+          requests:
+            cpu: "300m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Admin Frontend Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-frontend
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: admin-frontend
+  template:
+    metadata:
+      labels:
+        app: admin-frontend
+        role: frontend
+    spec:
+      containers:
+      - name: admin-frontend
+        image: your-registry/admin-frontend:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 3001
+          name: http
+        env:
+        - name: NODE_ENV
+          value: "production"
+        - name: NEXT_PUBLIC_API_URL
+          valueFrom:
+            configMapKeyRef:
+              name: pixelstack-config
+              key: CUSTOM_API_URL
+        - name: NEXT_PUBLIC_STRAPI_URL
+          valueFrom:
+            configMapKeyRef:
+              name: pixelstack-config
+              key: STRAPI_API_URL
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3001
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Artemis Frontend Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: artemis-frontend
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: artemis-frontend
+  template:
+    metadata:
+      labels:
+        app: artemis-frontend
+        role: frontend
+    spec:
+      containers:
+      - name: artemis-frontend
+        image: your-registry/artemis-frontend:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 3002
+          name: http
+        env:
+        - name: NODE_ENV
+          value: "production"
+        - name: NEXT_PUBLIC_ARTEMIS_API_URL
+          valueFrom:
+            configMapKeyRef:
+              name: pixelstack-config
+              key: ARTEMIS_API_URL
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3002
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3002
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Saleor Dashboard Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saleor-dashboard
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: saleor-dashboard
+  template:
+    metadata:
+      labels:
+        app: saleor-dashboard
+        role: frontend
+    spec:
+      containers:
+      - name: dashboard
+        image: ghcr.io/saleor/saleor-dashboard:latest
+        ports:
+        - containerPort: 9000
+          name: http
+        env:
+        - name: API_URI
+          value: "http://saleor-api:8000/graphql/"
+        - name: APP_MOUNT_URI
+          value: "/"
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 9000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 9000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Server Frontend Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: serverfrontend
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: serverfrontend
+  template:
+    metadata:
+      labels:
+        app: serverfrontend
+        role: frontend
+    spec:
+      containers:
+      - name: serverfrontend
+        image: your-registry/serverfrontend:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 3010
+          name: http
+        env:
+        - name: NODE_ENV
+          value: "production"
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3010
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3010
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3

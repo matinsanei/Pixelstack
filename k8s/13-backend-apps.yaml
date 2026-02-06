@@ -1,0 +1,416 @@
+---
+# Custom API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: custom-api
+  namespace: pixelstack
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: custom-api
+  template:
+    metadata:
+      labels:
+        app: custom-api
+        role: backend
+    spec:
+      containers:
+      - name: custom-api
+        image: your-registry/custom-api:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 4000
+          name: http
+        envFrom:
+        - configMapRef:
+            name: pixelstack-config
+        - secretRef:
+            name: pixelstack-secrets
+        env:
+        - name: PORT
+          value: "4000"
+        - name: NODE_ENV
+          value: "production"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 4000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 4000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Strapi Enterprise Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strapi-enterprise
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: strapi-enterprise
+  template:
+    metadata:
+      labels:
+        app: strapi-enterprise
+        role: cms
+    spec:
+      containers:
+      - name: strapi
+        image: your-registry/strapi-enterprise:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 1337
+          name: http
+        envFrom:
+        - configMapRef:
+            name: pixelstack-config
+        - secretRef:
+            name: pixelstack-secrets
+        env:
+        - name: HOST
+          value: "0.0.0.0"
+        - name: PORT
+          value: "1337"
+        - name: NODE_ENV
+          value: "production"
+        - name: DATABASE_CLIENT
+          value: "postgres"
+        - name: DATABASE_HOST
+          value: "pgbouncer"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_NAME
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_DB
+        - name: DATABASE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_USER
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_PASSWORD
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /_health
+            port: 1337
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /_health
+            port: 1337
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Artemis API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: artemis-api
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: artemis-api
+  template:
+    metadata:
+      labels:
+        app: artemis-api
+        role: backend
+    spec:
+      containers:
+      - name: artemis-api
+        image: your-registry/artemis-api:latest  # باید با رجیستری خود جایگزین شود
+        ports:
+        - containerPort: 5000
+          name: http
+        envFrom:
+        - configMapRef:
+            name: pixelstack-config
+        - secretRef:
+            name: pixelstack-secrets
+        env:
+        - name: PORT
+          value: "5000"
+        - name: NODE_ENV
+          value: "production"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+          limits:
+            cpu: "1500m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Saleor API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saleor-api
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: saleor-api
+  template:
+    metadata:
+      labels:
+        app: saleor-api
+        role: ecommerce
+    spec:
+      containers:
+      - name: saleor-api
+        image: ghcr.io/saleor/saleor:latest
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: DATABASE_URL
+          value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@saleor-db:5432/saleor"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: SALEOR_SECRET_KEY
+        - name: ALLOWED_HOSTS
+          value: "*"
+        - name: CELERY_BROKER_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: DEFAULT_FROM_EMAIL
+          value: "noreply@pixelstack.cloud"
+        envFrom:
+        - secretRef:
+            name: pixelstack-secrets
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Saleor Worker Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saleor-worker
+  namespace: pixelstack
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: saleor-worker
+  template:
+    metadata:
+      labels:
+        app: saleor-worker
+        role: worker
+    spec:
+      containers:
+      - name: worker
+        image: ghcr.io/saleor/saleor:latest
+        command: ["celery"]
+        args:
+        - "-A"
+        - "saleor"
+        - "--app=saleor.celeryconf:app"
+        - "worker"
+        - "--loglevel=info"
+        - "-E"
+        env:
+        - name: DATABASE_URL
+          value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@saleor-db:5432/saleor"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: SALEOR_SECRET_KEY
+        - name: CELERY_BROKER_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        envFrom:
+        - secretRef:
+            name: pixelstack-secrets
+        resources:
+          requests:
+            cpu: "300m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+
+---
+# Saleor DB StatefulSet
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: saleor-db
+  namespace: pixelstack
+spec:
+  serviceName: saleor-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saleor-db
+  template:
+    metadata:
+      labels:
+        app: saleor-db
+        role: database
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_DB
+          value: "saleor"
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_USER
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_PASSWORD
+        volumeMounts:
+        - name: saleor-db-storage
+          mountPath: /var/lib/postgresql/data
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+  volumeClaimTemplates:
+  - metadata:
+      name: saleor-db-storage
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      storageClassName: fast-ssd
+      resources:
+        requests:
+          storage: 30Gi
+
+---
+# Saleor Redis StatefulSet
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: saleor-redis
+  namespace: pixelstack
+spec:
+  serviceName: saleor-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saleor-redis
+  template:
+    metadata:
+      labels:
+        app: saleor-redis
+        role: cache
+    spec:
+      containers:
+      - name: redis
+        image: redis:7.2-alpine
+        ports:
+        - containerPort: 6379
+          name: redis
+        command:
+        - redis-server
+        - --requirepass
+        - $(REDIS_PASSWORD)
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: REDIS_PASSWORD
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
