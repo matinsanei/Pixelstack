@@ -174,17 +174,17 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({ isOpen, onClose, filters,
 
   if (isLoading) {
     return (
-      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl border animate-pulse">
-        <div className="h-6 bg-gray-200 rounded w-1/3"></div>
-        <div className="h-24 bg-gray-200 rounded"></div>
-        <div className="h-32 bg-gray-200 rounded"></div>
+      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 animate-pulse">
+        <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3"></div>
+        <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded"></div>
+        <div className="h-32 bg-gray-200 dark:bg-gray-700 rounded"></div>
       </div>
     );
   }
 
   if (error || !filterData) {
     return (
-      <div className="hidden lg:block w-72 p-4 text-red-500">
+      <div className="hidden lg:block w-72 p-4 text-red-500 dark:text-red-400 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700">
         خطا در دریافت فیلترها: {error || 'داده‌های فیلتر دریافت نشد'}
       </div>
     );
@@ -192,9 +192,9 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({ isOpen, onClose, filters,
 
   return (
     <>
-      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm max-h-[calc(100vh-6rem)]">
+      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm dark:shadow-gray-950/30 max-h-[calc(100vh-6rem)]">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-lg font-semibold">فیلترها</h2>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">فیلترها</h2>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
           <SidebarContent

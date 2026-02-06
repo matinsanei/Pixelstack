@@ -96,7 +96,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
   return (
     <div
       onClick={handleCardClick}
-      className="group flex flex-col h-full bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 hover:border-primary-200 dark:bg-gray-800 dark:border-gray-700 dark:hover:border-primary-400"
+      className="group flex flex-col h-full bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-primary-200 dark:hover:border-primary-500 overflow-hidden cursor-pointer transition-all duration-300"
       role="button"
       tabIndex={0}
       onKeyDown={(e: React.KeyboardEvent) => {
@@ -140,8 +140,8 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
         {onToggleWishlist && (
           <button
             onClick={handleWishlistToggle}
-            className={`absolute top-3 right-3 z-10 p-2.5 rounded-full bg-white/95 shadow-lg transition-all duration-300 hover:bg-white hover:scale-110 opacity-0 group-hover:opacity-100 ${
-              isInWishlist ? 'text-red-500 shadow-red-200' : 'text-gray-500 hover:text-red-500'
+            className={`absolute top-3 right-3 z-10 p-2.5 rounded-full bg-white/95 dark:bg-gray-800/95 shadow-lg transition-all duration-300 hover:bg-white dark:hover:bg-gray-700 hover:scale-110 opacity-0 group-hover:opacity-100 ${
+              isInWishlist ? 'text-red-500 shadow-red-200 dark:shadow-red-900' : 'text-gray-500 dark:text-gray-300 hover:text-red-500'
             }`}
             aria-label={isInWishlist ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
           >
@@ -150,7 +150,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
         )}
         
         {outOfStock && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center rounded-t-2xl">
+          <div className="absolute inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center rounded-t-2xl">
             <div className="bg-white/95 dark:bg-gray-800/95 px-4 py-2 rounded-lg shadow-lg">
               <span className="text-gray-800 dark:text-gray-100 font-semibold text-sm">ناموجود</span>
             </div>
@@ -160,11 +160,11 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
 
       <div className="flex flex-col flex-1 p-3">
         {product.brand && (
-          <span className="text-xs font-medium text-primary-600 bg-primary-50 dark:bg-primary-900/20 px-1.5 py-0.5 rounded-full self-start mb-2">
+          <span className="text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 px-1.5 py-0.5 rounded-full self-start mb-2">
             {product.brand}
           </span>
         )}
-        <h3 className="text-sm font-bold text-gray-800 line-clamp-2 group-hover:text-primary-600 transition-colors dark:text-gray-100 flex-grow">
+        <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 line-clamp-2 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors flex-grow">
           {product.name || 'محصول بدون نام'}
         </h3>
         <div className="mt-2">
@@ -176,12 +176,12 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
                   <span className="text-xs font-normal mr-1 text-gray-600 dark:text-gray-400">تومان</span>
                 </span>
               ) : (
-                <span className="text-sm font-normal text-gray-500 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">
+                <span className="text-sm font-normal text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">
                   برای قیمت تماس بگیرید
                 </span>
               )}
               {discountPercentage > 0 && (
-                <span className="text-xs font-normal text-gray-400 line-through">
+                <span className="text-xs font-normal text-gray-400 dark:text-gray-500 line-through">
                   {formatPrice(product.originalPrice)}
                 </span>
               )}

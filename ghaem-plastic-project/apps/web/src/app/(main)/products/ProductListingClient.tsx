@@ -276,7 +276,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
   return (
     <div className="w-full max-w-[1800px] mx-auto px-4 py-4 relative z-0">
-      <div className="bg-surface border-b border-border py-8">
+      <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <SearchBar initialQuery={searchQuery} onSearch={handleSearch} />
         </div>
@@ -306,11 +306,11 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3 }}
-                className="absolute inset-0 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center z-20 rounded-lg"
+                className="absolute inset-0 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-20 rounded-lg"
               >
-                <Icon name="LoaderCircle" className="animate-spin text-primary-600 mb-4" size={48} />
-                <p className="text-text-secondary text-lg font-medium text-center px-4">{currentFact}</p>
-                <p className="text-sm text-secondary-500 mt-2">در حال اعمال فیلترها...</p>
+                <Icon name="LoaderCircle" className="animate-spin text-blue-600 dark:text-blue-400 mb-4" size={48} />
+                <p className="text-gray-700 dark:text-gray-300 text-lg font-medium text-center px-4">{currentFact}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">در حال اعمال فیلترها...</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -328,13 +328,13 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
               >
                 فیلترها
                 {getActiveFiltersCount() > 0 && (
-                  <span className="mr-2 bg-primary-100 text-primary-700 text-xs font-medium px-2 py-1 rounded-full">
+                  <span className="mr-2 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-medium px-2 py-1 rounded-full">
                     {getActiveFiltersCount()}
                   </span>
                 )}
               </Button>
 
-              <div className="text-sm text-secondary-600">
+              <div className="text-sm text-gray-600 dark:text-gray-400">
                 {isFetching && !products.length ? (
                   <span className="flex items-center gap-2">
                     <Icon name="LoaderCircle" className="animate-spin" size={16} />
@@ -355,8 +355,8 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                   onClick={() => handleViewModeChange('grid')}
                   className={`p-2 rounded-md transition-colors duration-200 ${
                     viewMode === 'grid'
-                      ? 'bg-primary-50 text-primary-700'
-                      : 'text-secondary-600 hover:text-primary-700 hover:bg-primary-50'
+                      ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                      : 'text-gray-600 dark:text-gray-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30'
                   }`}
                   title="نمایش شبکه‌ای"
                   aria-label="نمایش شبکه‌ای"
@@ -367,8 +367,8 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                   onClick={() => handleViewModeChange('list')}
                   className={`p-2 rounded-md transition-colors duration-200 ${
                     viewMode === 'list'
-                      ? 'bg-primary-50 text-primary-700'
-                      : 'text-secondary-600 hover:text-primary-700 hover:bg-primary-50'
+                      ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                      : 'text-gray-600 dark:text-gray-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30'
                   }`}
                   title="نمایش لیستی"
                   aria-label="نمایش لیستی"
@@ -392,7 +392,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
           {isLoadingMore && (
             <div className="flex justify-center py-4">
-              <Icon name="LoaderCircle" className="animate-spin text-primary-600" size={32} />
+              <Icon name="LoaderCircle" className="animate-spin text-blue-600 dark:text-blue-400" size={32} />
             </div>
           )}
         </div>
