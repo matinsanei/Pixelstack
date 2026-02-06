@@ -43,6 +43,9 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 # کپی سورس کد API
 COPY ghaem-plastic-project/apps/api ./apps/api
 
+# کپی Drizzle config برای migrations
+COPY ghaem-plastic-project/apps/api/drizzle.config.ts ./apps/api/drizzle.config.ts
+
 # بیلد API (در صورت نیاز)
 RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continuing..."
 
@@ -61,6 +64,8 @@ ENV PORT=3000
 # کپی فایل‌های ضروری از builder
 # copy built artifacts + runtime deps
 COPY --from=builder /app/apps/api/dist ./dist
+COPY --from=builder /app/apps/api/src ./src
+COPY --from=builder /app/apps/api/drizzle.config.ts ./drizzle.config.ts
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
 COPY --from=builder /app/apps/api/package.json ./package.json

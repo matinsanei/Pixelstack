@@ -206,20 +206,30 @@ export const fetchProducts = async (params) => {
 
   logger.info(`[FETCH] Fetching products list.`);
 
-  // --- بخش مانگو دی بی (فیلترینگ پیشرفته) ---
-  const mongoQuery = {};
+  // --- بخش PostgreSQL (فیلترینگ پیشرفته) ---
+  const postgresQuery = {};
   const saleorFilter = { ...filter }; 
 
   if (saleorFilter.dynamicAttributes) {
     for (const [key, value] of Object.entries(saleorFilter.dynamicAttributes)) {
-      if (value) mongoQuery[`attributes.${key}`] = value;
+      if (value) postgresQuery[key] = value;
     }
     delete saleorFilter.dynamicAttributes;
   }
 
-  if (Object.keys(mongoQuery).length > 0) {
-    logger.info(`[MONGO FILTER] Querying metadata...`);
-    const matchingMetadata = await ProductMetadata.find(mongoQuery).select('saleorId').lean();
+  if (Object.keys(postgresQuery).length > 0) {
+    logger.info(`[POSTGRES FILTER] Querying metadata...`);
+    
+    // دریافت تمام metadata و فیلتر کردن
+    const allMetadata = await productMetadataRepository.findAll();
+    const matchingMetadata = allMetadata.filter(item => {
+      if (!item.attributes) return false;
+      
+      // بررسی تطابق همه فیلترها
+      return Object.entries(postgresQuery).every(([key, value]) => {
+        return item.attributes[key] === value;
+      });
+    });
     
     if (matchingMetadata.length === 0) {
       return { success: true, data: { products: [], pageInfo: { hasNextPage: false, endCursor: null } } };

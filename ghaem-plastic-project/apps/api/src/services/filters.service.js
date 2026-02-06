@@ -3,9 +3,8 @@
 import { executeGraphQL } from './saleor.client.js';
 import NodeCache from 'node-cache';
 import { logger } from '../utils/logger.js';
-// ✅ استفاده از repository جدید
+// ✅ استفاده از repository جدید PostgreSQL
 import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
-import ProductMetadata from '../models/productMetadata.model.js';
 
 const filterCache = new NodeCache({ stdTTL: 3600 }); // ۱ ساعت کش
 
@@ -55,35 +54,47 @@ const GET_PRODUCT_PRICE_RANGE_QUERY = `
 `;
 
 
-// ================= Dynamic Filters from MongoDB =================
+// ================= Dynamic Filters from PostgreSQL =================
 /**
- * ✅ تابع جدید: به صورت داینامیک تمام فیلترهای ممکن را از MongoDB استخراج می‌کند
+ * ✅ تابع جدید: به صورت داینامیک تمام فیلترهای ممکن را از PostgreSQL استخراج می‌کند
  * با timeout محافظت و fallback برای زمان‌های خراب
  */
 const getDynamicFiltersFromDB = async () => {
   try {
-    // تنظیم timeout برای aggregation (10 ثانیه)
+    // تنظیم timeout (10 ثانیه)
     const timeoutPromise = new Promise((_, reject) => 
-      setTimeout(() => reject(new Error('Aggregation timeout')), 10000)
+      setTimeout(() => reject(new Error('Query timeout')), 10000)
     );
 
-    const aggregationPromise = ProductMetadata.aggregate([
-      // مرحله ۱: تمام اتربیوت‌ها را به یک لیست از زوج‌های کلید-مقدار تبدیل کن
-      { $project: { attributes: { $objectToArray: "$attributes" } } },
-      // مرحله ۲: این لیست‌ها را باز کن (Unwind)
-      { $unwind: "$attributes" },
-      // مرحله ۳: بر اساس کلید و مقدار گروه‌بندی کن
-      { $group: { _id: { key: "$attributes.k", value: "$attributes.v" } } },
-      // مرحله ۴: دوباره بر اساس کلید گروه‌بندی کن تا مقادیر منحصر به فرد را در یک آرایه جمع کنی
-      { $group: { _id: "$_id.key", values: { $addToSet: "$_id.value" } } }
-    ]);
-
-    const dynamicFilters = await Promise.race([aggregationPromise, timeoutPromise]);
-    logger.info(`[DynamicFilters] Successfully fetched ${dynamicFilters.length} filter attributes`);
+    // دریافت تمام metadata از PostgreSQL
+    const getAllMetadataPromise = productMetadataRepository.findAll();
+    
+    const allMetadata = await Promise.race([getAllMetadataPromise, timeoutPromise]);
+    
+    // پردازش attributes برای استخراج فیلترهای منحصر به فرد
+    const attributesMap = new Map();
+    
+    allMetadata.forEach(item => {
+      if (item.attributes && typeof item.attributes === 'object') {
+        Object.entries(item.attributes).forEach(([key, value]) => {
+          if (!attributesMap.has(key)) {
+            attributesMap.set(key, new Set());
+          }
+          attributesMap.get(key).add(value);
+        });
+      }
+    });
+    
+    // تبدیل به فرمت مورد نیاز
+    const dynamicFilters = Array.from(attributesMap.entries()).map(([key, values]) => ({
+      _id: key,
+      values: Array.from(values)
+    }));
+    
+    logger.info(`[DynamicFilters] Successfully fetched ${dynamicFilters.length} filter attributes from PostgreSQL`);
     return dynamicFilters;
   } catch (error) {
     logger.warn('[DynamicFilters] Failed to fetch dynamic filters (returning empty array):', error.message);
-    // اگر MongoDB مشکل داشت، یک آرایه خالی برمی‌گردانیم تا درخواست fail نشود
     return [];
   }
 };

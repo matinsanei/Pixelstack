@@ -607,8 +607,7 @@ services:
       - .env
     environment:
       - NODE_ENV=${NODE_ENV:-development}
-      # اتصال به دیتابیس کلاستر اصلی
-      - MONGO_URI=mongodb://mongodb:27017/${MONGODB_DATABASE:-pixelstack} 
+      # PostgreSQL connection (primary database)
       # Format: redis://:<PASSWORD>@<HOST>:<PORT>
       - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379 
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
@@ -631,8 +630,6 @@ services:
       postgres-primary:
         condition: service_healthy
       saleor-api:
-        condition: service_healthy
-      mongodb:
         condition: service_healthy
       strapi-enterprise:
         condition: service_healthy
@@ -1228,27 +1225,8 @@ services:
       - "traefik.http.routers.mailpit.rule=Host(`mail.pixelstack.cloud`)"
       - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
   
-  # --- MongoDB for Custom API ---
-  mongodb:
-    image: mongo:6.0
-    container_name: pixelstack_mongodb
-    environment:
-      - MONGO_INITDB_ROOT_USERNAME=${MONGODB_ROOT_USERNAME:-admin}
-      - MONGO_INITDB_ROOT_PASSWORD=${MONGODB_ROOT_PASSWORD:-strongPassword123}
-      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-pixelstack}
-    volumes:
-      - mongodb_data:/data/db
-    restart: unless-stopped
-    networks:
-      - pixelstack-network
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  # ... ادامه در بخش آخر (Monitoring & Volumes) ...
+  # MongoDB removed - migrated to PostgreSQL/Drizzle ORM
+  # See: productMetadata.repository.ts, filters.service.js, products.service.js
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 9. Performance Layer - HAProxy + Varnish + NGINX Cluster
@@ -1559,14 +1537,14 @@ services:
       - JWT_REFRESH_SECRET=super_secret_refresh_key
       - STRAPI_API_URL=http://strapi-enterprise:1337
       - NODE_ENV=production
-      - MONGODB_ROOT_PASSWORD=strongPassword123
+      # MongoDB removed - all services migrated to PostgreSQL
       - REDIS_HOST=redis-master
       - DOMAIN_NAME=pixelstack.cloud
       - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       - NEXT_PUBLIC_SALEOR_URL=http://api-saleor.pixelstack.cloud/graphql/
       - VITE_SALEOR_API_URL=http://api.pixelstack.cloud/graphql/
       - REDIS_PORT=6379
-      - MONGODB_ROOT_USERNAME=admin
+      # MongoDB credentials removed - migrated to PostgreSQL
       - SMS_API_KEY=VY6r5DtiDTe6JAHRn0jpNgwS5bLvH0kxEeaSBINkGJwMRpTg
       - UV_THREADPOOL_SIZE=128
       - STRAPI_DB_NAME=strapi_core_db
@@ -1582,9 +1560,8 @@ services:
       - SALEOR_SECRET_KEY=your-very-long-secret-key-here
       - REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379
       - COMPOSE_PARALLEL_LIMIT=2
-      - MONGODB_URI=mongodb://mongodb:27017/pixelstack
+      # MongoDB removed - migrated to PostgreSQL
       - STRAPI_JWT_SECRET=your-jwt-secret-key-here
-      - MONGODB_DATABASE=pixelstack
       - CHANNEL=default-channel
       - REDIS_MAX_CONNECTIONS=1000
       - INTERNAL_MEDIA_URL=http://minio-lb:9000
@@ -1808,7 +1785,7 @@ volumes:
   haproxy_logs:
   
   # --- Application Specific ---
-  mongodb_data:
+  # mongodb_data: Removed - migrated to PostgreSQL
   saleor_db_data:
   saleor_redis_data:
   saleor-media:
