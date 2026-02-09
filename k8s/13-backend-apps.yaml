@@ -6,7 +6,7 @@ metadata:
   name: custom-api
   namespace: pixelstack
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: custom-api
@@ -18,9 +18,10 @@ spec:
     spec:
       containers:
       - name: custom-api
-        image: your-registry/custom-api:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/custom-api:latest
+        imagePullPolicy: Never
         ports:
-        - containerPort: 4000
+        - containerPort: 3000
           name: http
         envFrom:
         - configMapRef:
@@ -29,20 +30,20 @@ spec:
             name: pixelstack-secrets
         env:
         - name: PORT
-          value: "4000"
+          value: "3000"
         - name: NODE_ENV
           value: "production"
         resources:
           requests:
-            cpu: "500m"
-            memory: "512Mi"
+            cpu: "100m"
+            memory: "256Mi"
           limits:
             cpu: "2000m"
             memory: "2Gi"
         livenessProbe:
           httpGet:
             path: /health
-            port: 4000
+            port: 3000
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -50,7 +51,7 @@ spec:
         readinessProbe:
           httpGet:
             path: /health
-            port: 4000
+            port: 3000
           initialDelaySeconds: 10
           periodSeconds: 10
           timeoutSeconds: 5
@@ -64,7 +65,7 @@ metadata:
   name: strapi-enterprise
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: strapi-enterprise
@@ -76,7 +77,8 @@ spec:
     spec:
       containers:
       - name: strapi
-        image: your-registry/strapi-enterprise:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/strapi-enterprise:latest
+        imagePullPolicy: Never
         ports:
         - containerPort: 1337
           name: http
@@ -115,8 +117,8 @@ spec:
               key: POSTGRES_PASSWORD
         resources:
           requests:
-            cpu: "500m"
-            memory: "1Gi"
+            cpu: "100m"
+            memory: "512Mi"
           limits:
             cpu: "2000m"
             memory: "2Gi"
@@ -145,7 +147,7 @@ metadata:
   name: artemis-api
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: artemis-api
@@ -157,9 +159,10 @@ spec:
     spec:
       containers:
       - name: artemis-api
-        image: your-registry/artemis-api:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/artemis-api:latest
+        imagePullPolicy: Never
         ports:
-        - containerPort: 5000
+        - containerPort: 3100
           name: http
         envFrom:
         - configMapRef:
@@ -168,28 +171,28 @@ spec:
             name: pixelstack-secrets
         env:
         - name: PORT
-          value: "5000"
+          value: "3100"
         - name: NODE_ENV
           value: "production"
         resources:
           requests:
-            cpu: "500m"
-            memory: "512Mi"
+            cpu: "100m"
+            memory: "256Mi"
           limits:
             cpu: "1500m"
             memory: "1Gi"
         livenessProbe:
           httpGet:
-            path: /health
-            port: 5000
+            path: /api/plugins/live-registry
+            port: 3100
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3
         readinessProbe:
           httpGet:
-            path: /health
-            port: 5000
+            path: /api/plugins/live-registry
+            port: 3100
           initialDelaySeconds: 10
           periodSeconds: 10
           timeoutSeconds: 5
@@ -203,7 +206,7 @@ metadata:
   name: saleor-api
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: saleor-api
@@ -240,8 +243,8 @@ spec:
             name: pixelstack-secrets
         resources:
           requests:
-            cpu: "500m"
-            memory: "1Gi"
+            cpu: "100m"
+            memory: "512Mi"
           limits:
             cpu: "2000m"
             memory: "2Gi"
@@ -270,7 +273,7 @@ metadata:
   name: saleor-worker
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: saleor-worker
@@ -308,11 +311,12 @@ spec:
             name: pixelstack-secrets
         resources:
           requests:
-            cpu: "300m"
+            cpu: "100m"
             memory: "512Mi"
           limits:
-            cpu: "1000m"
-            memory: "1Gi"
+            cpu: "1500m"
+            memory: "2Gi"
+        # NOTE: No liveness/readiness probes for worker - it's not an HTTP service
 
 ---
 # Saleor DB StatefulSet
@@ -357,8 +361,8 @@ spec:
           mountPath: /var/lib/postgresql/data
         resources:
           requests:
-            cpu: "500m"
-            memory: "512Mi"
+            cpu: "100m"
+            memory: "256Mi"
           limits:
             cpu: "1000m"
             memory: "1Gi"
@@ -409,8 +413,8 @@ spec:
               key: REDIS_PASSWORD
         resources:
           requests:
-            cpu: "200m"
-            memory: "256Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "500m"
             memory: "512Mi"

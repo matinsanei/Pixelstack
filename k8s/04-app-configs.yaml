@@ -87,12 +87,11 @@ metadata:
 data:
   sentinel.conf: |
     port 26379
-    dir /data
-    sentinel monitor mymaster redis-master 6379 2
+    dir /tmp
+    sentinel monitor mymaster redis-master.pixelstack.svc.cluster.local 6379 2
     sentinel down-after-milliseconds mymaster 5000
     sentinel parallel-syncs mymaster 1
     sentinel failover-timeout mymaster 10000
-    sentinel auth-pass mymaster ${REDIS_PASSWORD}
 
 ---
 # Verdaccio Configuration ConfigMap
@@ -103,26 +102,35 @@ metadata:
   namespace: pixelstack
 data:
   config.yaml: |
-    storage: /verdaccio/storage
+    storage: /verdaccio/storage/data
+    plugins: /verdaccio/plugins
+    
+    web:
+      title: Verdaccio
+    
     auth:
       htpasswd:
-        file: /verdaccio/conf/htpasswd
+        file: /verdaccio/storage/htpasswd
+    
     uplinks:
       npmjs:
         url: https://registry.npmjs.org/
+        cache: true
+    
     packages:
       '@*/*':
         access: $all
-        publish: $authenticated
-        unpublish: $authenticated
+        publish: $auth
+        unpublish: $auth
         proxy: npmjs
+    
       '**':
         access: $all
-        publish: $authenticated
-        unpublish: $authenticated
+        publish: $auth
+        unpublish: $auth
         proxy: npmjs
-    logs:
-      - { type: stdout, format: pretty, level: http }
-    web:
-      title: Verdaccio
-      enable: true
+    
+    server:
+      keepAliveTimeout: 60
+    
+    logs: { type: stdout, format: pretty, level: http }

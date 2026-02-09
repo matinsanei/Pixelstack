@@ -10,8 +10,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: custom-api
-  minReplicas: 3
-  maxReplicas: 10
+  minReplicas: 1
+  maxReplicas: 5
   metrics:
   - type: Resource
     resource:
@@ -38,8 +38,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: strapi-enterprise
-  minReplicas: 2
-  maxReplicas: 8
+  minReplicas: 1
+  maxReplicas: 5
   metrics:
   - type: Resource
     resource:
@@ -66,8 +66,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: web-frontend
-  minReplicas: 3
-  maxReplicas: 15
+  minReplicas: 1
+  maxReplicas: 8
   metrics:
   - type: Resource
     resource:
@@ -94,8 +94,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: artemis-api
-  minReplicas: 2
-  maxReplicas: 8
+  minReplicas: 1
+  maxReplicas: 5
   metrics:
   - type: Resource
     resource:

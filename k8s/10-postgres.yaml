@@ -62,8 +62,8 @@ spec:
           subPath: pg_hba.conf
         resources:
           requests:
-            cpu: "800m"
-            memory: "1Gi"
+            cpu: "200m"
+            memory: "512Mi"
           limits:
             cpu: "1500m"
             memory: "3Gi"
@@ -167,8 +167,8 @@ spec:
           subPath: postgresql.replica.conf
         resources:
           requests:
-            cpu: "500m"
-            memory: "512Mi"
+            cpu: "100m"
+            memory: "256Mi"
           limits:
             cpu: "1000m"
             memory: "2Gi"
@@ -316,7 +316,7 @@ metadata:
   name: pgbouncer
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: pgbouncer
@@ -366,8 +366,8 @@ spec:
           value: "200"
         resources:
           requests:
-            cpu: "200m"
-            memory: "256Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "500m"
             memory: "512Mi"

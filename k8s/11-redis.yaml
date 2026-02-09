@@ -54,8 +54,8 @@ spec:
           mountPath: /data
         resources:
           requests:
-            cpu: "400m"
-            memory: "512Mi"
+            cpu: "100m"
+            memory: "256Mi"
           limits:
             cpu: "800m"
             memory: "1Gi"
@@ -144,8 +144,8 @@ spec:
           mountPath: /data
         resources:
           requests:
-            cpu: "300m"
-            memory: "512Mi"
+            cpu: "50m"
+            memory: "256Mi"
           limits:
             cpu: "600m"
             memory: "1Gi"
@@ -281,7 +281,7 @@ metadata:
   name: redis-sentinel
   namespace: pixelstack
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: redis-sentinel
@@ -291,6 +291,12 @@ spec:
         app: redis-sentinel
         role: cache-sentinel
     spec:
+      dnsPolicy: ClusterFirst
+      dnsConfig:
+        searches:
+          - pixelstack.svc.cluster.local
+          - svc.cluster.local
+          - cluster.local
       containers:
       - name: sentinel
         image: redis:7.2-alpine
@@ -305,8 +311,8 @@ spec:
           mountPath: /etc/redis
         resources:
           requests:
-            cpu: "100m"
-            memory: "128Mi"
+            cpu: "50m"
+            memory: "64Mi"
           limits:
             cpu: "200m"
             memory: "256Mi"

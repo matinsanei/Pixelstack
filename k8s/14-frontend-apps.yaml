@@ -6,7 +6,7 @@ metadata:
   name: web-frontend
   namespace: pixelstack
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: web-frontend
@@ -18,7 +18,8 @@ spec:
     spec:
       containers:
       - name: web-frontend
-        image: your-registry/web-frontend:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/web-frontend:latest
+        imagePullPolicy: Never
         ports:
         - containerPort: 3000
           name: http
@@ -37,8 +38,8 @@ spec:
               key: STRAPI_API_URL
         resources:
           requests:
-            cpu: "300m"
-            memory: "512Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "1000m"
             memory: "1Gi"
@@ -67,7 +68,7 @@ metadata:
   name: admin-frontend
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: admin-frontend
@@ -79,9 +80,10 @@ spec:
     spec:
       containers:
       - name: admin-frontend
-        image: your-registry/admin-frontend:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/admin-frontend:latest
+        imagePullPolicy: Never
         ports:
-        - containerPort: 3001
+        - containerPort: 5173
           name: http
         env:
         - name: NODE_ENV
@@ -98,15 +100,15 @@ spec:
               key: STRAPI_API_URL
         resources:
           requests:
-            cpu: "200m"
-            memory: "256Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "500m"
             memory: "512Mi"
         livenessProbe:
           httpGet:
             path: /
-            port: 3001
+            port: 5173
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -114,7 +116,7 @@ spec:
         readinessProbe:
           httpGet:
             path: /
-            port: 3001
+            port: 5173
           initialDelaySeconds: 10
           periodSeconds: 10
           timeoutSeconds: 5
@@ -128,7 +130,7 @@ metadata:
   name: artemis-frontend
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: artemis-frontend
@@ -140,9 +142,10 @@ spec:
     spec:
       containers:
       - name: artemis-frontend
-        image: your-registry/artemis-frontend:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/artemis-frontend:latest
+        imagePullPolicy: Never
         ports:
-        - containerPort: 3002
+        - containerPort: 80
           name: http
         env:
         - name: NODE_ENV
@@ -154,15 +157,15 @@ spec:
               key: ARTEMIS_API_URL
         resources:
           requests:
-            cpu: "200m"
-            memory: "256Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "500m"
             memory: "512Mi"
         livenessProbe:
           httpGet:
             path: /
-            port: 3002
+            port: 80
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -170,7 +173,7 @@ spec:
         readinessProbe:
           httpGet:
             path: /
-            port: 3002
+            port: 80
           initialDelaySeconds: 10
           periodSeconds: 10
           timeoutSeconds: 5
@@ -184,7 +187,7 @@ metadata:
   name: saleor-dashboard
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: saleor-dashboard
@@ -198,7 +201,7 @@ spec:
       - name: dashboard
         image: ghcr.io/saleor/saleor-dashboard:latest
         ports:
-        - containerPort: 9000
+        - containerPort: 80
           name: http
         env:
         - name: API_URI
@@ -207,15 +210,15 @@ spec:
           value: "/"
         resources:
           requests:
-            cpu: "200m"
-            memory: "256Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "500m"
             memory: "512Mi"
         livenessProbe:
           httpGet:
             path: /
-            port: 9000
+            port: 80
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -223,7 +226,7 @@ spec:
         readinessProbe:
           httpGet:
             path: /
-            port: 9000
+            port: 80
           initialDelaySeconds: 10
           periodSeconds: 10
           timeoutSeconds: 5
@@ -237,7 +240,7 @@ metadata:
   name: serverfrontend
   namespace: pixelstack
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: serverfrontend
@@ -249,24 +252,25 @@ spec:
     spec:
       containers:
       - name: serverfrontend
-        image: your-registry/serverfrontend:latest  # باید با رجیستری خود جایگزین شود
+        image: pixelstack/serverfrontend:latest
+        imagePullPolicy: Never
         ports:
-        - containerPort: 3010
+        - containerPort: 5173
           name: http
         env:
         - name: NODE_ENV
           value: "production"
         resources:
           requests:
-            cpu: "200m"
-            memory: "256Mi"
+            cpu: "50m"
+            memory: "128Mi"
           limits:
             cpu: "500m"
             memory: "512Mi"
         livenessProbe:
           httpGet:
             path: /
-            port: 3010
+            port: 5173
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -274,7 +278,7 @@ spec:
         readinessProbe:
           httpGet:
             path: /
-            port: 3010
+            port: 5173
           initialDelaySeconds: 10
           periodSeconds: 10
           timeoutSeconds: 5
