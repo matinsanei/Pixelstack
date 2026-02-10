@@ -19,13 +19,23 @@ readonly LOG_DIR="${SCRIPT_DIR}/logs"
 readonly BACKUP_DIR="${SCRIPT_DIR}/backups"
 
 # Colors
-readonly RED='\033[0;31m'
-readonly GREEN='\033[0;32m'
-readonly YELLOW='\033[1;33m'
-readonly BLUE='\033[0;34m'
-readonly CYAN='\033[0;36m'
-readonly WHITE='\033[1;37m'
-readonly NC='\033[0m'
+if [ -t 1 ]; then
+    readonly RED='\033[0;31m'
+    readonly GREEN='\033[0;32m'
+    readonly YELLOW='\033[1;33m'
+    readonly BLUE='\033[0;34m'
+    readonly CYAN='\033[0;36m'
+    readonly WHITE='\033[1;37m'
+    readonly NC='\033[0m'
+else
+    readonly RED=''
+    readonly GREEN=''
+    readonly YELLOW=''
+    readonly BLUE=''
+    readonly CYAN=''
+    readonly WHITE=''
+    readonly NC=''
+fi
 
 mkdir -p "${LOG_DIR}" "${BACKUP_DIR}"
 
@@ -527,47 +537,44 @@ backup_cluster() {
 # ══════════════════════════════════════════════════════════════════════════════
 
 show_help() {
-    cat << EOF
-${GREEN}PixelStack Kubernetes CLI v${VERSION}${NC}
-
-${CYAN}CLUSTER MANAGEMENT:${NC}
-  start              Start Minikube cluster
-  stop               Stop cluster
-  delete             Delete entire cluster
-  status             Show cluster status
-
-${CYAN}DEPLOYMENT:${NC}
-  deploy             Complete deploy of all services
-  load-images        Load Docker images
-  secrets            Create Secrets and ConfigMaps
-
-${CYAN}MANAGEMENT:${NC}
-  health             Check cluster health
-  cleanup            Delete all resources (namespace remains)
-  cleanup-all        Complete cleanup including namespace
-  backup             Backup cluster state
-
-${CYAN}DEBUG & LOGS:${NC}
-  logs <app>         Show logs for a service
-  describe <app>     Pod details
-  exec <app>         Connect shell to pod
-  forward <service>  Port forward service
-
-${CYAN}UTILITIES:${NC}
-  install-tools      Install kubectl and minikube
-  check              Check prerequisites
-  help               Show this help
-
-${CYAN}EXAMPLES:${NC}
-  ./pixelstack.sh deploy                  # Complete deploy
-  ./pixelstack.sh logs custom-api         # Show logs
-  ./pixelstack.sh forward grafana         # Access Grafana
-  ./pixelstack.sh health                  # Check health
-
-${CYAN}ENVIRONMENT:${NC}
-  NAMESPACE=${NAMESPACE}
-
-EOF
+    echo -e "${GREEN}PixelStack Kubernetes CLI v${VERSION}${NC}"
+    echo ""
+    echo -e "${CYAN}CLUSTER MANAGEMENT:${NC}"
+    echo "  start              Start Minikube cluster"
+    echo "  stop               Stop cluster"
+    echo "  delete             Delete entire cluster"
+    echo "  status             Show cluster status"
+    echo ""
+    echo -e "${CYAN}DEPLOYMENT:${NC}"
+    echo "  deploy             Complete deploy of all services"
+    echo "  load-images        Load Docker images"
+    echo "  secrets            Create Secrets and ConfigMaps"
+    echo ""
+    echo -e "${CYAN}MANAGEMENT:${NC}"
+    echo "  health             Check cluster health"
+    echo "  cleanup            Delete all resources (namespace remains)"
+    echo "  cleanup-all        Complete cleanup including namespace"
+    echo "  backup             Backup cluster state"
+    echo ""
+    echo -e "${CYAN}DEBUG & LOGS:${NC}"
+    echo "  logs <app>         Show logs for a service"
+    echo "  describe <app>     Pod details"
+    echo "  exec <app>         Connect shell to pod"
+    echo "  forward <service>  Port forward service"
+    echo ""
+    echo -e "${CYAN}UTILITIES:${NC}"
+    echo "  install-tools      Install kubectl and minikube"
+    echo "  check              Check prerequisites"
+    echo "  help               Show this help"
+    echo ""
+    echo -e "${CYAN}EXAMPLES:${NC}"
+    echo "  ./pixelstack.sh deploy                  # Complete deploy"
+    echo "  ./pixelstack.sh logs custom-api         # Show logs"
+    echo "  ./pixelstack.sh forward grafana         # Access Grafana"
+    echo "  ./pixelstack.sh health                  # Check health"
+    echo ""
+    echo -e "${CYAN}ENVIRONMENT:${NC}"
+    echo "  NAMESPACE=${NAMESPACE}"
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
