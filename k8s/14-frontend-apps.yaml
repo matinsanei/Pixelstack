@@ -18,14 +18,14 @@ spec:
     spec:
       containers:
       - name: web-frontend
-        image: pixelstack/web-frontend:latest
-        imagePullPolicy: Never
+        image: pixelstack-web-frontend:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3000
           name: http
         env:
         - name: NODE_ENV
-          value: "production"
+          value: "development"
         - name: NEXT_PUBLIC_API_URL
           valueFrom:
             configMapKeyRef:
@@ -80,14 +80,14 @@ spec:
     spec:
       containers:
       - name: admin-frontend
-        image: pixelstack/admin-frontend:latest
-        imagePullPolicy: Never
+        image: pixelstack-admin-frontend:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 5173
           name: http
         env:
         - name: NODE_ENV
-          value: "production"
+          value: "development"
         - name: NEXT_PUBLIC_API_URL
           valueFrom:
             configMapKeyRef:
@@ -142,14 +142,14 @@ spec:
     spec:
       containers:
       - name: artemis-frontend
-        image: pixelstack/artemis-frontend:latest
-        imagePullPolicy: Never
+        image: pixelstack-artemis-frontend:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 80
           name: http
         env:
         - name: NODE_ENV
-          value: "production"
+          value: "development"
         - name: NEXT_PUBLIC_ARTEMIS_API_URL
           valueFrom:
             configMapKeyRef:
@@ -252,14 +252,14 @@ spec:
     spec:
       containers:
       - name: serverfrontend
-        image: pixelstack/serverfrontend:latest
-        imagePullPolicy: Never
+        image: pixelstack-serverfrontend:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 5173
           name: http
         env:
         - name: NODE_ENV
-          value: "production"
+          value: "development"
         resources:
           requests:
             cpu: "50m"

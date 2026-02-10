@@ -281,7 +281,7 @@ metadata:
   name: redis-sentinel
   namespace: pixelstack
 spec:
-  replicas: 1
+  replicas: 3
   selector:
     matchLabels:
       app: redis-sentinel
@@ -291,12 +291,21 @@ spec:
         app: redis-sentinel
         role: cache-sentinel
     spec:
-      dnsPolicy: ClusterFirst
-      dnsConfig:
-        searches:
-          - pixelstack.svc.cluster.local
-          - svc.cluster.local
-          - cluster.local
+      initContainers:
+      - name: config-copy
+        image: redis:7.2-alpine
+        command: ["sh", "-c", "until ping -c 1 redis-master; do echo waiting for redis-master; sleep 2; done; cp /etc/redis-config/sentinel.conf /etc/redis/sentinel.conf && echo \"sentinel auth-pass mymaster $REDIS_PASSWORD\" >> /etc/redis/sentinel.conf && chmod 666 /etc/redis/sentinel.conf"]
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: REDIS_PASSWORD
+        volumeMounts:
+        - name: sentinel-config-readonly
+          mountPath: /etc/redis-config
+        - name: sentinel-config-writable
+          mountPath: /etc/redis
       containers:
       - name: sentinel
         image: redis:7.2-alpine
@@ -307,7 +316,7 @@ spec:
         - redis-sentinel
         - /etc/redis/sentinel.conf
         volumeMounts:
-        - name: sentinel-config
+        - name: sentinel-config-writable
           mountPath: /etc/redis
         resources:
           requests:
@@ -341,6 +350,8 @@ spec:
           timeoutSeconds: 5
           failureThreshold: 3
       volumes:
-      - name: sentinel-config
+      - name: sentinel-config-readonly
         configMap:
           name: redis-sentinel-config
+      - name: sentinel-config-writable
+        emptyDir: {}

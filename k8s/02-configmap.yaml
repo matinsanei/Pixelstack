@@ -15,6 +15,9 @@ data:
   REDIS_PORT: "6379"
   REDIS_SENTINEL_SERVICE: "redis-sentinel"
   REDIS_SENTINEL_PORT: "26379"
+  REDIS_SENTINEL_1_HOST: "redis-sentinel"
+  REDIS_SENTINEL_2_HOST: "redis-sentinel"
+  REDIS_SENTINEL_3_HOST: "redis-sentinel"
   REDIS_MASTER_NAME: "mymaster"
   
   # ClickHouse Configuration

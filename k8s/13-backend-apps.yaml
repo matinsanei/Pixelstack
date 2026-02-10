@@ -18,8 +18,8 @@ spec:
     spec:
       containers:
       - name: custom-api
-        image: pixelstack/custom-api:latest
-        imagePullPolicy: Never
+        image: pixelstack-custom-api:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3000
           name: http
@@ -33,6 +33,30 @@ spec:
           value: "3000"
         - name: NODE_ENV
           value: "production"
+        - name: COMPONENT_POPULATE_CONFIG_PATH
+          value: "/app/component-populate-config.json"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@redis-master:6379"
+        - name: DB_HOST
+          value: "pgbouncer"
+        - name: DB_PORT
+          value: "6432"
+        - name: DB_PRIMARY_HOST
+          value: "pgbouncer"
+        - name: DB_PRIMARY_PORT
+          value: "6432"
+        - name: DB_REPLICA_HOSTS
+          value: "pgbouncer"
+        - name: SALEOR_ADMIN_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: SALEOR_ADMIN_AUTH_TOKEN
+        volumeMounts:
+        - name: populate-config
+          mountPath: /app/component-populate-config.json
+          subPath: component-populate-config.json
+          readOnly: true
         resources:
           requests:
             cpu: "100m"
@@ -56,7 +80,10 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3
-
+      volumes:
+      - name: populate-config
+        configMap:
+          name: component-populate-config
 ---
 # Strapi Enterprise Deployment
 apiVersion: apps/v1
@@ -77,8 +104,8 @@ spec:
     spec:
       containers:
       - name: strapi
-        image: pixelstack/strapi-enterprise:latest
-        imagePullPolicy: Never
+        image: pixelstack-strapi-enterprise:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 1337
           name: http
@@ -97,7 +124,7 @@ spec:
         - name: DATABASE_CLIENT
           value: "postgres"
         - name: DATABASE_HOST
-          value: "pgbouncer"
+          value: "postgres-svc"
         - name: DATABASE_PORT
           value: "5432"
         - name: DATABASE_NAME
@@ -115,6 +142,26 @@ spec:
             secretKeyRef:
               name: pixelstack-secrets
               key: POSTGRES_PASSWORD
+        - name: ADMIN_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_ADMIN_JWT_SECRET
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_JWT_SECRET
+        - name: TRANSFER_TOKEN_SALT
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_TRANSFER_TOKEN_SALT
+        - name: APP_KEYS
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_ADMIN_JWT_SECRET
         resources:
           requests:
             cpu: "100m"
@@ -159,8 +206,8 @@ spec:
     spec:
       containers:
       - name: artemis-api
-        image: pixelstack/artemis-api:latest
-        imagePullPolicy: Never
+        image: pixelstack-artemis-api:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3100
           name: http
@@ -216,15 +263,26 @@ spec:
         app: saleor-api
         role: ecommerce
     spec:
+      volumes:
+      - name: rsa-key
+        secret:
+          secretName: saleor-rsa-key
+          defaultMode: 420
       containers:
       - name: saleor-api
-        image: ghcr.io/saleor/saleor:latest
+        image: pixelstack/saleor-api:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000
           name: http
+        volumeMounts:
+        - name: rsa-key
+          mountPath: /app/private_key.pem
+          subPath: private_key.pem
+          readOnly: true
         env:
         - name: DATABASE_URL
-          value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@saleor-db:5432/saleor"
+          value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@saleor-db:5432/saleor"
         - name: REDIS_URL
           value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
         - name: SECRET_KEY

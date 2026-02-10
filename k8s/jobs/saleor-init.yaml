@@ -1,0 +1,87 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: saleor-init
+  namespace: pixelstack
+  labels:
+    app: saleor-init
+spec:
+  ttlSecondsAfterFinished: 600  # حذف خودکار بعد از 10 دقیقه
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: saleor-init
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: saleor-init
+        image: pixelstack/saleor-api:latest
+        imagePullPolicy: IfNotPresent
+        command:
+          - /bin/sh
+          - -c
+          - |
+            echo "🚀 Starting Saleor initialization..."
+            
+            echo "📊 Running database migrations..."
+            python manage.py migrate
+            
+            echo "🌱 Populating database with initial data..."
+            python manage.py populatedb --createsuperuser --superuser_password admin123
+            
+            echo "🌐 Configuring site domain..."
+            python manage.py shell -c "
+            from django.conf import settings
+            from django.contrib.sites.models import Site
+            Site.objects.update_or_create(
+                pk=getattr(settings, 'SITE_ID', 1),
+                defaults={'domain': 'api.pixelstack.cloud', 'name': 'PixelStack Saleor'}
+            )
+            print('✅ Site domain configured successfully')
+            "
+            
+            echo "✅ Saleor initialization completed successfully!"
+        env:
+          - name: SECRET_KEY
+            valueFrom:
+              secretKeyRef:
+                name: pixelstack-secrets
+                key: SALEOR_SECRET_KEY
+          - name: DATABASE_URL
+            value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@saleor-db:5432/saleor"
+          - name: REDIS_URL
+            value: "redis://saleor-redis:6379/0"
+          - name: CELERY_BROKER_URL
+            value: "redis://saleor-redis:6379/1"
+          - name: DASHBOARD_URL
+            value: "http://dashboard.pixelstack.cloud"
+          - name: ALLOWED_HOSTS
+            value: "api.pixelstack.cloud,api-saleor.pixelstack.cloud,localhost,saleor-api"
+          - name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: pixelstack-secrets
+                key: MINIO_ROOT_USER
+          - name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: pixelstack-secrets
+                key: MINIO_ROOT_PASSWORD
+          - name: AWS_STORAGE_BUCKET_NAME
+            value: "saleor-media"
+          - name: AWS_S3_ENDPOINT_URL
+            valueFrom:
+              configMapKeyRef:
+                name: pixelstack-config
+                key: MINIO_ENDPOINT
+          - name: SALEOR_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pixelstack-secrets
+                key: SALEOR_DB_PASSWORD
+        envFrom:
+          - configMapRef:
+              name: pixelstack-config
+          - secretRef:
+              name: pixelstack-secrets

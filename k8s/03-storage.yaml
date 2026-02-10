@@ -39,6 +39,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: postgres-primary-pv
   resources:
     requests:
       storage: 50Gi
@@ -70,6 +71,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: postgres-replica-1-pv
   resources:
     requests:
       storage: 50Gi
@@ -101,6 +103,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: postgres-replica-2-pv
   resources:
     requests:
       storage: 50Gi
@@ -132,6 +135,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: redis-master-pv
   resources:
     requests:
       storage: 10Gi
@@ -163,6 +167,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: redis-replica-1-pv
   resources:
     requests:
       storage: 10Gi
@@ -194,6 +199,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: redis-replica-2-pv
   resources:
     requests:
       storage: 10Gi
@@ -225,6 +231,7 @@ spec:
   accessModes:
     - ReadWriteMany
   storageClassName: standard
+  volumeName: minio-pv
   resources:
     requests:
       storage: 100Gi
@@ -250,12 +257,13 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: clickhouse-pvc
+  name: clickhouse-storage-clickhouse-0
   namespace: pixelstack
 spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: clickhouse-pv
   resources:
     requests:
       storage: 50Gi
@@ -287,6 +295,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: standard
+  volumeName: verdaccio-pv
   resources:
     requests:
       storage: 20Gi
@@ -318,6 +327,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  volumeName: saleor-db-pv
   resources:
     requests:
       storage: 30Gi
