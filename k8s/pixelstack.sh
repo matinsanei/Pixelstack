@@ -146,11 +146,11 @@ cluster_start() {
         --memory=12288 \
         --disk-size=50g \
         --driver=docker \
-        --kubernetes-version=v1.28.0
+        --kubernetes-version=v1.35.0
     
     log_step "Enabling addons..."
-    minikube addons enable ingress
-    minikube addons enable metrics-server
+    minikube addons enable metrics-server || log_warn "Failed to enable metrics-server addon"
+    # Note: ingress addon may fail in some environments, you can enable it manually later
     
     log_success "Minikube cluster is ready!"
 }
