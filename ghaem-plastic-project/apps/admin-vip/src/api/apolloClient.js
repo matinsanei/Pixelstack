@@ -33,7 +33,7 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
 
 // Main HTTP link for API
 const httpLink = createHttpLink({
-  uri: import.meta.env.VITE_API_URL,
+  uri: '/graphql',
   credentials: 'include',
   fetchOptions: {
     mode: 'cors',

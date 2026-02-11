@@ -88,7 +88,7 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
       </div>
 
       {/* Trend chart */}
-      {trend.length > 0 && (
+      {Array.isArray(trend) && trend.length > 0 && (
         <div className="h-12 flex items-end gap-1 mt-auto">
           {trend.slice(-15).map((point, index) => {
             const maxValue = Math.max(...trend);

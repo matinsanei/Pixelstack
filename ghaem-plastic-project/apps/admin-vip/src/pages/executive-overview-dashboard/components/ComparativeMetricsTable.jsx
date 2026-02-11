@@ -80,9 +80,12 @@ const ComparativeMetricsTable = ({ data = [], currency = 'IRR' }) => {
           <tbody>
             {data.map((row, index) => {
               const ChangeIcon = getChangeIcon(row.change);
+              // Ensure we have a unique key, fallback to index if id is missing
+              const rowKey = row.id || row.metric || index; 
+              
               return (
                 <tr 
-                  key={row.id} 
+                  key={rowKey} 
                   className={`border-b border-slate-200 hover:bg-slate-50 transition-colors ${
                     index % 2 === 0 ? 'bg-slate-50/50' : 'bg-white'
                   }`}

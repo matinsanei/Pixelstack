@@ -14,14 +14,10 @@ import CohortAnalysis from './components/CohortAnalysis';
 import { useDashboard } from '../../hooks/useAdminApi';
 import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
-console.log("API Base URL is:", import.meta.env.VITE_ADMIN_API_URL);
-
 const CustomerIntelligenceHub = () => {
-  const WORPEN_API_URL = 'http://192.168.183.128:16326';
-
   const getCustomerDashboardFromWorpen = useCallback(async () => {
-    const endpoint = '/admin/customer/dashboard';
-    const response = await fetch(`${WORPEN_API_URL}${endpoint}`, {
+    const endpoint = '/api/admin/customer/dashboard';
+    const response = await fetch(endpoint, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

@@ -1,3 +1,7 @@
+/**
+ * Customer Intelligence Admin Routes (TypeScript)
+ */
+
 import express from 'express';
 import * as customerController from '../../controllers/admin/customer.controller.js';
 

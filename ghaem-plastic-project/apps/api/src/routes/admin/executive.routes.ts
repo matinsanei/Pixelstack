@@ -1,5 +1,5 @@
 /**
- * Executive Overview Admin Routes
+ * Executive Overview Admin Routes (TypeScript)
  */
 
 import express from 'express';

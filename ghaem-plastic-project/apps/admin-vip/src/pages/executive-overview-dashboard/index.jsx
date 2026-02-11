@@ -12,11 +12,9 @@ import { useDashboard } from '../../hooks/useAdminApi';
 import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 const ExecutiveOverviewDashboard = () => {
-  const WORPEN_API_URL = 'http://192.168.183.128:16326';
-
   const getExecutiveDashboardFromWorpen = useCallback(async () => {
-    const endpoint = '/admin/executive/dashboard';
-    const response = await fetch(`${WORPEN_API_URL}${endpoint}`, {
+    const endpoint = '/api/admin/executive/dashboard';
+    const response = await fetch(endpoint, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

@@ -1,3 +1,7 @@
+/**
+ * Financial Performance Admin Routes (TypeScript)
+ */
+
 import express from 'express';
 import * as financialController from '../../controllers/admin/financial.controller.js';
 

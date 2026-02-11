@@ -1,5 +1,5 @@
 /**
- * Operations Command Center Admin Routes
+ * Operations Command Center Admin Routes (TypeScript)
  */
 
 import express from 'express';

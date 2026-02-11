@@ -331,3 +331,195 @@ export const predictiveData = {
     highRiskCustomers: []
   }
 };
+
+// Segment Data for Chart Visualization
+export const segmentData = [
+  {
+    month: 'فروردین',
+    vip: 1150,
+    loyal: 3200,
+    active: 4000,
+    new: 1500
+  },
+  {
+    month: 'اردیبهشت',
+    vip: 1180,
+    loyal: 3300,
+    active: 4100,
+    new: 1600
+  },
+  {
+    month: 'خرداد',
+    vip: 1200,
+    loyal: 3350,
+    active: 4150,
+    new: 1650
+  },
+  {
+    month: 'تیر',
+    vip: 1220,
+    loyal: 3380,
+    active: 4180,
+    new: 1680
+  },
+  {
+    month: 'مرداد',
+    vip: 1240,
+    loyal: 3400,
+    active: 4200,
+    new: 1700
+  },
+  {
+    month: 'شهریور',
+    vip: 1250,
+    loyal: 3400,
+    active: 4200,
+    new: 1700
+  }
+];
+
+// Customer Journey Flow Data
+export const journeyData = {
+  nodes: [
+    { id: 'awareness', label: 'آگاهی', value: 15000, type: 'source' },
+    { id: 'interest', label: 'علاقه', value: 8500, type: 'middle' },
+    { id: 'consideration', label: 'بررسی', value: 5200, type: 'middle' },
+    { id: 'purchase', label: 'خرید', value: 3400, type: 'middle' },
+    { id: 'retention', label: 'حفظ', value: 2800, type: 'middle' },
+    { id: 'advocacy', label: 'وفاداری', value: 1250, type: 'end' }
+  ],
+  edges: [
+    { source: 'awareness', target: 'interest', value: 8500, conversionRate: 56.7 },
+    { source: 'interest', target: 'consideration', value: 5200, conversionRate: 61.2 },
+    { source: 'consideration', target: 'purchase', value: 3400, conversionRate: 65.4 },
+    { source: 'purchase', target: 'retention', value: 2800, conversionRate: 82.4 },
+    { source: 'retention', target: 'advocacy', value: 1250, conversionRate: 44.6 }
+  ],
+  dropOffPoints: [
+    { stage: 'awareness-interest', dropOffRate: 43.3, count: 6500 },
+    { stage: 'interest-consideration', dropOffRate: 38.8, count: 3300 },
+    { stage: 'consideration-purchase', dropOffRate: 34.6, count: 1800 }
+  ]
+};
+
+// Recent Customer Activities Feed
+export const recentActivities = [
+  {
+    id: 1,
+    type: 'purchase',
+    customer: 'علی احمدی',
+    customerId: 'C-12345',
+    action: 'خرید محصول جدید',
+    amount: 4500000,
+    product: 'ظرف پلاستیکی 500 عددی',
+    timestamp: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
+    status: 'completed',
+    icon: 'shopping-cart'
+  },
+  {
+    id: 2,
+    type: 'registration',
+    customer: 'فاطمه رضایی',
+    customerId: 'C-12346',
+    action: 'ثبت‌نام کاربر جدید',
+    source: 'Instagram',
+    timestamp: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
+    status: 'active',
+    icon: 'user-plus'
+  },
+  {
+    id: 3,
+    type: 'support',
+    customer: 'محمد کریمی',
+    customerId: 'C-11234',
+    action: 'درخواست پشتیبانی',
+    subject: 'سوال درباره محصول',
+    priority: 'high',
+    timestamp: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
+    status: 'pending',
+    icon: 'help-circle'
+  },
+  {
+    id: 4,
+    type: 'purchase',
+    customer: 'زهرا محمدی',
+    customerId: 'C-10567',
+    action: 'خرید عمده',
+    amount: 28500000,
+    product: 'سفارش سفارشی',
+    timestamp: new Date(Date.now() - 1000 * 60 * 25).toISOString(),
+    status: 'completed',
+    icon: 'shopping-bag'
+  },
+  {
+    id: 5,
+    type: 'review',
+    customer: 'حسین عبدی',
+    customerId: 'C-10123',
+    action: 'نظر جدید',
+    rating: 5,
+    product: 'ظرف یکبار مصرف',
+    timestamp: new Date(Date.now() - 1000 * 60 * 32).toISOString(),
+    status: 'published',
+    icon: 'star'
+  },
+  {
+    id: 6,
+    type: 'churn-risk',
+    customer: 'سارا نوری',
+    customerId: 'C-9876',
+    action: 'خطر از دست دادن مشتری',
+    lastActivity: '45 روز پیش',
+    riskLevel: 'high',
+    timestamp: new Date(Date.now() - 1000 * 60 * 40).toISOString(),
+    status: 'warning',
+    icon: 'alert-triangle'
+  },
+  {
+    id: 7,
+    type: 'cart-abandon',
+    customer: 'مهدی رستمی',
+    customerId: 'C-11890',
+    action: 'سبد خرید رها شده',
+    amount: 3200000,
+    items: 3,
+    timestamp: new Date(Date.now() - 1000 * 60 * 48).toISOString(),
+    status: 'abandoned',
+    icon: 'shopping-cart'
+  },
+  {
+    id: 8,
+    type: 'subscription',
+    customer: 'نرگس حسینی',
+    customerId: 'C-12098',
+    action: 'عضویت در خبرنامه',
+    channel: 'Email',
+    timestamp: new Date(Date.now() - 1000 * 60 * 55).toISOString(),
+    status: 'subscribed',
+    icon: 'mail'
+  },
+  {
+    id: 9,
+    type: 'purchase',
+    customer: 'رضا جعفری',
+    customerId: 'C-10456',
+    action: 'خرید مجدد',
+    amount: 6700000,
+    product: 'بسته محصولات متنوع',
+    timestamp: new Date(Date.now() - 1000 * 60 * 65).toISOString(),
+    status: 'completed',
+    icon: 'repeat'
+  },
+  {
+    id: 10,
+    type: 'referral',
+    customer: 'مریم صادقی',
+    customerId: 'C-11567',
+    action: 'معرفی مشتری جدید',
+    referred: 'احمد احمدی',
+    reward: 500000,
+    timestamp: new Date(Date.now() - 1000 * 60 * 75).toISOString(),
+    status: 'rewarded',
+    icon: 'users'
+  }
+];

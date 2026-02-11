@@ -641,11 +641,23 @@ services:
       start_period: 40s
     labels:
       - "traefik.enable=true"
+      # Main API router
       - "traefik.http.routers.custom-api.rule=Host(`api.pixelstack.cloud`) || Host(`127.0.0.1`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
-      # Compression middleware برای API
-      - "traefik.http.routers.custom-api.middlewares=api-compress"
+      - "traefik.http.routers.custom-api.priority=50"
+      # Admin Panel API router - Higher priority
+      - "traefik.http.routers.admin-api-backend.rule=Host(`admin.pixelstack.cloud`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.admin-api-backend.entrypoints=web"
+      - "traefik.http.routers.admin-api-backend.priority=100"
+      # Compression and CORS middleware for both routers
+      - "traefik.http.routers.custom-api.middlewares=api-compress,api-cors"
+      - "traefik.http.routers.admin-api-backend.middlewares=api-compress,api-cors"
       - "traefik.http.middlewares.api-compress.compress=true"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowheaders=*"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolalloworiginlist=*"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowcredentials=true"
+      # Service configuration
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
 
@@ -780,12 +792,18 @@ services:
       - "5174:5173" # مپ کردن پورت برای دسترسی دولوپمنت
     environment:
       - VITE_API_URL=http://api-saleor.pixelstack.cloud/graphql/
-      - VITE_ADMIN_API_URL=http://api.pixelstack.cloud/api
+      - VITE_ADMIN_API_URL=http://api.pixelstack.cloud
       - NODE_ENV=development
     volumes:
       - ./ghaem-plastic-project/apps/admin-vip/src:/app/apps/admin-vip/src:rw
+      - ./ghaem-plastic-project/apps/admin-vip/vite.config.mjs:/app/apps/admin-vip/vite.config.mjs:ro
     env_file:
       - .env
+    extra_hosts:
+      - "media.pixelstack.cloud:host-gateway"
+      - "api-saleor.pixelstack.cloud:host-gateway"
+      - "api.pixelstack.cloud:host-gateway"
+      - "cms.pixelstack.cloud:host-gateway"
     depends_on:
       custom-api:
         condition: service_healthy
@@ -802,8 +820,9 @@ services:
       start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.admin-frontend.rule=Host(`admin.pixelstack.cloud`)"
+      - "traefik.http.routers.admin-frontend.rule=Host(`admin.pixelstack.cloud`) || Host(`localhost`)"
       - "traefik.http.routers.admin-frontend.entrypoints=web"
+      - "traefik.http.routers.admin-frontend.priority=50"
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
 
   serverfrontend:
@@ -1057,7 +1076,7 @@ services:
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://dashboard.pixelstack.cloud,https://dashboard.pixelstack.cloud,https://pixelstack.cloud"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=*"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 

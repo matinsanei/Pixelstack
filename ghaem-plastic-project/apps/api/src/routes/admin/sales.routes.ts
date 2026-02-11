@@ -1,5 +1,5 @@
 /**
- * Sales Analytics Admin Routes
+ * Sales Analytics Admin Routes (TypeScript)
  */
 
 import express from 'express';

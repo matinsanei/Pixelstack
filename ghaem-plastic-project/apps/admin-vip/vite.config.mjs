@@ -29,13 +29,13 @@ export default defineConfig({
     // Proxy configuration to handle CORS issues
     proxy: {
       '/graphql': {
-        target: 'http://api-saleor.pixelstack.cloud',
+        target: process.env.VITE_API_URL ? new URL(process.env.VITE_API_URL).origin : 'http://saleor-api:8000',
         changeOrigin: true,
         secure: false,
         rewrite: (path) => path.replace(/^\/graphql/, '/graphql')
       },
       '/api': {
-        target: 'http://api.pixelstack.cloud',
+        target: process.env.VITE_ADMIN_API_URL || 'http://custom-api:3000',
         changeOrigin: true,
         secure: false
       }
