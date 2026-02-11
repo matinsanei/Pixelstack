@@ -79,7 +79,7 @@ test_step "Personal Access Token" "Checking CR_PAT environment variable"
 if [ -n "$CR_PAT" ]; then
     TOKEN_LENGTH=${#CR_PAT}
     echo -e "   Token length: ${CYAN}$TOKEN_LENGTH characters${NC}"
-    if [ $TOKEN_LENGTH -gt 40 ]; then
+    if [ $TOKEN_LENGTH -ge 40 ]; then
         pass
     else
         fail "Token seems invalid (too short)"
@@ -101,11 +101,17 @@ fi
 
 # Test 4: Docker Login
 test_step "Docker Authentication" "Checking GHCR login status"
-if echo "$CR_PAT" | docker login ghcr.io -u "$GITHUB_OWNER" --password-stdin > /dev/null 2>&1; then
+# Get the authenticated GitHub user
+if command -v gh > /dev/null 2>&1 && gh auth status > /dev/null 2>&1; then
+    GITHUB_USER=$(gh api user --jq .login 2>/dev/null || echo "$GITHUB_OWNER")
+else
+    GITHUB_USER="$GITHUB_OWNER"
+fi
+if echo "$CR_PAT" | docker login ghcr.io -u "$GITHUB_USER" --password-stdin > /dev/null 2>&1; then
     pass
 else
     fail "Not authenticated with ghcr.io"
-    echo -e "   ${YELLOW}Run: echo \$CR_PAT | docker login ghcr.io -u $GITHUB_OWNER --password-stdin${NC}"
+    echo -e "   ${YELLOW}Run: echo \$CR_PAT | docker login ghcr.io -u $GITHUB_USER --password-stdin${NC}"
 fi
 
 # Test 5: GitHub CLI (optional)

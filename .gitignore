@@ -214,7 +214,7 @@ dist
 
 # Gatsby files
 .cache/
-public
+# public  # <-- Removed to allow tracking public assets
 
 # Storybook build outputs
 .out

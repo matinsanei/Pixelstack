@@ -5,13 +5,13 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Copy package files first for layer caching
-COPY serverfrontend/package*.json ./
+COPY package*.json ./
 
 # Install ALL dependencies (including devDependencies for Vite)
 RUN npm install --include=dev && npm cache clean --force
 
 # Copy source code
-COPY serverfrontend/ .
+COPY . .
 
 # Make entrypoint script executable
 RUN chmod +x docker-entrypoint.sh

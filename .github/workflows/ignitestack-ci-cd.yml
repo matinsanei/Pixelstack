@@ -58,15 +58,19 @@ jobs:
           - name: admin-frontend
             path: ./platform/apps/admin-vip
             dockerfile: Dockerfile
+            context: .
           - name: web-frontend
             path: ./platform/apps/web
             dockerfile: Dockerfile
+            context: .
           - name: custom-api
             path: ./platform/apps/api
             dockerfile: Dockerfile
+            context: .
           - name: serverfrontend
             path: ./serverfrontend
             dockerfile: Dockerfile
+            context: ./serverfrontend
 
     steps:
       - name: 📥 Checkout Code
@@ -96,7 +100,7 @@ jobs:
       - name: 🔨 Build Docker Image
         uses: docker/build-push-action@v5
         with:
-          context: .
+          context: ${{ matrix.service.context }}
           file: ${{ matrix.service.path }}/${{ matrix.service.dockerfile }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
