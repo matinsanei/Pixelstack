@@ -50,7 +50,7 @@ COPY apps/web/.env.local ./platform/apps/web/.env.local
 COPY apps/web/public ./platform/apps/web/public
 
 # Build the Next.js app
-RUN pnpm --filter web build
+RUN cd platform && pnpm --filter web build
 
 # ===== STAGE 3: Runner =====
 FROM node:18-alpine AS runner
