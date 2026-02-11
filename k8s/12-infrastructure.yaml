@@ -216,7 +216,7 @@ spec:
     spec:
       containers:
       - name: ops-center
-        image: pixelstack-ops-center:latest
+        image: ${IMAGE_REGISTRY}/rust-gateway:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 10101

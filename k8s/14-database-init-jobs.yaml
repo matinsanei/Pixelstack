@@ -166,7 +166,7 @@ spec:
           command: ['sh', '-c', 'echo "Waiting for database to be ready..." && sleep 10']
       containers:
         - name: migrate
-          image: pixelstack/saleor-api:latest
+          image: ${IMAGE_REGISTRY}/saleor:latest
           imagePullPolicy: IfNotPresent
           command:
             - sh

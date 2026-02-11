@@ -25,7 +25,7 @@ spec:
         command: ['sh', '-c', 'until nc -z redis-master 6379; do echo waiting for redis; sleep 2; done;']
       containers:
       - name: custom-api
-        image: pixelstack-custom-api:latest
+        image: ${IMAGE_REGISTRY}/custom-api:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3000
@@ -115,7 +115,7 @@ spec:
         command: ['sh', '-c', 'until nc -z postgres-svc 5432; do echo waiting for postgres; sleep 2; done;']
       containers:
       - name: strapi
-        image: pixelstack-strapi-enterprise:latest
+        image: ${IMAGE_REGISTRY}/strapi:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 1337
@@ -217,7 +217,7 @@ spec:
     spec:
       containers:
       - name: artemis-api
-        image: pixelstack-artemis-api:latest
+        image: ${IMAGE_REGISTRY}/artemis-api:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3100
@@ -288,7 +288,7 @@ spec:
           defaultMode: 420
       containers:
       - name: saleor-api
-        image: pixelstack/saleor-api:latest
+        image: ${IMAGE_REGISTRY}/saleor:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000
@@ -368,7 +368,7 @@ spec:
         command: ['sh', '-c', 'until nc -z redis-master 6379; do echo waiting for redis; sleep 2; done;']
       containers:
       - name: worker
-        image: pixelstack/saleor-api:latest
+        image: ${IMAGE_REGISTRY}/saleor:latest
         imagePullPolicy: IfNotPresent
         command: ["celery"]
         args:
