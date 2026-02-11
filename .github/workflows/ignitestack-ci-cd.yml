@@ -56,13 +56,13 @@ jobs:
       matrix:
         service:
           - name: admin-frontend
-            path: ./ghaem-plastic-project/apps/admin-vip
+            path: ./platform/apps/admin-vip
             dockerfile: Dockerfile
           - name: web-frontend
-            path: ./ghaem-plastic-project/apps/web
+            path: ./platform/apps/web
             dockerfile: Dockerfile
           - name: custom-api
-            path: ./ghaem-plastic-project/apps/api
+            path: ./platform/apps/api
             dockerfile: Dockerfile
           - name: serverfrontend
             path: ./serverfrontend
@@ -150,16 +150,16 @@ jobs:
         with:
           node-version: '20'
           cache: 'pnpm'
-          cache-dependency-path: 'ghaem-plastic-project/pnpm-lock.yaml'
+          cache-dependency-path: 'platform/pnpm-lock.yaml'
 
       - name: 📚 Install Dependencies
         run: |
-          cd ghaem-plastic-project
+          cd platform
           pnpm install --no-frozen-lockfile
 
       - name: 🧪 Run Tests
         run: |
-          cd ghaem-plastic-project
+          cd platform
           pnpm test --if-present
         env:
           DATABASE_URL: postgresql://postgres:testpass@postgres:5432/testdb

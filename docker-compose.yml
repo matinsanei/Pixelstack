@@ -597,7 +597,7 @@ services:
   custom-api:
     build:
       context: .
-      dockerfile: ./ghaem-plastic-project/apps/api/Dockerfile
+      dockerfile: ./platform/apps/api/Dockerfile
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -665,7 +665,7 @@ services:
   web-frontend:
       build:
         context: .
-        dockerfile: ./ghaem-plastic-project/apps/web/Dockerfile
+        dockerfile: ./platform/apps/web/Dockerfile
         args:
           # 🔥 پاس کردن environment variables به build time
           - API_BASE_URL=http://custom-api:3000
@@ -782,7 +782,7 @@ services:
   admin-frontend:
     build:
       context: .
-      dockerfile: ./ghaem-plastic-project/apps/admin-vip/Dockerfile.dev
+      dockerfile: ./platform/apps/admin-vip/Dockerfile.dev
     container_name: pixelstack_admin_frontend
     # نکته مهم: network host حذف شد تا ترافیک کار کند
     dns:
@@ -795,8 +795,8 @@ services:
       - VITE_ADMIN_API_URL=http://api.pixelstack.cloud
       - NODE_ENV=development
     volumes:
-      - ./ghaem-plastic-project/apps/admin-vip/src:/app/apps/admin-vip/src:rw
-      - ./ghaem-plastic-project/apps/admin-vip/vite.config.mjs:/app/apps/admin-vip/vite.config.mjs:ro
+      - ./platform/apps/admin-vip/src:/app/apps/admin-vip/src:rw
+      - ./platform/apps/admin-vip/vite.config.mjs:/app/apps/admin-vip/vite.config.mjs:ro
     env_file:
       - .env
     extra_hosts:
@@ -1374,7 +1374,7 @@ services:
     volumes:
       - ./performance/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - nginx_cache:/var/cache/nginx
-      - ./ghaem-plastic-project/apps/web/public:/var/www/static:ro
+      - ./platform/apps/web/public:/var/www/static:ro
     networks:
       - pixelstack-network
     expose:

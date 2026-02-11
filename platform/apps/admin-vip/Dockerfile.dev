@@ -10,21 +10,21 @@ WORKDIR /app
 RUN npm install -g pnpm
 
 # Copy workspace files
-COPY ghaem-plastic-project/package.json ./package.json
-COPY ghaem-plastic-project/pnpm-lock.yaml ./pnpm-lock.yaml
-COPY ghaem-plastic-project/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY platform/package.json ./package.json
+COPY platform/pnpm-lock.yaml ./pnpm-lock.yaml
+COPY platform/pnpm-workspace.yaml ./pnpm-workspace.yaml
 
 # Copy packages
-COPY ghaem-plastic-project/packages ./packages
+COPY platform/packages ./packages
 
 # Copy admin-vip package.json
-COPY ghaem-plastic-project/apps/admin-vip/package.json ./apps/admin-vip/package.json
+COPY platform/apps/admin-vip/package.json ./apps/admin-vip/package.json
 
 # Install dependencies
 RUN pnpm install --filter admin-vip... --no-frozen-lockfile
 
 # Copy source code
-COPY ghaem-plastic-project/apps/admin-vip ./apps/admin-vip
+COPY platform/apps/admin-vip ./apps/admin-vip
 
 # Expose dev server port
 EXPOSE 5173

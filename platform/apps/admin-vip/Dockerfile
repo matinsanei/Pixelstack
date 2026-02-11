@@ -11,21 +11,21 @@ WORKDIR /app
 RUN npm install -g pnpm
 
 # کپی فایل‌های workspace (بر اساس context جدید از ریشه)
-COPY ghaem-plastic-project/package.json ./package.json
-COPY ghaem-plastic-project/pnpm-lock.yaml ./pnpm-lock.yaml
-COPY ghaem-plastic-project/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY platform/package.json ./package.json
+COPY platform/pnpm-lock.yaml ./pnpm-lock.yaml
+COPY platform/pnpm-workspace.yaml ./pnpm-workspace.yaml
 
 # کپی فایل‌های packages
-COPY ghaem-plastic-project/packages ./packages
+COPY platform/packages ./packages
 
 # کپی package.json فقط admin-vip
-COPY ghaem-plastic-project/apps/admin-vip/package.json ./apps/admin-vip/package.json
+COPY platform/apps/admin-vip/package.json ./apps/admin-vip/package.json
 
 # نصب وابستگی‌ها
 RUN pnpm install --filter admin-vip... --no-frozen-lockfile
 
 # کپی سورس کد admin-vip
-COPY ghaem-plastic-project/apps/admin-vip ./apps/admin-vip
+COPY platform/apps/admin-vip ./apps/admin-vip
 
 # تنظیم متغیرهای محیطی برای بیلد
 ENV NODE_ENV=production
@@ -41,7 +41,7 @@ FROM nginx:1.25-alpine AS runner
 COPY --from=builder /app/apps/admin-vip/build /usr/share/nginx/html
 
 # کپی کانفیگ nginx سفارشی برای SPA routing
-COPY ghaem-plastic-project/apps/admin-vip/nginx.conf /etc/nginx/nginx.conf
+COPY platform/apps/admin-vip/nginx.conf /etc/nginx/nginx.conf
 
 # اطلاع‌رسانی پورت
 EXPOSE 80

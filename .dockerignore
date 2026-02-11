@@ -36,9 +36,9 @@ monitoring/
 traefik/
 nginx/
 scripts/
-ghaem-plastic-project/
-!ghaem-plastic-project/package.json
-!ghaem-plastic-project/pnpm-lock.yaml
-!ghaem-plastic-project/pnpm-workspace.yaml
-!ghaem-plastic-project/packages
-!ghaem-plastic-project/apps
+platform/
+!platform/package.json
+!platform/pnpm-lock.yaml
+!platform/pnpm-workspace.yaml
+!platform/packages
+!platform/apps

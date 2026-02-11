@@ -161,7 +161,7 @@ PixelStack/
 │
 ├── serverfrontend/             # Internal Control Panel (React/Vite).
 │
-├── ghaem-plastic-project/      # Business Logic Application Layer
+├── platform/                   # Business Logic Application Layer
 │   ├── apps/
 │   │   ├── api/                # Custom Node.js Orchestrator & Logic.
 │   │   ├── admin-vip/          # The Advanced Admin Dashboard (Vite).
