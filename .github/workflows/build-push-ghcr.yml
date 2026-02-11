@@ -6,6 +6,7 @@ on:
       - main
       - Reddy-Production
       - develop
+      - contrib/matinsanei-verify
     paths:
       - 'platform/**'
       - 'serverfrontend/**'
