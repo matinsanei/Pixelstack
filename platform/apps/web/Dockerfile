@@ -46,6 +46,9 @@ COPY --from=deps /app .
 # 🔥 کپی کردن .env.local برای build-time
 COPY ./platform/apps/web/.env.local ./platform/apps/web/.env.local
 
+# 🔥 کپی کردن public directory برای standalone mode
+COPY ./platform/apps/web/public ./platform/apps/web/public
+
 # Build the Next.js app
 RUN cd platform && pnpm --filter web build
 
