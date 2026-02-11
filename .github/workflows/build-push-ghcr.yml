@@ -1,0 +1,206 @@
+name: 🐳 Build & Push to GitHub Packages
+
+on:
+  push:
+    branches:
+      - main
+      - Reddy-Production
+      - develop
+    paths:
+      - 'platform/**'
+      - 'serverfrontend/**'
+      - 'cms-enterprise/**'
+      - 'cms-middleware/**'
+      - 'rust-gateway/**'
+      - '.github/workflows/build-push-ghcr.yml'
+  pull_request:
+    branches:
+      - main
+      - Reddy-Production
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  
+jobs:
+  # ═══════════════════════════════════════════════════════════
+  #  🔍 Detect Changed Services
+  # ═══════════════════════════════════════════════════════════
+  detect-changes:
+    name: 🔍 Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      admin-frontend: ${{ steps.changes.outputs.admin-frontend }}
+      web-frontend: ${{ steps.changes.outputs.web-frontend }}
+      custom-api: ${{ steps.changes.outputs.custom-api }}
+      serverfrontend: ${{ steps.changes.outputs.serverfrontend }}
+      strapi: ${{ steps.changes.outputs.strapi }}
+      artemis-api: ${{ steps.changes.outputs.artemis-api }}
+      artemis-frontend: ${{ steps.changes.outputs.artemis-frontend }}
+      rust-gateway: ${{ steps.changes.outputs.rust-gateway }}
+    steps:
+      - uses: actions/checkout@v4
+      
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            admin-frontend:
+              - 'platform/apps/admin-vip/**'
+            web-frontend:
+              - 'platform/apps/web/**'
+            custom-api:
+              - 'platform/apps/api/**'
+            serverfrontend:
+              - 'serverfrontend/**'
+            strapi:
+              - 'cms-enterprise/**'
+            artemis-api:
+              - 'cms-middleware/apps/artemis-api/**'
+            artemis-frontend:
+              - 'cms-middleware/apps/artemis-electron/**'
+            rust-gateway:
+              - 'rust-gateway/**'
+
+  # ═══════════════════════════════════════════════════════════
+  #  🏗️ Build & Push Images
+  # ═══════════════════════════════════════════════════════════
+  build-and-push:
+    name: 🏗️ Build ${{ matrix.service.name }}
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: admin-frontend
+            filter: admin-frontend
+            context: ./platform
+            dockerfile: ./platform/apps/admin-vip/Dockerfile
+            
+          - name: web-frontend
+            filter: web-frontend
+            context: ./platform
+            dockerfile: ./platform/apps/web/Dockerfile
+            
+          - name: custom-api
+            filter: custom-api
+            context: ./platform
+            dockerfile: ./platform/apps/api/Dockerfile
+            
+          - name: serverfrontend
+            filter: serverfrontend
+            context: ./serverfrontend
+            dockerfile: ./serverfrontend/Dockerfile
+            
+          - name: strapi-enterprise
+            filter: strapi
+            context: ./cms-enterprise
+            dockerfile: ./cms-enterprise/Dockerfile
+            
+          - name: artemis-api
+            filter: artemis-api
+            context: ./cms-middleware
+            dockerfile: ./cms-middleware/apps/artemis-api/Dockerfile
+            
+          - name: artemis-frontend
+            filter: artemis-frontend
+            context: ./cms-middleware
+            dockerfile: ./cms-middleware/apps/artemis-electron/Dockerfile
+            
+          - name: rust-gateway
+            filter: rust-gateway
+            context: ./rust-gateway
+            dockerfile: ./rust-gateway/Dockerfile
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🐳 Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: |
+            image=moby/buildkit:latest
+            network=host
+
+      - name: 🔑 Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 🏷️ Extract Metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/pixelstack-${{ matrix.service.name }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+          labels: |
+            org.opencontainers.image.title=PixelStack ${{ matrix.service.name }}
+            org.opencontainers.image.description=PixelStack Enterprise - ${{ matrix.service.name }}
+            org.opencontainers.image.vendor=IgniteStack
+
+      - name: 🔨 Build and Push
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILD_DATE=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
+            VCS_REF=${{ github.sha }}
+            VERSION=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.version'] }}
+
+      - name: 📊 Image Size & Digest
+        if: success()
+        run: |
+          echo "### 🎉 Image Built Successfully!" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Service:** ${{ matrix.service.name }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Digest:** \`${{ steps.meta.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Tags:**" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "${{ steps.meta.outputs.tags }}" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+
+  # ═══════════════════════════════════════════════════════════
+  #  ✅ Summary
+  # ═══════════════════════════════════════════════════════════
+  summary:
+    name: 📊 Build Summary
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: always()
+    steps:
+      - name: 📝 Generate Summary
+        run: |
+          echo "## 🐳 GitHub Packages Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Workflow:** ${{ github.workflow }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Branch:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Actor:** @${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Registry:** \`ghcr.io/${{ github.repository_owner }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📦 View Your Packages" >> $GITHUB_STEP_SUMMARY
+          echo "https://github.com/orgs/${{ github.repository_owner }}/packages?repo_name=${{ github.event.repository.name }}" >> $GITHUB_STEP_SUMMARY
