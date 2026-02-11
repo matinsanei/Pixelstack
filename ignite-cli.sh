@@ -64,15 +64,6 @@ mkdir -p "$LOGS_DIR"
 # ============================================================================
 #                               LOAD MODULES
 # ============================================================================
-
-# Load Strapi Manager Module
-if [ -f "./cli-modules/strapi-manager.sh" ]; then
-    source ./cli-modules/strapi-manager.sh
-else
-    warning_msg "Strapi Manager module not found. Some features may be unavailable."
-fi
-
-# ============================================================================
 #                               HELPER FUNCTIONS
 # ============================================================================
 
@@ -2490,7 +2481,6 @@ while true; do
         14) show_quick_actions ;;
         15) show_system_info ;;
         16) config_management_menu ;;
-        17) strapi_manager_menu ;;
         0) 
             show_header
             echo -e "${GREEN}${HEART} Thank you for using PixelStack Ultra CLI!${NC}"
