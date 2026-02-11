@@ -74,23 +74,23 @@ jobs:
           - name: strapi
             path: ./cms-enterprise
             dockerfile: Dockerfile
-            context: .
+            context: ./cms-enterprise
           - name: artemis-api
             path: ./cms-middleware/apps/artemis-api
             dockerfile: Dockerfile
-            context: .
+            context: ./cms-middleware
           - name: artemis-frontend
             path: ./cms-middleware/apps/artemis-electron
             dockerfile: Dockerfile
-            context: .
+            context: ./cms-middleware
           - name: rust-gateway
             path: ./rust-gateway
             dockerfile: Dockerfile
-            context: .
+            context: ./rust-gateway
           - name: saleor
             path: ./saleor-core
             dockerfile: Dockerfile
-            context: .
+            context: ./saleor-core
 
     steps:
       - name: 📥 Checkout Code

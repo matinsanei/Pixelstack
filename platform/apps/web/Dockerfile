@@ -49,9 +49,6 @@ COPY apps/web/.env.local ./platform/apps/web/.env.local
 # 🔥 کپی کردن public directory برای standalone mode
 COPY apps/web/public ./platform/apps/web/public
 
-# Install pnpm globally
-RUN npm install -g pnpm
-
 # Build the Next.js app
 RUN pnpm --filter web build
 
