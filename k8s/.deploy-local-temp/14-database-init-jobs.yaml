@@ -1,0 +1,201 @@
+---
+# Database initialization jobs for Strapi and Saleor
+# These jobs create the required databases and schemas
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: strapi-db-init
+  namespace: pixelstack
+  labels:
+    app: strapi-db-init
+spec:
+  ttlSecondsAfterFinished: 100
+  template:
+    metadata:
+      labels:
+        app: strapi-db-init
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: db-init
+          image: postgres:15-alpine
+          command:
+            - sh
+            - -c
+            - |
+              echo "Creating Strapi database..."
+              export PGPASSWORD=""
+              
+              # Check if database exists
+              DB_EXISTS=$(psql -h "" -U "" -d "" -tAc "SELECT 1 FROM pg_database WHERE datname=''")
+              
+              if [ "" = "1" ]; then
+                echo "Database  already exists"
+              else
+                echo "Creating database ..."
+                psql -h "" -U "" -d "" -c "CREATE DATABASE ;"
+              fi
+              
+              echo "Strapi database initialization completed!"
+          env:
+            - name: POSTGRES_HOST
+              value: "postgres-svc"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_PASSWORD
+            - name: STRAPI_DB_NAME
+              value: "strapi_core_db"
+            - name: STRAPI_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_USER
+
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: saleor-db-init
+  namespace: pixelstack
+  labels:
+    app: saleor-db-init
+spec:
+  ttlSecondsAfterFinished: 100
+  template:
+    metadata:
+      labels:
+        app: saleor-db-init
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: db-init
+          image: postgres:15-alpine
+          command:
+            - sh
+            - -c
+            - |
+              echo "Creating Saleor database and user..."
+              export PGPASSWORD=""
+              
+              # Check if user exists
+              USER_EXISTS=$(psql -h "" -U "" -d "" -tAc "SELECT 1 FROM pg_roles WHERE rolname=''")
+              
+              if [ "" = "1" ]; then
+                echo "User  already exists"
+              else
+                echo "Creating user ..."
+                psql -h "" -U "" -d "" -c "CREATE USER  WITH PASSWORD '';"
+              fi
+              
+              # Check if database exists
+              DB_EXISTS=$(psql -h "" -U "" -d "" -tAc "SELECT 1 FROM pg_database WHERE datname=''")
+              
+              if [ "" = "1" ]; then
+                echo "Database  already exists"
+              else
+                echo "Creating database ..."
+                psql -h "" -U "" -d "" -c "CREATE DATABASE  OWNER ;"
+              fi
+              
+              # Grant privileges
+              echo "Granting privileges..."
+              psql -h "" -U "" -d "" -c "GRANT ALL ON SCHEMA public TO ;"
+              
+              echo "Saleor database initialization completed!"
+          env:
+            - name: POSTGRES_HOST
+              value: "postgres-svc"
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_PASSWORD
+            - name: SALEOR_DB_NAME
+              value: "saleor"
+            - name: SALEOR_DB_USER
+              value: "saleor"
+            - name: SALEOR_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: SALEOR_DB_PASSWORD
+
+---
+# Saleor migration job - runs after database is created
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: saleor-migrate
+  namespace: pixelstack
+  labels:
+    app: saleor-migrate
+spec:
+  ttlSecondsAfterFinished: 100
+  template:
+    metadata:
+      labels:
+        app: saleor-migrate
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-db-init
+          image: busybox:latest
+          command: ['sh', '-c', 'echo "Waiting for database to be ready..." && sleep 10']
+      containers:
+        - name: migrate
+          image: pixelstack-saleor-api:latest
+          imagePullPolicy: Never
+          command:
+            - sh
+            - -c
+            - |
+              echo "Running Saleor migrations..."
+              python manage.py migrate
+              echo "Creating superuser if not exists..."
+              python manage.py createsuperuser --noinput --email admin@pixelstack.com || echo "Superuser already exists"
+              echo "Populating database with sample data..."
+              python manage.py populatedb --createsuperuser || echo "Database already populated"
+              echo "Saleor migration completed!"
+          env:
+            - name: DATABASE_URL
+              value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@postgres-svc:5432/saleor"
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: SALEOR_SECRET_KEY
+          envFrom:
+            - secretRef:
+                name: pixelstack-secrets
+          volumeMounts:
+            - name: rsa-key
+              mountPath: /app/private_key.pem
+              subPath: private_key.pem
+              readOnly: true
+      volumes:
+        - name: rsa-key
+          secret:
+            secretName: saleor-rsa-key

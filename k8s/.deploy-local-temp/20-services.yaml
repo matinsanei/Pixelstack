@@ -1,0 +1,712 @@
+---
+# Traefik Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik
+  namespace: pixelstack
+spec:
+  type: LoadBalancer
+  selector:
+    app: traefik
+  ports:
+  - name: web
+    port: 80
+    targetPort: 80
+    protocol: TCP
+  - name: websecure
+    port: 443
+    targetPort: 443
+    protocol: TCP
+  - name: dashboard
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+
+---
+# PostgreSQL Primary Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-primary
+  namespace: pixelstack
+spec:
+  selector:
+    app: postgres-primary
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+
+---
+# PostgreSQL Replica 1 Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-replica-1
+  namespace: pixelstack
+spec:
+  selector:
+    app: postgres-replica-1
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+
+---
+# PostgreSQL Replica 2 Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-replica-2
+  namespace: pixelstack
+spec:
+  selector:
+    app: postgres-replica-2
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+
+---
+# PgBouncer Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: pgbouncer
+  namespace: pixelstack
+spec:
+  selector:
+    app: pgbouncer
+  ports:
+  - name: pgbouncer
+    port: 6432
+    targetPort: 5432
+  type: ClusterIP
+
+---
+# Redis Master Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-master
+  namespace: pixelstack
+spec:
+  selector:
+    app: redis-master
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+  type: ClusterIP
+
+---
+# Redis Replica 1 Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-replica-1
+  namespace: pixelstack
+spec:
+  selector:
+    app: redis-replica-1
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+  clusterIP: None
+
+---
+# Redis Replica 2 Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-replica-2
+  namespace: pixelstack
+spec:
+  selector:
+    app: redis-replica-2
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+  clusterIP: None
+
+---
+# Redis Sentinel Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-sentinel
+  namespace: pixelstack
+spec:
+  selector:
+    app: redis-sentinel
+  ports:
+  - name: sentinel
+    port: 26379
+    targetPort: 26379
+  type: ClusterIP
+
+---
+# ClickHouse Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: pixelstack
+spec:
+  selector:
+    app: clickhouse
+  ports:
+  - name: http
+    port: 8123
+    targetPort: 8123
+  - name: native
+    port: 9000
+    targetPort: 9000
+  clusterIP: None
+
+---
+# MinIO Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: pixelstack
+spec:
+  selector:
+    app: minio
+  ports:
+  - name: api
+    port: 9000
+    targetPort: 9000
+  - name: console
+    port: 9001
+    targetPort: 9001
+  clusterIP: None
+
+---
+# MinIO LoadBalancer Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-lb
+  namespace: pixelstack
+spec:
+  selector:
+    app: minio
+  ports:
+  - name: api
+    port: 9000
+    targetPort: 9000
+  type: ClusterIP
+
+---
+# Verdaccio Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: verdaccio
+  namespace: pixelstack
+spec:
+  selector:
+    app: verdaccio
+  ports:
+  - name: http
+    port: 4873
+    targetPort: 4873
+  type: ClusterIP
+
+---
+# Ops Center Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-center
+  namespace: pixelstack
+spec:
+  selector:
+    app: ops-center
+  ports:
+  - name: http
+    port: 10101
+    targetPort: 10101
+  type: ClusterIP
+
+---
+# Jaeger Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+  namespace: pixelstack
+spec:
+  selector:
+    app: jaeger
+  ports:
+  - name: zipkin-compact
+    port: 5775
+    targetPort: 5775
+    protocol: UDP
+  - name: jaeger-compact
+    port: 6831
+    targetPort: 6831
+    protocol: UDP
+  - name: jaeger-binary
+    port: 6832
+    targetPort: 6832
+    protocol: UDP
+  - name: config
+    port: 5778
+    targetPort: 5778
+  - name: query
+    port: 16686
+    targetPort: 16686
+  - name: collector
+    port: 14268
+    targetPort: 14268
+  - name: zipkin
+    port: 9411
+    targetPort: 9411
+  type: ClusterIP
+
+---
+# Custom API Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: custom-api
+  namespace: pixelstack
+spec:
+  selector:
+    app: custom-api
+  ports:
+  - name: http
+    port: 3000
+    targetPort: 3000
+  type: ClusterIP
+
+---
+# Strapi Enterprise Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: strapi-enterprise
+  namespace: pixelstack
+spec:
+  selector:
+    app: strapi-enterprise
+  ports:
+  - name: http
+    port: 1337
+    targetPort: 1337
+  type: ClusterIP
+
+---
+# Artemis API Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: artemis-api
+  namespace: pixelstack
+spec:
+  selector:
+    app: artemis-api
+  ports:
+  - name: http
+    port: 5000
+    targetPort: 3100
+  type: ClusterIP
+
+---
+# Saleor API Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: saleor-api
+  namespace: pixelstack
+spec:
+  selector:
+    app: saleor-api
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  type: ClusterIP
+
+---
+# Saleor DB Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: saleor-db
+  namespace: pixelstack
+spec:
+  selector:
+    app: saleor-db
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  clusterIP: None
+
+---
+# Saleor Redis Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: saleor-redis
+  namespace: pixelstack
+spec:
+  selector:
+    app: saleor-redis
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+  clusterIP: None
+
+---
+# Web Frontend Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-frontend
+  namespace: pixelstack
+spec:
+  selector:
+    app: web-frontend
+  ports:
+  - name: http
+    port: 3000
+    targetPort: 3000
+  type: ClusterIP
+
+---
+# Admin Frontend Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-frontend
+  namespace: pixelstack
+spec:
+  selector:
+    app: admin-frontend
+  ports:
+  - name: http
+    port: 3001
+    targetPort: 3001
+  type: ClusterIP
+
+---
+# Artemis Frontend Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: artemis-frontend
+  namespace: pixelstack
+spec:
+  selector:
+    app: artemis-frontend
+  ports:
+  - name: http
+    port: 3002
+    targetPort: 3002
+  type: ClusterIP
+
+---
+# Saleor Dashboard Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: saleor-dashboard
+  namespace: pixelstack
+spec:
+  selector:
+    app: saleor-dashboard
+  ports:
+  - name: http
+    port: 9000
+    targetPort: 80
+  type: ClusterIP
+
+---
+# Server Frontend Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: serverfrontend
+  namespace: pixelstack
+spec:
+  selector:
+    app: serverfrontend
+  ports:
+  - name: http
+    port: 3010
+    targetPort: 3010
+  type: ClusterIP
+
+---
+# Prometheus Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: pixelstack
+spec:
+  selector:
+    app: prometheus
+  ports:
+  - name: web
+    port: 9090
+    targetPort: 9090
+  type: ClusterIP
+
+---
+# Grafana Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: pixelstack
+spec:
+  selector:
+    app: grafana
+  ports:
+  - name: web
+    port: 3002
+    targetPort: 3000
+  type: ClusterIP
+
+---
+# Alertmanager Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: pixelstack
+spec:
+  selector:
+    app: alertmanager
+  ports:
+  - name: web
+    port: 9093
+    targetPort: 9093
+  type: ClusterIP
+
+---
+# Node Exporter Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-exporter
+  namespace: pixelstack
+spec:
+  selector:
+    app: node-exporter
+  ports:
+  - name: metrics
+    port: 9100
+    targetPort: 9100
+  type: ClusterIP
+
+---
+# Blackbox Exporter Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackbox-exporter
+  namespace: pixelstack
+spec:
+  selector:
+    app: blackbox-exporter
+  ports:
+  - name: metrics
+    port: 9115
+    targetPort: 9115
+  type: ClusterIP
+
+---
+# Cadvisor Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: cadvisor
+  namespace: pixelstack
+spec:
+  selector:
+    app: cadvisor
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+  type: ClusterIP
+
+---
+# PostgreSQL Exporter Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-exporter
+  namespace: pixelstack
+spec:
+  selector:
+    app: postgres-exporter
+  ports:
+  - name: metrics
+    port: 9187
+    targetPort: 9187
+  type: ClusterIP
+
+---
+# Redis Exporter Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-exporter
+  namespace: pixelstack
+spec:
+  selector:
+    app: redis-exporter
+  ports:
+  - name: metrics
+    port: 9121
+    targetPort: 9121
+  type: ClusterIP
+
+---
+# Redis Commander Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-commander
+  namespace: pixelstack
+spec:
+  selector:
+    app: redis-commander
+  ports:
+  - name: web
+    port: 8081
+    targetPort: 8081
+  type: ClusterIP
+
+---
+# PgAdmin Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: pgadmin
+  namespace: pixelstack
+spec:
+  selector:
+    app: pgadmin
+  ports:
+  - name: web
+    port: 5050
+    targetPort: 80
+  type: ClusterIP
+
+---
+# Mailpit Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+  namespace: pixelstack
+spec:
+  selector:
+    app: mailpit
+  ports:
+  - name: smtp
+    port: 1025
+    targetPort: 1025
+  - name: web
+    port: 8025
+    targetPort: 8025
+  type: ClusterIP
+
+---
+# HAProxy LB Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: haproxy-lb
+  namespace: pixelstack
+spec:
+  selector:
+    app: haproxy-lb
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 80
+  - name: https
+    port: 8443
+    targetPort: 443
+  - name: stats
+    port: 8404
+    targetPort: 8404
+  type: ClusterIP
+
+---
+# Varnish Cache Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: varnish-cache
+  namespace: pixelstack
+spec:
+  selector:
+    app: varnish-cache
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+  - name: https
+    port: 8443
+    targetPort: 8443
+  type: ClusterIP
+
+---
+# Nginx Static Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-static
+  namespace: pixelstack
+spec:
+  selector:
+    app: nginx-static
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+  - name: https
+    port: 443
+    targetPort: 443
+  - name: metrics
+    port: 9113
+    targetPort: 9113
+  type: ClusterIP
+
+---
+# MinIO LB Nginx Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-lb-nginx
+  namespace: pixelstack
+spec:
+  selector:
+    app: minio-lb-nginx
+  ports:
+  - name: api
+    port: 9005
+    targetPort: 9000
+  - name: console
+    port: 5115
+    targetPort: 9001
+  type: ClusterIP

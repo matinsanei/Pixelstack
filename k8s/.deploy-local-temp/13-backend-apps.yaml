@@ -1,0 +1,515 @@
+---
+# Custom API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: custom-api
+  namespace: pixelstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: custom-api
+  template:
+    metadata:
+      labels:
+        app: custom-api
+        role: backend
+    spec:
+      initContainers:
+      - name: wait-for-postgres
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z postgres-svc 5432; do echo waiting for postgres; sleep 2; done;']
+      - name: wait-for-redis
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z redis-master 6379; do echo waiting for redis; sleep 2; done;']
+      containers:
+      - name: custom-api
+        image: pixelstack-custom-api:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3000
+          name: http
+        envFrom:
+        - configMapRef:
+            name: pixelstack-config
+        - secretRef:
+            name: pixelstack-secrets
+        env:
+        - name: PORT
+          value: "3000"
+        - name: NODE_ENV
+          value: "production"
+        - name: COMPONENT_POPULATE_CONFIG_PATH
+          value: "/app/component-populate-config.json"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@redis-master:6379"
+        - name: DB_HOST
+          value: "pgbouncer"
+        - name: DB_PORT
+          value: "6432"
+        - name: DB_PRIMARY_HOST
+          value: "pgbouncer"
+        - name: DB_PRIMARY_PORT
+          value: "6432"
+        - name: DB_REPLICA_HOSTS
+          value: "pgbouncer"
+        - name: SALEOR_ADMIN_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: SALEOR_ADMIN_AUTH_TOKEN
+        volumeMounts:
+        - name: populate-config
+          mountPath: /app/component-populate-config.json
+          subPath: component-populate-config.json
+          readOnly: true
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "256Mi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 90
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: populate-config
+        configMap:
+          name: component-populate-config
+---
+# Strapi Enterprise Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strapi-enterprise
+  namespace: pixelstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: strapi-enterprise
+  template:
+    metadata:
+      labels:
+        app: strapi-enterprise
+        role: cms
+    spec:
+      initContainers:
+      - name: wait-for-postgres
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z postgres-svc 5432; do echo waiting for postgres; sleep 2; done;']
+      containers:
+      - name: strapi
+        image: pixelstack-strapi:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 1337
+          name: http
+        envFrom:
+        - configMapRef:
+            name: pixelstack-config
+        - secretRef:
+            name: pixelstack-secrets
+        env:
+        - name: HOST
+          value: "0.0.0.0"
+        - name: PORT
+          value: "1337"
+        - name: NODE_ENV
+          value: "production"
+        - name: DATABASE_CLIENT
+          value: "postgres"
+        - name: DATABASE_HOST
+          value: "postgres-svc"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_NAME
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_DB
+        - name: DATABASE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_USER
+        - name: DATABASE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_PASSWORD
+        - name: ADMIN_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_ADMIN_JWT_SECRET
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_JWT_SECRET
+        - name: TRANSFER_TOKEN_SALT
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_TRANSFER_TOKEN_SALT
+        - name: APP_KEYS
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: STRAPI_ADMIN_JWT_SECRET
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "512Mi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /_health
+            port: 1337
+          initialDelaySeconds: 90
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /_health
+            port: 1337
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Artemis API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: artemis-api
+  namespace: pixelstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: artemis-api
+  template:
+    metadata:
+      labels:
+        app: artemis-api
+        role: backend
+    spec:
+      containers:
+      - name: artemis-api
+        image: pixelstack-artemis-api:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3100
+          name: http
+        envFrom:
+        - configMapRef:
+            name: pixelstack-config
+        - secretRef:
+            name: pixelstack-secrets
+        env:
+        - name: PORT
+          value: "3100"
+        - name: NODE_ENV
+          value: "production"
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "256Mi"
+          limits:
+            cpu: "1500m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /api/plugins/live-registry
+            port: 3100
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /api/plugins/live-registry
+            port: 3100
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Saleor API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saleor-api
+  namespace: pixelstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saleor-api
+  template:
+    metadata:
+      labels:
+        app: saleor-api
+        role: ecommerce
+    spec:
+      initContainers:
+      - name: wait-for-postgres
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z postgres-svc 5432; do echo waiting for postgres; sleep 2; done;']
+      - name: wait-for-redis
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z redis-master 6379; do echo waiting for redis; sleep 2; done;']
+      volumes:
+      - name: rsa-key
+        secret:
+          secretName: saleor-rsa-key
+          defaultMode: 420
+      containers:
+      - name: saleor-api
+        image: pixelstack-saleor-api:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8000
+          name: http
+        volumeMounts:
+        - name: rsa-key
+          mountPath: /app/private_key.pem
+          subPath: private_key.pem
+          readOnly: true
+        env:
+        - name: DATABASE_URL
+          value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@saleor-db:5432/saleor"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: SALEOR_SECRET_KEY
+        - name: ALLOWED_HOSTS
+          value: "*"
+        - name: CELERY_BROKER_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: DEFAULT_FROM_EMAIL
+          value: "noreply@pixelstack.cloud"
+        envFrom:
+        - secretRef:
+            name: pixelstack-secrets
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "512Mi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+          initialDelaySeconds: 90
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+---
+# Saleor Worker Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: saleor-worker
+  namespace: pixelstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saleor-worker
+  template:
+    metadata:
+      labels:
+        app: saleor-worker
+        role: worker
+    spec:
+      initContainers:
+      - name: wait-for-postgres
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z postgres-svc 5432; do echo waiting for postgres; sleep 2; done;']
+      - name: wait-for-redis
+        image: busybox:1.36
+        command: ['sh', '-c', 'until nc -z redis-master 6379; do echo waiting for redis; sleep 2; done;']
+      containers:
+      - name: worker
+        image: pixelstack-saleor-worker:latest
+        imagePullPolicy: Never
+        command: ["celery"]
+        args:
+        - "-A"
+        - "saleor"
+        - "--app=saleor.celeryconf:app"
+        - "worker"
+        - "--loglevel=info"
+        - "-E"
+        env:
+        - name: DATABASE_URL
+          value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@postgres-svc:5432/saleor"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: SALEOR_SECRET_KEY
+        - name: CELERY_BROKER_URL
+          value: "redis://:$(REDIS_PASSWORD)@saleor-redis:6379/1"
+        - name: RSA_PRIVATE_KEY
+          value: "/app/private_key.pem"
+        envFrom:
+        - secretRef:
+            name: pixelstack-secrets
+        volumeMounts:
+        - name: rsa-key
+          mountPath: /app/private_key.pem
+          subPath: private_key.pem
+          readOnly: true
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "512Mi"
+          limits:
+            cpu: "1500m"
+            memory: "2Gi"
+      volumes:
+      - name: rsa-key
+        secret:
+          secretName: saleor-rsa-key
+        # NOTE: No liveness/readiness probes for worker - it's not an HTTP service
+
+---
+# Saleor DB StatefulSet
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: saleor-db
+  namespace: pixelstack
+spec:
+  serviceName: saleor-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saleor-db
+  template:
+    metadata:
+      labels:
+        app: saleor-db
+        role: database
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_DB
+          value: "saleor"
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_USER
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_PASSWORD
+        volumeMounts:
+        - name: saleor-db-storage
+          mountPath: /var/lib/postgresql/data
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "256Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+  volumeClaimTemplates:
+  - metadata:
+      name: saleor-db-storage
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      storageClassName: fast-ssd
+      resources:
+        requests:
+          storage: 30Gi
+
+---
+# Saleor Redis StatefulSet
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: saleor-redis
+  namespace: pixelstack
+spec:
+  serviceName: saleor-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: saleor-redis
+  template:
+    metadata:
+      labels:
+        app: saleor-redis
+        role: cache
+    spec:
+      containers:
+      - name: redis
+        image: redis:7.2-alpine
+        ports:
+        - containerPort: 6379
+          name: redis
+        command:
+        - redis-server
+        - --requirepass
+        - $(REDIS_PASSWORD)
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: REDIS_PASSWORD
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"

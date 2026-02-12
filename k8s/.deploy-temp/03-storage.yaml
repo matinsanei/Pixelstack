@@ -1,0 +1,333 @@
+---
+# Storage Class برای دیسک‌های SSD با امکان مقیاس‌پذیری
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast-ssd
+  namespace: pixelstack
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+
+---
+# Note: Using Minikube's built-in 'standard' StorageClass (removed custom definition)
+---
+# PostgreSQL Primary PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: postgres-primary-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/postgres-primary
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-primary-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: postgres-primary-pv
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+# PostgreSQL Replica 1 PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: postgres-replica-1-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/postgres-replica-1
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-replica-1-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: postgres-replica-1-pv
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+# PostgreSQL Replica 2 PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: postgres-replica-2-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/postgres-replica-2
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-replica-2-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: postgres-replica-2-pv
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+# Redis Master PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: redis-master-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/redis-master
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-master-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: redis-master-pv
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# Redis Replica 1 PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: redis-replica-1-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/redis-replica-1
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-replica-1-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: redis-replica-1-pv
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# Redis Replica 2 PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: redis-replica-2-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/redis-replica-2
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-replica-2-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: redis-replica-2-pv
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# MinIO Storage PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: minio-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteMany
+  storageClassName: standard
+  hostPath:
+    path: /mnt/data/pixelstack/minio
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: standard
+  volumeName: minio-pv
+  resources:
+    requests:
+      storage: 100Gi
+
+---
+# ClickHouse Storage PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: clickhouse-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/clickhouse
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: clickhouse-storage-clickhouse-0
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: clickhouse-pv
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+# Verdaccio Storage PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: verdaccio-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  hostPath:
+    path: /mnt/data/pixelstack/verdaccio
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: verdaccio-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  volumeName: verdaccio-pv
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+# Saleor DB Storage PV
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: saleor-db-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 30Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  hostPath:
+    path: /mnt/data/pixelstack/saleor-db
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: saleor-db-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd
+  volumeName: saleor-db-pv
+  resources:
+    requests:
+      storage: 30Gi
