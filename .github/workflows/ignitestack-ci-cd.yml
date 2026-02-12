@@ -216,8 +216,6 @@ jobs:
           ssh-keyscan -H 192.168.183.128 >> ~/.ssh/known_hosts
 
       - name: 🚀 Deploy via SSH
-        env:
-          IMAGE_REGISTRY: ${{ env.REGISTRY }}/${{ github.repository }}
         run: |
           ssh ${{ secrets.SSH_USER }}@192.168.183.128 << 'ENDSSH'
             set -e
@@ -298,99 +296,6 @@ jobs:
             📦 Commit: ${{ github.event.head_commit.message }}
             👤 By: ${{ github.actor }}
             🌐 URL: http://192.168.183.128
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-
-  # ═══════════════════════════════════════════════════════════
-  # ☸️ Deploy to Kubernetes (Alternative Deployment)
-  # ═══════════════════════════════════════════════════════════
-  deploy-kubernetes:
-    name: ☸️ Deploy to Kubernetes
-    runs-on: ubuntu-latest
-    needs: [build-and-test, integration-tests]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-    environment:
-      name: kubernetes
-      url: http://your-k8s-cluster-url
-
-    steps:
-      - name: 📥 Checkout Code
-        uses: actions/checkout@v4
-
-      - name: 🔧 Setup kubectl
-        uses: azure/setup-kubectl@v3
-        with:
-          version: 'v1.28.0'
-
-      - name: 🔐 Configure Kubeconfig
-        run: |
-          mkdir -p $HOME/.kube
-          echo "${{ secrets.KUBECONFIG }}" | base64 -d > $HOME/.kube/config
-          chmod 600 $HOME/.kube/config
-          
-          # Verify connection
-          kubectl cluster-info
-          kubectl get nodes
-
-      - name: 🚀 Deploy to Kubernetes
-        env:
-          IMAGE_REGISTRY: ${{ env.REGISTRY }}/${{ github.repository }}
-        run: |
-          cd k8s
-          chmod +x deploy.sh
-          
-          echo "════════════════════════════════════════════════════"
-          echo "   ☸️ Deploying to Kubernetes Cluster"
-          echo "════════════════════════════════════════════════════"
-          echo ""
-          echo "📦 Image Registry: ${IMAGE_REGISTRY}"
-          echo "🌿 Branch: ${{ github.ref_name }}"
-          echo "📝 Commit: ${{ github.sha }}"
-          echo ""
-          
-          # Run deployment script
-          ./deploy.sh "${IMAGE_REGISTRY}"
-
-      - name: 🏥 Verify Kubernetes Deployment
-        run: |
-          echo "🔍 Verifying Kubernetes deployment..."
-          
-          # Wait for rollout to complete
-          kubectl rollout status deployment/custom-api -n pixelstack --timeout=5m || true
-          kubectl rollout status deployment/web-frontend -n pixelstack --timeout=5m || true
-          kubectl rollout status deployment/admin-frontend -n pixelstack --timeout=5m || true
-          
-          # Check pod status
-          echo ""
-          echo "📊 Pod Status:"
-          kubectl get pods -n pixelstack -o wide
-          
-          # Check service status
-          echo ""
-          echo "🌐 Service Status:"
-          kubectl get svc -n pixelstack
-          
-          # Check for any failed pods
-          FAILED_PODS=$(kubectl get pods -n pixelstack --field-selector=status.phase!=Running,status.phase!=Succeeded --no-headers 2>/dev/null | wc -l)
-          
-          if [ "$FAILED_PODS" -gt 0 ]; then
-            echo "⚠️  Warning: $FAILED_PODS pod(s) not in Running state"
-            kubectl get pods -n pixelstack --field-selector=status.phase!=Running,status.phase!=Succeeded
-          else
-            echo "✅ All pods are running successfully!"
-          fi
-
-      - name: 📢 Kubernetes Deployment Notification
-        if: always()
-        uses: 8398a7/action-slack@v3
-        with:
-          status: ${{ job.status }}
-          text: |
-            ☸️ Kubernetes Deployment ${{ job.status }}
-            📦 Commit: ${{ github.event.head_commit.message }}
-            👤 By: ${{ github.actor }}
-            🌿 Branch: ${{ github.ref_name }}
-            📦 Registry: ${{ env.REGISTRY }}/${{ github.repository }}
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 

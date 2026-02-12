@@ -22,7 +22,7 @@ spec:
         command: ['sh', '-c', 'until nc -z custom-api 3000; do echo waiting for custom-api; sleep 2; done;']
       containers:
       - name: web-frontend
-        image: ${IMAGE_REGISTRY}/web-frontend:latest
+        image: pixelstack-web-frontend:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 3000
@@ -88,7 +88,7 @@ spec:
         command: ['sh', '-c', 'until nc -z custom-api 3000; do echo waiting for custom-api; sleep 2; done;']
       containers:
       - name: admin-frontend
-        image: ${IMAGE_REGISTRY}/admin-frontend:latest
+        image: pixelstack-admin-frontend:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 5173
@@ -154,7 +154,7 @@ spec:
         command: ['sh', '-c', 'until nc -z artemis-api 5000; do echo waiting for artemis-api; sleep 2; done;']
       containers:
       - name: artemis-frontend
-        image: ${IMAGE_REGISTRY}/artemis-frontend:latest
+        image: pixelstack-artemis-frontend:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 80
@@ -268,7 +268,7 @@ spec:
         command: ['sh', '-c', 'until nc -z custom-api 3000; do echo waiting for custom-api; sleep 2; done;']
       containers:
       - name: serverfrontend
-        image: ${IMAGE_REGISTRY}/serverfrontend:latest
+        image: pixelstack-serverfrontend:latest
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 5173
