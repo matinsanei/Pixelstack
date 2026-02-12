@@ -46,30 +46,36 @@ const SalesKPICard = ({ title, value, change, changeType, icon, sparklineData, b
         
         {/* Sparkline */}
         <div className="w-20 h-10">
-                  <svg width="80" height="40" className="ml-auto">
-          <defs>
-            <linearGradient id={`gradient-${title}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.6"/>
-              <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.1"/>
-            </linearGradient>
-            <filter id={`shadow-${title}`}>
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#1e40af" floodOpacity="0.6"/>
-            </filter>
-          </defs>
-          <path
-            d={`M 0 ${40 - sparklineData[0] * 30} ${sparklineData.map((v, i) => `L ${(i / (sparklineData.length - 1)) * 80} ${40 - v * 30}`).join(' ')} L 80 40 L 0 40 Z`}
-            fill={`url(#gradient-${title})`}
-          />
-          <polyline
-            points={sparklineData.map((v, i) => `${(i / (sparklineData.length - 1)) * 80},${40 - v * 30}`).join(' ')}
-            fill="none"
-            stroke="#1e40af"
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            filter={`url(#shadow-${title})`}
-          />
-        </svg>
+          {sparklineData && sparklineData.length > 0 ? (
+            <svg width="80" height="40" className="ml-auto">
+              <defs>
+                <linearGradient id={`gradient-${title}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.6"/>
+                  <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.1"/>
+                </linearGradient>
+                <filter id={`shadow-${title}`}>
+                  <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#1e40af" floodOpacity="0.6"/>
+                </filter>
+              </defs>
+              <path
+                d={`M 0 ${40 - sparklineData[0] * 30} ${sparklineData.map((v, i) => `L ${(i / (sparklineData.length - 1)) * 80} ${40 - v * 30}`).join(' ')} L 80 40 L 0 40 Z`}
+                fill={`url(#gradient-${title})`}
+              />
+              <polyline
+                points={sparklineData.map((v, i) => `${(i / (sparklineData.length - 1)) * 80},${40 - v * 30}`).join(' ')}
+                fill="none"
+                stroke="#1e40af"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                filter={`url(#shadow-${title})`}
+              />
+            </svg>
+          ) : (
+            <div className="w-20 h-10 bg-slate-100 rounded flex items-center justify-center">
+              <Icon name="BarChart3" size={16} color="#94a3b8" />
+            </div>
+          )}
         </div>
       </div>
 
