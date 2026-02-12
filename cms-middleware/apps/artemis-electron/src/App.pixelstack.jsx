@@ -32,16 +32,15 @@ function AppContent() {
 
   const navItems = [
     { path: '/', label: 'Dashboard', icon: 'home', shortcut: '1' },
-    { path: '/playground', label: 'Playground', icon: 'gamepad', shortcut: '2' },
-    { path: '/visual-editor', label: 'Visual Editor', icon: 'palette', shortcut: '3' },
-    { path: '/plugins', label: 'Plugins', icon: 'zap', shortcut: '4' },
-    { path: '/ab-testing', label: 'A/B Testing', icon: 'target', shortcut: '5' },
-    { path: '/components', label: 'Components', icon: 'puzzle', shortcut: '6' },
+    { path: '/instructions', label: "instructions", icon: 'book', shortcut: '2' },
+    { path: '/playground', label: 'Playground', icon: 'gamepad', shortcut: '3' },
+    { path: '/visual-editor', label: 'Visual Editor', icon: 'palette', shortcut: '4' },
+    { path: '/plugins', label: 'Plugins', icon: 'zap', shortcut: '5' },
+    { path: '/ab-testing', label: 'A/B Testing', icon: 'target', shortcut: '6' },
   ];
 
   const moreItems = [
-    { path: '/project-structure', label: 'Project', icon: 'folder' },
-    { path: '/files', label: 'Files', icon: 'file' },
+    // Removed: Project and Files pages
   ];
 
   // Keyboard shortcuts

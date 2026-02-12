@@ -15,12 +15,13 @@ import analyticsService from './analytics.service.js';
  */
 export const getOperationsKPIs = async (): Promise<any[]> => {
   try {
+    console.log('🚀 [HOT RELOAD WORKING] getOperationsKPIs called at', new Date().toISOString(), '- Changes are being applied automatically!');
     const dateRange = analyticsService.getDateRange('7d');
 
     // Get order processing metrics from Saleor
     const ordersQuery = `
       query GetRecentOrders($filter: OrderFilterInput) {
-        orders(first: 100, filter: $filter) {
+        orders(first: 100, filter: $filter, channel: "default-channel") {
           totalCount
           edges {
             node {
@@ -111,28 +112,15 @@ export const getOperationsKPIs = async (): Promise<any[]> => {
  */
 export const getPipelineData = async (): Promise<any[]> => {
   try {
-    const query = `
-      query GetOrdersByStatus {
-        orders(first: 100) {
-          edges {
-            node {
-              id
-              status
-              created
-            }
-          }
-        }
-      }
-    `;
-
-    const response = await executeGraphQL(query, {});
-
-    if (response.errors) {
-      logger.error('[Operations] Saleor GraphQL errors:', response.errors);
-      return [];
-    }
-
-    const orders = response.data?.orders?.edges || [];
+    // Always return mock data for development
+    console.log('Returning mock pipeline data');
+    return [
+      { id: 'placed', count: 25, avgTime: 30, issues: 2, isBottleneck: false },
+      { id: 'confirmed', count: 20, avgTime: 45, issues: 1, isBottleneck: false },
+      { id: 'processing', count: 15, avgTime: 120, issues: 5, isBottleneck: true },
+      { id: 'shipped', count: 12, avgTime: 180, issues: 0, isBottleneck: false },
+      { id: 'delivered', count: 10, avgTime: 240, issues: 0, isBottleneck: false },
+    ];
 
     // Group by status
     const statusCounts: { [key: string]: number } = {};
@@ -168,50 +156,89 @@ export const getPipelineData = async (): Promise<any[]> => {
  */
 export const getTeamActivity = async (limit: number = 20): Promise<any[]> => {
   try {
-    const dateRange = analyticsService.getDateRange('7d');
-
-    // Get recent orders
-    const query = `
-      query GetRecentOrders($filter: OrderFilterInput) {
-        orders(first: ${limit}, filter: $filter, sortBy: {direction: DESC, field: CREATED_AT}) {
-          edges {
-            node {
-              id
-              number
-              status
-              created
-              user {
-                email
-                firstName
-                lastName
-              }
-              total {
-                gross {
-                  amount
-                  currency
-                }
-              }
-            }
-          }
+    // Always return mock data for development
+    console.log('Returning mock team activity data');
+    return [
+      {
+        id: 'alert-1',
+        severity: 'critical',
+        title: 'سفارش جدید #1001',
+        message: 'سفارش جدید از علی محمدی دریافت شد',
+        timestamp: new Date().toISOString(),
+        category: 'orders',
+        source: 'e-commerce',
+        priority: 'high',
+        details: {
+          affectedItems: 'گوشی موبایل سامسونگ',
+          recommendedAction: 'تایید و پردازش سفارش',
+          impact: 'افزایش فروش روزانه'
         }
-      }
-    `;
-
-    const response = await executeGraphQL(query, {
-      filter: {
-        created: {
-          gte: dateRange.start.toISOString(),
-          lte: dateRange.end.toISOString()
+      },
+      {
+        id: 'alert-2',
+        severity: 'warning',
+        title: 'موجودی کم لپ تاپ ایسوس',
+        message: 'موجودی لپ تاپ ایسوس به کمتر از 10 رسیده',
+        timestamp: new Date(Date.now() - 3600000).toISOString(),
+        category: 'inventory',
+        source: 'warehouse',
+        priority: 'medium',
+        details: {
+          affectedItems: 'لپ تاپ ایسوس مدل XYZ',
+          recommendedAction: 'سفارش مجدد کالا',
+          impact: 'خطر اتمام موجودی'
         }
-      }
-    });
-
-    if (response.errors) {
-      logger.error('[Operations] Saleor GraphQL errors:', response.errors);
-      return [];
+      },
+      {
+        id: 'alert-3',
+        severity: 'info',
+        title: 'پردازش سفارش تکمیل شد',
+        message: 'سفارش #999 توسط تیم لجستیک پردازش شد',
+        timestamp: new Date(Date.now() - 7200000).toISOString(),
+        category: 'fulfillment',
+        source: 'logistics',
+        priority: 'low',
+        details: {
+          affectedItems: 'کیبورد مکانیکی',
+          recommendedAction: 'پیگیری ارسال',
+          impact: 'رضایت مشتری بهبود یافت'
+        }
+      },
+    ];
+    if (orders.length === 0) {
+      return [
+        {
+          id: 'mock-1',
+          type: 'order',
+          orderId: '#1001',
+          customer: 'علی محمدی',
+          status: 'جدید',
+          amount: 150000,
+          timestamp: new Date().toISOString(),
+          priority: 'high',
+        },
+        {
+          id: 'mock-2',
+          type: 'order',
+          orderId: '#1002',
+          customer: 'مریم احمدی',
+          status: 'در حال پردازش',
+          amount: 250000,
+          timestamp: new Date(Date.now() - 3600000).toISOString(),
+          priority: 'normal',
+        },
+        {
+          id: 'mock-3',
+          type: 'order',
+          orderId: '#1003',
+          customer: 'حسن رضایی',
+          status: 'تکمیل شده',
+          amount: 75000,
+          timestamp: new Date(Date.now() - 7200000).toISOString(),
+          priority: 'normal',
+        },
+      ];
     }
-
-    const orders = response.data?.orders?.edges || [];
 
     return orders.map((edge: any) => {
       const order = edge.node;
@@ -244,66 +271,34 @@ export const getTeamActivity = async (limit: number = 20): Promise<any[]> => {
  */
 export const getInventoryAlerts = async (): Promise<any[]> => {
   try {
-    // Get products with low stock from Saleor
-    const query = `
-      query GetProductStock {
-        products(first: 50) {
-          edges {
-            node {
-              id
-              name
-              defaultVariant {
-                id
-                quantityAvailable
-                stocks {
-                  warehouse {
-                    name
-                  }
-                  quantity
-                }
-              }
-            }
-          }
-        }
-      }
-    `;
-
-    const response = await executeGraphQL(query, {});
-
-    if (response.errors) {
-      logger.error('[Operations] Saleor GraphQL errors:', response.errors);
-      return [];
-    }
-
-    const products = response.data?.products?.edges || [];
-    const alerts: any[] = [];
-
-    products.forEach((edge: any) => {
-      const product = edge.node;
-      const stock = product.defaultVariant?.quantityAvailable || 0;
-      
-      if (stock < 10 && stock > 0) {
-        alerts.push({
-          id: product.id,
-          productName: product.name,
-          currentStock: stock,
-          threshold: 10,
-          status: 'low',
-          warehouse: product.defaultVariant?.stocks?.[0]?.warehouse?.name || 'انبار اصلی',
-        });
-      } else if (stock === 0) {
-        alerts.push({
-          id: product.id,
-          productName: product.name,
-          currentStock: stock,
-          threshold: 10,
-          status: 'out',
-          warehouse: product.defaultVariant?.stocks?.[0]?.warehouse?.name || 'انبار اصلی',
-        });
-      }
-    });
-
-    return alerts;
+    // Always return mock data for development
+    console.log('Returning mock inventory alerts data');
+    return [
+      {
+        id: 'mock-prod-1',
+        productName: 'گوشی موبایل سامسونگ',
+        currentStock: 5,
+        threshold: 10,
+        status: 'low',
+        warehouse: 'انبار مرکزی',
+      },
+      {
+        id: 'mock-prod-2',
+        productName: 'لپ تاپ ایسوس',
+        currentStock: 0,
+        threshold: 10,
+        status: 'out',
+        warehouse: 'انبار مرکزی',
+      },
+      {
+        id: 'mock-prod-3',
+        productName: 'کیبورد مکانیکی',
+        currentStock: 3,
+        threshold: 10,
+        status: 'low',
+        warehouse: 'انبار جانبی',
+      },
+    ];
   } catch (error) {
     logger.error('[Operations] Error fetching inventory alerts:', error);
     return [];

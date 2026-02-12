@@ -96,7 +96,7 @@ const ProjectDashboard = () => {
             <div className="flex items-center justify-between mb-6">
               <div>
                 <div className="flex items-center gap-4 mb-3">
-                  <div className="w-16 h-16 bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-2xl">
+                  <div className="w-16 h-16 bg-black rounded-2xl flex items-center justify-center shadow-2xl">
                     <Layers className="w-8 h-8 text-white" />
                   </div>
                   <div>

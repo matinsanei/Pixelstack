@@ -5,11 +5,11 @@ import ErrorBoundary from "components/ErrorBoundary";
 import NotFound from "./pages/NotFound";
 
 // All Pages (PixelStack SDUI - Keep all functionality)
-import ComponentLibraryPanel from './pages/component-library-panel';
+// import ComponentLibraryPanel from './pages/component-library-panel';
 import NodeLogicEditor from './pages/node-logic-editor';
-import ProjectStructurePanel from './pages/project-structure-panel';
+// import ProjectStructurePanel from './pages/project-structure-panel';
 import PreviewMode from './pages/preview-mode';
-import FileManagementInterface from './pages/file-management-interface';
+// import FileManagementInterface from './pages/file-management-interface';
 import MainVisualEditor from './pages/main-visual-editor';
 import VisualEditorLive from './pages/visual-editor-live';
 import CodeEditorPage from './pages/code-editor';
@@ -23,6 +23,7 @@ import AppSettings from './pages/AppSettings';
 import PluginDashboard from './pages/plugin-dashboard';
 import ComponentVault from './pages/component-vault';
 import ABTesting from './pages/ab-testing';
+import Instructions from './pages/instructions';
 
 /**
  * PixelStack SDUI Routes - All Pages Available
@@ -37,6 +38,7 @@ const Routes = () => {
 
         {/* Main Pages */}
         <Route path="/dashboard" element={<ProjectDashboard />} />
+        <Route path="/instructions" element={<Instructions />} />
         <Route path="/quick-start" element={<QuickStart />} />
         <Route path="/playground" element={<ComponentPlayground />} />
         <Route path="/template-gallery" element={<TemplateGallery />} />
@@ -55,9 +57,7 @@ const Routes = () => {
         <Route path="/node-editor" element={<NodeLogicEditor />} />
 
         {/* Panels */}
-        <Route path="/components" element={<ComponentLibraryPanel />} />
-        <Route path="/project-structure" element={<ProjectStructurePanel />} />
-        <Route path="/files" element={<FileManagementInterface />} />
+        {/* Removed: Components, Project Structure, and Files pages */}
         <Route path="/preview" element={<PreviewMode />} />
 
         {/* Fallback */}

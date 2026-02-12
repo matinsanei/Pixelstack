@@ -6,6 +6,9 @@ import { db } from './config/drizzle.js';
 // MongoDB removed - now using PostgreSQL only
 import { initializeSearchIndex } from './services/search.service.js';
 
+console.log('🔥 HOT RELOAD TEST - POLLING MODE -', new Date().toISOString());
+
+
 // Catch unhandled errors
 process.on('uncaughtException', (err) => {
   logger.error('🔥 UNCAUGHT EXCEPTION! Shutting down...', err);

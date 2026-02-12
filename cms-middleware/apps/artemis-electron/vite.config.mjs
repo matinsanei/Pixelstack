@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import tsconfigPaths from "vite-tsconfig-paths";
-import tagger from "@dhiwise/component-tagger";
+// import tsconfigPaths from "vite-tsconfig-paths";
+// import tagger from "@dhiwise/component-tagger";
 import path from "path";
 
 // https://vitejs.dev/config/
@@ -54,7 +54,7 @@ export default defineConfig({
   },
   
   // Plugins
-  plugins: [tsconfigPaths(), react(), tagger()],
+  plugins: [react()], // tsconfigPaths(), tagger() commented out for dev mode
   
   // Define global variables for browser compatibility
   define: {
@@ -64,7 +64,7 @@ export default defineConfig({
   
   // Dev server configuration (optimized for PixelStack)
   server: {
-    port: 32003,
+    port: 5173,
     host: "0.0.0.0",
     strictPort: false, // Allow fallback to other ports
     open: false, // Don't auto-open browser
