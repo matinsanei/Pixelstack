@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, Minus, DollarSign, Users, Package, TrendingUp as ChartIcon, Star, ShoppingCart } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, DollarSign, Users, Package, TrendingUp as ChartIcon, Star, ShoppingCart, Target } from 'lucide-react';
 
 const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix = '', trend = [] }) => {
   const formatValue = (val) => {
@@ -45,7 +45,8 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
       'Package': Package,
       'ShoppingCart': ShoppingCart,
       'Star': Star,
-      'TrendingUp': ChartIcon
+      'TrendingUp': ChartIcon,
+      'Target': Target
     };
     return iconMap[icon] || DollarSign;
   };

@@ -39,6 +39,7 @@ const ExecutiveOverviewDashboard = () => {
     const requiredFields = {
       'kpis': Array.isArray(data.data?.kpis),
       'revenueBreakdown': Array.isArray(data.data?.revenueBreakdown),
+      'revenueTrend': Array.isArray(data.data?.revenueTrend),
       'alerts': Array.isArray(data.data?.alerts),
       'topPerformers': Array.isArray(data.data?.topPerformers),
       'customerSegments': Array.isArray(data.data?.customerSegments),
@@ -73,7 +74,8 @@ const ExecutiveOverviewDashboard = () => {
             trend: kpi.sparklineData || kpi.trend || []
           }))
         : [],
-      revenueData: Array.isArray(dashboardData?.revenueBreakdown) ? dashboardData.revenueBreakdown : [],
+      revenueData: Array.isArray(dashboardData?.revenueTrend) ? dashboardData.revenueTrend : [],
+      revenueBreakdownData: Array.isArray(dashboardData?.revenueBreakdown) ? dashboardData.revenueBreakdown : [],
       alertsData: Array.isArray(dashboardData?.alerts) ? dashboardData.alerts : [],
       topProductsData: Array.isArray(dashboardData?.topPerformers) 
         ? dashboardData.topPerformers.map(product => ({

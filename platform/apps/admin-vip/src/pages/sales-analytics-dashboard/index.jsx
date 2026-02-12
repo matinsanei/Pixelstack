@@ -35,6 +35,22 @@ const SalesAnalyticsDashboard = () => {
   const topProducts = dashboardData?.topProducts || [];
   const regionalPerformance = dashboardData?.regional || [];
 
+  // Helper function to get appropriate icon for KPI
+  const getKPIcon = (label) => {
+    switch (label) {
+      case 'کل فروش':
+        return 'DollarSign';
+      case 'تعداد سفارشات':
+        return 'ShoppingCart';
+      case 'میانگین ارزش سفارش':
+        return 'TrendingUp';
+      case 'نرخ تبدیل':
+        return 'Target';
+      default:
+        return 'BarChart3';
+    }
+  };
+
   // Auto-refresh data every 10 minutes
   useEffect(() => {
     const interval = setInterval(() => {
@@ -238,14 +254,14 @@ const SalesAnalyticsDashboard = () => {
                 {kpiData.map((kpi, index) => (
                   <SalesKPICard
                     key={index}
-                    title={kpi.title}
+                    title={kpi.label}
                     value={kpi.value}
                     change={kpi.change}
-                    changeType={kpi.changeType}
-                    icon={kpi.icon}
-                    sparklineData={kpi.sparklineData}
-                    benchmark={kpi.benchmark}
-                    unit={kpi.unit}
+                    changeType={kpi.trend === 'up' ? 'positive' : kpi.trend === 'down' ? 'negative' : 'neutral'}
+                    icon={getKPIcon(kpi.label)}
+                    sparklineData={[]} // Empty for now, can be added later
+                    benchmark={kpi.target}
+                    unit={kpi.unit === 'تومان' ? 'currency' : kpi.unit === '%' ? 'percentage' : ''}
                   />
                 ))}
               </div>

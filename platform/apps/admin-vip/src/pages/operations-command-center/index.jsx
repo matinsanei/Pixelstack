@@ -34,10 +34,10 @@ const OperationsCommandCenter = () => {
 
     // Validate required data
     const requiredFields = {
-      'kpis': Array.isArray(data.data?.kpis) && data.data.kpis.length >= 4,
-      'pipelineData': Array.isArray(data.data?.pipelineData) && data.data.pipelineData.length > 0,
-      'teamActivity': Array.isArray(data.data?.teamActivity) && data.data.teamActivity.length > 0,
-      'inventoryAlerts': Array.isArray(data.data?.inventoryAlerts) && data.data.inventoryAlerts.length > 0
+      'kpis': Array.isArray(data.data?.kpis), // Accept any array, even empty
+      'pipelineData': Array.isArray(data.data?.pipelineData), // Accept any array, even empty
+      'teamActivity': Array.isArray(data.data?.teamActivity), // Accept any array, even empty
+      'inventoryAlerts': Array.isArray(data.data?.inventoryAlerts) // Accept any array, even empty
     };
 
     const missingFields = Object.entries(requiredFields)

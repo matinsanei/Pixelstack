@@ -40,16 +40,16 @@ const CustomerIntelligenceHub = () => {
 
     // Validate ALL required data exists - ALL OR NOTHING!
     const requiredFields = {
-      'segments': Array.isArray(data.data?.segments) && data.data.segments.length >= 5,
-      'segmentData': Array.isArray(data.data?.segmentData) && data.data.segmentData.length > 0,
-      'journeyData.nodes': Array.isArray(data.data?.journeyData?.nodes) && data.data.journeyData.nodes.length > 0,
-      'journeyData.edges': Array.isArray(data.data?.journeyData?.edges) && data.data.journeyData.edges.length > 0,
-      'recentActivities': Array.isArray(data.data?.recentActivities) && data.data.recentActivities.length > 0,
-      'heatmapData.week': Array.isArray(data.data?.heatmapData?.week) && data.data.heatmapData.week.length > 0,
-      'heatmapData.month': Array.isArray(data.data?.heatmapData?.month) && data.data.heatmapData.month.length > 0,
-      'heatmapData.quarter': Array.isArray(data.data?.heatmapData?.quarter) && data.data.heatmapData.quarter.length > 0,
-      'predictiveData': data.data?.predictiveData && typeof data.data.predictiveData === 'object' && Object.keys(data.data.predictiveData).length > 0,
-      'cohortAnalysis': Array.isArray(data.data?.cohortAnalysis) && data.data.cohortAnalysis.length > 0
+      'segments': Array.isArray(data.data?.segments), // Accept any array, even empty
+      'segmentData': Array.isArray(data.data?.segmentData), // Accept any array, even empty
+      'journeyData.nodes': Array.isArray(data.data?.journeyData?.nodes), // Accept any array, even empty
+      'journeyData.edges': Array.isArray(data.data?.journeyData?.edges), // Accept any array, even empty
+      'recentActivities': Array.isArray(data.data?.recentActivities), // Accept any array, even empty
+      'heatmapData.week': data.data?.heatmapData?.week !== undefined, // Just check existence, not content
+      'heatmapData.month': data.data?.heatmapData?.month !== undefined, // Just check existence, not content
+      'heatmapData.quarter': data.data?.heatmapData?.quarter !== undefined, // Just check existence, not content
+      'predictiveData': data.data?.predictiveData && typeof data.data.predictiveData === 'object', // Accept any object, even empty
+      'cohortAnalysis': Array.isArray(data.data?.cohortAnalysis) // Accept any array, even empty
     };
 
     const missingFields = Object.entries(requiredFields)
@@ -86,6 +86,24 @@ const CustomerIntelligenceHub = () => {
   const heatmapData = dashboardData?.heatmapData || { week: {}, month: {}, quarter: {} };
   const predictiveData = dashboardData?.predictiveData || {};
   const cohortData = dashboardData?.cohortAnalysis || [];
+
+  // Transform segments data into metrics cards format
+  const metricsCards = customerMetrics.map(segment => ({
+    title: segment.name,
+    value: segment.count.toLocaleString('fa-IR'),
+    change: `${segment.trendValue}%`,
+    changeType: segment.trend === 'up' ? 'positive' : segment.trend === 'down' ? 'negative' : 'neutral',
+    icon: segment.name.includes('VIP') ? 'Crown' : segment.name.includes('وفادار') ? 'Heart' : segment.name.includes('فعال') ? 'Zap' : 'User',
+    color: segment.name.includes('VIP') ? 'bg-gradient-to-br from-yellow-400 to-orange-500' : segment.name.includes('وفادار') ? 'bg-gradient-to-br from-red-400 to-pink-500' : segment.name.includes('فعال') ? 'bg-gradient-to-br from-blue-400 to-indigo-500' : 'bg-gradient-to-br from-green-400 to-teal-500',
+    subtitle: `${segment.percentage}% از مشتریان`
+  }));
+
+  // Transform segments into chart data for CustomerSegmentChart
+  const segmentChartData = customerMetrics.map((segment, index) => ({
+    name: segment.name,
+    value: segment.count,
+    fill: ['#0066CC', '#00D4AA', '#ED8936', '#F56565'][index % 4]
+  }));
 
   // Update last-updated when dashboardData changes
   useEffect(() => {
@@ -292,7 +310,7 @@ const CustomerIntelligenceHub = () => {
 
           {/* Key metrics section */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
-              {customerMetrics.map((metric, index) => (
+              {metricsCards.map((metric, index) => (
                 <CustomerMetricsCard key={index} {...metric} />
               ))}
             </div>
@@ -307,7 +325,7 @@ const CustomerIntelligenceHub = () => {
             {/* Right panel - 6 cols */}
               <div className="lg:col-span-6 space-y-6">
                 {/* Customer segmentation chart */}
-                <CustomerSegmentChart data={segmentData} />
+                <CustomerSegmentChart data={segmentChartData} />
                 
                 {/* Customer activity feed */}
                 <CustomerActivityFeed activities={recentActivities} />

@@ -1,10 +1,12 @@
 // مسیر: apps/api/src/api/analytics.controller.js
 
-import Event from '../models/event.model.js';
+import { EventsRepository } from '../repositories/events.repository.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError } from '../utils/customErrors.js';
 // ✅ 1. سرویس جدیدی که ساختیم رو ایمپورت می‌کنیم
 import { updateUserInterestProfile } from '@ghaem-plastic/identity-logic/core/recommendation.service.js';
+
+const eventsRepo = new EventsRepository();
 
 
 /**
@@ -29,7 +31,7 @@ export const handleTrackEvents = async (req, res, next) => {
     }));
 
     // مرحله ۱: رویدادها را مثل قبل در دیتابیس ذخیره کن
-    await Event.insertMany(eventsToInsert, { ordered: false });
+    await eventsRepo.bulkInsertEvents(eventsToInsert);
 
     logger.info(`Tracked ${events.length} events for session ${sessionId}`);
     

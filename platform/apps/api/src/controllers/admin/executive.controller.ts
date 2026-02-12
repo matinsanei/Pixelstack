@@ -134,11 +134,12 @@ export const getExecutiveDashboard = async (req: Request, res: Response, next: N
     logger.info(`[Admin] Complete executive dashboard data requested for period: ${period}`);
     
     // Fetch all data in parallel
-    const [kpis, comparative, alerts, revenueBreakdown, topPerformers, customerSegments] = await Promise.all([
+    const [kpis, comparative, alerts, revenueBreakdown, revenueTrend, topPerformers, customerSegments] = await Promise.all([
       executiveService.getExecutiveKPIs(period as '30d' | '90d'),
       executiveService.getComparativeMetrics(),
       executiveService.getPerformanceAlerts(),
       executiveService.getRevenueBreakdown(period as '30d' | '90d'),
+      executiveService.getRevenueTrend(period as '30d' | '90d'),
       executiveService.getTopPerformers(5),
       executiveService.getCustomerSegments(),
     ]);
@@ -150,6 +151,7 @@ export const getExecutiveDashboard = async (req: Request, res: Response, next: N
         comparative,
         alerts,
         revenueBreakdown,
+        revenueTrend,
         topPerformers,
         customerSegments,
       },

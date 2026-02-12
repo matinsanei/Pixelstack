@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Icon from '../../../components/AppIcon';
 
 const PerformanceAlerts = ({ alerts = [] }) => {
+  const [filterType, setFilterType] = useState('all');
+
   const getAlertIcon = (type) => {
     switch (type) {
       case 'critical': return 'AlertTriangle';
@@ -36,6 +38,26 @@ const PerformanceAlerts = ({ alerts = [] }) => {
     });
   };
 
+  // Filter alerts based on selected type
+  const filteredAlerts = filterType === 'all' 
+    ? alerts 
+    : alerts.filter(alert => alert.type === filterType);
+
+  // Count alerts by type
+  const alertCounts = {
+    all: alerts.length,
+    critical: alerts.filter(a => a.type === 'critical').length,
+    warning: alerts.filter(a => a.type === 'warning').length,
+    info: alerts.filter(a => a.type === 'info').length,
+  };
+
+  const filterOptions = [
+    { key: 'all', label: 'همه', count: alertCounts.all, color: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
+    { key: 'critical', label: 'بحرانی', count: alertCounts.critical, color: 'bg-red-100 text-red-700 hover:bg-red-200' },
+    { key: 'warning', label: 'هشدار', count: alertCounts.warning, color: 'bg-amber-100 text-amber-700 hover:bg-amber-200' },
+    { key: 'info', label: 'اطلاعات', count: alertCounts.info, color: 'bg-blue-100 text-blue-700 hover:bg-blue-200' },
+  ];
+
   return (
     <div className="bg-white rounded-lg border border-slate-200 p-6">
       <div className="flex items-center justify-between mb-6">
@@ -45,19 +67,45 @@ const PerformanceAlerts = ({ alerts = [] }) => {
         </div>
         <div className="flex items-center space-x-2">
           <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
-          <span className="text-xs text-slate-500">{alerts.length} Active</span>
+          <span className="text-xs text-slate-500">{filteredAlerts.length} Active</span>
         </div>
       </div>
 
+      {/* Filter Buttons */}
+      <div className="flex flex-wrap gap-2 mb-6">
+        {filterOptions.map((option) => (
+          <button
+            key={option.key}
+            onClick={() => setFilterType(option.key)}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 flex items-center gap-1.5 ${
+              filterType === option.key
+                ? `${option.color} ring-2 ring-offset-1 ring-slate-300`
+                : `${option.color.replace('hover:', '')} opacity-60 hover:opacity-100`
+            }`}
+          >
+            <span>{option.label}</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+              filterType === option.key ? 'bg-white bg-opacity-30' : 'bg-white bg-opacity-20'
+            }`}>
+              {option.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       <div className="space-y-4 max-h-96 overflow-y-auto">
-        {alerts.length === 0 ? (
+        {filteredAlerts.length === 0 ? (
           <div className="text-center py-8">
             <Icon name="CheckCircle" size={48} color="#10b981" className="mx-auto mb-3" />
-            <p className="text-slate-600">No active alerts</p>
-            <p className="text-slate-500 text-sm">All systems operating normally</p>
+            <p className="text-slate-600">
+              {filterType === 'all' ? 'No active alerts' : `No ${filterType} alerts`}
+            </p>
+            <p className="text-slate-500 text-sm">
+              {filterType === 'all' ? 'All systems operating normally' : `No ${filterType} alerts at this time`}
+            </p>
           </div>
         ) : (
-          alerts.map((alert) => (
+          filteredAlerts.map((alert) => (
             <div
               key={alert.id}
               className={`p-4 rounded-lg border ${getAlertBg(alert.type)} transition-all duration-200 hover:shadow-md`}
@@ -98,10 +146,10 @@ const PerformanceAlerts = ({ alerts = [] }) => {
         )}
       </div>
 
-      {alerts.length > 0 && (
+      {filteredAlerts.length > 0 && (
         <div className="mt-4 pt-4 border-t border-slate-200">
           <button className="w-full text-sm text-blue-600 font-medium hover:text-blue-700 transition-colors">
-            View all alerts ({alerts.length})
+            View all {filterType === 'all' ? '' : filterType + ' '}alerts ({filteredAlerts.length})
           </button>
         </div>
       )}

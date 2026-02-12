@@ -19,7 +19,13 @@ import Login from "pages/Login";
 const Routes = () => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('saleor_token') : null;
   return (
-    <BrowserRouter basename="/admin-panel">
+    <BrowserRouter 
+      basename="/admin-panel"
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true,
+      }}
+    >
       <ErrorBoundary>
         <ScrollToTop />
         <RouterRoutes>
