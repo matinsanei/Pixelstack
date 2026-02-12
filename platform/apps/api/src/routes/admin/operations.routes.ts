@@ -15,6 +15,9 @@ router.get('/system-health', operationsController.getSystemHealth);
 router.get('/performance', operationsController.getPerformanceMetrics);
 router.get('/team-activity', operationsController.getTeamActivity);
 
+// Test endpoint for hot reload verification
+router.get('/test', operationsController.getHotReloadTest);
+
 // Combined dashboard endpoint
 router.get('/dashboard', operationsController.getOperationsDashboard);
 

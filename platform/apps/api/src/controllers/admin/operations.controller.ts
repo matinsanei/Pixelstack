@@ -175,3 +175,23 @@ export const getOperationsDashboard = async (req: Request, res: Response, next: 
     next(error);
   }
 };
+
+/**
+ * Hot Reload Test Endpoint
+ * GET /api/admin/operations/test
+ */
+export const getHotReloadTest = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    logger.info('[Admin] Hot reload test endpoint called');
+    
+    res.status(200).json({
+      success: true,
+      message: 'Hot reload test endpoint',
+      timestamp: new Date().toISOString(),
+      version: '1.0.0',
+    });
+  } catch (error) {
+    logger.error('[Admin] Error in getHotReloadTest:', error);
+    next(error);
+  }
+};
