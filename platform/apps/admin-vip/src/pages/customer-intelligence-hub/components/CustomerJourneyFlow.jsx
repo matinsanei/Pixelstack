@@ -30,15 +30,15 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
     }
     
     return {
-      name: node.data?.label || `Stage ${index + 1}`,
+      name: node.data?.label || node.label || `مرحله ${index + 1}`,
       customers: customers,
       conversionRate: conversionRate,
-      avgTimeSpent: '2 days',
-      keyActions: ['View Product', 'Add to Cart', 'Checkout'],
+      avgTimeSpent: '۲ روز',
+      keyActions: ['مشاهده محصول', 'افزودن به سبد', 'تسویه حساب'],
       dropoffReasons: [
-        { reason: 'Price Concerns', percentage: 45 },
-        { reason: 'Product Availability', percentage: 30 },
-        { reason: 'Shipping Cost', percentage: 25 }
+        { reason: 'نگرانی قیمت', percentage: 45 },
+        { reason: 'دسترسی محصول', percentage: 30 },
+        { reason: 'هزینه ارسال', percentage: 25 }
       ]
     };
   });
@@ -71,33 +71,34 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
   return (
     <div className="card p-6">
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-text-primary font-heading">Customer Journey Flow</h3>
+        <h3 className="text-lg font-semibold text-text-primary font-heading">مسیر مشتری</h3>
         <div className="flex items-center space-x-2 rtl:space-x-reverse text-sm text-text-secondary">
           <Icon name="Users" size={16} />
-          <span>Total Customers: {totalCustomers.toLocaleString()}</span>
+          <span>کل مشتریان: {totalCustomers.toLocaleString()}</span>
         </div>
       </div>
 
       <div className="relative">
         {/* Journey Stages */}
-        <div className="flex items-center justify-between mb-8">
-          {stages.map((stage, index) => (
-            <div key={stage.name} className="flex flex-col items-center relative">
-              {/* Stage Circle */}
-              <div
-                className={`
-                  w-16 h-16 rounded-full flex items-center justify-center cursor-pointer
-                  transition-all duration-200 hover:scale-110
-                  ${getStageColor(stage.conversionRate)}
-                  ${selectedStage === stage.name ? 'ring-4 ring-primary ring-opacity-50' : ''}
-                `}
-                onClick={() => setSelectedStage(selectedStage === stage.name ? null : stage.name)}
-              >
-                <Icon name={getStageIcon(stage.name)} size={24} color="#FFFFFF" />
-              </div>
+        {stages.length > 0 ? (
+          <div className="flex items-center justify-between mb-8">
+            {stages.map((stage, index) => (
+              <div key={stage.name} className="flex flex-col items-center relative">
+                {/* Stage Circle */}
+                <div
+                  className={`
+                    w-16 h-16 rounded-full flex items-center justify-center cursor-pointer
+                    transition-all duration-200 hover:scale-110
+                    ${getStageColor(stage.conversionRate)}
+                    ${selectedStage === stage.name ? 'ring-4 ring-primary ring-opacity-50' : ''}
+                  `}
+                  onClick={() => setSelectedStage(selectedStage === stage.name ? null : stage.name)}
+                >
+                  <Icon name={getStageIcon(stage.name)} size={24} color="#FFFFFF" />
+                </div>
 
-              {/* Stage Label */}
-              <div className="mt-3 text-center">
+                {/* Stage Label */}
+                <div className="mt-3 text-center">
                 <p className="text-sm font-medium text-text-primary">{stage.name}</p>
                 <p className="text-xs text-text-secondary">{stage.customers.toLocaleString()}</p>
                 <p className="text-xs text-accent font-bold">{stage.conversionRate}%</p>
@@ -112,9 +113,16 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
             </div>
           ))}
         </div>
+        ) : (
+          <div className="text-center py-12">
+            <Icon name="Users" size={48} className="mx-auto mb-4 text-text-muted opacity-50" />
+            <h4 className="text-lg font-medium text-text-primary mb-2">داده‌های مسیر مشتری موجود نیست</h4>
+            <p className="text-text-secondary">در حال حاضر داده‌های کافی برای نمایش مسیر مشتری وجود ندارد.</p>
+          </div>
+        )}
 
         {/* Stage Details */}
-        {selectedStage && (
+        {selectedStage && stages.length > 0 && (
           <div className="bg-surface-700 rounded-lg p-4 border border-border">
             {stages
               .filter(stage => stage.name === selectedStage)
@@ -140,13 +148,13 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
                       <p className="text-xl font-bold text-accent">{stage.conversionRate}%</p>
                     </div>
                     <div className="space-y-2">
-                      <p className="text-sm text-text-secondary">Avg. Time Spent</p>
+                      <p className="text-sm text-text-secondary">میانگین زمان سپری شده</p>
                       <p className="text-xl font-bold text-text-primary">{stage.avgTimeSpent}</p>
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <p className="text-sm text-text-secondary">Key Actions</p>
+                      <p className="text-sm text-text-secondary">اقدامات کلیدی</p>
                     <div className="flex flex-wrap gap-2">
                       {stage.keyActions.map((action, idx) => (
                         <span
@@ -160,7 +168,7 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
                   </div>
 
                   <div className="space-y-2">
-                    <p className="text-sm text-text-secondary">Drop-off Reasons</p>
+                      <p className="text-sm text-text-secondary">دلایل ریزش</p>
                     <div className="space-y-1">
                       {stage.dropoffReasons.map((reason, idx) => (
                         <div key={idx} className="flex items-center justify-between">

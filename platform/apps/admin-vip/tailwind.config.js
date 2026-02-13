@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: 'class',
   content: [
     "./src/**/*.{js,jsx,ts,tsx}",
     "./public/index.html"
@@ -14,7 +15,7 @@ module.exports = {
       },
       colors: {
         // Primary Colors - Professional Blue
-        'primary': '#1e40af', // Blue 800 - Strong professional
+        'primary': 'var(--color-primary)',
         'primary-50': '#eff6ff', // Blue 50
         'primary-100': '#dbeafe', // Blue 100
         'primary-200': '#bfdbfe', // Blue 200
@@ -25,7 +26,7 @@ module.exports = {
         'primary-700': '#1d4ed8', // Blue 700
         'primary-800': '#1e40af', // Blue 800
         'primary-900': '#1e3a8a', // Blue 900
-        'primary-foreground': '#FFFFFF', // white
+        'primary-foreground': 'var(--color-primary-foreground)',
 
         // Secondary Colors - Neutral grays
         'secondary': '#64748b', // Slate 500
@@ -56,35 +57,15 @@ module.exports = {
         'accent-foreground': '#FFFFFF', // white
 
         // Background Colors - Darker gray for better contrast
-        'background': '#e2e8f0', // Slate 200 - Much darker background for strong card contrast
-        'background-50': '#ffffff', // Pure white
-        'background-100': '#f8fafc', // Slate 50
-        'background-200': '#f1f5f9', // Slate 100
-        'background-300': '#e2e8f0', // Slate 200
-        'background-400': '#cbd5e1', // Slate 300
-        'background-500': '#94a3b8', // Slate 400
-        'background-600': '#64748b', // Slate 500
-        'background-700': '#475569', // Slate 600
-        'background-800': '#334155', // Slate 700
-        'background-900': '#1e293b', // Slate 800
+        'background': 'var(--color-background)',
 
         // Surface Colors - White cards
-        'surface': '#ffffff', // Pure white for main cards
-        'surface-50': '#ffffff', // White
-        'surface-100': '#fafbfc', // Slightly off-white
-        'surface-200': '#f5f7fa', // Very light gray for nested
-        'surface-300': '#e2e8f0', // Light border/divider
-        'surface-400': '#cbd5e1', // Medium
-        'surface-500': '#94a3b8', // Medium dark
-        'surface-600': '#64748b', // Dark
-        'surface-700': '#f5f7fa', // Light gray for inputs/secondary surfaces
-        'surface-800': '#334155', // Very dark
-        'surface-900': '#1e293b', // Darkest
+        'surface': 'var(--color-surface)',
 
         // Text Colors - High contrast
-        'text-primary': '#0f172a', // Slate 900 - Primary text
-        'text-secondary': '#334155', // Slate 700 - Secondary text
-        'text-muted': '#64748b', // Slate 500 - Muted text
+        'text-primary': 'var(--color-text-primary)',
+        'text-secondary': 'var(--color-text-secondary)',
+        'text-muted': 'var(--color-text-muted)',
         'text-disabled': '#94a3b8', // Slate 400 - Disabled text
 
         // Status Colors - Bright and clear
@@ -228,7 +209,7 @@ module.exports = {
     require('@tailwindcss/typography'),
     require('@tailwindcss/forms'),
     require('tailwindcss-animate'),
-    function({ addUtilities }) {
+    function ({ addUtilities }) {
       const newUtilities = {
         '.animation-delay-2000': {
           'animation-delay': '2s',

@@ -4,6 +4,10 @@ import Icon from '../../../components/AppIcon';
 const CustomerActivityFeed = ({ activities }) => {
   const getActivityIcon = (type) => {
     const iconMap = {
+      'page_view': 'Eye',
+      'click': 'MousePointer',
+      'form_submission': 'CheckCircle',
+      'scroll_depth': 'ArrowDown',
       'purchase': 'ShoppingCart',
       'login': 'LogIn',
       'support': 'MessageCircle',
@@ -18,6 +22,10 @@ const CustomerActivityFeed = ({ activities }) => {
 
   const getActivityColor = (type) => {
     const colorMap = {
+      'page_view': 'text-blue-500',
+      'click': 'text-green-500',
+      'form_submission': 'text-purple-500',
+      'scroll_depth': 'text-orange-500',
       'purchase': 'text-success',
       'login': 'text-primary',
       'support': 'text-warning',
@@ -50,7 +58,7 @@ const CustomerActivityFeed = ({ activities }) => {
       </div>
 
       <div className="space-y-4 max-h-96 overflow-y-auto scrollbar-hide">
-        {activities.map((activity) => (
+        {activities && activities.length > 0 ? activities.map((activity) => (
           <div key={activity.id} className="flex items-start space-x-3 rtl:space-x-reverse p-3 rounded-lg hover:bg-surface-700 transition-colors duration-200">
             <div className={`w-8 h-8 rounded-full bg-surface-700 flex items-center justify-center ${getActivityColor(activity.type)}`}>
               <Icon name={getActivityIcon(activity.type)} size={16} />
@@ -59,7 +67,7 @@ const CustomerActivityFeed = ({ activities }) => {
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-text-primary truncate">
-                  {activity.customerName}
+                  {activity.customer}
                 </p>
                 <span className="text-xs text-text-muted">
                   {formatTimeAgo(activity.timestamp)}
@@ -67,34 +75,45 @@ const CustomerActivityFeed = ({ activities }) => {
               </div>
               
               <p className="text-sm text-text-secondary mt-1">
-                {activity.description}
+                {activity.action}
               </p>
               
-              {activity.value && (
+              {activity.details && (
                 <div className="flex items-center space-x-2 rtl:space-x-reverse mt-2">
-                  <span className="text-xs bg-primary bg-opacity-20 text-primary px-2 py-1 rounded">
-                    {activity.value}
-                  </span>
-                  {activity.location && (
+                  {activity.details.page && (
+                    <span className="text-xs bg-primary bg-opacity-20 text-primary px-2 py-1 rounded">
+                      {activity.details.page}
+                    </span>
+                  )}
+                  {activity.details.duration && (
                     <span className="text-xs text-text-muted">
-                      <Icon name="MapPin" size={12} className="inline mr-1" />
-                      {activity.location}
+                      {activity.details.duration}s
+                    </span>
+                  )}
+                  {activity.details.depth && (
+                    <span className="text-xs text-text-muted">
+                      {activity.details.depth}%
                     </span>
                   )}
                 </div>
               )}
             </div>
           </div>
-        ))}
+        )) : (
+          <div className="text-center py-8 text-text-muted">
+            <Icon name="Activity" size={48} className="mx-auto mb-4 opacity-50" />
+            <p>هیچ فعالیتی یافت نشد</p>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 pt-4 border-t border-border">
         <div className="flex items-center justify-between text-sm">
           <span className="text-text-secondary">
-            Showing {activities.length} recent activities
+            نمایش {activities ? activities.length : 0} فعالیت اخیر
           </span>
           <button className="text-primary hover:text-primary-400 font-medium">
-            Load More
+            بارگذاری بیشتر
           </button>
         </div>
       </div>

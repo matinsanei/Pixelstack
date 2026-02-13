@@ -14,137 +14,41 @@
 
 @layer base {
   :root {
-    /* Primary Colors */
-    --color-primary: #0066CC; /* Professional blue */
-    --color-primary-50: #E6F2FF; /* Very light blue */
-    --color-primary-100: #CCE5FF; /* Light blue */
-    --color-primary-200: #99CCFF; /* Medium light blue */
-    --color-primary-300: #66B2FF; /* Medium blue */
-    --color-primary-400: #3399FF; /* Medium dark blue */
-    --color-primary-500: #0066CC; /* Primary blue */
-    --color-primary-600: #0052A3; /* Dark blue */
-    --color-primary-700: #003D7A; /* Darker blue */
-    --color-primary-800: #002952; /* Very dark blue */
-    --color-primary-900: #001429; /* Darkest blue */
-    --color-primary-foreground: #FFFFFF; /* white */
+    /* Primary Colors - Blue */
+    --color-primary: #1e40af;
+    --color-primary-foreground: #FFFFFF;
 
-    /* Secondary Colors */
-    --color-secondary: #4A5568; /* Neutral gray */
-    --color-secondary-50: #F7FAFC; /* Very light gray */
-    --color-secondary-100: #EDF2F7; /* Light gray */
-    --color-secondary-200: #E2E8F0; /* Medium light gray */
-    --color-secondary-300: #CBD5E0; /* Medium gray */
-    --color-secondary-400: #A0AEC0; /* Medium dark gray */
-    --color-secondary-500: #718096; /* Dark gray */
-    --color-secondary-600: #4A5568; /* Secondary gray */
-    --color-secondary-700: #2D3748; /* Darker gray */
-    --color-secondary-800: #1A202C; /* Very dark gray */
-    --color-secondary-900: #171923; /* Darkest gray */
-    --color-secondary-foreground: #FFFFFF; /* white */
-
-    /* Accent Colors */
-    --color-accent: #00D4AA; /* Vibrant teal */
-    --color-accent-50: #E6FFF9; /* Very light teal */
-    --color-accent-100: #CCFFF3; /* Light teal */
-    --color-accent-200: #99FFE7; /* Medium light teal */
-    --color-accent-300: #66FFDB; /* Medium teal */
-    --color-accent-400: #33FFCF; /* Medium dark teal */
-    --color-accent-500: #00D4AA; /* Accent teal */
-    --color-accent-600: #00AA88; /* Dark teal */
-    --color-accent-700: #008066; /* Darker teal */
-    --color-accent-800: #005544; /* Very dark teal */
-    --color-accent-900: #002B22; /* Darkest teal */
-    --color-accent-foreground: #FFFFFF; /* white */
-
-    /* Background Colors */
-    --color-background: #1A1A1A; /* Deep charcoal */
-    --color-background-50: #F5F5F5; /* Very light gray */
-    --color-background-100: #EBEBEB; /* Light gray */
-    --color-background-200: #D6D6D6; /* Medium light gray */
-    --color-background-300: #C2C2C2; /* Medium gray */
-    --color-background-400: #ADADAD; /* Medium dark gray */
-    --color-background-500: #999999; /* Dark gray */
-    --color-background-600: #666666; /* Darker gray */
-    --color-background-700: #333333; /* Very dark gray */
-    --color-background-800: #1A1A1A; /* Background charcoal */
-    --color-background-900: #0D0D0D; /* Darkest gray */
-
-    /* Surface Colors */
-    --color-surface: #2D2D2D; /* Elevated gray */
-    --color-surface-50: #F8F8F8; /* Very light gray */
-    --color-surface-100: #F0F0F0; /* Light gray */
-    --color-surface-200: #E0E0E0; /* Medium light gray */
-    --color-surface-300: #D1D1D1; /* Medium gray */
-    --color-surface-400: #C1C1C1; /* Medium dark gray */
-    --color-surface-500: #B2B2B2; /* Dark gray */
-    --color-surface-600: #808080; /* Darker gray */
-    --color-surface-700: #4D4D4D; /* Very dark gray */
-    --color-surface-800: #2D2D2D; /* Surface gray */
-    --color-surface-900: #1A1A1A; /* Darkest gray */
+    /* Background & Surface */
+    --color-background: #f8fafc;
+    --color-surface: #ffffff;
 
     /* Text Colors */
-    --color-text-primary: #FFFFFF; /* Pure white */
-    --color-text-secondary: #A0AEC0; /* Light gray */
-    --color-text-muted: #718096; /* Medium gray */
-    --color-text-disabled: #4A5568; /* Dark gray */
-
-    /* Status Colors */
-    --color-success: #48BB78; /* Positive green */
-    --color-success-50: #F0FFF4; /* Very light green */
-    --color-success-100: #C6F6D5; /* Light green */
-    --color-success-200: #9AE6B4; /* Medium light green */
-    --color-success-300: #68D391; /* Medium green */
-    --color-success-400: #48BB78; /* Success green */
-    --color-success-500: #38A169; /* Dark green */
-    --color-success-600: #2F855A; /* Darker green */
-    --color-success-700: #276749; /* Very dark green */
-    --color-success-800: #22543D; /* Darkest green */
-    --color-success-900: #1C4532; /* Deepest green */
-    --color-success-foreground: #FFFFFF; /* white */
-
-    --color-warning: #ED8936; /* Attention orange */
-    --color-warning-50: #FFFAF0; /* Very light orange */
-    --color-warning-100: #FEEBC8; /* Light orange */
-    --color-warning-200: #FBD38D; /* Medium light orange */
-    --color-warning-300: #F6AD55; /* Medium orange */
-    --color-warning-400: #ED8936; /* Warning orange */
-    --color-warning-500: #DD6B20; /* Dark orange */
-    --color-warning-600: #C05621; /* Darker orange */
-    --color-warning-700: #9C4221; /* Very dark orange */
-    --color-warning-800: #7B341E; /* Darkest orange */
-    --color-warning-900: #652B19; /* Deepest orange */
-    --color-warning-foreground: #FFFFFF; /* white */
-
-    --color-error: #F56565; /* Critical red */
-    --color-error-50: #FED7D7; /* Very light red */
-    --color-error-100: #FEB2B2; /* Light red */
-    --color-error-200: #FC8181; /* Medium light red */
-    --color-error-300: #F56565; /* Error red */
-    --color-error-400: #E53E3E; /* Dark red */
-    --color-error-500: #C53030; /* Darker red */
-    --color-error-600: #9B2C2C; /* Very dark red */
-    --color-error-700: #742A2A; /* Darkest red */
-    --color-error-800: #63171B; /* Deepest red */
-    --color-error-900: #521B1B; /* Ultra deep red */
-    --color-error-foreground: #FFFFFF; /* white */
+    --color-text-primary: #0f172a;
+    --color-text-secondary: #334155;
+    --color-text-muted: #64748b;
 
     /* Border Colors */
-    --color-border: rgba(255, 255, 255, 0.1); /* Subtle white border */
-    --color-border-light: rgba(255, 255, 255, 0.05); /* Very subtle border */
-    --color-border-medium: rgba(255, 255, 255, 0.15); /* Medium border */
-    --color-border-strong: rgba(255, 255, 255, 0.2); /* Strong border */
+    --color-border: #e2e8f0;
+    --color-border-light: #f1f5f9;
+  }
 
-    /* Shadow Colors */
-    --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.3); /* Card shadow */
-    --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.35); /* Medium shadow */
-    --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.4); /* Modal shadow */
-    --shadow-xl: 0 12px 24px rgba(0, 0, 0, 0.45); /* Large shadow */
+  .dark {
+    /* Primary Colors - Blue */
+    --color-primary: #3b82f6;
+    --color-primary-foreground: #FFFFFF;
 
-    /* Font Families */
-    --font-heading: 'Inter', sans-serif;
-    --font-body: 'Inter', sans-serif;
-    --font-caption: 'Inter', sans-serif;
-    --font-data: 'JetBrains Mono', monospace;
+    /* Background & Surface */
+    --color-background: #0f172a;
+    --color-surface: #1e293b;
+
+    /* Text Colors */
+    --color-text-primary: #f8fafc;
+    --color-text-secondary: #cbd5e1;
+    --color-text-muted: #94a3b8;
+
+    /* Border Colors */
+    --color-border: #334155;
+    --color-border-light: #1e293b;
   }
 
   * {
@@ -154,35 +58,20 @@
   body {
     @apply bg-background text-text-primary;
     font-family: 'Estedad', 'Inter', sans-serif !important;
-    font-feature-settings: "rlig" 1, "calt" 1;
-  }
-
-  h1, h2, h3, h4, h5, h6 {
-    @apply font-heading;
-    font-family: 'Estedad', 'Inter', sans-serif !important;
-  }
-
-  .font-data {
-    font-family: var(--font-data);
-  }
-
-  /* Force Estedad for all elements except code, pre, .font-data */
-  :not(code):not(pre):not(.font-data) {
-    font-family: 'Estedad', 'Inter', sans-serif !important;
   }
 }
 
 @layer components {
   .card {
-    @apply bg-surface border border-border rounded-lg shadow-sm;
+    @apply bg-surface border border-border rounded-xl shadow-sm transition-colors duration-300;
   }
 
   .btn-primary {
-    @apply bg-primary text-primary-foreground hover:bg-primary-600 focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 focus:ring-offset-background;
+    @apply bg-primary text-primary-foreground hover:bg-primary-600 focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
   }
 
   .btn-secondary {
-    @apply bg-secondary text-secondary-foreground hover:bg-secondary-600 focus:ring-2 focus:ring-secondary-500 focus:ring-offset-2 focus:ring-offset-background;
+    @apply bg-secondary text-secondary-foreground hover:bg-secondary-600 focus:ring-2 focus:ring-secondary-500 focus:ring-offset-2;
   }
 
   .text-gradient {
@@ -194,9 +83,12 @@
   }
 
   @keyframes pulse-subtle {
-    0%, 100% {
+
+    0%,
+    100% {
       opacity: 1;
     }
+
     50% {
       opacity: 0.8;
     }

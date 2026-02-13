@@ -36,22 +36,28 @@ const CustomerBehaviorHeatmap = ({ heatmapData = {} }) => {
       return Array(7).fill().map(() => Array(24).fill(0));
     }
 
+    // If data is already in 2D format, return as is
+    if (Array.isArray(rawData[0]) && rawData[0].length === 24) {
+      return rawData;
+    }
+
     // Create empty 7x24 grid
     const grid = Array(7).fill().map(() => Array(24).fill(0));
-    
+
     // Fill grid with data
     rawData.forEach(([day, hour, value]) => {
       if (day >= 0 && day < 7 && hour >= 0 && hour < 24) {
         grid[day][hour] = value || 0;
       }
     });
-    
+
     return grid;
   };
 
-  // Get and transform data based on selected timeframe
-  const timeframeData = heatmapData[selectedTimeframe] || [];
-  const currentData = transformHeatmapData(timeframeData);
+  // Get and transform data based on selected timeframe and metric
+  const timeframeData = heatmapData[selectedTimeframe] || {};
+  const metricData = timeframeData[selectedMetric] || [];
+  const currentData = transformHeatmapData(metricData);
   const flatData = currentData.flat();
   const maxValue = flatData.length > 0 ? Math.max(...flatData) : 1;
 

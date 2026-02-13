@@ -42,9 +42,9 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
     onCategoryClick(category);
   };
 
-  const sortedCategories = [...inventoryData].sort((a, b) => a.stockLevel - b.stockLevel);
-  const criticalCategories = inventoryData.filter(cat => cat.stockLevel < 20);
-  const reorderRecommendations = inventoryData.filter(cat => cat.needsReorder);
+  const sortedCategories = [...(inventoryData || [])].sort((a, b) => a.stockLevel - b.stockLevel);
+  const criticalCategories = (inventoryData || []).filter(cat => cat.stockLevel < 20);
+  const reorderRecommendations = (inventoryData || []).filter(cat => cat.needsReorder);
 
   return (
     <div className="card p-6">
@@ -120,10 +120,12 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
 
       {/* Heatmap View */}
       {viewMode === 'heatmap' && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-          {inventoryData.map(category => (
+        <>
+          {inventoryData && inventoryData.length > 0 ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
+              {inventoryData.map((category, index) => (
             <div
-              key={category.name}
+              key={`${category.name}-${index}`}
               className={`
                 relative p-4 rounded-lg border cursor-pointer transition-all duration-200
                 hover:shadow-md hover:scale-105
@@ -152,7 +154,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
                     {category.name}
                   </h3>
                   <p className="text-xs text-text-muted">
-                    {formatNumber(category.totalItems)} items
+                    {formatNumber(category.totalProducts)} items
                   </p>
                 </div>
               </div>
@@ -202,14 +204,24 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
             </div>
           ))}
         </div>
+          ) : (
+            <div className="text-center py-12">
+              <Icon name="Package" size={48} color="#A0AEC0" className="mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-text-primary mb-2">No Inventory Data</h3>
+              <p className="text-text-secondary">Inventory data is not available at the moment.</p>
+            </div>
+          )}
+        </>
       )}
 
       {/* List View */}
       {viewMode === 'list' && (
-        <div className="space-y-3 mb-6">
-          {sortedCategories.map(category => (
+        <>
+          {inventoryData && inventoryData.length > 0 ? (
+            <div className="space-y-3 mb-6">
+              {sortedCategories.map((category, index) => (
             <div
-              key={category.name}
+              key={`${category.name}-list-${index}`}
               className={`
                 flex items-center justify-between p-4 rounded-lg border cursor-pointer
                 transition-all duration-200 hover:bg-surface-700
@@ -227,7 +239,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
                 <div>
                   <h3 className="text-sm font-medium text-text-primary">{category.name}</h3>
                   <p className="text-xs text-text-muted">
-                    {formatNumber(category.totalProducts)} total items • {formatNumber(category.totalProducts - category.lowStockItems - category.outOfStockItems)} in stock
+                    {formatNumber(category.totalProducts)} total items • {formatNumber(category.inStock)} in stock
                   </p>
                 </div>
               </div>
@@ -270,6 +282,14 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
             </div>
           ))}
         </div>
+          ) : (
+            <div className="text-center py-12">
+              <Icon name="Package" size={48} color="#A0AEC0" className="mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-text-primary mb-2">No Inventory Data</h3>
+              <p className="text-text-secondary">Inventory data is not available at the moment.</p>
+            </div>
+          )}
+        </>
       )}
 
       {/* Reorder Recommendations */}
@@ -288,8 +308,8 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {reorderRecommendations.slice(0, 4).map(category => (
-              <div key={category.name} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
+            {reorderRecommendations.slice(0, 4).map((category, index) => (
+              <div key={`${category.name}-reorder-${index}`} className="flex items-center justify-between p-3 bg-surface-700 rounded-lg">
                 <div className="flex items-center space-x-3 rtl:space-x-reverse">
                   <Icon name={getCategoryIcon(category.name)} size={16} color="#A0AEC0" />
                   <div>

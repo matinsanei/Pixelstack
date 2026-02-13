@@ -26,6 +26,20 @@ spec:
   - host: admin.pixelstack.cloud
     http:
       paths:
+      - path: /graphql
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: saleor-api
+            port:
+              number: 8000
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: custom-api
+            port:
+              number: 3000
       - path: /
         pathType: Prefix
         backend:
@@ -66,7 +80,7 @@ spec:
           service:
             name: custom-api
             port:
-              number: 4000
+              number: 3000
   
   - host: cms.pixelstack.cloud
     http:

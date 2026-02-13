@@ -3,14 +3,26 @@
  * مدیریت تمام API calls به backend
  */
 
-const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://localhost/api';
+const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+
+// Log the API URL when the module is loaded
+console.log('🔧 Admin API Configuration:');
+console.log('   API_BASE_URL:', API_BASE_URL);
+console.log('   VITE_ADMIN_API_URL:', import.meta.env.VITE_ADMIN_API_URL);
+console.log('   Full API path example:', `${API_BASE_URL}/api/admin/sales/dashboard`);
 
 /**
  * Generic API call handler with error handling
  */
 async function apiCall(endpoint, options = {}) {
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    // Ensure endpoint starts with /api
+    const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
+    const url = `${API_BASE_URL}${fullEndpoint}`;
+    
+    console.log(`🌐 API Call: ${url}`);
+    
+    const response = await fetch(url, {
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
@@ -18,19 +30,22 @@ async function apiCall(endpoint, options = {}) {
       ...options,
     });
 
+    console.log(`📡 Response Status: ${response.status}`, response.statusText);
+
     if (!response.ok) {
       throw new Error(`API Error: ${response.status} ${response.statusText}`);
     }
 
     const data = await response.json();
-    
+
     if (!data.success) {
       throw new Error(data.message || 'API call failed');
     }
 
+    console.log(`✅ API Success:`, data);
     return data.data;
   } catch (error) {
-    console.error(`API Call Failed [${endpoint}]:`, error);
+    console.error(`❌ API Call Failed [${endpoint}]:`, error);
     throw error;
   }
 }

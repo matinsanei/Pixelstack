@@ -4,18 +4,43 @@ import Icon from '../../../components/AppIcon';
 const PredictiveAnalytics = ({ predictiveData = {} }) => {
   // Extract data from API format
   const {
+    modelAccuracy,
+    lastUpdated,
     nextPurchase = {},
     churnRisk = {},
     ltvPrediction = {},
     productRecommendation = {},
-    seasonalTrend = {}
+    seasonalTrend = {},
+    churn = {}
   } = predictiveData;
+
+  const formatTimeAgo = (timestamp) => {
+    if (!timestamp) return 'نامشخص';
+    const now = new Date();
+    const time = new Date(timestamp);
+    const diffInHours = Math.floor((now - time) / (1000 * 60 * 60));
+    return `${diffInHours} ساعت پیش`;
+  };
 
   return (
     <div className="card p-6">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold text-text-primary font-heading">تحلیل‌های پیش‌بینانه</h3>
-        <Icon name="Brain" size={20} color="#00D4AA" />
+        <div className="flex items-center space-x-4 rtl:space-x-reverse">
+          {modelAccuracy && (
+            <div className="flex items-center space-x-2 rtl:space-x-reverse text-sm text-text-secondary">
+              <Icon name="Target" size={16} />
+              <span>دقت مدل: {modelAccuracy}%</span>
+            </div>
+          )}
+          {lastUpdated && (
+            <div className="flex items-center space-x-2 rtl:space-x-reverse text-sm text-text-secondary">
+              <Icon name="Clock" size={16} />
+              <span>آخرین بروزرسانی: {formatTimeAgo(lastUpdated)}</span>
+            </div>
+          )}
+          <Icon name="Brain" size={20} color="#00D4AA" />
+        </div>
       </div>
 
       <div className="space-y-4">
@@ -83,28 +108,31 @@ const PredictiveAnalytics = ({ predictiveData = {} }) => {
         )}
 
         {/* Product Recommendation */}
-        {productRecommendation.prediction && (
+        {productRecommendation.topProducts && productRecommendation.topProducts.length > 0 && (
           <div className="p-4 bg-surface-700 rounded-lg border-l-4 border-primary">
             <div className="flex items-start justify-between mb-2">
               <div className="flex items-center space-x-3 rtl:space-x-reverse">
                 <div className="w-10 h-10 bg-primary bg-opacity-20 rounded-lg flex items-center justify-center">
                   <Icon name="Package" size={20} color="#0066CC" />
                 </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-text-primary">توصیه محصول</h4>
-                  <p className="text-xs text-text-muted">{productRecommendation.details || ''}</p>
+                <div className="flex-1">
+                  <h4 className="text-sm font-semibold text-text-primary">توصیه محصولات</h4>
+                  <div className="mt-2 space-y-1">
+                    {productRecommendation.topProducts.slice(0, 3).map((product, index) => (
+                      <div key={index} className="flex items-center justify-between text-xs">
+                        <span className="text-text-secondary">{product.name}</span>
+                        <span className="text-primary font-medium">{product.confidence}%</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-              <div className="text-right">
-                <div className="text-lg font-bold text-primary">{productRecommendation.prediction}</div>
-                <div className="text-xs text-text-secondary">اطمینان: {productRecommendation.confidence}</div>
               </div>
             </div>
           </div>
         )}
 
         {/* Seasonal Trend */}
-        {seasonalTrend.prediction && (
+        {seasonalTrend.trend && (
           <div className="p-4 bg-surface-700 rounded-lg border-l-4 border-warning">
             <div className="flex items-start justify-between mb-2">
               <div className="flex items-center space-x-3 rtl:space-x-reverse">
@@ -117,8 +145,8 @@ const PredictiveAnalytics = ({ predictiveData = {} }) => {
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-lg font-bold text-warning">{seasonalTrend.prediction}</div>
-                <div className="text-xs text-text-secondary">اطمینان: {seasonalTrend.confidence}</div>
+                <div className="text-lg font-bold text-warning">{seasonalTrend.trend}</div>
+                <div className="text-xs text-text-secondary">{seasonalTrend.period}</div>
               </div>
             </div>
           </div>

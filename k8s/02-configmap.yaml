@@ -44,7 +44,7 @@ data:
   TRAEFIK_DASHBOARD: "true"
   
   # API Endpoints
-  CUSTOM_API_URL: "http://custom-api:4000"
+  CUSTOM_API_URL: "http://api.pixelstack.cloud"
   STRAPI_API_URL: "http://strapi-enterprise:1337"
   ARTEMIS_API_URL: "http://artemis-api:5000"
   SALEOR_API_URL: "http://saleor-api:8000"

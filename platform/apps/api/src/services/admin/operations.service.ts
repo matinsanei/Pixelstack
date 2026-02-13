@@ -121,30 +121,6 @@ export const getPipelineData = async (): Promise<any[]> => {
       { id: 'shipped', count: 12, avgTime: 180, issues: 0, isBottleneck: false },
       { id: 'delivered', count: 10, avgTime: 240, issues: 0, isBottleneck: false },
     ];
-
-    // Group by status
-    const statusCounts: { [key: string]: number } = {};
-    orders.forEach((edge: any) => {
-      const status = edge.node.status || 'UNKNOWN';
-      statusCounts[status] = (statusCounts[status] || 0) + 1;
-    });
-
-    // Map to pipeline stages
-    const statusMap: { [key: string]: string } = {
-      'DRAFT': 'پیش‌نویس',
-      'UNFULFILLED': 'در انتظار پردازش',
-      'PARTIALLY_FULFILLED': 'در حال پردازش',
-      'FULFILLED': 'تکمیل شده',
-      'CANCELED': 'لغو شده',
-      'RETURNED': 'مرجوع شده',
-    };
-
-    return Object.entries(statusCounts).map(([status, count]) => ({
-      stage: statusMap[status] || status,
-      count,
-      percentage: orders.length > 0 ? (count / orders.length) * 100 : 0,
-      avgTime: '2.5h', // TODO: Calculate actual time
-    }));
   } catch (error) {
     logger.error('[Operations] Error fetching pipeline data:', error);
     return [];
@@ -205,61 +181,6 @@ export const getTeamActivity = async (limit: number = 20): Promise<any[]> => {
         }
       },
     ];
-    if (orders.length === 0) {
-      return [
-        {
-          id: 'mock-1',
-          type: 'order',
-          orderId: '#1001',
-          customer: 'علی محمدی',
-          status: 'جدید',
-          amount: 150000,
-          timestamp: new Date().toISOString(),
-          priority: 'high',
-        },
-        {
-          id: 'mock-2',
-          type: 'order',
-          orderId: '#1002',
-          customer: 'مریم احمدی',
-          status: 'در حال پردازش',
-          amount: 250000,
-          timestamp: new Date(Date.now() - 3600000).toISOString(),
-          priority: 'normal',
-        },
-        {
-          id: 'mock-3',
-          type: 'order',
-          orderId: '#1003',
-          customer: 'حسن رضایی',
-          status: 'تکمیل شده',
-          amount: 75000,
-          timestamp: new Date(Date.now() - 7200000).toISOString(),
-          priority: 'normal',
-        },
-      ];
-    }
-
-    return orders.map((edge: any) => {
-      const order = edge.node;
-      const statusMap: { [key: string]: string } = {
-        'UNFULFILLED': 'جدید',
-        'PARTIALLY_FULFILLED': 'در حال پردازش',
-        'FULFILLED': 'تکمیل شده',
-        'CANCELED': 'لغو شده',
-      };
-
-      return {
-        id: order.id,
-        type: 'order',
-        orderId: order.number,
-        customer: `${order.user?.firstName || ''} ${order.user?.lastName || ''}`.trim() || order.user?.email || 'کاربر ناشناس',
-        status: statusMap[order.status] || order.status,
-        amount: order.total?.gross?.amount || 0,
-        timestamp: order.created,
-        priority: order.status === 'UNFULFILLED' ? 'high' : 'normal',
-      };
-    });
   } catch (error) {
     logger.error('[Operations] Error fetching team activity:', error);
     return [];
@@ -271,32 +192,120 @@ export const getTeamActivity = async (limit: number = 20): Promise<any[]> => {
  */
 export const getInventoryAlerts = async (): Promise<any[]> => {
   try {
-    // Always return mock data for development
-    console.log('Returning mock inventory alerts data');
+    // Always return mock data for development - aggregated by category
+    console.log('Returning mock inventory alerts data (category-level)');
     return [
       {
-        id: 'mock-prod-1',
-        productName: 'گوشی موبایل سامسونگ',
-        currentStock: 5,
-        threshold: 10,
-        status: 'low',
-        warehouse: 'انبار مرکزی',
+        name: 'Electronics',
+        stockLevel: 75,
+        totalProducts: 1500,
+        inStock: 1125,
+        reserved: 225,
+        lowStockItems: 150,
+        outOfStockItems: 0,
+        needsReorder: false,
+        suggestedReorderQty: 0,
+        category: 'electronics',
+        trend: 'stable',
+        lastUpdated: new Date().toISOString(),
       },
       {
-        id: 'mock-prod-2',
-        productName: 'لپ تاپ ایسوس',
-        currentStock: 0,
-        threshold: 10,
-        status: 'out',
-        warehouse: 'انبار مرکزی',
+        name: 'Clothing',
+        stockLevel: 45,
+        totalProducts: 800,
+        inStock: 360,
+        reserved: 80,
+        lowStockItems: 360,
+        outOfStockItems: 0,
+        needsReorder: true,
+        suggestedReorderQty: 500,
+        category: 'clothing',
+        trend: 'down',
+        lastUpdated: new Date().toISOString(),
       },
       {
-        id: 'mock-prod-3',
-        productName: 'کیبورد مکانیکی',
-        currentStock: 3,
-        threshold: 10,
-        status: 'low',
-        warehouse: 'انبار جانبی',
+        name: 'Home & Garden',
+        stockLevel: 90,
+        totalProducts: 1200,
+        inStock: 1080,
+        reserved: 120,
+        lowStockItems: 0,
+        outOfStockItems: 0,
+        needsReorder: false,
+        suggestedReorderQty: 0,
+        category: 'home',
+        trend: 'up',
+        lastUpdated: new Date().toISOString(),
+      },
+      {
+        name: 'Sports',
+        stockLevel: 25,
+        totalProducts: 600,
+        inStock: 150,
+        reserved: 75,
+        lowStockItems: 375,
+        outOfStockItems: 0,
+        needsReorder: true,
+        suggestedReorderQty: 400,
+        category: 'sports',
+        trend: 'down',
+        lastUpdated: new Date().toISOString(),
+      },
+      {
+        name: 'Books',
+        stockLevel: 60,
+        totalProducts: 2000,
+        inStock: 1200,
+        reserved: 200,
+        lowStockItems: 600,
+        outOfStockItems: 0,
+        needsReorder: false,
+        suggestedReorderQty: 0,
+        category: 'books',
+        trend: 'stable',
+        lastUpdated: new Date().toISOString(),
+      },
+      {
+        name: 'Beauty',
+        stockLevel: 15,
+        totalProducts: 400,
+        inStock: 60,
+        reserved: 20,
+        lowStockItems: 320,
+        outOfStockItems: 0,
+        needsReorder: true,
+        suggestedReorderQty: 350,
+        category: 'beauty',
+        trend: 'down',
+        lastUpdated: new Date().toISOString(),
+      },
+      {
+        name: 'Automotive',
+        stockLevel: 85,
+        totalProducts: 300,
+        inStock: 255,
+        reserved: 30,
+        lowStockItems: 15,
+        outOfStockItems: 0,
+        needsReorder: false,
+        suggestedReorderQty: 0,
+        category: 'automotive',
+        trend: 'up',
+        lastUpdated: new Date().toISOString(),
+      },
+      {
+        name: 'Toys',
+        stockLevel: 35,
+        totalProducts: 900,
+        inStock: 315,
+        reserved: 90,
+        lowStockItems: 495,
+        outOfStockItems: 0,
+        needsReorder: true,
+        suggestedReorderQty: 600,
+        category: 'toys',
+        trend: 'down',
+        lastUpdated: new Date().toISOString(),
       },
     ];
   } catch (error) {

@@ -45,14 +45,14 @@ const Button = React.forwardRef(({
     const variantClasses = {
         primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        success: 'bg-success text-white hover:bg-opacity-90 active:bg-opacity-100 disabled:opacity-50',
-        danger: 'bg-error text-white hover:bg-opacity-90 active:bg-opacity-100 disabled:opacity-50',
-        warning: 'bg-warning text-primary-foreground hover:bg-opacity-90 active:bg-opacity-100 disabled:opacity-50',
-        info: 'bg-accent text-white hover:bg-opacity-90 active:bg-opacity-100 disabled:opacity-50',
-        ghost: 'hover:bg-primary hover:text-primary-foreground',
-        link: 'bg-transparent text-primary-foreground underline hover:text-primary-600 p-0',
-        outline: 'border border-input bg-background hover:bg-primary hover:text-primary-foreground',
-        text: 'bg-transparent text-primary-foreground hover:bg-surface hover:bg-opacity-50 active:bg-surface active:bg-opacity-70',
+        success: 'bg-success text-white hover:bg-success/90 active:bg-success disabled:opacity-50',
+        danger: 'bg-error text-white hover:bg-error/90 active:bg-error disabled:opacity-50',
+        warning: 'bg-warning text-primary-foreground hover:bg-warning/90 active:bg-warning disabled:opacity-50',
+        info: 'bg-accent text-white hover:bg-accent/90 active:bg-accent disabled:opacity-50',
+        ghost: 'hover:bg-background text-text-secondary hover:text-text-primary',
+        link: 'bg-transparent text-primary underline hover:text-primary/80 p-0',
+        outline: 'border border-border bg-transparent hover:bg-background text-text-secondary hover:text-text-primary',
+        text: 'bg-transparent text-text-muted hover:bg-background hover:text-text-primary',
     };
 
 
@@ -106,15 +106,15 @@ const Button = React.forwardRef(({
     };
 
     // Combine all classes
-    const classes = `
-                    ${baseClasses}
-                    ${sizeClasses[size] || sizeClasses.md}
-                    ${shapeClasses[shape] || shapeClasses.rounded}
-                    ${variantClasses[variant] || variantClasses.primary}
-                    ${widthClasses}
-                    ${disabledClasses}
-                    ${className}
-                    `;
+    const classes = [
+        baseClasses,
+        sizeClasses[size] || sizeClasses.md,
+        shapeClasses[shape] || shapeClasses.rounded,
+        variantClasses[variant] || variantClasses.primary,
+        widthClasses,
+        disabledClasses,
+        className
+    ].filter(Boolean).join(' ');
 
     return (
         <button
@@ -122,7 +122,10 @@ const Button = React.forwardRef(({
             type={type}
             className={classes}
             disabled={disabled || loading}
-            onClick={onClick}
+            onClick={(e) => {
+                console.log(`🔘 Button Clicked: ${variant} variant`, rest['aria-label'] || '');
+                if (onClick) onClick(e);
+            }}
             {...rest}
         >
             {loading && loadingContent}

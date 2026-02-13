@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import Icon from '../../../components/AppIcon';
 
-const CohortAnalysis = ({ cohortData = {} }) => {
+const CohortAnalysis = ({ cohortData = [] }) => {
   const [selectedMetric, setSelectedMetric] = useState('retention');
   const [selectedPeriod, setSelectedPeriod] = useState('monthly');
 
   const metrics = [
-    { key: 'retention', label: 'Retention Rate', icon: 'Users', suffix: '%' },
-    { key: 'revenue', label: 'Revenue per Cohort', icon: 'DollarSign', suffix: ' IRR' },
-    { key: 'orders', label: 'Orders per Customer', icon: 'ShoppingCart', suffix: '' }
+    { key: 'retention', label: 'نرخ حفظ مشتری', icon: 'Users', suffix: '%' },
+    { key: 'revenue', label: 'درآمد هر گروه', icon: 'DollarSign', suffix: ' تومان' },
+    { key: 'orders', label: 'سفارش هر مشتری', icon: 'ShoppingCart', suffix: '' }
   ];
 
   const periods = [
-    { key: 'monthly', label: 'Monthly' },
-    { key: 'weekly', label: 'Weekly' }
+    { key: 'monthly', label: 'ماهانه' },
+    { key: 'weekly', label: 'هفتگی' }
   ];
 
   const getIntensityColor = (value, max, min) => {
@@ -25,21 +25,47 @@ const CohortAnalysis = ({ cohortData = {} }) => {
     return 'bg-surface-700 text-text-secondary';
   };
 
-  // Safe data extraction with defaults
-  const periodData = cohortData[selectedPeriod] || {};
-  const metricData = periodData[selectedMetric] || { data: [[]], cohorts: [], periods: [] };
-  const currentData = metricData;
-  const allValues = (currentData.data || [[]]).flat().filter(val => val !== null && val !== undefined);
+  // Transform API data to component format
+  const transformCohortData = (data) => {
+    if (!Array.isArray(data) || data.length === 0) {
+      return {
+        cohorts: [],
+        periods: [],
+        data: [[]]
+      };
+    }
+
+    const cohorts = data.map((item, index) => ({
+      name: item.month,
+      size: item.newCustomers || 0
+    }));
+    const periods = ['ماه ۱', 'ماه ۲', 'ماه ۳', 'ماه ۴', 'ماه ۵', 'ماه ۶'];
+
+    // For retention, use the retention rates
+    const retentionData = data.map(item => [
+      item.month1Retention || 0,
+      item.month2Retention || 0,
+      item.month3Retention || 0,
+      item.month4Retention || 0,
+      item.month5Retention || 0,
+      item.month6Retention || 0
+    ]);
+
+    return {
+      cohorts,
+      periods,
+      data: retentionData
+    };
+  };
+
+  const currentData = transformCohortData(cohortData);
+  const allValues = currentData.data.flat().filter(val => val !== null && val !== undefined && val > 0);
   const maxValue = allValues.length > 0 ? Math.max(...allValues) : 100;
   const minValue = allValues.length > 0 ? Math.min(...allValues) : 0;
 
   const formatValue = (value) => {
-    if (value === null) return '-';
-    const metric = metrics.find(m => m.key === selectedMetric);
-    if (selectedMetric === 'revenue') {
-      return `${(value / 1000).toFixed(0)}K${metric.suffix}`;
-    }
-    return `${value}${metric.suffix}`;
+    if (value === null || value === 0) return '-';
+    return `${value.toFixed(1)}${metrics.find(m => m.key === selectedMetric)?.suffix || ''}`;
   };
 
   return (
@@ -111,11 +137,11 @@ const CohortAnalysis = ({ cohortData = {} }) => {
                   `}
                   title={`${cohort.name} - ${currentData.periods[periodIndex]}: ${formatValue(value)}`}
                 >
-                  {value !== null && (
+                  {value !== null && value > 0 && (
                     <span className="truncate px-1">
-                      {selectedMetric === 'retention' ? `${value}%` : 
+                      {selectedMetric === 'retention' ? `${value.toFixed(1)}%` : 
                        selectedMetric === 'revenue' ? `${(value / 1000).toFixed(0)}K` : 
-                       value}
+                       value.toFixed(1)}
                     </span>
                   )}
                   

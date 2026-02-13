@@ -21,9 +21,9 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
   };
 
   const getChangeColor = () => {
-    if (changeType === 'positive') return 'text-emerald-600 bg-emerald-50';
-    if (changeType === 'negative') return 'text-red-600 bg-red-50';
-    return 'text-slate-600 bg-slate-50';
+    if (changeType === 'positive') return 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30';
+    if (changeType === 'negative') return 'text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30';
+    return 'text-text-secondary bg-background';
   };
 
   const getChangeIcon = () => {
@@ -52,39 +52,39 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
   };
 
   const getIconColor = () => {
-    if (changeType === 'positive') return 'text-emerald-600 bg-emerald-100';
-    if (changeType === 'negative') return 'text-rose-600 bg-rose-100';
-    return 'text-blue-600 bg-blue-100';
+    if (changeType === 'positive') return 'text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/50';
+    if (changeType === 'negative') return 'text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-900/50';
+    return 'text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/50';
   };
 
   const ChangeIcon = getChangeIcon();
   const IconComponent = getIconComponent();
 
   return (
-    <div className="group bg-white rounded-xl border border-slate-200 p-5 hover:shadow-lg hover:border-slate-300 transition-all duration-300 h-full flex flex-col">
+    <div className="group bg-surface rounded-xl border border-border p-5 hover:shadow-lg hover:border-slate-300 dark:hover:border-gray-600 transition-all duration-300 h-full flex flex-col">
       {/* Header with icon */}
       <div className="flex items-center gap-3 mb-4">
         <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${getIconColor()} transition-colors duration-300`}>
           <IconComponent size={20} strokeWidth={2.5} />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-slate-700 leading-tight">{title}</h3>
+          <h3 className="text-sm font-semibold text-text-secondary leading-tight">{title}</h3>
         </div>
       </div>
 
       {/* Value */}
       <div className="mb-3">
-        <div className="text-2xl font-bold text-slate-900 tracking-tight leading-none mb-3">
+        <div className="text-2xl font-bold text-text-primary tracking-tight leading-none mb-3">
           {formatValue(value)}{suffix}
         </div>
-        
+
         {/* Change indicator - compact single line */}
         <div className="flex items-center gap-2">
           <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold ${getChangeColor()}`}>
             <ChangeIcon size={11} strokeWidth={3} />
             <span>{Math.abs(change)}%</span>
           </div>
-          <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">vs last period</span>
+          <span className="text-[11px] text-text-muted font-medium whitespace-nowrap">vs last period</span>
         </div>
       </div>
 
@@ -100,7 +100,7 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
               <div
                 key={index}
                 className={`flex-1 bg-gradient-to-t ${getTrendGradient()} rounded-t-sm hover:opacity-80 transition-all duration-200 shadow-sm`}
-                style={{ 
+                style={{
                   height: `${height}%`,
                   minHeight: '6px'
                 }}

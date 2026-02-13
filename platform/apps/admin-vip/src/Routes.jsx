@@ -9,6 +9,7 @@ import FinancialPerformanceDashboard from "pages/financial-performance-dashboard
 import OperationsCommandCenter from "pages/operations-command-center";
 import CustomerIntelligenceHub from "pages/customer-intelligence-hub";
 import ProductCatalogManagement from "pages/product-catalog-management";
+import ApiTest from "pages/ApiTest";
 
 // The component for creating and editing products
 import ProductCreationManagement from "pages/product-creation-management"; 
@@ -41,6 +42,7 @@ const Routes = () => {
               <Route path="/operations-command-center" element={<OperationsCommandCenter />} />
               <Route path="/customer-intelligence-hub" element={<CustomerIntelligenceHub />} />
               <Route path="/product-catalog-management" element={<ProductCatalogManagement />} />
+              <Route path="/api-test" element={<ApiTest />} />
 
               {/* --- New and Updated Routes for Product Management --- */}
               <Route path="/dashboard/products/add" element={<ProductCreationManagement />} />

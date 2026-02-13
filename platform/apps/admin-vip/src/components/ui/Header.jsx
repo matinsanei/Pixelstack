@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import Icon from '../AppIcon';
 import Button from './Button';
@@ -16,11 +16,26 @@ const NAV_ITEMS = [
 const Header = () => {
   const { pathname } = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
 
   const activeItem = NAV_ITEMS.find((item) => item.path === pathname);
 
+  useEffect(() => {
+    console.log('🎨 Applying theme class:', theme);
+    const root = window.document.documentElement;
+    root.classList.remove('light', 'dark');
+    root.classList.add(theme);
+    localStorage.setItem('theme', theme);
+  }, [theme]);
+
+  const toggleTheme = (source = 'unknown') => {
+    const newTheme = theme === 'light' ? 'dark' : 'light';
+    console.log(`🌓 Toggling theme to: ${newTheme} (source: ${source})`);
+    setTheme(newTheme);
+  };
+
   return (
-    <header className="fixed top-0 inset-x-0 z-50 bg-white border-b border-slate-200 shadow-sm">
+    <header className="fixed top-0 inset-x-0 z-50 bg-surface border-b border-border shadow-sm dark:shadow-2xl transition-colors duration-300">
       <div className="flex items-center justify-between px-6 py-4 h-16">
         {/* Logo */}
         <div className="flex items-center space-x-4">
@@ -28,8 +43,8 @@ const Header = () => {
             <Icon name="Zap" size={24} color="#FFFFFF" />
           </div>
           <div className="flex flex-col">
-            <span className="text-xl font-bold text-slate-900">PixelStack</span>
-            <span className="text-xs text-slate-500 font-medium">Enterprise Dashboard</span>
+            <span className="text-xl font-bold text-text-primary">PixelStack</span>
+            <span className="text-xs text-text-muted font-medium">Enterprise Dashboard</span>
           </div>
         </div>
 
@@ -42,14 +57,16 @@ const Header = () => {
               <Link
                 key={index}
                 to={path}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-lg transition-all duration-200 font-medium ${
-                  isActive
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-lg transition-all duration-200 font-medium ${isActive
+                  ? 'bg-primary text-primary-foreground shadow-md'
+                  : 'text-text-secondary hover:text-text-primary hover:bg-background'
+                  }`}
                 title={desc}
               >
-                <Icon name={icon} size={18} color={isActive ? '#FFFFFF' : '#64748b'} />
+                <Icon
+                  name={icon}
+                  className={isActive ? 'text-primary-foreground' : 'text-text-muted group-hover:text-text-primary'}
+                />
                 <span className="text-sm">{label}</span>
               </Link>
             );
@@ -60,43 +77,66 @@ const Header = () => {
         <div className="flex items-center space-x-4">
           <Button
             variant="ghost"
-            className="xl:hidden p-2"
+            onClick={toggleTheme}
+            className="p-2 transition-colors duration-200"
+            aria-label="Toggle theme"
+          >
+            <Icon
+              name={theme === 'light' ? 'Moon' : 'Sun'}
+              size={20}
+              className="text-text-secondary"
+            />
+          </Button>
+
+          <Button
+            variant="ghost"
+            className="xl:hidden p-2 text-text-secondary"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open menu"
           >
-            <Icon name="Menu" size={24} color="#64748b" />
+            <Icon name="Menu" size={24} />
           </Button>
 
           <div className="hidden md:flex items-center space-x-3">
-            <div className="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center">
-              <Icon name="User" size={16} color="#64748b" />
+            <div className="w-8 h-8 bg-background rounded-full flex items-center justify-center border border-border">
+              <Icon name="User" size={16} className="text-text-secondary" />
             </div>
-            <span className="text-sm font-medium text-slate-700">Admin</span>
+            <span className="text-sm font-medium text-text-primary">Admin</span>
           </div>
         </div>
       </div>
 
       {/* Mobile Menu */}
       {mobileMenuOpen && (
-        <div className="xl:hidden fixed inset-0 z-50 bg-white flex flex-col shadow-xl">
-          <div className="flex items-center justify-between p-6 border-b border-slate-200">
+        <div className="xl:hidden fixed inset-0 z-50 bg-surface flex flex-col shadow-xl dark:shadow-2xl transition-colors duration-300">
+          <div className="flex items-center justify-between p-6 border-b border-border">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
                 <Icon name="Zap" size={24} color="#FFFFFF" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">PixelStack</h1>
-                <span className="text-xs text-slate-500 font-medium">Enterprise Dashboard</span>
+                <h1 className="text-xl font-bold text-text-primary">PixelStack</h1>
+                <span className="text-xs text-text-muted font-medium">Enterprise Dashboard</span>
               </div>
             </div>
-            <Button
-              variant="ghost"
-              className="p-2"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Close menu"
-            >
-              <Icon name="X" size={24} color="#64748b" />
-            </Button>
+            <div className="flex items-center space-x-2">
+              <Button
+                variant="ghost"
+                onClick={() => toggleTheme('mobile-nav')}
+                className="p-2 text-text-secondary"
+                aria-label="Toggle theme"
+              >
+                <Icon name={theme === 'light' ? 'Moon' : 'Sun'} size={20} />
+              </Button>
+              <Button
+                variant="ghost"
+                className="p-2 text-slate-600 dark:text-gray-300"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+              >
+                <Icon name="X" size={24} />
+              </Button>
+            </div>
           </div>
 
           <nav className="flex-1 p-6">
@@ -108,17 +148,20 @@ const Header = () => {
                   <Link
                     key={index}
                     to={path}
-                    className={`flex items-center space-x-3 p-4 rounded-lg transition-all duration-200 ${
-                      isActive
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                    className={`flex items-center space-x-3 p-4 rounded-lg transition-all duration-200 ${isActive
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-text-secondary hover:text-text-primary hover:bg-background'
+                      }`}
                     onClick={() => setMobileMenuOpen(false)}
                   >
-                    <Icon name={icon} size={20} color={isActive ? '#FFFFFF' : '#64748b'} />
+                    <Icon
+                      name={icon}
+                      size={20}
+                      className={isActive ? 'text-primary-foreground' : 'text-text-muted'}
+                    />
                     <div className="flex-1">
                       <div className="font-medium">{label}</div>
-                      <div className="text-sm text-slate-500">{desc}</div>
+                      <div className="text-sm text-text-muted">{desc}</div>
                     </div>
                   </Link>
                 );
@@ -127,14 +170,14 @@ const Header = () => {
           </nav>
 
           {/* User Section */}
-          <div className="p-6 border-t border-slate-200">
+          <div className="p-6 border-t border-border">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center">
-                <Icon name="User" size={20} color="#64748b" />
+              <div className="w-10 h-10 bg-background rounded-full flex items-center justify-center border border-border">
+                <Icon name="User" size={20} className="text-text-secondary" />
               </div>
               <div>
-                <div className="font-medium text-slate-900">Admin User</div>
-                <div className="text-sm text-slate-500">admin@company.com</div>
+                <div className="font-medium text-text-primary">Admin User</div>
+                <div className="text-sm text-text-muted">admin@company.com</div>
               </div>
             </div>
           </div>

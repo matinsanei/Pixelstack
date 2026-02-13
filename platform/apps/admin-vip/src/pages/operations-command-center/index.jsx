@@ -5,58 +5,14 @@ import MetricsStrip from './components/MetricsStrip';
 import OrderPipelineVisualization from './components/OrderPipelineVisualization';
 import AlertFeed from './components/AlertFeed';
 import InventoryHeatmap from './components/InventoryHeatmap';
+import { operationsApi } from '../../services/adminApi';
 import { useDashboard } from '../../hooks/useAdminApi';
 import { LoadingSpinner, ErrorDisplay } from '../../components/LoadingStates';
 
 const OperationsCommandCenter = () => {
-  const getOperationsDashboardFromWorpen = useCallback(async () => {
-    const endpoint = '/api/admin/operations/dashboard';
-    const response = await fetch(endpoint, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      const errorMsg = `Worpen API Error: ${response.status} ${response.statusText}`;
-      console.error('❌ API Response Error:', errorMsg);
-      throw new Error(errorMsg);
-    }
-
-    const data = await response.json();
-    
-    if (!data.success) {
-      const errorMsg = data.message || 'Worpen API call failed';
-      console.error('❌ API Success Flag False:', errorMsg);
-      throw new Error(errorMsg);
-    }
-
-    // Validate required data
-    const requiredFields = {
-      'kpis': Array.isArray(data.data?.kpis), // Accept any array, even empty
-      'pipelineData': Array.isArray(data.data?.pipelineData), // Accept any array, even empty
-      'teamActivity': Array.isArray(data.data?.teamActivity), // Accept any array, even empty
-      'inventoryAlerts': Array.isArray(data.data?.inventoryAlerts) // Accept any array, even empty
-    };
-
-    const missingFields = Object.entries(requiredFields)
-      .filter(([_, isValid]) => !isValid)
-      .map(([field]) => field);
-
-    if (missingFields.length > 0) {
-      console.error('❌ CRITICAL DATA VALIDATION ERROR - Missing or invalid fields:', missingFields);
-      console.error('📋 Received data structure:', JSON.stringify(data.data, null, 2));
-      throw new Error(`Required data missing or invalid: ${missingFields.join(', ')}`);
-    }
-
-    console.log('✅ All operations data validated successfully');
-    return data.data;
-  }, []);
-
   // 🔌 Connect to API
-  const { data: dashboardData, loading, error, refetch } = useDashboard(getOperationsDashboardFromWorpen);
-  
+  const { data: dashboardData, loading, error, refetch } = useDashboard(operationsApi.getDashboard);
+
   const [refreshInterval, setRefreshInterval] = useState(30);
   const [alertFilter, setAlertFilter] = useState('all');
   const [currentShift, setCurrentShift] = useState('morning');
@@ -87,6 +43,17 @@ const OperationsCommandCenter = () => {
 
   // Extract inventory data from API
   const inventoryData = dashboardData?.inventoryAlerts || [];
+
+  // Debug logging
+  useEffect(() => {
+    if (dashboardData) {
+      console.log('Operations dashboard data received:', dashboardData);
+      console.log('Operations KPIs:', dashboardData?.kpis);
+      console.log('Operations pipeline data:', dashboardData?.pipelineData);
+      console.log('Operations team activity:', dashboardData?.teamActivity);
+      console.log('Operations inventory alerts:', dashboardData?.inventoryAlerts);
+    }
+  }, [dashboardData]);
 
   // Auto-refresh simulation
   useEffect(() => {
@@ -172,7 +139,7 @@ const OperationsCommandCenter = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      
+
       <main className="pt-16">
         {/* Global Control Bar */}
         <GlobalControlBar
