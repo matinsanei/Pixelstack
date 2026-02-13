@@ -256,24 +256,75 @@ export const customerEngagementData = [
 
 export const heatmapData = {
   week: {
-    purchases: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 50))),
-    visits: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 100))),
-    engagement: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 30))),
-    support: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 10)))
+    purchases: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 10) % 50))),
+    visits: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 20) % 100))),
+    engagement: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 5) % 30))),
+    support: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 2) % 10)))
   },
   month: {
-    purchases: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 200))),
-    visits: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 400))),
-    engagement: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 120))),
-    support: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 40)))
+    purchases: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 50) % 200))),
+    visits: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 100) % 400))),
+    engagement: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 30) % 120))),
+    support: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 10) % 40)))
   },
   quarter: {
-    purchases: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 800))),
-    visits: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 1600))),
-    engagement: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 480))),
-    support: Array(7).fill().map(() => Array(24).fill().map(() => Math.floor(Math.random() * 160)))
+    purchases: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 200) % 800))),
+    visits: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 400) % 1600))),
+    engagement: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 120) % 480))),
+    support: Array(7).fill().map((_, i) => Array(24).fill().map((_, j) => ((i * j + 40) % 160)))
   }
 };
+
+export const customerKPIs = [
+  {
+    title: 'تعداد کل مشتریان',
+    value: '۱۲,۴۵۰',
+    change: 12.5,
+    trend: 'up',
+    icon: 'Users',
+    color: 'blue'
+  },
+  {
+    title: 'نرخ بازگشت مشتری',
+    value: '۶۸.۴٪',
+    change: 5.2,
+    trend: 'up',
+    icon: 'RefreshCw',
+    color: 'purple'
+  },
+  {
+    title: 'ارزش طول عمر (LTV)',
+    value: '۴۵,۰۰۰,۰۰۰ تومان',
+    change: 8.7,
+    trend: 'up',
+    icon: 'DollarSign',
+    color: 'emerald'
+  },
+  {
+    title: 'میانگین سبد خرید',
+    value: '۸,۵۰۰,۰۰۰ تومان',
+    change: -2.3,
+    trend: 'down',
+    icon: 'ShoppingBag',
+    color: 'amber'
+  },
+  {
+    title: 'مشتریان فعال',
+    value: '۸,۹۲۰',
+    change: 15.3,
+    trend: 'up',
+    icon: 'UserCheck',
+    color: 'indigo'
+  },
+  {
+    title: 'شاخص رضایت (NPS)',
+    value: '۷۴',
+    change: 4.1,
+    trend: 'up',
+    icon: 'Smile',
+    color: 'pink'
+  }
+];
 
 export const predictiveData = {
   churn: {

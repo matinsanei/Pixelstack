@@ -47,25 +47,32 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
   const reorderRecommendations = (inventoryData || []).filter(cat => cat.needsReorder);
 
   return (
-    <div className="card p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary">Inventory Heatmap</h2>
-          <p className="text-sm text-text-secondary">
-            Stock levels across {inventoryData.length} categories
-          </p>
+    <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-8 shadow-xl">
+      <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center space-x-4 rtl:space-x-reverse">
+          <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+            <Icon name="Package" size={28} color="#FFFFFF" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-text-primary bg-gradient-to-r from-green-600 to-green-700 bg-clip-text text-transparent">
+              Inventory Heatmap
+            </h2>
+            <p className="text-sm text-text-secondary">
+              Stock levels across {inventoryData.length} categories
+            </p>
+          </div>
         </div>
         
         <div className="flex items-center space-x-4 rtl:space-x-reverse">
           {/* View Mode Toggle */}
-          <div className="flex items-center bg-surface-700 rounded-lg p-1">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-700 rounded-lg p-1 shadow-sm">
             <button
               onClick={() => setViewMode('heatmap')}
-              className={`px-3 py-1 rounded text-xs transition-colors ${
-                viewMode === 'heatmap' ?'bg-primary text-primary-foreground' :'text-text-secondary hover:text-text-primary'
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                viewMode === 'heatmap' ?'bg-white dark:bg-slate-800 text-primary shadow-md' :'text-text-secondary hover:text-text-primary'
               }`}
             >
-              <Icon name="Grid3x3" size={14} className="mr-1" />
+              <Icon name="Grid3x3" size={16} className="mr-2" />
               Heatmap
             </button>
             <button
@@ -130,7 +137,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
                 relative p-4 rounded-lg border cursor-pointer transition-all duration-200
                 hover:shadow-md hover:scale-105
                 ${selectedCategory === category.name 
-                  ? 'ring-2 ring-primary ring-opacity-50 border-primary' :'border-border hover:border-primary-500'
+                  ? 'ring-2 ring-primary ring-opacity-50 border-primary' :'border-slate-200 dark:border-slate-700 hover:border-primary-500'
                 }
               `}
               onClick={() => handleCategoryClick(category)}
@@ -226,7 +233,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
                 flex items-center justify-between p-4 rounded-lg border cursor-pointer
                 transition-all duration-200 hover:bg-surface-700
                 ${selectedCategory === category.name 
-                  ? 'ring-2 ring-primary ring-opacity-50 border-primary bg-surface-700' :'border-border hover:border-primary-500'
+                  ? 'ring-2 ring-primary ring-opacity-50 border-primary bg-surface-700' :'border-slate-200 dark:border-slate-700 hover:border-primary-500'
                 }
               `}
               onClick={() => handleCategoryClick(category)}
@@ -294,7 +301,7 @@ const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) =>
 
       {/* Reorder Recommendations */}
       {reorderRecommendations.length > 0 && (
-        <div className="mt-6 pt-6 border-t border-border">
+        <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-700">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-medium text-text-primary">
               Reorder Recommendations ({reorderRecommendations.length})

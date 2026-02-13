@@ -83,6 +83,26 @@ export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<K
         icon: 'Star',
         suffix: '/5',
         sparklineData: [0.85, 0.87, 0.89, 0.88, 0.91, 0.93, 0.92, 0.95]
+      },
+      {
+        title: 'نرخ بازگشت مشتری',
+        value: 68.5,
+        change: 3.2,
+        changeType: 'positive',
+        trend: 'up',
+        icon: 'RotateCcw',
+        suffix: '%',
+        sparklineData: [0.65, 0.67, 0.69, 0.68, 0.71, 0.73, 0.72, 0.75]
+      },
+      {
+        title: 'میزان ریزش مشتری',
+        value: 12.3,
+        change: -8.1,
+        changeType: 'positive',
+        trend: 'down',
+        icon: 'UserMinus',
+        suffix: '%',
+        sparklineData: [0.15, 0.13, 0.11, 0.12, 0.09, 0.07, 0.08, 0.05]
       }
     ];
 
@@ -402,34 +422,39 @@ export const getPerformanceAlerts = async (): Promise<any[]> => {
  */
 export const getComparativeMetrics = async (): Promise<any[]> => {
   try {
-    // Mock comparative metrics for development
+    // Mock comparative metrics for development - updated to match API structure
     return [
       {
-        id: 'comp-001',
-        area: 'فروش ماهانه',
-        description: 'درآمد کل فروش در ماه جاری',
+        metric: 'فروش ماهانه',
         current: 125000000,
         previous: 110000000,
-        change: 13.6,
-        type: 'currency'
+        yearAgo: 95000000,
+        changeVsPrevious: 13.6,
+        changeVsYearAgo: 31.6
       },
       {
-        id: 'comp-002',
-        area: 'تعداد سفارشات',
-        description: 'کل سفارشات ثبت شده',
+        metric: 'تعداد سفارشات',
         current: 1250,
         previous: 1150,
-        change: 8.7,
-        type: 'number'
+        yearAgo: 980,
+        changeVsPrevious: 8.7,
+        changeVsYearAgo: 27.6
       },
       {
-        id: 'comp-003',
-        area: 'مشتریان جدید',
-        description: 'تعداد مشتریان جدید ثبت نام کرده',
+        metric: 'مشتریان جدید',
         current: 450,
         previous: 380,
-        change: 18.4,
-        type: 'number'
+        yearAgo: 320,
+        changeVsPrevious: 18.4,
+        changeVsYearAgo: 40.6
+      },
+      {
+        metric: 'میانگین ارزش سفارش',
+        current: 100000,
+        previous: 95650,
+        yearAgo: 85000,
+        changeVsPrevious: 4.5,
+        changeVsYearAgo: 17.6
       }
     ];
   } catch (error) {

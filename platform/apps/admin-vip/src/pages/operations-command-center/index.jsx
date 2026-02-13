@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
-import GlobalControlBar from './components/GlobalControlBar';
 import MetricsStrip from './components/MetricsStrip';
 import OrderPipelineVisualization from './components/OrderPipelineVisualization';
 import AlertFeed from './components/AlertFeed';
@@ -13,10 +12,6 @@ const OperationsCommandCenter = () => {
   // 🔌 Connect to API
   const { data: dashboardData, loading, error, refetch } = useDashboard(operationsApi.getDashboard);
 
-  const [refreshInterval, setRefreshInterval] = useState(30);
-  const [alertFilter, setAlertFilter] = useState('all');
-  const [currentShift, setCurrentShift] = useState('morning');
-  const [connectionStatus, setConnectionStatus] = useState('connected');
   const [selectedMetric, setSelectedMetric] = useState(null);
 
   // 📊 Extract data from API
@@ -54,28 +49,6 @@ const OperationsCommandCenter = () => {
       console.log('Operations inventory alerts:', dashboardData?.inventoryAlerts);
     }
   }, [dashboardData]);
-
-  // Auto-refresh simulation
-  useEffect(() => {
-    const interval = setInterval(() => {
-      // Simulate real-time updates
-      setConnectionStatus(prev => prev === 'connected' ? 'connected' : 'connected');
-    }, refreshInterval * 1000);
-
-    return () => clearInterval(interval);
-  }, [refreshInterval]);
-
-  const handleRefreshIntervalChange = (interval) => {
-    setRefreshInterval(interval);
-  };
-
-  const handleAlertFilterChange = (filter) => {
-    setAlertFilter(filter);
-  };
-
-  const handleShiftChange = (shift) => {
-    setCurrentShift(shift);
-  };
 
   const handleMetricClick = (metricType) => {
     setSelectedMetric(metricType);
@@ -141,17 +114,6 @@ const OperationsCommandCenter = () => {
       <Header />
 
       <main className="pt-16">
-        {/* Global Control Bar */}
-        <GlobalControlBar
-          onRefreshIntervalChange={handleRefreshIntervalChange}
-          onAlertFilterChange={handleAlertFilterChange}
-          onShiftChange={handleShiftChange}
-          refreshInterval={refreshInterval}
-          alertFilter={alertFilter}
-          currentShift={currentShift}
-          connectionStatus={connectionStatus}
-        />
-
         {/* Primary Metrics Strip */}
         <MetricsStrip
           metrics={metrics}
@@ -159,9 +121,9 @@ const OperationsCommandCenter = () => {
         />
 
         {/* Main Dashboard Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 p-6">
+        <div className="max-w-[1600px] mx-auto grid grid-cols-1 xl:grid-cols-4 gap-8 px-6">
           {/* Main Dashboard Area (12 cols equivalent) */}
-          <div className="xl:col-span-3 space-y-6">
+          <div className="xl:col-span-3 space-y-8">
             {/* Order Pipeline Visualization */}
             <OrderPipelineVisualization
               pipelineData={pipelineData}
@@ -181,7 +143,7 @@ const OperationsCommandCenter = () => {
             <div className="sticky top-24">
               <AlertFeed
                 alerts={alerts}
-                filter={alertFilter}
+                filter="all"
                 onAlertClick={handleAlertClick}
                 onAlertDismiss={handleAlertDismiss}
               />

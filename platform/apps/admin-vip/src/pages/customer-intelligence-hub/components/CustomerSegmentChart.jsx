@@ -46,7 +46,7 @@ const CustomerSegmentChart = ({ data = [] }) => {
   };
 
   return (
-    <div className="card p-6">
+    <div className="card p-8">
       <h3 className="text-lg font-semibold text-text-primary mb-6 font-heading">Customer Segments</h3>
       <div className="h-80">
         <ResponsiveContainer width="100%" height="100%">

@@ -54,16 +54,24 @@ const SalesAnalyticsDashboard = () => {
         { date: '2026-02-05', revenue: 165000000, target: 155000000 }
       ];
   
-  const funnelData = dashboardData?.funnel || [];
+  const funnelData = Array.isArray(dashboardData?.funnel) && dashboardData.funnel.length > 0
+    ? dashboardData.funnel
+    : [
+        { name: 'Visitors', value: 10000, dropOff: 0 },
+        { name: 'Leads', value: 7500, dropOff: 2500 },
+        { name: 'Cart', value: 4500, dropOff: 3000 },
+        { name: 'Checkout', value: 3200, dropOff: 1300 },
+        { name: 'Completed', value: 2800, dropOff: 400 }
+      ];
   
   const topProducts = Array.isArray(dashboardData?.topProducts) && dashboardData.topProducts.length > 0
     ? dashboardData.topProducts
     : [
-        { id: 1, name: 'گوشی موبایل سامسونگ', sales: 245000000, units: 450, growth: 15.3 },
-        { id: 2, name: 'لپ تاپ ایسوس', sales: 198000000, units: 120, growth: 12.8 },
-        { id: 3, name: 'هدفون بلوتوثی', sales: 156000000, units: 890, growth: 8.5 },
-        { id: 4, name: 'کیبورد مکانیکی', sales: 134000000, units: 670, growth: 6.2 },
-        { id: 5, name: 'ماوس گیمینگ', sales: 112000000, units: 1200, growth: 4.1 }
+        { id: 1, name: 'Samsung Mobile Phone', sales: 245000000, units: 450, growth: 15.3 },
+        { id: 2, name: 'Asus Laptop', sales: 198000000, units: 120, growth: 12.8 },
+        { id: 3, name: 'Bluetooth Headphones', sales: 156000000, units: 890, growth: 8.5 },
+        { id: 4, name: 'Mechanical Keyboard', sales: 134000000, units: 670, growth: 6.2 },
+        { id: 5, name: 'Gaming Mouse', sales: 112000000, units: 1200, growth: 4.1 }
       ];
   
   const regionalPerformance = dashboardData?.regional || [];
@@ -134,7 +142,7 @@ const SalesAnalyticsDashboard = () => {
   };
 
   const saveCurrentView = () => {
-    const viewName = prompt('نام نما را وارد کنید:');
+    const viewName = prompt('Enter view name:');
     if (viewName) {
       const newView = {
         id: Date.now(),
@@ -187,16 +195,16 @@ const SalesAnalyticsDashboard = () => {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-8">
             <div>
               <h1 className="text-3xl font-bold text-text-primary mb-2">
-                داشبورد تحلیل فروش
+                Sales Analytics Dashboard
               </h1>
               <p className="text-text-secondary font-medium">
-                هوش درآمد و ردیابی عملکرد فروش با قابلیت‌های تحلیل تعاملی
+                Revenue intelligence and sales performance tracking with interactive analytics capabilities
               </p>
             </div>
 
             <div className="flex items-center space-x-4 rtl:space-x-reverse mt-4 lg:mt-0">
               <div className="text-sm text-text-secondary font-medium">
-                آخرین به‌روزرسانی: {formatLastUpdated()}
+                Last updated: {formatLastUpdated()}
               </div>
 
               <div className="flex items-center space-x-2 rtl:space-x-reverse">
@@ -218,7 +226,7 @@ const SalesAnalyticsDashboard = () => {
                   className="flex items-center space-x-2 rtl:space-x-reverse"
                 >
                   <Icon name="Bookmark" size={16} />
-                  <span>ذخیره نما</span>
+                  <span>Save View</span>
                 </Button>
 
                 <Button
@@ -227,7 +235,7 @@ const SalesAnalyticsDashboard = () => {
                   className="flex items-center space-x-2 rtl:space-x-reverse"
                 >
                   <Icon name="Download" size={16} />
-                  <span>خروجی</span>
+                  <span>Export</span>
                 </Button>
               </div>
             </div>
@@ -238,7 +246,7 @@ const SalesAnalyticsDashboard = () => {
             <div className="mb-6">
               <div className="flex items-center space-x-3 rtl:space-x-reverse">
                 <Icon name="Eye" size={16} color="var(--color-text-secondary)" />
-                <span className="text-sm text-text-secondary">نماهای ذخیره شده:</span>
+                <span className="text-sm text-text-secondary">Saved views:</span>
                 <div className="flex items-center space-x-2 rtl:space-x-reverse">
                   {savedViews.map(view => (
                     <Button
@@ -258,7 +266,7 @@ const SalesAnalyticsDashboard = () => {
           {/* Loading State */}
           {loading && (
             <div className="py-12">
-              <LoadingSpinner message="در حال بارگذاری داشبورد فروش..." size="lg" />
+              <LoadingSpinner message="Loading sales dashboard..." size="lg" />
             </div>
           )}
 
@@ -275,7 +283,7 @@ const SalesAnalyticsDashboard = () => {
                 <div className="fixed inset-0 bg-background bg-opacity-50 backdrop-blur-sm z-50 flex items-center justify-center">
                   <div className="bg-surface rounded-lg p-6 flex items-center space-x-3 rtl:space-x-reverse">
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-                    <span className="text-text-primary">در حال بارگذاری داده‌ها...</span>
+                    <span className="text-text-primary">Loading data...</span>
                   </div>
                 </div>
               )}
@@ -327,7 +335,7 @@ const SalesAnalyticsDashboard = () => {
                     {/* Top Products */}
                     <div className="card p-6">
                       <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-lg font-semibold text-text-primary">محصولات پرفروش</h3>
+                        <h3 className="text-lg font-semibold text-text-primary">Top Products</h3>
                         <Button variant="ghost" className="p-2">
                           <Icon name="MoreHorizontal" size={16} />
                         </Button>
@@ -352,7 +360,7 @@ const SalesAnalyticsDashboard = () => {
                         )) : (
                           <div className="text-center py-4 text-text-secondary">
                             <Icon name="Package" size={24} className="mx-auto mb-2 opacity-50" />
-                            <p>داده‌ای برای نمایش وجود ندارد</p>
+                            <p>No data to display</p>
                           </div>
                         )}
                       </div>
@@ -361,7 +369,7 @@ const SalesAnalyticsDashboard = () => {
                     {/* Regional Performance */}
                     <div className="card p-6">
                       <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-lg font-semibold text-text-primary">عملکرد منطقه‌ای</h3>
+                        <h3 className="text-lg font-semibold text-text-primary">Regional Performance</h3>
                         <Button variant="ghost" className="p-2">
                           <Icon name="Map" size={16} />
                         </Button>
@@ -383,7 +391,7 @@ const SalesAnalyticsDashboard = () => {
                         )) : (
                           <div className="text-center py-4 text-text-secondary">
                             <Icon name="Map" size={24} className="mx-auto mb-2 opacity-50" />
-                            <p>داده عملکرد منطقه‌ای موجود نیست</p>
+                            <p>Regional performance data not available</p>
                           </div>
                         )}
                       </div>

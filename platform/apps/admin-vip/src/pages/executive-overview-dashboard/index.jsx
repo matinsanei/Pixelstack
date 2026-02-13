@@ -23,7 +23,7 @@ const ExecutiveOverviewDashboard = () => {
   // Extract data from API with fallbacks
   const memoizedData = useMemo(
     () => ({
-      kpiData: Array.isArray(dashboardData?.kpis)
+      kpiData: Array.isArray(dashboardData?.kpis) && dashboardData.kpis.length > 0
         ? dashboardData.kpis.map(kpi => ({
           title: kpi.title,
           value: kpi.value || 0,
@@ -31,9 +31,17 @@ const ExecutiveOverviewDashboard = () => {
           changeType: kpi.changeType || (kpi.change >= 0 ? 'positive' : 'negative'),
           trend: kpi.sparklineData || [],
           icon: kpi.icon || 'TrendingUp',
-          currency: kpi.currency
+          currency: kpi.currency,
+          suffix: kpi.suffix || ''
         }))
-        : [],
+        : [
+            { title: 'کل فروش', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'DollarSign', currency: 'IRR' },
+            { title: 'تعداد سفارشات', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'ShoppingCart' },
+            { title: 'مشتریان جدید', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'Users' },
+            { title: 'میانگین ارزش سفارش', value: 0, change: 0, changeType: 'negative', trend: [], icon: 'TrendingUp', currency: 'IRR' },
+            { title: 'نرخ تبدیل', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'Target', suffix: '%' },
+            { title: 'رضایت مشتری', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'Star', suffix: '/5' }
+          ],
       revenueData: [
         { month: 'فروردین', revenue: 850000000, forecast: 820000000, actual: 850000000 },
         { month: 'اردیبهشت', revenue: 920000000, forecast: 880000000, actual: 920000000 },
@@ -68,7 +76,14 @@ const ExecutiveOverviewDashboard = () => {
             { id: 2, name: 'محصول B', category: 'پوشاک', sales: 98000000, units: 567 },
             { id: 3, name: 'محصول C', category: 'خانه', sales: 76000000, units: 234 }
           ],
-      customerSegmentData: dashboardData?.customerSegments || [],
+      customerSegmentData: Array.isArray(dashboardData?.customerSegments) 
+        ? dashboardData.customerSegments.map(segment => ({
+            name: segment.segment,
+            value: segment.count || 0,
+            revenue: segment.value || 0,
+            percentage: segment.percentage || 0
+          }))
+        : [],
       comparativeMetricsData: Array.isArray(dashboardData?.comparative) ? dashboardData.comparative : [],
     }),
     [dashboardData],

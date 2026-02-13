@@ -69,7 +69,7 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
   };
 
   return (
-    <div className="card p-6">
+    <div className="card p-8">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold text-text-primary font-heading">مسیر مشتری</h3>
         <div className="flex items-center space-x-2 rtl:space-x-reverse text-sm text-text-secondary">

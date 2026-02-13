@@ -49,7 +49,7 @@ const CustomerActivityFeed = ({ activities }) => {
   };
 
   return (
-    <div className="card p-6">
+    <div className="card p-8 h-full flex flex-col">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold text-text-primary font-heading">Recent Activity</h3>
         <button className="text-primary hover:text-primary-400 text-sm font-medium">

@@ -27,7 +27,7 @@ const PerformanceAlerts = ({ alerts = [] }) => {
       case 'critical': return 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800';
       case 'warning': return 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800';
       case 'info': return 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800';
-      default: return 'bg-background border-border';
+      default: return 'bg-background border-border dark:border-slate-700';
     }
   };
 
@@ -52,14 +52,14 @@ const PerformanceAlerts = ({ alerts = [] }) => {
   };
 
   const filterOptions = [
-    { key: 'all', label: 'همه', count: alertCounts.all, color: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
-    { key: 'critical', label: 'بحرانی', count: alertCounts.critical, color: 'bg-red-100 text-red-700 hover:bg-red-200' },
-    { key: 'warning', label: 'هشدار', count: alertCounts.warning, color: 'bg-amber-100 text-amber-700 hover:bg-amber-200' },
-    { key: 'info', label: 'اطلاعات', count: alertCounts.info, color: 'bg-blue-100 text-blue-700 hover:bg-blue-200' },
+    { key: 'all', label: 'همه', count: alertCounts.all, color: 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600' },
+    { key: 'critical', label: 'بحرانی', count: alertCounts.critical, color: 'bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-800' },
+    { key: 'warning', label: 'هشدار', count: alertCounts.warning, color: 'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-800' },
+    { key: 'info', label: 'اطلاعات', count: alertCounts.info, color: 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-800' },
   ];
 
   return (
-    <div className="bg-surface rounded-lg border border-border p-6 transition-colors duration-300">
+    <div className="bg-surface rounded-lg border border-border dark:border-slate-700 p-6 transition-colors duration-300">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-semibold text-text-primary mb-1">Performance Alerts</h3>
@@ -78,7 +78,7 @@ const PerformanceAlerts = ({ alerts = [] }) => {
             key={option.key}
             onClick={() => setFilterType(option.key)}
             className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 flex items-center gap-1.5 ${filterType === option.key
-                ? `${option.color} ring-2 ring-offset-1 ring-slate-300`
+                ? `${option.color} ring-2 ring-offset-1 ring-slate-300 dark:ring-slate-600`
                 : `${option.color.replace('hover:', '')} opacity-60 hover:opacity-100`
               }`}
           >
@@ -135,7 +135,7 @@ const PerformanceAlerts = ({ alerts = [] }) => {
                     </div>
                   )}
                 </div>
-                <button className="text-slate-400 hover:text-slate-600 transition-colors">
+                <button className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors">
                   <Icon name="X" size={14} />
                 </button>
               </div>
@@ -145,8 +145,8 @@ const PerformanceAlerts = ({ alerts = [] }) => {
       </div>
 
       {filteredAlerts.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-slate-200">
-          <button className="w-full text-sm text-blue-600 font-medium hover:text-blue-700 transition-colors">
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+          <button className="w-full text-sm text-blue-600 dark:text-blue-400 font-medium hover:text-blue-700 dark:hover:text-blue-300 transition-colors">
             View all {filterType === 'all' ? '' : filterType + ' '}alerts ({filteredAlerts.length})
           </button>
         </div>

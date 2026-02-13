@@ -62,7 +62,7 @@ const CustomerBehaviorHeatmap = ({ heatmapData = {} }) => {
   const maxValue = flatData.length > 0 ? Math.max(...flatData) : 1;
 
   return (
-    <div className="card p-6">
+    <div className="card p-8 h-full flex flex-col">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
         <h3 className="text-lg font-semibold text-text-primary font-heading">Customer Behavior Heatmap</h3>
         

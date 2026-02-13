@@ -31,7 +31,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
       info: 'bg-primary bg-opacity-10 border-primary border-opacity-30',
       success: 'bg-success bg-opacity-10 border-success border-opacity-30'
     };
-    return backgrounds[severity] || 'bg-surface-700 border-border';
+    return backgrounds[severity] || 'bg-surface-700 border-slate-200 dark:border-slate-700';
   };
 
   const formatTimeAgo = (timestamp) => {
@@ -62,30 +62,43 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
   };
 
   return (
-    <div className="card p-4 h-full flex flex-col">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary">Alert Feed</h2>
-          <p className="text-sm text-text-secondary">
-            {sortedAlerts.length} active alerts
-          </p>
+    <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-6 h-full flex flex-col shadow-xl">
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center space-x-4 rtl:space-x-reverse">
+          <div className="w-12 h-12 bg-gradient-to-br from-orange-500 to-red-500 rounded-xl flex items-center justify-center shadow-lg">
+            <Icon name="Bell" size={24} color="#FFFFFF" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-text-primary bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
+              Alert Feed
+            </h2>
+            <p className="text-sm text-text-secondary">
+              {sortedAlerts.length} active alerts
+            </p>
+          </div>
         </div>
         <div className="flex items-center space-x-2 rtl:space-x-reverse">
-          <div className="w-2 h-2 bg-success rounded-full animate-pulse-subtle"></div>
-          <span className="text-xs text-text-muted">Live</span>
+          <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse shadow-lg ring-2 ring-white dark:ring-slate-800"></div>
+          <span className="text-xs text-text-secondary font-medium">Live</span>
         </div>
       </div>
 
       {/* Alert Statistics */}
-      <div className="grid grid-cols-4 gap-2 mb-4 p-3 bg-surface-700 rounded-lg">
+      <div className="grid grid-cols-4 gap-3 mb-6 p-4 bg-gradient-to-r from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-600 rounded-xl shadow-inner">
         {['critical', 'warning', 'info', 'success'].map(severity => {
           const count = alerts.filter(alert => alert.severity === severity).length;
+          const severityColors = {
+            critical: 'from-red-500 to-red-600',
+            warning: 'from-orange-500 to-orange-600',
+            info: 'from-blue-500 to-blue-600',
+            success: 'from-green-500 to-green-600'
+          };
           return (
             <div key={severity} className="text-center">
-              <div className={`text-lg font-bold font-data ${getSeverityColor(severity)}`}>
-                {count}
+              <div className={`w-12 h-12 mx-auto mb-2 bg-gradient-to-br ${severityColors[severity]} rounded-xl flex items-center justify-center shadow-lg`}>
+                <span className="text-white font-bold text-lg">{count}</span>
               </div>
-              <div className="text-xs text-text-muted capitalize">{severity}</div>
+              <div className="text-xs text-text-secondary font-medium capitalize">{severity}</div>
             </div>
           );
         })}
@@ -106,24 +119,24 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
             <div
               key={alert.id}
               className={`
-                border rounded-lg p-4 cursor-pointer transition-all duration-200
-                hover:shadow-md ${getSeverityBg(alert.severity)}
-                ${expandedAlert === alert.id ? 'ring-2 ring-primary ring-opacity-50' : ''}
+                border rounded-xl p-5 cursor-pointer transition-all duration-300
+                hover:shadow-xl hover:scale-102 backdrop-blur-sm ${getSeverityBg(alert.severity)}
+                ${expandedAlert === alert.id ? 'ring-2 ring-primary-500 ring-opacity-50 shadow-2xl' : 'shadow-lg'}
               `}
               onClick={() => handleAlertClick(alert)}
             >
-              <div className="flex items-start space-x-3 rtl:space-x-reverse">
-                <div className={`mt-0.5 ${getSeverityColor(alert.severity)}`}>
-                  <Icon name={getSeverityIcon(alert.severity)} size={16} />
+              <div className="flex items-start space-x-4 rtl:space-x-reverse">
+                <div className={`mt-1 p-2 rounded-lg ${getSeverityBg(alert.severity)} shadow-md`}>
+                  <Icon name={getSeverityIcon(alert.severity)} size={18} />
                 </div>
                 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-sm font-medium text-text-primary truncate">
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-base font-semibold text-text-primary">
                       {alert.title}
                     </h4>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse ml-2">
-                      <span className="text-xs text-text-muted">
+                    <div className="flex items-center space-x-3 rtl:space-x-reverse ml-3">
+                      <span className="text-xs text-text-secondary bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded-full font-medium">
                         {formatTimeAgo(alert.timestamp)}
                       </span>
                       {onAlertDismiss && (
@@ -132,15 +145,15 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
                             e.stopPropagation();
                             onAlertDismiss(alert.id);
                           }}
-                          className="text-text-muted hover:text-text-primary transition-colors"
+                          className="text-text-secondary hover:text-red-500 transition-colors p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
                         >
-                          <Icon name="X" size={14} />
+                          <Icon name="X" size={16} />
                         </button>
                       )}
                     </div>
                   </div>
                   
-                  <p className="text-sm text-text-secondary mb-2">
+                  <p className="text-sm text-text-secondary mb-3 leading-relaxed">
                     {alert.message}
                   </p>
 
@@ -159,7 +172,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
 
                   {/* Expanded Details */}
                   {expandedAlert === alert.id && alert.details && (
-                    <div className="mt-3 pt-3 border-t border-border border-opacity-50">
+                    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 border-opacity-50">
                       <div className="space-y-2">
                         {alert.details.affectedItems && (
                           <div>
@@ -203,7 +216,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
 
       {/* Footer Actions */}
       {sortedAlerts.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-border">
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
           <div className="flex items-center justify-between">
             <button className="text-sm text-text-secondary hover:text-text-primary transition-colors">
               Mark All as Read

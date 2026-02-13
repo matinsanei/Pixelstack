@@ -69,7 +69,7 @@ const CohortAnalysis = ({ cohortData = [] }) => {
   };
 
   return (
-    <div className="card p-6">
+    <div className="card p-8">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
         <h3 className="text-lg font-semibold text-text-primary font-heading">Cohort Analysis</h3>
         

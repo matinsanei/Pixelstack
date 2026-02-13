@@ -61,7 +61,7 @@ const KPICard = ({ title, value, change, changeType, icon, currency = '', suffix
   const IconComponent = getIconComponent();
 
   return (
-    <div className="group bg-surface rounded-xl border border-border p-5 hover:shadow-lg hover:border-slate-300 dark:hover:border-gray-600 transition-all duration-300 h-full flex flex-col">
+    <div className="group bg-surface rounded-xl border border-slate-200 dark:border-slate-700 p-5 hover:shadow-lg hover:border-slate-300 dark:hover:border-slate-600 transition-all duration-300 h-full flex flex-col">
       {/* Header with icon */}
       <div className="flex items-center gap-3 mb-4">
         <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${getIconColor()} transition-colors duration-300`}>

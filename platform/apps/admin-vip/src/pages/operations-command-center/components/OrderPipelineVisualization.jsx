@@ -29,20 +29,27 @@ const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
   };
 
   return (
-    <div className="card p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary">Live Order Pipeline</h2>
-          <p className="text-sm text-text-secondary">Real-time order flow visualization</p>
-        </div>
+    <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-8 shadow-xl">
+      <div className="flex items-center justify-between mb-8">
         <div className="flex items-center space-x-4 rtl:space-x-reverse">
+          <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+            <Icon name="Workflow" size={28} color="#FFFFFF" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-text-primary bg-gradient-to-r from-blue-600 to-blue-700 bg-clip-text text-transparent">
+              Live Order Pipeline
+            </h2>
+            <p className="text-sm text-text-secondary">Real-time order flow visualization</p>
+          </div>
+        </div>
+        <div className="flex items-center space-x-6 rtl:space-x-reverse">
           <div className="flex items-center space-x-2 rtl:space-x-reverse">
-            <div className="w-2 h-2 bg-error rounded-full animate-pulse-subtle"></div>
-            <span className="text-xs text-text-muted">Bottleneck</span>
+            <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse shadow-lg ring-2 ring-white dark:ring-slate-800"></div>
+            <span className="text-sm text-text-secondary font-medium">Bottleneck</span>
           </div>
           <div className="flex items-center space-x-2 rtl:space-x-reverse">
-            <div className="w-2 h-2 bg-success rounded-full"></div>
-            <span className="text-xs text-text-muted">Normal Flow</span>
+            <div className="w-3 h-3 bg-green-500 rounded-full shadow-lg ring-2 ring-white dark:ring-slate-800"></div>
+            <span className="text-sm text-text-secondary font-medium">Normal Flow</span>
           </div>
         </div>
       </div>
@@ -63,36 +70,38 @@ const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
                 >
                   {/* Stage Icon */}
                   <div className={`
-                    relative w-16 h-16 ${stage.color} rounded-full flex items-center justify-center
-                    transition-all duration-200 group-hover:scale-110
-                    ${isBottleneck ? 'ring-4 ring-error ring-opacity-50 animate-pulse' : ''}
+                    relative w-20 h-20 ${stage.color} rounded-2xl flex items-center justify-center
+                    transition-all duration-300 group-hover:scale-110 group-hover:shadow-2xl
+                    ${isBottleneck ? 'ring-4 ring-red-400 ring-opacity-50 animate-pulse shadow-red-500/25' : 'shadow-lg'}
                   `}>
-                    <Icon name={stage.icon} size={24} color="#FFFFFF" />
+                    <Icon name={stage.icon} size={28} color="#FFFFFF" />
                     {isBottleneck && (
-                      <div className="absolute -top-1 -right-1 w-4 h-4 bg-error rounded-full flex items-center justify-center">
-                        <Icon name="AlertTriangle" size={12} color="#FFFFFF" />
+                      <div className="absolute -top-2 -right-2 w-6 h-6 bg-gradient-to-br from-red-500 to-red-600 rounded-full flex items-center justify-center shadow-lg animate-bounce">
+                        <Icon name="AlertTriangle" size={14} color="#FFFFFF" />
                       </div>
                     )}
                   </div>
 
                   {/* Stage Name */}
-                  <div className="mt-3 text-center">
-                    <h3 className="text-sm font-medium text-text-primary">{stage.name}</h3>
-                    <p className="text-xs text-text-muted mt-1">
+                  <div className="mt-4 text-center">
+                    <h3 className="text-sm font-semibold text-text-primary group-hover:text-primary-600 transition-colors">
+                      {stage.name}
+                    </h3>
+                    <p className="text-sm text-text-secondary font-medium mt-1">
                       {formatNumber(stageData.count)} orders
                     </p>
                   </div>
 
                   {/* Progress Bar */}
-                  <div className="mt-2 w-20 h-2 bg-surface-700 rounded-full overflow-hidden">
+                  <div className="mt-3 w-24 h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden shadow-inner">
                     <div 
-                      className={`h-full ${stage.color} transition-all duration-500`}
+                      className={`h-full ${stage.color} transition-all duration-700 ease-out shadow-sm`}
                       style={{ width: `${Math.min(percentage, 100)}%` }}
                     ></div>
                   </div>
 
                   {/* Percentage */}
-                  <div className="mt-1 text-xs font-data text-text-secondary">
+                  <div className="mt-2 text-sm font-bold font-mono text-text-primary">
                     {percentage.toFixed(1)}%
                   </div>
                 </div>
@@ -100,10 +109,12 @@ const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
                 {/* Arrow Connector */}
                 {index < stages.length - 1 && (
                   <div className="flex-1 flex items-center justify-center px-4">
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <div className="flex-1 h-0.5 bg-border"></div>
-                      <Icon name="ChevronRight" size={16} color="#718096" />
-                      <div className="flex-1 h-0.5 bg-border"></div>
+                    <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                      <div className="flex-1 h-1 bg-gradient-to-r from-slate-300 to-slate-400 dark:from-slate-600 dark:to-slate-500 rounded-full"></div>
+                      <div className="w-8 h-8 bg-gradient-to-br from-slate-400 to-slate-500 dark:from-slate-600 dark:to-slate-700 rounded-full flex items-center justify-center shadow-md">
+                        <Icon name="ArrowRight" size={16} color="#FFFFFF" />
+                      </div>
+                      <div className="flex-1 h-1 bg-gradient-to-r from-slate-400 to-slate-300 dark:from-slate-500 dark:to-slate-600 rounded-full"></div>
                     </div>
                   </div>
                 )}
@@ -124,7 +135,7 @@ const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
                 className={`
                   p-4 rounded-lg border transition-all duration-200 cursor-pointer
                   ${isBottleneck 
-                    ? 'bg-error bg-opacity-10 border-error border-opacity-30' :'bg-surface-700 border-border hover:border-primary-500'
+                    ? 'bg-error bg-opacity-10 border-error border-opacity-30' :'bg-surface-700 border-slate-200 dark:border-slate-700 hover:border-primary-500'
                   }
                 `}
                 onClick={() => onStageClick(stage.id)}
@@ -173,7 +184,7 @@ const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
       </div>
 
       {/* Quick Actions */}
-      <div className="mt-6 pt-6 border-t border-border">
+      <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-700">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium text-text-primary">Quick Actions</h3>
           <div className="flex items-center space-x-2 rtl:space-x-reverse">

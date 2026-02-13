@@ -135,8 +135,9 @@ export const getCustomerDashboard = async (req: Request, res: Response, next: Ne
     logger.info('[Admin] Complete customer intelligence dashboard requested');
     
     // Fetch all data in parallel
-    const [segments, segmentData, journeyData, recentActivities, heatmapData, cohortAnalysis, predictiveData] = 
+    const [kpis, segments, segmentData, journeyData, recentActivities, heatmapData, cohortAnalysis, predictiveData] = 
       await Promise.all([
+        customerService.getCustomerKPIs(),
         customerService.getCustomerSegments(),
         customerService.getSegmentData(),
         customerService.getJourneyData(),
@@ -149,6 +150,7 @@ export const getCustomerDashboard = async (req: Request, res: Response, next: Ne
     res.status(200).json({
       success: true,
       data: {
+        kpis,
         segments,
         segmentData,
         journeyData,
@@ -159,7 +161,7 @@ export const getCustomerDashboard = async (req: Request, res: Response, next: Ne
       },
       meta: {
         timestamp: new Date().toISOString(),
-        dataPoints: 7,
+        dataPoints: 8,
       },
     });
   } catch (error) {

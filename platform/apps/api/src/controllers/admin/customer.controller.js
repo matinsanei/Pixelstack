@@ -142,11 +142,12 @@ export const getCustomerDashboard = async (req, res, next) => {
         churn: customerData.customerChurnData,
         engagement: customerData.customerEngagementData,
         heatmapData: customerData.heatmapData,
-        predictiveData: customerData.predictiveData
+        predictiveData: customerData.predictiveData,
+        kpis: customerData.customerKPIs
       },
       meta: {
         timestamp: new Date().toISOString(),
-        dataPoints: 8
+        dataPoints: 9
       }
     });
   } catch (error) {

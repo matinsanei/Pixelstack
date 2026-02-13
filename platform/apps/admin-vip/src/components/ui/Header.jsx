@@ -35,7 +35,7 @@ const Header = () => {
   };
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 bg-surface border-b border-border shadow-sm dark:shadow-2xl transition-colors duration-300">
+    <header className="fixed top-0 inset-x-0 z-50 bg-surface border-b border-border dark:border-slate-700 shadow-sm dark:shadow-2xl transition-colors duration-300">
       <div className="flex items-center justify-between px-6 py-4 h-16">
         {/* Logo */}
         <div className="flex items-center space-x-4">
@@ -98,7 +98,7 @@ const Header = () => {
           </Button>
 
           <div className="hidden md:flex items-center space-x-3">
-            <div className="w-8 h-8 bg-background rounded-full flex items-center justify-center border border-border">
+            <div className="w-8 h-8 bg-background rounded-full flex items-center justify-center border border-border dark:border-slate-700">
               <Icon name="User" size={16} className="text-text-secondary" />
             </div>
             <span className="text-sm font-medium text-text-primary">Admin</span>
@@ -109,7 +109,7 @@ const Header = () => {
       {/* Mobile Menu */}
       {mobileMenuOpen && (
         <div className="xl:hidden fixed inset-0 z-50 bg-surface flex flex-col shadow-xl dark:shadow-2xl transition-colors duration-300">
-          <div className="flex items-center justify-between p-6 border-b border-border">
+          <div className="flex items-center justify-between p-6 border-b border-border dark:border-slate-700">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
                 <Icon name="Zap" size={24} color="#FFFFFF" />
@@ -170,9 +170,9 @@ const Header = () => {
           </nav>
 
           {/* User Section */}
-          <div className="p-6 border-t border-border">
+          <div className="p-6 border-t border-border dark:border-slate-700">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-background rounded-full flex items-center justify-center border border-border">
+              <div className="w-10 h-10 bg-background rounded-full flex items-center justify-center border border-border dark:border-slate-700">
                 <Icon name="User" size={20} className="text-text-secondary" />
               </div>
               <div>

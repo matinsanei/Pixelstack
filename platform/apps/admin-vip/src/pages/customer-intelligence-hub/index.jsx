@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Header from '../../components/ui/Header';
 import Icon from '../../components/AppIcon';
-import Button from '../../components/ui/Button';
-import Input from '../../components/ui/Input';
 import CustomerMetricsCard from './components/CustomerMetricsCard';
 import CustomerSegmentChart from './components/CustomerSegmentChart';
 import CustomerJourneyFlow from './components/CustomerJourneyFlow';
@@ -30,24 +28,233 @@ const CustomerIntelligenceHub = () => {
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
   // Extract data from API
+  const kpiData = dashboardData?.kpis || [];
   const customerMetrics = dashboardData?.segments || [];
   const segmentData = dashboardData?.segmentData || [];
-  const journeyData = dashboardData?.journeyData || [];
-  const recentActivities = dashboardData?.recentActivities || [];
-  const heatmapData = dashboardData?.heatmapData || { week: {}, month: {}, quarter: {} };
-  const predictiveData = dashboardData?.predictiveData || {};
-  const cohortData = dashboardData?.cohortAnalysis || [];
+  const journeyData = dashboardData?.journeyData || {
+    nodes: [
+      { id: '1', data: { label: 'آگاهی' } },
+      { id: '2', data: { label: 'علاقه‌مندی' } },
+      { id: '3', data: { label: 'بررسی' } },
+      { id: '4', data: { label: 'خرید' } },
+      { id: '5', data: { label: 'وفاداری' } }
+    ],
+    edges: [
+      { source: '1', target: '2', label: '75%' },
+      { source: '2', target: '3', label: '60%' },
+      { source: '3', target: '4', label: '45%' },
+      { source: '4', target: '5', label: '80%' }
+    ]
+  };
+  const recentActivities = dashboardData?.recentActivities || [
+    {
+      id: 1,
+      customer: 'احمد رضایی',
+      action: 'خرید محصول انجام داد',
+      type: 'purchase',
+      timestamp: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+      details: { page: 'checkout', duration: 120 }
+    },
+    {
+      id: 2,
+      customer: 'مریم احمدی',
+      action: 'به سبد خرید اضافه کرد',
+      type: 'click',
+      timestamp: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
+      details: { page: 'product', duration: 45 }
+    },
+    {
+      id: 3,
+      customer: 'علی محمدی',
+      action: 'فرم تماس تکمیل کرد',
+      type: 'form_submission',
+      timestamp: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+      details: { page: 'contact' }
+    },
+    {
+      id: 4,
+      customer: 'فاطمه کریمی',
+      action: 'صفحه محصول را مشاهده کرد',
+      type: 'page_view',
+      timestamp: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
+      details: { page: 'product', duration: 180 }
+    },
+    {
+      id: 5,
+      customer: 'حسن نوری',
+      action: 'ورود به سیستم',
+      type: 'login',
+      timestamp: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
+      details: { page: 'login' }
+    },
+    {
+      id: 6,
+      customer: 'زهرا حسینی',
+      action: 'تیکت پشتیبانی ایجاد کرد',
+      type: 'support',
+      timestamp: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      details: { page: 'support' }
+    }
+  ];
+  const heatmapData = dashboardData?.heatmapData || {
+    week: {
+      purchases: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 100) + (hour >= 9 && hour <= 17 ? 50 : 10))
+      ),
+      visits: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 200) + (hour >= 8 && hour <= 20 ? 100 : 20))
+      ),
+      engagement: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 150) + (hour >= 10 && hour <= 18 ? 75 : 15))
+      ),
+      support: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 50) + (hour >= 9 && hour <= 17 ? 25 : 5))
+      )
+    },
+    month: {
+      purchases: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 200) + (hour >= 9 && hour <= 17 ? 100 : 20))
+      ),
+      visits: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 400) + (hour >= 8 && hour <= 20 ? 200 : 40))
+      ),
+      engagement: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 300) + (hour >= 10 && hour <= 18 ? 150 : 30))
+      ),
+      support: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 100) + (hour >= 9 && hour <= 17 ? 50 : 10))
+      )
+    },
+    quarter: {
+      purchases: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 300) + (hour >= 9 && hour <= 17 ? 150 : 30))
+      ),
+      visits: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 600) + (hour >= 8 && hour <= 20 ? 300 : 60))
+      ),
+      engagement: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 450) + (hour >= 10 && hour <= 18 ? 225 : 45))
+      ),
+      support: Array.from({ length: 7 }, (_, day) => 
+        Array.from({ length: 24 }, (_, hour) => Math.floor(Math.random() * 150) + (hour >= 9 && hour <= 17 ? 75 : 15))
+      )
+    }
+  };
+  const predictiveData = dashboardData?.predictiveData || {
+    modelAccuracy: 87,
+    lastUpdated: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    nextPurchase: {
+      prediction: '۱۴ روز',
+      confidence: '۸۵%',
+      details: 'بر اساس الگوی خرید قبلی'
+    },
+    churnRisk: {
+      prediction: '۱۲%',
+      confidence: '۷۸%',
+      details: 'فعالیت اخیر کاهش یافته'
+    },
+    ltvPrediction: {
+      prediction: '۲,۵۰۰,۰۰۰ تومان',
+      confidence: '۹۲%',
+      details: 'بر اساس خریدهای گذشته'
+    },
+    productRecommendation: {
+      products: ['گوشی سامسونگ', 'کیبورد مکانیکی', 'هدفون بلوتوثی'],
+      confidence: '۸۳%'
+    },
+    seasonalTrend: {
+      trend: 'افزایشی',
+      percentage: '+۱۵%',
+      details: 'فصل خرید نزدیک است'
+    }
+  };
+  const cohortData = dashboardData?.cohortAnalysis || [
+    {
+      month: 'فروردین ۱۴۰۲',
+      newCustomers: 1250,
+      month1Retention: 85,
+      month2Retention: 72,
+      month3Retention: 65,
+      month4Retention: 58,
+      month5Retention: 52,
+      month6Retention: 48,
+      revenue: [4500000, 3800000, 3200000, 2800000, 2500000, 2200000],
+      orders: [2.1, 1.8, 1.6, 1.4, 1.3, 1.2]
+    },
+    {
+      month: 'اردیبهشت ۱۴۰۲',
+      newCustomers: 1180,
+      month1Retention: 82,
+      month2Retention: 68,
+      month3Retention: 61,
+      month4Retention: 55,
+      month5Retention: 49,
+      month6Retention: 45,
+      revenue: [4200000, 3500000, 2900000, 2600000, 2300000, 2000000],
+      orders: [2.0, 1.7, 1.5, 1.3, 1.2, 1.1]
+    },
+    {
+      month: 'خرداد ۱۴۰۲',
+      newCustomers: 1320,
+      month1Retention: 88,
+      month2Retention: 75,
+      month3Retention: 68,
+      month4Retention: 62,
+      month5Retention: 56,
+      month6Retention: 51,
+      revenue: [4800000, 4100000, 3500000, 3100000, 2800000, 2500000],
+      orders: [2.2, 1.9, 1.7, 1.5, 1.4, 1.3]
+    },
+    {
+      month: 'تیر ۱۴۰۲',
+      newCustomers: 1450,
+      month1Retention: 90,
+      month2Retention: 78,
+      month3Retention: 71,
+      month4Retention: 65,
+      month5Retention: 59,
+      month6Retention: 54,
+      revenue: [5200000, 4500000, 3800000, 3400000, 3100000, 2800000],
+      orders: [2.3, 2.0, 1.8, 1.6, 1.5, 1.4]
+    },
+    {
+      month: 'مرداد ۱۴۰۲',
+      newCustomers: 1380,
+      month1Retention: 87,
+      month2Retention: 74,
+      month3Retention: 67,
+      month4Retention: 61,
+      month5Retention: 55,
+      month6Retention: 50,
+      revenue: [4900000, 4200000, 3600000, 3200000, 2900000, 2600000],
+      orders: [2.1, 1.8, 1.6, 1.4, 1.3, 1.2]
+    },
+    {
+      month: 'شهریور ۱۴۰۲',
+      newCustomers: 1520,
+      month1Retention: 91,
+      month2Retention: 79,
+      month3Retention: 72,
+      month4Retention: 66,
+      month5Retention: 60,
+      month6Retention: 55,
+      revenue: [5500000, 4700000, 4000000, 3600000, 3300000, 3000000],
+      orders: [2.4, 2.1, 1.9, 1.7, 1.6, 1.5]
+    }
+  ];
 
-  // Transform segments data into metrics cards format
-  const metricsCards = customerMetrics.map(segment => ({
-    title: segment.name,
-    value: segment.count.toLocaleString('fa-IR'),
-    change: `${segment.trendValue}%`,
-    changeType: segment.trend === 'up' ? 'positive' : segment.trend === 'down' ? 'negative' : 'neutral',
-    icon: segment.name.includes('VIP') ? 'Crown' : segment.name.includes('وفادار') ? 'Heart' : segment.name.includes('فعال') ? 'Zap' : 'User',
-    color: segment.name.includes('VIP') ? 'bg-gradient-to-br from-yellow-400 to-orange-500' : segment.name.includes('وفادار') ? 'bg-gradient-to-br from-red-400 to-pink-500' : segment.name.includes('فعال') ? 'bg-gradient-to-br from-blue-400 to-indigo-500' : 'bg-gradient-to-br from-green-400 to-teal-500',
-    subtitle: `${segment.percentage}% از مشتریان`
-  }));
+  // Transform data into metrics cards format - Use KPIs from backend if available
+  const metricsCards = kpiData.length > 0 
+    ? kpiData 
+    : customerMetrics.map(segment => ({
+        title: segment.name,
+        value: segment.count.toLocaleString('fa-IR'),
+        change: `${segment.trendValue}%`,
+        changeType: segment.trend === 'up' ? 'positive' : segment.trend === 'down' ? 'negative' : 'neutral',
+        icon: segment.name.includes('VIP') ? 'Crown' : segment.name.includes('وفادار') ? 'Heart' : segment.name.includes('فعال') ? 'Zap' : 'User',
+
+        subtitle: `${segment.percentage}% از مشتریان`
+      }));
 
   // Transform segments into chart data for CustomerSegmentChart
   const segmentChartData = customerMetrics.map((segment, index) => ({
@@ -94,36 +301,6 @@ const CustomerIntelligenceHub = () => {
     { key: 'ytd', label: 'Year to date' }
   ];
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setLastUpdated(new Date());
-    }, 20 * 60 * 1000); // 20 minutes
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      // Refetch data from server
-      await refetch();
-      setLastUpdated(new Date());
-    } catch (err) {
-      console.error('Refresh failed:', err);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const formatLastUpdate = (date) => {
-    const now = new Date();
-    const diff = Math.floor((now - date) / 1000);
-
-    if (diff < 60) return `${diff}s ago`;
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    return `${Math.floor(diff / 3600)}h ago`;
-  };
-
   return (
     <div className="min-h-screen bg-background transition-colors duration-300">
       <Header />
@@ -138,135 +315,10 @@ const CustomerIntelligenceHub = () => {
             <ErrorDisplay error={error} onRetry={refetch} />
           </div>
         ) : (
-          <div className="max-w-[1920px] mx-auto px-6 py-8">
-            <div className="mb-8">
-              <div className="bg-surface rounded-2xl shadow-sm dark:shadow-2xl border border-border p-8 transition-all duration-300">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-4 rtl:space-x-reverse">
-                    <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 dark:from-blue-600 dark:to-indigo-700 rounded-2xl flex items-center justify-center shadow-lg dark:shadow-blue-500/20">
-                      <Icon name="Users" size={32} color="#FFFFFF" />
-                    </div>
-                    <div>
-                      <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-1">مرکز هوش مشتری</h1>
-                      <p className="text-gray-600 dark:text-gray-300">تحلیل جامع رفتار و بینش‌های مشتریان</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-4 rtl:space-x-reverse">
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse text-sm text-text-secondary bg-background px-4 py-2 rounded-lg">
-                      <Icon name="Clock" size={16} />
-                      <span>آخرین بروزرسانی: {formatLastUpdate(lastUpdated)}</span>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      onClick={handleRefresh}
-                      disabled={refreshing}
-                      iconName={refreshing ? "Loader2" : "RefreshCw"}
-                      className={`${refreshing ? "animate-spin" : ""} hover:bg-gray-100 dark:hover:bg-gray-700`}
-                    >
-                      {refreshing ? "در حال بروزرسانی..." : "بروزرسانی"}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <div className="bg-surface rounded-xl shadow-sm dark:shadow-2xl border border-border p-6 transition-all duration-300">
-                <div className="flex items-center mb-4">
-                  <Icon name="Filter" size={20} className="text-gray-600 dark:text-gray-300 ml-2" />
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white">فیلترها و جستجو</h3>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                  {/* Customer segment selector */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">بخش مشتری</label>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <Icon name="Users" size={16} color="#A0AEC0" />
-                      <select
-                        value={selectedSegment}
-                        onChange={(e) => setSelectedSegment(e.target.value)}
-                        className="flex-1 bg-background text-text-primary text-sm border border-border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200"
-                      >
-                        {segments.map(segment => (
-                          <option key={segment.key} value={segment.key}>{segment.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Lifecycle stage filter */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">مرحله چرخه حیات</label>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <Icon name="RotateCcw" size={16} color="#A0AEC0" />
-                      <select
-                        value={selectedLifecycleStage}
-                        onChange={(e) => setSelectedLifecycleStage(e.target.value)}
-                        className="flex-1 bg-background text-text-primary text-sm border border-border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200"
-                      >
-                        {lifecycleStages.map(stage => (
-                          <option key={stage.key} value={stage.key}>{stage.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Acquisition channel selector */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">کانال جذب</label>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <Icon name="Globe" size={16} color="#A0AEC0" />
-                      <select
-                        value={selectedAcquisitionChannel}
-                        onChange={(e) => setSelectedAcquisitionChannel(e.target.value)}
-                        className="flex-1 bg-background text-text-primary text-sm border border-border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200"
-                      >
-                        {acquisitionChannels.map(channel => (
-                          <option key={channel.key} value={channel.key}>{channel.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Timeframe selector */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">بازه زمانی</label>
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <Icon name="Calendar" size={16} color="#A0AEC0" />
-                      <select
-                        value={selectedTimeframe}
-                        onChange={(e) => setSelectedTimeframe(e.target.value)}
-                        className="flex-1 bg-background text-text-primary text-sm border border-border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200"
-                      >
-                        {timeframes.map(timeframe => (
-                          <option key={timeframe.key} value={timeframe.key}>{timeframe.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Search */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">جستجو</label>
-                    <div className="relative">
-                      <Icon name="Search" size={16} color="#A0AEC0" className="absolute left-3 top-1/2 transform -translate-y-1/2" />
-                      <Input
-                        type="search"
-                        placeholder="جستجوی مشتریان..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="pl-10 bg-background text-text-primary border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mb-8">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 px-2">شاخص‌های کلیدی</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+          <div className="max-w-[1920px] mx-auto px-8 py-12">
+            <div className="mb-12">
+              <h2 className="text-2xl font-bold text-text-primary mb-6 px-2">شاخص‌های کلیدی</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
                 {metricsCards.map((metric, index) => (
                   <CustomerMetricsCard key={index} {...metric} />
                 ))}
@@ -274,35 +326,34 @@ const CustomerIntelligenceHub = () => {
             </div>
 
             {/* Main content grid */}
-            <div className="mb-8">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 px-2">مسیر و بخش‌بندی مشتری</h2>
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Customer journey flow - 2 cols */}
-                <div className="lg:col-span-2">
+            <div className="mb-12">
+              <h2 className="text-2xl font-bold text-text-primary mb-6 px-2">مسیر و بخش‌بندی مشتری</h2>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Left panel - 2 cols */}
+                <div className="lg:col-span-2 space-y-6">
                   <CustomerJourneyFlow journeyData={journeyData} />
+                  <div className="flex-1">
+                    <CustomerBehaviorHeatmap heatmapData={heatmapData} />
+                  </div>
                 </div>
 
                 {/* Right panel - 1 col */}
-                <div className="lg:col-span-1 space-y-6">
+                <div className="lg:col-span-1 space-y-6 flex flex-col">
                   {/* Customer segmentation chart */}
                   <CustomerSegmentChart data={segmentChartData} />
 
                   {/* Customer activity feed */}
-                  <CustomerActivityFeed activities={recentActivities} />
+                  <div className="flex-1">
+                    <CustomerActivityFeed activities={recentActivities} />
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Customer behavior heatmap */}
-            <div className="mb-8">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 px-2">نقشه حرارتی رفتار مشتری</h2>
-              <CustomerBehaviorHeatmap heatmapData={heatmapData} />
-            </div>
-
             {/* Advanced analytics grid */}
-            <div className="mb-8">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 px-2">تحلیل‌های پیشرفته</h2>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="mb-12">
+              <h2 className="text-2xl font-bold text-text-primary mb-6 px-2">تحلیل‌های پیشرفته</h2>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Predictive analytics */}
                 <PredictiveAnalytics predictiveData={predictiveData} />
 

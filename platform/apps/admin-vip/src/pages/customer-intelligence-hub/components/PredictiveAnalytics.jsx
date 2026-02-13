@@ -23,7 +23,7 @@ const PredictiveAnalytics = ({ predictiveData = {} }) => {
   };
 
   return (
-    <div className="card p-6">
+    <div className="card p-8">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold text-text-primary font-heading">تحلیل‌های پیش‌بینانه</h3>
         <div className="flex items-center space-x-4 rtl:space-x-reverse">

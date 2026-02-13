@@ -7,6 +7,20 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
   const [brushRange, setBrushRange] = useState(null);
   const [chartType, setChartType] = useState('combined');
 
+  // Ensure data is valid and has required fields
+  const processedData = React.useMemo(() => {
+    if (!Array.isArray(data) || data.length === 0) {
+      return [];
+    }
+    
+    return data.map(item => ({
+      ...item,
+      revenue: Number(item.revenue) || 0,
+      conversionRate: Number(item.conversionRate) || 0,
+      period: item.period || item.date || item.month || 'Unknown'
+    }));
+  }, [data]);
+
   const formatCurrency = (value) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -56,14 +70,14 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
     <div className="card p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">تحلیل درآمد و نرخ تبدیل</h3>
+          <h3 className="text-lg font-semibold text-text-primary">Revenue and Conversion Analysis</h3>
           <p className="text-text-secondary text-sm mt-1">
-            {selectedSegment ? `بخش انتخاب شده: ${selectedSegment}` : 'نمای کلی فروش'}
+            {selectedSegment ? `Selected segment: ${selectedSegment}` : 'Sales Overview'}
           </p>
         </div>
         
         <div className="flex items-center space-x-3 rtl:space-x-reverse">
-          <div className="flex items-center space-x-2 rtl:space-x-reverse bg-surface-700 rounded-lg p-1">
+          <div className="flex items-center space-x-2 rtl:space-x-reverse bg-surface-50 dark:bg-surface-700 rounded-lg p-1">
             <Button
               variant={chartType === 'combined' ? 'primary' : 'ghost'}
               onClick={() => setChartType('combined')}
@@ -99,7 +113,7 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
       <div className="h-96">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
-            data={data}
+            data={processedData}
             margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
             onClick={handleBarClick}
           >
@@ -133,7 +147,7 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
                 yAxisId="revenue"
                 dataKey="revenue" 
                 name="درآمد"
-                fill="#1e293b"
+                fill="var(--color-primary)"
                 radius={[4, 4, 0, 0]}
                 cursor="pointer"
               />
@@ -145,10 +159,12 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
                 type="monotone" 
                 dataKey="conversionRate" 
                 name="نرخ تبدیل"
-                stroke="#22c55e"
+                stroke="var(--color-success)"
                 strokeWidth={3}
-                dot={{ fill: '#22c55e', strokeWidth: 2, r: 4 }}
-                activeDot={{ r: 6, stroke: '#22c55e', strokeWidth: 2 }}
+                dot={false}
+                activeDot={{ r: 5, fill: 'var(--color-success)', stroke: 'var(--color-surface)', strokeWidth: 2 }}
+                connectNulls={true}
+                isAnimationActive={true}
               />
             )}
             
@@ -156,7 +172,7 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
               dataKey="period" 
               height={30} 
               stroke="var(--color-primary)"
-              fill="var(--color-surface-700)"
+              fill="var(--color-surface-50)"
               onChange={setBrushRange}
             />
           </ComposedChart>
@@ -164,11 +180,11 @@ const RevenueChart = ({ data, onDrillDown, selectedSegment }) => {
       </div>
 
       {brushRange && (
-        <div className="mt-4 p-3 bg-surface-700 rounded-lg">
+        <div className="mt-4 p-3 bg-surface-50 dark:bg-surface-700 rounded-lg">
           <div className="flex items-center justify-between text-sm">
             <span className="text-text-secondary">بازه انتخاب شده:</span>
             <span className="text-text-primary">
-              {data[brushRange.startIndex]?.period} - {data[brushRange.endIndex]?.period}
+              {processedData[brushRange.startIndex]?.period} - {processedData[brushRange.endIndex]?.period}
             </span>
           </div>
         </div>

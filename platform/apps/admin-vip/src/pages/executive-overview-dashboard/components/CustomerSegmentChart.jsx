@@ -14,24 +14,24 @@ const CustomerSegmentChart = ({ data = [] }) => {
     if (active && payload && payload.length) {
       const data = payload[0];
       return (
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-lg">
-          <p className="text-slate-900 font-medium mb-1">{data.name}</p>
+        <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3 shadow-lg">
+          <p className="text-slate-900 dark:text-slate-100 font-medium mb-1">{data.name}</p>
           <div className="space-y-1">
             <div className="flex items-center justify-between space-x-4">
-              <span className="text-slate-600 text-sm">Customers:</span>
-              <span className="text-slate-900 font-medium">
+              <span className="text-slate-600 dark:text-slate-400 text-sm">Customers:</span>
+              <span className="text-slate-900 dark:text-slate-100 font-medium">
                 {new Intl.NumberFormat('en-US').format(data.value)}
               </span>
             </div>
             <div className="flex items-center justify-between space-x-4">
-              <span className="text-slate-600 text-sm">Percentage:</span>
-              <span className="text-slate-900 font-medium">
+              <span className="text-slate-600 dark:text-slate-400 text-sm">Percentage:</span>
+              <span className="text-slate-900 dark:text-slate-100 font-medium">
                 {data.payload.percentage}%
               </span>
             </div>
             <div className="flex items-center justify-between space-x-4">
-              <span className="text-slate-600 text-sm">Revenue:</span>
-              <span className="text-slate-900 font-medium">
+              <span className="text-slate-600 dark:text-slate-400 text-sm">Revenue:</span>
+              <span className="text-slate-900 dark:text-slate-100 font-medium">
                 {new Intl.NumberFormat('en-US', {
                   style: 'currency',
                   currency: 'IRR',
@@ -56,9 +56,9 @@ const CustomerSegmentChart = ({ data = [] }) => {
                 className="w-3 h-3 rounded-full" 
                 style={{ backgroundColor: entry.color }}
               ></div>
-              <span className="text-sm text-slate-600">{entry.value}</span>
+              <span className="text-sm text-slate-600 dark:text-slate-400">{entry.value}</span>
             </div>
-            <span className="text-sm font-medium text-slate-900">
+            <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
               {entry.payload.percentage}%
             </span>
           </div>
@@ -91,13 +91,13 @@ const CustomerSegmentChart = ({ data = [] }) => {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
+    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-6 shadow-sm">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 mb-1">Customer Segments</h3>
-          <p className="text-slate-600 text-sm">Customer distribution by segment</p>
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-1">Customer Segments</h3>
+          <p className="text-slate-600 dark:text-slate-400 text-sm">Customer distribution by segment</p>
         </div>
-        <button className="text-blue-600 hover:text-blue-700 text-sm transition-colors">
+        <button className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-sm transition-colors">
           Analyze
         </button>
       </div>
@@ -130,18 +130,18 @@ const CustomerSegmentChart = ({ data = [] }) => {
         payload: item
       }))} />
 
-      <div className="mt-6 pt-4 border-t border-slate-200">
+      <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-700">
         <div className="grid grid-cols-2 gap-4">
           <div className="text-center">
-            <div className="text-lg font-bold text-slate-900">
+            <div className="text-lg font-bold text-slate-900 dark:text-slate-100">
               {new Intl.NumberFormat('en-US').format(
                 data.reduce((sum, segment) => sum + segment.value, 0)
               )}
             </div>
-            <div className="text-sm text-slate-600">Total Customers</div>
+            <div className="text-sm text-slate-600 dark:text-slate-400">Total Customers</div>
           </div>
           <div className="text-center">
-            <div className="text-lg font-bold text-slate-900">
+            <div className="text-lg font-bold text-slate-900 dark:text-slate-100">
               {new Intl.NumberFormat('en-US', {
                 style: 'currency',
                 currency: 'IRR',
@@ -150,7 +150,7 @@ const CustomerSegmentChart = ({ data = [] }) => {
                 data.reduce((sum, segment) => sum + segment.revenue, 0)
               )}
             </div>
-            <div className="text-sm text-slate-600">Total Revenue</div>
+            <div className="text-sm text-slate-600 dark:text-slate-400">Total Revenue</div>
           </div>
         </div>
       </div>

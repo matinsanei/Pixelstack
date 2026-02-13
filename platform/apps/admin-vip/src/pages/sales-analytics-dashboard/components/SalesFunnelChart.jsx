@@ -8,11 +8,11 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
   const [viewMode, setViewMode] = useState('funnel');
 
   const colors = [
-    '#1e293b', // Slate 800 - Dark
-    '#334155', // Slate 700
-    '#475569', // Slate 600
-    '#64748b', // Slate 500
-    '#94a3b8'  // Slate 400
+    '#3b82f6', // blue
+    '#8b5cf6', // purple
+    '#10b981', // green
+    '#f59e0b', // yellow
+    '#ef4444'  // red
   ];
 
   const formatNumber = (value) => {
@@ -26,26 +26,27 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      const previousStage = data.previousValue || data.value;
-      const conversionRate = calculateConversionRate(data.value, previousStage);
+      const item = payload[0].payload;
+      const index = item.index || 0;
+      const previousValue = index > 0 ? data[index - 1]?.value : null;
+      const conversionRate = calculateConversionRate(item.value, previousValue);
       
       return (
-        <div className="bg-surface border border-border rounded-lg p-4 shadow-lg">
-          <h4 className="text-text-primary font-medium mb-2">{data.name}</h4>
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg p-4 shadow-lg">
+          <h4 className="text-gray-900 dark:text-white font-medium mb-2">{item.name}</h4>
           <div className="space-y-2">
             <div className="flex justify-between">
-              <span className="text-text-secondary">تعداد:</span>
-              <span className="text-text-primary font-medium">{formatNumber(data.value)}</span>
+              <span className="text-gray-600 dark:text-gray-300">Count:</span>
+              <span className="text-gray-900 dark:text-white font-medium">{formatNumber(item.value)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-text-secondary">نرخ تبدیل:</span>
-              <span className="text-text-primary font-medium">{conversionRate}%</span>
+              <span className="text-gray-600 dark:text-gray-300">Conversion Rate:</span>
+              <span className="text-gray-900 dark:text-white font-medium">{conversionRate}%</span>
             </div>
-            {data.dropOff && (
+            {index > 0 && (
               <div className="flex justify-between">
-                <span className="text-text-secondary">ریزش:</span>
-                <span className="text-error font-medium">{formatNumber(data.dropOff)}</span>
+                <span className="text-gray-600 dark:text-gray-300">ریزش:</span>
+                <span className="text-red-600 dark:text-red-400 font-medium">{formatNumber(previousValue - item.value)}</span>
               </div>
             )}
           </div>
@@ -64,11 +65,11 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
 
   const renderFunnelView = () => (
     <ResponsiveContainer width="100%" height="100%">
-      <FunnelChart>
+      <FunnelChart className="text-text-primary dark:text-text-primary">
         <Tooltip content={<CustomTooltip />} />
         <Funnel
           dataKey="value"
-          data={data}
+          data={data.map((item, idx) => ({ ...item, index: idx }))}
           isAnimationActive={true}
           onClick={handleStageClick}
         >
@@ -83,7 +84,7 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
           <LabelList 
             dataKey="name" 
             position="center" 
-            fill="var(--color-text-primary)"
+            fill="currentColor"
             fontSize={14}
             fontWeight="medium"
           />
@@ -96,15 +97,15 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
     <div className="space-y-3">
       {data.map((stage, index) => {
         const previousValue = index > 0 ? data[index - 1].value : stage.value;
-        const conversionRate = calculateConversionRate(stage.value, previousValue);
+        const conversionRate = calculateConversionRate(stage.value, index > 0 ? previousValue : null);
         const dropOff = index > 0 ? previousValue - stage.value : 0;
         
         return (
           <div 
             key={stage.name}
-            className={`p-4 rounded-lg border cursor-pointer transition-all duration-200 ${
+            className={`p-4 rounded-lg border cursor-pointer transition-all duration-200 hover:shadow-md ${
               selectedStage?.name === stage.name 
-                ? 'border-accent bg-accent-50' :'border-border hover:border-border-medium'
+                ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20' :'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500 bg-white dark:bg-gray-800'
             }`}
             onClick={() => handleStageClick(stage)}
           >
@@ -115,19 +116,19 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
                   style={{ backgroundColor: colors[index % colors.length] }}
                 ></div>
                 <div>
-                  <h4 className="font-medium text-text-primary">{stage.name}</h4>
-                  <p className="text-sm text-text-secondary">
+                  <h4 className="font-medium text-gray-900 dark:text-white">{stage.name}</h4>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">
                     {formatNumber(stage.value)} کاربر
                   </p>
                 </div>
               </div>
               
               <div className="text-left rtl:text-right">
-                <div className="text-lg font-bold text-text-primary">
+                <div className="text-lg font-bold text-gray-900 dark:text-white">
                   {conversionRate}%
                 </div>
                 {dropOff > 0 && (
-                  <div className="text-sm text-error">
+                  <div className="text-sm text-red-600 dark:text-red-400">
                     -{formatNumber(dropOff)} ریزش
                   </div>
                 )}
@@ -143,14 +144,14 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
     <div className="card p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">قیف فروش</h3>
-          <p className="text-text-secondary text-sm mt-1">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">قیف فروش</h3>
+          <p className="text-gray-600 dark:text-gray-300 text-sm mt-1">
             تحلیل مراحل سفر مشتری و نرخ تبدیل
           </p>
         </div>
         
         <div className="flex items-center space-x-3 rtl:space-x-reverse">
-          <div className="flex items-center space-x-2 rtl:space-x-reverse bg-surface-700 rounded-lg p-1">
+          <div className="flex items-center space-x-2 rtl:space-x-reverse bg-surface-50 dark:bg-surface-700 rounded-lg p-1">
             <Button
               variant={viewMode === 'funnel' ? 'primary' : 'ghost'}
               onClick={() => setViewMode('funnel')}
@@ -178,8 +179,8 @@ const SalesFunnelChart = ({ data, onStageClick }) => {
       </div>
 
       {selectedStage && (
-        <div className="mt-6 p-4 bg-surface-700 rounded-lg">
-          <h4 className="font-medium text-text-primary mb-3">
+        <div className="mt-6 p-4 bg-surface-50 dark:bg-surface-700 rounded-lg">
+          <h4 className="font-medium text-text-primary dark:text-text-primary mb-3">
             جزئیات مرحله: {selectedStage.name}
           </h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

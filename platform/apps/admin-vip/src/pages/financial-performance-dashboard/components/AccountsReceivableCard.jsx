@@ -69,7 +69,7 @@ const AccountsReceivableCard = ({ data, currency = 'IRR' }) => {
         ))}
       </div>
 
-      <div className="mt-6 pt-4 border-t border-border">
+      <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-700">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-text-secondary">Total receivables</span>
           <span className="text-lg font-bold text-text-primary font-data">
