@@ -8,6 +8,7 @@ import AccountSettings from './components/AccountSettings';
 import SecuritySettings from './components/SecuritySettings';
 import NotificationSettings from './components/NotificationSettings';
 import BillingSettings from './components/BillingSettings';
+import TokenManagement from './components/TokenManagement';
 
 const AdminSettings = () => {
   const [activeTab, setActiveTab] = useState('profile');
@@ -16,6 +17,7 @@ const AdminSettings = () => {
     { id: 'profile', label: 'Profile', icon: 'User' },
     { id: 'account', label: 'Account', icon: 'Settings' },
     { id: 'security', label: 'Security', icon: 'Shield' },
+    { id: 'tokens', label: 'Tokens', icon: 'Key' },
     { id: 'notifications', label: 'Notifications', icon: 'Bell' },
     { id: 'billing', label: 'Billing', icon: 'CreditCard' },
   ];
@@ -28,6 +30,8 @@ const AdminSettings = () => {
         return <AccountSettings />;
       case 'security':
         return <SecuritySettings />;
+      case 'tokens':
+        return <TokenManagement />;
       case 'notifications':
         return <NotificationSettings />;
       case 'billing':

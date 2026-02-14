@@ -30,3 +30,5 @@ pub trait OpsService: Send + Sync {
 pub mod telemetry {
     pub use tracing::{info, error, warn, debug, instrument};
 }
+
+pub mod hardware;

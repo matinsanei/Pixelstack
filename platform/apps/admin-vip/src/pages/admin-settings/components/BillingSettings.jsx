@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import Button from '../../../components/ui/Button';
 import Icon from '../../../components/AppIcon';
+import LicenseManagement from './LicenseManagement';
 
 const BillingSettings = () => {
+  const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' or 'license'
   const [billingInfo, setBillingInfo] = useState({
     plan: 'Pro',
     billingCycle: 'monthly',
@@ -86,10 +88,46 @@ const BillingSettings = () => {
   return (
     <div className="p-6">
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-text-primary mb-2">Billing & plans</h2>
-        <p className="text-text-secondary">Manage your subscription and billing information</p>
+        <h2 className="text-2xl font-bold text-text-primary mb-2">Billing & License</h2>
+        <p className="text-text-secondary">Manage your subscription, billing information, and license</p>
       </div>
 
+      {/* Tab Navigation */}
+      <div className="mb-6 border-b border-border">
+        <nav className="flex space-x-8">
+          <button
+            onClick={() => setActiveTab('subscription')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+              activeTab === 'subscription'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border'
+            }`}
+          >
+            <div className="flex items-center space-x-2">
+              <Icon name="CreditCard" size={18} />
+              <span>Subscription & Billing</span>
+            </div>
+          </button>
+          <button
+            onClick={() => setActiveTab('license')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+              activeTab === 'license'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border'
+            }`}
+          >
+            <div className="flex items-center space-x-2">
+              <Icon name="Key" size={18} />
+              <span>License Management</span>
+            </div>
+          </button>
+        </nav>
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'license' ? (
+        <LicenseManagement />
+      ) : (
       <div className="space-y-8">
         {/* Current Plan */}
         <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
@@ -520,6 +558,7 @@ const BillingSettings = () => {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

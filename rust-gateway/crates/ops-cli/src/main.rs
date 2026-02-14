@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use tracing::info;
+use ops_core::hardware;
 
 #[derive(Parser)]
 #[command(name = "ignite-ops")]
@@ -24,6 +24,13 @@ enum Commands {
     },
     /// Attempt to auto-repair common issues
     Heal,
+    /// Generate unique hardware ID
+    HardwareId,
+    /// Validate license with Supabase
+    ValidateLicense {
+        license_key: String,
+        supabase_url: String,
+    },
 }
 
 #[tokio::main]
@@ -51,6 +58,18 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Heal => {
             println!("🩹 Attempting automated healing operations...");
+        }
+        Commands::HardwareId => {
+            println!("🔐 Generating Hardware ID...");
+            match hardware::generate_hardware_id() {
+                Ok(id) => println!("Hardware ID: {}", id),
+                Err(e) => println!("Error generating hardware ID: {}", e),
+            }
+        }
+        Commands::ValidateLicense { license_key, supabase_url } => {
+            println!("🔐 Validating License and Revealing Secret Key...");
+            let secret_key = hardware::verify_license(&license_key, &supabase_url).await;
+            println!("✅ License Valid! Secret Key: {}", secret_key.key);
         }
     }
 

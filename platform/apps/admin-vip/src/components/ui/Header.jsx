@@ -98,10 +98,10 @@ const Header = () => {
           </Button>
 
           <div className="hidden md:flex items-center space-x-3">
-            <Link to="/admin-settings" className="w-8 h-8 bg-background rounded-full flex items-center justify-center border border-border dark:border-slate-700 hover:bg-surface transition-colors duration-200">
+            <Link to="/admin-settings" className="flex items-center space-x-2 px-3 py-2 rounded-lg hover:bg-background transition-colors duration-200">
               <Icon name="Settings" size={16} className="text-text-secondary" />
+              <span className="text-sm font-medium text-text-primary">Settings</span>
             </Link>
-            <span className="text-sm font-medium text-text-primary">Admin</span>
           </div>
         </div>
       </div>

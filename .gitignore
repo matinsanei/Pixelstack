@@ -301,3 +301,14 @@ traefik/letsencrypt/acme.json
 # Strapi deployments and backups
 strapi-deployments/
 strapi-freshs/
+
+# =======================
+# Rust Build Outputs
+# =======================
+# Rust target directories
+**/target/
+rust-gateway/target/
+
+# Rust gateway build artifacts
+rust-gateway/Cargo.lock
+rust-gateway/**/*.rs.bk
