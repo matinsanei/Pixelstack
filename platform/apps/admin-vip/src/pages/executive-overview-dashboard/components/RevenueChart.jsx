@@ -54,10 +54,12 @@ const RevenueChart = ({ data }) => {
   }
 
   // Calculate stats
-  const totalRevenue = data.reduce((sum, item) => sum + (item.revenue || 0), 0);
-  const avgRevenue = totalRevenue / data.filter(item => item.revenue).length;
-  const growth = data.length >= 2 ? 
-    ((data[data.length - 1]?.revenue - data[0]?.revenue) / data[0]?.revenue * 100).toFixed(1) : 0;
+  const totalRevenue = data.reduce((sum, item) => sum + (item.actual || 0), 0);
+  const validData = data.filter(item => item.actual > 0);
+  const avgRevenue = validData.length > 0 ? totalRevenue / validData.length : 0;
+  const growth = validData.length >= 2 ? 
+    ((validData[validData.length - 1]?.actual - validData[0]?.actual) / validData[0]?.actual * 100) : 0;
+  const growthStr = isNaN(growth) ? '0.0' : growth.toFixed(1);
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
@@ -106,7 +108,7 @@ const RevenueChart = ({ data }) => {
               <TrendingUp size={14} className="text-emerald-600 dark:text-emerald-400" />
               <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">Growth</span>
             </div>
-            <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">+{growth}%</p>
+            <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">+{growthStr}%</p>
           </div>
           <div className="bg-white dark:bg-slate-700 rounded-lg p-3 border border-slate-100 dark:border-slate-600">
             <div className="flex items-center gap-2 mb-1">
@@ -146,7 +148,7 @@ const RevenueChart = ({ data }) => {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" className="dark:stroke-slate-600" vertical={false} />
               <XAxis
-                dataKey="date"
+                dataKey="month"
                 stroke="#94a3b8"
                 className="dark:stroke-slate-400"
                 fontSize={11}

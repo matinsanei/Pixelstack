@@ -2,6 +2,16 @@ import React from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
 const CustomerSegmentChart = ({ data = [] }) => {
+  if (!data || data.length === 0) {
+    return (
+      <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-6 shadow-sm">
+        <div className="text-center text-slate-500 dark:text-slate-400 py-8">
+          <p>No customer segment data available</p>
+        </div>
+      </div>
+    );
+  }
+
   const COLORS = [
     '#3b82f6', // blue-500
     '#8b5cf6', // violet-500

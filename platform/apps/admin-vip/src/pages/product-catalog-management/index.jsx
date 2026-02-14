@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, gql } from '@apollo/client';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import Button from '../../components/ui/Button';
 import ProductDataGrid from './components/ProductDataGrid';
 import ProductSearchFilters from './components/ProductSearchFilters';
@@ -216,9 +217,9 @@ const ProductCatalogManagement = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         <div className="border-b border-border bg-surface">
           <div className="px-8 py-6 flex items-center justify-between">
             <div>
@@ -268,6 +269,8 @@ const ProductCatalogManagement = () => {
           </div>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import Button from '../../components/ui/Button';
 import Icon from '../../components/AppIcon';
 import { useQuery, useMutation, gql } from '@apollo/client';
@@ -573,9 +574,9 @@ const ProductCreationManagement = () => {
 
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         <div className="sticky top-16 z-50 border-b border-border bg-surface">
           <div className="px-8 py-4 flex items-center justify-between">
             <div className="flex items-center space-x-4 rtl:space-x-reverse">
@@ -636,6 +637,7 @@ const ProductCreationManagement = () => {
             </div>
         )}
       </main>
+      <Footer />
     </div>
   );
 };

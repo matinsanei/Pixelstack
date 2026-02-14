@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import Icon from '../../components/AppIcon';
 import CustomerMetricsCard from './components/CustomerMetricsCard';
 import CustomerSegmentChart from './components/CustomerSegmentChart';
@@ -302,10 +303,10 @@ const CustomerIntelligenceHub = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-background transition-colors duration-300">
+    <div className="min-h-screen bg-background flex flex-col transition-colors duration-300">
       <Header />
 
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         {loading ? (
           <div className="max-w-full mx-auto px-8 py-8">
             <LoadingSpinner />
@@ -364,6 +365,8 @@ const CustomerIntelligenceHub = () => {
           </div>
         )}
       </main>
+
+      <Footer />
     </div>
   );
 };

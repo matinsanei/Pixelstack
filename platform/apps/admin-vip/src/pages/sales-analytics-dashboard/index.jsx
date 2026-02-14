@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import SalesKPICard from './components/SalesKPICard';
 import RevenueChart from './components/RevenueChart';
 import SalesFunnelChart from './components/SalesFunnelChart';
@@ -186,10 +187,10 @@ const SalesAnalyticsDashboard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
 
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         <div className="max-w-[1600px] mx-auto px-6 py-8">
           {/* Page Header */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-8">
@@ -403,6 +404,8 @@ const SalesAnalyticsDashboard = () => {
           )}
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 };

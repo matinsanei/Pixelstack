@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import FinancialKPICard from './components/FinancialKPICard';
 import ProfitLossChart from './components/ProfitLossChart';
 import AccountsReceivableCard from './components/AccountsReceivableCard';
@@ -250,9 +251,9 @@ const FinancialPerformanceDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background text-text-primary persian-font">
+    <div className="min-h-screen bg-background text-text-primary persian-font flex flex-col">
       <Header />
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         <div className="max-w-7xl mx-auto px-8 py-8">
           {/* Dashboard Header */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-8">
@@ -377,6 +378,8 @@ const FinancialPerformanceDashboard = () => {
           </div>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 };

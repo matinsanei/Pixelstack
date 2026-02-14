@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import Button from '../../components/ui/Button';
 import Icon from '../../components/AppIcon';
 import { productApi } from '../../services/adminApi';
@@ -228,10 +229,10 @@ const ProductCreationManagement = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
       
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         {/* Page Header */}
         <div className="sticky top-16 z-50 border-b border-border bg-surface">
           <div className="px-8 py-4">
@@ -393,6 +394,7 @@ const ProductCreationManagement = () => {
           />
         </div>
       </main>
+      <Footer />
     </div>
   );
 };

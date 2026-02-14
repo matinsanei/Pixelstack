@@ -2,6 +2,16 @@ import React from 'react';
 import Icon from '../../../components/AppIcon';
 
 const MetricsStrip = ({ metrics, onMetricClick }) => {
+  if (!metrics) {
+    return (
+      <div className="p-6">
+        <div className="text-center text-text-secondary py-8">
+          <p>No metrics data available</p>
+        </div>
+      </div>
+    );
+  }
+
   const formatNumber = (num) => {
     return new Intl.NumberFormat('en-US').format(num || 0);
   };

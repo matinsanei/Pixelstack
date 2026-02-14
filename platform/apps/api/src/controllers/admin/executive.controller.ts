@@ -151,7 +151,7 @@ export const getExecutiveDashboard = async (req: Request, res: Response, next: N
         comparative,
         alerts,
         revenueBreakdown,
-        revenueTrend,
+        revenue: revenueTrend,
         topPerformers,
         customerSegments,
       },

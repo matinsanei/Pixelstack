@@ -25,11 +25,11 @@ export function LoadingSpinner({ message = 'Loading...', size = 'md' }) {
 export function ErrorDisplay({ error, onRetry }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4">
-      <div className="bg-red-50 border border-red-200 rounded-xl p-8 max-w-md w-full shadow-sm">
+      <div className="bg-red-50 border border-red-200 rounded-xl p-8 max-w-md w-full shadow-sm dark:bg-red-900/20 dark:border-red-800">
         <div className="flex items-start gap-4">
           <div className="flex-shrink-0">
-            <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6 text-red-600" />
+            <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center dark:bg-red-900/30">
+              <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400" />
             </div>
           </div>
           <div className="flex-1">

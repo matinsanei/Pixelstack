@@ -16,6 +16,7 @@ import ProductCreationManagement from "pages/product-creation-management";
 
 import NotFound from "pages/NotFound";
 import Login from "pages/Login";
+import AdminSettings from "pages/admin-settings";
 
 const Routes = () => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('saleor_token') : null;
@@ -43,6 +44,7 @@ const Routes = () => {
               <Route path="/customer-intelligence-hub" element={<CustomerIntelligenceHub />} />
               <Route path="/product-catalog-management" element={<ProductCatalogManagement />} />
               <Route path="/api-test" element={<ApiTest />} />
+              <Route path="/admin-settings" element={<AdminSettings />} />
 
               {/* --- New and Updated Routes for Product Management --- */}
               <Route path="/dashboard/products/add" element={<ProductCreationManagement />} />

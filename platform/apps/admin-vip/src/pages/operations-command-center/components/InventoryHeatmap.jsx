@@ -2,6 +2,16 @@ import React, { useState } from 'react';
 import Icon from '../../../components/AppIcon';
 
 const InventoryHeatmap = ({ inventoryData, onCategoryClick, onReorderClick }) => {
+  if (!inventoryData || inventoryData.length === 0) {
+    return (
+      <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-8 shadow-xl">
+        <div className="text-center text-text-secondary py-8">
+          <p>No inventory data available</p>
+        </div>
+      </div>
+    );
+  }
+
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [viewMode, setViewMode] = useState('heatmap'); // 'heatmap' or 'list'
 

@@ -98,9 +98,9 @@ const Header = () => {
           </Button>
 
           <div className="hidden md:flex items-center space-x-3">
-            <div className="w-8 h-8 bg-background rounded-full flex items-center justify-center border border-border dark:border-slate-700">
-              <Icon name="User" size={16} className="text-text-secondary" />
-            </div>
+            <Link to="/admin-settings" className="w-8 h-8 bg-background rounded-full flex items-center justify-center border border-border dark:border-slate-700 hover:bg-surface transition-colors duration-200">
+              <Icon name="Settings" size={16} className="text-text-secondary" />
+            </Link>
             <span className="text-sm font-medium text-text-primary">Admin</span>
           </div>
         </div>
@@ -171,15 +171,15 @@ const Header = () => {
 
           {/* User Section */}
           <div className="p-6 border-t border-border dark:border-slate-700">
-            <div className="flex items-center space-x-3">
+            <Link to="/admin-settings" className="flex items-center space-x-3 hover:bg-background p-2 rounded-lg transition-colors duration-200">
               <div className="w-10 h-10 bg-background rounded-full flex items-center justify-center border border-border dark:border-slate-700">
-                <Icon name="User" size={20} className="text-text-secondary" />
+                <Icon name="Settings" size={20} className="text-text-secondary" />
               </div>
               <div>
-                <div className="font-medium text-text-primary">Admin User</div>
-                <div className="text-sm text-text-muted">admin@company.com</div>
+                <div className="font-medium text-text-primary">Settings</div>
+                <div className="text-sm text-text-muted">Manage your account</div>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
       )}

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import KPICard from './components/KPICard';
 import RevenueChart from './components/RevenueChart';
+import RevenueChartDocumentation from './components/RevenueChartDocumentation';
 import PerformanceAlerts from './components/PerformanceAlerts';
 import TopProductsChart from './components/TopProductsChart';
 import CustomerSegmentChart from './components/CustomerSegmentChart';
@@ -20,7 +22,7 @@ const ExecutiveOverviewDashboard = () => {
 
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
-  // Extract data from API with fallbacks
+  // Extract data from API without fallbacks
   const memoizedData = useMemo(
     () => ({
       kpiData: Array.isArray(dashboardData?.kpis) && dashboardData.kpis.length > 0
@@ -34,35 +36,16 @@ const ExecutiveOverviewDashboard = () => {
           currency: kpi.currency,
           suffix: kpi.suffix || ''
         }))
-        : [
-            { title: 'کل فروش', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'DollarSign', currency: 'IRR' },
-            { title: 'تعداد سفارشات', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'ShoppingCart' },
-            { title: 'مشتریان جدید', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'Users' },
-            { title: 'میانگین ارزش سفارش', value: 0, change: 0, changeType: 'negative', trend: [], icon: 'TrendingUp', currency: 'IRR' },
-            { title: 'نرخ تبدیل', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'Target', suffix: '%' },
-            { title: 'رضایت مشتری', value: 0, change: 0, changeType: 'positive', trend: [], icon: 'Star', suffix: '/5' }
-          ],
-      revenueData: [
-        { month: 'فروردین', revenue: 850000000, forecast: 820000000, actual: 850000000 },
-        { month: 'اردیبهشت', revenue: 920000000, forecast: 880000000, actual: 920000000 },
-        { month: 'خرداد', revenue: 980000000, forecast: 950000000, actual: 980000000 },
-        { month: 'تیر', revenue: 1050000000, forecast: 1020000000, actual: 1050000000 },
-        { month: 'مرداد', revenue: 1120000000, forecast: 1080000000, actual: 1120000000 },
-        { month: 'شهریور', revenue: 1180000000, forecast: 1150000000, actual: 1180000000 }
-      ],
+        : [],
+      revenueData: Array.isArray(dashboardData?.revenue) && dashboardData.revenue.length > 0
+        ? dashboardData.revenue
+        : [],
       revenueBreakdownData: Array.isArray(dashboardData?.revenueBreakdown) && dashboardData.revenueBreakdown.length > 0
         ? dashboardData.revenueBreakdown
-        : [
-            { source: 'فروشگاه آنلاین', amount: 450000000, percentage: 45, change: 12.5 },
-            { source: 'فروش عمده', amount: 350000000, percentage: 35, change: 8.3 },
-            { source: 'شعبات', amount: 200000000, percentage: 20, change: -3.2 }
-          ],
+        : [],
       alertsData: Array.isArray(dashboardData?.alerts) && dashboardData.alerts.length > 0
         ? dashboardData.alerts
-        : [
-            { id: 1, type: 'warning', message: 'فروش امروز 15% کمتر از هدف', time: '2 ساعت پیش' },
-            { id: 2, type: 'success', message: 'محصول جدید رکورد فروش زد', time: '5 ساعت پیش' }
-          ],
+        : [],
       topProductsData: Array.isArray(dashboardData?.topPerformers) && dashboardData.topPerformers.length > 0
         ? dashboardData.topPerformers.map(product => ({
           id: product.id,
@@ -71,12 +54,8 @@ const ExecutiveOverviewDashboard = () => {
           sales: product.sales || product.revenue || product.value || 0,
           units: product.units || product.quantity || product.count || 0
         }))
-        : [
-            { id: 1, name: 'محصول A', category: 'الکترونیک', sales: 125000000, units: 342 },
-            { id: 2, name: 'محصول B', category: 'پوشاک', sales: 98000000, units: 567 },
-            { id: 3, name: 'محصول C', category: 'خانه', sales: 76000000, units: 234 }
-          ],
-      customerSegmentData: Array.isArray(dashboardData?.customerSegments) 
+        : [],
+      customerSegmentData: Array.isArray(dashboardData?.customerSegments) && dashboardData.customerSegments.length > 0
         ? dashboardData.customerSegments.map(segment => ({
             name: segment.segment,
             value: segment.count || 0,
@@ -84,7 +63,7 @@ const ExecutiveOverviewDashboard = () => {
             percentage: segment.percentage || 0
           }))
         : [],
-      comparativeMetricsData: Array.isArray(dashboardData?.comparative) ? dashboardData.comparative : [],
+      comparativeMetricsData: Array.isArray(dashboardData?.comparative) && dashboardData.comparative.length > 0 ? dashboardData.comparative : [],
     }),
     [dashboardData],
   );
@@ -154,10 +133,10 @@ const ExecutiveOverviewDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background transition-colors duration-300">
+    <div className="min-h-screen bg-background flex flex-col transition-colors duration-300">
       <Header />
 
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         <div className="max-w-7xl mx-auto px-6 py-8">
           {/* Header Section */}
           <div className="mb-8">
@@ -220,6 +199,9 @@ const ExecutiveOverviewDashboard = () => {
               <RevenueChart
                 data={memoizedData.revenueData}
               />
+              <div className="mt-6">
+                <RevenueChartDocumentation />
+              </div>
             </div>
             <div className="xl:col-span-4 space-y-6">
               <PerformanceAlerts alerts={memoizedData.alertsData} />
@@ -262,6 +244,8 @@ const ExecutiveOverviewDashboard = () => {
           </div>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 };

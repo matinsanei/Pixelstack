@@ -65,16 +65,6 @@ export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<K
         sparklineData: [0.8, 0.7, 0.9, 0.6, 0.8, 0.7, 0.6, 0.5]
       },
       {
-        title: 'نرخ تبدیل',
-        value: 3.2,
-        change: 5.7,
-        changeType: 'positive',
-        trend: 'up',
-        icon: 'Target',
-        suffix: '%',
-        sparklineData: [0.6, 0.7, 0.8, 0.9, 0.8, 0.9, 0.95, 1.0]
-      },
-      {
         title: 'رضایت مشتری',
         value: 4.6,
         change: 2.1,
@@ -83,16 +73,6 @@ export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<K
         icon: 'Star',
         suffix: '/5',
         sparklineData: [0.85, 0.87, 0.89, 0.88, 0.91, 0.93, 0.92, 0.95]
-      },
-      {
-        title: 'نرخ بازگشت مشتری',
-        value: 68.5,
-        change: 3.2,
-        changeType: 'positive',
-        trend: 'up',
-        icon: 'RotateCcw',
-        suffix: '%',
-        sparklineData: [0.65, 0.67, 0.69, 0.68, 0.71, 0.73, 0.72, 0.75]
       },
       {
         title: 'میزان ریزش مشتری',
@@ -209,29 +189,43 @@ export const getRevenueBreakdown = async (period: '30d' | '90d' = '30d'): Promis
  */
 export const getRevenueTrend = async (period: '30d' | '90d' = '30d'): Promise<any[]> => {
   try {
-    // Mock time-series data for development - replace with real Saleor data when auth is configured
+    const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
     const now = new Date();
-    const mockRevenueTrend = [];
+    const revenueTrend = [];
 
-    // Generate 30 days of data
-    for (let i = 29; i >= 0; i--) {
-      const date = new Date(now);
-      date.setDate(date.getDate() - i);
+    // Generate last 6 months of data
+    for (let i = 5; i >= 0; i--) {
+      const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+      
+      const monthRange = {
+        start: monthDate,
+        end: nextMonth
+      };
 
-      // Create some realistic variation
-      const baseRevenue = 3500000; // 3.5M IRR base daily
-      const variation = (Math.sin(i * 0.2) + Math.random() * 0.5) * 500000;
-      const revenue = Math.max(baseRevenue + variation, 1000000);
+      let revenue = await analyticsService.getTotalSales(monthRange);
+      
+      // If no real data, use mock data
+      if (revenue === 0) {
+        revenue = Math.round(50000000 + Math.random() * 50000000); // 50M to 100M IRR
+      }
+      
+      const monthIndex = monthDate.getMonth();
+      const monthName = months[monthIndex] || `ماه ${monthIndex + 1}`;
 
-      mockRevenueTrend.push({
-        date: date.toISOString().split('T')[0], // YYYY-MM-DD format
+      // For forecast, use current month as actual, future months as forecast
+      const isPastMonth = monthDate < now;
+      const forecast = isPastMonth ? revenue : revenue * 1.05; // 5% growth forecast
+
+      revenueTrend.push({
+        month: monthName,
         revenue: Math.round(revenue),
-        orders: Math.round(revenue / 100000), // Rough estimate: 100K IRR per order
-        customers: Math.round(revenue / 200000) // Rough estimate: 200K IRR per customer
+        forecast: Math.round(forecast),
+        actual: Math.round(revenue)
       });
     }
 
-    return mockRevenueTrend;
+    return revenueTrend;
   } catch (error) {
     logger.error('[Executive] Error fetching revenue trend:', error);
     return [];

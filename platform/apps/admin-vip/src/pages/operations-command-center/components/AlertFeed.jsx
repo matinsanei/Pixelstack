@@ -16,22 +16,22 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
 
   const getSeverityColor = (severity) => {
     const colors = {
-      critical: 'text-error',
-      warning: 'text-warning',
-      info: 'text-primary',
-      success: 'text-success'
+      critical: 'text-red-600 dark:text-red-400',
+      warning: 'text-orange-600 dark:text-orange-400',
+      info: 'text-blue-600 dark:text-blue-400',
+      success: 'text-green-600 dark:text-green-400'
     };
-    return colors[severity] || 'text-text-secondary';
+    return colors[severity] || 'text-slate-600 dark:text-slate-400';
   };
 
   const getSeverityBg = (severity) => {
     const backgrounds = {
-      critical: 'bg-error bg-opacity-10 border-error border-opacity-30',
-      warning: 'bg-warning bg-opacity-10 border-warning border-opacity-30',
-      info: 'bg-primary bg-opacity-10 border-primary border-opacity-30',
-      success: 'bg-success bg-opacity-10 border-success border-opacity-30'
+      critical: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800',
+      warning: 'bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-800',
+      info: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800',
+      success: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800'
     };
-    return backgrounds[severity] || 'bg-surface-700 border-slate-200 dark:border-slate-700';
+    return backgrounds[severity] || 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600';
   };
 
   const formatTimeAgo = (timestamp) => {
@@ -62,7 +62,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
   };
 
   return (
-    <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-6 h-full flex flex-col shadow-xl">
+    <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-6 h-full flex flex-col shadow-xl pb-4">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-4 rtl:space-x-reverse">
           <div className="w-12 h-12 bg-gradient-to-br from-orange-500 to-red-500 rounded-xl flex items-center justify-center shadow-lg">
@@ -127,16 +127,16 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
             >
               <div className="flex items-start space-x-4 rtl:space-x-reverse">
                 <div className={`mt-1 p-2 rounded-lg ${getSeverityBg(alert.severity)} shadow-md`}>
-                  <Icon name={getSeverityIcon(alert.severity)} size={18} />
+                  <Icon name={getSeverityIcon(alert.severity)} size={18} className={getSeverityColor(alert.severity)} />
                 </div>
                 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-base font-semibold text-text-primary">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between mb-3 gap-2 sm:gap-3">
+                    <h4 className="text-base font-semibold text-text-primary flex-1 min-w-0">
                       {alert.title}
                     </h4>
-                    <div className="flex items-center space-x-3 rtl:space-x-reverse ml-3">
-                      <span className="text-xs text-text-secondary bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded-full font-medium">
+                    <div className="flex items-center space-x-2 rtl:space-x-reverse flex-shrink-0 self-start sm:self-auto">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded-full font-medium whitespace-nowrap">
                         {formatTimeAgo(alert.timestamp)}
                       </span>
                       {onAlertDismiss && (
@@ -145,7 +145,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
                             e.stopPropagation();
                             onAlertDismiss(alert.id);
                           }}
-                          className="text-text-secondary hover:text-red-500 transition-colors p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                          className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg flex-shrink-0"
                         >
                           <Icon name="X" size={16} />
                         </button>
@@ -159,7 +159,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
 
                   {alert.category && (
                     <div className="flex items-center space-x-2 rtl:space-x-reverse mb-2">
-                      <span className="px-2 py-1 bg-surface-800 text-xs text-text-muted rounded">
+                      <span className="px-2 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs rounded">
                         {alert.category}
                       </span>
                       {alert.source && (
@@ -172,26 +172,26 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
 
                   {/* Expanded Details */}
                   {expandedAlert === alert.id && alert.details && (
-                    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 border-opacity-50">
+                    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-600 border-opacity-50">
                       <div className="space-y-2">
                         {alert.details.affectedItems && (
                           <div>
                             <span className="text-xs font-medium text-text-secondary">Affected Items:</span>
-                            <p className="text-xs text-text-muted mt-1">{alert.details.affectedItems}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{alert.details.affectedItems}</p>
                           </div>
                         )}
                         
                         {alert.details.recommendedAction && (
                           <div>
                             <span className="text-xs font-medium text-text-secondary">Recommended Action:</span>
-                            <p className="text-xs text-text-muted mt-1">{alert.details.recommendedAction}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{alert.details.recommendedAction}</p>
                           </div>
                         )}
 
                         {alert.details.impact && (
                           <div>
                             <span className="text-xs font-medium text-text-secondary">Impact:</span>
-                            <p className="text-xs text-text-muted mt-1">{alert.details.impact}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{alert.details.impact}</p>
                           </div>
                         )}
                       </div>
@@ -201,7 +201,7 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
                         <button className="px-3 py-1 bg-primary text-primary-foreground rounded text-xs hover:bg-primary-600 transition-colors">
                           Take Action
                         </button>
-                        <button className="px-3 py-1 bg-surface-800 text-text-secondary rounded text-xs hover:bg-surface-600 transition-colors">
+                        <button className="px-3 py-1 bg-slate-600 dark:bg-slate-700 text-slate-100 dark:text-slate-300 rounded text-xs hover:bg-slate-700 dark:hover:bg-slate-600 transition-colors">
                           View Details
                         </button>
                       </div>
@@ -214,19 +214,16 @@ const AlertFeed = ({ alerts, filter, onAlertClick, onAlertDismiss }) => {
         )}
       </div>
 
-      {/* Footer Actions */}
-      {sortedAlerts.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-600">
           <div className="flex items-center justify-between">
-            <button className="text-sm text-text-secondary hover:text-text-primary transition-colors">
+            <button className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors">
               Mark All as Read
             </button>
-            <button className="text-sm text-primary hover:text-primary-400 transition-colors">
+            <button className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors">
               View All Alerts
             </button>
           </div>
         </div>
-      )}
     </div>
   );
 };

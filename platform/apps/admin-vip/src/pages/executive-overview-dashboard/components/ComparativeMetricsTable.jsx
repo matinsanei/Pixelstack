@@ -2,40 +2,15 @@ import React from 'react';
 import { TrendingUp, TrendingDown, Minus, Download, CheckCircle, AlertTriangle, AlertCircle } from 'lucide-react';
 
 const ComparativeMetricsTable = ({ data = [], currency = 'IRR' }) => {
-  // Provide fallback data if no data is available or less than 4 items
-  const fallbackData = [
-    {
-      metric: 'فروش ماهانه',
-      current: 125000000,
-      previous: 110000000,
-      changeVsPrevious: 13.6
-    },
-    {
-      metric: 'تعداد سفارشات', 
-      current: 1250,
-      previous: 1150,
-      changeVsPrevious: 8.7
-    },
-    {
-      metric: 'مشتریان جدید',
-      current: 450,
-      previous: 380,
-      changeVsPrevious: 18.4
-    },
-    {
-      metric: 'میانگین ارزش سفارش',
-      current: 100000,
-      previous: 95650,
-      changeVsPrevious: 4.5
-    }
-  ];
-  
-  // Ensure we have at least 4 items by combining valid API data with fallback
-  const validApiData = data.filter(item => item.current !== 0 || item.previous !== 0);
-  const displayData = validApiData.length >= 4 ? validApiData.slice(0, 4) : [
-    ...validApiData,
-    ...fallbackData.slice(validApiData.length)
-  ].slice(0, 4);
+  if (!data || data.length === 0) {
+    return (
+      <div className="bg-surface border border-border dark:border-slate-700 rounded-lg p-6 shadow-sm transition-colors duration-300">
+        <div className="text-center text-text-secondary py-8">
+          <p>No comparative metrics data available</p>
+        </div>
+      </div>
+    );
+  }
 
   const formatValue = (value, type) => {
     if (type === 'currency') {
@@ -113,7 +88,7 @@ const ComparativeMetricsTable = ({ data = [], currency = 'IRR' }) => {
             </tr>
           </thead>
           <tbody>
-            {displayData.map((row, index) => {
+            {data.map((row, index) => {
               // Handle both old and new data structures
               const area = row.area || row.metric || 'N/A';
               const description = row.description || '';
@@ -196,7 +171,7 @@ const ComparativeMetricsTable = ({ data = [], currency = 'IRR' }) => {
       <div className="mt-6 pt-4 border-t border-border dark:border-slate-700">
         <div className="flex items-center justify-between text-sm">
           <div className="text-text-secondary">
-            Showing {displayData.length} business areas
+            Showing {data.length} business areas
           </div>
           <div className="flex items-center space-x-4">
             <div className="flex items-center space-x-2">

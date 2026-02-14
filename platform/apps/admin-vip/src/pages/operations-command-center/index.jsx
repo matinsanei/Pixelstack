@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
+import Footer from '../../components/ui/Footer';
 import MetricsStrip from './components/MetricsStrip';
 import OrderPipelineVisualization from './components/OrderPipelineVisualization';
 import AlertFeed from './components/AlertFeed';
@@ -14,21 +15,21 @@ const OperationsCommandCenter = () => {
 
   const [selectedMetric, setSelectedMetric] = useState(null);
 
-  // 📊 Extract data from API
-  const metrics = {
-    orderProcessingRate: dashboardData?.kpis?.[0]?.value || 0,
-    orderGrowth: dashboardData?.kpis?.[0]?.change || 0,
-    peakOrderRate: dashboardData?.kpis?.[0]?.benchmark || 0,
-    fulfillmentEfficiency: dashboardData?.kpis?.[1]?.value || 0,
-    fulfillmentImprovement: dashboardData?.kpis?.[1]?.change || 0,
-    inventoryAlerts: dashboardData?.kpis?.[2]?.value || 0,
-    newAlerts: dashboardData?.kpis?.[2]?.additionalData?.new || 0,
-    criticalAlerts: dashboardData?.kpis?.[2]?.additionalData?.critical || 0,
-    lowStockAlerts: dashboardData?.kpis?.[2]?.additionalData?.lowStock || 0,
-    averageResponseTime: dashboardData?.kpis?.[3]?.value || 0,
-    responseImprovement: dashboardData?.kpis?.[3]?.change || 0,
-    bestResponseTime: dashboardData?.kpis?.[3]?.additionalData?.best || 0
-  };
+  // 📊 Extract data from API without fallbacks
+  const metrics = dashboardData?.kpis ? {
+    orderProcessingRate: dashboardData.kpis[0]?.value,
+    orderGrowth: dashboardData.kpis[0]?.change,
+    peakOrderRate: dashboardData.kpis[0]?.benchmark,
+    fulfillmentEfficiency: dashboardData.kpis[1]?.value,
+    fulfillmentImprovement: dashboardData.kpis[1]?.change,
+    inventoryAlerts: dashboardData.kpis[2]?.value,
+    newAlerts: dashboardData.kpis[2]?.additionalData?.new,
+    criticalAlerts: dashboardData.kpis[2]?.additionalData?.critical,
+    lowStockAlerts: dashboardData.kpis[2]?.additionalData?.lowStock,
+    averageResponseTime: dashboardData.kpis[3]?.value,
+    responseImprovement: dashboardData.kpis[3]?.change,
+    bestResponseTime: dashboardData.kpis[3]?.additionalData?.best
+  } : null;
 
   // Extract pipeline data from API
   const pipelineData = dashboardData?.pipelineData || [];
@@ -110,15 +111,17 @@ const OperationsCommandCenter = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
 
-      <main className="pt-16">
+      <main className="pt-16 flex-1 pb-8">
         {/* Primary Metrics Strip */}
-        <MetricsStrip
-          metrics={metrics}
-          onMetricClick={handleMetricClick}
-        />
+        {metrics && (
+          <MetricsStrip
+            metrics={metrics}
+            onMetricClick={handleMetricClick}
+          />
+        )}
 
         {/* Main Dashboard Grid */}
         <div className="max-w-[1600px] mx-auto grid grid-cols-1 xl:grid-cols-4 gap-8 px-6">
@@ -151,6 +154,8 @@ const OperationsCommandCenter = () => {
           </div>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 };

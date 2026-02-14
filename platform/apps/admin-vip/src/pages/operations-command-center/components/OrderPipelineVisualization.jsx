@@ -2,6 +2,16 @@ import React from 'react';
 import Icon from '../../../components/AppIcon';
 
 const OrderPipelineVisualization = ({ pipelineData, onStageClick }) => {
+  if (!pipelineData || pipelineData.length === 0) {
+    return (
+      <div className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-8 shadow-xl">
+        <div className="text-center text-text-secondary py-8">
+          <p>No pipeline data available</p>
+        </div>
+      </div>
+    );
+  }
+
   const stages = [
     { id: 'placed', name: 'Placed', icon: 'ShoppingCart', color: 'bg-primary' },
     { id: 'confirmed', name: 'Confirmed', icon: 'CheckCircle', color: 'bg-accent' },
