@@ -131,9 +131,9 @@ module.exports = {
         'chart-8': '#f97316', // Orange 500 - Secondary alert
 
         // Border Colors - Subtle but visible
-        'border': '#e2e8f0', // Slate 200 - Default border
-        'border-light': '#f1f5f9', // Slate 100 - Light border
-        'border-medium': '#cbd5e1', // Slate 300 - Medium border
+        'border': 'var(--color-border)', // Slate 200 - Default border
+        'border-light': 'var(--color-border-light)', // Slate 100 - Light border
+        'border-medium': 'var(--color-border-medium)', // Slate 300 - Medium border
         'border-strong': '#94a3b8', // Slate 400 - Strong border
       },
       // ...existing code...
