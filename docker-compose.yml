@@ -31,23 +31,23 @@ services:
       - "--metrics.prometheus.addserviceslabels=true"
       - "--metrics.prometheus.entrypoint=metrics"
       - "--entrypoints.metrics.address=:8082"
-      # Jaeger Tracing
+      # Jaeger Tracing (v2.11 compatible)
       - "--tracing.jaeger=true"
       - "--tracing.jaeger.samplingServerURL=http://jaeger:5778/sampling"
       - "--tracing.jaeger.localAgentHostPort=jaeger:6831"
-      - "--tracing.jaeger.gen128Bit=true"
-      - "--tracing.jaeger.propagation=jaeger"
-      - "--tracing.jaeger.traceContextHeaderName=uber-trace-id"
     ports:
       - "80:80"        # Traefik HTTP
       - "443:443"      # Traefik HTTPS
       - "8089:8080"    # Traefik Dashboard
       - "8082:8082"    # Prometheus Metrics
+      - "15432:5432"   # PostgreSQL TCP Router (external: 15432)
+      - "16379:6379"   # Redis TCP Router (external: 16379)
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
       - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/logs:/logs"
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
+      - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
     networks:
       - pixelstack-network
     depends_on:
