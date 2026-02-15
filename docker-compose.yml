@@ -5,7 +5,7 @@ services:
   # 1. Traefik Reverse Proxy (The Gateway)
   # ═══════════════════════════════════════════════════════════════════════════════
   traefik:
-    image: "traefik:v2.11"
+    image: "traefik:v3.6.8"
     container_name: "pixelstack_traefik_proxy"
     command:
       - "--api.insecure=true"
@@ -31,10 +31,9 @@ services:
       - "--metrics.prometheus.addserviceslabels=true"
       - "--metrics.prometheus.entrypoint=metrics"
       - "--entrypoints.metrics.address=:8082"
-      # Jaeger Tracing (v2.11 compatible)
-      - "--tracing.jaeger=true"
-      - "--tracing.jaeger.samplingServerURL=http://jaeger:5778/sampling"
-      - "--tracing.jaeger.localAgentHostPort=jaeger:6831"
+      # OpenTelemetry Tracing (Traefik v3)
+      - "--tracing.otlp=true"
+      - "--tracing.otlp.http.endpoint=http://jaeger:4318"
     ports:
       - "80:80"        # Traefik HTTP
       - "443:443"      # Traefik HTTPS
