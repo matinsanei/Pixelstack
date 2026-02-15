@@ -13,7 +13,7 @@ services:
       - "--ping=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=pixelstack-network" # اشاره به شبکه واحد جدید
+      - "--providers.docker.network=pixelstack-network" # Reference to the new unified network
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
       - "--log.level=INFO"
@@ -231,7 +231,7 @@ services:
       retries: 5
       start_period: 20s
 
-  # ... ادامه در بخش دوم ...
+  # ... continued in section two ...
 
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -559,8 +559,8 @@ services:
   minio-lb:
     image: nginx:alpine
     container_name: pixelstack_minio_lb
-    # پورت‌ها برای دیباگ خوبن ولی در محیط پروداکشن واقعی اگر ترفیک داری، نیازی به Expose پورت ۹۰۰۵ نیست
-    # اما اگر برای تست لازم داری بذار باشه
+    # Ports are good for debugging but in real production environment, if you have traffic, no need to expose port 9005
+    # But if you need it for testing, leave it
     ports:
       - "9005:9000"
       - "5115:9001"
@@ -582,11 +582,11 @@ services:
       start_period: 15s
     labels:
       - "traefik.enable=true"
-      # سرویس S3 اصلی (برای مدیا)
+      # Main S3 service (for media)
       - "traefik.http.routers.minio-media.rule=Host(`media.pixelstack.cloud`)"
       - "traefik.http.routers.minio-media.entrypoints=web,websecure"
       - "traefik.http.routers.minio-media.service=minio-media"
-      # پورت داخلی کانتینر Nginx (همون لود بالانسرت)
+      # Internal port of Nginx container (same as load balancer)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
       - "traefik.docker.network=pixelstack-network"
 
@@ -670,14 +670,14 @@ services:
         context: .
         dockerfile: ./platform/apps/web/Dockerfile
         args:
-          # 🔥 پاس کردن environment variables به build time
+          # 🔥 Passing environment variables to build time
           - API_BASE_URL=http://custom-api:3000
           - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       container_name: pixelstack_web_frontend
       volumes:
         - plugins-shared:/app/src/components/plugins:ro
       
-      # DNS برای حل مشکل دانلود پکیج‌ها در بیلد (اختیاری ولی خوبه باشه)
+      # DNS to solve package download issues in build (optional but good to have)
       dns:
         - 8.8.8.8
         - 1.1.1.1
@@ -696,28 +696,28 @@ services:
         - UV_THREADPOOL_SIZE=32
         - NODE_OPTIONS=--max-old-space-size=2048
   
-        # ================== تنظیمات سمت کاربر (Client Side) ==================
-        # آدرس‌هایی که مرورگر کاربر می‌بیند و درخواست می‌دهد.
-        # چون دامنه اصلی روی 80 ست شده، نیازی به پورت نیست.
+        # ================== Client Side Settings ==================
+        # Addresses that the user's browser sees and requests.
+        # Since the main domain is set to 80, no need for port.
         
-        # 1. آدرس بک‌ند اختصاصی شما (Custom API)
+        # 1. Your dedicated backend address (Custom API)
         - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
         
-        # 2. آدرس عمومی استرپی (برای لود عکس‌ها در مرورگر)
+        # 2. Public Strapi address (for loading images in browser)
         - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
   
-        # ================== تنظیمات سمت سرور (Server Side / Docker) ==================
-        # آدرس‌هایی که خودِ Next.js از داخل کانتینر استفاده می‌کند.
-        # این‌ها مستقیم به نام سرویس‌های داکر وصل می‌شوند.
+        # ================== Server Side Settings (Server Side / Docker) ==================
+        # Addresses that Next.js itself uses from inside the container.
+        # These connect directly to the names of Docker services.
   
-        # 3. اتصال داخلی به Custom API
+        # 3. Internal connection to Custom API
         - API_BASE_URL=http://custom-api:3000
         
-        # 4. اتصال داخلی به Saleor (حتما به اسلش آخر دقت کنید)
+        # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
         - SALEOR_API_URL=http://saleor-api:8000/graphql/
   
-        # 5. اتصال داخلی به Strapi (بسیار مهم برای SSR)
-        # اشاره مستقیم به اسم کانتینر استرپی
+        # 5. Internal connection to Strapi (very important for SSR)
+        # Direct reference to the Strapi container name
         - STRAPI_API_URL=http://strapi-enterprise:1337
         
         # 6. MinIO Media Server URLs
@@ -729,7 +729,7 @@ services:
       env_file:
         - .env
       
-      # منتظر ماندن برای بالا آمدن API اصلی و MinIO
+      # Waiting for main API and MinIO to come up
       depends_on:
         custom-api:
           condition: service_healthy
@@ -738,7 +738,7 @@ services:
       
       restart: unless-stopped
       
-      # محدودیت منابع برای Performance
+      # Resource limits for Performance
       deploy:
         resources:
           limits:
@@ -747,34 +747,28 @@ services:
           reservations:
             cpus: '2.0'
             memory: 1.5G
+
+      healthcheck:
+        test: ["CMD-SHELL", "node -e \"const http=require('http');const os=require('os');const host=os.hostname();const url='http://'+host+':3000/';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
+        interval: 30s
+        timeout: 10s
+        retries: 5
+        start_period: 120s
       
-      # healthcheck:
-      #   test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000"]
-      # healthcheck:
-      #   test: ["CMD", "sh", "-c", "wget -q --spider http://$(hostname):3000"]
-      #   interval: 10s
-      #   timeout: 5s
-      #   retries: 3
-      #   start_period: 30s
-      #   interval: 30s
-      #   timeout: 10s
-      #   retries: 5
-      #   start_period: 120s
-      
-      # ------------------- تنظیمات Traefik -------------------
+      # ------------------- Traefik Settings -------------------
       # NOTE: Traefik now routes through HAProxy for enterprise performance
       # Main domain is handled by HAProxy (see haproxy-lb service)
       labels:
         - "traefik.enable=false"
-        # دامنه سایت اصلی فروشگاه - DISABLED (using HAProxy)
+        # Main store site domain - DISABLED (using HAProxy)
         # - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
         # - "traefik.http.routers.web-frontend.entrypoints=web"
-        # Compression middleware برای سرعت بالا - MOVED to HAProxy
+        # Compression middleware for high speed - MOVED to HAProxy
         # - "traefik.http.routers.web-frontend.middlewares=web-compress"
         # - "traefik.http.middlewares.web-compress.compress=true"
-        # اشاره به پورت داخلی 3000 (پورت استاندارد Next.js)
+        # Reference to internal port 3000 (standard Next.js port)
         # - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
-        # تضمین اتصال به شبکه درست
+        # Ensuring connection to the correct network
         - "traefik.docker.network=pixelstack-network"
   
       networks:
@@ -787,12 +781,12 @@ services:
       context: .
       dockerfile: ./platform/apps/admin-vip/Dockerfile.dev
     container_name: pixelstack_admin_frontend
-    # نکته مهم: network host حذف شد تا ترافیک کار کند
+    # Important note: network host removed so traffic works
     dns:
       - 8.8.8.8
       - 1.1.1.1
     ports:
-      - "5174:5173" # مپ کردن پورت برای دسترسی دولوپمنت
+      - "5174:5173" # Port mapping for development access
     environment:
       - VITE_API_URL=http://api-saleor.pixelstack.cloud/graphql/
       - VITE_ADMIN_API_URL=http://api.pixelstack.cloud
@@ -816,7 +810,7 @@ services:
     networks:
       - pixelstack-network
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5173"]
+      test: ["CMD-SHELL", "node -e \"const http=require('http');const req=http.get('http://127.0.0.1:5173/',res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -864,14 +858,14 @@ services:
     build:
       context: ./cms-enterprise
       dockerfile: Dockerfile
-    # نکته مهم: network host حذف شد. حالا در شبکه pixelstack است
+    # Important note: network host removed. Now it's in pixelstack network
     ports:
       - "1337:1337" 
       - "5173:5173"
     restart: unless-stopped
     environment:
       - DATABASE_CLIENT=postgres
-      # اشاره به کلاستر اصلی دیتابیس
+      # Reference to the main database cluster
       - DATABASE_HOST=postgres-primary 
       - DATABASE_PORT=5432
       - DATABASE_NAME=strapi_core_db
@@ -1025,7 +1019,7 @@ services:
       minio-lb:
         condition: service_healthy
       createbuckets:
-        condition: service_completed_successfully # این خط تضمین می‌کند که باکت هم ساخته شده
+        condition: service_completed_successfully # This line ensures that the bucket is also created
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request, sys; response = urllib.request.urlopen('http://localhost:8000/graphql/', timeout=3); sys.exit(0 if response.status < 500 else 1)"]
       interval: 30s

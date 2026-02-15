@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import Button from '../../../components/ui/Button';
 import Icon from '../../../components/AppIcon';
-import LicenseManagement from './LicenseManagement';
+import { Container, Network, Zap, FileText, Settings, Mail, CheckCircle, AlertTriangle } from 'lucide-react';
 
 const BillingSettings = () => {
-  const [activeTab, setActiveTab] = useState('subscription'); // 'subscription' or 'license'
   const [billingInfo, setBillingInfo] = useState({
-    plan: 'Pro',
-    billingCycle: 'monthly',
+    plan: 'Docker Edition',
+    billingCycle: 'yearly',
     nextBilling: '2026-02-15',
     paymentMethod: '**** **** **** 4242',
     usage: {
@@ -25,51 +24,37 @@ const BillingSettings = () => {
 
   const plans = [
     {
-      name: 'Starter',
-      price: '$250',
-      yearlyPrice: '$3,000',
-      period: 'month',
+      name: 'Docker Edition',
+      icon: Container,
+      price: '$5,000/year',
+      buttonText: 'Get Started Instantly →',
+      buttonVariant: 'primary',
+      available: true,
       features: [
-        'Up to 10 users',
-        '50GB storage',
-        '500K API calls/month',
-        'Basic support',
-        'Standard analytics'
+        { icon: Zap, text: 'Instant delivery — Automatic' },
+        { icon: Settings, text: 'Install Script' },
+        { icon: Network, text: 'HA: Lite (1 replica)' },
+        { icon: Mail, text: 'Email support' },
+        { icon: CheckCircle, text: 'Zero effort (after script creation)' },
+        { icon: null, text: 'Target: Startups / Agencies' }
       ],
-      popular: false,
+      popular: true,
       color: 'blue'
     },
     {
-      name: 'Professional',
-      price: '$417',
-      yearlyPrice: '$5,000',
-      period: 'month',
+      name: 'Kubernetes Edition',
+      icon: Network,
+      price: 'Custom Pricing',
+      buttonText: 'Contact Sales →',
+      buttonVariant: 'outline',
+      available: false,
       features: [
-        'Up to 50 users',
-        '250GB storage',
-        '2M API calls/month',
-        'Priority support',
-        'Advanced analytics',
-        'Custom integrations',
-        'API rate limits'
-      ],
-      popular: true,
-      color: 'purple'
-    },
-    {
-      name: 'Enterprise',
-      price: '$583',
-      yearlyPrice: '$7,000',
-      period: 'month',
-      features: [
-        'Unlimited users',
-        '1TB storage',
-        '10M API calls/month',
-        '24/7 dedicated support',
-        'Custom analytics',
-        'White-label solution',
-        'SLA guarantee',
-        'Advanced security'
+        { icon: FileText, text: 'Contractual — 1 day delay' },
+        { icon: Settings, text: 'Manual setup (hands-on/remote)' },
+        { icon: Network, text: 'HA: Full (multi-node)' },
+        { icon: Mail, text: 'Priority + Onboarding Call support' },
+        { icon: AlertTriangle, text: 'Each customer = 1 day work' },
+        { icon: null, text: 'Target: Large companies' }
       ],
       popular: false,
       color: 'gold'
@@ -88,46 +73,11 @@ const BillingSettings = () => {
   return (
     <div className="p-6">
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-text-primary mb-2">Billing & License</h2>
-        <p className="text-text-secondary">Manage your subscription, billing information, and license</p>
+        <h2 className="text-2xl font-bold text-text-primary mb-2">Billing & Subscription</h2>
+        <p className="text-text-secondary">Manage your subscription and billing information</p>
       </div>
 
-      {/* Tab Navigation */}
-      <div className="mb-6 border-b border-border">
-        <nav className="flex space-x-8">
-          <button
-            onClick={() => setActiveTab('subscription')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-              activeTab === 'subscription'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border'
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <Icon name="CreditCard" size={18} />
-              <span>Subscription & Billing</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab('license')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-              activeTab === 'license'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border'
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <Icon name="Key" size={18} />
-              <span>License Management</span>
-            </div>
-          </button>
-        </nav>
-      </div>
-
-      {/* Tab Content */}
-      {activeTab === 'license' ? (
-        <LicenseManagement />
-      ) : (
+      {/* Tab Content - Only Subscription for Docker Mode */}
       <div className="space-y-8">
         {/* Current Plan */}
         <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
@@ -234,7 +184,7 @@ const BillingSettings = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {plans.map((plan) => (
               <div
                 key={plan.name}
@@ -253,18 +203,19 @@ const BillingSettings = () => {
                 )}
 
                 <div className="text-center mb-6">
-                  <h4 className={`text-xl font-bold text-text-primary mb-2 ${
-                    plan.color === 'gold' ? 'text-yellow-600 dark:text-yellow-400' : ''
-                  }`}>
-                    {plan.name}
-                  </h4>
-                  <div className="flex items-baseline justify-center space-x-1">
-                    <span className="text-4xl font-bold text-text-primary">{plan.price}</span>
-                    <span className="text-text-secondary">/month</span>
+                  <div className="flex items-center justify-center mb-4">
+                    {plan.icon && <plan.icon className={`w-8 h-8 mr-3 ${
+                      plan.color === 'gold' ? 'text-yellow-600 dark:text-yellow-400' : 'text-blue-600 dark:text-blue-400'
+                    }`} />}
+                    <h4 className={`text-xl font-bold text-text-primary ${
+                      plan.color === 'gold' ? 'text-yellow-600 dark:text-yellow-400' : ''
+                    }`}>
+                      {plan.name}
+                    </h4>
                   </div>
-                  <p className="text-sm text-text-muted mt-1">
-                    or {plan.yearlyPrice} yearly
-                  </p>
+                  <div className="text-2xl font-bold text-text-primary mb-4">
+                    {plan.price}
+                  </div>
                 </div>
 
                 <ul className="space-y-3 mb-6 flex-1">
@@ -277,29 +228,40 @@ const BillingSettings = () => {
                           ? 'bg-purple-100 dark:bg-purple-900/30'
                           : 'bg-blue-100 dark:bg-blue-900/30'
                       }`}>
-                        <Icon name="Check" size={12} className={
-                          plan.color === 'gold'
-                            ? 'text-yellow-600 dark:text-yellow-400'
-                            : plan.color === 'purple'
-                            ? 'text-purple-600 dark:text-purple-400'
-                            : 'text-blue-600 dark:text-blue-400'
-                        } />
+                        {feature.icon ? (
+                          <feature.icon size={12} className={
+                            plan.color === 'gold'
+                              ? 'text-yellow-600 dark:text-yellow-400'
+                              : plan.color === 'purple'
+                              ? 'text-purple-600 dark:text-purple-400'
+                              : 'text-blue-600 dark:text-blue-400'
+                          } />
+                        ) : (
+                          <Icon name="Check" size={12} className={
+                            plan.color === 'gold'
+                              ? 'text-yellow-600 dark:text-yellow-400'
+                              : plan.color === 'purple'
+                              ? 'text-purple-600 dark:text-purple-400'
+                              : 'text-blue-600 dark:text-blue-400'
+                          } />
+                        )}
                       </div>
-                      <span>{feature}</span>
+                      <span>{feature.text}</span>
                     </li>
                   ))}
                 </ul>
 
                 <div className="mt-auto pt-4 border-t border-border/50">
                   <Button
-                    variant={plan.popular ? "primary" : "outline"}
+                    variant={plan.buttonVariant}
                     className={`w-full py-3 transition-all duration-200 ${
-                      plan.popular
+                      plan.buttonVariant === 'primary'
                         ? 'hover:shadow-lg hover:scale-105'
                         : 'hover:bg-primary hover:text-white hover:border-primary'
                     }`}
+                    disabled={!plan.available}
                   >
-                    {plan.name === billingInfo.plan ? 'Current Plan' : 'Upgrade Now'}
+                    {plan.buttonText}
                   </Button>
                 </div>
               </div>
@@ -312,9 +274,9 @@ const BillingSettings = () => {
                 <Icon name="Info" size={16} className="text-blue-600 dark:text-blue-400" />
               </div>
               <div>
-                <h4 className="font-medium text-blue-900 dark:text-blue-200">Save with yearly billing</h4>
+                <h4 className="font-medium text-blue-900 dark:text-blue-200">Enterprise Licensing</h4>
                 <p className="text-sm text-blue-700 dark:text-blue-300">
-                  Get 2 months free when you pay annually. Cancel anytime.
+                  Choose the deployment model that best fits your infrastructure needs and scale requirements.
                 </p>
               </div>
             </div>
@@ -436,14 +398,9 @@ const BillingSettings = () => {
                   Change how often you're billed. Yearly saves you money!
                 </p>
               </div>
-              <select
-                value={billingInfo.billingCycle}
-                onChange={(e) => setBillingInfo(prev => ({ ...prev, billingCycle: e.target.value }))}
-                className="px-4 py-2 border border-border rounded-lg bg-background text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly (Save 17%)</option>
-              </select>
+              <div className="px-4 py-2 border border-border rounded-lg bg-background text-text-primary">
+                Yearly (Enterprise License)
+              </div>
             </div>
 
             <div className="flex items-center justify-between p-4 border border-border rounded-lg">
@@ -558,7 +515,6 @@ const BillingSettings = () => {
           </div>
         </div>
       </div>
-      )}
     </div>
   );
 };
