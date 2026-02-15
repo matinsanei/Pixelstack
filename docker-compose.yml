@@ -13,20 +13,45 @@ services:
       - "--ping=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.network=pixelstack-network" # Reference to the new unified network
+      - "--providers.docker.network=pixelstack-network"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.postgres.address=:5432"
+      - "--entrypoints.redis.address=:6379"
       - "--log.level=INFO"
       - "--accesslog=true"
+      - "--accesslog.format=json"
+      - "--accesslog.filepath=/logs/access.log"
+      # Prometheus Metrics
+      - "--metrics.prometheus=true"
+      - "--metrics.prometheus.addrouterslabels=true"
+      - "--metrics.prometheus.addentrypointslabels=true"
+      - "--metrics.prometheus.addserviceslabels=true"
+      - "--metrics.prometheus.entrypoint=metrics"
+      - "--entrypoints.metrics.address=:8082"
+      # Jaeger Tracing
+      - "--tracing.jaeger=true"
+      - "--tracing.jaeger.samplingServerURL=http://jaeger:5778/sampling"
+      - "--tracing.jaeger.localAgentHostPort=jaeger:6831"
+      - "--tracing.jaeger.gen128Bit=true"
+      - "--tracing.jaeger.propagation=jaeger"
+      - "--tracing.jaeger.traceContextHeaderName=uber-trace-id"
     ports:
       - "80:80"        # Traefik HTTP
       - "443:443"      # Traefik HTTPS
-      - "8089:8080"    # Traefik Dashboard (changed from 8080 to avoid conflict with HAProxy)
+      - "8089:8080"    # Traefik Dashboard
+      - "8082:8082"    # Prometheus Metrics
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
       - "./traefik/letsencrypt:/letsencrypt"
+      - "./traefik/logs:/logs"
+      - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
     networks:
       - pixelstack-network
+    depends_on:
+      - jaeger
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
@@ -132,6 +157,11 @@ services:
         reservations:
           cpus: '0.8'
           memory: 1G
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.postgres-primary.rule=HostSNI(`*`)"
+      - "traefik.tcp.routers.postgres-primary.entrypoints=postgres"
+      - "traefik.tcp.services.postgres-primary.loadbalancer.server.port=5432"
 
   # --- Replica 1 ---
   postgres-replica-1:
@@ -271,6 +301,11 @@ services:
         limits:
           cpus: '0.8'
           memory: 1G
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.redis-master.rule=HostSNI(`*`)"
+      - "traefik.tcp.routers.redis-master.entrypoints=redis"
+      - "traefik.tcp.services.redis-master.loadbalancer.server.port=6379"
 
   # --- Redis Replica 1 ---
   redis-replica-1:
@@ -1410,6 +1445,7 @@ services:
       - "9090:9090"
     volumes:
       - ./database-infrastructure/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./database-infrastructure/monitoring/prometheus/prometheus-traefik.yml:/etc/prometheus/prometheus-traefik.yml
       - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
       - prometheus_data:/prometheus
     command:
@@ -1422,6 +1458,8 @@ services:
       - '--web.enable-admin-api'
     networks:
       - pixelstack-network
+    depends_on:
+      - traefik
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
@@ -1460,6 +1498,7 @@ services:
       - ./database-infrastructure/monitoring/grafana/dashboards:/etc/grafana/dashboards
     depends_on:
       - prometheus
+      - traefik
     networks:
       - pixelstack-network
     restart: unless-stopped

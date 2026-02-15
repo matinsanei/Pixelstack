@@ -1,0 +1,95 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Prometheus Scrape Configuration - Traefik Metrics
+# ═══════════════════════════════════════════════════════════════════════════════
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'pixelstack'
+    environment: 'production'
+
+scrape_configs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 1. Traefik Metrics (Reverse Proxy)
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'traefik'
+    static_configs:
+      - targets: ['traefik:8082']
+        labels:
+          service: 'traefik'
+          tier: 'gateway'
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 2. PostgreSQL Exporter
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: 'postgresql'
+          tier: 'database'
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 3. Redis Exporter
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+          tier: 'cache'
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 4. Node Exporter (System Metrics)
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'node'
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          service: 'node-exporter'
+          tier: 'infrastructure'
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 5. cAdvisor (Container Metrics)
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'cadvisor'
+          tier: 'infrastructure'
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 6. Blackbox Exporter (Endpoint Monitoring)
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'blackbox'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://traefik:8089  # Traefik Dashboard
+          - http://grafana:3000/api/health
+          - http://ops-center:10101/health
+          - http://admin-frontend:5173
+          - http://custom-api:3000/health
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # 7. Alertmanager
+  # ─────────────────────────────────────────────────────────────────────────────
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels:
+          service: 'alertmanager'
+          tier: 'monitoring'
