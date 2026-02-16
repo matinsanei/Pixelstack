@@ -148,7 +148,7 @@ PixelStack follows a strict modular structure to separate infrastructure definit
 
 ```text
 PixelStack/
-├── docker-compose.yml          # The Central Brain. Orchestrates all 35+ services.
+├── docker-compose.yml          # The Central Brain. Orchestrates all 45+ services.
 ├── .env.example                # Template for environment variables and secrets.
 ├── .gitignore                  # Standard git exclusions.
 │

@@ -122,7 +122,7 @@ const GettingStarted = () => {
             <div className="flex items-center gap-4 text-sm">
               <span className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4" />
-                35+ Microservices
+                45+ Microservices
               </span>
               <span className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4" />

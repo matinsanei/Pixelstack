@@ -5,7 +5,7 @@ const ProjectStructure = () => {
   const projectStructure = [
     {
       path: 'docker-compose.yml',
-      description: 'The Central Brain - Orchestrates all 35+ services',
+      description: 'The Central Brain - Orchestrates all 45+ services',
       type: 'config',
       icon: Settings
     },
@@ -248,7 +248,7 @@ const ProjectStructure = () => {
           </p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
             <div>
-              <div className="text-2xl font-bold">35+</div>
+              <div className="text-2xl font-bold">45+</div>
               <div className="text-green-200 text-sm">Services</div>
             </div>
             <div>

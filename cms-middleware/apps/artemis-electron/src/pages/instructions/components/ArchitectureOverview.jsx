@@ -181,7 +181,7 @@ const ArchitectureOverview = () => {
       <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-8 text-white">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
           <div>
-            <div className="text-3xl font-bold mb-2">35+</div>
+            <div className="text-3xl font-bold mb-2">45+</div>
             <div className="text-emerald-200">Microservices</div>
           </div>
           <div>
