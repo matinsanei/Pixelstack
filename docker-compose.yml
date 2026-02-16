@@ -906,12 +906,20 @@ services:
       - DATABASE_USERNAME=pixelstack
       - DATABASE_PASSWORD=pixelstack_secure_password_2025
       - DATABASE_SSL=false
-      - NODE_ENV=development
+      # Production Mode Control (set STRAPI_PRODUCTION_MODE=true for production)
+      # This variable is used by docker-entrypoint.sh to decide which mode to run
+      - STRAPI_PRODUCTION_MODE=${STRAPI_PRODUCTION_MODE:-false}
       - APP_KEYS=KeyA,KeyB,KeyC,KeyD
       - API_TOKEN_SALT=RandomSaltHere
       - ADMIN_JWT_SECRET=RandomSecretHere
       - TRANSFER_TOKEN_SALT=RandomTransferSalt
       - JWT_SECRET=RandomJWTSecret
+      # MinIO S3 Upload Configuration
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      - MINIO_BUCKET=strapi-uploads
+      - MINIO_ENDPOINT=http://minio-lb:9000
+      - MINIO_PUBLIC_URL=http://media.pixelstack.cloud/strapi-uploads
     networks:
       - pixelstack-network
     volumes:
@@ -922,6 +930,10 @@ services:
     depends_on:
       postgres-primary:
          condition: service_healthy
+      minio-lb:
+         condition: service_started
+      createbuckets:
+         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:1337/"]
       interval: 30s
@@ -1224,6 +1236,8 @@ services:
       mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025};
       mc mb mycluster/saleor-media --ignore-existing;
       mc anonymous set download mycluster/saleor-media;
+      mc mb mycluster/strapi-uploads --ignore-existing;
+      mc anonymous set download mycluster/strapi-uploads;
       exit 0;
       "
     networks:

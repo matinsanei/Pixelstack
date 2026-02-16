@@ -44,4 +44,8 @@ COPY . .
 ENV PATH /opt/app/node_modules/.bin:$PATH
 EXPOSE 1337
 
-CMD ["pnpm", "run", "develop"]
+# Copy and set executable permission for entrypoint
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+ENTRYPOINT ["docker-entrypoint.sh"]

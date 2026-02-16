@@ -276,7 +276,181 @@ Once the stack is operational, the internal Traefik Edge Router exposes the foll
 
 ---
 
-## 🛠️ Management Commands
+## � Strapi MinIO Storage Configuration
+
+PixelStack integrates **Strapi CMS** with **MinIO Object Storage** for scalable, S3-compatible media management. This configuration automatically creates dedicated storage buckets and handles both development and production environments.
+
+### Storage Architecture
+
+- **Provider:** `@strapi/provider-upload-aws-s3` (S3-compatible)
+- **Storage Backend:** MinIO 4-node distributed cluster with nginx load balancer
+- **Public Access:** Files served via `http://media.pixelstack.cloud/strapi-uploads/`
+- **Auto-Provisioning:** Buckets created automatically on startup via `createbuckets` service
+- **CSP Configuration:** Content Security Policy properly configured for media domain
+
+### Environment Variables
+
+The following environment variables control Strapi storage behavior:
+
+```bash
+# MinIO Connection (configured in docker-compose.yml)
+MINIO_ENDPOINT=minio-lb:9000           # Internal MinIO endpoint
+MINIO_ACCESS_KEY=${MINIO_ROOT_USER}    # MinIO root username
+MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD} # MinIO root password
+MINIO_BUCKET=strapi-uploads            # Bucket name for Strapi uploads
+MINIO_PUBLIC_URL=http://media.pixelstack.cloud/strapi-uploads  # Public URL for browser access
+
+# Production Mode Toggle
+STRAPI_PRODUCTION_MODE=false           # Set to 'true' or 'production' for production mode
+```
+
+### Production vs Development Mode
+
+Strapi can run in two modes controlled by the `STRAPI_PRODUCTION_MODE` environment variable:
+
+#### Development Mode (Default)
+```bash
+STRAPI_PRODUCTION_MODE=false
+```
+- **Features:**
+  - Hot module reloading for instant code changes
+  - Admin panel served in development mode with source maps
+  - Verbose logging for debugging
+  - Content-Type Builder enabled for schema modifications
+  - Slower startup but faster iteration
+
+#### Production Mode
+```bash
+STRAPI_PRODUCTION_MODE=true
+# or
+STRAPI_PRODUCTION_MODE=production
+```
+- **Features:**
+  - Admin panel pre-built and optimized
+  - Minified assets and reduced bundle size
+  - Content-Type Builder disabled for safety
+  - Performance optimizations enabled
+  - Faster response times and lower memory footprint
+
+**Switching Modes:**
+```bash
+# 1. Edit .env file
+nano .env  # Change STRAPI_PRODUCTION_MODE value
+
+# 2. Rebuild and restart Strapi container
+docker-compose down strapi-enterprise
+docker-compose up -d --build strapi-enterprise
+
+# 3. Verify mode in logs
+docker logs pixelstack_cms 2>&1 | grep -E "Starting Strapi|Environment"
+```
+
+### Upload Configuration Details
+
+The MinIO upload provider is configured in `cms-enterprise/config/plugins.js`:
+
+```javascript
+upload: {
+  config: {
+    provider: 'aws-s3',
+    providerOptions: {
+      baseUrl: env('MINIO_PUBLIC_URL'),  // Public URL for file access
+      s3Options: {
+        credentials: {
+          accessKeyId: env('MINIO_ACCESS_KEY'),
+          secretAccessKey: env('MINIO_SECRET_KEY'),
+        },
+        endpoint: env('MINIO_ENDPOINT'),
+        region: 'us-east-1',
+        forcePathStyle: true,  // Required for MinIO compatibility
+        params: {
+          Bucket: env('MINIO_BUCKET'),
+        },
+      },
+    },
+  },
+},
+```
+
+### Content Security Policy (CSP)
+
+To allow images from MinIO to display in Strapi admin panel, CSP is configured in `cms-enterprise/config/middlewares.js`:
+
+```javascript
+{
+  name: 'strapi::security',
+  config: {
+    contentSecurityPolicy: {
+      directives: {
+        'img-src': [
+          "'self'",
+          'data:',
+          'blob:',
+          'https://market-assets.strapi.io',
+          'http://media.pixelstack.cloud',  // MinIO public domain
+          'http://localhost:9005',           // MinIO local access
+        ],
+      },
+    },
+  },
+},
+```
+
+### Automatic Bucket Creation
+
+The `createbuckets` service in `docker-compose.yml` automatically provisions MinIO buckets on startup:
+
+```yaml
+createbuckets:
+  image: minio/mc:latest
+  depends_on:
+    minio-lb:
+      condition: service_started
+  entrypoint: >
+    /bin/sh -c "
+    mc alias set mycluster http://minio-lb:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD};
+    mc mb mycluster/strapi-uploads --ignore-existing;
+    mc anonymous set download mycluster/strapi-uploads;
+    exit 0;
+    "
+```
+
+### Verifying Storage Configuration
+
+**Check MinIO buckets:**
+```bash
+docker exec pixelstack_cms env | grep -E "MINIO|PUBLIC"
+```
+
+**Test file upload:**
+1. Access Strapi admin: `http://cms.pixelstack.cloud/admin`
+2. Navigate to Media Library
+3. Upload an image
+4. Verify URL format: `http://media.pixelstack.cloud/strapi-uploads/[filename]`
+
+**Monitor MinIO access logs:**
+```bash
+docker logs minio-1 --tail 50 -f
+```
+
+### Troubleshooting
+
+**SignatureDoesNotMatch Error:**
+- Verify `MINIO_SECRET_KEY` matches `MINIO_ROOT_PASSWORD` in `.env`
+- Restart Strapi container after credential changes
+
+**Images not displaying (CSP Error):**
+- Check browser console for CSP violations
+- Verify `middlewares.js` includes MinIO domain in `img-src` directive
+- Clear browser cache and reload
+
+**Bucket not found:**
+- Check `createbuckets` container logs: `docker logs pixelstack_createbuckets`
+- Manually create bucket: `docker exec minio-1 mc mb /data/strapi-uploads`
+
+---
+
+## �🛠️ Management Commands
 
 Access common maintenance tasks via Docker:
 
