@@ -10,17 +10,17 @@ WORKDIR /app
 RUN corepack enable
 
 # ⚡ فقط package files برای استفاده از Docker cache
-COPY package.json ./platform/
-COPY pnpm-lock.yaml ./platform/
-COPY pnpm-workspace.yaml ./platform/
+COPY platform/package.json ./platform/
+COPY platform/pnpm-lock.yaml ./platform/
+COPY platform/pnpm-workspace.yaml ./platform/
 
 # کپی فقط package.json های packages و apps
-COPY packages/*/package.json ./platform/packages/
-COPY apps/*/package.json ./platform/apps/
+COPY platform/packages/*/package.json ./platform/packages/
+COPY platform/apps/*/package.json ./platform/apps/
 
 # کپی باقی فایل‌ها (برای local packages)
-COPY packages ./platform/packages
-COPY apps ./platform/apps
+COPY platform/packages ./platform/packages
+COPY platform/apps ./platform/apps
 
 # ⚡ نصب با BuildKit cache mount - خیلی سریعتر از install معمولی!
 # Note: Using --no-frozen-lockfile until pnpm-lock.yaml is fixed
@@ -44,10 +44,10 @@ ENV API_BASE_URL=$API_BASE_URL
 COPY --from=deps /app .
 
 # 🔥 کپی کردن .env.local برای build-time
-COPY apps/web/.env.local ./platform/apps/web/.env.local
+COPY platform/apps/web/.env.local ./platform/apps/web/.env.local
 
 # 🔥 کپی کردن public directory برای standalone mode
-COPY apps/web/public ./platform/apps/web/public
+COPY platform/apps/web/public ./platform/apps/web/public
 
 # Build the Next.js app
 RUN cd platform && pnpm --filter web build

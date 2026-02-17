@@ -687,13 +687,9 @@ services:
       - "traefik.http.routers.admin-api-backend.entrypoints=web"
       - "traefik.http.routers.admin-api-backend.priority=100"
       # Compression and CORS middleware for both routers
-      - "traefik.http.routers.custom-api.middlewares=api-compress,api-cors"
-      - "traefik.http.routers.admin-api-backend.middlewares=api-compress,api-cors"
+      - "traefik.http.routers.custom-api.middlewares=api-compress"
+      - "traefik.http.routers.admin-api-backend.middlewares=api-compress"
       - "traefik.http.middlewares.api-compress.compress=true"
-      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
-      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowheaders=*"
-      - "traefik.http.middlewares.api-cors.headers.accesscontrolalloworiginlist=*"
-      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowcredentials=true"
       # Service configuration
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
@@ -783,7 +779,7 @@ services:
             memory: 1.5G
 
       healthcheck:
-        test: ["CMD-SHELL", "node -e \"const http=require('http');const os=require('os');const host=os.hostname();const url='http://'+host+':3000/';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
+        test: ["CMD-SHELL", "node -e \"const http=require('http');const os=require('os');const host=os.hostname();const url='http://'+host+':3000/health';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
         interval: 30s
         timeout: 10s
         retries: 5
@@ -1117,7 +1113,7 @@ services:
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=*"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,http://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
@@ -1402,8 +1398,8 @@ services:
         soft: -1
         hard: -1
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/"]
-      interval: 15s
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/health"]
+      interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s

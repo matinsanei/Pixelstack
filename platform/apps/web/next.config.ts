@@ -354,6 +354,12 @@ const nextConfig: NextConfig = {
         hostname: 'strapi', 
         port: '1337', 
         pathname: '/uploads/**' 
+      },
+      // Unsplash - External Images
+      { 
+        protocol: 'https', 
+        hostname: 'images.unsplash.com',
+        pathname: '/**'
       }
     ],
     

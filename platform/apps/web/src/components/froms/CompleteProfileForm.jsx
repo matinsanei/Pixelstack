@@ -80,7 +80,7 @@ const CompleteProfileForm = () => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.1 }}
       >
-        یک نام کاربری برای خود انتخاب کنید.
+       s یک نام کاربری برای خود انتخاب کنید.
       </motion.p>
       <form onSubmit={handleSubmit} className="mt-6 space-y-5">
         <motion.input

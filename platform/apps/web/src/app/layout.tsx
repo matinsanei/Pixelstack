@@ -7,6 +7,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { CacheBuster } from "@/components/CacheBuster";
+import ConsoleArtInit from "@/components/ConsoleArtInit";
 
 // ✅ Removed force-dynamic for better performance
 // Session preferences are fetched with proper caching strategy
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           }}
         />
         <CacheBuster />
+        <ConsoleArtInit />
         <ErrorBoundary>
           {/* ✅ AuthProvider now works with optional session for static pages */}
           <AuthProvider>

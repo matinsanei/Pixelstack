@@ -2,7 +2,6 @@
 
 import React, { Suspense } from 'react';
 import { cookies } from 'next/headers';
-import MainHeader from '@/components/ui/Mainheader';
 import Icon from '@/components/AppIcon';
 import ShoppingCartClient from './ShoppingCartClient';
 import { ApiError } from '@/types';
@@ -76,16 +75,13 @@ export default async function ShoppingCartPage() {
 
   // لودینگ کامپوننت‌های کلاینت در سمت سرور
   return (
-    <div className="min-h-screen bg-background">
-      <MainHeader />
-      <Suspense fallback={
-        <div className="flex justify-center items-center min-h-[calc(100vh-120px)]">
-          <Icon name="Loader2" size={48} className="animate-spin text-primary-600" />
-        </div>
-      }>
-        <ShoppingCartClient initialCart={cart} initialError={error} />
-      </Suspense>
-    </div>
+    <Suspense fallback={
+      <div className="flex justify-center items-center min-h-[calc(100vh-120px)]">
+        <Icon name="Loader2" size={48} className="animate-spin text-primary-600" />
+      </div>
+    }>
+      <ShoppingCartClient initialCart={cart} initialError={error} />
+    </Suspense>
   );
 }
 

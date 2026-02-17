@@ -17,8 +17,8 @@ backend nextjs1 {
     .between_bytes_timeout = 5s;
     .max_connections = 10000;
     .probe = {
-        .url = "/";
-        .interval = 5s;
+        .url = "/health";
+        .interval = 30s;
         .timeout = 5s;
         .window = 5;
         .threshold = 2;
@@ -33,8 +33,8 @@ backend nextjs2 {
     .between_bytes_timeout = 5s;
     .max_connections = 10000;
     .probe = {
-        .url = "/";
-        .interval = 5s;
+        .url = "/health";
+        .interval = 30s;
         .timeout = 5s;
         .window = 5;
         .threshold = 2;
@@ -49,8 +49,8 @@ backend nextjs3 {
     .between_bytes_timeout = 5s;
     .max_connections = 10000;
     .probe = {
-        .url = "/";
-        .interval = 5s;
+        .url = "/health";
+        .interval = 30s;
         .timeout = 5s;
         .window = 5;
         .threshold = 2;
@@ -65,8 +65,8 @@ backend nextjs4 {
     .between_bytes_timeout = 5s;
     .max_connections = 10000;
     .probe = {
-        .url = "/";
-        .interval = 5s;
+        .url = "/health";
+        .interval = 30s;
         .timeout = 5s;
         .window = 5;
         .threshold = 2;
@@ -98,6 +98,11 @@ sub vcl_recv {
         set req.http.X-Forwarded-For = req.http.X-Forwarded-For + ", " + client.ip;
     } else {
         set req.http.X-Forwarded-For = client.ip;
+    }
+    
+    # Health check endpoint - pass through directly, no caching
+    if (req.url == "/health") {
+        return (pass);
     }
     
     # Only cache GET and HEAD requests
