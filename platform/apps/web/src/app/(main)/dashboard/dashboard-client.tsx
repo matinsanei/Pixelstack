@@ -18,14 +18,20 @@ import Icon from "@/components/AppIcon";
 import SecurityActivity from "./components/SecurityActivity";
 import DataManagement from "./components/DataManagement";
 import UserAddresses from "./components/UserAddresses";
+import UserTickets from "./components/UserTickets";
+import UserOrders from "./components/UserOrders";
+import UserWallet from "./components/UserWallet";
 
 // لیست تب‌ها
 const tabs = [
-    { id: "overview", label: "پروفایل", component: UserOverview },
-    { id: "contact", label: "اطلاعات تماس", component: ContactAuth },
-    { id: "addresses", label: "آدرس‌های من", component: UserAddresses },
-    { id: "security", label: "امنیت", component: SecurityActivity },
-    { id: "data", label: "مدیریت داده‌ها", component: DataManagement },
+    { id: "overview", label: "پروفایل", icon: "User", component: UserOverview },
+    { id: "orders", label: "سفارشات", icon: "ShoppingBag", component: UserOrders },
+    { id: "wallet", label: "کیف پول", icon: "Wallet", component: UserWallet },
+    { id: "tickets", label: "تیکت‌ها", icon: "MessageSquare", component: UserTickets },
+    { id: "addresses", label: "آدرس‌ها", icon: "MapPin", component: UserAddresses },
+    { id: "contact", label: "تماس", icon: "Phone", component: ContactAuth },
+    { id: "security", label: "امنیت", icon: "Shield", component: SecurityActivity },
+    { id: "data", label: "داده‌ها", icon: "Database", component: DataManagement },
 ];
 
 interface DashboardClientProps {
@@ -39,6 +45,13 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   // Use a deterministic initial value for SSR to avoid hydration mismatch.
   // We'll update the real window width in an effect after mount.
   const [windowWidth, setWindowWidth] = useState<number>(1024);
+  const [isMounted, setIsMounted] = React.useState(false);
+
+  // Set mounted state after hydration
+  React.useEffect(() => {
+    setIsMounted(true);
+    setWindowWidth(window.innerWidth);
+  }, []);
 
   // Prevent background scroll when sidebar is open (mobile)
   React.useEffect(() => {
@@ -124,17 +137,29 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   return (
     <>
       <Toaster position="top-right" />
-      <div className="flex flex-col md:flex-row gap-6">
-        {/* Mobile Menu Button */}
-        <div className="md:hidden fixed top-4 right-4 z-50">
+      
+      {/* Mobile Dashboard Header */}
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 backdrop-blur-lg bg-white/95 dark:bg-gray-800/95">
+        <div className="flex items-center justify-between h-16 px-4">
+          {/* Hamburger Menu Button */}
           <motion.button
             whileTap={{ scale: 0.95 }}
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 bg-white dark:bg-gray-800 rounded-xl shadow-lg"
+            className="p-2 bg-primary-600 dark:bg-primary-500 rounded-lg shadow-md hover:bg-primary-700 dark:hover:bg-primary-600 transition-colors"
           >
-            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-6 h-6 text-gray-700 dark:text-gray-300" />
+            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-white" />
           </motion.button>
+          
+          {/* Title */}
+          <h1 className="text-lg font-bold text-primary-600 dark:text-primary-400">داشبورد من</h1>
+          
+          {/* Right spacer for balance */}
+          <div className="w-9"></div>
         </div>
+      </div>
+      
+      <div className="pt-6 lg:pt-0 p-4 md:p-6 lg:p-8 sm:pt-2 " >
+        <div className="flex flex-col lg:flex-row gap-4 md:gap-6 max-w-full">
 
         {/* Overlay for mobile sidebar */}
         {isMobileMenuOpen && windowWidth < 768 && (
@@ -143,55 +168,75 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm"
+            className="fixed inset-0 z-[55] bg-black/40 backdrop-blur-sm"
             onClick={handleOverlayClick}
           />
         )}
 
         {/* Sidebar - Desktop and Mobile */}
         <AnimatePresence>
-          {(isMobileMenuOpen || windowWidth >= 768) && (
+          {((isMobileMenuOpen && isMounted) || windowWidth >= 768) && (
             <motion.aside
-              initial={{ x: -300, opacity: 0 }}
+              initial={isMounted && windowWidth < 768 ? { x: 300, opacity: 0 } : { x: 0, opacity: 1 }}
               animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -300, opacity: 0 }}
+              exit={isMounted && windowWidth < 768 ? { x: 300, opacity: 0 } : { x: 0, opacity: 1 }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className={`$ {
+              className={`${
                 isMobileMenuOpen && windowWidth < 768
-                  ? "fixed inset-0 z-40 bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl w-64 h-full overflow-y-auto"
-                  : "hidden md:block w-64"
-              } bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg rounded-2xl shadow-lg p-4 md:sticky md:top-20 h-fit`}
-              style={{ pointerEvents: isMobileMenuOpen || windowWidth >= 768 ? "auto" : "none" }}
+                  ? "fixed top-0 right-0 z-[60] bg-gradient-to-br from-white via-white to-primary-50/20 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-2xl w-72 h-full overflow-y-auto border-l border-gray-200/50 dark:border-gray-700/50 shadow-2xl"
+                  : "hidden md:block w-72"
+              } bg-gradient-to-br from-white/90 via-white/80 to-primary-50/30 dark:from-gray-800/90 dark:via-gray-800/80 dark:to-primary-950/30 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/60 dark:border-gray-700/60 p-5 md:sticky md:top-24 h-fit`}
+              style={{ pointerEvents: (isMobileMenuOpen && isMounted) || windowWidth >= 768 ? "auto" : "none" }}
             >
               {/* Close button for mobile */}
-              {isMobileMenuOpen && (
+              {isMobileMenuOpen && windowWidth < 768 && (
                 <motion.button
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="absolute top-4 right-4 p-2 text-gray-500 md:hidden"
+                  className="absolute top-4 left-4 p-2 text-gray-500 md:hidden rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
                 >
                   <Icon name="X" className="w-6 h-6" />
                 </motion.button>
               )}
 
-              <ul className="space-y-2 mt-14 md:mt-0">
+              <ul className="space-y-1.5 mt-14 md:mt-0">
                 {tabs.map((tab) => (
                   <li key={tab.id}>
                     <motion.button
-                      whileTap={{ scale: 0.98 }}
-                      className={`w-full text-right py-3 px-4 rounded-xl transition-all ${
+                      whileTap={{ scale: 0.97 }}
+                      whileHover={{ scale: 1.01, x: 2 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 20 }}
+                      className={`w-full flex items-center gap-3 text-right py-3 px-4 rounded-xl transition-all duration-200 font-medium group relative overflow-hidden ${
                         activeTab === tab.id
-                          ? "bg-primary-500 text-white shadow-md font-medium"
-                          : "text-gray-600 dark:text-gray-300 hover:bg-primary-50 dark:hover:bg-gray-700"
+                          ? "bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white shadow-lg shadow-primary-500/30 dark:shadow-primary-500/20"
+                          : "text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60 hover:shadow-sm"
                       }`}
                       onClick={() => {
                         setActiveTab(tab.id);
-                        setIsMobileMenuOpen(false); // Instantly close sidebar on tab select
+                        setIsMobileMenuOpen(false);
                       }}
                     >
-                      {tab.label}
+                      <div className={`p-2 rounded-lg transition-all ${
+                        activeTab === tab.id 
+                          ? "bg-white/20" 
+                          : "bg-gray-100 dark:bg-gray-800 group-hover:bg-primary-50 dark:group-hover:bg-gray-700"
+                      }`}>
+                        <Icon name={tab.icon as "User" | "ShoppingBag" | "Wallet" | "MessageSquare" | "MapPin" | "Phone" | "Shield" | "Database"} className={`w-4 h-4 ${
+                          activeTab === tab.id 
+                            ? "text-white" 
+                            : "text-gray-600 dark:text-gray-400 group-hover:text-primary-600 dark:group-hover:text-primary-400"
+                        }`} />
+                      </div>
+                      <span className="flex-1 truncate">{tab.label}</span>
+                      {activeTab === tab.id && (
+                        <motion.div
+                          layoutId="activeTabIndicator"
+                          className="w-1.5 h-1.5 bg-white rounded-full"
+                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                        />
+                      )}
                     </motion.button>
                   </li>
                 ))}
@@ -200,7 +245,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           )}
         </AnimatePresence>
 
-        <motion.main className="flex-1">
+        <motion.main className="flex-1 min-w-0 overflow-x-hidden">
           <AnimatePresence mode="wait">
             {ActiveComponent && (
               <motion.div
@@ -209,6 +254,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
                 transition={{ duration: 0.3 }}
+                className="w-full"
               >
                 {/* ۷. ارسال پراپ‌ها به کامپوننت فعال */}
                 <ActiveComponent {...componentProps} />
@@ -216,6 +262,73 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             )}
           </AnimatePresence>
         </motion.main>
+        </div>
+      </div>
+
+      {/* Mobile navigation bar */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 py-2 px-4 lg:hidden z-50">
+        <div className="flex justify-around items-center max-w-md mx-auto">
+          {/* خانه */}
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              setActiveTab("overview");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center px-3 py-1.5 ${
+              activeTab === "overview" 
+                ? "text-primary-600 dark:text-primary-400" 
+                : "text-gray-500 dark:text-gray-400"
+            }`}
+          >
+            <Icon name="Home" className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5">خانه</span>
+          </motion.button>
+          
+          {/* دسته بندی */}
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="flex flex-col items-center px-3 py-1.5 text-gray-500 dark:text-gray-400"
+          >
+            <Icon name="Grid" className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5">دسته بندی</span>
+          </motion.button>
+          
+          {/* سبد خرید */}
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              setActiveTab("orders");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center px-3 py-1.5 ${
+              activeTab === "orders" 
+                ? "text-primary-600 dark:text-primary-400" 
+                : "text-gray-500 dark:text-gray-400"
+            }`}
+          >
+            <Icon name="ShoppingCart" className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5">سبد خرید</span>
+          </motion.button>
+          
+          {/* پروفایل */}
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              setActiveTab("overview");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`flex flex-col items-center px-3 py-1.5 ${
+              activeTab === "overview" 
+                ? "text-primary-600 dark:text-primary-400" 
+                : "text-gray-500 dark:text-gray-400"
+            }`}
+          >
+            <Icon name="User" className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5">پروفایل</span>
+          </motion.button>
+        </div>
       </div>
     </>
   );

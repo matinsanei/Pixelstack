@@ -72,7 +72,7 @@ const CompleteProfileForm = () => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: 'easeOut' }}
       >
-        فقط یک قدم دیگر باقیست!
+       SSS فقط یک قدم دیگر باقیست!
       </motion.h3>
       <motion.p
         className="text-center text-sm sm:text-base text-gray-600 dark:text-gray-300 mt-3"

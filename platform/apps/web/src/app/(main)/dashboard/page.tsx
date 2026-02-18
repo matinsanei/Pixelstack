@@ -74,13 +74,11 @@ export default async function DashboardPage() {
 
   return (
     <DashboardLayoutClient>
-      <div className="max-w-7xl mx-auto pt-4 pb-16 lg:py-12 px-4 lg:px-8">
-        <div className="rounded-2xl bg-white dark:bg-gray-800 shadow-sm border border-gray-200/50 dark:border-gray-700/50 backdrop-blur-xl">
-          <Suspense fallback={<DashboardSkeleton />}>
-            <DashboardClient initialData={dashboardData} />
-          </Suspense>
-        </div>
+      <div className="w-full max-w-[1600px] mx-auto pt-2 lg:pt-24 pb-20 lg:pb-8 px-4 lg:px-8 md:pt-4">
+        <Suspense fallback={<DashboardSkeleton />}>
+          <DashboardClient initialData={dashboardData} />
+        </Suspense>
       </div>
     </DashboardLayoutClient>
-  );
+  );  
 }

@@ -24,16 +24,32 @@ export default function MainLayout({
   
   return (
     <>
-      <Suspense fallback={<div className="h-[72px]" />}>
-        <MainHeader variant={isProductsPage ? 'sticky' : 'dynamic'} />
-      </Suspense>
+      {/* Hide navbar on mobile for dashboard */}
+      {!isDashboardPage && (
+        <Suspense fallback={<div className="h-[72px]" />}>
+          <MainHeader variant={isProductsPage ? 'sticky' : 'dynamic'} />
+        </Suspense>
+      )}
       
-      {/* این padding-top همچنان لازم است تا محتوای اصلی زیر هدر قرار نگیرد */}
+      {/* Mobile Dashboard Header - Removed, will be rendered by dashboard-client */}
+      {isDashboardPage && (
+        <div className="lg:hidden h-16"></div>
+      )}
+      
+      {/* Desktop Dashboard Header */}
+      {isDashboardPage && (
+        <div className="hidden lg:block">
+          <Suspense fallback={<div className="h-[72px]" />}>
+            <MainHeader variant={isProductsPage ? 'sticky' : 'dynamic'} />
+          </Suspense>
+        </div>
+      )}
+      
       <main className="min-h-screen bg-background ">
         {children}
       </main>
       
-      {/* Remove both footers for dashboard page */}
+      {/* Hide footer for dashboard, show for other pages */}
       {!hideFooter && !isDashboardPage && (
         <>
           <FooterVisibility />

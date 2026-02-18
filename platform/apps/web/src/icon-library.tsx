@@ -87,6 +87,9 @@ import {
   Expand,
   ZoomIn,
   ZoomOut,
+  Settings,
+  Menu,
+  Database,
 } from "lucide-react";
 
 interface IconMap {
@@ -180,6 +183,9 @@ export const ICONS: IconMap = {
   Expand,
   ZoomIn,
   ZoomOut,
+  Settings,
+  Menu,
+  Database,
   // Aliases
   Close: X,
 };

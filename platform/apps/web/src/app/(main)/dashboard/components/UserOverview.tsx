@@ -1,8 +1,8 @@
 // src/app/(auth)/dashboard/components/UserOverview.tsx
 
 import React from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
-import Button from "@/components/ui/Button";
 import toast from "react-hot-toast";
 import Icon from "@/components/AppIcon";
 
@@ -21,112 +21,119 @@ interface UserOverviewProps {
   };
 }
 
-const mockContacts = {
-  mobile: "0912-345-6789",
-  phone: "021-12345678",
-  telegram: "@username",
-  whatsapp: "+989123456789",
-};
-
 const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
   const { profile } = data;
   const defaultAvatar = "/images/default-avatar.png";
 
   return (
     <motion.section
-      className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg rounded-2xl shadow-lg p-6 mb-6"
-      whileHover={{ scale: 1.01 }}
-      transition={{ type: "spring", stiffness: 300 }}
+      className="space-y-6"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.3 }}
     >
-      <div className="flex flex-col md:flex-row gap-8">
-        {/* Profile Image Section */}
-        <div className="flex flex-col items-center gap-3">
-          <motion.div
-            className="relative group"
-            whileHover={{ scale: 1.05 }}
-          >
-            <motion.img
-              src={profile?.avatarUrl || defaultAvatar}
-              alt="پروفایل"
-              className="w-32 h-32 rounded-2xl border-2 border-primary-200 object-cover shadow-lg"
-              whileHover={{ rotate: 5 }}
-            />
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition rounded-2xl flex items-center justify-center">
-              <Button
-                size="sm"
-                variant="secondary"
+      {/* Profile Header */}
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-6">
+            <motion.div
+              className="relative"
+              whileHover={{ scale: 1.05 }}
+              transition={{ type: "spring", stiffness: 400 }}
+            >
+              <Image
+                src={profile?.avatarUrl || defaultAvatar}
+                alt="پروفایل"
+                width={96}
+                height={96}
+                className="w-24 h-24 rounded-lg object-cover border-2 border-gray-200 dark:border-gray-700"
+              />
+              <button
                 onClick={() => toast.success("این بخش در حال ساخت است!")}
-                className="bg-white/90 hover:bg-white"
+                className="absolute bottom-0 right-0 p-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
               >
-                <Icon name="Camera" className="w-5 h-5 ml-2" />
-                تغییر عکس
-              </Button>
+                <Icon name="Camera" className="w-4 h-4 text-gray-600 dark:text-gray-400" />
+              </button>
+            </motion.div>
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">{profile?.username || "کاربر جدید"}</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{profile?.roles?.join(", ") || "کاربر عادی"}</p>
+              <div className="flex items-center gap-2 mt-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 rounded text-xs font-medium border border-green-200 dark:border-green-800">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                  {profile?.status || "فعال"}
+                </span>
+              </div>
             </div>
-          </motion.div>
-          <div className="text-center">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">{profile?.username || "کاربر جدید"}</h2>
-            <span className="text-sm text-gray-500 dark:text-gray-400">{profile?.roles?.join(", ") || "کاربر عادی"}</span>
           </div>
         </div>
+      </div>
 
-        {/* User Details Section */}
-        <div className="flex-1">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Main Info */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">اطلاعات اصلی</h3>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Icon name="User" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">نام کاربری:</span>
-                  <span className="font-medium">{profile?.username || "ثبت نشده"}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Icon name="Calendar" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">تاریخ عضویت:</span>
-                  <span className="font-medium">
-                    {profile?.createdAt
-                      ? new Date(profile.createdAt).toLocaleDateString("fa-IR")
-                      : "نامشخص"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Icon name="Shield" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">وضعیت:</span>
-                  <span className="px-2 py-1 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded-full text-sm">
-                    {profile?.status || "فعال"}
-                  </span>
-                </div>
+      {/* Account Information Table */}
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+        <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">اطلاعات حساب کاربری</h3>
+        </div>
+        <div className="divide-y divide-gray-200 dark:divide-gray-700">
+          <div className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                <Icon name="User" className="w-5 h-5 text-gray-600 dark:text-gray-400" />
               </div>
-            </div>
-
-            {/* Contact Info */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">اطلاعات تماس</h3>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Icon name="Phone" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">موبایل:</span>
-                  <span className="font-medium">{mockContacts.mobile}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Icon name="Phone" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">تلفن ثابت:</span>
-                  <span className="font-medium">{mockContacts.phone}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Icon name="MessageCircle" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">تلگرام:</span>
-                  <span className="font-medium">{mockContacts.telegram}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Icon name="MessageCircle" className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-600 dark:text-gray-300">واتس‌اپ:</span>
-                  <span className="font-medium">{mockContacts.whatsapp}</span>
-                </div>
+              <div>
+                <p className="text-sm text-gray-500 dark:text-gray-400">نام کاربری</p>
+                <p className="text-base font-medium text-gray-900 dark:text-white">{profile?.username || "ثبت نشده"}</p>
               </div>
             </div>
           </div>
+          
+          <div className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                <Icon name="Calendar" className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500 dark:text-gray-400">تاریخ عضویت</p>
+                <p className="text-base font-medium text-gray-900 dark:text-white">
+                  {profile?.createdAt
+                    ? new Date(profile.createdAt).toLocaleDateString("fa-IR")
+                    : "نامشخص"}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                <Icon name="Award" className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+              </div>
+              <div>
+                <p className="text-sm text-gray-500 dark:text-gray-400">سطح دسترسی</p>
+                <p className="text-base font-medium text-gray-900 dark:text-white">{profile?.roles?.join(", ") || "کاربر عادی"}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">سفارشات</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">0</p>
+        </div>
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">تیکت‌ها</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">0</p>
+        </div>
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">موجودی کیف</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">0 ت</p>
+        </div>
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">آدرس‌ها</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">0</p>
         </div>
       </div>
     </motion.section>

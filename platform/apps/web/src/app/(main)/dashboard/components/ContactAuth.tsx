@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import Button from "@/components/ui/Button";
 
 import { DashboardData, Profile } from "@/types/index";
@@ -37,42 +36,43 @@ const ContactAuth: React.FC<ContactAuthProps> = ({ data, onUpdate }) => {
   }
 
   return (
-    <motion.section
-      className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg rounded-2xl shadow-lg p-6 mb-6 grid grid-cols-1 md:grid-cols-2 gap-6"
-      whileHover={{ scale: 1.02 }}
-      transition={{ type: "spring", stiffness: 300 }}
-    >
-      <div>
-        <label className="block text-gray-500 dark:text-gray-300 mb-1">ایمیل</label>
-        <input
-          className="input input-bordered w-full bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <Button size="sm" className="mt-2" onClick={() => handleEdit("ایمیل")}>
-          ذخیره ایمیل
-        </Button>
+    <div className="space-y-4">
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">اطلاعات تماس</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">ایمیل</label>
+            <input
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <Button size="sm" className="mt-2" onClick={() => handleEdit("ایمیل")}>
+              ذخیره ایمیل
+            </Button>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">شماره تلفن</label>
+            <input
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+            <Button size="sm" className="mt-2" onClick={() => handleEdit("شماره تلفن")}>
+              ذخیره شماره
+            </Button>
+          </div>
+        </div>
       </div>
-      <div>
-        <label className="block text-gray-500 dark:text-gray-300 mb-1">شماره تلفن</label>
-        <input
-          className="input input-bordered w-full bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-        />
-        <Button size="sm" className="mt-2" onClick={() => handleEdit("شماره تلفن")}>
-          ذخیره شماره
-        </Button>
+      
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">امنیت</h3>
+        <div className="space-y-3">
+          <Button size="sm" variant="secondary" className="w-full md:w-auto">تغییر کلمه عبور</Button>
+          <Button size="sm" variant="secondary" className="w-full md:w-auto">فعال‌سازی تأیید دو مرحله‌ای</Button>
+        </div>
       </div>
-      <div>
-        <label className="block text-gray-500 dark:text-gray-300 mb-1">کلمه عبور</label>
-        <Button size="sm" variant="secondary">تغییر کلمه عبور</Button>
-      </div>
-      <div>
-        <label className="block text-gray-500 dark:text-gray-300 mb-1">تأیید دو مرحله‌ای</label>
-        <Button size="sm" variant="secondary">فعال‌سازی</Button>
-      </div>
-    </motion.section>
+    </div>
   );
 };
 
