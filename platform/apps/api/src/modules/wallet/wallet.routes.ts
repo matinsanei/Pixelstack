@@ -1,6 +1,7 @@
 import express from 'express';
 import { authMiddleware } from '../../middlewares/auth.middleware.js';
 import { adminAuthMiddleware } from '../../middlewares/adminAuth.middleware.js';
+import { rateLimitMiddleware } from '../../middleware/cache.middleware.js';
 import {
   getWallet, getTransactions, getTransaction,
   creditWallet, debitWallet, lockBalance, unlockBalance, getStatement,
@@ -9,6 +10,7 @@ import {
 const router = express.Router();
 
 router.use(authMiddleware);
+router.use(rateLimitMiddleware({ maxRequests: 60, windowMs: 60_000 }));
 
 router.get('/', getWallet);
 router.get('/transactions', getTransactions);
