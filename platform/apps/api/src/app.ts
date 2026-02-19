@@ -27,6 +27,12 @@ import productMetadataRoutes from './api/productMetadata.routes.js';
 import dockerRoutes from './api/docker.routes.js';
 import dbMonitoringRoutes from './routes/db-monitoring.routes.js';
 
+// --- Imports: New Module Routes ---
+import addressRoutes from './modules/addresses/addresses.routes.js';
+import walletRoutes from './modules/wallet/wallet.routes.js';
+import orderRoutes from './modules/orders/orders.routes.js';
+import ticketRoutes from './modules/tickets/tickets.routes.js';
+
 // --- Imports: Admin Routes ---
 import adminSalesRoutes from './routes/admin/sales.routes.js';
 import adminExecutiveRoutes from './routes/admin/executive.routes.js';
@@ -150,6 +156,10 @@ const createApp = (): Express => {
   apiRouter.use('/product-metadata', productMetadataRoutes);
   apiRouter.use('/docker', dockerRoutes); // این خطرناکه! باید محافظت شده باشه
   apiRouter.use('/db', dbMonitoringRoutes); // Database monitoring & health
+  apiRouter.use('/addresses', addressRoutes);
+  apiRouter.use('/wallet', walletRoutes);
+  apiRouter.use('/orders', orderRoutes);
+  apiRouter.use('/tickets', ticketRoutes);
 
   // Admin Routes (Sub-router)
   const adminRouter = express.Router();
