@@ -16,6 +16,9 @@ console.log('   Full API path example:', `${API_BASE_URL}/api/admin/sales/dashbo
  */
 async function apiCall(endpoint, options = {}) {
   try {
+    // Get token from localStorage
+    const token = localStorage.getItem('saleor_token');
+    
     // Ensure endpoint starts with /api
     const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
     const url = `${API_BASE_URL}${fullEndpoint}`;
@@ -25,6 +28,7 @@ async function apiCall(endpoint, options = {}) {
     const response = await fetch(url, {
       headers: {
         'Content-Type': 'application/json',
+        ...(token && { 'Authorization': `Bearer ${token}` }),
         ...options.headers,
       },
       ...options,
@@ -421,4 +425,45 @@ export async function checkApiHealth() {
     console.error('API health check failed:', error);
     return false;
   }
+}
+
+// ===========================
+// Review/Comment Management APIs
+// ===========================
+
+/**
+ * Get pending reviews (comments) waiting for approval
+ */
+export async function getPendingReviews() {
+  return apiCall('/reviews/admin/pending', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Get all reviews (optional - if you want to fetch all statuses)
+ */
+export async function getAllReviews() {
+  // Note: You might need to add this endpoint in backend or use multiple calls
+  // For now, we'll use getPendingReviews as fallback
+  return getPendingReviews();
+}
+
+/**
+ * Update review status (approve/reject)
+ */
+export async function updateReviewStatus(reviewId, status) {
+  return apiCall(`/reviews/admin/${reviewId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+/**
+ * Delete a review
+ */
+export async function deleteReview(reviewId) {
+  return apiCall(`/reviews/admin/${reviewId}`, {
+    method: 'DELETE',
+  });
 }

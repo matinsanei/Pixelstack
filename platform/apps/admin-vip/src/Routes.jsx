@@ -14,6 +14,9 @@ import ApiTest from "pages/ApiTest";
 // The component for creating and editing products
 import ProductCreationManagement from "pages/product-creation-management"; 
 
+// Comment Management
+import CommentManagement from "pages/comment-management";
+
 import NotFound from "pages/NotFound";
 import Login from "pages/Login";
 import AdminSettings from "pages/admin-settings";
@@ -45,6 +48,7 @@ const Routes = () => {
               <Route path="/product-catalog-management" element={<ProductCatalogManagement />} />
               <Route path="/api-test" element={<ApiTest />} />
               <Route path="/admin-settings" element={<AdminSettings />} />
+              <Route path="/comment-management" element={<CommentManagement />} />
 
               {/* --- New and Updated Routes for Product Management --- */}
               <Route path="/dashboard/products/add" element={<ProductCreationManagement />} />
