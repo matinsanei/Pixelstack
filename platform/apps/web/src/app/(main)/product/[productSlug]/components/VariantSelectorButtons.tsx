@@ -1,7 +1,5 @@
-// src/app/(main)/product/[productSlug]/components/VariantSelectorButtons.tsx
-
 import React from 'react';
-import { Variant } from '@/types/variant'; // ✅ Import Variant from the canonical source
+import { Variant } from '@/types/variant';
 
 interface VariantSelectorButtonsProps {
   variants: Variant[];
@@ -14,8 +12,8 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
   onSelect,
   selectedVariantId,
 }) => (
-  <div>
-    <label className="block text-sm font-medium text-gray-800 mb-2">انتخاب مدل:</label>
+  <div className="space-y-2.5">
+    <label className="block text-sm font-semibold text-gray-800">انتخاب مدل</label>
     <div className="flex flex-wrap gap-2">
       {variants.map((variant) => {
         const isSelected = variant.id === selectedVariantId;
@@ -25,13 +23,27 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
             key={variant.id}
             onClick={() => onSelect(variant)}
             disabled={!isAvailable}
-            className={`px-4 py-2 text-sm font-medium rounded-full border transition-all duration-200
-              ${!isAvailable ? 'bg-gray-100 text-gray-400 line-through cursor-not-allowed' : ''}
-              ${isAvailable && isSelected ? 'bg-primary-600 text-white border-primary-600' : ''}
-              ${isAvailable && !isSelected ? 'bg-white text-gray-700 border-gray-300 hover:border-primary-500' : ''}
+            className={`
+              relative px-4 py-2.5 text-sm font-medium rounded-xl border-2 transition-all duration-200
+              ${!isAvailable
+                ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed line-through'
+                : isSelected
+                  ? 'bg-gray-900 text-white border-gray-900 shadow-md'
+                  : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400 hover:bg-gray-50'
+              }
             `}
           >
-            {variant.name} {!isAvailable && '(ناموجود)'}
+            {variant.name}
+            {!isAvailable && (
+              <span className="block text-[10px] mt-0.5 no-underline text-gray-300">(ناموجود)</span>
+            )}
+            {isSelected && isAvailable && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center">
+                <svg width="8" height="8" viewBox="0 0 12 12" fill="none">
+                  <path d="M2 6L5 9L10 3" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </span>
+            )}
           </button>
         );
       })}

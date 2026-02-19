@@ -30,29 +30,26 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) 
     { name: product.name, path: null, current: true },
   ];
 
-  const handleNavigate = (path: string | null) => {
-    if (path) {
-      router.push(path);
-    }
-  };
-
   return (
-    <nav className="flex items-center gap-2 text-sm text-secondary-600 mb-6 overflow-x-auto scrollbar-hide">
-      {breadcrumbs.map((breadcrumb, index) => (
-        <React.Fragment key={index}>
-          {index > 0 && (
-            <Icon name="ChevronLeft" size={16} className="text-secondary-400 flex-shrink-0" />
+    <nav
+      aria-label="Breadcrumb"
+      className="flex items-center gap-1.5 text-xs mb-6 overflow-x-auto scrollbar-hide py-1"
+    >
+      {breadcrumbs.map((crumb, idx) => (
+        <React.Fragment key={idx}>
+          {idx > 0 && (
+            <Icon name="ChevronLeft" size={12} className="text-gray-300 flex-shrink-0" />
           )}
-          {breadcrumb.current ? (
-            <span className="text-text-primary font-medium whitespace-nowrap">
-              {breadcrumb.name}
+          {crumb.current ? (
+            <span className="text-gray-900 font-medium whitespace-nowrap truncate max-w-[200px]">
+              {crumb.name}
             </span>
           ) : (
             <button
-              onClick={() => handleNavigate(breadcrumb.path)}
-              className="hover:text-primary-700 transition-colors duration-200 whitespace-nowrap"
+              onClick={() => crumb.path && router.push(crumb.path)}
+              className="text-gray-400 hover:text-gray-600 transition-colors whitespace-nowrap"
             >
-              {breadcrumb.name}
+              {crumb.name}
             </button>
           )}
         </React.Fragment>

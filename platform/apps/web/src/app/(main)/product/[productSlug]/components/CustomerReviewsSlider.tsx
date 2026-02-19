@@ -1,5 +1,7 @@
+'use client';
+
 import React, { useState, useCallback } from 'react';
-import Icon from '@/components/AppIcon';
+import { AppIcon } from '@/components/common/AppIcon';
 
 interface Review {
   id: string;
@@ -25,72 +27,98 @@ const CustomerReviewsSlider: React.FC<CustomerReviewsSliderProps> = React.memo((
     setCurrentIndex((prev) => (prev === reviews.length - 1 ? 0 : prev + 1));
   }, [reviews.length]);
 
-  if (!reviews || reviews.length === 0) {
-    return null;
-  }
+  if (!reviews || reviews.length === 0) return null;
 
   const currentReview = reviews[currentIndex];
 
   return (
-    <div className="py-6">
-      <h2 className="text-lg font-bold text-gray-900 mb-4">نظرات مشتریان</h2>
-      <div className="relative bg-white rounded-xl shadow-md p-6">
-        {/* Review Card */}
-        <div className="flex flex-col items-center text-center">
-          <div className="flex items-center mb-2">
-            {[...Array(5)].map((_, i) => (
-              <Icon
-                key={i}
-                name={i < currentReview.rating ? "Star" : "StarOutline"}
-                size={20}
-                className={i < currentReview.rating ? "text-yellow-400" : "text-gray-300"}
-              />
-            ))}
-          </div>
-          <p className="text-gray-600 text-sm mb-2">{currentReview.comment}</p>
-          <p className="text-gray-800 font-medium">{currentReview.userName}</p>
-          <p className="text-gray-500 text-xs">{currentReview.date}</p>
-          <p className="text-gray-500 text-xs mt-1">
-            {currentReview.helpful} نفر این نظر را مفید یافتند
-          </p>
+    <div className="py-8">
+      <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center gap-3">
+          <div className="w-1 h-6 bg-gray-900 rounded-full" />
+          <h2 className="text-lg font-bold text-gray-900">نظرات مشتریان</h2>
         </div>
-
-        {/* Navigation Arrows */}
         {reviews.length > 1 && (
-          <div className="flex justify-between mt-4">
+          <div className="flex items-center gap-2">
             <button
               onClick={handlePrev}
-              className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
-              aria-label="نظریه قبلی"
+              className="w-8 h-8 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
+              aria-label="نظر قبلی"
             >
-              <Icon name="ChevronRight" size={20} className="text-gray-600" />
+              <AppIcon icon="ChevronRight" size={14} />
             </button>
+            <span className="text-xs text-gray-400 min-w-[40px] text-center">
+              {currentIndex + 1} / {reviews.length}
+            </span>
             <button
               onClick={handleNext}
-              className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors"
-              aria-label="نظریه بعدی"
+              className="w-8 h-8 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
+              aria-label="نظر بعدی"
             >
-              <Icon name="ChevronLeft" size={20} className="text-gray-600" />
+              <AppIcon icon="ChevronLeft" size={14} />
             </button>
-          </div>
-        )}
-
-        {/* Dots for navigation */}
-        {reviews.length > 1 && (
-          <div className="flex justify-center mt-4 space-x-2">
-            {reviews.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => setCurrentIndex(index)}
-                className={`w-2 h-2 rounded-full ${
-                  index === currentIndex ? 'bg-gray-800' : 'bg-gray-300'
-                }`}
-                aria-label={`نمایش نظر ${index + 1}`}
-              />
-            ))}
           </div>
         )}
       </div>
+
+      {/* Review Card */}
+      <div className="bg-gray-50 rounded-2xl p-6">
+        <div className="flex items-start gap-4">
+          {/* Avatar */}
+          <div className="w-11 h-11 bg-white rounded-full flex items-center justify-center flex-shrink-0 border border-gray-100">
+            <span className="text-sm font-bold text-gray-600">
+              {currentReview.userName?.charAt(0)?.toUpperCase() || '?'}
+            </span>
+          </div>
+
+          <div className="flex-1 min-w-0">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">{currentReview.userName}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{currentReview.date}</p>
+              </div>
+              <div className="flex items-center gap-0.5">
+                {[...Array(5)].map((_, i) => (
+                  <AppIcon
+                    key={i}
+                    icon="Star"
+                    size={14}
+                    className={i < currentReview.rating ? 'text-amber-400' : 'text-gray-200'}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Comment */}
+            <p className="text-sm text-gray-600 leading-relaxed mb-3">{currentReview.comment}</p>
+
+            {/* Helpful */}
+            {currentReview.helpful > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-400">
+                <AppIcon icon="ThumbsUp" size={12} />
+                <span>{currentReview.helpful} نفر مفید یافتند</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Dots */}
+      {reviews.length > 1 && (
+        <div className="flex justify-center mt-4 gap-1.5">
+          {reviews.map((_, index) => (
+            <button
+              key={index}
+              onClick={() => setCurrentIndex(index)}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                index === currentIndex ? 'w-6 bg-gray-900' : 'w-1.5 bg-gray-200'
+              }`}
+              aria-label={`نمایش نظر ${index + 1}`}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 });

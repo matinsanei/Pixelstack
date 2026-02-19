@@ -592,13 +592,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
 
             {/* Existing related / frequently bought sections follow... */}
             <Suspense fallback={<div className="h-6 w-1/3 bg-gray-100 rounded animate-pulse" />}>
-              <RelatedProducts productId={product.id} onAddToCart={handleAddToCart} />
+              <RelatedProducts productId={product.id} />
             </Suspense>
             <Suspense fallback={<div className="h-6 w-1/3 bg-gray-100 rounded animate-pulse" />}>
-              <FrequentlyBoughtTogether onAddToCart={handleAddToCart} />
+              <FrequentlyBoughtTogether productId={product.id} />
             </Suspense>
             <Suspense fallback={<div className="h-6 w-1/3 bg-gray-100 rounded animate-pulse" />}>
-              <YouMayAlsoLike onAddToCart={handleAddToCart} />
+              <YouMayAlsoLike productId={product.id} />
             </Suspense>
           </div>
         </div>
