@@ -1,6 +1,6 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { authMiddleware } from '../../middlewares/auth.middleware.js';
-import { rateLimitMiddleware } from '../../middleware/cache.middleware.js';
 import {
   listOrders, getOrder, createOrder, updateOrder,
   cancelOrder, getOrderItems, updateStatus, getStatusHistory,
@@ -8,8 +8,10 @@ import {
 
 const router = express.Router();
 
+const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
+
 router.use(authMiddleware);
-router.use(rateLimitMiddleware({ maxRequests: 100, windowMs: 60_000 }));
+router.use(limiter);
 
 router.get('/', listOrders);
 router.post('/', createOrder);
