@@ -18,16 +18,16 @@ WORKDIR /app
 # نصب pnpm
 RUN npm install -g pnpm
 
-# کپی فایل‌های workspace (بر اساس context جدید از ریشه)
-COPY platform/package.json ./package.json
-COPY platform/pnpm-lock.yaml ./pnpm-lock.yaml
-COPY platform/pnpm-workspace.yaml ./pnpm-workspace.yaml
+# کپی فایل‌های workspace (context is ./platform from GitHub Actions)
+COPY ./package.json ./package.json
+COPY ./pnpm-lock.yaml ./pnpm-lock.yaml
+COPY ./pnpm-workspace.yaml ./pnpm-workspace.yaml
 
 # کپی فایل‌های packages
-COPY platform/packages ./packages
+COPY ./packages ./packages
 
 # کپی package.json فقط سرویس‌های مورد نیاز
-COPY platform/apps/api/package.json ./apps/api/package.json
+COPY ./apps/api/package.json ./apps/api/package.json
 
 # تنظیمات شبکه pnpm و نصب وابستگی‌ها
 # استفاده از --mount=type=cache برای کش کردن پکیج‌ها و جلوگیری از دانلود مجدد
@@ -41,10 +41,10 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
  && pnpm install --filter api... --no-frozen-lockfile --shamefully-hoist
 
 # کپی سورس کد API
-COPY platform/apps/api ./apps/api
+COPY ./apps/api ./apps/api
 
-# کپی Drizzle config برای migrations
-COPY drizzle.config.ts ./apps/api/drizzle.config.ts
+# کپی Drizzle config برای migrations (if exists in platform root)
+COPY ./apps/api/drizzle.config.ts ./apps/api/drizzle.config.ts
 
 # بیلد API (در صورت نیاز)
 RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continuing..."
