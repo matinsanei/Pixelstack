@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, boolean, uuid, varchar, jsonb, inet, index, doublePrecision, integer } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, timestamp, boolean, uuid, varchar, jsonb, inet, index, doublePrecision, integer, decimal, pgEnum } from 'drizzle-orm/pg-core';
 
 // ========================================
 // 🔐 AUTHENTICATION & USERS
@@ -118,3 +118,198 @@ export const clickEvents = pgTable('click_events', {
     compositeIdx: index('idx_click_events_composite').on(table.pageUrl, table.elementId),
   };
 });
+// ========================================
+// 📍 ADDRESSES
+// ========================================
+
+export const addressTypeEnum = pgEnum('address_type', ['billing', 'shipping', 'both']);
+
+export const addresses = pgTable('addresses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  type: addressTypeEnum('type').default('shipping'),
+  isDefault: boolean('is_default').default(false),
+  label: varchar('label', { length: 100 }),
+  fullName: varchar('full_name', { length: 200 }),
+  phone: varchar('phone', { length: 20 }),
+  country: varchar('country', { length: 100 }),
+  province: varchar('province', { length: 100 }),
+  city: varchar('city', { length: 100 }),
+  district: varchar('district', { length: 100 }),
+  postalCode: varchar('postal_code', { length: 20 }),
+  addressLine1: text('address_line1'),
+  addressLine2: text('address_line2'),
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  userIdIdx: index('idx_addresses_user_id').on(table.userId),
+  typeIdx: index('idx_addresses_type').on(table.type),
+  isDefaultIdx: index('idx_addresses_is_default').on(table.isDefault),
+}));
+
+// ========================================
+// 💰 WALLET
+// ========================================
+
+export const wallets = pgTable('wallets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+  balance: decimal('balance', { precision: 15, scale: 2 }).default('0'),
+  lockedBalance: decimal('locked_balance', { precision: 15, scale: 2 }).default('0'),
+  currency: varchar('currency', { length: 3 }).default('IRR'),
+  isActive: boolean('is_active').default(true),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  userIdIdx: index('idx_wallets_user_id').on(table.userId),
+}));
+
+export const walletTransactionTypeEnum = pgEnum('wallet_transaction_type', ['credit', 'debit']);
+export const walletTransactionCategoryEnum = pgEnum('wallet_transaction_category', ['purchase', 'refund', 'reward', 'withdrawal', 'deposit']);
+export const walletTransactionStatusEnum = pgEnum('wallet_transaction_status', ['pending', 'completed', 'failed', 'reversed']);
+
+export const walletTransactions = pgTable('wallet_transactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  walletId: uuid('wallet_id').notNull().references(() => wallets.id, { onDelete: 'cascade' }),
+  type: walletTransactionTypeEnum('type').notNull(),
+  category: walletTransactionCategoryEnum('category').notNull(),
+  amount: decimal('amount', { precision: 15, scale: 2 }).notNull(),
+  balanceBefore: decimal('balance_before', { precision: 15, scale: 2 }).notNull(),
+  balanceAfter: decimal('balance_after', { precision: 15, scale: 2 }).notNull(),
+  status: walletTransactionStatusEnum('status').default('pending'),
+  description: text('description'),
+  referenceId: varchar('reference_id', { length: 255 }),
+  metadata: jsonb('metadata').default({}),
+  createdAt: timestamp('created_at').defaultNow(),
+  completedAt: timestamp('completed_at'),
+}, (table) => ({
+  walletIdIdx: index('idx_wallet_transactions_wallet_id').on(table.walletId),
+  statusIdx: index('idx_wallet_transactions_status').on(table.status),
+  createdAtIdx: index('idx_wallet_transactions_created_at').on(table.createdAt),
+}));
+
+// ========================================
+// 🛒 ORDERS
+// ========================================
+
+export const orderStatusEnum = pgEnum('order_status', ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded']);
+export const paymentStatusEnum = pgEnum('payment_status', ['unpaid', 'paid', 'partially_paid', 'refunded']);
+
+export const orders = pgTable('orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orderNumber: varchar('order_number', { length: 50 }).notNull().unique(),
+  saleorOrderId: varchar('saleor_order_id', { length: 255 }),
+  status: orderStatusEnum('status').default('pending'),
+  paymentStatus: paymentStatusEnum('payment_status').default('unpaid'),
+  shippingAddressId: uuid('shipping_address_id').references(() => addresses.id),
+  billingAddressId: uuid('billing_address_id').references(() => addresses.id),
+  subtotal: decimal('subtotal', { precision: 15, scale: 2 }).default('0'),
+  taxAmount: decimal('tax_amount', { precision: 15, scale: 2 }).default('0'),
+  shippingCost: decimal('shipping_cost', { precision: 15, scale: 2 }).default('0'),
+  discountAmount: decimal('discount_amount', { precision: 15, scale: 2 }).default('0'),
+  totalAmount: decimal('total_amount', { precision: 15, scale: 2 }).default('0'),
+  paidAmount: decimal('paid_amount', { precision: 15, scale: 2 }).default('0'),
+  currency: varchar('currency', { length: 3 }).default('IRR'),
+  notes: text('notes'),
+  trackingNumber: varchar('tracking_number', { length: 255 }),
+  estimatedDelivery: timestamp('estimated_delivery'),
+  deliveredAt: timestamp('delivered_at'),
+  cancelledAt: timestamp('cancelled_at'),
+  cancelReason: text('cancel_reason'),
+  metadata: jsonb('metadata').default({}),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  userIdIdx: index('idx_orders_user_id').on(table.userId),
+  statusIdx: index('idx_orders_status').on(table.status),
+  orderNumberIdx: index('idx_orders_order_number').on(table.orderNumber),
+  createdAtIdx: index('idx_orders_created_at').on(table.createdAt),
+}));
+
+export const orderItems = pgTable('order_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+  productId: varchar('product_id', { length: 255 }),
+  variantId: varchar('variant_id', { length: 255 }),
+  productName: varchar('product_name', { length: 255 }),
+  variantName: varchar('variant_name', { length: 255 }),
+  sku: varchar('sku', { length: 100 }),
+  quantity: integer('quantity').notNull().default(1),
+  unitPrice: decimal('unit_price', { precision: 15, scale: 2 }).notNull(),
+  totalPrice: decimal('total_price', { precision: 15, scale: 2 }).notNull(),
+  taxRate: decimal('tax_rate', { precision: 5, scale: 2 }).default('0'),
+  discountAmount: decimal('discount_amount', { precision: 15, scale: 2 }).default('0'),
+  metadata: jsonb('metadata').default({}),
+}, (table) => ({
+  orderIdIdx: index('idx_order_items_order_id').on(table.orderId),
+}));
+
+export const orderStatusHistory = pgTable('order_status_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+  status: varchar('status', { length: 50 }).notNull(),
+  comment: text('comment'),
+  changedBy: uuid('changed_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow(),
+}, (table) => ({
+  orderIdIdx: index('idx_order_status_history_order_id').on(table.orderId),
+}));
+
+// ========================================
+// 🎫 TICKETS
+// ========================================
+
+export const ticketStatusEnum = pgEnum('ticket_status', ['open', 'in_progress', 'resolved', 'closed']);
+export const ticketPriorityEnum = pgEnum('ticket_priority', ['low', 'medium', 'high', 'urgent']);
+
+export const tickets = pgTable('tickets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  assignedTo: uuid('assigned_to').references(() => users.id, { onDelete: 'set null' }),
+  subject: varchar('subject', { length: 255 }).notNull(),
+  description: text('description').notNull(),
+  status: ticketStatusEnum('status').default('open'),
+  priority: ticketPriorityEnum('priority').default('medium'),
+  category: varchar('category', { length: 100 }),
+  slaDeadline: timestamp('sla_deadline'),
+  resolvedAt: timestamp('resolved_at'),
+  closedAt: timestamp('closed_at'),
+  metadata: jsonb('metadata').default({}),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  userIdIdx: index('idx_tickets_user_id').on(table.userId),
+  statusIdx: index('idx_tickets_status').on(table.status),
+  priorityIdx: index('idx_tickets_priority').on(table.priority),
+  assignedToIdx: index('idx_tickets_assigned_to').on(table.assignedTo),
+  createdAtIdx: index('idx_tickets_created_at').on(table.createdAt),
+}));
+
+export const ticketComments = pgTable('ticket_comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ticketId: uuid('ticket_id').notNull().references(() => tickets.id, { onDelete: 'cascade' }),
+  authorId: uuid('author_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  content: text('content').notNull(),
+  isInternal: boolean('is_internal').default(false),
+  createdAt: timestamp('created_at').defaultNow(),
+}, (table) => ({
+  ticketIdIdx: index('idx_ticket_comments_ticket_id').on(table.ticketId),
+  authorIdIdx: index('idx_ticket_comments_author_id').on(table.authorId),
+}));
+
+export const ticketAttachments = pgTable('ticket_attachments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ticketId: uuid('ticket_id').notNull().references(() => tickets.id, { onDelete: 'cascade' }),
+  commentId: uuid('comment_id').references(() => ticketComments.id, { onDelete: 'set null' }),
+  fileName: varchar('file_name', { length: 255 }).notNull(),
+  fileUrl: varchar('file_url', { length: 500 }).notNull(),
+  fileSize: integer('file_size'),
+  mimeType: varchar('mime_type', { length: 100 }),
+  uploadedAt: timestamp('uploaded_at').defaultNow(),
+}, (table) => ({
+  ticketIdIdx: index('idx_ticket_attachments_ticket_id').on(table.ticketId),
+}));
