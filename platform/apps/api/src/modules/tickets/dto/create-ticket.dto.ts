@@ -5,7 +5,7 @@ export const CreateTicketSchema = z.object({
   description: z.string().min(1),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional().default('medium'),
   category: z.string().max(100).optional(),
-  metadata: z.record(z.unknown()).optional().default({}),
+  metadata: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export type CreateTicketDto = z.infer<typeof CreateTicketSchema>;

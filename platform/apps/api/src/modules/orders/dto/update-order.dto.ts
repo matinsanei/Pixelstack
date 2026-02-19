@@ -7,7 +7,7 @@ export const UpdateOrderSchema = z.object({
   estimatedDelivery: z.string().datetime().optional(),
   notes: z.string().optional(),
   cancelReason: z.string().optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const UpdateStatusSchema = z.object({

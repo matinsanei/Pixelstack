@@ -23,7 +23,7 @@ export const getTransactions = async (req: Request, res: Response, next: NextFun
 export const getTransaction = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = await walletService.getTransaction(id, userId);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
@@ -33,7 +33,7 @@ export const creditWallet = async (req: Request, res: Response, next: NextFuncti
   try {
     const userId = (req as any).user?.userId;
     const parsed = CreditWalletSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     const data = await walletService.credit(userId, parsed.data);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
@@ -43,7 +43,7 @@ export const debitWallet = async (req: Request, res: Response, next: NextFunctio
   try {
     const userId = (req as any).user?.userId;
     const parsed = DebitWalletSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     const data = await walletService.debit(userId, parsed.data);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
@@ -53,7 +53,7 @@ export const lockBalance = async (req: Request, res: Response, next: NextFunctio
   try {
     const userId = (req as any).user?.userId;
     const parsed = LockBalanceSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     const data = await walletService.lockBalance(userId, parsed.data);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
@@ -63,7 +63,7 @@ export const unlockBalance = async (req: Request, res: Response, next: NextFunct
   try {
     const userId = (req as any).user?.userId;
     const parsed = LockBalanceSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     const data = await walletService.unlockBalance(userId, parsed.data);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }

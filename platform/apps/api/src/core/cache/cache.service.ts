@@ -14,7 +14,7 @@ export class CacheService {
     try {
       const value = await redisClient.get(key);
       if (!value) return null;
-      return JSON.parse(value) as T;
+      return JSON.parse(value as string) as T;
     } catch (error) {
       logger.warn(`[Cache] GET failed for key ${key}:`, error);
       return null;
@@ -48,12 +48,8 @@ export class CacheService {
    */
   async invalidatePattern(pattern: string): Promise<void> {
     try {
-      const keys: string[] = [];
       for await (const key of redisClient.scanIterator({ MATCH: pattern, COUNT: 100 })) {
-        keys.push(key);
-      }
-      if (keys.length > 0) {
-        await redisClient.del(keys);
+        await redisClient.del(String(key));
       }
     } catch (error) {
       logger.warn(`[Cache] INVALIDATE_PATTERN failed for ${pattern}:`, error);

@@ -10,7 +10,7 @@ export const OrderItemSchema = z.object({
   unitPrice: z.number().nonnegative(),
   taxRate: z.number().nonnegative().optional().default(0),
   discountAmount: z.number().nonnegative().optional().default(0),
-  metadata: z.record(z.unknown()).optional().default({}),
+  metadata: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export const CreateOrderSchema = z.object({
@@ -22,7 +22,7 @@ export const CreateOrderSchema = z.object({
   shippingCost: z.number().nonnegative().optional().default(0),
   discountAmount: z.number().nonnegative().optional().default(0),
   items: z.array(OrderItemSchema).min(1),
-  metadata: z.record(z.unknown()).optional().default({}),
+  metadata: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export type CreateOrderDto = z.infer<typeof CreateOrderSchema>;

@@ -30,7 +30,7 @@ export const getTicket = async (req: Request, res: Response, next: NextFunction)
   try {
     const userId = (req as any).user?.userId;
     const isAdmin = (req as any).user?.role === 'admin' || (req as any).user?.roles?.includes('admin');
-    const data = await ticketsService.getTicket(req.params.id, userId, isAdmin);
+    const data = await ticketsService.getTicket(req.params.id as string, userId, isAdmin);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -39,7 +39,7 @@ export const createTicket = async (req: Request, res: Response, next: NextFuncti
   try {
     const userId = (req as any).user?.userId;
     const parsed = CreateTicketSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     const data = await ticketsService.createTicket(userId, parsed.data);
     res.status(201).json({ success: true, data });
   } catch (error) { next(error); }
@@ -50,8 +50,8 @@ export const updateTicket = async (req: Request, res: Response, next: NextFuncti
     const userId = (req as any).user?.userId;
     const isAdmin = (req as any).user?.role === 'admin' || (req as any).user?.roles?.includes('admin');
     const parsed = UpdateTicketSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
-    const data = await ticketsService.updateTicket(req.params.id, userId, parsed.data, isAdmin);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
+    const data = await ticketsService.updateTicket(req.params.id as string, userId, parsed.data, isAdmin);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -60,7 +60,7 @@ export const deleteTicket = async (req: Request, res: Response, next: NextFuncti
   try {
     const userId = (req as any).user?.userId;
     const isAdmin = (req as any).user?.role === 'admin' || (req as any).user?.roles?.includes('admin');
-    await ticketsService.deleteTicket(req.params.id, userId, isAdmin);
+    await ticketsService.deleteTicket(req.params.id as string, userId, isAdmin);
     res.status(200).json({ success: true, message: 'Ticket deleted' });
   } catch (error) { next(error); }
 };
@@ -69,8 +69,8 @@ export const addComment = async (req: Request, res: Response, next: NextFunction
   try {
     const userId = (req as any).user?.userId;
     const parsed = AddCommentSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
-    const data = await ticketsService.addComment(req.params.id, userId, parsed.data.content, parsed.data.isInternal);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
+    const data = await ticketsService.addComment(req.params.id as string, userId, parsed.data.content, parsed.data.isInternal);
     res.status(201).json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -79,7 +79,7 @@ export const getComments = async (req: Request, res: Response, next: NextFunctio
   try {
     const userId = (req as any).user?.userId;
     const isAdmin = (req as any).user?.role === 'admin' || (req as any).user?.roles?.includes('admin');
-    const data = await ticketsService.getComments(req.params.id, userId, isAdmin);
+    const data = await ticketsService.getComments(req.params.id as string, userId, isAdmin);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -87,8 +87,8 @@ export const getComments = async (req: Request, res: Response, next: NextFunctio
 export const assignTicket = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = AssignSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
-    const data = await ticketsService.assignTicket(req.params.id, parsed.data.agentId);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
+    const data = await ticketsService.assignTicket(req.params.id as string, parsed.data.agentId);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -98,8 +98,8 @@ export const changeStatus = async (req: Request, res: Response, next: NextFuncti
     const userId = (req as any).user?.userId;
     const isAdmin = (req as any).user?.role === 'admin' || (req as any).user?.roles?.includes('admin');
     const parsed = StatusSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
-    const data = await ticketsService.changeStatus(req.params.id, userId, parsed.data.status, isAdmin);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
+    const data = await ticketsService.changeStatus(req.params.id as string, userId, parsed.data.status, isAdmin);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -108,8 +108,8 @@ export const addAttachment = async (req: Request, res: Response, next: NextFunct
   try {
     const userId = (req as any).user?.userId;
     const parsed = AddAttachmentSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
-    const data = await ticketsService.addAttachment(req.params.id, userId, parsed.data);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
+    const data = await ticketsService.addAttachment(req.params.id as string, userId, parsed.data);
     res.status(201).json({ success: true, data });
   } catch (error) { next(error); }
 };

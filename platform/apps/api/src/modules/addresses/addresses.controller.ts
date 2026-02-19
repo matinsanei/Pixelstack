@@ -17,7 +17,7 @@ export const listAddresses = async (req: Request, res: Response, next: NextFunct
 export const getAddress = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = await addressesService.getAddress(id, userId);
     res.status(200).json({ success: true, data });
   } catch (error) {
@@ -30,7 +30,7 @@ export const createAddress = async (req: Request, res: Response, next: NextFunct
     const userId = (req as any).user?.userId;
     const parsed = CreateAddressSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+      return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     }
     const data = await addressesService.createAddress(userId, parsed.data);
     res.status(201).json({ success: true, data });
@@ -42,10 +42,10 @@ export const createAddress = async (req: Request, res: Response, next: NextFunct
 export const updateAddress = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { id } = req.params;
+    const id = req.params.id as string;
     const parsed = UpdateAddressSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+      return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.issues });
     }
     const data = await addressesService.updateAddress(id, userId, parsed.data);
     res.status(200).json({ success: true, data });
@@ -57,7 +57,7 @@ export const updateAddress = async (req: Request, res: Response, next: NextFunct
 export const deleteAddress = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { id } = req.params;
+    const id = req.params.id as string;
     await addressesService.deleteAddress(id, userId);
     res.status(200).json({ success: true, message: 'Address deleted' });
   } catch (error) {
@@ -68,7 +68,7 @@ export const deleteAddress = async (req: Request, res: Response, next: NextFunct
 export const setDefaultAddress = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = await addressesService.setDefault(id, userId);
     res.status(200).json({ success: true, data });
   } catch (error) {

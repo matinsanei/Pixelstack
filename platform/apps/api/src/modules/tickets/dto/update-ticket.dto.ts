@@ -7,7 +7,7 @@ export const UpdateTicketSchema = z.object({
   category: z.string().max(100).optional(),
   status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(),
   assignedTo: z.string().uuid().optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type UpdateTicketDto = z.infer<typeof UpdateTicketSchema>;
