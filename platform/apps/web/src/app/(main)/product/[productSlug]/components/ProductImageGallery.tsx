@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { Swiper, SwiperSlide, SwiperClass } from "swiper/react";
 import { Navigation, Thumbs, Keyboard, Pagination, Zoom } from "swiper/modules";
@@ -12,6 +13,18 @@ import "swiper/css/zoom";
 import { AnimatePresence, motion } from "framer-motion";
 
 import Icon from "@/components/AppIcon";
+
+// Helper hook for safe portal mounting
+function usePortal() {
+  const [mounted, setMounted] = useState(false);
+  
+  useEffect(() => {
+    setMounted(true);
+    return () => setMounted(false);
+  }, []);
+  
+  return mounted;
+}
 
 const FALLBACK = "/no_image.png";
 
@@ -46,6 +59,7 @@ export default function ProductImageGallery({
   const [zoomLevel, setZoomLevel] = useState(1);
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
   const lightboxRef = useRef<HTMLDivElement>(null);
+  const isPortalMounted = usePortal();
 
   const normalized = images.length ? images.map(getImageUrl).filter(Boolean) : [FALLBACK];
   const total = normalized.length;
@@ -164,6 +178,7 @@ export default function ProductImageGallery({
         </button>
 
         {/* Swiper Gallery */}
+        <div className="w-full aspect-square relative">
         <Swiper
           modules={[Navigation, Thumbs, Keyboard, Pagination, Zoom]}
           onSwiper={(s: SwiperClass) => {
@@ -175,21 +190,22 @@ export default function ProductImageGallery({
           thumbs={{ swiper: thumbsSwiper && !thumbsSwiper.destroyed ? thumbsSwiper : null }}
           keyboard={{ enabled: !lightbox }}
           speed={400}
-          className="rounded-2xl overflow-hidden bg-gray-50 border border-gray-100"
+          className="rounded-2xl overflow-hidden bg-gray-50 border border-gray-100 w-full h-full"
           slidesPerView={1}
         >
           {normalized.map((src, idx) => (
-            <SwiperSlide key={idx}>
+            <SwiperSlide key={idx} className="!h-auto">
               <div
-                className="relative w-full aspect-square sm:aspect-[4/3] lg:aspect-square cursor-zoom-in flex items-center justify-center bg-white"
+                className="relative w-full h-full cursor-zoom-in flex items-center justify-center bg-white"
                 onClick={() => openLightbox(idx)}
+                style={{ aspectRatio: '1 / 1' }}
               >
                 <Image
                   src={src}
                   alt={`${productName} - تصویر ${idx + 1}`}
                   fill
-                  sizes="(max-width: 768px) 100vw, 60vw"
-                  className="object-contain p-4"
+                  sizes="(max-width: 640px) 100vw, (max-width: 768px) 100vw, 60vw"
+                  className="object-contain p-3 sm:p-4"
                   loading={idx === 0 ? "eager" : "lazy"}
                   priority={idx === 0}
                 />
@@ -197,6 +213,7 @@ export default function ProductImageGallery({
             </SwiperSlide>
           ))}
         </Swiper>
+        </div>
 
         {/* Navigation arrows (desktop only) */}
         {total > 1 && (
@@ -255,21 +272,33 @@ export default function ProductImageGallery({
       </div>
 
       {/* ═══════════════════════════════════════
-         PREMIUM LIGHTBOX
+         PREMIUM LIGHTBOX - با React Portal برای جلوگیری از مشکلات overflow
          ═══════════════════════════════════════ */}
-      <AnimatePresence>
-        {lightbox && (
-          <motion.div
-            ref={lightboxRef}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex flex-col"
-            role="dialog"
-            aria-modal="true"
-            aria-label="نمایش بزرگ تصویر"
-          >
+      {isPortalMounted && createPortal(
+        <AnimatePresence>
+          {lightbox && (
+            <motion.div
+              ref={lightboxRef}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex flex-col"
+              role="dialog"
+              aria-modal="true"
+              aria-label="نمایش بزرگ تصویر"
+              style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: '100vw',
+                height: '100vh',
+                maxWidth: '100vw',
+                maxHeight: '100vh',
+              }}
+            >
             {/* Lightbox Header */}
             <div className="flex items-center justify-between px-4 py-3 sm:px-6">
               <div className="flex items-center gap-3">
@@ -413,9 +442,11 @@ export default function ProductImageGallery({
               <span>+ - زوم</span>
               <span>ESC بستن</span>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }

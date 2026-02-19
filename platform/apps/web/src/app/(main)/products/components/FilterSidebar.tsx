@@ -192,11 +192,12 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({ isOpen, onClose, filters,
 
   return (
     <>
+      {/* Desktop Sidebar - Always visible on large screens */}
       <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm dark:shadow-gray-950/30 max-h-[calc(100vh-6rem)]">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">فیلترها</h2>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
           <SidebarContent
             filterData={filterData}
             filters={filters}
@@ -215,40 +216,43 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({ isOpen, onClose, filters,
         </div>
       </aside>
 
-      {isOpen && <div className="fixed inset-0 bg-black/50 z-[1000] lg:hidden" onClick={onClose} />}
-      <aside
-        className={`fixed top-0 right-0 h-full w-80 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 z-[1100] flex flex-col lg:hidden ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
-        }`}
-      >
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">فیلترها</h2>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700"
-            aria-label="بستن فیلترها"
+      {/* Mobile Sidebar - Only visible when isOpen is true */}
+      {isOpen && (
+        <>
+          <div className="fixed inset-0 bg-black/50 z-[1000] lg:hidden" onClick={onClose} />
+          <aside
+            className="fixed top-0 right-0 h-full w-80 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 z-[1100] flex flex-col lg:hidden translate-x-0"
           >
-            <Icon name="X" size={20} />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
-          <SidebarContent
-            filterData={filterData}
-            filters={filters}
-            localMinPrice={localMinPrice}
-            localMaxPrice={localMaxPrice}
-            handleSliderChange={handleSliderChange}
-            handleSliderAfterChange={handleSliderAfterChange}
-            handleFilterToggle={handleFilterToggle}
-            isLoading={isLoading} // پراپ isLoading به SidebarContent ارسال شد
-          />
-        </div>
-        <div className="p-4 border-t border-gray-200 dark:border-gray-700">
-          <Button variant="ghost" className="w-full" onClick={onClearFilters}>
-            پاک کردن همه فیلترها
-          </Button>
-        </div>
-      </aside>
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">فیلترها</h2>
+              <button
+                onClick={onClose}
+                className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700"
+                aria-label="بستن فیلترها"
+              >
+                <Icon name="X" size={20} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+              <SidebarContent
+                filterData={filterData}
+                filters={filters}
+                localMinPrice={localMinPrice}
+                localMaxPrice={localMaxPrice}
+                handleSliderChange={handleSliderChange}
+                handleSliderAfterChange={handleSliderAfterChange}
+                handleFilterToggle={handleFilterToggle}
+                isLoading={isLoading} // پراپ isLoading به SidebarContent ارسال شد
+              />
+            </div>
+            <div className="p-4 border-t border-gray-200 dark:border-gray-700">
+              <Button variant="ghost" className="w-full" onClick={onClearFilters}>
+                پاک کردن همه فیلترها
+              </Button>
+            </div>
+          </aside>
+        </>
+      )}
     </>
   );
 };

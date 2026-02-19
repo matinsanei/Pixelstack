@@ -47,7 +47,8 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
   if (!products || products.length === 0) return null;
 
   return (
-    <section className="py-10">
+    <section className="py-10 w-full overflow-hidden">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Section Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
@@ -65,6 +66,7 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
       </div>
 
       {/* Products Carousel */}
+      <div className="w-full overflow-hidden -mx-2 sm:-mx-3">
       <Swiper
         modules={[Navigation]}
         navigation={{
@@ -78,7 +80,7 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
           1024: { slidesPerView: 4 },
           1280: { slidesPerView: 5 },
         }}
-        className="!overflow-visible"
+        className="!overflow-hidden px-2 sm:px-3"
       >
         {products.map((product: Product) => (
           <SwiperSlide key={product.id}>
@@ -101,6 +103,7 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
           </SwiperSlide>
         ))}
       </Swiper>
+      </div>
 
       {/* Bundle Action */}
       {selectedIds.size > 0 && (
@@ -119,6 +122,7 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
           </Button>
         </div>
       )}
+      </div>
     </section>
   );
 };
