@@ -40,19 +40,17 @@ export class AddressesRepository {
     return result[0] ?? null;
   }
 
-  async clearDefaultForUser(userId: string) {
-    await db.update(addresses)
-      .set({ isDefault: false, updatedAt: new Date() })
-      .where(and(eq(addresses.userId, userId), eq(addresses.isDefault, true)));
-  }
-
   async setDefault(id: string, userId: string) {
-    await this.clearDefaultForUser(userId);
-    const result = await db.update(addresses)
-      .set({ isDefault: true, updatedAt: new Date() })
-      .where(and(eq(addresses.id, id), eq(addresses.userId, userId)))
-      .returning();
-    return result[0] ?? null;
+    return db.transaction(async (tx) => {
+      await tx.update(addresses)
+        .set({ isDefault: false, updatedAt: new Date() })
+        .where(and(eq(addresses.userId, userId), eq(addresses.isDefault, true)));
+      const [updated] = await tx.update(addresses)
+        .set({ isDefault: true, updatedAt: new Date() })
+        .where(and(eq(addresses.id, id), eq(addresses.userId, userId)))
+        .returning();
+      return updated ?? null;
+    });
   }
 }
 

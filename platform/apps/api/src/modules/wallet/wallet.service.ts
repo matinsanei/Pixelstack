@@ -1,4 +1,7 @@
 import { walletRepository } from './wallet.repository.js';
+import { db } from '../../config/drizzle.js';
+import { wallets, walletTransactions } from '../../db/schema.js';
+import { eq } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import type { CreditWalletDto, DebitWalletDto, LockBalanceDto } from './dto/wallet-transaction.dto.js';
 import type { WalletQueryDto } from './dto/wallet-query.dto.js';
@@ -36,77 +39,97 @@ export class WalletService {
 
   async credit(userId: string, dto: CreditWalletDto) {
     const wallet = await this.getOrCreateWallet(userId);
-    const balanceBefore = parseFloat(wallet.balance ?? '0');
-    const newBalance = balanceBefore + dto.amount;
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      const balanceBefore = parseFloat(current.balance ?? '0');
+      const newBalance = balanceBefore + dto.amount;
 
-    const tx = await walletRepository.createTransaction({
-      walletId: wallet.id,
-      type: 'credit',
-      category: dto.category ?? 'deposit',
-      amount: dto.amount.toString(),
-      balanceBefore: balanceBefore.toString(),
-      balanceAfter: newBalance.toString(),
-      status: 'completed',
-      description: dto.description ?? null,
-      referenceId: dto.referenceId ?? null,
-      completedAt: new Date(),
+      const [txRecord] = await tx.insert(walletTransactions).values({
+        walletId: wallet.id,
+        type: 'credit',
+        category: dto.category ?? 'deposit',
+        amount: dto.amount.toString(),
+        balanceBefore: balanceBefore.toString(),
+        balanceAfter: newBalance.toString(),
+        status: 'completed',
+        description: dto.description ?? null,
+        referenceId: dto.referenceId ?? null,
+        completedAt: new Date(),
+      }).returning();
+
+      await tx.update(wallets).set({ balance: newBalance.toString(), updatedAt: new Date() }).where(eq(wallets.id, wallet.id));
+      logger.info(`[Wallet] Credited ${dto.amount} to user ${userId}`);
+      return txRecord;
     });
-
-    await walletRepository.update(wallet.id, { balance: newBalance.toString() });
-    logger.info(`[Wallet] Credited ${dto.amount} to user ${userId}`);
-    return tx;
   }
 
   async debit(userId: string, dto: DebitWalletDto) {
     const wallet = await this.getOrCreateWallet(userId);
-    const balanceBefore = parseFloat(wallet.balance ?? '0');
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      const balanceBefore = parseFloat(current.balance ?? '0');
 
-    if (balanceBefore < dto.amount) {
-      const err: any = new Error('Insufficient balance');
-      err.statusCode = 400;
-      throw err;
-    }
+      if (balanceBefore < dto.amount) {
+        const err: any = new Error('Insufficient balance');
+        err.statusCode = 400;
+        throw err;
+      }
 
-    const newBalance = balanceBefore - dto.amount;
+      const newBalance = balanceBefore - dto.amount;
 
-    const tx = await walletRepository.createTransaction({
-      walletId: wallet.id,
-      type: 'debit',
-      category: dto.category ?? 'purchase',
-      amount: dto.amount.toString(),
-      balanceBefore: balanceBefore.toString(),
-      balanceAfter: newBalance.toString(),
-      status: 'completed',
-      description: dto.description ?? null,
-      referenceId: dto.referenceId ?? null,
-      completedAt: new Date(),
+      const [txRecord] = await tx.insert(walletTransactions).values({
+        walletId: wallet.id,
+        type: 'debit',
+        category: dto.category ?? 'purchase',
+        amount: dto.amount.toString(),
+        balanceBefore: balanceBefore.toString(),
+        balanceAfter: newBalance.toString(),
+        status: 'completed',
+        description: dto.description ?? null,
+        referenceId: dto.referenceId ?? null,
+        completedAt: new Date(),
+      }).returning();
+
+      await tx.update(wallets).set({ balance: newBalance.toString(), updatedAt: new Date() }).where(eq(wallets.id, wallet.id));
+      logger.info(`[Wallet] Debited ${dto.amount} from user ${userId}`);
+      return txRecord;
     });
-
-    await walletRepository.update(wallet.id, { balance: newBalance.toString() });
-    logger.info(`[Wallet] Debited ${dto.amount} from user ${userId}`);
-    return tx;
   }
 
   async lockBalance(userId: string, dto: LockBalanceDto) {
     const wallet = await this.getOrCreateWallet(userId);
-    const balance = parseFloat(wallet.balance ?? '0');
-    const locked = parseFloat(wallet.lockedBalance ?? '0');
-    const available = balance - locked;
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      const balance = parseFloat(current.balance ?? '0');
+      const locked = parseFloat(current.lockedBalance ?? '0');
+      const available = balance - locked;
 
-    if (available < dto.amount) {
-      const err: any = new Error('Insufficient available balance');
-      err.statusCode = 400;
-      throw err;
-    }
+      if (available < dto.amount) {
+        const err: any = new Error('Insufficient available balance');
+        err.statusCode = 400;
+        throw err;
+      }
 
-    return walletRepository.update(wallet.id, { lockedBalance: (locked + dto.amount).toString() });
+      const [updated] = await tx.update(wallets)
+        .set({ lockedBalance: (locked + dto.amount).toString(), updatedAt: new Date() })
+        .where(eq(wallets.id, wallet.id))
+        .returning();
+      return updated;
+    });
   }
 
   async unlockBalance(userId: string, dto: LockBalanceDto) {
     const wallet = await this.getOrCreateWallet(userId);
-    const locked = parseFloat(wallet.lockedBalance ?? '0');
-    const toUnlock = Math.min(locked, dto.amount);
-    return walletRepository.update(wallet.id, { lockedBalance: (locked - toUnlock).toString() });
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      const locked = parseFloat(current.lockedBalance ?? '0');
+      const toUnlock = Math.min(locked, dto.amount);
+      const [updated] = await tx.update(wallets)
+        .set({ lockedBalance: (locked - toUnlock).toString(), updatedAt: new Date() })
+        .where(eq(wallets.id, wallet.id))
+        .returning();
+      return updated;
+    });
   }
 
   async getStatement(userId: string, query: WalletQueryDto) {

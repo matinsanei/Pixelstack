@@ -1,12 +1,15 @@
 import { ordersRepository } from './orders.repository.js';
+import { db } from '../../config/drizzle.js';
+import { orders, orderItems, orderStatusHistory } from '../../db/schema.js';
 import { logger } from '../../utils/logger.js';
+import { randomUUID } from 'crypto';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import type { UpdateOrderDto, UpdateStatusDto } from './dto/update-order.dto.js';
 import type { OrderQueryDto } from './dto/order-query.dto.js';
 
 function generateOrderNumber(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const random = randomUUID().replace(/-/g, '').substring(0, 6).toUpperCase();
   return `ORD-${timestamp}-${random}`;
 }
 
@@ -39,16 +42,43 @@ export class OrdersService {
     const totalAmount = subtotal + taxAmount + (dto.shippingCost ?? 0) - (dto.discountAmount ?? 0);
     const orderNumber = generateOrderNumber();
 
-    const order = await ordersRepository.create(userId, {
-      ...dto,
-      orderNumber,
-      subtotal,
-      taxAmount,
-      totalAmount,
+    const order = await db.transaction(async (tx) => {
+      const [newOrder] = await tx.insert(orders).values({
+        userId,
+        orderNumber,
+        saleorOrderId: dto.saleorOrderId ?? null,
+        shippingAddressId: dto.shippingAddressId ?? null,
+        billingAddressId: dto.billingAddressId ?? null,
+        currency: dto.currency,
+        notes: dto.notes ?? null,
+        shippingCost: (dto.shippingCost ?? 0).toString(),
+        discountAmount: (dto.discountAmount ?? 0).toString(),
+        subtotal: subtotal.toString(),
+        taxAmount: taxAmount.toString(),
+        totalAmount: totalAmount.toString(),
+        metadata: dto.metadata ?? {},
+      }).returning();
+
+      const itemRows = dto.items.map(item => ({
+        orderId: newOrder.id,
+        productId: item.productId ?? null,
+        variantId: item.variantId ?? null,
+        productName: item.productName ?? null,
+        variantName: item.variantName ?? null,
+        sku: item.sku ?? null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toString(),
+        totalPrice: (item.unitPrice * item.quantity).toString(),
+        taxRate: (item.taxRate ?? 0).toString(),
+        discountAmount: (item.discountAmount ?? 0).toString(),
+        metadata: item.metadata ?? {},
+      }));
+      await tx.insert(orderItems).values(itemRows);
+      await tx.insert(orderStatusHistory).values({ orderId: newOrder.id, status: 'pending', changedBy: userId, comment: 'Order created' });
+
+      return newOrder;
     });
 
-    await ordersRepository.createItems(order.id, dto.items);
-    await ordersRepository.addStatusHistory(order.id, 'pending', userId, 'Order created');
     logger.info(`[Orders] Created order ${orderNumber} for user ${userId}`);
     return order;
   }
