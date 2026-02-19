@@ -26,8 +26,16 @@ export class OrdersService {
   }
 
   async createOrder(userId: string, dto: CreateOrderDto) {
-    const subtotal = dto.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-    const taxAmount = dto.items.reduce((sum, item) => sum + item.unitPrice * item.quantity * (item.taxRate ?? 0) / 100, 0);
+    const { subtotal, taxAmount } = dto.items.reduce(
+      (acc, item) => {
+        const lineTotal = item.unitPrice * item.quantity;
+        return {
+          subtotal: acc.subtotal + lineTotal,
+          taxAmount: acc.taxAmount + lineTotal * (item.taxRate ?? 0) / 100,
+        };
+      },
+      { subtotal: 0, taxAmount: 0 },
+    );
     const totalAmount = subtotal + taxAmount + (dto.shippingCost ?? 0) - (dto.discountAmount ?? 0);
     const orderNumber = generateOrderNumber();
 

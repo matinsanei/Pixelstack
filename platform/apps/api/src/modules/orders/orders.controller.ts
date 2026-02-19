@@ -3,6 +3,9 @@ import { ordersService } from './orders.service.js';
 import { CreateOrderSchema } from './dto/create-order.dto.js';
 import { UpdateOrderSchema, UpdateStatusSchema } from './dto/update-order.dto.js';
 import { OrderQuerySchema } from './dto/order-query.dto.js';
+import { z } from 'zod';
+
+const CancelOrderSchema = z.object({ reason: z.string().optional() });
 
 export const listOrders = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -44,8 +47,9 @@ export const updateOrder = async (req: Request, res: Response, next: NextFunctio
 export const cancelOrder = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { reason } = req.body;
-    const data = await ordersService.cancelOrder(req.params.id, userId, reason);
+    const parsed = CancelOrderSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    const data = await ordersService.cancelOrder(req.params.id, userId, parsed.data.reason);
     res.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 };

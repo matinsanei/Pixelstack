@@ -44,11 +44,14 @@ export class CacheService {
   }
 
   /**
-   * Delete multiple keys matching a pattern
+   * Delete multiple keys matching a pattern using SCAN (non-blocking)
    */
   async invalidatePattern(pattern: string): Promise<void> {
     try {
-      const keys = await redisClient.keys(pattern);
+      const keys: string[] = [];
+      for await (const key of redisClient.scanIterator({ MATCH: pattern, COUNT: 100 })) {
+        keys.push(key);
+      }
       if (keys.length > 0) {
         await redisClient.del(keys);
       }

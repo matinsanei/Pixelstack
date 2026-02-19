@@ -8,6 +8,13 @@ import { z } from 'zod';
 const AddCommentSchema = z.object({ content: z.string().min(1), isInternal: z.boolean().optional().default(false) });
 const AssignSchema = z.object({ agentId: z.string().uuid() });
 const StatusSchema = z.object({ status: z.enum(['open', 'in_progress', 'resolved', 'closed']) });
+const AddAttachmentSchema = z.object({
+  fileName: z.string().min(1).max(255),
+  fileUrl: z.string().url().max(500),
+  fileSize: z.number().int().positive().optional(),
+  mimeType: z.string().max(100).optional(),
+  commentId: z.string().uuid().optional(),
+});
 
 export const listTickets = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -100,9 +107,9 @@ export const changeStatus = async (req: Request, res: Response, next: NextFuncti
 export const addAttachment = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as any).user?.userId;
-    const { fileName, fileUrl, fileSize, mimeType, commentId } = req.body;
-    if (!fileName || !fileUrl) return res.status(400).json({ success: false, message: 'fileName and fileUrl are required' });
-    const data = await ticketsService.addAttachment(req.params.id, userId, { fileName, fileUrl, fileSize, mimeType, commentId });
+    const parsed = AddAttachmentSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, message: 'Validation failed', errors: parsed.error.errors });
+    const data = await ticketsService.addAttachment(req.params.id, userId, parsed.data);
     res.status(201).json({ success: true, data });
   } catch (error) { next(error); }
 };
