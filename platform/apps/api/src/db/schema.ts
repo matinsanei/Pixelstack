@@ -20,9 +20,9 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
   lastLogin: timestamp('last_login'),
-  
+
   // اتصال به سیستم‌های خارجی (backward compatibility)
-  saleorId: text('saleor_id'), 
+  saleorId: text('saleor_id'),
   strapiId: text('strapi_id'),
 }, (table) => {
   return {
@@ -312,4 +312,28 @@ export const ticketAttachments = pgTable('ticket_attachments', {
   uploadedAt: timestamp('uploaded_at').defaultNow(),
 }, (table) => ({
   ticketIdIdx: index('idx_ticket_attachments_ticket_id').on(table.ticketId),
+}));
+
+// ========================================
+// ⭐ REVIEWS
+// ========================================
+
+export const reviewStatusEnum = pgEnum('review_status', ['pending', 'approved', 'rejected']);
+
+export const reviews = pgTable('reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  productId: varchar('product_id', { length: 255 }).notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  authorName: varchar('author_name', { length: 255 }).notNull(),
+  comment: text('comment').notNull(),
+  rating: integer('rating').notNull(),
+  ipAddress: varchar('ip_address', { length: 50 }),
+  userAgent: text('user_agent'),
+  status: reviewStatusEnum('status').default('pending'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  productIdIdx: index('idx_reviews_product_id').on(table.productId),
+  userIdIdx: index('idx_reviews_user_id').on(table.userId),
+  statusIdx: index('idx_reviews_status').on(table.status),
 }));

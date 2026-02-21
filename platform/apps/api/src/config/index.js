@@ -8,6 +8,11 @@ export const MONGO_URI = process.env.MONGO_URI;
 // fall back to internal container hostname to avoid localhost/::1 issues when running under Docker.
 export const STRAPI_API_URL = process.env.STRAPI_API_URL || 'http://strapi:1337';
 export const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN || '';
+
+// --- Superuser / Admin Credentials ---
+export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@pixelstack.cloud';
+export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'adminps1234';
+
 // --- JWT Secrets ---
 export const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
 export const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;

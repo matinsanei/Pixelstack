@@ -22,12 +22,12 @@ import { pluginLoader } from '../services/plugin-loader.service.js';
 import { logicInjector } from '../codegen/logic-injector.js';
 import { reversePluginService } from '../services/reverse-plugin.service.js';
 import { hotWatcherService } from '../services/hot-watcher.service.js';
-import { 
-  PluginManifestSchema, 
-  ActionBindingSchema, 
+import {
+  PluginManifestSchema,
+  ActionBindingSchema,
   StateBindingSchema,
   PluginType,
-  PluginContext 
+  PluginContext
 } from '../types/plugin.types.js';
 
 // Configure multer for file uploads (memory storage)
@@ -38,8 +38,8 @@ const upload = multer({
   },
   fileFilter: (req, file, cb) => {
     // Only accept .tsx, .ts, .jsx, .js files
-    if (file.mimetype === 'application/octet-stream' || 
-        file.originalname.match(/\.(tsx|ts|jsx|js)$/)) {
+    if (file.mimetype === 'application/octet-stream' ||
+      file.originalname.match(/\.(tsx|ts|jsx|js)$/)) {
       cb(null, true);
     } else {
       cb(new Error('Only React component files (.tsx, .jsx) are allowed'));
@@ -67,18 +67,18 @@ pluginRouter.get('/live-registry', async (req, res) => {
 
     // Flatten plugins to match WebSocket format and Frontend expectations
     const plugins = rawPlugins.map(entry => ({
-        id: entry.id,
-        name: entry.manifest.displayName || entry.manifest.name,
-        description: entry.manifest.description,
-        category: entry.manifest.category,
-        version: entry.manifest.version,
-        path: entry.path,
-        status: entry.status,
-        manifest: entry.manifest,
-        props: entry.manifest.props,
-        dependencies: entry.manifest.dependencies,
-        config: entry.manifest.config,
-        icon: entry.manifest.icon || '🔌'
+      id: entry.id,
+      name: entry.manifest.displayName || entry.manifest.name,
+      description: entry.manifest.description,
+      category: entry.manifest.category,
+      version: entry.manifest.version,
+      path: entry.path,
+      status: entry.status,
+      manifest: entry.manifest,
+      props: entry.manifest.props,
+      dependencies: entry.manifest.dependencies,
+      config: entry.manifest.config,
+      icon: entry.manifest.icon || '🔌'
     }));
 
     return res.json({
@@ -545,7 +545,7 @@ pluginRouter.post('/load/local', async (req, res) => {
  */
 pluginRouter.post('/install', async (req, res) => {
   try {
-    const { pluginId, projectId, config, env } = req.body;
+    const { pluginId, projectId, config, env, variant } = req.body;
 
     if (!pluginId || !projectId) {
       return res.status(400).json({
@@ -557,7 +557,8 @@ pluginRouter.post('/install', async (req, res) => {
       pluginId,
       projectId,
       config || {},
-      env || {}
+      env || {},
+      variant
     );
 
     return res.json({
@@ -592,18 +593,51 @@ pluginRouter.delete('/install/:instanceId', async (req, res) => {
 
 /**
  * GET /api/plugins/instances/:projectId
- * List plugin instances for project
+ * List plugin instances for project, optionally filtered by A/B variant
  */
 pluginRouter.get('/instances/:projectId', async (req, res) => {
   try {
     const { projectId } = req.params;
+    const { visitorId } = req.query;
 
-    const instances = pluginRegistry.listPluginInstances(projectId);
+    let variant: string | undefined = undefined;
 
-    res.json({
+    // A/B test logic: hash visitorId to variant A or B deterministically
+    if (visitorId && typeof visitorId === 'string') {
+      const charSum = visitorId.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
+      variant = charSum % 2 === 0 ? 'A' : 'B';
+    }
+
+    // Try cache first if no specific visitorId is changing variants dynamically
+    // Caching logic adapted for variant
+    const cacheKey = `plugin_instances:${projectId}:${variant || 'default'}`;
+
+    // Lazy load cache service to avoid top-level issues
+    const { getCacheService } = await import('../services/cache.service.js');
+    const cacheService = await getCacheService();
+
+    const cachedData = await cacheService.get(cacheKey);
+    if (cachedData) {
+      return res.json({
+        success: true,
+        instances: cachedData,
+        total: cachedData.length,
+        variant,
+        cached: true
+      });
+    }
+
+    const instances = pluginRegistry.listPluginInstances(projectId, variant);
+
+    // Cache the result for 5 minutes (300 seconds)
+    await cacheService.set(cacheKey, instances, 300);
+
+    return res.json({
       success: true,
       instances,
-      total: instances.length
+      total: instances.length,
+      variant,
+      cached: false
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to list plugin instances');

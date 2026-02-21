@@ -12,6 +12,7 @@ import HotDeals from "@/components/page-blocks/HotDeals";
 import BlogSection from "@/components/page-blocks/BlogSection";
 import CategoryShowcase from "@/components/page-blocks/CategoryShowcase";
 import CardShowcase from "@/components/page-blocks/CardShowcase";
+import ArtemisBlockRenderer from "@/components/page-blocks/ArtemisBlockRenderer";
 interface FallbackComponentProps {
   componentName: string;
 }
@@ -36,4 +37,5 @@ export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.card-showcase": CardShowcase,
   "blocks.blog-section": BlogSection,
   "blocks.category-showcase": CategoryShowcase,
+  "blocks.artemis-block": ArtemisBlockRenderer,
 };

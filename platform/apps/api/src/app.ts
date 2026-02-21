@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { logger } from './utils/logger.js';
 import { errorHandler } from './utils/errorHandler.js';
 import { metricsMiddleware, metricsService } from './services/metrics.service.js';
+import { adminAuthMiddleware } from './middlewares/adminAuth.middleware.js';
 
 // --- Imports: Core Routes ---
 import authRoutes from './api/auth.routes.js';
@@ -46,11 +47,11 @@ const ALLOWED_ORIGINS = [
   'http://www.pixelstack.cloud',
   'https://pixelstack.cloud',
   'https://www.pixelstack.cloud',
-  
+
   // Admin Panel
   'http://admin.pixelstack.cloud',
   'https://admin.pixelstack.cloud',
-  
+
   // Local Development
   'http://localhost:3000',
   'http://localhost:3001',
@@ -62,14 +63,14 @@ const ALLOWED_ORIGINS = [
   'http://127.0.0.1:4028',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5174',
-  
+
   // VM/Network Development
   'http://192.168.183.128:3000',
   'http://192.168.183.128:3001',
   'http://192.168.183.128:4028',
   'http://192.168.183.128:5173',
   'http://192.168.183.128:5174',
-  
+
   // Alternative local domain
   'http://pixelstack.local:3000',
   'http://pixelstack.local:3001',
@@ -84,17 +85,17 @@ const createApp = (): Express => {
   // 1. Security & Headers
   app.use(helmet());
   app.use(cors({
-    origin: true, // Allow all origins for development
+    origin: process.env.NODE_ENV === 'production' ? ALLOWED_ORIGINS : true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    
+
     // ✅ Updated allowed headers including x-device-id
     allowedHeaders: [
-      'Content-Type', 
-      'Authorization', 
-      'X-Requested-With', 
-      'Accept', 
-      'Origin', 
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'Accept',
+      'Origin',
       'x-device-id',
       'Cache-Control',
       'Pragma',
@@ -154,8 +155,8 @@ const createApp = (): Express => {
   apiRouter.use('/seo', seoRoutes);
   apiRouter.use('/suggestions', suggestionsRoutes);
   apiRouter.use('/product-metadata', productMetadataRoutes);
-  apiRouter.use('/docker', dockerRoutes); // این خطرناکه! باید محافظت شده باشه
-  apiRouter.use('/db', dbMonitoringRoutes); // Database monitoring & health
+  apiRouter.use('/docker', adminAuthMiddleware, dockerRoutes);
+  apiRouter.use('/db', adminAuthMiddleware, dbMonitoringRoutes); // Database monitoring & health
   apiRouter.use('/addresses', addressRoutes);
   apiRouter.use('/wallet', walletRoutes);
   apiRouter.use('/orders', orderRoutes);
@@ -166,11 +167,10 @@ const createApp = (): Express => {
   adminRouter.use('/sales', adminSalesRoutes);
   adminRouter.use('/executive', adminExecutiveRoutes);
   adminRouter.use('/operations', adminOperationsRoutes);
-  adminRouter.use('/customer', adminCustomerRoutes);
   adminRouter.use('/financial', adminFinancialRoutes);
 
   // Mount Admin to /api/admin
-  apiRouter.use('/admin', adminRouter);
+  apiRouter.use('/admin', adminAuthMiddleware, adminRouter);
 
   // Mount Main Router to /api (standard path)
   app.use('/api', apiRouter);
@@ -182,7 +182,7 @@ const createApp = (): Express => {
   app.use((_, res) => {
     res.status(404).json({ error: 'Endpoint Not Found' });
   });
-  
+
   app.use(errorHandler);
 
   return app;

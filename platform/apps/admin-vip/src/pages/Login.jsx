@@ -15,27 +15,30 @@ const Login = () => {
     setLoading(true);
     setError('');
     try {
-      const url = import.meta.env.VITE_API_URL;
-      const query = `mutation TokenAuth($email: String!, $password: String!) {\n  tokenCreate(email: $email, password: $password) {\n    token\n    errors { field message }\n  }\n}`;
-      const res = await fetch(url, {
+      // Use the main backend API URL (assuming it's VITE_API_URL or fallback)
+      const url = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+      const res = await fetch(`${url}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query,
-          variables: { email, password }
+          email,
+          password,
+          deviceId: navigator.userAgent // Simple device identifier
         })
       });
+
       const json = await res.json();
-      const token = json?.data?.tokenCreate?.token;
-      const errors = json?.data?.tokenCreate?.errors;
-      if (token) {
-        localStorage.setItem('saleor_token', token);
+
+      if (json.success && json.accessToken) {
+        // We save it as pixelstack_admin_token to clearly distinguish from store token
+        localStorage.setItem('pixelstack_admin_token', json.accessToken);
         window.location.replace('/admin-panel/');
       } else {
-        setError(errors?.map(e => e.message).join(', ') || 'Login failed');
+        setError(json.message || 'ورود ناموفق بود. ایمیل یا رمز عبور اشتباه است.');
       }
     } catch (err) {
-      setError('Error connecting to server');
+      setError('خطا در ارتباط با سرور.');
     } finally {
       setLoading(false);
     }

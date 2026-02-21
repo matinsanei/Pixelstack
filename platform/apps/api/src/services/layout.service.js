@@ -110,7 +110,7 @@ const componentProcessors = {
       return enrichedBlock;
     }
   },
-  
+
   // ✅ نسخه نهایی و اصلاح شده برای hot-deals
   'blocks.hot-deals': {
     // به داخل آرایه deals می‌رویم و از اولین آیتم آرایه product، شناسه را استخراج می‌کنیم
@@ -118,7 +118,7 @@ const componentProcessors = {
       // ✅ تغییر اصلی: از [0] برای دسترسی به اولین عضو آرایه استفاده می‌کنیم
       return deal.product?.[0]?.saleor_id;
     }).filter(Boolean) || [],
-    
+
     // هر آیتم در آرایه deals را با اطلاعات کامل محصول غنی‌سازی می‌کنیم
     enrich: (block, productsMap) => {
       const enrichedBlock = { ...block };
@@ -182,13 +182,13 @@ async function fetchLayoutFromStrapi(slug) {
   };
 
   logger.info('[LAYOUT_DEBUG] Preparing to call Strapi with dynamic populate:', { requestUrl: `${strapiClient.defaults.baseURL}/api/pages`, requestParams: JSON.stringify(requestParams), headers: strapiClient.defaults.headers });
-  
+
   const response = await withRetry(() => strapiClient.get('/api/pages', { params: requestParams }), 3, 1000, context);
 
   logger.info('[LAYOUT_DEBUG] Raw response received from Strapi.', { status: response.status });
-  
+
   const layout = response.data?.data?.[0]?.layout || [];
-  
+
   if (layout.length === 0) {
     logger.warn('[LAYOUT_DEBUG] No layout components found in Strapi response.', { context, responseData: JSON.stringify(response.data, null, 2) });
   } else {
@@ -203,7 +203,7 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
     logger.warn('[LAYOUT_DEBUG] No product IDs provided to fetchProductsFromSaleor. Skipping call.');
     return {};
   }
-  
+
   const context = { productIdsCount: productIds.length, channel, function: 'fetchProductsFromSaleor' };
   // Use a variable for channel to make it optional
   const query = `query GetProductsByIds($ids: [ID!]!, $channel: String) {
@@ -232,7 +232,7 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
   logger.info('[SALEOR_DEBUG] Sending GraphQL request to Saleor with details:');
   logger.info(`[SALEOR_DEBUG] Query Body: ${query.replace(/\s\s+/g, ' ')}`);
   logger.info(`[SALEOR_DEBUG] Query Variables: ${JSON.stringify(variables)}`);
-  
+
   const response = await withRetry(() => saleorClient.post('', { query, variables }), 3, 1000, context);
 
   logger.info(`[SALEOR_DEBUG] Raw response body from Saleor: ${JSON.stringify(response.data, null, 2)}`);
@@ -240,7 +240,7 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
   if (response.data && response.data.errors) {
     logger.error('[SALEOR_DEBUG] GraphQL query returned errors!', { errors: response.data.errors });
   }
-  
+
   let products = response.data?.data?.products?.edges?.map((edge) => edge.node) || [];
 
   // Fix image URLs before mapping
@@ -251,7 +251,7 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
 
   // Map to Object
   const productMap = products.reduce((map, product) => { map[product.id] = product; return map; }, {});
-  
+
   logger.info(`[LAYOUT_DEBUG] Fetched ${products.length} products from Saleor.`, context);
   return productMap;
 }
@@ -259,10 +259,63 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
 // =================================================================================
 // SECTION 5: DATA PROCESSING AND ENRICHMENT
 // =================================================================================
+
+/**
+ * Fetch dynamic content from Artemis API for Artemis blocks
+ * @param {Array} layout - The parsed layout array from Strapi
+ * @returns {Array} layout with injected Artemis plugin instances
+ */
+async function loadArtemisBlocks(layout) {
+  logger.info('[LAYOUT_DEBUG] Entering loadArtemisBlocks...');
+
+  const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3002'; // Update with proper defaults
+
+  // Find all blocks that are Artemis blocks
+  const artemisPromises = layout.map(async (block, index) => {
+    // We assume the Strapi component name will be 'blocks.artemis-block'
+    if (block.__component === 'blocks.artemis-block' && block.project_id) {
+      try {
+        // Fetch instances for this project with a 500ms timeout
+        const response = await axios.get(`${artemisApiUrl}/api/plugins/instances/${block.project_id}`, {
+          timeout: 500 // Quick fail to prevent blocking the entire page render
+        });
+
+        if (response.data && response.data.success) {
+          logger.info(`[LAYOUT_DEBUG] Successfully fetched Artemis plugins for project: ${block.project_id}`);
+          return { index, plugins: response.data.instances || [] };
+        }
+      } catch (error) {
+        logger.warn(`[LAYOUT_DEBUG] Failed to fetch Artemis block (project: ${block.project_id}). Proceeding with empty block. Error: ${error.message}`);
+      }
+      return { index, plugins: [] }; // Fallback to empty array on failure
+    }
+    return null;
+  });
+
+  // Execute all promises in parallel
+  const results = await Promise.allSettled(artemisPromises);
+
+  // Create a new layout array to avoid mutating the original directly initially
+  const enrichedLayout = [...layout];
+
+  // Inject the fetched plugins back into their respective blocks
+  results.forEach(result => {
+    if (result.status === 'fulfilled' && result.value !== null) {
+      const { index, plugins } = result.value;
+      enrichedLayout[index] = {
+        ...enrichedLayout[index],
+        artemisPlugins: plugins
+      };
+    }
+  });
+
+  return enrichedLayout;
+}
+
 function collectProductIds(layout) {
   logger.info('[LAYOUT_DEBUG] Entering collectProductIds...');
   const productIds = new Set();
-  
+
   layout.forEach(block => {
     const processor = componentProcessors[block.__component];
     if (processor?.getProductIds) {
@@ -302,7 +355,7 @@ export async function fetchPageLayout(pageSlug) {
   }
 
   const cacheKey = `layout:final:${pageSlug}`;
-  
+
   // 1. Check Cache
   try {
     const cachedLayout = await redisClient.get(cacheKey);
@@ -320,7 +373,7 @@ export async function fetchPageLayout(pageSlug) {
   try {
     // 2. Fetch Data (Parallel is better, but sequential is fine for now)
     const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
-    
+
     if (!strapiLayout || strapiLayout.length === 0) {
       logger.warn(`[LAYOUT_DEBUG] No layout found.`, context);
       return [];
@@ -328,10 +381,13 @@ export async function fetchPageLayout(pageSlug) {
 
     const productIds = collectProductIds(strapiLayout);
     const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
-    
-    // 3. Enrich Layout
-    const finalLayout = enrichLayout(strapiLayout, productsMap);
-    
+
+    // 3. Enrich Layout with Product Data
+    let finalLayout = enrichLayout(strapiLayout, productsMap);
+
+    // 3.5 Fetch and Inject Artemis Blocks (A/B Testing)
+    finalLayout = await loadArtemisBlocks(finalLayout);
+
     // ❌ خط حذف شده: finalLayout = deepSanitizeUrls(finalLayout); 
     // (دیگه لازمش نداریم چون Saleor لینک درست میده)
 

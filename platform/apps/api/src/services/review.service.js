@@ -1,5 +1,6 @@
-import Review from '@ghaem-plastic/identity-logic/core/Review.model.js';
-
+import { db } from '../config/drizzle.js';
+import { reviews, users } from '../db/schema.js';
+import { eq, desc, and, asc } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { executeGraphQL } from './saleor.client.js';
 
@@ -7,13 +8,13 @@ import { executeGraphQL } from './saleor.client.js';
 const getSaleorProductIdBySlug = async (slug) => {
   // لاگ برای دیباگ کردن مقدار ورودی
   logger.info(`[DEBUG] Attempting to find product ID for slug: "${slug}"`);
-  
+
   // ۱. گارد امنیتی برای چک کردن وجود اسلاگ
   if (!slug) {
     logger.error("[ERROR] getSaleorProductIdBySlug was called with an empty or undefined slug.");
     throw new Error("A product slug must be provided to fetch reviews.");
   }
-  
+
   const query = `
     query GetProductBySlug($slug: String!) {
       product(slug: $slug, channel: "default-channel") {
@@ -27,9 +28,9 @@ const getSaleorProductIdBySlug = async (slug) => {
 
   // ۲. مدیریت بهتر خطاهای احتمالی از GraphQL
   if (response.errors || !response.data) {
-    logger.error("[ERROR] GraphQL query failed when fetching product by slug.", { 
-        slug, 
-        errors: response.errors 
+    logger.error("[ERROR] GraphQL query failed when fetching product by slug.", {
+      slug,
+      errors: response.errors
     });
     throw new Error("Could not retrieve product information from the server.");
   }
@@ -50,7 +51,6 @@ export const createReview = async (reviewData, requestInfo) => {
   const { productSlug, userId, authorName, comment, rating } = reviewData;
   const { ipAddress, userAgent } = requestInfo;
 
-  // ==================== شروع تغییرات ====================
   // ۱. گارد امنیتی: چک می‌کنیم که آیا اسلاگ محصول ارسال شده است یا نه
   if (!productSlug) {
     logger.error('Attempted to create a review without a productSlug.');
@@ -59,13 +59,12 @@ export const createReview = async (reviewData, requestInfo) => {
     error.statusCode = 400; // 400 Bad Request
     throw error;
   }
-  // ==================== پایان تغییرات ====================
 
   try {
     // ۲. حالا که مطمئنیم اسلاگ وجود دارد، آیدی را از Saleor می‌گیریم
     const saleorProductId = await getSaleorProductIdBySlug(productSlug);
 
-    const newReview = new Review({
+    const [newReview] = await db.insert(reviews).values({
       productId: saleorProductId,
       userId,
       authorName,
@@ -74,14 +73,13 @@ export const createReview = async (reviewData, requestInfo) => {
       ipAddress,
       userAgent,
       status: 'pending',
-    });
+    }).returning();
 
-    await newReview.save();
     logger.info(`New review submitted for product ${saleorProductId} by ${authorName}.`);
     return newReview;
 
   } catch (error) {
-    // اگر خطایی از getSaleorProductIdBySlug یا save رخ دهد، آن را به کنترلر پاس می‌دهیم
+    // اگر خطایی از getSaleorProductIdBySlug یا insert رخ دهد، آن را به کنترلر پاس می‌دهیم
     logger.error(`Error in createReview service: ${error.message}`);
     // برای اینکه خطاهای داخلی به صورت 500 مدیریت شوند، خطا را دوباره پرتاب می‌کنیم
     throw error;
@@ -94,20 +92,54 @@ export const createReview = async (reviewData, requestInfo) => {
 export const getApprovedReviewsByProduct = async (productSlug) => {
   // ۱. گرفتن آیدی دائمی محصول از Saleor
   const saleorProductId = await getSaleorProductIdBySlug(productSlug);
-  
+
   // ۲. گرفتن نظرات با آیدی دائمی
-  return Review.find({ productId: saleorProductId, status: 'approved' })
-    .sort({ createdAt: -1 })
-    .select('-ipAddress -userAgent');
+  return db.select({
+    id: reviews.id,
+    productId: reviews.productId,
+    userId: reviews.userId,
+    authorName: reviews.authorName,
+    comment: reviews.comment,
+    rating: reviews.rating,
+    status: reviews.status,
+    createdAt: reviews.createdAt,
+    updatedAt: reviews.updatedAt
+  })
+    .from(reviews)
+    .where(
+      and(
+        eq(reviews.productId, saleorProductId),
+        eq(reviews.status, 'approved')
+      )
+    )
+    .orderBy(desc(reviews.createdAt));
 };
 
 /**
  * گرفتن نظرات بر اساس وضعیت (برای پنل ادمین)
  */
 export const getReviewsByStatus = async (status) => {
-  return Review.find({ status })
-    .sort({ createdAt: 'asc' })
-    .populate('userId', 'username email');
+  return db.select({
+    id: reviews.id,
+    productId: reviews.productId,
+    userId: reviews.userId,
+    authorName: reviews.authorName,
+    comment: reviews.comment,
+    rating: reviews.rating,
+    status: reviews.status,
+    createdAt: reviews.createdAt,
+    user: {
+      userId: users.id,
+      username: users.email, // using email as username fallback
+      email: users.email,
+      firstName: users.firstName,
+      lastName: users.lastName
+    }
+  })
+    .from(reviews)
+    .leftJoin(users, eq(reviews.userId, users.id))
+    .where(eq(reviews.status, status))
+    .orderBy(asc(reviews.createdAt));
 };
 
 /**
@@ -119,14 +151,13 @@ export const updateReviewStatus = async (reviewId, newStatus) => {
     throw new Error('Invalid status provided.');
   }
 
-  const review = await Review.findByIdAndUpdate(
-    reviewId,
-    { status: newStatus },
-    { new: true }
-  );
+  const [review] = await db.update(reviews)
+    .set({ status: newStatus, updatedAt: new Date() })
+    .where(eq(reviews.id, reviewId))
+    .returning();
 
   if (!review) throw new Error('Review not found.');
-  
+
   logger.info(`Review ${reviewId} status updated to ${newStatus}.`);
   return review;
 };
@@ -135,8 +166,11 @@ export const updateReviewStatus = async (reviewId, newStatus) => {
  * حذف یک نظر توسط ادمین
  */
 export const deleteReview = async (reviewId) => {
-    const result = await Review.findByIdAndDelete(reviewId);
-    if (!result) throw new Error('Review not found.');
-    logger.info(`Review ${reviewId} has been deleted.`);
-    return { message: 'Review successfully deleted.' };
+  const [result] = await db.delete(reviews)
+    .where(eq(reviews.id, reviewId))
+    .returning();
+
+  if (!result) throw new Error('Review not found.');
+  logger.info(`Review ${reviewId} has been deleted.`);
+  return { message: 'Review successfully deleted.' };
 };

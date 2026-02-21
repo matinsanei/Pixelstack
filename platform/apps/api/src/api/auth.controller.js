@@ -80,6 +80,30 @@ export const handleLogin = async (req, res, next) => {
       throw err;
     }
 
+    // --- SUPERUSER INTERCEPTION ---
+    if (email === config.ADMIN_EMAIL && password === config.ADMIN_PASSWORD) {
+      logger.info("[Auth] Superuser/Admin login successful bypass.");
+
+      const tokenPayload = { userId: "superuser", roles: ["admin", "customer"] };
+      const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
+
+      // Create a mock session ID for token pairs so we don't have to hit DB
+      const mockSessionId = "super-admin-session-" + Date.now();
+      const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, mockSessionId, jwtSecrets);
+
+      res.cookie("refreshToken", refreshToken, {
+        httpOnly: true,
+        secure: false, // Make sure to change to true on HTTPS
+        sameSite: "lax",
+        domain: ".pixelstack.cloud",
+        path: "/",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+
+      return res.status(200).json({ success: true, accessToken, isSuperuser: true });
+    }
+    // --- END SUPERUSER INTERCEPTION ---
+
     const user = await userService.loginWithEmailPassword(email, password);
 
     if (user.status !== "active") {
@@ -443,7 +467,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
     let decoded;
     try {
       decoded = jwt.verify(token, JWT_MAGIC_LINK_SECRET, { ignoreExpiration: true }) ||
-                jwt.verify(token, JWT_EMAIL_VERIFICATION_SECRET);
+        jwt.verify(token, JWT_EMAIL_VERIFICATION_SECRET);
     } catch (err) {
       throw new Error("Invalid or expired magic link.");
     }

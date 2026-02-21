@@ -79,8 +79,8 @@ export async function addItemToCart(req, res, next) {
     logger.info('[cart.controller] Received newCheckoutId and cart:', { newCheckoutId, linesCount: cart.lines?.length || 0 });
 
     if (!checkoutId || checkoutId !== newCheckoutId) {
-      res.cookie('checkoutId', newCheckoutId, { 
-        httpOnly: true, 
+      res.cookie('checkoutId', newCheckoutId, {
+        httpOnly: true,
         secure: process.env.NODE_ENV === 'production' ? true : false, // برای localhost از secure=false استفاده می‌کنیم
         sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // برای توسعه lax می‌گذاریم
         maxAge: 7 * 24 * 60 * 60 * 1000 // 7 روز
@@ -208,10 +208,21 @@ export async function updateDeliveryMethod(req, res, next) {
 export async function initializePayment(req, res, next) {
   try {
     const { checkoutId } = req.cookies;
-    const { amount, paymentGateway } = req.body;
+    const { paymentGateway } = req.body;
 
-    if (!checkoutId || !amount || !paymentGateway) {
-      return res.status(400).json({ message: 'Checkout ID, amount, and payment gateway are required.' });
+    if (!checkoutId || !paymentGateway) {
+      return res.status(400).json({ message: 'Checkout ID and payment gateway are required.' });
+    }
+
+    // Security Fix: Fetch actual price instead of trusting the client request
+    const cart = await cartService.fetchCartById(checkoutId);
+    if (!cart || !cart.totalPrice || !cart.totalPrice.gross) {
+      return res.status(404).json({ message: 'Cart not found or invalid.' });
+    }
+
+    const amount = cart.totalPrice.gross.amount;
+    if (amount <= 0) {
+      return res.status(400).json({ message: 'Invalid cart amount for payment.' });
     }
 
     const transactionData = await cartService.initializeSaleorTransaction(checkoutId, amount, paymentGateway);
