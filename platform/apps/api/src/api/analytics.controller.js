@@ -1,9 +1,9 @@
-// مسیر: apps/api/src/api/analytics.controller.js
+// Path: apps/api/src/api/analytics.controller.js
 
 import { EventsRepository } from '../repositories/events.repository.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError } from '../utils/customErrors.js';
-// ✅ 1. سرویس جدیدی که ساختیم رو ایمپورت می‌کنیم
+// ✅ 1. Import the new service we created
 import { updateUserInterestProfile } from '@ghaem-plastic/identity-logic/core/recommendation.service.js';
 
 const eventsRepo = new EventsRepository();
@@ -21,7 +21,7 @@ export const handleTrackEvents = async (req, res, next) => {
       throw new BadRequestError('Session ID and a non-empty events array are required.');
     }
 
-    // اگر کاربر لاگین کرده باشد، authMiddleware اطلاعات او را در req.user قرار می‌دهد
+    // If the user is logged in, authMiddleware sets their info on `req.user`
     const userId = req.user ? req.user.userId : null;
 
     const eventsToInsert = events.map(event => ({
@@ -30,20 +30,20 @@ export const handleTrackEvents = async (req, res, next) => {
       userId,
     }));
 
-    // مرحله ۱: رویدادها را مثل قبل در دیتابیس ذخیره کن
+    // Step 1: Store events in the database as before
     await eventsRepo.bulkInsertEvents(eventsToInsert);
 
     logger.info(`Tracked ${events.length} events for session ${sessionId}`);
     
-    // ✅ 2. مرحله جدید: اگر کاربر لاگین کرده بود، پروفایل علاقه‌مندی او را آپدیت کن
+    // ✅ 2. New step: if the user is logged in, update their interest profile
     if (userId) {
-      // این تابع را به صورت پس‌زمینه اجرا می‌کنیم تا پاسخ به کاربر سریع ارسال شود
-      // و منتظر محاسبات داخلی ما نماند (Fire-and-forget)
+      // Run this function in the background so we respond quickly
+      // and don't wait for internal processing (fire-and-forget)
       updateUserInterestProfile(userId, events)
         .catch(err => logger.error(`[InterestProfile] Failed to update for user ${userId}:`, err));
     }
     
-    // پاسخ را سریعاً برای کلاینت ارسال می‌کنیم
+    // Send response promptly to the client
     res.status(202).json({ success: true, message: 'Events accepted for tracking.' });
 
   } catch (error) {

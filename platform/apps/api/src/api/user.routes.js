@@ -11,13 +11,14 @@ const otpLimiter = rateLimit({
     message: { success: false, message: 'Too many requests, please try again later.' }
 });
 
-// ۱. روتی برای گرفتن تمام اطلاعات پروفایل و تنظیمات کاربر
+// 1. Route to fetch the full user profile and settings
 router.get('/settings', authMiddleware, userController.getUserSettings);
 
-// ۲. روتی برای آپدیت کردن اطلاعات
+// 2. Route to update user profile information
 router.patch('/settings', authMiddleware, userController.updateUserSettings);
 
-// ۳. روت‌های ارسال و تایید کد پیامکی با Rate Limit
+// 3. Routes for sending and verifying SMS OTPs with rate limiting
+//    (protected by authentication and rate limiter)
 router.post('/phone/send-otp', authMiddleware, otpLimiter, userController.handleSendPhoneVerificationOtp);
 router.post('/phone/verify-otp', authMiddleware, otpLimiter, userController.handleVerifyPhoneOtp);
 

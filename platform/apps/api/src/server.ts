@@ -55,7 +55,7 @@ const startServer = async () => {
       logger.info(`👋 ${signal} received. Closing connections...`);
       server.close(() => {
         logger.info('🛑 HTTP server closed.');
-        // اینجا دیسکانکت دیتابیس‌ها میاد
+        // Disconnect database connections here
         process.exit(0);
       });
     };

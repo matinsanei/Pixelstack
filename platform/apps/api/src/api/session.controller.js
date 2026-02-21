@@ -1,4 +1,4 @@
-// مسیر: apps/api/src/api/session.controller.js
+// Session controller (file: apps/api/src/api/session.controller.js)
 // ✅ REFACTORED TO USE DRIZZLE ORM - PostgreSQL with UUID support
 
 import { db } from '../config/drizzle.js';

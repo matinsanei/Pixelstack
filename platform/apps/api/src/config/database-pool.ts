@@ -1,6 +1,6 @@
 /**
  * Database Pool Management
- * Purpose: مدیریت Read/Write splitting برای horizontal scaling
+ * Purpose: Manage read/write splitting for horizontal scaling
  */
 
 import { Pool } from 'pg';
@@ -47,7 +47,7 @@ export const replicaPools: Pool[] = replicaHosts.map((host, index) => {
   return pool;
 });
 
-// ✅ Round-robin load balancer برای read replicas
+// ✅ Round-robin load balancer for read replicas
 let replicaIndex = 0;
 
 /**
@@ -74,7 +74,7 @@ function getReplicaByLeastConnections(): Pool {
 }
 
 /**
- * Get replica pool با fallback mechanism
+ * Get replica pool with a fallback mechanism
  */
 export function getReplicaPool(): Pool {
   const strategy = process.env.REPLICA_STRATEGY || 'least-connections';
@@ -97,7 +97,7 @@ export function getReplicaPool(): Pool {
 export const dbPrimary = drizzle(primaryPool, { schema, logger: false });
 
 /**
- * Get Drizzle instance for replica (با dynamic pool selection)
+ * Get Drizzle instance for replica (with dynamic pool selection)
  */
 export function getDbReplica() {
   const pool = getReplicaPool();
@@ -170,7 +170,7 @@ export async function executeTransaction<T>(
   });
 }
 
-// ✅ Health check برای همه pools
+// ✅ Health check for all pools
 export async function checkAllPoolsHealth() {
   const checks = [];
   

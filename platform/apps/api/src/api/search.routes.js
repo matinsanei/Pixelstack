@@ -3,7 +3,7 @@ import * as searchController from './search.controller.js';
 
 const router = express.Router();
 
-//  مثال: GET /api/search/suggestions?q=ظرف
+// Example: GET /api/search/suggestions?q=dish
 router.get('/suggestions', searchController.getSuggestions);
 
 export default router;

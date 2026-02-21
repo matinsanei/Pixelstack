@@ -1,4 +1,4 @@
-// مسیر: apps/api/src/api/auth.controller.js
+// Auth controller (file: apps/api/src/api/auth.controller.js)
 
 import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
@@ -387,14 +387,14 @@ export const handleVerifyEmail = async (req, res, next) => {
 
     const successPageHtml = `
       <!DOCTYPE html>
-      <html lang="fa" dir="rtl">
+      <html lang="en" dir="ltr">
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>ایمیل شما با موفقیت تایید شد</title>
-          <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+          <title>Your email has been successfully verified</title>
+          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
           <style>
-            body { display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background-color: #E3F2FD; font-family: 'Vazirmatn', system-ui, sans-serif; }
+            body { display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background-color: #E3F2FD; font-family: 'Inter', system-ui, sans-serif; }
             .card { background-color: #FFFFFF; padding: 2.5rem; border-radius: 1rem; box-shadow: 0 8px 30px rgba(0,0,0,0.12); text-align: center; max-width: 400px; width: 90%; animation: fadeIn 0.5s ease-out; }
             @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
             .icon { color: #28a745; font-size: 5rem; line-height: 1; }
@@ -407,9 +407,9 @@ export const handleVerifyEmail = async (req, res, next) => {
         <body>
           <div class="card">
             <div class="icon">✓</div>
-            <h1>تایید شد!</h1>
-            <p>حساب کاربری شما با موفقیت فعال شد. اکنون می‌توانید وارد برنامه شوید.</p>
-            <a class="button" href="http://localhost:3001/login">ورود به حساب کاربری</a>
+            <h1>Verified!</h1>
+            <p>Your account has been successfully activated. You can now sign in.</p>
+            <a class="button" href="http://localhost:3001/login">Sign in to your account</a>
           </div>
         </body>
       </html>

@@ -1,7 +1,7 @@
 /**
  * Events Repository
- * جایگزین MongoDB Event و ClickEvent Models با Drizzle ORM
- * با Read/Write Splitting برای horizontal scaling
+ * Replaces MongoDB Event and ClickEvent models with Drizzle ORM
+ * Uses read/write splitting for horizontal scaling
  */
 
 import { executeRead, executeWrite } from '../config/database-pool.js';
@@ -11,7 +11,7 @@ import { logger } from '../utils/logger.js';
 
 export class EventsRepository {
   /**
-   * ذخیره یک event عمومی
+   * Store a general event
    */
   async createEvent(data: {
     sessionId: string;
@@ -43,7 +43,7 @@ export class EventsRepository {
   }
 
   /**
-   * ذخیره click event
+   * Store a click event
    */
   async createClickEvent(data: {
     elementId: string;
@@ -77,7 +77,7 @@ export class EventsRepository {
   }
 
   /**
-   * دریافت events بر اساس sessionId
+   * Fetch events by sessionId
    */
   async findBySession(sessionId: string, limit = 100) {
     try {
@@ -96,7 +96,7 @@ export class EventsRepository {
   }
 
   /**
-   * دریافت click events بر اساس pageUrl و elementId
+   * Fetch click events by pageUrl and elementId
    */
   async findClickEventsByElement(pageUrl: string, elementId: string, limit = 100) {
     try {
@@ -120,7 +120,7 @@ export class EventsRepository {
   }
 
   /**
-   * آمار کلیک‌ها بر اساس صفحه
+   * Click statistics by page
    */
   async getClickStatsByPage(pageUrl: string) {
     try {
@@ -144,7 +144,7 @@ export class EventsRepository {
   }
 
   /**
-   * حذف events قدیمی (cleanup)
+   * Delete old events (cleanup)
    */
   async deleteOldEvents(daysOld = 90) {
     try {
@@ -176,7 +176,7 @@ export class EventsRepository {
   }
 
   /**
-   * Bulk insert برای بهینه‌سازی (برای data migration)
+   * Bulk insert for optimization (for data migration)
    */
   async bulkInsertEvents(eventData: Array<any>) {
     try {

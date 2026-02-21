@@ -1,33 +1,33 @@
-// این کلاس پایه برای تمام خطاهای قابل پیش‌بینی در اپلیکیشن ماست
+// Base class for all predictable application errors
 class AppError extends Error {
     constructor(message, statusCode) {
       super(message);
       this.statusCode = statusCode;
-      // این فیلد برای تفکیک خطاهای عملیاتی (مثل ورودی اشتباه کاربر)
-      // از باگ‌های واقعی و پیش‌بینی‌نشده در کد است
-      this.isOperational = true; 
-  
+      // This field separates operational errors (e.g. bad user input)
+      // from real, unexpected bugs in the code
+      this.isOperational = true;
+
       Error.captureStackTrace(this, this.constructor);
     }
   }
-  
-  // خطای مشخص برای درخواست‌های نامعتبر (Validation Errors)
+
+  // Specific error for invalid requests (Validation Errors)
   export class BadRequestError extends AppError {
     constructor(message = 'Bad Request', errors) {
       super(message, 400);
-      this.errors = errors; // آرایه‌ای از خطاهای ولیدیشن
+      this.errors = errors; // array of validation errors
     }
   }
-  
-  // ✅ FIX: کلاس NotFoundError را اضافه و export می‌کنیم
-  // این خطا برای زمانی است که یک منبع (مثل محصول) پیدا نمی‌شود
+
+  // ✅ FIX: Add and export NotFoundError class
+  // This error is used when a resource (e.g., a product) cannot be found
   export class NotFoundError extends AppError {
       constructor(message = 'Resource not found') {
           super(message, 404);
       }
   }
-  
-  // می‌توانید خطاهای دیگری هم در اینجا اضافه کنید
+
+  // You can add additional custom errors here
   export class UnauthorizedError extends AppError {
       constructor(message = 'Authentication failed') {
           super(message, 401);

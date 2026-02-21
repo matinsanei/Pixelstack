@@ -1,8 +1,9 @@
-// مسیر: apps/api/src/api/suggestions.controller.js
+// File: apps/api/src/api/suggestions.controller.js
 
-// ✅ هر دو سرویس اینجا ایمپورت می‌شوند
+// Both recommendation services are imported here: the new personalization service
+// and the legacy product-based recommendations service.
 import { getSuggestionsForUser } from '@ghaem-plastic/identity-logic/core/recommendation.service.js';
-import * as productSuggestions from '../services/recommendations.service.js'; // سرویس قدیمی
+import * as productSuggestions from '../services/recommendations.service.js'; // legacy product suggestion service
 import { logger } from '../utils/logger.js';
 
 export const handleGetPersonalizedSuggestions = async (req, res, next) => {
@@ -10,19 +11,19 @@ export const handleGetPersonalizedSuggestions = async (req, res, next) => {
     const userId = req.user.userId;
     logger.info(`[Suggestions] Orchestrator started for user: ${userId}`);
 
-    // مرحله ۱: از سرویس شخصی‌سازی "برنامه" را بگیر
+    // Step 1: ask the personalization service for a suggestion plan
     const suggestionPlan = await getSuggestionsForUser(userId);
     
     let products = [];
 
-    // مرحله ۲: بر اساس برنامه، سرویس مناسب را برای گرفتن محصولات واقعی صدا بزن
+    // Step 2: based on the plan, call the appropriate product service to fetch real products
     switch (suggestionPlan.type) {
       case 'newest_products':
         logger.info(`[Suggestions] Plan is 'newest_products'. Fetching from Saleor.`);
         products = await productSuggestions.fetchSuggestedProducts();
         break;
       
-      // در آینده می‌توانید case های دیگری اضافه کنید
+      // Add other plan types here in the future
       // case 'related_to_category':
       //   products = await productSuggestions.fetchRelatedProducts(suggestionPlan.productId);
       //   break;

@@ -24,17 +24,17 @@ export const confirmAccount = async ({ token, email }) => {
     const { data, errors } = response;
     if (errors && errors.length > 0) {
       logger.error('GraphQL errors in confirmAccount:', errors);
-      throw new Error(errors[0].message || 'خطا در تأیید حساب');
+      throw new Error(errors[0].message || 'Error confirming account');
     }
 
     const result = data?.confirmAccount;
     if (result.errors && result.errors.length > 0) {
       logger.error('Mutation errors in confirmAccount:', result.errors);
-      throw new Error(result.errors[0].message || 'لینک تأیید نامعتبر یا منقضی شده است.');
+      throw new Error(result.errors[0].message || 'Invalid or expired confirmation link.');
     }
 
     if (!result.user) {
-      throw new Error('کاربر یافت نشد.');
+      throw new Error('User not found.');
     }
 
     logger.info(`Account confirmed for email: ${email}`);
@@ -47,6 +47,6 @@ export const confirmAccount = async ({ token, email }) => {
     };
   } catch (error) {
     logger.error(`Error confirming account: ${error.message}`);
-    throw new Error(error.message || 'خطا در تأیید حساب');
+    throw new Error(error.message || 'Error confirming account');
   }
 };

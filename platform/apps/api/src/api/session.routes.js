@@ -1,6 +1,6 @@
 import express from 'express';
 import * as sessionController from './session.controller.js';
-import { authMiddleware } from '../middlewares/auth.middleware.js'; // یک میدلور جدید خواهیم ساخت
+import { authMiddleware } from '../middlewares/auth.middleware.js'; // We'll implement a new middleware
 
 const router = express.Router();
 

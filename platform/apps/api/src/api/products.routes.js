@@ -3,10 +3,10 @@ import * as productController from './products.controller.js';
 
 const router = express.Router();
 
-// لیست محصولات (با فیلتر)
+// POST / - return a filtered list of products (filters in request body)
 router.post('/', productController.getProducts);
 
-// 👇👇👇 این خط جدید اضافه شد: دریافت جزئیات یک محصول خاص
+// GET /:slug - get details for a single product by slug
 router.get('/:slug', productController.getProductBySlug);
 
 export default router;

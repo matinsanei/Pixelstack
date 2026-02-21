@@ -1,6 +1,6 @@
-// این میدلور باید *بعد* از authMiddleware عمومی اجرا شود
+// This middleware should run after the main `authMiddleware`
 export const adminAuthMiddleware = (req, res, next) => {
-  // authMiddleware قبلاً req.user را از توکن ساخته است
+  // `authMiddleware` has already populated `req.user` from the token
   const userRoles = req.user?.roles || [];
 
   if (!userRoles.includes('admin')) {
@@ -9,6 +9,6 @@ export const adminAuthMiddleware = (req, res, next) => {
     return next(error);
   }
 
-  // اگر کاربر ادمین بود، به مرحله بعد برو
+  // If the user is an admin, proceed
   next();
 };
