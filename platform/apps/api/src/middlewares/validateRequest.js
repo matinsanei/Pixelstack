@@ -15,7 +15,7 @@ export const validateRequest = (req, res, next) => {
     // This is a client input error, not a server error, so `warn` is appropriate
     logger.warn(`Validation failed for ${req.method} ${req.originalUrl}`, {
       errors: errorMessages,
-      ip: req.ip, // ثبت IP کاربر برای امنیت
+      ip: req.ip, // Record user's IP for security/auditing
     });
 
     // Create a BadRequestError and pass it to the central error handler
