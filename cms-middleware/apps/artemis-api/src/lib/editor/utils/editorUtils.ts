@@ -2,7 +2,7 @@
  * Editor utilities and helpers
  */
 
-// @ts-expect-error - monaco-editor types not available
+// monaco-editor types
 import type * as Monaco from 'monaco-editor';
 import type { EditorLanguage } from '../types';
 
@@ -11,7 +11,7 @@ import type { EditorLanguage } from '../types';
  */
 export function detectLanguageFromFilename(filename: string): EditorLanguage {
   const ext = filename.split('.').pop()?.toLowerCase();
-  
+
   switch (ext) {
     case 'ts':
       return 'typescript';
@@ -225,7 +225,7 @@ export function getSelectedText(editor: Monaco.editor.IStandaloneCodeEditor): st
 export function selectAll(editor: Monaco.editor.IStandaloneCodeEditor): void {
   const model = editor.getModel();
   if (!model) return;
-  
+
   const fullRange = model.getFullModelRange();
   editor.setSelection(fullRange);
 }

@@ -7,7 +7,7 @@
  */
 
 import 'dotenv/config';
-import express, { type Application } from 'express';
+import express, { type Application, Router } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import compression from 'compression';
@@ -20,6 +20,9 @@ import { publisher } from './services/publisher.service.js';
 import { initializeDatabaseWithRetry } from './scripts/init-db.js';
 import { websocketService } from './services/websocket.service.js';
 import { hotWatcherService } from './services/hot-watcher.service.js';
+
+// Create a dedicated router for dynamic plugin backends (sidecars)
+export const pluginSidecarRouter: Router = express.Router();
 
 // Import routes
 import healthRoutes from './routes/health.routes.js';
@@ -112,6 +115,7 @@ app.use('/health', healthRoutes);
 app.use('/api/codegen', codegenRoutes);
 app.use('/api/codegen', draftRouter);
 app.use('/api/plugins', pluginRouter);
+app.use('/api/plugins-backend', pluginSidecarRouter); // Dynamic mounts
 app.use('/api/canvas/preview', previewRoutes);
 app.use('/api/transform', transformRoutes);
 app.use('/api/constraints', constraintsRoutes);

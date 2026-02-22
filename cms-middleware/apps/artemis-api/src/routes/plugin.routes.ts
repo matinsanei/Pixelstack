@@ -17,11 +17,12 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { logger } from '../config/logger.js';
-import { pluginRegistry } from '../services/plugin-registry.service.js';
+import { pluginRegistry, selectVariant } from '../services/plugin-registry.service.js';
 import { pluginLoader } from '../services/plugin-loader.service.js';
 import { logicInjector } from '../codegen/logic-injector.js';
 import { reversePluginService } from '../services/reverse-plugin.service.js';
 import { hotWatcherService } from '../services/hot-watcher.service.js';
+import { validateManifest } from '@artemis/sdk';
 import {
   PluginManifestSchema,
   ActionBindingSchema,
@@ -349,12 +350,12 @@ pluginRouter.post('/register', async (req, res) => {
       });
     }
 
-    // Validate manifest
-    const validation = PluginManifestSchema.safeParse(manifest);
+    // Validate manifest using the official Artemis SDK
+    const validation = validateManifest(manifest);
     if (!validation.success) {
       return res.status(400).json({
         error: 'Invalid plugin manifest',
-        details: validation.error.issues
+        details: (validation as any).errors
       });
     }
 
@@ -602,10 +603,9 @@ pluginRouter.get('/instances/:projectId', async (req, res) => {
 
     let variant: string | undefined = undefined;
 
-    // A/B test logic: hash visitorId to variant A or B deterministically
+    // A/B test logic: hash visitorId to variant A or B deterministically using FNV-1a
     if (visitorId && typeof visitorId === 'string') {
-      const charSum = visitorId.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
-      variant = charSum % 2 === 0 ? 'A' : 'B';
+      variant = selectVariant(visitorId, projectId);
     }
 
     // Try cache first if no specific visitorId is changing variants dynamically
@@ -641,7 +641,7 @@ pluginRouter.get('/instances/:projectId', async (req, res) => {
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to list plugin instances');
-    res.status(500).json({ error: 'Failed to list plugin instances' });
+    return res.status(500).json({ error: 'Failed to list plugin instances' });
   }
 });
 

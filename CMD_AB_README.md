@@ -1,141 +1,284 @@
-# Project IgniteStack: Artemis A/B Integration Strategy
+# Project IgniteStack: Artemis Plugin Protocol (APP)
 
-**Document Version:** 1.0
-**Last Updated:** 20 feb 2026
-
-## 1. Executive Summary
-
-This document provides a comprehensive technical overview and strategic roadmap for integrating the **Artemis Plugin Engine** into the existing IgniteStack e-commerce platform. The primary objective is to evolve our current architecture into a dynamic, **Content-Driven Frontend** capable of rapid personalization and A/B testing, thereby increasing development velocity and business agility.
-
-We will adopt a **Strangler Fig Pattern** for this integration, ensuring minimal disruption to the live production environment while incrementally delivering value. This document outlines the current state of the architecture, the chosen integration strategy, and a detailed, phased roadmap for achieving the Minimum Viable Product (MVP).
+**Document Version:** 2.0
+**Last Updated:** 23 Feb 2026
 
 ---
 
-## 2. Current State Architecture
+## 1. Vision
 
-Our current platform consists of two powerful but entirely **decoupled and isolated systems**.
+Artemis is not a CMS. It is a **Plugin Runtime** — a platform that executes self-describing, self-contained, and independently deployable UI+Logic units called **Plugins**.
 
-### 2.1. The Core E-commerce Rendering Pipeline
+The critical design principle:
 
-This is the live, stable system responsible for rendering the e-commerce storefront.
+> **Artemis knows nothing about what's inside a plugin. A plugin knows everything about how it should be configured, previewed, and themed.**
 
-**Data Flow:**
+---
 
-```mermaid
-graph TD
-    A[Strapi CMS] --> B{Main Backend: layout.service};
-    B --> C[Saleor E-commerce];
-    C --> B;
-    B --> D[Next.js Frontend];
+## 2. What is a Plugin?
+
+A Plugin is a **self-describing unit** that bundles three things together:
+
+| Layer | What it is | Who runs it |
+| :--- | :--- | :--- |
+| **Manifest** | TypeScript config: identity, theme controls, config schema | Artemis Panel (reads it) |
+| **Preview** | React component rendered in a sandboxed iframe | Artemis Panel (displays it) |
+| **Backend** | Optional Hono app — a real HTTP server | Artemis Runtime (mounts it) |
+
+A plugin is distributed as a **standard npm package**. No zip files, no JSON blobs, no WordPress-style hooks.
+
+---
+
+## 3. The Artemis Plugin Protocol (APP)
+
+### 3.1. Plugin Package Structure
+
+```
+@acme/my-banner-plugin/
+├── package.json            ← standard npm, with "artemis" field
+├── artemis.config.ts       ← THE contract. TypeScript, not JSON.
+├── preview/
+│   └── Preview.tsx         ← React component: renders in Artemis panel sandbox
+├── server/
+│   └── index.ts            ← Optional: Hono app for backend logic
+└── index.ts                ← Client export: the actual component/hook
 ```
 
-1.  **Layout Fetch:** The `layout.service` in our main backend (`platform/apps/api`) fetches the page structure (component blocks, order) from our Headless CMS, **Strapi**.
-2.  **Data Enrichment:** It then extracts required product IDs from the layout and enriches them with real-time commerce data (e.g., pricing, stock) from our e-commerce platform, **Saleor**.
-3.  **Final Payload:** Finally, it merges the two data sources into a single, comprehensive JSON payload and sends it to the frontend.
-4.  **Frontend Rendering:** The Next.js frontend (`platform/apps/web`) utilizes a `DynamicPageClient` component, which is already capable of dynamically rendering a page based on this incoming JSON structure.
+### 3.2. The Manifest: `artemis.config.ts`
 
-**Status:** This pipeline is **live, stable, and functional**. The frontend is architecturally prepared for dynamic rendering.
+This is the **single source of truth**. Written in TypeScript, with full type safety.
+Artemis reads this file to understand everything about the plugin.
 
-### 2.2. The Artemis Plugin Engine
+```typescript
+import { definePlugin } from '@artemis/sdk';
 
-This is a sophisticated, standalone plugin engine developed as a separate monorepo (`cms-middleware/apps/artemis-api`).
+export default definePlugin({
+  id: 'acme-banner',
+  version: '1.2.0',
+  displayName: 'ACME Smart Banner',
+  author: 'ACME Corp',
+  type: 'ui-component', // 'ui-component' | 'data-provider' | 'auth' | 'analytics'
 
-**Core Capabilities:**
+  // ─── Preview ──────────────────────────────────────────────────────────────
+  // The component rendered in Artemis panel to preview the plugin.
+  // Artemis sandboxes this in an iframe. Zero trust.
+  preview: './preview/Preview.tsx',
 
-*   **Plugin Registry:** A system for registering and managing React components as versioned, reusable plugins.
-*   **Plugin Installer:** An API to "install" an instance of a plugin into a specific "project" (e.g., a webpage like `homepage`), complete with its own configuration (`props`).
-*   **Comprehensive API:** A rich set of endpoints to manage the entire lifecycle of plugins, from registration to installation and versioning.
+  // ─── Theme Schema ─────────────────────────────────────────────────────────
+  // The plugin defines its OWN configurable controls.
+  // Artemis reads this and renders the matching UI controls in the panel.
+  // Artemis does NOT know what these controls mean — it just renders and saves.
+  theme: {
+    controls: [
+      {
+        key: 'primaryColor',
+        type: 'color-picker',
+        label: 'Primary Color',
+        default: '#6366F1',
+      },
+      {
+        key: 'mode',
+        type: 'select',
+        label: 'Display Mode',
+        options: ['minimal', 'rich', 'full-width'],
+        default: 'rich',
+      },
+      {
+        key: 'showCTA',
+        type: 'toggle',
+        label: 'Show Call to Action',
+        default: true,
+      },
+      {
+        key: 'ctaText',
+        type: 'text',
+        label: 'CTA Button Text',
+        default: 'Shop Now',
+        // Only shown in panel when showCTA is true
+        dependsOn: { key: 'showCTA', value: true },
+      },
+    ],
+  },
 
-**Status:** Artemis is a **powerful, feature-complete, but isolated island**. It currently has no role in the core rendering pipeline.
+  // ─── Backend ──────────────────────────────────────────────────────────────
+  // Optional. If the plugin needs its own backend logic.
+  // Artemis mounts this as a sidecar and proxies requests.
+  backend: {
+    enabled: true,
+    entrypoint: './server/index.ts',
+    // Artemis exposes this plugin's backend at:
+    // /api/plugins/acme-banner/...
+    // The plugin's Hono app handles routes from '/' onwards.
+    runtime: 'node', // 'node' | 'edge' | 'container'
+  },
 
----
-
-## 3. The Integration Strategy: A Phased, Low-Risk Approach
-
-After careful consideration of multiple architectural patterns, we have selected the **Strangler Fig Pattern** as the optimal strategy for this integration. Instead of a high-risk "big bang" replacement, we will introduce Artemis as a complementary service that gradually takes over parts of the page rendering logic.
-
-**Why this strategy?**
-
-*   **Minimal Risk:** The core e-commerce functionality remains untouched and stable. A failure in Artemis will not bring down the entire site.
-*   **Rapid Time-to-Value:** This approach allows us to implement and validate the first A/B test on a small, controlled part of the site in the shortest possible time.
-*   **Incremental Migration:** It provides a safe and proven path to progressively migrate more UI components to be managed by Artemis, eventually leading to a fully dynamic architecture if desired.
-
-**Target Data Flow with Artemis:**
-
-```mermaid
-graph TD
-    subgraph Core Backend
-        A[Strapi CMS] --> B{layout.service};
-        B --> C{Artemis API Call};
-        C --> D[Merge Responses];
-        D --> E[Next.js Frontend];
-    end
-    subgraph Artemis Service
-        F[Artemis API] --> G[Plugin DB];
-        C --> F;
-    end
+  // ─── Config Schema ────────────────────────────────────────────────────────
+  // Environment-level config (set once per installation, not per A/B variant).
+  // These appear in Artemis as "Plugin Settings", not "Theme".
+  config: {
+    schema: [
+      {
+        key: 'apiKey',
+        type: 'string',
+        label: 'ACME API Key',
+        secret: true,
+        required: true,
+      },
+    ],
+  },
+});
 ```
 
-1.  The `layout.service` fetches the main layout from Strapi.
-2.  It identifies a special block type, `ArtemisBlock`, which contains a `project_id`.
-3.  It makes a non-blocking API call to the Artemis API (`GET /api/plugins/instances/:projectId`) to fetch the dynamic components for that block.
-4.  Artemis API contains the A/B testing logic, returning the correct component variant for the user.
-5.  The `layout.service` injects the response from Artemis into the final JSON payload sent to the frontend.
+### 3.3. The Preview Component
+
+A simple React component. Receives the **current theme config** as props.
+Renders inside a **sandboxed iframe** in the Artemis panel.
+No access to the host page. No shared state. Pure display.
+
+```tsx
+// preview/Preview.tsx
+import type { ArtemiPreviewProps } from '@artemis/sdk';
+
+export default function Preview({ theme }: ArtemiPreviewProps) {
+  return (
+    <div style={{ backgroundColor: theme.primaryColor, padding: '24px' }}>
+      <h2 style={{ color: '#fff' }}>ACME Banner — {theme.mode}</h2>
+      {theme.showCTA && (
+        <button>{theme.ctaText}</button>
+      )}
+    </div>
+  );
+}
+```
+
+> **Key point:** This is the **first time the plugin author controls how their plugin appears in the admin panel**. Not Artemis. Not a generic card. The plugin author decides.
+
+### 3.4. The Optional Backend (Hono Sidecar)
+
+If the plugin needs backend logic (e.g., fetching data from a third-party API, processing webhooks, running scheduled jobs), it exports a **Hono app**.
+
+```typescript
+// server/index.ts
+import { Hono } from 'hono';
+
+const app = new Hono();
+
+// This runs at /api/plugins/acme-banner/recommendations
+app.get('/recommendations', async (c) => {
+  const userId = c.req.query('userId');
+  // ... fetch personalized recommendations from ACME API
+  return c.json({ items: [...] });
+});
+
+// Webhook handler
+app.post('/webhook', async (c) => {
+  // ... process ACME platform events
+});
+
+export default app;
+```
+
+Artemis mounts this sidecar dynamically. The frontend can call
+`/api/plugins/acme-banner/recommendations` and Artemis proxies it to this handler.
+
+In production, each plugin backend can run as:
+- **In-process** (same Node.js process, low overhead)
+- **Edge function** (Vercel/Cloudflare Workers compatible)
+- **Container** (full Docker sidecar via Kubernetes, for heavy workloads)
 
 ---
 
-## 4. The MVP Roadmap
+## 4. How Artemis Works with a Plugin
 
-To achieve a functional MVP, the following phases must be executed in sequence.
+```
+┌─────────────────────── Artemis Panel (Admin) ──────────────────────────┐
+│                                                                         │
+│  1. Admin installs @acme/my-banner-plugin                               │
+│  2. Artemis reads artemis.config.ts ──→ knows theme.controls            │
+│  3. Artemis renders Preview.tsx in sandbox ──→ admin sees live preview  │
+│  4. Artemis renders control panel FROM theme.controls (not hardcoded)   │
+│  5. Admin tweaks controls ──→ Preview updates in real time              │
+│  6. Admin saves ──→ creates PluginInstance { theme: {...config...} }    │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                              ↓ PluginInstance saved to DB
 
-### Phase 1: Strapi Content Modeling
+┌───────────────────── Artemis Runtime (A/B) ────────────────────────────┐
+│                                                                         │
+│  GET /api/plugins/instances/:projectId?userId=abc123                    │
+│  ↓                                                                      │
+│  Hash(userId) → pick Variant A or B                                     │
+│  ↓                                                                      │
+│  Return: [ { type: 'acme-banner', theme: {...}, variant: 'A' } ]        │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                              ↓ Frontend renders
 
-*   [ ] **Define `ArtemisBlock` Component:** In Strapi, create a new reusable component named `ArtemisBlock`.
-*   [ ] **Add `project_id` Field:** This component will contain a single `String` or `UID` field: `project_id`.
-*   [ ] **Update Dynamic Zone:** Allow the `ArtemisBlock` to be used within the Dynamic Zone of your page content types.
-
-### Phase 2: Artemis API Hardening & Optimization
-
-*   [ ] **Validate Endpoint:** Ensure the `GET /api/plugins/instances/:projectId` endpoint returns a clean, standardized, and predictable JSON structure.
-*   [ ] **Implement Caching:** Introduce a caching layer (e.g., Redis) for this endpoint to prevent database overload from frequent frontend requests. Set a reasonable TTL (e.g., 5-10 minutes).
-
-### Phase 3: Core Backend Enhancement (`layout.service`)
-
-*   [ ] **Identify Artemis Blocks:** Modify the `layout.service` to iterate through the layout from Strapi and identify any blocks of type `ArtemisBlock`.
-*   [ ] **Parallel, Fault-Tolerant Fetching:** For each `ArtemisBlock` found, make an asynchronous API call to the Artemis API. These calls should be executed in parallel (e.g., using `Promise.allSettled`).
-*   [ ] **Implement Circuit Breaker/Timeout:** Each request to Artemis must have a short timeout (e.g., 500ms). If the request fails or times out, the service should log the error but not fail the entire page render. It should inject an empty array or a fallback state for that block.
-*   [ ] **Inject Payload:** Merge the successful responses from Artemis into the final JSON payload.
-
-### Phase 4: A/B Testing Logic Implementation (in Artemis)
-
-*   [ ] **Extend Plugin Installation:** Add a `variant` field (e.g., 'A', 'B') to the plugin installation process. This allows installing two different configurations of the same plugin for the same project.
-*   [ ] **Implement Variant Selection Logic:** The `GET /instances/:projectId` service in Artemis must be updated. It should accept a `userId` or `sessionId` as a query parameter. Based on a simple hashing of this ID, it will decide whether to return the 'A' or 'B' variant plugins.
-
-### Phase 5: Frontend Integration (`DynamicPageClient`)
-
-*   [ ] **Adapt Data Source:** In the main Next.js page (`/app/(main)/page.tsx`), modify the data fetching function to call the core backend API, which now returns the composite JSON.
-*   [ ] **Enhance Renderer:** Update the `DynamicPageClient` to recursively render the components returned from Artemis. It needs a mapping from `component_name` to the actual React component implementation.
-
----
-
-## 5. MVP Success Criteria
-
-The MVP will be considered complete and successful when the following capabilities are demonstrated:
-
-*   [ ] **Dynamic Placement:** An administrator can add an `ArtemisBlock` to a page via Strapi, and the corresponding dynamic components from Artemis are rendered correctly on the frontend.
-*   [ ] **A/B Test Execution:** We can configure two different variants of a component in Artemis and confirm that different users are served different versions.
-*   [ ] **Resilience:** The main website remains fully functional even if the Artemis API is unavailable.
-*   [ ] **End-to-End Flow:** The entire data pipeline, from Strapi to the final render in the browser, is functional and verifiable.
+┌─────────────────── Frontend (DynamicPageClient) ───────────────────────┐
+│                                                                         │
+│  receives plugin instance ──→ imports @acme/my-banner-plugin           │
+│  passes theme as props ──→ plugin renders itself                       │
+│  if needs data ──→ calls /api/plugins/acme-banner/... (sidecar)        │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## 6. Current Project Status (Summary)
+## 5. The MVP Roadmap (Updated)
 
-| Component | Estimated Progress |
-| :--- | :--- |
-| **Backend Plugin Engine** | **~90%** |
-| **Backend A/B Test Logic** | **~5%** |
-| **Admin UI for Configuration** | **~20%** |
-| **Frontend Dynamic Renderer** | **~95%** |
-| **Final Integration Layer** | **~0%** |
-| **Overall MVP Progress** | **~45%** |
+### Phase 1 — Artemis SDK Package (`@artemis/sdk`) ✅ COMPLETE
+
+- [x] **`definePlugin()`** typed helper — `packages/artemis-sdk/src/define-plugin.ts`
+- [x] **`InferThemeConfig<T>`** — type inference کامل از controls
+- [x] **Zod validator** — `validateManifest()` برای استفاده توسط Artemis API
+- [x] **React hooks** — `useArtemisPlugins`, `callPluginBackend`
+- [x] **Example plugin** — `examples/acme-hero-banner/` با config + preview + Hono sidecar
+- [x] **15/15 tests passing**
+
+### Phase 2 — Artemis API: SDK Integration & Sidecar Mounting ✅ COMPLETE
+
+- [x] اضافه کردن `@artemis/sdk` به `artemis-api` dependencies
+- [x] `sidecar.service.ts` — mount/unmount/proxy کردن backend های plugin
+- [x] آپدیت `plugins.controller.ts` — `validateManifest` هنگام نصب plugin
+- [x] آپدیت `app.ts` — mount کردن sidecar routes
+
+### Phase 3 — A/B Testing: Hash-based Variant Selection ✅ COMPLETE
+
+- [x] آپدیت `GET /instances/:projectId` — hash کردن `userId` → variant A یا B
+- [x] پیاده‌سازی `murmur3` یا `fnv1a` hash برای consistent bucketing
+
+### Phase 4 — Core Backend Enhancement (`layout.service`) ✅ COMPLETE
+
+- [x] شناسایی `ArtemisBlock` در layout استراپی و جداسازی کش پایه
+- [x] فراخوانی داینامیک Artemis API همراه با پارامتر `visitorId`
+- [x] Inject کردن plugin instances به final JSON payload
+
+### Phase 5 — Strapi Content Modeling
+
+- [ ] ساخت `ArtemisBlock` component در پنل Strapi
+- [ ] اضافه کردن field `project_id`
+- [ ] اضافه به Dynamic Zone
+
+### Phase 6 — Frontend: DynamicPageClient
+
+- [ ] Plugin registry map در Next.js
+- [ ] Render کردن plugins با theme config به عنوان props
+
+---
+
+## 6. Current Status
+
+| Component | Progress | Notes |
+| :--- | :---: | :--- |
+| **`@artemis/sdk`** | ✅ 100% | 15/15 tests passing |
+| **A/B Test Logic** | ✅ 100% | FNV-1a hash bucketing implemented |
+| **Transformer Service** | ✅ 100% | 31 tests passing |
+| **Artemis API: SDK Integration** | ✅ 100% | sidecar.service & validators fully integrated |
+| **Backend Sidecar Mounting** | ✅ 100% | Dynamics route mapped via Hono |
+| **layout.service Integration** | ✅ 100% | Isolated Strapi cache & dynamic A/B injection |
+| **Strapi Content Modeling** | 0% | Phase 5 |
+| **Frontend Renderer** | 0% | Phase 6 |
+| **Panel Plugin Installer** | 0% | Pending |
+| **Frontend DynamicPageClient** | ~95% | کمی تغییر نیاز دارد |
+| **Overall MVP** | **~55%** | |

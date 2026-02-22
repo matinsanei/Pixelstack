@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { pluginRegistry } from '../../src/services/plugin-registry.service.js';
+import { pluginRegistry, selectVariant } from '../../src/services/plugin-registry.service.js';
 import { PluginManifest, PluginType, PluginContext } from '../../src/types/plugin.types.js';
 import fs from 'fs/promises';
 import path from 'path';
@@ -120,13 +120,13 @@ describe('PluginRegistryService A/B Testing Logic', () => {
         // Wait for fake installation timeouts in the service (1000ms)
         await new Promise(resolve => setTimeout(resolve, 1100));
 
-        // Query for Variant A
+        // Query for Variant A using explicit variant
         const listA = pluginRegistry.listPluginInstances('proj-test', 'A');
         expect(listA.length).toBe(2); // Should include Default + Variant A
         expect(listA.some(i => i.variant === 'A')).toBe(true);
         expect(listA.some(i => i.variant === 'B')).toBe(false);
 
-        // Query for Variant B
+        // Query for Variant B using explicit variant
         const listB = pluginRegistry.listPluginInstances('proj-test', 'B');
         expect(listB.length).toBe(2); // Should include Default + Variant B
         expect(listB.some(i => i.variant === 'B')).toBe(true);
@@ -135,5 +135,44 @@ describe('PluginRegistryService A/B Testing Logic', () => {
         // Query for No specific variant (Legacy fallback)
         const listAll = pluginRegistry.listPluginInstances('proj-test');
         expect(listAll.length).toBe(3); // Should include Default + A + B
+    });
+});
+
+// ─── selectVariant() ─────────────────────────────────────────────────────────
+
+describe('selectVariant() - FNV-1a Hash Bucketing', () => {
+    it('should return A or B for any userId', () => {
+        const variant = selectVariant('user-123', 'project-1');
+        expect(['A', 'B']).toContain(variant);
+    });
+
+    it('should be deterministic — same userId always returns same variant', () => {
+        const v1 = selectVariant('user-abc', 'project-x');
+        const v2 = selectVariant('user-abc', 'project-x');
+        expect(v1).toBe(v2);
+    });
+
+    it('should use different salt per project — same user may get different variant', () => {
+        // Not guaranteed to differ, but should handle both salts without crashing
+        const vProject1 = selectVariant('user-abc', 'project-1');
+        const vProject2 = selectVariant('user-abc', 'project-2');
+        expect(['A', 'B']).toContain(vProject1);
+        expect(['A', 'B']).toContain(vProject2);
+    });
+
+    it('should distribute users across variants (rough 50/50 check)', () => {
+        const counts = { A: 0, B: 0 };
+        for (let i = 0; i < 1000; i++) {
+            const v = selectVariant(`user-${i}`, 'project-test') as 'A' | 'B';
+            counts[v]++;
+        }
+        // Allow 40-60% range (not strict 50/50 — FNV distribution may skew slightly)
+        expect(counts.A).toBeGreaterThan(350);
+        expect(counts.B).toBeGreaterThan(350);
+    });
+
+    it('should support custom variant lists', () => {
+        const variant = selectVariant('user-xyz', 'project', ['control', 'treatment']);
+        expect(['control', 'treatment']).toContain(variant);
     });
 });

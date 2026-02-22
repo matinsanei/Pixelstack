@@ -3,7 +3,7 @@
  * TypeScript type definitions for the Artemis Monaco Editor
  */
 
-// @ts-expect-error - monaco-editor types not available
+// monaco-editor types
 import type * as Monaco from 'monaco-editor';
 
 /**

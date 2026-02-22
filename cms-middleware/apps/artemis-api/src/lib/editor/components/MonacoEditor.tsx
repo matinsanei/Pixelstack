@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import Editor from '@monaco-editor/react';
-// @ts-expect-error - monaco-editor types not available
+// monaco-editor types
 import type * as Monaco from 'monaco-editor';
 import type {
   MonacoEditorProps,
@@ -171,10 +171,10 @@ export const MonacoEditor: React.FC<MonacoEditorProps> = ({
             marker.severity === 8
               ? 'error'
               : marker.severity === 4
-              ? 'warning'
-              : marker.severity === 2
-              ? 'info'
-              : 'hint',
+                ? 'warning'
+                : marker.severity === 2
+                  ? 'info'
+                  : 'hint',
           message: marker.message,
           startLineNumber: marker.startLineNumber,
           endLineNumber: marker.endLineNumber,

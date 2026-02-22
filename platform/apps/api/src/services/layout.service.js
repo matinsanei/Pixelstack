@@ -263,20 +263,23 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
 /**
  * Fetch dynamic content from Artemis API for Artemis blocks
  * @param {Array} layout - The parsed layout array from Strapi
+ * @param {string} visitorId - The visitor session hash for A/B testing
  * @returns {Array} layout with injected Artemis plugin instances
  */
-async function loadArtemisBlocks(layout) {
-  logger.info('[LAYOUT_DEBUG] Entering loadArtemisBlocks...');
+async function loadArtemisBlocks(layout, visitorId) {
+  logger.info('[LAYOUT_DEBUG] Entering loadArtemisBlocks...', { visitorId });
 
-  const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3002'; // Update with proper defaults
+  // Update proper default port to 3100 (Artemis API default)
+  const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
 
   // Find all blocks that are Artemis blocks
   const artemisPromises = layout.map(async (block, index) => {
     // We assume the Strapi component name will be 'blocks.artemis-block'
     if (block.__component === 'blocks.artemis-block' && block.project_id) {
       try {
+        const urlOptions = visitorId ? `?visitorId=${visitorId}` : '';
         // Fetch instances for this project with a 500ms timeout
-        const response = await axios.get(`${artemisApiUrl}/api/plugins/instances/${block.project_id}`, {
+        const response = await axios.get(`${artemisApiUrl}/api/plugins/instances/${block.project_id}${urlOptions}`, {
           timeout: 500 // Quick fail to prevent blocking the entire page render
         });
 
@@ -345,8 +348,11 @@ function enrichLayout(layout, productsMap) {
 // =================================================================================
 // SECTION 6: MAIN EXPORTED FUNCTION (ORCHESTRATOR)
 // =================================================================================
-export async function fetchPageLayout(pageSlug) {
-  const context = { pageSlug, function: 'fetchPageLayout' };
+// =================================================================================
+// SECTION 6: MAIN EXPORTED FUNCTION (ORCHESTRATOR)
+// =================================================================================
+export async function fetchPageLayout(pageSlug, visitorId) {
+  const context = { pageSlug, visitorId, function: 'fetchPageLayout' };
   logger.info(`[LAYOUT_DEBUG] Orchestrator started for slug: "${pageSlug}"`, context);
 
   if (typeof pageSlug !== 'string' || !pageSlug.trim()) {
@@ -354,46 +360,50 @@ export async function fetchPageLayout(pageSlug) {
     throw new Error('Invalid page slug provided.');
   }
 
-  const cacheKey = `layout:final:${pageSlug}`;
+  // Phase 4 CRITICAL FIX: Base layout caching without Artemis blocks
+  const baseCacheKey = `layout:base:${pageSlug}`;
+  let baseLayout = null;
+  const startTime = Date.now();
 
-  // 1. Check Cache
+  // 1. Check Cache for BASE layout (Strapi + Saleor)
   try {
-    const cachedLayout = await redisClient.get(cacheKey);
+    const cachedLayout = await redisClient.get(baseCacheKey);
     if (cachedLayout) {
-      logger.info(`[LAYOUT_DEBUG] Cache HIT for key: ${cacheKey}.`, context);
-      return JSON.parse(cachedLayout);
+      logger.info(`[LAYOUT_DEBUG] Cache HIT for base layout: ${baseCacheKey}.`, context);
+      baseLayout = JSON.parse(cachedLayout);
+    } else {
+      logger.info(`[LAYOUT_DEBUG] Cache MISS for base layout: ${baseCacheKey}.`, context);
     }
-    logger.info(`[LAYOUT_DEBUG] Cache MISS for key: ${cacheKey}.`, context);
   } catch (error) {
     logger.warn('[LAYOUT_DEBUG] Redis cache check failed.', { ...context, error: error.message });
   }
 
-  const startTime = Date.now();
-
   try {
-    // 2. Fetch Data (Parallel is better, but sequential is fine for now)
-    const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
+    // If not in cache, fetch and enrich base layout
+    if (!baseLayout) {
+      // 2. Fetch Data (Parallel is better, but sequential is fine for now)
+      const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
 
-    if (!strapiLayout || strapiLayout.length === 0) {
-      logger.warn(`[LAYOUT_DEBUG] No layout found.`, context);
-      return [];
+      if (!strapiLayout || strapiLayout.length === 0) {
+        logger.warn(`[LAYOUT_DEBUG] No layout found.`, context);
+        return [];
+      }
+
+      const productIds = collectProductIds(strapiLayout);
+      const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
+
+      // 3. Enrich Layout with Product Data
+      baseLayout = enrichLayout(strapiLayout, productsMap);
+
+      // Cache the BASE result (without Artemis blocks)
+      logger.info(`[LAYOUT_DEBUG] Caching base result for key: ${baseCacheKey}`, context);
+      await redisClient.setEx(baseCacheKey, 600, JSON.stringify(baseLayout));
     }
 
-    const productIds = collectProductIds(strapiLayout);
-    const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
-
-    // 3. Enrich Layout with Product Data
-    let finalLayout = enrichLayout(strapiLayout, productsMap);
-
-    // 3.5 Fetch and Inject Artemis Blocks (A/B Testing)
-    finalLayout = await loadArtemisBlocks(finalLayout);
-
-    // ❌ خط حذف شده: finalLayout = deepSanitizeUrls(finalLayout); 
-    // (دیگه لازمش نداریم چون Saleor لینک درست میده)
-
-    // 4. Cache Result
-    logger.info(`[LAYOUT_DEBUG] Caching result for key: ${cacheKey}`, context);
-    await redisClient.setEx(cacheKey, 600, JSON.stringify(finalLayout));
+    // 4. Fetch and Inject Artemis Blocks (A/B Testing - ALWAYS DYNAMIC)
+    // This is purposefully not globally cached, as `visitorId` determines the variant.
+    // Artemis API handles its own sub-caching via `plugin_instances:projectId:variant`.
+    const finalLayout = await loadArtemisBlocks(baseLayout, visitorId);
 
     logger.info(`[LAYOUT_DEBUG] Finished in ${Date.now() - startTime}ms.`, context);
     return finalLayout;

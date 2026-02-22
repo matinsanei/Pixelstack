@@ -29,6 +29,36 @@ import fs from 'fs/promises';
 import path from 'path';
 import semver from 'semver';
 
+/**
+ * FNV-1a 32-bit hash — fast, deterministic, well-distributed.
+ * Used for consistent A/B variant bucketing: same userId always → same variant.
+ */
+function fnv1a(str: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = (hash * 0x01000193) >>> 0; // unsigned 32-bit
+  }
+  return hash;
+}
+
+/**
+ * Deterministically select an A/B variant from a userId.
+ * Returns 'A' or 'B' — always the same for the same userId.
+ *
+ * @param userId   - User/session identifier
+ * @param salt     - Project ID salt to prevent cross-project correlation
+ * @param variants - Available variants (default: ['A', 'B'])
+ */
+export function selectVariant(
+  userId: string,
+  salt: string = '',
+  variants: string[] = ['A', 'B']
+): string {
+  const hash = fnv1a(`${salt}:${userId}`);
+  return variants[hash % variants.length];
+}
+
 export class PluginRegistryService {
   private static instance: PluginRegistryService;
   private registry: Map<string, PluginRegistryEntry> = new Map();
@@ -421,26 +451,45 @@ export class PluginRegistryService {
   }
 
   /**
-   * List plugin instances for a project
-   * Optionally filtered by A/B test variant
+   * List plugin instances for a project.
+   *
+   * If `userId` is provided, Artemis automatically selects an A/B variant
+   * using FNV-1a hashing — deterministic and consistent per user.
+   *
+   * Precedence:
+   *   1. If `variant` is explicitly passed → use it directly (for admin previews)
+   *   2. If `userId` is passed → hash to A or B automatically
+   *   3. If neither → return all instances (fallback / legacy mode)
+   *
+   * Instance inclusion logic:
+   *   - Instances with NO variant  → included in all variant responses ("default" layer)
+   *   - Instances WITH variant 'A' → only included when resolved variant is 'A'
+   *   - Instances WITH variant 'B' → only included when resolved variant is 'B'
    */
-  listPluginInstances(projectId: string, variant?: string): PluginInstance[] {
-    return Array.from(this.instances.values()).filter(
-      i => {
-        if (i.projectId !== projectId || !i.enabled) return false;
+  listPluginInstances(
+    projectId: string,
+    variant?: string,
+    userId?: string
+  ): PluginInstance[] {
+    // Resolve variant: explicit > userId hash > undefined
+    const resolvedVariant =
+      variant ??
+      (userId ? selectVariant(userId, projectId) : undefined);
 
-        // If an explicit variant is requested, try to serve it.
-        // If the instance has NO variant ('default' plugin), we include it in all variants as a base.
-        // If the instance HAS a variant, it must match the requested variant.
-        if (variant && i.variant) {
-          return i.variant.toLowerCase() === variant.toLowerCase();
+    return Array.from(this.instances.values()).filter((i) => {
+      if (i.projectId !== projectId || !i.enabled) return false;
+
+      if (resolvedVariant) {
+        // Include if: no variant (default layer) OR matches the resolved variant
+        if (i.variant) {
+          return i.variant.toUpperCase() === resolvedVariant.toUpperCase();
         }
-
-        // If no explicit variant is requested (or instance has no variant), return default (non-variant-specific) behavior.
-        // To prevent breaking changes, if NO variant is requested, we also return all for now.
-        return true;
+        return true; // instance has no variant → always include (default layer)
       }
-    );
+
+      // No variant context → return everything (legacy / admin list mode)
+      return true;
+    });
   }
 
   /**

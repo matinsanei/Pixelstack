@@ -1,6 +1,6 @@
 [
   {
-    "id": "registry-test-hero-plugin-2-1771686861154",
+    "id": "registry-test-hero-plugin-2-1771800767393",
     "manifest": {
       "id": "test-hero-plugin-2",
       "name": "test-hero-plugin-2",
@@ -24,8 +24,8 @@
     "sourceType": "local",
     "sourceUrl": "./test",
     "published": true,
-    "registeredAt": "2026-02-21T15:14:21.154Z",
-    "syncedAt": "2026-02-21T15:14:21.154Z",
+    "registeredAt": "2026-02-22T22:52:47.393Z",
+    "syncedAt": "2026-02-22T22:52:47.393Z",
     "versions": [
       "1.0.0"
     ],
