@@ -168,7 +168,7 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
           </div>
         )}
 
-        <div className="relative w-full h-full overflow-hidden rounded-2xl md:rounded-lg">
+        <div className="relative w-full h-full overflow-hidden">
           <Link href={slide.link ?? '#'} className="block w-full h-full relative">
             <Image
               key={finalSrc}
@@ -293,37 +293,40 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
         </Swiper>
       </div>
 
-      {/* --- دکمه‌های کناری فقط برای دسکتاپ --- */}
+      {/* --- Navigation Buttons - Desktop Only --- */}
       <div className="hidden md:block">
-        <div className="absolute top-1/2 -translate-y-1/2 right-8 z-10">
+        <div className="absolute top-1/2 -translate-y-1/2 right-6 z-10">
           <button
             onClick={scrollPrev}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-lg transition-all duration-300 hover:bg-white hover:scale-110 focus:outline-none"
-            aria-label="اسلاید قبلی"
+            className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:border-white/30 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
+            aria-label="Previous slide"
           >
-            <ArrowRightCircle className="w-7 h-7 stroke-2" />
+            <ArrowRightCircle className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
           </button>
         </div>
-        <div className="absolute top-1/2 -translate-y-1/2 left-8 z-10">
+        <div className="absolute top-1/2 -translate-y-1/2 left-6 z-10">
           <button
             onClick={scrollNext}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-lg transition-all duration-300 hover:bg-white hover:scale-110 focus:outline-none"
-            aria-label="اسلاید بعدی"
+            className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:border-white/30 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
+            aria-label="Next slide"
           >
-            <ArrowLeftCircle className="w-7 h-7 stroke-2" />
+            <ArrowLeftCircle className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
           </button>
         </div>
       </div>
 
-      {/* --- نقطه‌های Pagination فقط برای موبایل --- */}
-      <div className="md:hidden absolute bottom-4 z-10 flex items-center justify-center gap-1.5 rounded-full bg-black/20 px-2 py-1.5">
+      {/* --- Modern Pagination Dots - Mobile Only --- */}
+      <div className="md:hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-4 py-2.5 bg-black/30 backdrop-blur-md border border-white/10">
         {slides.map((_, index) => (
           <button
             key={index}
             onClick={() => scrollTo(index)}
-            className={`rounded-full bg-white transition-all duration-300 ${selectedIndex === index ? 'w-3 h-1.5 opacity-100' : 'w-1.5 h-1.5 opacity-50'
-              }`}
-            aria-label={`رفتن به اسلاید ${index + 1}`}
+            className={`transition-all duration-300 ${
+              selectedIndex === index 
+                ? 'w-8 h-2 bg-white' 
+                : 'w-2 h-2 bg-white/40 hover:bg-white/60'
+            }`}
+            aria-label={`Go to slide ${index + 1}`}
           />
         ))}
       </div>
