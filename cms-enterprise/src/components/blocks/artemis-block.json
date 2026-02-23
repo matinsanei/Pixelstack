@@ -1,0 +1,15 @@
+{
+  "collectionName": "components_blocks_artemis_blocks",
+  "info": {
+    "displayName": "ArtemisBlock",
+    "icon": "apps"
+  },
+  "options": {},
+  "attributes": {
+    "project_id": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "config": {}
+}

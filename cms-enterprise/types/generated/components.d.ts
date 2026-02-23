@@ -1,5 +1,16 @@
 import type { Schema, Struct } from '@strapi/strapi';
 
+export interface BlocksArtemisBlock extends Struct.ComponentSchema {
+  collectionName: 'components_blocks_artemis_blocks';
+  info: {
+    displayName: 'ArtemisBlock';
+    icon: 'apps';
+  };
+  attributes: {
+    project_id: Schema.Attribute.String & Schema.Attribute.Required;
+  };
+}
+
 export interface BlocksBrandLogo extends Struct.ComponentSchema {
   collectionName: 'components_blocks_brand_logos';
   info: {
@@ -281,6 +292,7 @@ export interface BlocksTag extends Struct.ComponentSchema {
 declare module '@strapi/strapi' {
   export module Public {
     export interface ComponentSchemas {
+      'blocks.artemis-block': BlocksArtemisBlock;
       'blocks.brand-logo': BlocksBrandLogo;
       'blocks.brand-slider': BlocksBrandSlider;
       'blocks.card': BlocksCard;

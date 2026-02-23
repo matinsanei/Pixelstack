@@ -254,16 +254,16 @@ In production, each plugin backend can run as:
 - [x] فراخوانی داینامیک Artemis API همراه با پارامتر `visitorId`
 - [x] Inject کردن plugin instances به final JSON payload
 
-### Phase 5 — Strapi Content Modeling
+### Phase 5 — Strapi Content Modeling ✅ COMPLETE
 
-- [ ] ساخت `ArtemisBlock` component در پنل Strapi
-- [ ] اضافه کردن field `project_id`
-- [ ] اضافه به Dynamic Zone
+- [x] ساخت `ArtemisBlock` component در پنل Strapi
+- [x] اضافه کردن field `project_id`
+- [x] اضافه به Dynamic Zone
 
-### Phase 6 — Frontend: DynamicPageClient
+### Phase 6 — Frontend: DynamicPageClient ✅ COMPLETE
 
-- [ ] Plugin registry map در Next.js
-- [ ] Render کردن plugins با theme config به عنوان props
+- [x] Plugin registry map در Next.js
+- [x] Render کردن plugins با theme config به عنوان props
 
 ---
 
@@ -277,8 +277,7 @@ In production, each plugin backend can run as:
 | **Artemis API: SDK Integration** | ✅ 100% | sidecar.service & validators fully integrated |
 | **Backend Sidecar Mounting** | ✅ 100% | Dynamics route mapped via Hono |
 | **layout.service Integration** | ✅ 100% | Isolated Strapi cache & dynamic A/B injection |
-| **Strapi Content Modeling** | 0% | Phase 5 |
-| **Frontend Renderer** | 0% | Phase 6 |
+| **Strapi Content Modeling** | ✅ 100% | Completed |
+| **Frontend DynamicPageClient** | ✅ 100% | Completed |
 | **Panel Plugin Installer** | 0% | Pending |
-| **Frontend DynamicPageClient** | ~95% | کمی تغییر نیاز دارد |
-| **Overall MVP** | **~55%** | |
+| **Overall MVP** | **~85%** | |

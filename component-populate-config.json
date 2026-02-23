@@ -1,14 +1,68 @@
 {
-  "blocks.hero-carousel": { "populate": { "heroslider": { "populate": "image" } } },
-  "blocks.icon-grid": { "populate": { "IconItem": { "populate": "icon" } } },
+  "blocks.hero-carousel": {
+    "populate": {
+      "heroslider": {
+        "populate": "image"
+      }
+    }
+  },
+  "blocks.icon-grid": {
+    "populate": {
+      "IconItem": {
+        "populate": "icon"
+      }
+    }
+  },
   "blocks.featured-products": true,
-  "blocks.marquee": { "populate": "tags" },
-  "blocks.hero-grid": { "populate": { "main_image": true, "side_cards": { "populate": "image" }, "bottom_cards": { "populate": "image" } } },
-  "blocks.promotional-banner": { "populate": "background_image" },
-  "blocks.brand-slider": { "populate": { "BrandLogo": { "populate": "logo" } } },
-  "blocks.new-products": { "populate": "products" },
+  "blocks.marquee": {
+    "populate": "tags"
+  },
+  "blocks.hero-grid": {
+    "populate": {
+      "main_image": true,
+      "side_cards": {
+        "populate": "image"
+      },
+      "bottom_cards": {
+        "populate": "image"
+      }
+    }
+  },
+  "blocks.promotional-banner": {
+    "populate": "background_image"
+  },
+  "blocks.brand-slider": {
+    "populate": {
+      "BrandLogo": {
+        "populate": "logo"
+      }
+    }
+  },
+  "blocks.new-products": {
+    "populate": "products"
+  },
   "blocks.daily-deal": true,
-  "blocks.hot-deals": { "populate": { "icon": true, "deals": { "populate": "product" } } },
-  "blocks.category-showcase": { "populate": { "categories": { "populate": "image" } } },
-  "blocks.card-showcase": { "populate": { "Card": { "populate": "image" } } }
+  "blocks.hot-deals": {
+    "populate": {
+      "icon": true,
+      "deals": {
+        "populate": "product"
+      }
+    }
+  },
+  "blocks.category-showcase": {
+    "populate": {
+      "categories": {
+        "populate": "image"
+      }
+    }
+  },
+  "blocks.card-showcase": {
+    "populate": {
+      "Card": {
+        "populate": "image"
+      }
+    }
+  },
+  "blocks.artemis-block": true
 }
