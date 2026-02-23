@@ -2,34 +2,60 @@
 
 import React, { useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import Icon from "@/components/AppIcon";
-import Button from "@/components/ui/Button";
+
+// White-label configuration - easily customizable
+const BRAND_CONFIG = {
+  name: "PixelStack",
+  tagline: "Enterprise E-Commerce Platform",
+  description: "A modern, scalable white-label e-commerce solution built for performance and customization.",
+  primaryColor: "#0969da", // GitHub blue
+  accentColor: "#1f6feb",
+};
 
 const Footer: React.FC = () => {
   const router = useRouter();
-
   const currentYear = useMemo(() => new Date().getFullYear(), []);
+
   const footerSections = useMemo(
     () => [
       {
-        title: "خدمات مشتریان",
+        title: "Product",
         links: [
-          { name: "راهنمای خرید", path: "/help/buying-guide" },
-          { name: "شیوه‌های پرداخت", path: "/help/payment-methods" },
-          { name: "حمل و نقل", path: "/help/shipping" },
-          { name: "مرجوعی کالا", path: "/help/returns" },
-          { name: "گارانتی محصولات", path: "/help/warranty" },
+          { name: "Features", path: "/features" },
+          { name: "Pricing", path: "/pricing" },
+          { name: "Documentation", path: "/docs" },
+          { name: "API Reference", path: "/api" },
+          { name: "Changelog", path: "/changelog" },
         ],
       },
       {
-        title: "درباره PixelStackیک",
+        title: "Company",
         links: [
-          { name: "درباره ما", path: "/about-us" },
-          { name: "تماس با ما", path: "/contact" },
-          { name: "فرصت‌های شغلی", path: "/careers" },
-          { name: "اخبار و مقالات", path: "/blog" },
-          { name: "سوالات متداول", path: "/faq" },
+          { name: "About", path: "/about" },
+          { name: "Blog", path: "/blog" },
+          { name: "Careers", path: "/careers" },
+          { name: "Contact", path: "/contact" },
+          { name: "Partners", path: "/partners" },
+        ],
+      },
+      {
+        title: "Resources",
+        links: [
+          { name: "Community", path: "/community" },
+          { name: "Support", path: "/support" },
+          { name: "Status", path: "/status" },
+          { name: "Security", path: "/security" },
+          { name: "White Label", path: "/white-label" },
+        ],
+      },
+      {
+        title: "Legal",
+        links: [
+          { name: "Privacy", path: "/privacy" },
+          { name: "Terms", path: "/terms" },
+          { name: "License", path: "/license" },
+          { name: "Cookies", path: "/cookies" },
         ],
       },
     ],
@@ -38,29 +64,10 @@ const Footer: React.FC = () => {
 
   const socialLinks = useMemo(
     () => [
-      { name: "Instagram", icon: "Instagram", url: "https://instagram.com/ghaemplastic" },
-      { name: "Telegram", icon: "Send", url: "https://t.me/ghaemplastic" },
-      { name: "WhatsApp", icon: "MessageCircle", url: "https://wa.me/989123456789" },
-      { name: "LinkedIn", icon: "Linkedin", url: "https://linkedin.com/company/ghaemplastic" },
-    ],
-    []
-  );
-
-  const contactInfo = useMemo(
-    () => ({
-      phone: "0312285053-38",
-      email: "info@ghaemplastic.com",
-      address: "استان اصفهان، شهرستان اصفهان، بخش مركزي، شهر اصفهان، احمد آباد، كوچه شهيد محسن موذني [38]، خيابان ولي عصر، پلاك 469-، طبقه همكف",
-      workingHours: "شنبه تا پنج‌شنبه: 8:00 تا 20:00",
-    }),
-    []
-  );
-
-  const certificates = useMemo(
-    () => [
-      { name: "ISO 9001", icon: "Award" },
-      { name: "استاندارد ملی", icon: "Shield" },
-      { name: "تایید کیفیت", icon: "CheckCircle" },
+      { name: "GitHub", icon: "Github", url: "https://github.com" },
+      { name: "Twitter", icon: "Twitter", url: "https://twitter.com" },
+      { name: "LinkedIn", icon: "Linkedin", url: "https://linkedin.com" },
+      { name: "Discord", icon: "MessageCircle", url: "https://discord.com" },
     ],
     []
   );
@@ -81,176 +88,136 @@ const Footer: React.FC = () => {
   );
 
   return (
-    <footer className="bg-slate-800 text-white pb-18 lg:pb-0" role="contentinfo" aria-label="فوتر سایت PixelStackیک">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 sm:gap-8">
-          <div className="lg:col-span-2 space-y-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-indigo-700 rounded-xl flex items-center justify-center">
-                <Icon name="Package" size={28} color="white" strokeWidth={2.5} aria-hidden="true" />
+    <footer 
+      className="relative bg-[#0d1117] text-gray-300 pb-20 lg:pb-0 border-t border-[#30363d]" 
+      role="contentinfo"
+    >
+      {/* Subtle gradient overlay */}
+      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0d1117] to-[#010409] pointer-events-none opacity-60" />
+      
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        {/* Main content grid */}
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-8 lg:gap-12 mb-16">
+          {/* Brand section */}
+          <div className="col-span-2 space-y-6">
+            <div className="flex items-center gap-3 group cursor-pointer" onClick={() => router.push("/")}>
+              <div className="relative">
+                <div className="absolute inset-0 bg-[#1f6feb] blur-xl opacity-20 group-hover:opacity-40 transition-opacity" />
+                <div className="relative w-10 h-10 bg-gradient-to-br from-[#1f6feb] to-[#0969da] rounded-lg flex items-center justify-center shadow-lg shadow-[#1f6feb]/20">
+                  <Icon name="Zap" size={22} color="white" strokeWidth={2.5} />
+                </div>
               </div>
               <div className="flex flex-col">
-                <span className="text-2xl font-bold text-white leading-tight">PixelStack</span>
-                <span className="text-sm text-slate-300 leading-tight">پلاستیک شاپ</span>
+                <span className="text-xl font-bold text-white tracking-tight">{BRAND_CONFIG.name}</span>
+                <span className="text-xs text-gray-500 font-medium">{BRAND_CONFIG.tagline}</span>
               </div>
             </div>
 
-            <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
-              PixelStackیک با بیش از ۱۰ سال تجربه در زمینه تولید و فروش محصولات پلاستیکی، ارائه‌دهنده بهترین کیفیت و قیمت در
-              بازار ایران است. ما متعهد به حفظ محیط زیست و تولید محصولات قابل بازیافت هستیم.
+            <p className="text-sm text-gray-400 leading-relaxed max-w-sm">
+              {BRAND_CONFIG.description}
             </p>
 
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <Icon name="Phone" size={18} className="text-indigo-400" aria-hidden="true" />
-                <a href={`tel:${contactInfo.phone}`} className="text-slate-300 hover:text-indigo-400 transition-colors">
-                  {contactInfo.phone}
-                </a>
-              </div>
-              <div className="flex items-center gap-3">
-                <Icon name="Mail" size={18} className="text-indigo-400" aria-hidden="true" />
-                <a href={`mailto:${contactInfo.email}`} className="text-slate-300 hover:text-indigo-400 transition-colors">
-                  {contactInfo.email}
-                </a>
-              </div>
-              <div className="flex items-start gap-3">
-                <Icon name="MapPin" size={18} className="text-indigo-400 mt-0.5" aria-hidden="true" />
-                <span className="text-slate-300">{contactInfo.address}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Icon name="Clock" size={18} className="text-indigo-400" aria-hidden="true" />
-                <span className="text-slate-300">{contactInfo.workingHours}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4">
+            {/* Social links */}
+            <div className="flex items-center gap-2">
               {socialLinks.map((social) => (
                 <a
                   key={social.name}
                   href={social.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-10 h-10 bg-slate-700 hover:bg-indigo-600 rounded-lg flex items-center justify-center transition-colors duration-200"
-                  aria-label={`ما را در ${social.name} دنبال کنید`}
+                  className="w-9 h-9 bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] hover:border-[#484f58] rounded-lg flex items-center justify-center transition-all duration-200 group"
+                  aria-label={social.name}
                 >
-                  <Icon name={social.icon} size={18} aria-hidden="true" />
+                  <Icon 
+                    name={social.icon} 
+                    size={16} 
+                    className="text-gray-400 group-hover:text-[#58a6ff] transition-colors" 
+                  />
                 </a>
               ))}
             </div>
           </div>
 
+          {/* Navigation sections */}
           {footerSections.map((section, index) => (
             <div key={index} className="space-y-4">
-              <h3 className="text-lg font-semibold text-white mb-4">{section.title}</h3>
-              <ul className="space-y-3">
+              <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
+                {section.title}
+              </h3>
+              <ul className="space-y-2.5">
                 {section.links.map((link, linkIndex) => (
                   <li key={linkIndex}>
                     <button
                       onClick={() => handleLinkClick(link.path)}
-                      className="text-slate-300 hover:text-indigo-400 transition-colors duration-200 text-sm"
+                      className="text-sm text-gray-400 hover:text-[#58a6ff] transition-colors duration-150 inline-flex items-center gap-1 group"
                     >
-                      {link.name}
+                      <span>{link.name}</span>
+                      <Icon 
+                        name="ArrowRight" 
+                        size={12} 
+                        className="opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200" 
+                      />
                     </button>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
+        </div>
 
-          <div className="hidden lg:flex justify-center lg:justify-end" dir="rtl">
-            <picture>
-              <source srcSet="/right-hand-low.webp" media="(max-width: 1023px)" width={80} height={80} />
-              <source srcSet="/right-hand.webp" media="(min-width: 1024px)" width={160} height={160} />
-              <Image
-                src="/right-hand.webp"
-                alt="آیکون دست راست PixelStackیک"
-                width={160}
-                height={160}
-                className="object-contain"
-                loading="lazy"
+        {/* Newsletter section */}
+        <div className="border-t border-[#21262d] pt-12 pb-12">
+          <div className="max-w-2xl mx-auto text-center space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#1f6feb]/10 border border-[#1f6feb]/20 rounded-full mb-2">
+              <Icon name="Mail" size={14} className="text-[#58a6ff]" />
+              <span className="text-xs font-medium text-[#58a6ff]">Stay Updated</span>
+            </div>
+            <h3 className="text-2xl font-bold text-white">Subscribe to our newsletter</h3>
+            <p className="text-sm text-gray-400 max-w-md mx-auto">
+              Get the latest updates, articles, and resources delivered to your inbox weekly.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto mt-6">
+              <input
+                type="email"
+                placeholder="Enter your email"
+                className="flex-1 px-4 py-2.5 bg-[#0d1117] border border-[#30363d] hover:border-[#484f58] focus:border-[#1f6feb] focus:ring-2 focus:ring-[#1f6feb]/20 rounded-lg text-sm text-white placeholder-gray-500 outline-none transition-all duration-200"
               />
-            </picture>
+              <button
+                className="px-6 py-2.5 bg-[#238636] hover:bg-[#2ea043] text-white text-sm font-semibold rounded-lg transition-colors duration-200 inline-flex items-center justify-center gap-2 shadow-lg shadow-[#238636]/20"
+              >
+                <span>Subscribe</span>
+                <Icon name="ArrowRight" size={16} />
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-slate-700">
+        {/* Bottom bar */}
+        <div className="border-t border-[#21262d] pt-8">
           <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
-            <div>
-              <h4 className="text-lg font-semibold text-white mb-4">گواهینامه‌ها و مجوزها</h4>
-              <div className="flex flex-wrap gap-6">
-                {certificates.map((cert, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <Icon name={cert.icon} size={20} className="text-indigo-400" aria-hidden="true" />
-                    <span className="text-sm text-slate-300">{cert.name}</span>
-                  </div>
+            <div className="flex flex-col sm:flex-row items-center gap-4 text-xs text-gray-500">
+              <span>© {currentYear} {BRAND_CONFIG.name}. All rights reserved.</span>
+              <div className="flex items-center gap-4">
+                {["Privacy", "Terms", "Security", "Status"].map((item, idx) => (
+                  <React.Fragment key={item}>
+                    {idx > 0 && <span className="text-[#30363d]">•</span>}
+                    <button
+                      className="hover:text-[#58a6ff] transition-colors duration-150"
+                      onClick={() => handleLinkClick(`/${item.toLowerCase()}`)}
+                    >
+                      {item}
+                    </button>
+                  </React.Fragment>
                 ))}
               </div>
             </div>
 
-            <div className="text-center lg:text-right w-full lg:w-auto">
-              <h4 className="text-lg font-semibold text-white mb-4">عضویت در خبرنامه</h4>
-              <div className="flex flex-col sm:flex-row gap-2 max-w-md mx-auto lg:mx-0">
-                <input
-                  type="email"
-                  placeholder="ایمیل شما"
-                  className="px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all duration-200 w-full"
-                  aria-label="ایمیل برای عضویت در خبرنامه"
-                />
-                <Button
-                  variant="primary"
-                  size="sm"
-                  iconName="Send"
-                  iconPosition="left"
-                  className="w-full sm:w-auto"
-                >
-                  عضویت
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-slate-700 bg-slate-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
-            <div className="flex flex-col lg:flex-row items-center gap-4 text-sm text-slate-400">
-              <span>© {currentYear} PixelStackیک. تمامی حقوق محفوظ است.</span>
-              <div className="flex items-center gap-4">
-                <button
-                  className="hover:text-indigo-400 transition-colors duration-200"
-                  onClick={() => handleLinkClick("/privacy")}
-                >
-                  حریم خصوصی
-                </button>
-                <span>|</span>
-                <button
-                  className="hover:text-indigo-400 transition-colors duration-200"
-                  onClick={() => handleLinkClick("/terms")}
-                >
-                  شرایط استفاده
-                </button>
-                <span>|</span>
-                <button
-                  className="hover:text-indigo-400 transition-colors duration-200"
-                  onClick={() => handleLinkClick("/rules")}
-                >
-                  قوانین سایت
-                </button>
-              </div>
-            </div>
-
-            <div dir="ltr" className="flex items-center justify-center py-4 text-center" style={{ backgroundColor: "rgb(15 23 42)" }}>
-              <span className="text-sm font-light tracking-tight text-gray-300">
-                Handcrafted with precision by
-              </span>
-              <Icon name="Heart" size={20} className="text-red-500 mx-2 animate-pulse" aria-hidden="true" />
-              <span className="text-xl md:text-2xl font-mono font-bold text-blue-400 ml-2">
-                Matin Sanei
-              </span>
-              <span className="text-sm font-light tracking-tight text-gray-300 ml-2">
-                for Ghaem Plast.
-              </span>
+            {/* Built by badge */}
+            <div className="flex items-center gap-2 px-4 py-2 bg-[#161b22] border border-[#30363d] rounded-lg">
+              <span className="text-xs text-gray-500">Built with</span>
+              <Icon name="Heart" size={14} className="text-red-500 animate-pulse" />
+              <span className="text-xs text-gray-500">by</span>
+              <span className="text-xs font-semibold text-[#58a6ff]">Matin Sanei</span>
             </div>
           </div>
         </div>
