@@ -342,10 +342,11 @@ const PluginDashboard = () => {
               Upload Component
             </button>
             <button
+              onClick={() => window.location.href = '/plugin-installer'}
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
             >
               <Plus size={16} />
-              Add Plugin
+              Install Plugin
             </button>
           </div>
         </div>
