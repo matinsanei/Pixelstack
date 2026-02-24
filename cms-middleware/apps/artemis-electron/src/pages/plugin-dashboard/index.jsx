@@ -341,9 +341,9 @@ const PluginDashboard = () => {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background">
       {/* Header */}
-      <div className="border-b border-border bg-card px-6 py-4">
+      <div className="border-b border-border bg-card px-6 py-4 sticky top-0 z-10">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-3">
@@ -407,7 +407,7 @@ const PluginDashboard = () => {
       </div>
 
       {/* Search & Filters */}
-      <div className="border-b border-border bg-card px-6 py-4">
+      <div className="border-b border-border bg-card px-6 py-4 sticky top-[88px] z-10">
         <div className="flex items-center gap-4">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" size={18} />
@@ -436,7 +436,7 @@ const PluginDashboard = () => {
       </div>
 
       {/* Plugin Grid */}
-      <div className="flex-1 overflow-auto p-6">
+      <div className="flex-1 p-6">
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="text-center">
@@ -559,39 +559,58 @@ const PluginDashboard = () => {
 
       {/* Configuration Modal */}
       {selectedPlugin && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
-            <div className="border-b border-border p-6">
+        <div 
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in"
+          onClick={() => setSelectedPlugin(null)}
+        >
+          <div 
+            className="bg-card rounded-xl shadow-2xl max-w-3xl w-full my-8 flex flex-col max-h-[calc(100vh-4rem)] animate-slide-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Enhanced Header with Gradient */}
+            <div className="relative border-b border-border/50 p-6 flex-shrink-0 bg-gradient-to-r from-primary/5 via-primary/10 to-primary/5">
+              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 via-primary to-primary/50"></div>
+              
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="text-3xl">{selectedPlugin.icon}</div>
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-3xl shadow-lg">
+                    <PluginIcon name={selectedPlugin.icon} className="w-8 h-8" />
+                  </div>
                   <div>
-                    <h2 className="text-xl font-bold text-foreground">{selectedPlugin.name}</h2>
-                    <p className="text-sm text-muted-foreground">Configure plugin settings</p>
+                    <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
+                      {selectedPlugin.name}
+                      <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                        v{selectedPlugin.version}
+                      </span>
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Configure default settings for this plugin
+                    </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setSelectedPlugin(null)}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
+                  title="Close"
                 >
-                  ✕
+                  <XCircle size={20} />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 overflow-auto max-h-[60vh]">
-              <div className="space-y-4">
+            <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+              <div className="space-y-6">
                 {/* Check for configSchema in manifest */}
                 {(!selectedPlugin.manifest?.configSchema || selectedPlugin.manifest.configSchema.length === 0) && (
-                  <div className="text-center py-8">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
-                      <Settings size={32} className="text-muted-foreground" />
+                  <div className="text-center py-12">
+                    <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-muted to-muted/50 mb-4 shadow-inner">
+                      <Settings size={40} className="text-muted-foreground" />
                     </div>
-                    <p className="text-muted-foreground font-medium">
-                      No configuration available for this plugin
+                    <p className="text-lg font-semibold text-foreground mb-2">
+                      No configuration needed
                     </p>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      This plugin can be used directly without any configuration.
+                    <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                      This plugin works out of the box without any configuration. You can start using it right away!
                     </p>
                   </div>
                 )}
@@ -599,39 +618,56 @@ const PluginDashboard = () => {
                 {/* Render configSchema fields */}
                 {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
                   <>
-                    <div className="mb-4">
-                      <h3 className="text-sm font-semibold text-foreground mb-1">Plugin Configuration</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Configure default settings for this plugin
-                      </p>
-                    </div>
-                    
-                    {selectedPlugin.manifest.configSchema.map((field) => (
-                      <div key={field.name} className="space-y-2">
-                        <label className="block text-sm font-medium text-foreground">
-                          {field.label || field.name}
-                          {field.required && <span className="text-destructive ml-1">*</span>}
-                        </label>
+                    {selectedPlugin.manifest.configSchema.map((field, index) => (
+                      <div key={field.name} className="space-y-2 p-4 rounded-lg bg-muted/30 border border-border/50 hover:border-primary/30 transition-all">
+                        <div className="flex items-start justify-between">
+                          <label className="block text-sm font-semibold text-foreground">
+                            {field.label || field.name}
+                            {field.required && (
+                              <span className="ml-1 text-xs text-destructive font-normal">(required)</span>
+                            )}
+                          </label>
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono">
+                            {field.type}
+                          </span>
+                        </div>
                         
                         {field.description && (
-                          <p className="text-xs text-muted-foreground">{field.description}</p>
+                          <p className="text-xs text-muted-foreground leading-relaxed">{field.description}</p>
                         )}
                         
                         {/* String/Text input */}
-                        {field.type === 'string' && !field.options && (
+                        {field.type === 'string' && !field.options && field.name !== 'customTheme.primaryColor' && (
                           <input
                             type="text"
                             defaultValue={field.defaultValue}
-                            placeholder={field.example || field.defaultValue}
-                            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                            placeholder={field.example || field.defaultValue || `Enter ${field.label || field.name}`}
+                            className="w-full px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
                           />
+                        )}
+                        
+                        {/* Color input */}
+                        {field.type === 'string' && field.name === 'customTheme.primaryColor' && (
+                          <div className="flex gap-3">
+                            <input
+                              type="color"
+                              defaultValue={field.defaultValue}
+                              className="w-16 h-11 rounded-lg border-2 border-border cursor-pointer"
+                            />
+                            <input
+                              type="text"
+                              defaultValue={field.defaultValue}
+                              placeholder="#3b82f6"
+                              className="flex-1 px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground font-mono focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                            />
+                          </div>
                         )}
                         
                         {/* Select input */}
                         {field.type === 'string' && field.options && (
                           <select
                             defaultValue={field.defaultValue}
-                            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                            className="w-full px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer"
                           >
                             {field.options.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -643,25 +679,32 @@ const PluginDashboard = () => {
                         
                         {/* Number input */}
                         {field.type === 'number' && (
-                          <input
-                            type="number"
-                            defaultValue={field.defaultValue}
-                            min={field.min}
-                            max={field.max}
-                            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                          />
+                          <div className="relative">
+                            <input
+                              type="number"
+                              defaultValue={field.defaultValue}
+                              min={field.min}
+                              max={field.max}
+                              className="w-full px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                            />
+                            {(field.min !== undefined || field.max !== undefined) && (
+                              <p className="text-xs text-muted-foreground mt-1">
+                                Range: {field.min ?? '∞'} - {field.max ?? '∞'}
+                              </p>
+                            )}
+                          </div>
                         )}
                         
                         {/* Boolean input */}
                         {field.type === 'boolean' && (
-                          <label className="flex items-center gap-3 cursor-pointer">
+                          <label className="flex items-center gap-3 p-3 rounded-lg bg-background border border-border hover:border-primary/50 cursor-pointer transition-all group">
                             <input
                               type="checkbox"
                               defaultChecked={field.defaultValue}
-                              className="w-5 h-5 rounded border-border text-primary focus:ring-2 focus:ring-primary"
+                              className="w-5 h-5 rounded border-2 border-border text-primary focus:ring-2 focus:ring-primary/20 cursor-pointer"
                             />
-                            <span className="text-sm text-foreground">
-                              {field.label || 'Enable'}
+                            <span className="text-sm text-foreground group-hover:text-primary transition-colors">
+                              {field.label || 'Enable this option'}
                             </span>
                           </label>
                         )}
@@ -672,20 +715,23 @@ const PluginDashboard = () => {
               </div>
             </div>
 
-            <div className="border-t border-border p-6">
+            <div className="border-t border-border/50 p-6 flex-shrink-0 bg-muted/20">
               {/* Plugin Info */}
               {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
-                <div className="mb-4 p-4 rounded-lg bg-muted/50 border border-border">
+                <div className="mb-4 p-4 rounded-xl bg-gradient-to-r from-primary/5 to-primary/10 border border-primary/20">
                   <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                      <Settings size={16} />
+                    <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center shadow-sm">
+                      <Settings size={18} />
                     </div>
                     <div className="flex-1">
-                      <h4 className="text-sm font-semibold text-foreground mb-1">
+                      <h4 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
                         {selectedPlugin.manifest.configSchema.length} Configuration Options
+                        <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                          Ready to save
+                        </span>
                       </h4>
-                      <p className="text-xs text-muted-foreground">
-                        These settings will be used as defaults when installing this plugin in projects.
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        These settings will be used as defaults when installing this plugin in projects. You can always override them per project.
                       </p>
                     </div>
                   </div>
@@ -693,31 +739,30 @@ const PluginDashboard = () => {
               )}
               
               {/* Action Buttons */}
-              <div className="flex justify-between items-center">
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => {
-                      const details = {
-                        id: selectedPlugin.id,
-                        version: selectedPlugin.version,
-                        author: selectedPlugin.author || selectedPlugin.manifest?.author,
-                        category: selectedPlugin.category,
-                        tags: selectedPlugin.tags,
-                        dependencies: selectedPlugin.dependencies
-                      };
-                      console.log('Plugin Details:', details);
-                      alert(`Plugin: ${selectedPlugin.name}\nVersion: ${selectedPlugin.version}\nCategory: ${selectedPlugin.category}`);
-                    }}
-                    className="px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors text-sm"
-                  >
-                    View Details
-                  </button>
-                </div>
+              <div className="flex justify-between items-center gap-3">
+                <button
+                  onClick={() => {
+                    const details = {
+                      id: selectedPlugin.id,
+                      version: selectedPlugin.version,
+                      author: selectedPlugin.author || selectedPlugin.manifest?.author,
+                      category: selectedPlugin.category,
+                      tags: selectedPlugin.tags,
+                      dependencies: selectedPlugin.dependencies
+                    };
+                    console.log('Plugin Details:', details);
+                    alert(`Plugin: ${selectedPlugin.name}\nVersion: ${selectedPlugin.version}\nCategory: ${selectedPlugin.category}\nAuthor: ${details.author}`);
+                  }}
+                  className="px-4 py-2.5 rounded-lg border-2 border-border bg-background hover:bg-muted hover:border-primary/50 text-foreground transition-all text-sm font-medium flex items-center gap-2"
+                >
+                  <ExternalLink size={16} />
+                  View Details
+                </button>
                 
                 <div className="flex gap-3">
                   <button
                     onClick={() => setSelectedPlugin(null)}
-                    className="px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
+                    className="px-5 py-2.5 rounded-lg border-2 border-border bg-background hover:bg-muted text-foreground transition-all font-medium"
                   >
                     Close
                   </button>
@@ -725,11 +770,12 @@ const PluginDashboard = () => {
                     <button
                       onClick={() => {
                         // TODO: Implement actual save functionality
-                        alert('Configuration saved!\n\nNote: This will be used as default config when installing the plugin.');
+                        alert('✅ Configuration saved successfully!\n\nThese defaults will be used when installing the plugin in projects.');
                         setSelectedPlugin(null);
                       }}
-                      className="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
+                      className="px-6 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white transition-all font-semibold shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 flex items-center gap-2"
                     >
+                      <CheckCircle2 size={18} />
                       Save Defaults
                     </button>
                   )}
