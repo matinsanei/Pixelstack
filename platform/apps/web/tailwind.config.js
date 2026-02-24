@@ -115,6 +115,7 @@ module.exports = {
       animation: {
         shimmer: 'shimmer 1.8s infinite linear',
         shine: 'shine 2s infinite linear',
+        'fade-in-up': 'fadeInUp 0.7s ease-out forwards',
       },
       keyframes: {
         shimmer: {
@@ -124,6 +125,16 @@ module.exports = {
         shine: {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(100%)' },
+        },
+        fadeInUp: {
+          '0%': { 
+            opacity: '0',
+            transform: 'translateY(20px)'
+          },
+          '100%': { 
+            opacity: '1',
+            transform: 'translateY(0)'
+          },
         },
       },
       transitionTimingFunction: {
