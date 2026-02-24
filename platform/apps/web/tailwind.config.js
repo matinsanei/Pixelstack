@@ -114,11 +114,16 @@ module.exports = {
       },
       animation: {
         shimmer: 'shimmer 1.8s infinite linear',
+        shine: 'shine 2s infinite linear',
       },
       keyframes: {
         shimmer: {
           '0%': { backgroundPosition: '-500px 0' },
           '100%': { backgroundPosition: '500px 0' },
+        },
+        shine: {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(100%)' },
         },
       },
       transitionTimingFunction: {

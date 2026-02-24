@@ -1,18 +1,13 @@
-// src/pages/auth/forms/OtpForm.tsx
-
 import React, { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation'; // ✅ استفاده از useRouter از next/navigation
-import { FiPhone } from 'react-icons/fi';
-import Button from '@/components/ui/Button'; // ✅ استفاده از مسیر کوتاه
-import { useAuth } from '@/contexts/AuthContext'; // ✅ استفاده از مسیر کوتاه
+import { useRouter } from 'next/navigation';
+import { FiShield } from 'react-icons/fi';
+import { useAuth } from '@/contexts/AuthContext';
 import api from '@/services/api';
-import { toast } from 'sonner';
+import toast from 'react-hot-toast';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
 
-// --- تعریف انواع (Types) برای TypeScript ---
-
 interface OtpFormProps {
-  identifier: string; // شماره تلفن یا ایمیل
+  identifier: string;
 }
 
 interface VerifyResponse {
@@ -31,7 +26,7 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
     async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       if (code.length !== 6) {
-        return toast.error('کد باید ۶ رقمی باشد.');
+        return toast.error('Code must be 6 digits.');
       }
       
       setIsLoading(true);
@@ -52,13 +47,13 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
           router.push(`/complete-profile?token=${token}`);
         } else if (accessToken) {
           await login(accessToken);
-          toast.success('ورود موفقیت‌آمیز!');
+          toast.success('Successfully signed in!');
           router.push('/dashboard');
         } else {
-          toast.error('پاسخ سرور نامعتبر است.');
+          toast.error('Invalid server response.');
         }
       } catch {
-        toast.error('کد وارد شده صحیح نیست.');
+        toast.error('Invalid verification code.');
       } finally {
         setIsLoading(false);
       }
@@ -67,46 +62,61 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
   );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6" aria-labelledby="otp-heading">
-      <div className="mb-4 text-center">
-        <FiPhone size={32} className="text-blue-600 mb-2 mx-auto" aria-hidden="true" />
-        <h3 id="otp-heading" className="text-xl font-bold text-blue-800">کد تایید را وارد کنید</h3>
-        <p className="text-center text-sm text-gray-500 mt-2">
-          کد ۶ رقمی ارسال شده به <span dir="ltr">{identifier}</span> را وارد کنید.
+    <div>
+      <div className="text-center mb-6">
+        <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 dark:bg-blue-900/30 rounded-full mb-4">
+          <FiShield size={32} className="text-blue-600 dark:text-blue-400" />
+        </div>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Enter verification code</h2>
+        <p className="text-gray-600 dark:text-gray-400">
+          We sent a 6-digit code to <span className="font-semibold text-gray-900 dark:text-white">{identifier}</span>
         </p>
       </div>
-      <input
-        type="text"
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        placeholder="------"
-        maxLength={6}
-        className="input input-bordered w-full max-w-[90vw] sm:max-w-[360px] text-center tracking-[1em] border-gray-300 rounded-lg bg-gray-50 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-600"
-        required
-        aria-label="کد تأیید ۶ رقمی"
-      />
-      <Button
-        type="submit"
-        variant="primary"
-        size="lg"
-        fullWidth
-        loading={isLoading}
-        className="font-semibold text-base h-10 bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-        aria-label="تأیید و ادامه"
-      >
-        {isLoading ? 'در حال بررسی...' : 'تأیید و ادامه'}
-      </Button>
-      <div className="text-center">
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label htmlFor="otp-code" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Verification Code
+          </label>
+          <input
+            id="otp-code"
+            type="text"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            placeholder="000000"
+            maxLength={6}
+            className="w-full px-4 py-3 rounded-xl bg-white dark:bg-gray-800
+                     border border-gray-300 dark:border-gray-700
+                     text-gray-900 dark:text-white text-center text-2xl tracking-widest
+                     focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                     transition-all"
+            required
+            autoFocus
+            aria-label="6-digit verification code"
+          />
+        </div>
+
         <button
-          type="button"
-          className="text-gray-700 hover:text-gray-800 text-sm font-medium"
-          onClick={() => router.back()} // ✅ استفاده از router.back()
-          aria-label="بازگشت به فرم قبلی"
+          type="submit"
+          className="w-full rounded-xl py-3 px-4 bg-blue-600 hover:bg-blue-700
+                   text-white font-semibold shadow-lg hover:shadow-xl
+                   transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          disabled={isLoading}
         >
-          بازگشت
+          {isLoading ? (
+            <span className="flex items-center justify-center gap-2">
+              <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              Verifying...
+            </span>
+          ) : (
+            'Verify & Continue'
+          )}
         </button>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 };
 
