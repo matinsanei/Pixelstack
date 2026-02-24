@@ -206,14 +206,18 @@ const PluginDashboard = () => {
           description: p.description || 'No description',
           version: p.version || '1.0.0',
           author: p.author || 'Unknown',
-          status: 'active', // Default status
+          status: p.status || 'active',
           icon: p.icon || '📦',
           category: p.category || 'general',
+          tags: p.tags || [],
           props: p.props || [],
-          dependencies: [],
-          hooks: []
+          dependencies: p.dependencies || [],
+          hooks: [],
+          manifest: p.manifest || null,  // ✅ اضافه شد!
+          config: p.config || {}
         }));
         setPlugins(mappedPlugins);
+        console.log('✅ Plugins loaded with manifest:', mappedPlugins.filter(p => p.manifest).length);
       }
     } catch (error) {
       console.error('Failed to load plugins:', error);
