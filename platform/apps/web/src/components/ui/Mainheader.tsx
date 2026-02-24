@@ -83,8 +83,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
   const top = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [8, 0]);
   const leftRight = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [16, 0]);
-  const height = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [64, 48]);
+  const height = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [64, 56]);
   const borderRadius = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [8, 0]);
+  const innerPadding = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [6, 2]);
 
   const [isHidden, setIsHidden] = useState(false);
   const HIDE_THRESHOLD = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION + SCROLL_CONFIG.STICKY_DURATION;
@@ -216,7 +217,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
     },
   ];
 
-  const userName = user?.authMethods?.email?.email.split('@')[0] || user?.username || "کاربر";
+  // بهبود یافته: چک کردن وجود user و اطلاعات آن
+  const userName = user 
+    ? (user.authMethods?.email?.email?.split('@')[0] || user.username || "کاربر")
+    : null;
 
   let headerStyle: React.CSSProperties = {
     willChange: "top, left, right, height, transform, opacity, borderRadius",
@@ -224,10 +228,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
   switch (effectiveVariant) {
     case "sticky":
-      headerStyle = { ...headerStyle, top: 0, left: 0, right: 0, height: 48, borderRadius: 0 };
+      headerStyle = { ...headerStyle, top: 0, left: 0, right: 0, height: 56, borderRadius: 0 };
       break;
     case "floating":
-      headerStyle = { ...headerStyle, top: 8, left: 16, right: 16, height: 48, borderRadius: 8 };
+      headerStyle = { ...headerStyle, top: 8, left: 16, right: 16, height: 64, borderRadius: 8 };
       break;
     case "dynamic":
     default:
@@ -238,7 +242,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>
       <motion.header
-        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/80 dark:bg-gray-900/85 border-b border-gray-200/50 dark:border-white/10 shadow-sm dark:shadow-gray-950/50 transition-all duration-300"
+        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/95 dark:bg-gray-950/95 border-b border-gray-200/80 dark:border-gray-800/80 shadow-sm dark:shadow-gray-950/50 transition-all duration-300"
         style={{
           ...headerStyle,
           borderWidth: 0,
@@ -247,25 +251,31 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
           right: effectiveVariant === "dynamic" ? leftRight : headerStyle.right,
           height: effectiveVariant === "dynamic" ? height : headerStyle.height,
           borderRadius: effectiveVariant === "dynamic" ? borderRadius : headerStyle.borderRadius,
+          paddingTop: effectiveVariant === "dynamic" ? innerPadding : undefined,
+          paddingBottom: effectiveVariant === "dynamic" ? innerPadding : undefined,
         }}
         animate={{ y: effectiveVariant === "dynamic" && isHidden ? "-110%" : "0%" }}
         transition={prefersReducedMotion() ? { duration: 0.05 } : { duration: 0.25, ease: [0.64, 0, 0.36, 1] }}
         role="banner"
       >
-        <div className="max-w-screen-2xl mx-auto sm:pr-0 md:pr-1 flex items-center h-full">
+        <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
           {!isMobile && (
             <>
-              <div className="flex items-center gap-4">
+              {/* Logo Section */}
+              <div className="flex items-center flex-shrink-0">
                 <Logo />
               </div>
 
-              <div className="flex items-center justify-right pr-3 gap-2 flex-grow">
+              {/* Navigation Section */}
+              <div className="flex items-center flex-grow">
                 <NavBar />
               </div>
 
-              <div className="flex items-center gap-4">
+              {/* Actions Section */}
+              <div className="flex items-center gap-2.5 flex-shrink-0">
+                {/* Search Bar */}
                 <div className="relative" ref={searchContainerRef}>
-                  <div className={`relative transition-all duration-200 ${searchOpen ? 'w-[400px]' : 'w-[200px]'}`}>
+                  <div className={`relative transition-all duration-300 ${searchOpen ? 'w-[380px]' : 'w-[240px]'}`}>
                     <input
                       ref={inputRef}
                       type="text"
@@ -273,19 +283,26 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                       onChange={(e) => setSearchValue(e.target.value)}
                       onFocus={() => setSearchOpen(true)}
                       placeholder="جستجو در محصولات..."
-                      className="w-full h-10 pl-12 pr-4 text-sm bg-gray-50/80 dark:bg-gray-800/50 border border-gray-200/50 dark:border-gray-700/50 
+                      className="w-full h-10 pl-11 pr-3.5 text-sm 
+                               bg-gray-100/90 dark:bg-gray-900/90 
+                               border border-gray-300/60 dark:border-gray-700/60 
+                               text-gray-900 dark:text-gray-100
+                               placeholder:text-gray-500 dark:placeholder:text-gray-400
                                rounded-xl transition-all duration-200 outline-none
-                               hover:bg-white dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600
-                               focus:bg-white dark:focus:bg-gray-800 focus:border-blue-400 dark:focus:border-blue-500 focus:ring-2 focus:ring-blue-400/20"
+                               hover:bg-gray-50 dark:hover:bg-gray-900 
+                               hover:border-gray-400 dark:hover:border-gray-600
+                               focus:bg-white dark:focus:bg-gray-900 
+                               focus:border-blue-500 dark:focus:border-blue-400 
+                               focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
                     />
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                      <Icon name="Search" size={18} className="text-gray-400" />
+                    <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                      <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
                       {searchValue && (
                         <button
                           onClick={() => setSearchValue("")}
-                          className="p-1 hover:bg-gray-200/70 dark:hover:bg-gray-700/70 rounded-full transition-colors"
+                          className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors"
                         >
-                          <Icon name="X" size={14} className="text-gray-500" />
+                          <Icon name="X" size={13} className="text-gray-500 dark:text-gray-400" />
                         </button>
                       )}
                     </div>
@@ -293,18 +310,24 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
                   {/* Suggestions Dropdown */}
                   {searchOpen && suggestions.length > 0 && (
-                    <div className="absolute top-full left-0 right-0 mt-2 py-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-200/50 dark:border-gray-700/50 
-                                shadow-lg backdrop-blur-xl backdrop-saturate-150 z-50">
+                    <div className="absolute top-full left-0 right-0 mt-2 py-2 
+                                  bg-white dark:bg-gray-900 
+                                  rounded-xl border border-gray-200 dark:border-gray-700 
+                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50">
                       {suggestions.map((sugg, idx) => (
                         <div
                           key={`${sugg.type}-${sugg.label}-${idx}`}
                           onClick={() => handleSuggestionClick(sugg)}
-                          className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors
-                                    ${selectedIndex === idx ? 'bg-gray-100 dark:bg-gray-700/50' : 'hover:bg-gray-50 dark:hover:bg-gray-700/30'}`}
+                          className={`flex items-center gap-3 px-4 py-3 cursor-pointer transition-colors
+                                    ${selectedIndex === idx 
+                                      ? 'bg-blue-50 dark:bg-blue-900/20' 
+                                      : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'}`}
                         >
-                          <Icon name={sugg.icon} size={18} className="text-gray-500" />
-                          <div>
-                            <div className="text-sm font-medium text-gray-700 dark:text-gray-200">{sugg.label}</div>
+                          <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
+                            <Icon name={sugg.icon} size={18} className="text-gray-600 dark:text-gray-300" />
+                          </div>
+                          <div className="flex-grow">
+                            <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.label}</div>
                             <div className="text-xs text-gray-500 dark:text-gray-400">
                               {sugg.type === 'product' ? 'محصول' : 'دسته‌بندی'}
                             </div>
@@ -313,9 +336,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                             <Image
                               src={sugg.image}
                               alt={sugg.label}
-                              width={40}
-                              height={40}
-                              className="rounded-lg object-cover ml-auto"
+                              width={48}
+                              height={48}
+                              className="rounded-lg object-cover border border-gray-200 dark:border-gray-700"
                               unoptimized
                             />
                           )}
@@ -325,20 +348,32 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                   )}
                 </div>
 
+                {/* Cart Button - Always Visible */}
+                <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+
+                {/* Theme Switcher */}
                 <ThemeSwitcher />
 
-                {user ? (
+                {/* User Menu / Login */}
+                {user && userName ? (
                   <div className="relative" ref={menuRef}>
                     <motion.button
                       onClick={() => setMenuOpen(!menuOpen)}
-                      className="text-sm font-semibold text-gray-700 whitespace-nowrap px-3 py-1.5 rounded-md bg-gray-100 border-gray-200 hover:bg-gray-200 transition-colors"
+                      className="flex items-center gap-2 px-3.5 py-2 
+                               bg-gray-900 dark:bg-gray-100 
+                               text-white dark:text-gray-900 
+                               hover:bg-gray-800 dark:hover:bg-gray-200 
+                               rounded-xl transition-all duration-200 
+                               font-medium text-sm shadow-sm
+                               border border-gray-800 dark:border-gray-200"
                       initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
                       transition={prefersReducedMotion() ? { duration: 0.05 } : { duration: 0.1 }}
                       aria-expanded={menuOpen}
                       aria-controls="user-menu"
                     >
-                      {userName}
+                      <Icon name="User" size={16} />
+                      <span className="whitespace-nowrap max-w-[120px] truncate">{userName}</span>
                     </motion.button>
                     <UserMenu
                       menuOpen={menuOpen}
@@ -349,13 +384,18 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 ) : (
                   <button
                     onClick={() => router.push("/auth")}
-                    className="text-sm font-semibold text-gray-700 hover:bg-gray-100 px-4 py-2 rounded-md transition-colors flex items-center justify-center"
+                    className="flex items-center gap-2 px-3.5 py-2 
+                             bg-gray-900 dark:bg-gray-100 
+                             text-white dark:text-gray-900 
+                             hover:bg-gray-800 dark:hover:bg-gray-200 
+                             rounded-xl transition-all duration-200 
+                             font-medium text-sm shadow-sm
+                             border border-gray-800 dark:border-gray-200"
                   >
-                    <Icon name="User" size={18} />
+                    <Icon name="User" size={16} />
+                    <span>ورود</span>
                   </button>
                 )}
-
-                {user && <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />}
               </div>
             </>
           )}
@@ -365,28 +405,37 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
               initial={{ opacity: 0, y: -20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.3, ease: "easeOut" }}
-              className="flex items-center w-full py-2 px-2"
+              className="flex items-center w-full py-2 px-3 gap-2"
             >
+              {/* Logo */}
               <motion.div
                 initial={{ opacity: 0, x: 10 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
                 onClick={() => router.push("/")}
                 aria-label="صفحه اصلی PixelStack"
-                className="ml-2 flex-shrink-0"
+                className="flex-shrink-0"
               >
-                <div className="rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center w-9 h-9">
-                  <Icon name="Package" size={18} className="text-gray-700 dark:text-gray-300" />
+                <div className="rounded-xl bg-gray-900 dark:bg-gray-100 flex items-center justify-center w-10 h-10 shadow-sm">
+                  <Icon name="Package" size={20} className="text-white dark:text-gray-900" />
                 </div>
-              </motion.div>              <form onSubmit={handleSearchSubmit} className="flex-grow relative basis-0 mx-2">
+              </motion.div>
+
+              {/* Search Bar */}
+              <form onSubmit={handleSearchSubmit} className="flex-grow relative">
                 <input
                   ref={inputRef}
                   type="text"
                   placeholder="جستجو..."
-                  className="w-full h-10 pl-10 pr-3 outline-none text-sm bg-gray-100/80 dark:bg-gray-800/50 
-                           rounded-lg transition-all duration-200 border border-gray-200/30 dark:border-gray-700/30
-                           focus:bg-white dark:focus:bg-gray-800 focus:border-blue-400 dark:focus:border-blue-500
-                           placeholder:text-gray-500 dark:placeholder:text-gray-400"
+                  className="w-full h-10 pl-10 pr-3 outline-none text-sm 
+                           bg-gray-100 dark:bg-gray-900 
+                           text-gray-900 dark:text-gray-100
+                           placeholder:text-gray-500 dark:placeholder:text-gray-400
+                           rounded-xl transition-all duration-200 
+                           border border-gray-300/60 dark:border-gray-700/60
+                           focus:bg-white dark:focus:bg-gray-900 
+                           focus:border-blue-500 dark:focus:border-blue-400 
+                           focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   onFocus={() => setSearchOpen(true)}
@@ -395,7 +444,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 <button
                   type={searchValue ? "button" : "submit"}
                   onClick={searchValue ? () => setSearchValue("") : undefined}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1.5 text-gray-500 dark:text-gray-400"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1.5 
+                           text-gray-500 dark:text-gray-400 
+                           hover:bg-gray-200 dark:hover:bg-gray-700 
+                           rounded-lg transition-colors"
                   aria-label={searchValue ? "پاک کردن متن" : "جستجو"}
                 >
                   {searchValue ? (
@@ -405,6 +457,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                   )}
                 </button>
               </form>
+
+              {/* Cart Button */}
+              <div className="flex-shrink-0">
+                <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+              </div>
             </motion.div>
           )}
         </div>

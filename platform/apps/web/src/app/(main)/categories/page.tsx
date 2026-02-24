@@ -1,431 +1,256 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useState } from 'react';
 import CategoriesTemplate from './template';
 import Image from 'next/image';
-
 import Icon from '@/components/AppIcon';
-import ProductCard from '@/components/ui/ProductCard';
+import { useRouter } from 'next/navigation';
 
-interface CategoryProduct {
+interface Category {
   id: string;
   name: string;
   slug: string;
-  price: string;
-  imageUrl: string;
-}
-
-// Product interface matching ProductCard expectations
-interface Product {
-  id: string;
-  name: string;
-  slug?: string;
-  image?: string;
-  price?: number;
-  originalPrice?: number;
-  rating?: number;
-  isAvailable?: boolean;
-  stock?: number;
-}
-
-interface SubCategory {
-  id: string;
-  name: string;
-  topProducts: CategoryProduct[];
-}
-
-interface MainCategory {
-  id: string;
-  name: string;
   icon: string;
-  subCategories: SubCategory[];
-}
-
-interface DrilldownData {
-  title: string;
+  image: string;
+  productCount: number;
   description: string;
-  mainCategories: MainCategory[];
 }
 
-// Mock data with hierarchical categories and top products
-const mockDrilldownData: DrilldownData = {
-  title: 'کاوش در دنیای محصولات ما',
-  description: 'از طریق دسته‌بندی‌های تخصصی ما، محصول مورد نظر خود را به راحتی پیدا کنید.',
-  mainCategories: [
-    {
-      id: 'main-1',
-      name: 'لوازم آشپزخانه',
-      icon: 'Coffee',
-      subCategories: [
-        { id: 'sub-1-1', name: 'ظروف پخت و پز', topProducts: [{ id: 'p1', name: 'سرویس قابلمه ۱۰ پارچه', slug: 'product-1', price: '۲,۵۰۰,۰۰۰ تومان', imageUrl: 'https://images.unsplash.com/photo-1590422558554-1b3d1b854374?q=80&w=3540' }] },
-        { id: 'sub-1-2', name: 'لوازم برقی کوچک', topProducts: [{ id: 'p2', name: 'مخلوط‌کن حرفه‌ای', slug: 'product-2', price: '۱,۸۰۰,۰۰۰ تومان', imageUrl: 'https://images.unsplash.com/photo-1582213793549-a78b4d455476?q=80&w=3540' }] },
-        { id: 'sub-1-3', name: 'ابزار آشپزی', topProducts: [] },
-      ],
-    },
-    {
-      id: 'main-2',
-      name: 'لوازم بهداشتی و حمام',
-      icon: 'Wind',
-      subCategories: [
-        { id: 'sub-2-1', name: 'سطل و فرچه', topProducts: [{ id: 'p3', name: 'ست سطل و فرچه استیل', slug: 'product-3', price: '۷۵۰,۰۰۰ تومان', imageUrl: 'https://images.unsplash.com/photo-1604719323714-3a71b2f0a103?q=80&w=3540' }] },
-        { id: 'sub-2-2', name: 'قفسه‌بندی حمام', topProducts: [{ id: 'p4', name: 'شلف ضد آب سه طبقه', slug: 'product-4', price: '۴۲۰,۰۰۰ تومان', imageUrl: 'https://images.unsplash.com/photo-1595461230282-5813f4166b3f?q=80&w=3540' }] },
-      ],
-    },
-    {
-      id: 'main-3',
-      name: 'اسباب بازی و سرگرمی',
-      icon: 'Smile',
-      subCategories: [
-        { id: 'sub-3-1', name: 'اسباب بازی‌های آموزشی', topProducts: [{ id: 'p5', name: 'پازل آموزشی', slug: 'product-5', price: '۳۵۰,۰۰۰ تومان', imageUrl: 'https://images.unsplash.com/photo-1586216876951-7e855e0e6c49?q=80&w=3540' }] },
-        { id: 'sub-3-2', name: 'عروسک‌ها', topProducts: [] },
-      ],
-    },
-    {
-      id: 'main-4',
-      name: 'مبلمان و دکوراسیون',
-      icon: 'Home',
-      subCategories: [
-        { id: 'sub-4-1', name: 'مبلمان فضای باز', topProducts: [{ id: 'p6', name: 'ست مبلمان باغی', slug: 'product-6', price: '۵,۰۰۰,۰۰۰ تومان', imageUrl: 'https://images.unsplash.com/photo-1617103984240-52063fb4e578?q=80&w=3540' }] },
-        { id: 'sub-4-2', name: 'دکور دیواری', topProducts: [] },
-      ],
-    },
-  ],
-};
-
-// Helper function to convert CategoryProduct to Product
-const convertToProduct = (categoryProduct: CategoryProduct): Product => {
-  // Extract numeric price from Persian string (remove تومان and convert to number)
-  const priceStr = categoryProduct.price.replace(/[^\d]/g, '');
-  const price = parseInt(priceStr, 10) || 0;
-  
-  return {
-    id: categoryProduct.id,
-    name: categoryProduct.name,
-    slug: categoryProduct.slug,
-    price: price,
-    image: categoryProduct.imageUrl,
-    isAvailable: true, // Default to available
-  };
-};
+const categories: Category[] = [
+  {
+    id: '1',
+    name: 'Gaming Mice',
+    slug: 'gaming-mice',
+    icon: 'Mouse',
+    image: 'https://images.unsplash.com/photo-1527814050087-3793815479db?w=800',
+    productCount: 45,
+    description: 'High-precision gaming mice with RGB lighting'
+  },
+  {
+    id: '2',
+    name: 'Gaming Keyboards',
+    slug: 'gaming-keyboards',
+    icon: 'Keyboard',
+    image: 'https://images.unsplash.com/photo-1595225476474-87563907a212?w=800',
+    productCount: 38,
+    description: 'Mechanical keyboards for competitive gaming'
+  },
+  {
+    id: '3',
+    name: 'Gaming Headsets',
+    slug: 'gaming-headsets',
+    icon: 'Headphones',
+    image: 'https://images.unsplash.com/photo-1599669454699-248893623440?w=800',
+    productCount: 52,
+    description: 'Immersive audio for gaming and streaming'
+  },
+  {
+    id: '4',
+    name: 'Gaming Monitors',
+    slug: 'gaming-monitors',
+    icon: 'Monitor',
+    image: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=800',
+    productCount: 29,
+    description: 'High refresh rate displays for smooth gameplay'
+  },
+  {
+    id: '5',
+    name: 'Gaming Chairs',
+    slug: 'gaming-chairs',
+    icon: 'Armchair',
+    image: 'https://images.unsplash.com/photo-1598550476439-6847785fcea6?w=800',
+    productCount: 18,
+    description: 'Ergonomic seating for long gaming sessions'
+  },
+  {
+    id: '6',
+    name: 'Streaming Equipment',
+    slug: 'streaming',
+    icon: 'Video',
+    image: 'https://images.unsplash.com/photo-1625948515291-69613efd103f?w=800',
+    productCount: 34,
+    description: 'Professional streaming gear and accessories'
+  },
+  {
+    id: '7',
+    name: 'PC Components',
+    slug: 'pc-components',
+    icon: 'Cpu',
+    image: 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?w=800',
+    productCount: 67,
+    description: 'Graphics cards, processors, and more'
+  },
+  {
+    id: '8',
+    name: 'Gaming Laptops',
+    slug: 'gaming-laptops',
+    icon: 'Laptop',
+    image: 'https://images.unsplash.com/photo-1603302576837-37561b2e2302?w=800',
+    productCount: 23,
+    description: 'Portable gaming powerhouses'
+  },
+  {
+    id: '9',
+    name: 'Controllers & Gamepads',
+    slug: 'controllers',
+    icon: 'Gamepad2',
+    image: 'https://images.unsplash.com/photo-1592840496694-26d035b52b48?w=800',
+    productCount: 41,
+    description: 'Console and PC gaming controllers'
+  },
+  {
+    id: '10',
+    name: 'Gaming Desks',
+    slug: 'gaming-desks',
+    icon: 'Table',
+    image: 'https://images.unsplash.com/photo-1595515106969-1ce29566ff1c?w=800',
+    productCount: 15,
+    description: 'Spacious desks for your gaming setup'
+  },
+  {
+    id: '11',
+    name: 'RGB Lighting',
+    slug: 'rgb-lighting',
+    icon: 'Lightbulb',
+    image: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800',
+    productCount: 28,
+    description: 'LED strips and ambient lighting'
+  },
+  {
+    id: '12',
+    name: 'Cable Management',
+    slug: 'cable-management',
+    icon: 'Cable',
+    image: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800',
+    productCount: 19,
+    description: 'Keep your setup clean and organized'
+  },
+];
 
 const CategoryExplorer: React.FC = () => {
-  const { title, description, mainCategories } = mockDrilldownData;
-  const [activeMainCategoryId, setActiveMainCategoryId] = useState<string | null>(null);
-  const [activeSubCategoryId, setActiveSubCategoryId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const router = useRouter();
 
-  // Activate the first main category on mount
-  useEffect(() => {
-    if (mainCategories.length > 0) {
-      setActiveMainCategoryId(mainCategories[0].id);
-    }
-  }, [mainCategories]);
-
-  // Memoize active categories to prevent unnecessary re-renders
-  const activeMainCategory = useMemo<MainCategory | undefined>(
-    () => mainCategories.find((cat) => cat.id === activeMainCategoryId),
-    [mainCategories, activeMainCategoryId]
+  const filteredCategories = categories.filter(category =>
+    category.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    category.description.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const activeSubCategory = useMemo<SubCategory | undefined>(
-    () => activeMainCategory?.subCategories.find((sub) => sub.id === activeSubCategoryId),
-    [activeMainCategory, activeSubCategoryId]
-  );
-
-  const productsToShow: Product[] = activeSubCategory?.topProducts.map(convertToProduct) || [];
-
-  // Handlers for category navigation
-  const handleSelectMainCategory = (id: string) => {
-    setActiveMainCategoryId(id);
-    setActiveSubCategoryId(null);
-  };
-
-  const handleSelectSubCategory = (id: string) => {
-    setActiveSubCategoryId(id);
+  const handleCategoryClick = (slug: string) => {
+    router.push(`/products?category=${slug}`);
   };
 
   return (
     <CategoriesTemplate>
-      <div
-        className="bg-gray-100 min-h-screen flex flex-col"
-        dir="rtl"
-        style={{
-          minHeight: '100dvh',
-          height: '100dvh',
-        }}
-      >
-        <div
-          className="flex-1 flex flex-col"
-          style={{
-            height: '100%',
-          }}
-        >
-          <div className="mx-auto w-full max-w-7xl lg:px-8 flex-1 flex flex-col relative pb-20">
-            {/* Explore Grid Mockup */}
-            <div className="hidden lg:block mb-12">
-              <h3 className="text-xl font-bold mb-2 text-gray-800">{title}</h3>
-              <p className="text-sm text-gray-600 mb-6">{description}</p>
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6">
-                {mainCategories.map((cat) => {
-                  // Pick first product image as preview, fallback to a default
-                  const previewImg = cat.subCategories[0]?.topProducts[0]?.imageUrl || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=3540';
-                  return (
-                    <div
-                      key={cat.id}
-                      className="group relative rounded-2xl overflow-hidden shadow-lg bg-white cursor-pointer transition-transform hover:scale-105 border border-gray-100"
-                      onClick={() => handleSelectMainCategory(cat.id)}
-                      style={{ minHeight: 220 }}
-                    >
-                      <div className="relative w-full h-40">
-                        <Image src={previewImg} alt={cat.name} fill className="object-cover group-hover:brightness-90 transition" unoptimized />
-                      </div>
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                      <div className="absolute bottom-0 left-0 right-0 p-4 flex items-center justify-between">
-                        <span className="text-white font-bold text-lg drop-shadow-lg">{cat.name}</span>
-                        <Icon name={cat.icon} size={28} className="text-white drop-shadow-lg" />
-                      </div>
-                      {/* Quick preview of a top product */}
-                      {cat.subCategories[0]?.topProducts[0] && (
-                        <div className="absolute top-4 left-4 bg-white/80 rounded-lg px-3 py-1 text-xs font-semibold text-gray-700 shadow">
-                          {cat.subCategories[0].topProducts[0].name}
-                        </div>
-                      )}
-                      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center bg-black/40">
-                        <span className="text-white font-bold text-lg mb-2">مشاهده دسته‌بندی</span>
-                        <Icon name="ChevronLeft" size={32} className="text-white animate-bounce" />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-
-            <div className="bg-white lg:rounded-2xl shadow-xl overflow-hidden min-h-[60vh] flex flex-col lg:flex-row flex-1">
-              {/* Desktop Sidebar: Main Categories */}
-              <aside className="hidden lg:block w-1/5 bg-gray-50 border-r border-gray-200 overflow-y-auto">
-                <ul className="p-6 space-y-3">
-                  {mainCategories.map((cat) => (
-                    <li key={cat.id}>
-                      <button
-                        onClick={() => handleSelectMainCategory(cat.id)}
-                        className={`w-full flex items-center gap-3 p-4 rounded-lg text-right font-semibold transition-colors hover:bg-indigo-50 focus:bg-indigo-100 ${
-                          activeMainCategoryId === cat.id ? 'bg-indigo-100 text-indigo-700' : 'text-gray-700'
-                        }`}
-                        aria-current={activeMainCategoryId === cat.id ? 'true' : 'false'}
-                      >
-                        <Icon name={cat.icon} size={20} />
-                        <span>{cat.name}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </aside>
-
-              {/* Desktop Sidebar: Subcategories */}
-              <aside className="hidden lg:block w-1/5 bg-gray-50 border-r border-gray-200 overflow-y-auto">
-                {activeMainCategory && (
-                  <ul className="p-6 space-y-3">
-                    {activeMainCategory.subCategories.map((sub) => (
-                      <li key={sub.id}>
-                        <button
-                          onClick={() => handleSelectSubCategory(sub.id)}
-                          className={`w-full text-right p-4 rounded-lg transition-colors hover:bg-indigo-50 focus:bg-indigo-100 ${
-                            activeSubCategoryId === sub.id ? 'bg-indigo-100 text-indigo-700' : 'text-gray-700'
-                          }`}
-                          aria-current={activeSubCategoryId === sub.id ? 'true' : 'false'}
-                        >
-                          {sub.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </aside>
-
-              {/* Desktop Main Content: Products */}
-              <main className="hidden lg:block flex-1 p-8 bg-gray-50">
-                {productsToShow.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6">
-                    {productsToShow.map((p) => (
-                      <div key={p.id} className="transform hover:scale-105 transition duration-300">
-                        <ProductCard 
-                          product={p} 
-                          onAddToCart={() => {}} 
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center flex flex-col justify-center items-center h-full">
-                    <Icon name="Search" size={48} className="text-gray-300" />
-                    <p className="mt-4 text-gray-500">
-                      {activeSubCategoryId ? 'محصولی برای نمایش وجود ندارد.' : 'یک زیرشاخه را برای دیدن محصولات انتخاب کنید.'}
-                    </p>
-                  </div>
-                )}
-              </main>
-
-              {/* Mobile View */}
-              <div className="lg:hidden flex-1 flex flex-col min-h-0" style={{height:'100%', minHeight:0}}>
-                <div className="flex h-full overflow-hidden flex-1 min-h-0">
-                  {/* Main Categories Column */}
-                  <div className="bg-neutral-100 shrink-0 overflow-y-auto hide-scrollbar w-20">
-                    {mainCategories.map((cat) => (
-                      <div 
-                        key={cat.id}
-                        onClick={() => handleSelectMainCategory(cat.id)}
-                        className={`flex flex-col items-center py-3 px-2 border-b border-gray-200 ${
-                          activeMainCategoryId === cat.id 
-                            ? 'bg-white text-primary-500' 
-                            : 'bg-neutral-100 border-l text-neutral-700'
-                        }`}
-                      >
-                        <div className="flex mb-1">
-                          <Icon 
-                            name={cat.icon} 
-                            size={16} 
-                            className={activeMainCategoryId === cat.id ? 'text-primary-500' : 'text-gray-600'}
-                          />
-                        </div>
-                        <span className="text-[11px] text-center truncate w-full">{cat.name}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Subcategories Column */}
-                  <div className="grow mr-2 overflow-y-auto hide-scrollbar min-h-0" style={{height:'100%', minHeight:0}}>
-                    <AnimatePresence mode="wait">
-                      {activeMainCategory && (
-                        <motion.div
-                          key={activeMainCategory.id}
-                          initial={{ opacity: 0, x: 50 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -50 }}
-                          transition={{ duration: 0.2 }}
-                          className="grow flex flex-col items-stretch px-2"
-                        >
-                          <div className="py-3 border-b">
-                            <div className="flex items-center">
-                              <p className="grow text-xs font-medium text-secondary-700 truncate pl-2">
-                                همه محصولات {activeMainCategory.name}
-                              </p>
-                              <motion.div
-                                whileHover={{ x: -3 }}
-                                whileTap={{ x: -6 }}
-                                className="flex mr-2 shrink-0"
-                              >
-                                <Icon name="ChevronLeft" size={16} className="text-secondary-700" />
-                              </motion.div>
-                            </div>
-                          </div>
-                          
-                          {activeMainCategory.subCategories.map((sub) => (
-                          <div key={sub.id} className="border-b">
-                            <div 
-                              onClick={() => setActiveSubCategoryId(activeSubCategoryId === sub.id ? null : sub.id)}
-                              className="break-words py-3"
-                            >
-                              <div className="flex items-center">
-                                <p className="grow text-sm font-medium text-neutral-900 truncate pl-2">
-                                  {sub.name}
-                                </p>
-                                <div className="flex mr-2 shrink-0">
-                                  <motion.div
-                                    animate={{ rotate: activeSubCategoryId === sub.id ? 180 : 0 }}
-                                    transition={{ duration: 0.2 }}
-                                  >
-                                    <Icon 
-                                      name="ChevronDown"
-                                      size={20} 
-                                      className="text-gray-600" 
-                                    />
-                                  </motion.div>
-                                </div>
-                              </div>
-                            </div>
-                            
-                            <AnimatePresence>
-                              {activeSubCategoryId === sub.id && sub.topProducts.length > 0 && (
-                                <motion.div
-                                  initial={{ height: 0, opacity: 0 }}
-                                  animate={{ height: "auto", opacity: 1 }}
-                                  exit={{ height: 0, opacity: 0 }}
-                                  transition={{ duration: 0.3, ease: "easeInOut" }}
-                                  className="overflow-hidden"
-                                >
-                                  <div className="grid grid-cols-3 gap-2 p-2">
-                                    {sub.topProducts.map((product, prodIdx) => (
-                                      <motion.a
-                                        initial={{ scale: 0.8, opacity: 0 }}
-                                        animate={{ scale: 1, opacity: 1 }}
-                                        transition={{ delay: prodIdx * 0.1 }}
-                                        key={`${product.id}-${prodIdx}`}
-                                        href={`/products/${product.slug}`}
-                                        className="flex flex-col items-center p-2 text-caption text-neutral-900 text-center hover:bg-neutral-50 rounded-lg transition-colors"
-                                      >
-                                        <motion.div 
-                                          whileHover={{ scale: 1.1 }}
-                                          className="relative flex items-center justify-center bg-neutral-100 mb-2 rounded-circle w-[45px] h-[45px]"
-                                        >
-                                          <Image src={product.imageUrl} alt={product.name} width={45} height={45} className="w-full h-full object-contain" unoptimized />
-                                        </motion.div>
-                                        <motion.span 
-                                          initial={{ opacity: 0 }}
-                                          animate={{ opacity: 1 }}
-                                          transition={{ delay: prodIdx * 0.1 + 0.2 }}
-                                          className="text-[10px] leading-tight truncate w-full text-center px-1"
-                                        >
-                                          {product.name}
-                                        </motion.span>
-                                      </motion.a>
-                                    ))}
-                                  </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-                          </div>
-                        ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </div>
-              </div>
+      <div className="min-h-screen bg-white dark:bg-gray-950 pt-16" dir="ltr">
+        
+        {/* Header */}
+        <div className="bg-gradient-to-br from-gray-900 to-gray-800 dark:from-gray-950 dark:to-gray-900 text-white py-16">
+          <div className="max-w-7xl mx-auto px-4">
+            <h1 className="text-4xl font-bold mb-4">Browse Categories</h1>
+            <p className="text-gray-300 text-lg mb-6">
+              Explore our wide range of gaming products and accessories
+            </p>
+            
+            {/* Search */}
+            <div className="relative max-w-xl">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search categories..."
+                className="w-full h-12 pl-12 pr-4 bg-white/10 border border-white/20 rounded-lg
+                         text-white placeholder:text-gray-400
+                         focus:outline-none focus:border-white/40 focus:bg-white/15"
+              />
+              <Icon name="Search" size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
             </div>
           </div>
+        </div>
 
-          {/* Footer Action Buttons */}
-          {/* Desktop Action Buttons */}
-          <div className="hidden lg:block bg-white border-t border-gray-200 mt-8 py-8">
-            <div className="max-w-7xl mx-auto px-8">
-              <div className="grid grid-cols-3 gap-8">
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="flex items-center justify-center gap-3 bg-gradient-to-br from-blue-500 to-blue-600 text-white py-4 px-8 rounded-2xl shadow-lg hover:shadow-xl hover:shadow-blue-200/40 transition-all duration-300 group"
+        {/* Categories Grid */}
+        <div className="max-w-7xl mx-auto px-4 py-12">
+          {filteredCategories.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {filteredCategories.map((category) => (
+                <div
+                  key={category.id}
+                  onClick={() => handleCategoryClick(category.slug)}
+                  className="group cursor-pointer bg-white dark:bg-gray-900 rounded-xl overflow-hidden 
+                           border border-gray-200 dark:border-gray-800 
+                           hover:border-gray-300 dark:hover:border-gray-700
+                           hover:shadow-lg transition-all duration-200"
                 >
-                  <Icon name="Phone" size={24} className="group-hover:scale-110 transition-transform" />
-                  <span className="text-base font-semibold">تماس با ما</span>
-                </motion.button>
+                  {/* Image */}
+                  <div className="relative h-48 bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                    <Image
+                      src={category.image}
+                      alt={category.name}
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      unoptimized
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                    
+                    {/* Icon Badge */}
+                    <div className="absolute top-4 right-4 w-12 h-12 bg-white dark:bg-gray-900 rounded-full 
+                                  flex items-center justify-center shadow-lg">
+                      <Icon name={category.icon} size={24} className="text-gray-900 dark:text-white" />
+                    </div>
 
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="flex items-center justify-center gap-3 bg-gradient-to-br from-green-500 to-green-600 text-white py-4 px-8 rounded-2xl shadow-lg hover:shadow-xl hover:shadow-green-200/40 transition-all duration-300 group"
-                >
-                  <Icon name="MessageCircle" size={24} className="group-hover:scale-110 transition-transform" />
-                  <span className="text-base font-semibold">ارتباط آنلاین</span>
-                </motion.button>
+                    {/* Product Count */}
+                    <div className="absolute bottom-4 left-4 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm 
+                                  px-3 py-1 rounded-full text-sm font-medium text-gray-900 dark:text-white">
+                      {category.productCount} products
+                    </div>
+                  </div>
 
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="flex items-center justify-center gap-3 bg-gradient-to-br from-purple-500 to-purple-600 text-white py-4 px-8 rounded-2xl shadow-lg hover:shadow-xl hover:shadow-purple-200/40 transition-all duration-300 group"
-                >
-                  <Icon name="Grid" size={24} className="group-hover:scale-110 transition-transform" />
-                  <span className="text-base font-semibold">تمام محصولات</span>
-                </motion.button>
+                  {/* Info */}
+                  <div className="p-5">
+                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                      {category.name}
+                    </h3>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
+                      {category.description}
+                    </p>
+                    
+                    {/* View Button */}
+                    <div className="mt-4 flex items-center text-blue-600 dark:text-blue-400 text-sm font-medium">
+                      <span>View Products</span>
+                      <Icon name="ArrowRight" size={16} className="ml-1 group-hover:translate-x-1 transition-transform" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-20">
+              <Icon name="Search" size={64} className="text-gray-300 dark:text-gray-700 mb-4" />
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">No categories found</h3>
+              <p className="text-gray-600 dark:text-gray-400">Try adjusting your search</p>
+            </div>
+          )}
+        </div>
+
+        {/* Stats Section */}
+        <div className="bg-gray-50 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 py-12">
+          <div className="max-w-7xl mx-auto px-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+              <div className="text-center">
+                <div className="text-3xl font-bold text-gray-900 dark:text-white mb-2">12</div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">Categories</div>
+              </div>
+              <div className="text-center">
+                <div className="text-3xl font-bold text-gray-900 dark:text-white mb-2">450+</div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">Products</div>
+              </div>
+              <div className="text-center">
+                <div className="text-3xl font-bold text-gray-900 dark:text-white mb-2">50+</div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">Brands</div>
+              </div>
+              <div className="text-center">
+                <div className="text-3xl font-bold text-gray-900 dark:text-white mb-2">24/7</div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">Support</div>
               </div>
             </div>
           </div>
