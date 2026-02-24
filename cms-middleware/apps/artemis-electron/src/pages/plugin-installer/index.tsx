@@ -511,11 +511,11 @@ const PluginInstaller: React.FC = () => {
 
               <div className="flex gap-3">
                 <button
-                  onClick={() => window.location.href = '/plugin-dashboard'}
+                  onClick={() => window.location.href = '/plugins'}
                   className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-colors"
                 >
                   <Settings size={20} />
-                  Go to Plugin Dashboard
+                  Go to Plugin Hub
                 </button>
                 <button
                   onClick={() => { setSource(null); resetState(); setLocalFile(null); }}

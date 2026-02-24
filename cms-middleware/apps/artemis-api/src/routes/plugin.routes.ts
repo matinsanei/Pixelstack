@@ -321,7 +321,32 @@ pluginRouter.get('/:pluginId', async (req, res) => {
   try {
     const { pluginId } = req.params;
 
-    const plugin = await pluginRegistry.getPlugin(pluginId);
+    // Try plugin registry first
+    let plugin = await pluginRegistry.getPlugin(pluginId);
+    
+    // If not found, try hot-watcher cache
+    if (!plugin) {
+      const plugins = await hotWatcherService.getAllPluginsFromCache();
+      const hotPlugin = plugins.find(p => p.id === pluginId);
+      
+      if (hotPlugin) {
+        // Convert hot-watcher format to registry format
+        const now = new Date().toISOString();
+        plugin = {
+          id: hotPlugin.id,
+          manifest: hotPlugin.manifest,
+          sourceType: 'local' as const,
+          sourceUrl: hotPlugin.path,
+          published: false,
+          registeredAt: now,
+          syncedAt: now,
+          versions: [hotPlugin.manifest.version],
+          latestVersion: hotPlugin.manifest.version,
+          deprecated: false
+        };
+      }
+    }
+    
     if (!plugin) {
       return res.status(404).json({ error: 'Plugin not found' });
     }
@@ -554,6 +579,39 @@ pluginRouter.post('/install', async (req, res) => {
       });
     }
 
+    // Check if plugin exists in registry
+    let plugin = await pluginRegistry.getPlugin(pluginId);
+    
+    // If not in registry, try hot-watcher and auto-register
+    if (!plugin) {
+      logger.info({ pluginId }, 'Plugin not in registry, checking hot-watcher');
+      
+      const plugins = await hotWatcherService.getAllPluginsFromCache();
+      const hotPlugin = plugins.find(p => p.id === pluginId);
+      
+      if (!hotPlugin) {
+        return res.status(404).json({
+          error: `Plugin ${pluginId} not found in registry or hot-watcher`
+        });
+      }
+      
+      // Auto-register from hot-watcher
+      logger.info({ pluginId }, 'Auto-registering plugin from hot-watcher');
+      try {
+        plugin = await pluginRegistry.registerPlugin(
+          hotPlugin.manifest as any,
+          'local',
+          hotPlugin.path
+        );
+      } catch (regError: any) {
+        logger.error({ error: regError, pluginId }, 'Failed to auto-register plugin');
+        return res.status(500).json({
+          error: `Failed to register plugin: ${regError.message}`
+        });
+      }
+    }
+
+    // Now install the plugin instance
     const instance = await pluginRegistry.installPlugin(
       pluginId,
       projectId,

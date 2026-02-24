@@ -162,7 +162,7 @@ export class PluginRegistryService {
 
     // Create new registry entry
     const entry: PluginRegistryEntry = {
-      id: `registry-${manifest.id}-${Date.now()}`,
+      id: manifest.id, // Use manifest.id directly for consistency
       manifest,
       sourceType,
       sourceUrl,
@@ -209,19 +209,24 @@ export class PluginRegistryService {
   }
 
   /**
-   * Get plugin by ID
+   * Get plugin by ID (with hot-watcher fallback)
    */
-  async getPlugin(pluginId: string): Promise<PluginRegistryEntry | null> {
+  async getPlugin(pluginId: string, tryHotWatcher: boolean = true): Promise<PluginRegistryEntry | null> {
     // Try cache first
     const cached = await (await this.cacheService).get(`plugin:registry:${pluginId}`);
     if (cached) return cached;
 
-    const entry = this.registry.get(pluginId);
+    // Try in-memory registry
+    let entry = this.registry.get(pluginId);
+    
     if (entry) {
       await (await this.cacheService).set(`plugin:registry:${pluginId}`, entry, 3600);
+      return entry;
     }
 
-    return entry || null;
+    // If not found and hot-watcher fallback is enabled, return null
+    // The caller should handle hot-watcher lookup
+    return null;
   }
 
   /**

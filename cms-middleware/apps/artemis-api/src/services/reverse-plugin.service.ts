@@ -374,15 +374,31 @@ export class ReversePluginService {
       license?: string;
     } = {}
   ): Partial<PluginManifest> {
+    const pluginId = metadata.name.toLowerCase().replace(/\s+/g, '-');
+    
     const manifest: Partial<PluginManifest> = {
-      name: metadata.name.toLowerCase().replace(/\s+/g, '-'),
+      // Required fields
+      id: pluginId,
+      name: pluginId,
       version: options.version || '1.0.0',
       displayName: metadata.displayName || metadata.name,
       description: metadata.description || `${metadata.name} component converted to plugin`,
       author: options.author || 'Artemis',
       license: options.license || 'MIT',
+      type: 'ui-component' as any,
+      context: 'client' as any,
       category: (metadata.category as any) || 'ui',
       tags: ['component', 'ui', 'converted'],
+      
+      // Required arrays (can be empty)
+      stateHooks: [],
+      events: [],
+      envVariables: [],
+      configSchema: [],
+      
+      // Required exports
+      hookExport: 'default',
+      artemisVersion: '>=0.1.0',
       
       // Schema for inputs (props) - mapped to actions
       actions: [{
@@ -409,9 +425,6 @@ export class ReversePluginService {
 
       // Dependencies from imports
       dependencies: this.extractDependencies(metadata.imports),
-
-      // Entry point
-      // entry: `./${metadata.name}.tsx`,
     };
 
     return manifest;
@@ -609,6 +622,19 @@ This plugin was automatically generated from a React component using Artemis Rev
 
       // Step 3: Save to Docker volume
       const pluginDir = await this.savePlugin(metadata, fileContent, manifest);
+
+      // Step 4: Register in plugin registry
+      try {
+        const { pluginRegistry } = await import('./plugin-registry.service.js');
+        await pluginRegistry.registerPlugin(
+          manifest as any,
+          'local',
+          pluginDir
+        );
+        logger.info({ pluginId: manifest.id }, '✅ Plugin registered in registry');
+      } catch (regError: any) {
+        logger.warn({ error: regError }, '⚠️ Failed to register plugin in registry (will be picked up by hot-watcher)');
+      }
 
       logger.info({ pluginDir }, '✅ Component converted to plugin successfully');
 

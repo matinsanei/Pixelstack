@@ -268,6 +268,37 @@ const PluginDashboard = () => {
     }));
   };
 
+  const handleDeletePlugin = async (pluginId) => {
+    if (!confirm(`Are you sure you want to delete plugin "${pluginId}"? This action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      
+      // Call API to delete plugin
+      const response = await artemisAPI.deletePlugin(pluginId);
+      
+      if (response.success) {
+        // Remove from local state
+        setPlugins(plugins.filter(p => p.id !== pluginId));
+        
+        // Show success message
+        alert(`Plugin "${pluginId}" deleted successfully!`);
+        
+        // Refresh registry
+        await loadPlugins();
+      } else {
+        throw new Error(response.error || 'Failed to delete plugin');
+      }
+    } catch (error) {
+      console.error('Failed to delete plugin:', error);
+      alert(`Failed to delete plugin: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleExportPlugin = (plugin) => {
     // TODO: Implement plugin export as .artemis-plugin (ZIP)
     console.log('Exporting plugin:', plugin.id);
@@ -482,6 +513,13 @@ const PluginDashboard = () => {
                       <Power size={14} />
                     </button>
                     <button
+                      onClick={() => handleDeletePlugin(plugin.id)}
+                      className="flex items-center justify-center p-2 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20 transition-all hover:scale-105 active:scale-95"
+                      title="Delete Plugin"
+                    >
+                      <XCircle size={14} />
+                    </button>
+                    <button
                       onClick={() => handleExportPlugin(plugin)}
                       className="flex items-center justify-center p-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-all hover:scale-105 active:scale-95"
                       title="Export Plugin"
@@ -540,8 +578,16 @@ const PluginDashboard = () => {
             <div className="p-6 overflow-auto max-h-[60vh]">
               <div className="space-y-4">
                 {(!selectedPlugin.config || Object.keys(selectedPlugin.config).length === 0) && (
-                  <div className="text-center text-muted-foreground py-8">
-                     No global configuration available for this plugin.
+                  <div className="text-center py-8">
+                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
+                      <Settings size={32} className="text-muted-foreground" />
+                    </div>
+                    <p className="text-muted-foreground">
+                      This plugin doesn't require global configuration.
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      You can use it directly in your projects without any setup.
+                    </p>
                   </div>
                 )}
                 

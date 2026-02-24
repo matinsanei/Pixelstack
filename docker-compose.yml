@@ -972,6 +972,7 @@ services:
       
       # File Storage
       - COMPONENTS_DIR=/app/generated-components
+      - PLUGINS_DIR=/app/plugins
       
       # WebSocket HMR
       - WEBSOCKET_ENABLED=true
@@ -990,7 +991,7 @@ services:
     volumes:
       - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
       - ./cms-middleware/apps/artemis-api/logs:/app/logs
-      - plugins-shared:/app/plugins
+      - ./cms-middleware/apps/artemis-api/plugins:/app/plugins:rw
     depends_on:
       pgbouncer:
         condition: service_healthy
