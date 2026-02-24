@@ -6,12 +6,12 @@ import React, { useState, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Toaster, toast } from "react-hot-toast";
 
-// ۱. بازگرداندن ابزارهای واقعی کلاینت
+// Import real client tools
 import { useAuth } from "@/contexts/AuthContext";
 import api from "@/services/api";
 import type { Profile, DashboardData } from "@/types";
 
-// ۲. ایمپورت تمام کامپوننت‌های فرزند (تب‌ها)
+// Import all child components (tabs)
 import UserOverview from "./components/UserOverview";
 import ContactAuth from "./components/ContactAuth";
 import Icon from "@/components/AppIcon";
@@ -21,17 +21,18 @@ import UserAddresses from "./components/UserAddresses";
 import UserTickets from "./components/UserTickets";
 import UserOrders from "./components/UserOrders";
 import UserWallet from "./components/UserWallet";
+import MobileFooter from "@/components/ui/mobilefooter";
 
-// لیست تب‌ها
+// Tab list
 const tabs = [
-    { id: "overview", label: "پروفایل", icon: "User", component: UserOverview },
-    { id: "orders", label: "سفارشات", icon: "ShoppingBag", component: UserOrders },
-    { id: "wallet", label: "کیف پول", icon: "Wallet", component: UserWallet },
-    { id: "tickets", label: "تیکت‌ها", icon: "MessageSquare", component: UserTickets },
-    { id: "addresses", label: "آدرس‌ها", icon: "MapPin", component: UserAddresses },
-    { id: "contact", label: "تماس", icon: "Phone", component: ContactAuth },
-    { id: "security", label: "امنیت", icon: "Shield", component: SecurityActivity },
-    { id: "data", label: "داده‌ها", icon: "Database", component: DataManagement },
+    { id: "overview", label: "Profile", icon: "User", component: UserOverview },
+    { id: "orders", label: "Orders", icon: "ShoppingBag", component: UserOrders },
+    { id: "wallet", label: "Wallet", icon: "Wallet", component: UserWallet },
+    { id: "tickets", label: "Tickets", icon: "MessageSquare", component: UserTickets },
+    { id: "addresses", label: "Addresses", icon: "MapPin", component: UserAddresses },
+    { id: "contact", label: "Contact", icon: "Phone", component: ContactAuth },
+    { id: "security", label: "Security", icon: "Shield", component: SecurityActivity },
+    { id: "data", label: "Data", icon: "Database", component: DataManagement },
 ];
 
 interface DashboardClientProps {
@@ -68,42 +69,42 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     };
   }, [isMobileMenuOpen, windowWidth]);
 
-  // ۳. گرفتن تابع updateUser از کانتکست سراسری برای همگام‌سازی
+  // Get updateUser function from global context for synchronization
   const { updateUser } = useAuth();
 
-  // ۴. پیاده‌سازی تابع handleUpdate واقعی برای ارسال تغییرات به سرور
+  // Implement real handleUpdate function to send changes to server
   const handleUpdate = useCallback(async (updatedProfileData: Partial<Profile>): Promise<boolean> => {
-    const toastId = toast.loading("در حال ذخیره تغییرات...");
+    const toastId = toast.loading("Saving changes...");
 
     try {
-      // ارسال درخواست PATCH به سرور با داده‌های جدید
+      // Send PATCH request to server with new data
       const response = await api.patch('/me/settings', updatedProfileData);
       const newProfile: Profile = response.data.settings;
 
-      // آپدیت استیت محلی کامپوننت داشبورد
+      // Update local dashboard component state
       setDashboardData(prev => ({ ...prev, profile: newProfile }));
 
-      // آپدیت استیت سراسری در AuthContext (برای هدر و سایر بخش‌ها)
+      // Update global state in AuthContext (for header and other sections)
       updateUser(newProfile);
 
-      toast.success("تغییرات با موفقیت ذخیره شد!", { id: toastId });
+      toast.success("Changes saved successfully!", { id: toastId });
       return true;
 
     } catch (error) {
       console.error("Failed to update settings:", error);
-      toast.error("خطا در ذخیره تغییرات.", { id: toastId });
+      toast.error("Error saving changes.", { id: toastId });
       return false;
     }
-  }, [updateUser]); // وابستگی به updateUser
+  }, [updateUser]); // Dependency on updateUser
 
   const ActiveComponent = tabs.find((tab) => tab.id === activeTab)?.component;
 
-  // ۵. آماده‌سازی داده‌ها برای کامپوننت‌های فرزند
-  // کامپوننت SecurityActivity انتظار id دارد در حالی که API ما _id برمی‌گرداند.
+  // Prepare data for child components
+  // SecurityActivity component expects id while our API returns _id.
   const sessionsForComponent = useMemo(() => {
     return (dashboardData.sessions || []).map(session => ({
       ...session,
-      id: session._id, // تبدیل _id به id
+      id: session._id, // Convert _id to id
     }));
   }, [dashboardData.sessions]);
 
@@ -120,12 +121,12 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     if (isMobileMenuOpen) setIsMobileMenuOpen(false);
   }, [isMobileMenuOpen]);
 
-  // اگر در سرور خطایی رخ داده باشد و پروفایل null باشد، یک پیام نمایش بده
+  // If server error occurred and profile is null, show an error message
   if (!dashboardData.profile) {
-     return <div className="flex justify-center items-center min-h-screen text-red-500">خطا: اطلاعات پروفایل بارگذاری نشد. لطفاً دوباره تلاش کنید.</div>;
+     return <div className="flex justify-center items-center min-h-screen text-red-500">Error: Profile information not loaded. Please try again.</div>;
   }
 
-  // ۶. ساخت پراپ‌های مشترک برای ارسال به کامپوننت‌های فرزند
+  // Build common props to send to child components
   const componentProps = {
     data: {
       profile: dashboardData.profile,
@@ -151,7 +152,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           </motion.button>
           
           {/* Title */}
-          <h1 className="text-lg font-bold text-primary-600 dark:text-primary-400">داشبورد من</h1>
+          <h1 className="text-lg font-bold text-primary-600 dark:text-primary-400">My Dashboard</h1>
           
           {/* Right spacer for balance */}
           <div className="w-9"></div>
@@ -256,7 +257,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                 transition={{ duration: 0.3 }}
                 className="w-full"
               >
-                {/* ۷. ارسال پراپ‌ها به کامپوننت فعال */}
+                {/* Send props to active component */}
                 <ActiveComponent {...componentProps} />
               </motion.div>
             )}
@@ -265,71 +266,8 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         </div>
       </div>
 
-      {/* Mobile navigation bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 py-2 px-4 lg:hidden z-50">
-        <div className="flex justify-around items-center max-w-md mx-auto">
-          {/* خانه */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setActiveTab("overview");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className={`flex flex-col items-center px-3 py-1.5 ${
-              activeTab === "overview" 
-                ? "text-primary-600 dark:text-primary-400" 
-                : "text-gray-500 dark:text-gray-400"
-            }`}
-          >
-            <Icon name="Home" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">خانه</span>
-          </motion.button>
-          
-          {/* دسته بندی */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="flex flex-col items-center px-3 py-1.5 text-gray-500 dark:text-gray-400"
-          >
-            <Icon name="Grid" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">دسته بندی</span>
-          </motion.button>
-          
-          {/* سبد خرید */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setActiveTab("orders");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className={`flex flex-col items-center px-3 py-1.5 ${
-              activeTab === "orders" 
-                ? "text-primary-600 dark:text-primary-400" 
-                : "text-gray-500 dark:text-gray-400"
-            }`}
-          >
-            <Icon name="ShoppingCart" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">سبد خرید</span>
-          </motion.button>
-          
-          {/* پروفایل */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setActiveTab("overview");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className={`flex flex-col items-center px-3 py-1.5 ${
-              activeTab === "overview" 
-                ? "text-primary-600 dark:text-primary-400" 
-                : "text-gray-500 dark:text-gray-400"
-            }`}
-          >
-            <Icon name="User" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">پروفایل</span>
-          </motion.button>
-        </div>
-      </div>
+      {/* Mobile Footer - Replace bottom navigation */}
+      <MobileFooter />
     </>
   );
 };

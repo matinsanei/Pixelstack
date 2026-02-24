@@ -27,8 +27,6 @@ interface MobileFooterProps {
 
 const MobileFooter: React.FC<MobileFooterProps> = ({
   cartItemsCount = 0,
-  glassMode = "light",
-  tintColor = "rgba(255,255,255,0.1)",
 }) => {
   const pathname = usePathname();
   const router = useRouter();

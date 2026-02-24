@@ -38,10 +38,10 @@ interface Suggestion {
 }
 
 const demoSuggestions: Suggestion[] = [
-  { type: "product", label: "ظرف درب دار بزرگ", icon: "Package", image: "/demo/box1.jpg" },
-  { type: "category", label: "ظروف پلاستیکی", icon: "Box", image: "" },
-  { type: "product", label: "آبکش بزرگ", icon: "Package", image: "/demo/abkesh.jpg" },
-  { type: "category", label: "کیسه فریزر", icon: "Bag", image: "" },
+  { type: "product", label: "Large Storage Container", icon: "Package", image: "/demo/box1.jpg" },
+  { type: "category", label: "Plastic Containers", icon: "Box", image: "" },
+  { type: "product", label: "Large Strainer", icon: "Package", image: "/demo/abkesh.jpg" },
+  { type: "category", label: "Freezer Bags", icon: "Bag", image: "" },
 ];
 
 function useCartBump() {
@@ -198,28 +198,28 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   }, [searchValue, isMobile]);
 
   const menuItems: MenuItem[] = [
-    { title: "داشبورد", path: "/dashboard", icon: "Dashboard" },
-    { title: "سفارش‌ها", path: "/orders", icon: "ShoppingBag" },
-    { title: "آدرس‌ها", path: "/addresses", icon: "MapPin" },
-    { title: "پروفایل", path: "/profile", icon: "User" },
-    { title: "تنظیمات", path: "/settings", icon: "Settings" },
+    { title: "Dashboard", path: "/dashboard", icon: "Dashboard" },
+    { title: "Orders", path: "/orders", icon: "ShoppingBag" },
+    { title: "Addresses", path: "/addresses", icon: "MapPin" },
+    { title: "Profile", path: "/profile", icon: "User" },
+    { title: "Settings", path: "/settings", icon: "Settings" },
     {
-      title: "خروج",
+      title: "Logout",
       action: async () => {
         try {
           await logout();
           router.push("/");
         } catch (error) {
-          console.error("خطا در خروج:", error);
+          console.error("Logout error:", error);
         }
       },
       icon: "LogOut",
     },
   ];
 
-  // بهبود یافته: چک کردن وجود user و اطلاعات آن
+  // Improved: Check for user existence and information
   const userName = user 
-    ? (user.authMethods?.email?.email?.split('@')[0] || user.username || "کاربر")
+    ? (user.authMethods?.email?.email?.split('@')[0] || user.username || "User")
     : null;
 
   let headerStyle: React.CSSProperties = {
@@ -282,7 +282,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                       value={searchValue}
                       onChange={(e) => setSearchValue(e.target.value)}
                       onFocus={() => setSearchOpen(true)}
-                      placeholder="جستجو در محصولات..."
+                      placeholder="Search products..."
                       className="w-full h-10 pl-11 pr-3.5 text-sm 
                                bg-gray-100/90 dark:bg-gray-900/90 
                                border border-gray-300/60 dark:border-gray-700/60 
@@ -329,7 +329,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                           <div className="flex-grow">
                             <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.label}</div>
                             <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {sugg.type === 'product' ? 'محصول' : 'دسته‌بندی'}
+                              {sugg.type === 'product' ? 'Product' : 'Category'}
                             </div>
                           </div>
                           {sugg.image && (
@@ -393,7 +393,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                              border border-gray-800 dark:border-gray-200"
                   >
                     <Icon name="User" size={16} />
-                    <span>ورود</span>
+                    <span>Login</span>
                   </button>
                 )}
               </div>
@@ -413,7 +413,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 animate={{ opacity: 1, x: 0 }}
                 transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
                 onClick={() => router.push("/")}
-                aria-label="صفحه اصلی PixelStack"
+                aria-label="PixelStack Home"
                 className="flex-shrink-0"
               >
                 <div className="rounded-xl bg-gray-900 dark:bg-gray-100 flex items-center justify-center w-10 h-10 shadow-sm">
@@ -426,7 +426,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 <input
                   ref={inputRef}
                   type="text"
-                  placeholder="جستجو..."
+                  placeholder="Search..."
                   className="w-full h-10 pl-10 pr-3 outline-none text-sm 
                            bg-gray-100 dark:bg-gray-900 
                            text-gray-900 dark:text-gray-100
@@ -448,7 +448,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                            text-gray-500 dark:text-gray-400 
                            hover:bg-gray-200 dark:hover:bg-gray-700 
                            rounded-lg transition-colors"
-                  aria-label={searchValue ? "پاک کردن متن" : "جستجو"}
+                  aria-label={searchValue ? "Clear text" : "Search"}
                 >
                   {searchValue ? (
                     <Icon name="X" size={16} />
