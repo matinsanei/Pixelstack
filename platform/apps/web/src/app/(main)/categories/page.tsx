@@ -142,82 +142,122 @@ const CategoryExplorer: React.FC = () => {
 
   return (
     <CategoriesTemplate>
-      <div className="min-h-screen bg-white dark:bg-gray-950 pt-16" dir="ltr">
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-950" dir="ltr">
         
-        {/* Header */}
-        <div className="bg-gradient-to-br from-gray-900 to-gray-800 dark:from-gray-950 dark:to-gray-900 text-white py-16">
-          <div className="max-w-7xl mx-auto px-4">
-            <h1 className="text-4xl font-bold mb-4">Browse Categories</h1>
-            <p className="text-gray-300 text-lg mb-6">
-              Explore our wide range of gaming products and accessories
-            </p>
-            
-            {/* Search */}
-            <div className="relative max-w-xl">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search categories..."
-                className="w-full h-12 pl-12 pr-4 bg-white/10 border border-white/20 rounded-lg
-                         text-white placeholder:text-gray-400
-                         focus:outline-none focus:border-white/40 focus:bg-white/15"
-              />
-              <Icon name="Search" size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+        {/* Hero Section with Background Image */}
+        <div className="relative h-[400px] overflow-hidden">
+          {/* Background Image */}
+          <div className="absolute inset-0">
+            <Image
+              src="https://images.unsplash.com/photo-1538481199705-c710c4e965fc?w=1920&q=80"
+              alt="Gaming Setup"
+              fill
+              className="object-cover"
+              priority
+              unoptimized
+            />
+            {/* Overlay */}
+            <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-transparent" />
+          </div>
+
+          {/* Content with Glassmorphism */}
+          <div className="relative h-full flex items-center">
+            <div className="max-w-7xl mx-auto px-4 w-full">
+              <div className="max-w-3xl backdrop-blur-xl bg-white/10 dark:bg-black/20 rounded-2xl p-8 border border-white/20">
+                <h1 className="text-5xl font-bold mb-4 text-white drop-shadow-lg">
+                  Browse Categories
+                </h1>
+                <p className="text-white/90 text-lg mb-6 drop-shadow">
+                  Explore our wide range of gaming products and accessories
+                </p>
+                
+                {/* Search with Glassmorphism */}
+                <div className="relative max-w-xl">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search categories..."
+                    className="w-full h-14 pl-14 pr-4 
+                             bg-white/20 dark:bg-black/30 
+                             backdrop-blur-md
+                             border border-white/30 
+                             rounded-xl
+                             text-white placeholder:text-white/60
+                             focus:outline-none focus:border-white/50 focus:bg-white/25
+                             transition-all duration-200"
+                  />
+                  <Icon name="Search" size={22} className="absolute left-5 top-1/2 -translate-y-1/2 text-white/70" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
         {/* Categories Grid */}
-        <div className="max-w-7xl mx-auto px-4 py-12">
+        <div className="max-w-7xl mx-auto px-4 py-16">
           {filteredCategories.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {filteredCategories.map((category) => (
                 <div
                   key={category.id}
                   onClick={() => handleCategoryClick(category.slug)}
-                  className="group cursor-pointer bg-white dark:bg-gray-900 rounded-xl overflow-hidden 
+                  className="group cursor-pointer bg-white dark:bg-gray-900 rounded-2xl overflow-hidden 
                            border border-gray-200 dark:border-gray-800 
                            hover:border-gray-300 dark:hover:border-gray-700
-                           hover:shadow-lg transition-all duration-200"
+                           hover:shadow-2xl hover:-translate-y-1
+                           transition-all duration-300"
                 >
                   {/* Image */}
-                  <div className="relative h-48 bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                  <div className="relative h-56 bg-gray-100 dark:bg-gray-800 overflow-hidden">
                     <Image
                       src={category.image}
                       alt={category.name}
                       fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="object-cover group-hover:scale-110 transition-transform duration-500"
                       unoptimized
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                     
                     {/* Icon Badge */}
-                    <div className="absolute top-4 right-4 w-12 h-12 bg-white dark:bg-gray-900 rounded-full 
-                                  flex items-center justify-center shadow-lg">
-                      <Icon name={category.icon} size={24} className="text-gray-900 dark:text-white" />
+                    <div className="absolute top-4 right-4 w-14 h-14 
+                                  bg-white/90 dark:bg-gray-900/90 
+                                  backdrop-blur-sm
+                                  rounded-2xl 
+                                  flex items-center justify-center 
+                                  shadow-xl
+                                  border border-white/20">
+                      <Icon name={category.icon} size={28} className="text-gray-900 dark:text-white" />
                     </div>
 
                     {/* Product Count */}
-                    <div className="absolute bottom-4 left-4 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm 
-                                  px-3 py-1 rounded-full text-sm font-medium text-gray-900 dark:text-white">
+                    <div className="absolute bottom-4 left-4 
+                                  bg-white/95 dark:bg-gray-900/95 
+                                  backdrop-blur-md
+                                  px-4 py-2 rounded-xl 
+                                  text-sm font-bold 
+                                  text-gray-900 dark:text-white
+                                  border border-white/20
+                                  shadow-lg">
                       {category.productCount} products
                     </div>
                   </div>
 
                   {/* Info */}
-                  <div className="p-5">
-                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                  <div className="p-6">
+                    <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2 
+                                 group-hover:text-blue-600 dark:group-hover:text-blue-400 
+                                 transition-colors">
                       {category.name}
                     </h3>
-                    <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
+                    <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2 mb-4">
                       {category.description}
                     </p>
                     
                     {/* View Button */}
-                    <div className="mt-4 flex items-center text-blue-600 dark:text-blue-400 text-sm font-medium">
+                    <div className="flex items-center text-blue-600 dark:text-blue-400 text-sm font-semibold">
                       <span>View Products</span>
-                      <Icon name="ArrowRight" size={16} className="ml-1 group-hover:translate-x-1 transition-transform" />
+                      <Icon name="ArrowRight" size={16} className="ml-2 group-hover:translate-x-2 transition-transform duration-300" />
                     </div>
                   </div>
                 </div>
