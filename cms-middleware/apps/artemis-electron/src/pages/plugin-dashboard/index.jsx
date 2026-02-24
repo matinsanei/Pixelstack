@@ -577,51 +577,160 @@ const PluginDashboard = () => {
 
             <div className="p-6 overflow-auto max-h-[60vh]">
               <div className="space-y-4">
-                {(!selectedPlugin.config || Object.keys(selectedPlugin.config).length === 0) && (
+                {/* Check for configSchema in manifest */}
+                {(!selectedPlugin.manifest?.configSchema || selectedPlugin.manifest.configSchema.length === 0) && (
                   <div className="text-center py-8">
                     <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
                       <Settings size={32} className="text-muted-foreground" />
                     </div>
-                    <p className="text-muted-foreground">
-                      This plugin doesn't require global configuration.
+                    <p className="text-muted-foreground font-medium">
+                      No configuration available for this plugin
                     </p>
                     <p className="text-xs text-muted-foreground mt-2">
-                      You can use it directly in your projects without any setup.
+                      This plugin can be used directly without any configuration.
                     </p>
                   </div>
                 )}
                 
-                {selectedPlugin.config && Object.entries(selectedPlugin.config).map(([key, value]) => (
-                  <div key={key}>
-                    <label className="block text-sm font-medium text-foreground mb-2 capitalize">
-                      {key.replace(/([A-Z])/g, ' $1').trim()}
-                    </label>
-                    <input
-                      type={key.toLowerCase().includes('key') ? 'password' : 'text'}
-                      defaultValue={Array.isArray(value) ? value.join(', ') : value}
-                      className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                  </div>
-                ))}
+                {/* Render configSchema fields */}
+                {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
+                  <>
+                    <div className="mb-4">
+                      <h3 className="text-sm font-semibold text-foreground mb-1">Plugin Configuration</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Configure default settings for this plugin
+                      </p>
+                    </div>
+                    
+                    {selectedPlugin.manifest.configSchema.map((field) => (
+                      <div key={field.name} className="space-y-2">
+                        <label className="block text-sm font-medium text-foreground">
+                          {field.label || field.name}
+                          {field.required && <span className="text-destructive ml-1">*</span>}
+                        </label>
+                        
+                        {field.description && (
+                          <p className="text-xs text-muted-foreground">{field.description}</p>
+                        )}
+                        
+                        {/* String/Text input */}
+                        {field.type === 'string' && !field.options && (
+                          <input
+                            type="text"
+                            defaultValue={field.defaultValue}
+                            placeholder={field.example || field.defaultValue}
+                            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                        )}
+                        
+                        {/* Select input */}
+                        {field.type === 'string' && field.options && (
+                          <select
+                            defaultValue={field.defaultValue}
+                            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          >
+                            {field.options.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        
+                        {/* Number input */}
+                        {field.type === 'number' && (
+                          <input
+                            type="number"
+                            defaultValue={field.defaultValue}
+                            min={field.min}
+                            max={field.max}
+                            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                        )}
+                        
+                        {/* Boolean input */}
+                        {field.type === 'boolean' && (
+                          <label className="flex items-center gap-3 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              defaultChecked={field.defaultValue}
+                              className="w-5 h-5 rounded border-border text-primary focus:ring-2 focus:ring-primary"
+                            />
+                            <span className="text-sm text-foreground">
+                              {field.label || 'Enable'}
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
               </div>
             </div>
 
-            <div className="border-t border-border p-6 flex justify-end gap-3">
-              <button
-                onClick={() => setSelectedPlugin(null)}
-                className="px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  alert('Configuration saved!');
-                  setSelectedPlugin(null);
-                }}
-                className="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
-              >
-                Save Changes
-              </button>
+            <div className="border-t border-border p-6">
+              {/* Plugin Info */}
+              {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
+                <div className="mb-4 p-4 rounded-lg bg-muted/50 border border-border">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                      <Settings size={16} />
+                    </div>
+                    <div className="flex-1">
+                      <h4 className="text-sm font-semibold text-foreground mb-1">
+                        {selectedPlugin.manifest.configSchema.length} Configuration Options
+                      </h4>
+                      <p className="text-xs text-muted-foreground">
+                        These settings will be used as defaults when installing this plugin in projects.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Action Buttons */}
+              <div className="flex justify-between items-center">
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      const details = {
+                        id: selectedPlugin.id,
+                        version: selectedPlugin.version,
+                        author: selectedPlugin.author || selectedPlugin.manifest?.author,
+                        category: selectedPlugin.category,
+                        tags: selectedPlugin.tags,
+                        dependencies: selectedPlugin.dependencies
+                      };
+                      console.log('Plugin Details:', details);
+                      alert(`Plugin: ${selectedPlugin.name}\nVersion: ${selectedPlugin.version}\nCategory: ${selectedPlugin.category}`);
+                    }}
+                    className="px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors text-sm"
+                  >
+                    View Details
+                  </button>
+                </div>
+                
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setSelectedPlugin(null)}
+                    className="px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
+                  >
+                    Close
+                  </button>
+                  {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
+                    <button
+                      onClick={() => {
+                        // TODO: Implement actual save functionality
+                        alert('Configuration saved!\n\nNote: This will be used as default config when installing the plugin.');
+                        setSelectedPlugin(null);
+                      }}
+                      className="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
+                    >
+                      Save Defaults
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>

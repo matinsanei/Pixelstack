@@ -95,7 +95,7 @@ export class ReversePluginService {
   async parseComponentFromString(
     content: string,
     fileName: string = 'Component.tsx'
-  ): Promise<ComponentMetadata> {
+  ): Promise<ComponentMetadata & { configSchema?: any[] }> {
     try {
       logger.info({ fileName }, '🔍 Parsing component from string');
 
@@ -104,9 +104,14 @@ export class ReversePluginService {
       });
 
       const metadata = this.extractMetadata(sourceFile);
+      const configSchema = this.extractConfigSchema(sourceFile);
 
-      logger.info({ metadata }, '✅ Component parsed successfully');
-      return metadata;
+      logger.info({ metadata, configSchema }, '✅ Component parsed successfully');
+      
+      return {
+        ...metadata,
+        configSchema: configSchema.length > 0 ? configSchema : undefined
+      };
     } catch (error: any) {
       logger.error({ error, fileName }, '❌ Failed to parse component string');
       throw new Error(`Component parsing failed: ${error.message}`);
@@ -150,6 +155,98 @@ export class ReversePluginService {
     metadata.exports = this.extractExports(sourceFile);
 
     return metadata;
+  }
+
+  /**
+   * Extract configSchema from exported pluginMetadata or pluginConfig
+   */
+  private extractConfigSchema(sourceFile: SourceFile): any[] {
+    try {
+      // Look for exported pluginMetadata
+      const pluginMetadata = sourceFile.getVariableDeclaration('pluginMetadata');
+      if (pluginMetadata) {
+        const initializer = pluginMetadata.getInitializer();
+        if (initializer && Node.isObjectLiteralExpression(initializer)) {
+          const configSchemaProp = initializer.getProperty('configSchema');
+          if (configSchemaProp && Node.isPropertyAssignment(configSchemaProp)) {
+            const schemaInit = configSchemaProp.getInitializer();
+            if (schemaInit) {
+              // Try to evaluate the array
+              const schemaText = schemaInit.getText();
+              try {
+                // Remove TypeScript type annotations for evaluation
+                const cleanText = schemaText.replace(/as\s+\w+/g, '');
+                const schema = eval(`(${cleanText})`);
+                
+                // Map UI types to valid PluginDataType
+                return schema.map((field: any) => ({
+                  ...field,
+                  type: this.mapConfigTypeToPluginType(field.type)
+                }));
+              } catch (e) {
+                logger.warn('Could not evaluate configSchema, using empty array');
+              }
+            }
+          }
+        }
+      }
+
+      // Look for exported pluginConfig
+      const pluginConfig = sourceFile.getVariableDeclaration('pluginConfig');
+      if (pluginConfig) {
+        // If pluginConfig exists, generate basic schema from it
+        const initializer = pluginConfig.getInitializer();
+        if (initializer && Node.isObjectLiteralExpression(initializer)) {
+          const schema: any[] = [];
+          initializer.getProperties().forEach(prop => {
+            if (Node.isPropertyAssignment(prop)) {
+              const name = prop.getName();
+              const init = prop.getInitializer();
+              if (init) {
+                const value = init.getText();
+                let type = 'string';
+                if (value === 'true' || value === 'false') type = 'boolean';
+                else if (!isNaN(Number(value))) type = 'number';
+                
+                schema.push({
+                  name,
+                  type,
+                  required: false,
+                  defaultValue: value.replace(/['"]/g, '')
+                });
+              }
+            }
+          });
+          return schema;
+        }
+      }
+    } catch (error: any) {
+      logger.warn({ error }, 'Failed to extract configSchema');
+    }
+
+    return [];
+  }
+
+  /**
+   * Map UI config types to valid PluginDataType enum values
+   */
+  private mapConfigTypeToPluginType(uiType: string): string {
+    const typeMap: Record<string, string> = {
+      'text': 'string',
+      'select': 'string',
+      'color': 'string',
+      'textarea': 'string',
+      'toggle': 'boolean',
+      'checkbox': 'boolean',
+      'number': 'number',
+      'boolean': 'boolean',
+      'object': 'object',
+      'array': 'array',
+      'file': 'file',
+      'date': 'date'
+    };
+
+    return typeMap[uiType] || 'string';
   }
 
   /**
@@ -367,7 +464,7 @@ export class ReversePluginService {
    * Generate plugin.json manifest from component metadata
    */
   generatePluginManifest(
-    metadata: ComponentMetadata,
+    metadata: ComponentMetadata & { configSchema?: any[] },
     options: {
       version?: string;
       author?: string;
@@ -385,7 +482,7 @@ export class ReversePluginService {
       description: metadata.description || `${metadata.name} component converted to plugin`,
       author: options.author || 'Artemis',
       license: options.license || 'MIT',
-      type: 'ui-component' as any,
+      type: 'custom' as any,  // Use 'custom' instead of 'ui-component'
       context: 'client' as any,
       category: (metadata.category as any) || 'ui',
       tags: ['component', 'ui', 'converted'],
@@ -394,7 +491,7 @@ export class ReversePluginService {
       stateHooks: [],
       events: [],
       envVariables: [],
-      configSchema: [],
+      configSchema: metadata.configSchema || [],
       
       // Required exports
       hookExport: 'default',
@@ -418,7 +515,7 @@ export class ReversePluginService {
         output: {
           name: 'component',
           description: 'Rendered component',
-          type: 'component' as any,
+          type: 'object' as any,
           required: true
         }
       }],
@@ -434,13 +531,13 @@ export class ReversePluginService {
    * Map TypeScript type to plugin type
    */
   private mapTypeToPluginType(tsType: string): string {
-    if (tsType.includes('string')) return 'text';
+    if (tsType.includes('string')) return 'string';
     if (tsType.includes('number')) return 'number';
-    if (tsType.includes('boolean')) return 'toggle';
+    if (tsType.includes('boolean')) return 'boolean';
     if (tsType.includes('[]') || tsType.includes('Array')) return 'array';
     if (tsType.includes('React.ReactNode') || tsType.includes('ReactNode'))
-      return 'component';
-    return 'text';
+      return 'object';
+    return 'string';
   }
 
   /**
