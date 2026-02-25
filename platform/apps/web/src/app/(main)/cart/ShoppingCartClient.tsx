@@ -7,6 +7,7 @@ import Link from 'next/link';
 import Icon from '@/components/AppIcon';
 import { useCart } from '@/contexts/CartContext';
 import { toast } from 'sonner';
+import CartRecommendations from './components/CartRecommendations';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -134,36 +135,100 @@ export default function ShoppingCartClient() {
   const savings = calculateSavings();
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* ═══════════════════════════════════════════════════════════════════════════════
-          HEADER
+          HEADER - با فاصله مناسب از navbar
       ═══════════════════════════════════════════════════════════════════════════════ */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-gray-50">
-            Shopping Cart
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-1">
-            {cart.lines.length} {cart.lines.length === 1 ? 'item' : 'items'}
-          </p>
-        </div>
+      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 pt-20 sm:pt-24 pb-6 sm:pb-8">
+        <div className="container mx-auto px-4">
+          {/* Mobile Layout */}
+          <div className="sm:hidden">
+            <div className="flex items-center justify-center mb-4">
+              <div className="p-2.5 bg-primary-50 dark:bg-primary-900/30 rounded-xl">
+                <Icon name="ShoppingCart" size={28} className="text-primary-600 dark:text-primary-400" />
+              </div>
+            </div>
+            <h1 className="text-2xl font-black text-gray-900 dark:text-white text-center mb-3">
+              Shopping Cart
+            </h1>
+            <div className="flex items-center justify-center gap-2 mb-4">
+              <div className="flex items-center gap-1.5 bg-primary-100 dark:bg-primary-900/30 px-3 py-1.5 rounded-full">
+                <Icon name="Package" size={14} className="text-primary-600 dark:text-primary-400" />
+                <span className="text-sm font-bold text-primary-700 dark:text-primary-300">
+                  {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
+                </span>
+              </div>
+              {savings > 0 && (
+                <div className="flex items-center gap-1.5 bg-green-100 dark:bg-green-900/30 px-3 py-1.5 rounded-full">
+                  <Icon name="Tag" size={14} className="text-green-600 dark:text-green-400" />
+                  <span className="text-sm font-bold text-green-700 dark:text-green-300">
+                    Save {formatPrice(savings)}
+                  </span>
+                </div>
+              )}
+            </div>
+            {cart.lines.length > 0 && (
+              <button
+                onClick={handleClearCart}
+                className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-xl transition-colors border border-red-200 dark:border-red-800"
+              >
+                <Icon name="Trash2" size={16} />
+                Clear Cart
+              </button>
+            )}
+          </div>
 
-        {cart.lines.length > 0 && (
-          <button
-            onClick={handleClearCart}
-            className="text-sm text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 font-medium transition-colors"
-          >
-            Clear Cart
-          </button>
-        )}
+          {/* Desktop Layout */}
+          <div className="hidden sm:flex sm:items-center sm:justify-between gap-4">
+            {/* Left Side - Title & Item Count */}
+            <div className="flex items-center gap-4">
+              <div className="p-3 bg-primary-50 dark:bg-primary-900/30 rounded-xl">
+                <Icon name="ShoppingCart" size={32} className="text-primary-600 dark:text-primary-400" />
+              </div>
+              <div>
+                <h1 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-white">
+                  Shopping Cart
+                </h1>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className="flex items-center gap-1.5 bg-primary-100 dark:bg-primary-900/30 px-3 py-1 rounded-full">
+                    <Icon name="Package" size={14} className="text-primary-600 dark:text-primary-400" />
+                    <span className="text-sm font-bold text-primary-700 dark:text-primary-300">
+                      {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
+                    </span>
+                  </div>
+                  {savings > 0 && (
+                    <div className="flex items-center gap-1.5 bg-green-100 dark:bg-green-900/30 px-3 py-1 rounded-full">
+                      <Icon name="Tag" size={14} className="text-green-600 dark:text-green-400" />
+                      <span className="text-sm font-bold text-green-700 dark:text-green-300">
+                        Save {formatPrice(savings)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Side - Clear Cart Button */}
+            {cart.lines.length > 0 && (
+              <button
+                onClick={handleClearCart}
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-xl transition-colors border border-red-200 dark:border-red-800"
+              >
+                <Icon name="Trash2" size={16} />
+                Clear Cart
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════════════
           MAIN CONTENT
       ═══════════════════════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Cart Items */}
-        <div className="lg:col-span-2 space-y-4">
+      <div className="container mx-auto px-4 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Cart Items */}
+          <div className="lg:col-span-2 space-y-4">
           {cart.lines.map((line) => (
             <CartItemCard
               key={line.id}
@@ -232,7 +297,7 @@ export default function ShoppingCartClient() {
 
             <button
               onClick={handleCheckout}
-              className="w-full bg-primary-600 text-white py-3 rounded-lg font-medium hover:bg-primary-700 transition-colors flex items-center justify-center gap-2"
+              className="w-full bg-gradient-to-r from-primary-600 to-primary-500 text-white py-3.5 rounded-xl font-bold hover:from-primary-700 hover:to-primary-600 transition-all shadow-lg shadow-primary-500/30 flex items-center justify-center gap-2"
             >
               Proceed to Checkout
               <Icon name="ArrowRight" size={20} />
@@ -240,13 +305,17 @@ export default function ShoppingCartClient() {
 
             <Link
               href="/products"
-              className="block text-center text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 mt-4 transition-colors"
+              className="block text-center text-sm font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 mt-4 transition-colors"
             >
               Continue Shopping
             </Link>
           </div>
         </div>
+        </div>
       </div>
+
+      {/* Recommendations Section */}
+      <CartRecommendations />
     </div>
   );
 }
