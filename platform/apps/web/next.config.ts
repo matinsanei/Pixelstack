@@ -167,7 +167,7 @@ const nextConfig: NextConfig = {
   // ===========================================================================
   async headers(): Promise<RouteHeaderConfig[]> {
     return [
-      // Security + CSP for all pages
+      // Security + CSP for all pages (without HSTS for development)
       {
         source: '/:path*',
         headers: [
@@ -175,10 +175,6 @@ const nextConfig: NextConfig = {
           {
             key: 'Content-Security-Policy',
             value: ContentSecurityPolicy,
-          },
-          {
-            key: 'Strict-Transport-Security',
-            value: 'max-age=63072000; includeSubDomains; preload',
           },
         ],
       },

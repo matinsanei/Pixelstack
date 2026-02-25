@@ -684,18 +684,22 @@ services:
       start_period: 40s
     labels:
       - "traefik.enable=true"
-      # Main API router
+      
+      # Main API router (HTTP only for development)
       - "traefik.http.routers.custom-api.rule=Host(`api.pixelstack.cloud`) || Host(`127.0.0.1`)"
       - "traefik.http.routers.custom-api.entrypoints=web"
       - "traefik.http.routers.custom-api.priority=50"
-      # Admin Panel API router - Higher priority
+      - "traefik.http.routers.custom-api.middlewares=api-compress"
+      
+      # Admin Panel API router
       - "traefik.http.routers.admin-api-backend.rule=Host(`admin.pixelstack.cloud`) && PathPrefix(`/api/`)"
       - "traefik.http.routers.admin-api-backend.entrypoints=web"
       - "traefik.http.routers.admin-api-backend.priority=100"
-      # Compression and CORS middleware for both routers
-      - "traefik.http.routers.custom-api.middlewares=api-compress"
       - "traefik.http.routers.admin-api-backend.middlewares=api-compress"
+      
+      # Middlewares
       - "traefik.http.middlewares.api-compress.compress=true"
+      
       # Service configuration
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
@@ -792,23 +796,15 @@ services:
         start_period: 120s
       
       # ------------------- Traefik Settings -------------------
-      # ✅ ENABLED: Direct Traefik routing with HTTP/2 support
+      # ✅ ENABLED: Direct Traefik routing (HTTP only)
       labels:
         - "traefik.enable=true"
-        # HTTP Router (redirect to HTTPS)
-        - "traefik.http.routers.web-frontend-http.rule=Host(`pixelstack.cloud`)"
-        - "traefik.http.routers.web-frontend-http.entrypoints=web"
-        - "traefik.http.routers.web-frontend-http.middlewares=redirect-to-https"
-        # HTTPS Router (با HTTP/2)
+        # Main store site domain
         - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
-        - "traefik.http.routers.web-frontend.entrypoints=websecure"
-        - "traefik.http.routers.web-frontend.tls=true"
+        - "traefik.http.routers.web-frontend.entrypoints=web"
         # Compression middleware for high speed
         - "traefik.http.routers.web-frontend.middlewares=web-compress"
         - "traefik.http.middlewares.web-compress.compress=true"
-        # Redirect middleware
-        - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
-        - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
         # Reference to internal port 3000 (standard Next.js port)
         - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
         # Ensuring connection to the correct network
@@ -951,6 +947,7 @@ services:
       start_period: 60s
     labels:
       - "traefik.enable=true"
+      # HTTP Router (no HTTPS for development)
       - "traefik.http.routers.cms.rule=Host(`cms.pixelstack.cloud`)"
       - "traefik.http.routers.cms.entrypoints=web"
       - "traefik.http.services.cms.loadbalancer.server.port=1337"
@@ -1117,17 +1114,25 @@ services:
       - USE_X_FORWARDED_HOST=true
     labels:
       - "traefik.enable=true"
+      
+      # HTTP Routers (no HTTPS for development)
       - "traefik.http.routers.saleor-api.rule=Host(`api.pixelstack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
+      - "traefik.http.routers.saleor-api.entrypoints=web"
       - "traefik.http.routers.saleor-api.service=saleor-api"
-      - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
+      
       # Dedicated API domain with CORS
       - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.pixelstack.cloud`)"
+      - "traefik.http.routers.saleor-api-dedicated.entrypoints=web"
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
       - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
+      
+      # Service
+      - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
+      
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,http://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,https://pixelstack.cloud,http://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
