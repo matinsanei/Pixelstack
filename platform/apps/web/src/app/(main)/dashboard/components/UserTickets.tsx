@@ -1,6 +1,9 @@
-import React, { useState } from "react";
+"use client";
+
+import React, { useState, useEffect } from "react";
 import Icon from "@/components/AppIcon";
 import Button from "@/components/ui/Button";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Ticket {
   id: string;
@@ -12,37 +15,6 @@ interface Ticket {
   messages: number;
 }
 
-// Mock data
-const mockTickets: Ticket[] = [
-  {
-    id: "TCK-001",
-    subject: "مشکل در پرداخت سفارش",
-    status: "open",
-    priority: "high",
-    createdAt: "1404/11/28",
-    lastUpdate: "1404/11/29",
-    messages: 3,
-  },
-  {
-    id: "TCK-002",
-    subject: "سوال درباره محصول",
-    status: "pending",
-    priority: "medium",
-    createdAt: "1404/11/25",
-    lastUpdate: "1404/11/27",
-    messages: 5,
-  },
-  {
-    id: "TCK-003",
-    subject: "درخواست مرجوعی",
-    status: "closed",
-    priority: "low",
-    createdAt: "1404/11/20",
-    lastUpdate: "1404/11/22",
-    messages: 8,
-  },
-];
-
 const statusColors = {
   open: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
   pending: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
@@ -50,9 +22,9 @@ const statusColors = {
 };
 
 const statusLabels = {
-  open: "باز",
-  pending: "در انتظار",
-  closed: "بسته شده",
+  open: "Open",
+  pending: "Pending",
+  closed: "Closed",
 };
 
 const priorityColors = {
@@ -61,24 +33,101 @@ const priorityColors = {
   high: "text-red-500",
 };
 
+const API_BASE_URL = typeof window === 'undefined'
+  ? (process.env.API_BASE_URL || 'http://custom-api:3000')
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');
+
 const UserTickets: React.FC = () => {
+  const { accessToken } = useAuth();
   const [filter, setFilter] = useState<"all" | "open" | "pending" | "closed">("all");
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchTickets = async () => {
+      if (!accessToken) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const url = filter === 'all' 
+          ? `${API_BASE_URL}/api/tickets`
+          : `${API_BASE_URL}/api/tickets?status=${filter}`;
+
+        const response = await fetch(url, {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch tickets');
+        }
+
+        const data = await response.json();
+
+        const transformedTickets: Ticket[] = (data.tickets || []).map((ticket: Record<string, unknown>) => {
+          const createdAt = ticket.createdAt || new Date();
+          const updatedAt = ticket.updatedAt || ticket.createdAt || new Date();
+          
+          return {
+            id: (ticket.id || ticket.ticketId || '') as string,
+            subject: (ticket.subject || ticket.title || 'Support Ticket') as string,
+            status: ((ticket.status as string)?.toLowerCase() || 'open') as Ticket['status'],
+            priority: ((ticket.priority as string)?.toLowerCase() || 'medium') as Ticket['priority'],
+            createdAt: new Date(createdAt as string | Date).toLocaleDateString('en-US'),
+            lastUpdate: new Date(updatedAt as string | Date).toLocaleDateString('en-US'),
+            messages: (ticket.commentCount || ticket.messages || 0) as number,
+          };
+        });
+
+        setTickets(transformedTickets);
+      } catch (err) {
+        console.error('Error fetching tickets:', err);
+        setError('Failed to load tickets');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTickets();
+  }, [accessToken, filter]);
 
   const filteredTickets = filter === "all" 
-    ? mockTickets 
-    : mockTickets.filter(t => t.status === filter);
+    ? tickets 
+    : tickets.filter(t => t.status === filter);
+
+  if (loading) {
+    return (
+      <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6">
+        <div className="animate-pulse space-y-4">
+          <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3"></div>
+          <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded"></div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
       className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6 opacity-0 animate-fade-in-up"
     >
+      {error && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 mb-4">
+          <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div>
           <h3 className="text-xl font-bold bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
-            تیکت‌های پشتیبانی
+            Support Tickets
           </h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-            درخواست‌ها و سوالات شما
+            Your requests and questions
           </p>
         </div>
         
@@ -87,17 +136,17 @@ const UserTickets: React.FC = () => {
           className="bg-gradient-to-r from-primary-600 to-blue-500 text-white shadow-lg hover:shadow-xl"
         >
           <Icon name="Plus" className="w-4 h-4 ml-2" />
-          تیکت جدید
+          New Ticket
         </Button>
       </div>
 
       {/* Filters */}
       <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
         {[
-          { id: "all", label: "همه" },
-          { id: "open", label: "باز" },
-          { id: "pending", label: "در انتظار" },
-          { id: "closed", label: "بسته شده" },
+          { id: "all", label: "All" },
+          { id: "open", label: "Open" },
+          { id: "pending", label: "Pending" },
+          { id: "closed", label: "Closed" },
         ].map((item) => (
           <button
             key={item.id}
@@ -141,7 +190,7 @@ const UserTickets: React.FC = () => {
                       <span>•</span>
                       <span className="flex items-center gap-1">
                         <Icon name="MessageCircle" className="w-3 h-3" />
-                        {ticket.messages} پیام
+                        {ticket.messages} messages
                       </span>
                     </div>
                   </div>
@@ -165,7 +214,7 @@ const UserTickets: React.FC = () => {
       {filteredTickets.length === 0 && (
         <div className="text-center py-12">
           <Icon name="Inbox" className="w-16 h-16 mx-auto text-gray-300 dark:text-gray-600 mb-4" />
-          <p className="text-gray-500 dark:text-gray-400">تیکتی یافت نشد</p>
+          <p className="text-gray-500 dark:text-gray-400">No tickets found</p>
         </div>
       )}
     </section>

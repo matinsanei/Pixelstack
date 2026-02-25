@@ -1,5 +1,8 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useState } from "react";
 import Icon from "@/components/AppIcon";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Order {
   id: string;
@@ -9,39 +12,84 @@ interface Order {
   items: number;
 }
 
-const mockOrders: Order[] = [
-  {
-    id: "ORD-12345",
-    date: "1404/11/29",
-    total: "۲,۴۵۰,۰۰۰",
-    status: "delivered",
-    items: 3,
-  },
-  {
-    id: "ORD-12344",
-    date: "1404/11/25",
-    total: "۱,۲۳۰,۰۰۰",
-    status: "shipped",
-    items: 2,
-  },
-  {
-    id: "ORD-12343",
-    date: "1404/11/20",
-    total: "۸۹۰,۰۰۰",
-    status: "processing",
-    items: 1,
-  },
-];
-
 const statusConfig = {
-  pending: { label: "در انتظار", color: "bg-gray-100 text-gray-700 dark:bg-gray-900 dark:text-gray-300", icon: "Clock" },
-  processing: { label: "در حال پردازش", color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300", icon: "RefreshCw" },
-  shipped: { label: "ارسال شده", color: "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300", icon: "Truck" },
-  delivered: { label: "تحویل داده شده", color: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300", icon: "CheckCircle" },
-  cancelled: { label: "لغو شده", color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300", icon: "XCircle" },
+  pending: { label: "Pending", color: "bg-gray-100 text-gray-700 dark:bg-gray-900 dark:text-gray-300", icon: "Clock" },
+  processing: { label: "Processing", color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300", icon: "RefreshCw" },
+  shipped: { label: "Shipped", color: "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300", icon: "Truck" },
+  delivered: { label: "Delivered", color: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300", icon: "CheckCircle" },
+  cancelled: { label: "Cancelled", color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300", icon: "XCircle" },
 };
 
+const API_BASE_URL = typeof window === 'undefined'
+  ? (process.env.API_BASE_URL || 'http://custom-api:3000')
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');
+
 const UserOrders: React.FC = () => {
+  const { accessToken } = useAuth();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchOrders = async () => {
+      if (!accessToken) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/orders`, {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`Failed to fetch orders: ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        // Transform backend data to frontend format
+        const transformedOrders: Order[] = (data.orders || []).map((order: Record<string, unknown>) => {
+          const createdAt = order.createdAt || order.orderDate || new Date();
+          const totalAmount = typeof order.totalAmount === 'number' ? order.totalAmount : (typeof order.total === 'number' ? order.total : 0);
+          const itemsArray = Array.isArray(order.items) ? order.items : [];
+          
+          return {
+            id: (order.id || order.orderId || 'N/A') as string,
+            date: new Date(createdAt as string | Date).toLocaleDateString('en-US'),
+            total: `$${totalAmount.toFixed(2)}`,
+            status: ((order.status as string)?.toLowerCase() || 'pending') as Order['status'],
+            items: (order.itemCount as number) || itemsArray.length || 0,
+          };
+        });
+
+        setOrders(transformedOrders);
+      } catch (err) {
+        console.error('Error fetching orders:', err);
+        setError('Failed to load orders');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchOrders();
+  }, [accessToken]);
+
+  if (loading) {
+    return (
+      <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6">
+        <div className="animate-pulse space-y-4">
+          <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
+          <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded"></div>
+          <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded"></div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6 opacity-0 animate-fade-in"
@@ -49,16 +97,28 @@ const UserOrders: React.FC = () => {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h3 className="text-xl font-bold bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
-            سفارشات من
+            My Orders
           </h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-            لیست سفارشات اخیر شما
+            Your recent orders
           </p>
         </div>
       </div>
 
-      <div className="space-y-4">
-        {mockOrders.map((order, idx) => {
+      {error && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 mb-4">
+          <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
+        </div>
+      )}
+
+      {orders.length === 0 ? (
+        <div className="text-center py-12">
+          <Icon name="ShoppingBag" className="w-16 h-16 mx-auto text-gray-300 dark:text-gray-600 mb-4" />
+          <p className="text-gray-500 dark:text-gray-400">No orders yet</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {orders.map((order, idx) => {
           const config = statusConfig[order.status];
           return (
             <div
@@ -73,7 +133,7 @@ const UserOrders: React.FC = () => {
                   </div>
                   <div className="flex-1">
                     <h4 className="font-semibold text-gray-900 dark:text-white mb-1">
-                      سفارش {order.id}
+                      Order {order.id}
                     </h4>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                       <span className="flex items-center gap-1">
@@ -83,7 +143,7 @@ const UserOrders: React.FC = () => {
                       <span>•</span>
                       <span className="flex items-center gap-1">
                         <Icon name="Package" className="w-3 h-3" />
-                        {order.items} محصول
+                        {order.items} items
                       </span>
                     </div>
                   </div>
@@ -91,9 +151,9 @@ const UserOrders: React.FC = () => {
                 
                 <div className="flex items-center justify-between sm:justify-end gap-4">
                   <div className="text-left">
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">مبلغ کل</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Total</p>
                     <p className="font-bold text-gray-900 dark:text-white">
-                      {order.total} <span className="text-xs font-normal">تومان</span>
+                      {order.total}
                     </p>
                   </div>
                   <span className={`px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 ${config.color}`}>
@@ -105,7 +165,8 @@ const UserOrders: React.FC = () => {
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </section>
   );
 };
