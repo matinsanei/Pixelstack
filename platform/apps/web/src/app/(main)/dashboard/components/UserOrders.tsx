@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "framer-motion";
 import Icon from "@/components/AppIcon";
 
 interface Order {
@@ -44,11 +43,8 @@ const statusConfig = {
 
 const UserOrders: React.FC = () => {
   return (
-    <motion.section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
+    <section
+      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6 opacity-0 animate-fade-in"
     >
       <div className="flex justify-between items-center mb-6">
         <div>
@@ -65,12 +61,10 @@ const UserOrders: React.FC = () => {
         {mockOrders.map((order, idx) => {
           const config = statusConfig[order.status];
           return (
-            <motion.div
+            <div
               key={order.id}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: idx * 0.1 }}
-              className="bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-2xl p-4 md:p-5 border border-gray-200/60 dark:border-gray-600/60 hover:shadow-lg transition-all duration-300"
+              className="bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-2xl p-4 md:p-5 border border-gray-200/60 dark:border-gray-600/60 hover:shadow-lg transition-all duration-300 opacity-0 animate-fade-in"
+              style={{ animationDelay: `${idx * 100}ms` }}
             >
               <div className="flex flex-col sm:flex-row justify-between gap-4">
                 <div className="flex items-start gap-3 flex-1">
@@ -108,11 +102,11 @@ const UserOrders: React.FC = () => {
                   </span>
                 </div>
               </div>
-            </motion.div>
+            </div>
           );
         })}
       </div>
-    </motion.section>
+    </section>
   );
 };
 

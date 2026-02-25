@@ -1,7 +1,6 @@
 import React, { memo } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { motion } from 'framer-motion';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
 import { 
@@ -32,7 +31,6 @@ interface TagData {
 interface MarqueeProps {
   tags?: TagData[] | { data: TagData[] } | null;
   className?: string;
-  gap?: number;
   speed?: number;
   items?: TagData[];
   data?: unknown;
@@ -71,11 +69,8 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({ tag, index }) =
       href={tag.link || '#'}
       className="block group"
     >
-      <motion.div
-        className="relative overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm group-hover:shadow-md group-hover:border-blue-300 dark:group-hover:border-blue-700 transition-all duration-300"
-        whileHover={{ scale: 1.02, y: -2 }}
-        whileTap={{ scale: 0.98 }}
-        transition={{ type: "spring", stiffness: 400, damping: 17 }}
+      <div
+        className="relative overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm group-hover:shadow-md group-hover:border-blue-300 dark:group-hover:border-blue-700 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
       >
         {/* Subtle gradient overlay on hover */}
         <div className="absolute inset-0 bg-gradient-to-r from-blue-50/50 to-purple-50/50 dark:from-blue-950/20 dark:to-purple-950/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -98,7 +93,7 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({ tag, index }) =
 
         {/* Bottom accent line */}
         <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-blue-500 to-purple-500 transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
-      </motion.div>
+      </div>
     </Link>
   );
 };
@@ -107,7 +102,7 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({ tag, index }) =
 // Main Component
 // ============================================================================
 
-const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 20, speed = 3000, ...rest }) => {
+const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', speed = 3000, ...rest }) => {
 
   const [emblaRef] = useEmblaCarousel(
     {
@@ -183,22 +178,14 @@ const Marquee: React.FC<MarqueeProps> = ({ tags, items, className = '', gap = 20
       {/* Floating particles effect */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         {[...Array(5)].map((_, i) => (
-          <motion.div
+          <div
             key={i}
-            className="absolute w-1 h-1 bg-blue-500/30 dark:bg-blue-400/20 rounded-full"
+            className="absolute w-1 h-1 bg-blue-500/30 dark:bg-blue-400/20 rounded-full animate-float"
             style={{
               left: `${20 + i * 20}%`,
               top: '50%',
-            }}
-            animate={{
-              y: [-20, 20, -20],
-              opacity: [0.2, 0.5, 0.2],
-            }}
-            transition={{
-              duration: 3 + i,
-              repeat: Infinity,
-              ease: "easeInOut",
-              delay: i * 0.5,
+              animationDelay: `${i * 0.5}s`,
+              animationDuration: `${3 + i}s`
             }}
           />
         ))}

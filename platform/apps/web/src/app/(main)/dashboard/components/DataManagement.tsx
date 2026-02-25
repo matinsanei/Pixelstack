@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "framer-motion";
 import Button from "@/components/ui/Button";
 import toast from "react-hot-toast";
 
@@ -15,10 +14,8 @@ const DataManagement: React.FC = () => {
   };
 
   return (
-    <motion.section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6 flex flex-col md:flex-row gap-6 items-center justify-between"
-      whileHover={{ scale: 1.005, y: -2 }}
-      transition={{ type: "spring", stiffness: 400, damping: 25 }}
+    <section
+      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6 flex flex-col md:flex-row gap-6 items-center justify-between hover:scale-[1.005] hover:-translate-y-0.5 transition-all duration-300"
     >
       <div className="flex flex-col gap-2">
         <h3 className="text-xl font-bold bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">مدیریت داده‌ها</h3>
@@ -36,7 +33,7 @@ const DataManagement: React.FC = () => {
           حذف اکانت
         </Button>
       </div>
-    </motion.section>
+    </section>
   );
 };
 

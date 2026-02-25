@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "framer-motion";
 import Icon from "@/components/AppIcon";
 
 interface Transaction {
@@ -42,11 +41,8 @@ const UserWallet: React.FC = () => {
   const balance = "۳,۲۵۰,۰۰۰";
 
   return (
-    <motion.section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
+    <section
+      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6 opacity-0 animate-fade-in-up"
     >
       {/* Wallet Balance Card */}
       <div className="bg-gradient-to-br from-primary-600 via-primary-500 to-blue-500 rounded-2xl p-6 mb-6 text-white shadow-lg">
@@ -81,12 +77,10 @@ const UserWallet: React.FC = () => {
         
         <div className="space-y-3">
           {mockTransactions.map((txn, idx) => (
-            <motion.div
+            <div
               key={txn.id}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: idx * 0.1 }}
-              className="bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-xl p-4 border border-gray-200/60 dark:border-gray-600/60"
+              className="bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-xl p-4 border border-gray-200/60 dark:border-gray-600/60 opacity-0 animate-fade-in"
+              style={{ animationDelay: `${idx * 100}ms` }}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 flex-1">
@@ -128,11 +122,11 @@ const UserWallet: React.FC = () => {
                   </p>
                 </div>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 };
 

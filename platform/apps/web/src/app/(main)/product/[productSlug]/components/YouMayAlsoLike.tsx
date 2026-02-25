@@ -1,10 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Navigation } from 'swiper/modules';
-import 'swiper/css';
-import 'swiper/css/navigation';
+import React, { useCallback } from 'react';
+import useEmblaCarousel from 'embla-carousel-react';
 import { useProductRecommendations } from '@/hooks/useProductRecommendations';
 import { convertToProductCardProduct } from '@/utils/product-adapters';
 import ProductCard from '@/components/product/ProductCard';
@@ -17,6 +14,20 @@ interface YouMayAlsoLikeProps {
 
 const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   const { products, isLoading: loading } = useProductRecommendations('suggestions', productId);
+  
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    align: 'start',
+    direction: 'rtl',
+    slidesToScroll: 1,
+  });
+
+  const scrollPrev = useCallback(() => {
+    if (emblaApi) emblaApi.scrollPrev();
+  }, [emblaApi]);
+
+  const scrollNext = useCallback(() => {
+    if (emblaApi) emblaApi.scrollNext();
+  }, [emblaApi]);
 
   if (loading) {
     return (
@@ -46,38 +57,33 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
           <span className="text-xs text-gray-400 bg-gray-50 px-2 py-1 rounded-lg">پیشنهاد هوشمند</span>
         </div>
         <div className="flex items-center gap-2">
-          <button className="ymal-prev w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all">
+          <button 
+            onClick={scrollPrev}
+            className="w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
+          >
             <AppIcon icon="ChevronRight" size={16} />
           </button>
-          <button className="ymal-next w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all">
+          <button 
+            onClick={scrollNext}
+            className="w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
+          >
             <AppIcon icon="ChevronLeft" size={16} />
           </button>
         </div>
       </div>
 
       {/* Products Carousel */}
-      <div className="w-full overflow-hidden -mx-2 sm:-mx-3">
-      <Swiper
-        modules={[Navigation]}
-        navigation={{
-          prevEl: '.ymal-prev',
-          nextEl: '.ymal-next',
-        }}
-        spaceBetween={16}
-        slidesPerView={2}
-        breakpoints={{
-          640: { slidesPerView: 3 },
-          1024: { slidesPerView: 4 },
-          1280: { slidesPerView: 5 },
-        }}
-        className="!overflow-hidden px-2 sm:px-3"
-      >
-        {products.map((product: Product) => (
-          <SwiperSlide key={product.id}>
-            <ProductCard product={convertToProductCardProduct(product)} />
-          </SwiperSlide>
-        ))}
-      </Swiper>
+      <div className="embla overflow-hidden -mx-2 sm:-mx-3" ref={emblaRef}>
+        <div className="embla__container flex gap-4 px-2 sm:px-3">
+          {products.map((product: Product) => (
+            <div 
+              key={product.id}
+              className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%]"
+            >
+              <ProductCard product={convertToProductCardProduct(product)} />
+            </div>
+          ))}
+        </div>
       </div>
       </div>
     </section>

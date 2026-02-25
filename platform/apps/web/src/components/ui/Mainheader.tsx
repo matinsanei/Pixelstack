@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { motion, useScroll, useTransform, useMotionValueEvent } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import Icon from "@/components/AppIcon";
@@ -76,32 +75,55 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const { scrollY } = useScroll();
   const isMobile = useIsMobile();
 
   const effectiveVariant = isMobile ? "sticky" : variant;
 
-  const top = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [8, 0]);
-  const leftRight = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [16, 0]);
-  const height = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [64, 56]);
-  const borderRadius = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [8, 0]);
-  const innerPadding = useTransform(scrollY, [SCROLL_CONFIG.TRANSFORM_THRESHOLD, SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION], [6, 2]);
-
+  // Scroll-based state
+  const [scrollY, setScrollY] = useState(0);
   const [isHidden, setIsHidden] = useState(false);
+  const lastScrollY = useRef(0);
   const HIDE_THRESHOLD = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION + SCROLL_CONFIG.STICKY_DURATION;
 
-  useMotionValueEvent(scrollY, "change", (latest) => {
-    if (effectiveVariant !== "dynamic") {
-      setIsHidden(false);
-      return;
-    }
-    const previous = scrollY.getPrevious() ?? 0;
-    if (latest > previous && latest > HIDE_THRESHOLD) {
-      setIsHidden(true);
-    } else {
-      setIsHidden(false);
-    }
-  });
+  // Calculate transform values based on scroll
+  const calculateTransform = (scroll: number, start: number, end: number, fromValue: number, toValue: number) => {
+    if (scroll <= start) return fromValue;
+    if (scroll >= end) return toValue;
+    const progress = (scroll - start) / (end - start);
+    return fromValue + (toValue - fromValue) * progress;
+  };
+
+  const transformStart = SCROLL_CONFIG.TRANSFORM_THRESHOLD;
+  const transformEnd = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION;
+
+  const top = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
+  const leftRight = calculateTransform(scrollY, transformStart, transformEnd, 16, 0);
+  const height = calculateTransform(scrollY, transformStart, transformEnd, 64, 56);
+  const borderRadius = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
+  const innerPadding = calculateTransform(scrollY, transformStart, transformEnd, 6, 2);
+
+  // Handle scroll events
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      setScrollY(currentScrollY);
+
+      if (effectiveVariant === "dynamic") {
+        if (currentScrollY > lastScrollY.current && currentScrollY > HIDE_THRESHOLD) {
+          setIsHidden(true);
+        } else {
+          setIsHidden(false);
+        }
+      } else {
+        setIsHidden(false);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [effectiveVariant, HIDE_THRESHOLD]);
 
   const handleSuggestionClick = useCallback(
     (sugg: Suggestion) => {
@@ -241,21 +263,21 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
   return (
     <>
-      <motion.header
+      <header
         className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/95 dark:bg-gray-950/95 border-b border-gray-200/80 dark:border-gray-800/80 shadow-sm dark:shadow-gray-950/50 transition-all duration-300"
         style={{
           ...headerStyle,
           borderWidth: 0,
-          top: effectiveVariant === "dynamic" ? top : headerStyle.top,
-          left: effectiveVariant === "dynamic" ? leftRight : headerStyle.left,
-          right: effectiveVariant === "dynamic" ? leftRight : headerStyle.right,
-          height: effectiveVariant === "dynamic" ? height : headerStyle.height,
-          borderRadius: effectiveVariant === "dynamic" ? borderRadius : headerStyle.borderRadius,
-          paddingTop: effectiveVariant === "dynamic" ? innerPadding : undefined,
-          paddingBottom: effectiveVariant === "dynamic" ? innerPadding : undefined,
+          top: effectiveVariant === "dynamic" ? `${top}px` : headerStyle.top,
+          left: effectiveVariant === "dynamic" ? `${leftRight}px` : headerStyle.left,
+          right: effectiveVariant === "dynamic" ? `${leftRight}px` : headerStyle.right,
+          height: effectiveVariant === "dynamic" ? `${height}px` : headerStyle.height,
+          borderRadius: effectiveVariant === "dynamic" ? `${borderRadius}px` : headerStyle.borderRadius,
+          paddingTop: effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
+          paddingBottom: effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
+          transform: effectiveVariant === "dynamic" && isHidden ? "translateY(-110%)" : "translateY(0)",
+          transition: prefersReducedMotion() ? "all 0.05s ease" : "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
         }}
-        animate={{ y: effectiveVariant === "dynamic" && isHidden ? "-110%" : "0%" }}
-        transition={prefersReducedMotion() ? { duration: 0.05 } : { duration: 0.25, ease: [0.64, 0, 0.36, 1] }}
         role="banner"
       >
         <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
@@ -357,7 +379,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 {/* User Menu / Login */}
                 {user && userName ? (
                   <div className="relative" ref={menuRef}>
-                    <motion.button
+                    <button
                       onClick={() => setMenuOpen(!menuOpen)}
                       className="flex items-center gap-2 px-3.5 py-2 
                                bg-gray-900 dark:bg-gray-100 
@@ -365,16 +387,14 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                                hover:bg-gray-800 dark:hover:bg-gray-200 
                                rounded-xl transition-all duration-200 
                                font-medium text-sm shadow-sm
-                               border border-gray-800 dark:border-gray-200"
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={prefersReducedMotion() ? { duration: 0.05 } : { duration: 0.1 }}
+                               border border-gray-800 dark:border-gray-200
+                               opacity-0 animate-fade-in"
                       aria-expanded={menuOpen}
                       aria-controls="user-menu"
                     >
                       <Icon name="User" size={16} />
                       <span className="whitespace-nowrap max-w-[120px] truncate">{userName}</span>
-                    </motion.button>
+                    </button>
                     <UserMenu
                       menuOpen={menuOpen}
                       setMenuOpen={setMenuOpen}
@@ -401,25 +421,17 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
           )}
 
           {isMobile && (
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.3, ease: "easeOut" }}
-              className="flex items-center w-full py-2 px-3 gap-2"
-            >
+            <div className="flex items-center w-full py-2 px-3 gap-2 opacity-0 animate-fade-in">
               {/* Logo */}
-              <motion.div
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={prefersReducedMotion() ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
+              <div
                 onClick={() => router.push("/")}
                 aria-label="PixelStack Home"
-                className="flex-shrink-0"
+                className="flex-shrink-0 opacity-0 animate-fade-in animation-delay-100"
               >
                 <div className="rounded-xl bg-gray-900 dark:bg-gray-100 flex items-center justify-center w-10 h-10 shadow-sm">
                   <Icon name="Package" size={20} className="text-white dark:text-gray-900" />
                 </div>
-              </motion.div>
+              </div>
 
               {/* Search Bar */}
               <form onSubmit={handleSearchSubmit} className="flex-grow relative">
@@ -462,7 +474,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
               <div className="flex-shrink-0">
                 <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
               </div>
-            </motion.div>
+            </div>
           )}
         </div>
         {isMobile && (
@@ -471,7 +483,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
             setSearchOpen={setSearchOpen}
           />
         )}
-      </motion.header>
+      </header>
     </>
   );
 };

@@ -4,7 +4,6 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue } from '@/types/filters';
 import api from '@/services/api';
 
@@ -299,21 +298,16 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         />
 
         <div className="relative min-w-0">
-          <AnimatePresence>
-            {isFetching && !products.length && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.3 }}
-                className="absolute inset-0 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-20 rounded-lg"
-              >
-                <Icon name="LoaderCircle" className="animate-spin text-blue-600 dark:text-blue-400 mb-4" size={48} />
-                <p className="text-gray-700 dark:text-gray-300 text-lg font-medium text-center px-4">{currentFact}</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">در حال اعمال فیلترها...</p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {isFetching && !products.length && (
+            <div
+              className="absolute inset-0 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-20 rounded-lg opacity-0 animate-fade-in"
+              style={{ animationDuration: '300ms' }}
+            >
+              <Icon name="LoaderCircle" className="animate-spin text-blue-600 dark:text-blue-400 mb-4" size={48} />
+              <p className="text-gray-700 dark:text-gray-300 text-lg font-medium text-center px-4">{currentFact}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">در حال اعمال فیلترها...</p>
+            </div>
+          )}
 
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-4">

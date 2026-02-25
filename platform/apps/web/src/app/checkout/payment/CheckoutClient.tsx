@@ -3,17 +3,19 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import Button from '@/components/ui/Button';
 import PhoneVerificationForm from '@/app/checkout/payment/PhoneVerificationForm';
 import { CartData, AddressData } from '@/types';
 import Input from '@/components/ui/Input';
 import { useAuth } from '@/contexts/AuthContext';
 import Icon from '@/components/AppIcon';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Stepper, StepperStep } from '@/components/ui/Stepper'; // Assume we have a Stepper component
 import { Tooltip } from '@/components/ui/Tooltip'; // Assume Tooltip component
 import { Progress } from '@/components/ui/Progress'; // Assume Progress bar component
-import Confetti from 'react-confetti'; // For celebration on success
+
+// Lazy load Confetti - only loads when needed (on success)
+const Confetti = dynamic(() => import('react-confetti'), { ssr: false });
 
 // Sub-components with enhanced UX
 interface ShippingAddressFormProps {
@@ -59,12 +61,10 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
   };
 
   return (
-    <motion.form
-      initial={{ opacity: 0, y: 50 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
+    <form
       onSubmit={handleSubmit}
-      className="bg-surface p-6 rounded-lg shadow-lg border border-border overflow-hidden"
+      className="bg-surface p-6 rounded-lg shadow-lg border border-border overflow-hidden opacity-0 animate-fade-in-up"
+      style={{ animationDuration: '500ms' }}
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
         <Icon name="MapPin" size={20} className="ml-2 text-primary-600" />
@@ -157,7 +157,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           {loading ? 'در حال ذخیره...' : 'تایید و ثبت آدرس'}
         </Button>
       </div>
-    </motion.form>
+    </form>
   );
 };
 
@@ -180,23 +180,19 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
 
   if (!checkout?.availableShippingMethods?.length) {
     return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.3 }}
-        className="bg-surface p-6 rounded-lg shadow-lg border border-border text-center"
+      <div
+        className="bg-surface p-6 rounded-lg shadow-lg border border-border text-center opacity-0 animate-scale-in"
+        style={{ animationDuration: '300ms' }}
       >
         <p className="text-text-secondary">لطفاً ابتدا آدرس خود را وارد کنید تا روش‌های ارسال نمایش داده شوند.</p>
-      </motion.div>
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 50 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.2 }}
-      className="bg-surface p-6 rounded-lg shadow-lg border border-border"
+    <div
+      className="bg-surface p-6 rounded-lg shadow-lg border border-border opacity-0 animate-fade-in-up"
+      style={{ animationDuration: '500ms', animationDelay: '200ms' }}
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
         <Icon name="Truck" size={20} className="ml-2 text-primary-600" />
@@ -204,11 +200,9 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
       </h2>
       <div className="space-y-3">
         {checkout.availableShippingMethods.map((method: DeliveryMethod) => (
-          <motion.div
+          <div
             key={method.id}
-            whileHover={{ scale: 1.02 }}
-            transition={{ duration: 0.2 }}
-            className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-colors duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50"
+            className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
             onClick={() => onSelect(method.id)}
           >
             <input
@@ -225,10 +219,10 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
               <span>{method.name}</span>
               <span className="font-semibold">{formatPrice(method.price)} تومان</span>
             </label>
-          </motion.div>
+          </div>
         ))}
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -238,21 +232,17 @@ interface PaymentMethodsProps {
 }
 
 const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 50 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.5, delay: 0.3 }}
-    className="bg-surface p-6 rounded-lg shadow-lg border border-border"
+  <div
+    className="bg-surface p-6 rounded-lg shadow-lg border border-border opacity-0 animate-fade-in-up"
+    style={{ animationDuration: '500ms', animationDelay: '300ms' }}
   >
     <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
       <Icon name="CreditCard" size={20} className="ml-2 text-primary-600" />
       ۴. روش پرداخت
     </h2>
     <div className="space-y-3">
-      <motion.div
-        whileHover={{ scale: 1.02 }}
-        transition={{ duration: 0.2 }}
-        className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-colors duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50"
+      <div
+        className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
         onClick={() => setSelectedMethod('card')}
       >
         <input
@@ -265,11 +255,9 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           onChange={() => setSelectedMethod('card')}
         />
         <label htmlFor="credit-card" className="mr-3 text-text-primary">پرداخت آنلاین (درگاه امن)</label>
-      </motion.div>
-      <motion.div
-        whileHover={{ scale: 1.02 }}
-        transition={{ duration: 0.2 }}
-        className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-colors duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50"
+      </div>
+      <div
+        className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
         onClick={() => setSelectedMethod('cod')}
       >
         <input
@@ -282,9 +270,9 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           onChange={() => setSelectedMethod('cod')}
         />
         <label htmlFor="cash-on-delivery" className="mr-3 text-text-primary">پرداخت در محل (برای برخی مناطق)</label>
-      </motion.div>
+      </div>
     </div>
-  </motion.div>
+  </div>
 );
 
 interface OrderSummaryProps {
@@ -299,11 +287,9 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout }) => {
   if (!checkout) return null;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.5 }}
-      className="bg-surface p-6 rounded-b-lg shadow-lg border border-t-0 border-border sticky top-4"
+    <div
+      className="bg-surface p-6 rounded-b-lg shadow-lg border border-t-0 border-border sticky top-4 opacity-0 animate-scale-in"
+      style={{ animationDuration: '500ms' }}
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
         <Icon name="ShoppingBag" size={20} className="ml-2 text-primary-600" />
@@ -323,7 +309,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout }) => {
           <span>{formatPrice(checkout.totalPrice.gross.amount)} تومان</span>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -534,16 +520,14 @@ const CheckoutClient: React.FC = () => {
 
   if (error || !cart) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="text-center py-20"
+      <div
+        className="text-center py-20 opacity-0 animate-fade-in"
       >
         <h2 className="text-xl font-bold text-error-600">{error || 'سبد خرید خالی است.'}</h2>
         <Button onClick={() => router.push('/products')} className="mt-4 transition-transform duration-300 hover:scale-105">
           بازگشت به فروشگاه
         </Button>
-      </motion.div>
+      </div>
     );
   }
 
@@ -552,14 +536,12 @@ const CheckoutClient: React.FC = () => {
       {showConfetti && <Confetti width={window.innerWidth} height={window.innerHeight} recycle={false} />}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="text-center mb-10">
-          <motion.h1
-            initial={{ opacity: 0, y: -50 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="text-3xl font-bold text-text-primary"
+          <h1
+            className="text-3xl font-bold text-text-primary opacity-0 animate-fade-in-up"
+            style={{ animationDuration: '500ms' }}
           >
             تکمیل فرآیند خرید
-          </motion.h1>
+          </h1>
           <p className="mt-2 text-text-secondary">فقط چند قدم تا نهایی کردن سفارش شما باقی مانده است.</p>
         </div>
 
@@ -572,35 +554,31 @@ const CheckoutClient: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
-            <AnimatePresence mode="wait">
-              {currentStep === 1 && (
-                <ShippingAddressForm
-                  onAddressUpdate={handleAddressUpdate}
-                  loading={addressUpdating || isAuthLoading}
-                />
-              )}
-              {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
-                <motion.div
-                  key="phone-verification"
-                  initial={{ opacity: 0, x: 100 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -100 }}
-                  transition={{ duration: 0.5 }}
-                >
-                  <PhoneVerificationForm phone={addressPhone} onVerified={handlePhoneVerified} />
-                </motion.div>
-              )}
-              {currentStep >= 3 && !isPhoneVerificationRequired && (
-                <DeliveryMethods
-                  checkout={cart}
-                  onSelect={handleSelectDeliveryMethod}
-                  loading={deliveryUpdating}
-                />
-              )}
-              {currentStep === 4 && (
-                <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} />
-              )}
-            </AnimatePresence>
+            {currentStep === 1 && (
+              <ShippingAddressForm
+                onAddressUpdate={handleAddressUpdate}
+                loading={addressUpdating || isAuthLoading}
+              />
+            )}
+            {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
+              <div
+                key="phone-verification"
+                className="opacity-0 animate-slide-in-right"
+                style={{ animationDuration: '500ms' }}
+              >
+                <PhoneVerificationForm phone={addressPhone} onVerified={handlePhoneVerified} />
+              </div>
+            )}
+            {currentStep >= 3 && !isPhoneVerificationRequired && (
+              <DeliveryMethods
+                checkout={cart}
+                onSelect={handleSelectDeliveryMethod}
+                loading={deliveryUpdating}
+              />
+            )}
+            {currentStep === 4 && (
+              <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} />
+            )}
           </div>
 
           <div className="lg:col-span-1">
@@ -627,13 +605,12 @@ const CheckoutClient: React.FC = () => {
             </Button>
 
             {paymentError && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="mt-4 p-3 bg-error-100 border border-error-300 text-error-800 rounded-md text-center"
+              <div
+                className="mt-4 p-3 bg-error-100 border border-error-300 text-error-800 rounded-md text-center opacity-0 animate-fade-in-up"
+                style={{ animationDuration: '300ms' }}
               >
                 {paymentError}
-              </motion.div>
+              </div>
             )}
           </div>
         </div>

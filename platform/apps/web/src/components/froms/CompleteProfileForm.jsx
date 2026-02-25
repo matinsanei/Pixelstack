@@ -1,24 +1,11 @@
 import React, { useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
 import { toast } from 'sonner';
 import clsx from 'clsx';
 import api from '../../../services/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../../components/ui/Button';
-
-// Animation variants for form elements
-const inputVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } },
-  focus: { scale: 1.02, borderColor: '#3B82F6', transition: { duration: 0.2 } },
-};
-
-const buttonVariants = {
-  hover: { scale: 1.05, boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)', transition: { duration: 0.3 } },
-  tap: { scale: 0.95 },
-};
 
 const CompleteProfileForm = () => {
   const [username, setUsername] = useState('');
@@ -66,24 +53,19 @@ const CompleteProfileForm = () => {
 
   return (
     <div className="relative z-10">
-      <motion.h3
-        className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white text-center text-shadow-sm"
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
+      <h3
+        className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white text-center text-shadow-sm opacity-0 animate-fade-in-up"
       >
-       SSS فقط یک قدم دیگر باقیست!
-      </motion.h3>
-      <motion.p
-        className="text-center text-sm sm:text-base text-gray-600 dark:text-gray-300 mt-3"
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
+        فقط یک قدم دیگر باقیست!
+      </h3>
+      <p
+        className="text-center text-sm sm:text-base text-gray-600 dark:text-gray-300 mt-3 opacity-0 animate-fade-in"
+        style={{ animationDelay: '100ms' }}
       >
-       s یک نام کاربری برای خود انتخاب کنید.
-      </motion.p>
+        یک نام کاربری برای خود انتخاب کنید.
+      </p>
       <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-        <motion.input
+        <input
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
@@ -93,18 +75,15 @@ const CompleteProfileForm = () => {
             'border-2 border-transparent focus:border-blue-500',
             'text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500',
             'backdrop-blur-sm focus:outline-none focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-600',
-            'transition-all duration-300'
+            'transition-all duration-300 opacity-0 animate-fade-in',
+            'focus:scale-[1.02]'
           )}
-          variants={inputVariants}
-          initial="hidden"
-          animate="visible"
-          whileFocus="focus"
+          style={{ animationDelay: '200ms' }}
           required
         />
-        <motion.div
-          variants={buttonVariants}
-          whileHover="hover"
-          whileTap="tap"
+        <div
+          className="opacity-0 animate-fade-in hover:scale-105 active:scale-95 transition-transform duration-300"
+          style={{ animationDelay: '300ms' }}
         >
           <Button
             type="submit"
@@ -119,7 +98,7 @@ const CompleteProfileForm = () => {
           >
             {isLoading ? 'در حال ثبت...' : 'تکمیل ثبت‌نام و ورود'}
           </Button>
-        </motion.div>
+        </div>
       </form>
     </div>
   );

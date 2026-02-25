@@ -2,7 +2,6 @@
 
 import React, { useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import Image from 'next/image';
 import Button from '@/components/ui/Button';
 import Container from '@/components/ui/Container'; // ✅ ایمپورت کانتینر
@@ -59,11 +58,10 @@ const ProductCard: React.FC<{
   const price = pricing?.priceRange?.start?.gross;
 
   return (
-    <motion.div
+    <div
       onClick={() => onProductClick(product.slug)}
-      className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col"
+      className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1"
       style={{ willChange: 'transform, box-shadow' }}
-      whileHover={{ y: -5 }}
     >
       <div className="relative h-56 overflow-hidden rounded-t-2xl">
         <Image
@@ -98,7 +96,7 @@ const ProductCard: React.FC<{
           <FiShoppingCart />
         </Button>
       </div>
-    </motion.div>
+    </div>
   );
 });
 

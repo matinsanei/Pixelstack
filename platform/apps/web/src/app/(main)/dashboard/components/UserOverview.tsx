@@ -2,7 +2,6 @@
 
 import React from "react";
 import Image from "next/image";
-import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import Icon from "@/components/AppIcon";
 
@@ -26,27 +25,22 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
   const defaultAvatar = "/images/default-avatar.png";
 
   return (
-    <motion.section
-      className="space-y-6"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.3 }}
+    <section
+      className="space-y-6 opacity-0 animate-fade-in"
     >
       {/* Profile Header */}
       <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-6">
-            <motion.div
-              className="relative"
-              whileHover={{ scale: 1.05 }}
-              transition={{ type: "spring", stiffness: 400 }}
+            <div
+              className="relative group"
             >
               <Image
                 src={profile?.avatarUrl || defaultAvatar}
                 alt="پروفایل"
                 width={96}
                 height={96}
-                className="w-24 h-24 rounded-lg object-cover border-2 border-gray-200 dark:border-gray-700"
+                className="w-24 h-24 rounded-lg object-cover border-2 border-gray-200 dark:border-gray-700 group-hover:scale-105 transition-transform duration-300"
               />
               <button
                 onClick={() => toast.success("این بخش در حال ساخت است!")}
@@ -54,7 +48,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               >
                 <Icon name="Camera" className="w-4 h-4 text-gray-600 dark:text-gray-400" />
               </button>
-            </motion.div>
+            </div>
             <div>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">{profile?.username || "کاربر جدید"}</h2>
               <p className="text-sm text-gray-500 dark:text-gray-400">{profile?.roles?.join(", ") || "کاربر عادی"}</p>
@@ -136,7 +130,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
           <p className="text-2xl font-bold text-gray-900 dark:text-white">0</p>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 };
 

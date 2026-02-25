@@ -1,7 +1,6 @@
 "use client";
 
 import React, { memo, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/components/AppIcon";
@@ -26,9 +25,6 @@ interface SearchBarProps {
   searchContainerRef: React.RefObject<HTMLFormElement | null>;
 }
 
-const prefersReducedMotion =
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 const SearchBar: React.FC<SearchBarProps> = memo(
   ({
     searchOpen,
@@ -38,12 +34,10 @@ const SearchBar: React.FC<SearchBarProps> = memo(
     selectedIndex,
     setSelectedIndex,
     suggestions,
-
     inputRef,
     searchContainerRef,
   }) => {
     const router = useRouter();
-    const animationTransition = prefersReducedMotion ? { duration: 0.1 } : { duration: 0.3 };
 
     const handleSuggestionClick = useCallback(
       (sugg: Suggestion) => {
@@ -89,17 +83,12 @@ const SearchBar: React.FC<SearchBarProps> = memo(
     );
 
     return (
-      <AnimatePresence mode="wait">
+      <>
         {searchOpen ? (
-          <motion.form
+          <form
             ref={searchContainerRef}
-            key="desktop-search"
             onSubmit={handleSearchSubmit}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={animationTransition}
-            className="relative w-full max-w-md"
+            className="relative w-full max-w-md opacity-0 animate-fade-in"
           >
             <div className="relative flex items-center">
               <Icon
@@ -118,66 +107,54 @@ const SearchBar: React.FC<SearchBarProps> = memo(
                 autoFocus
               />
             </div>
-            <AnimatePresence>
-              {suggestions.length > 0 && (
-                <motion.ul
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  transition={animationTransition}
-                  className="absolute right-0 left-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto"
-                >
-                  {suggestions.map((sugg, idx) => (
-                    <li
-                      key={sugg.label}
-                      className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
-                        selectedIndex === idx
-                          ? "bg-blue-100 dark:bg-gray-700"
-                          : "hover:bg-blue-50 dark:hover:bg-gray-700"
-                      }`}
-                      onClick={() => handleSuggestionClick(sugg)}
-                      onMouseEnter={() => setSelectedIndex(idx)}
-                    >
-                      {sugg.image && (
-                        <Image
-                          src={sugg.image}
-                          alt=""
-                          width={32}
-                          height={32}
-                          className="w-8 h-8 rounded-md object-cover bg-white border border-gray-200 dark:border-gray-600"
-                        />
-                      )}
-                      {!sugg.image && (
-                        <Icon
-                          name={sugg.icon}
-                          size={20}
-                          className="text-blue-500 dark:text-blue-400"
-                        />
-                      )}
-                      <span className="font-semibold text-base text-gray-900 dark:text-gray-200">
-                        {sugg.label}
-                      </span>
-                    </li>
-                  ))}
-                </motion.ul>
-              )}
-            </AnimatePresence>
-          </motion.form>
+            {suggestions.length > 0 && (
+              <ul className="absolute right-0 left-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto opacity-0 animate-fade-in">
+                {suggestions.map((sugg, idx) => (
+                  <li
+                    key={sugg.label}
+                    className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
+                      selectedIndex === idx
+                        ? "bg-blue-100 dark:bg-gray-700"
+                        : "hover:bg-blue-50 dark:hover:bg-gray-700"
+                    }`}
+                    onClick={() => handleSuggestionClick(sugg)}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                  >
+                    {sugg.image && (
+                      <Image
+                        src={sugg.image}
+                        alt=""
+                        width={32}
+                        height={32}
+                        className="w-8 h-8 rounded-md object-cover bg-white border border-gray-200 dark:border-gray-600"
+                      />
+                    )}
+                    {!sugg.image && (
+                      <Icon
+                        name={sugg.icon}
+                        size={20}
+                        className="text-blue-500 dark:text-blue-400"
+                      />
+                    )}
+                    <span className="font-semibold text-base text-gray-900 dark:text-gray-200">
+                      {sugg.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </form>
         ) : (
-          <motion.button
-            key="desktop-search-trigger"
+          <button
             onClick={() => setSearchOpen(true)}
-            className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:shadow-sm transition-colors"
+            className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:shadow-sm transition-colors opacity-0 animate-fade-in"
             aria-label="جستجو"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={animationTransition}
           >
             <Icon name="Search" size={20} className="ml-2" />
             <span className="text-sm font-medium">جستجو در PixelStack...</span>
-          </motion.button>
+          </button>
         )}
-      </AnimatePresence>
+      </>
     );
   }
 );

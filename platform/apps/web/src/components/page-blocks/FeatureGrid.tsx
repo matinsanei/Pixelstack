@@ -1,6 +1,5 @@
 import React, { memo } from 'react';
 import Icon from '../AppIcon';
-import { motion, Variants } from 'framer-motion';
 
 // ============================================================================
 // Types
@@ -25,36 +24,11 @@ interface FeatureGridProps {
 }
 
 // ============================================================================
-// Animation Variants
-// ============================================================================
-
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { 
-      staggerChildren: 0.15, // هر آیتم با تاخیر 0.15s ظاهر می‌شود
-      delayChildren: 0.2
-    }
-  }
-};
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 30 },
-  visible: { 
-    opacity: 1, 
-    y: 0,
-    transition: { type: "spring", stiffness: 50, damping: 20 }
-  }
-};
-
-// ============================================================================
 // Sub-Component: Single Card
 // ============================================================================
 
 const FeatureCard: React.FC<FeatureItemProps> = ({ icon_name, title, description }) => (
-  <motion.div 
-    variants={itemVariants} // 👈 حیاتی: اتصال انیمیشن فرزند به پدر
+  <div 
     className="
       h-full flex flex-col items-center text-center 
       p-6 rounded-3xl 
@@ -62,6 +36,7 @@ const FeatureCard: React.FC<FeatureItemProps> = ({ icon_name, title, description
       shadow-lg hover:shadow-2xl 
       border border-gray-100 hover:border-blue-100
       transition-all duration-300 transform hover:-translate-y-2
+      opacity-0 animate-fade-in
     "
   >
     {/* آیکون */}
@@ -81,7 +56,7 @@ const FeatureCard: React.FC<FeatureItemProps> = ({ icon_name, title, description
     {/* محتوا */}
     <h3 className="text-lg font-bold text-gray-800 mb-2">{title}</h3>
     <p className="text-sm text-gray-500 leading-relaxed">{description}</p>
-  </motion.div>
+  </div>
 );
 
 // ============================================================================
@@ -110,12 +85,8 @@ const FeatureGrid: React.FC<FeatureGridProps> = ({ feature_items, items, Feature
           </div>
         )}
 
-        <motion.div 
+        <div 
             className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6"
-            variants={containerVariants}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-50px" }}
         >
           {dataList.map((item) => (
             // دقت کن: اینجا {...item} تمام فیلدها را مستقیم به کامپوننت فرزند می‌دهد
@@ -124,7 +95,7 @@ const FeatureGrid: React.FC<FeatureGridProps> = ({ feature_items, items, Feature
               {...item} 
             />
           ))}
-        </motion.div>
+        </div>
       </div>
     </section>
   );

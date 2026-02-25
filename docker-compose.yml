@@ -20,6 +20,10 @@ services:
       - "--entrypoints.websecure.address=:443"
       - "--entrypoints.postgres.address=:5432"
       - "--entrypoints.redis.address=:6379"
+      # ✅ HTTP/2 Support - فقط روی HTTPS فعال می‌شه
+      - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
+      # HTTP/2 Cleartext (h2c) برای HTTP - برای تست محلی
+      - "--entrypoints.web.http.encodequerysemicolons=true"
       - "--log.level=INFO"
       - "--accesslog=true"
       - "--accesslog.format=json"
@@ -47,6 +51,8 @@ services:
       - "./traefik/logs:/logs"
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
+      - "./traefik/certs:/certs:ro"
+      - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
     networks:
       - pixelstack-network
     depends_on:
@@ -786,18 +792,25 @@ services:
         start_period: 120s
       
       # ------------------- Traefik Settings -------------------
-      # NOTE: Traefik now routes through HAProxy for enterprise performance
-      # Main domain is handled by HAProxy (see haproxy-lb service)
+      # ✅ ENABLED: Direct Traefik routing with HTTP/2 support
       labels:
-        - "traefik.enable=false"
-        # Main store site domain - DISABLED (using HAProxy)
-        # - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
-        # - "traefik.http.routers.web-frontend.entrypoints=web"
-        # Compression middleware for high speed - MOVED to HAProxy
-        # - "traefik.http.routers.web-frontend.middlewares=web-compress"
-        # - "traefik.http.middlewares.web-compress.compress=true"
+        - "traefik.enable=true"
+        # HTTP Router (redirect to HTTPS)
+        - "traefik.http.routers.web-frontend-http.rule=Host(`pixelstack.cloud`)"
+        - "traefik.http.routers.web-frontend-http.entrypoints=web"
+        - "traefik.http.routers.web-frontend-http.middlewares=redirect-to-https"
+        # HTTPS Router (با HTTP/2)
+        - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
+        - "traefik.http.routers.web-frontend.entrypoints=websecure"
+        - "traefik.http.routers.web-frontend.tls=true"
+        # Compression middleware for high speed
+        - "traefik.http.routers.web-frontend.middlewares=web-compress"
+        - "traefik.http.middlewares.web-compress.compress=true"
+        # Redirect middleware
+        - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+        - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
         # Reference to internal port 3000 (standard Next.js port)
-        # - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
+        - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
         # Ensuring connection to the correct network
         - "traefik.docker.network=pixelstack-network"
   

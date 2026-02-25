@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link'; // ✅ استفاده از Link کامپوننت Next.js
-import { motion } from 'framer-motion';
 
 // تعریف نوع برای پراپ‌ها
 interface MediaObject {
@@ -64,38 +63,24 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
               boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.15)",
             }}
           >
-            <motion.h2
-              className="text-3xl md:text-5xl font-extrabold mb-4 text-gray-900"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              viewport={{ once: true }}
+            <h2
+              className="text-3xl md:text-5xl font-extrabold mb-4 text-gray-900 opacity-0 animate-fade-in"
             >
               {title}
-            </motion.h2>
-            <motion.p
-              className="text-lg md:text-xl text-gray-700 mb-8"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1 }}
-              viewport={{ once: true }}
+            </h2>
+            <p
+              className="text-lg md:text-xl text-gray-700 mb-8 opacity-0 animate-fade-in animation-delay-100"
             >
               {subtitle}
-            </motion.p>
+            </p>
 
             {button_text && button_link && (
               <Link href={button_link}>
-                <motion.button
-                  className="bg-gradient-to-r from-pink-500 to-purple-500 text-white font-bold px-8 py-3 rounded-xl text-lg shadow-lg hover:from-pink-600 hover:to-purple-600 transition-all duration-200"
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.2 }}
-                  viewport={{ once: true }}
+                <button
+                  className="bg-gradient-to-r from-pink-500 to-purple-500 text-white font-bold px-8 py-3 rounded-xl text-lg shadow-lg hover:from-pink-600 hover:to-purple-600 transition-all duration-200 hover:scale-105 active:scale-95 opacity-0 animate-fade-in animation-delay-200"
                 >
                   {button_text}
-                </motion.button>
+                </button>
               </Link>
             )}
           </div>

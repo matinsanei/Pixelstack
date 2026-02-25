@@ -6,7 +6,6 @@ import React, { useState, useEffect, HTMLAttributes, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Icon from "@/components/AppIcon";
-import { motion, AnimatePresence, Easing } from "framer-motion";
 
 // --- Type Definitions ---
 interface Subcategory {
@@ -79,33 +78,6 @@ const categories: Category[] = [
   },
 ];
 
-// --- Animation Variants ---
-const menuVariants = {
-  hidden: {
-    opacity: 0,
-    y: -10,
-    transition: {
-      duration: 0.2,
-      ease: "easeInOut" as Easing,
-    },
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.3,
-      ease: "easeInOut" as Easing,
-      when: "beforeChildren",
-      staggerChildren: 0.05,
-    },
-  },
-};
-
-const subItemVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: { opacity: 1, y: 0 },
-};
-
 const NavigationMenu: React.FC<NavigationMenuProps> = ({ className, ...props }) => {
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -162,7 +134,7 @@ const NavigationMenu: React.FC<NavigationMenuProps> = ({ className, ...props }) 
   const selectedCategory = activeCategory ? categories.find(c => c.id === activeCategory) : null;
 
   return (
-    <motion.div onHoverEnd={() => setActiveCategory(null)}>
+    <div onMouseLeave={() => setActiveCategory(null)}>
       <nav
         ref={navRef}
         className={`sticky top-[70px] z-40 transition-all duration-300 ${
@@ -175,10 +147,10 @@ const NavigationMenu: React.FC<NavigationMenuProps> = ({ className, ...props }) 
             {/* Main Categories */}
             <div className="flex items-center -mx-0.5 sm:-mx-1 lg:-mx-1.5 overflow-x-auto scrollbar-hide">
               {categories.map((category) => (
-                <motion.div
+                <div
                   key={category.id}
                   className="relative px-0.5 sm:px-1 lg:px-1.5 min-w-max"
-                  onHoverStart={() => setActiveCategory(category.id)}
+                  onMouseEnter={() => setActiveCategory(category.id)}
                 >
                   <Link
                     href={`/products?category=${category.id}`}
@@ -194,110 +166,107 @@ const NavigationMenu: React.FC<NavigationMenuProps> = ({ className, ...props }) 
                       <Icon name={category.icon} size={18} className="text-primary-600" />
                     </span>
                     <span className="font-medium text-sm">{category.name}</span>
-                    <motion.div
-                      animate={{ rotate: activeCategory === category.id ? 180 : 0 }}
-                      transition={{ duration: 0.3 }}
+                    <div
+                      className="transition-transform duration-300"
+                      style={{ transform: activeCategory === category.id ? 'rotate(180deg)' : 'rotate(0deg)' }}
                     >
                       <Icon name="ChevronDown" size={16} />
-                    </motion.div>
+                    </div>
                   </Link>
-                </motion.div>
+                </div>
               ))}
             </div>
           </div>
         </div>
       </nav>
 
-      <AnimatePresence>
-        {selectedCategory && (
-          <motion.div
-            className="fixed inset-x-0 z-40"
-            style={{ top: navHeight }}
-            initial="hidden"
-            animate="visible"
-            exit="hidden"
-            onHoverStart={() => setActiveCategory(selectedCategory.id)}
+      {selectedCategory && (
+        <div
+          className="fixed inset-x-0 z-40"
+          style={{ top: navHeight }}
+          onMouseEnter={() => setActiveCategory(selectedCategory.id)}
+        >
+          {/* Backdrop */}
+          <div
+            className="absolute inset-0 bg-black/10 backdrop-blur-sm opacity-0 animate-fade-in"
+            style={{ animationDuration: '300ms' }}
+            onClick={() => setActiveCategory(null)}
+          />
+
+          {/* Menu Content */}
+          <div
+            className="absolute inset-x-0 opacity-0 animate-fade-in-up"
+            style={{ animationDuration: '300ms' }}
           >
-            {/* Backdrop */}
-            <motion.div
-              className="absolute inset-0 bg-black/10 backdrop-blur-sm"
-              variants={{ hidden: { opacity: 0 }, visible: { opacity: 1 } }}
-              transition={{ duration: 0.3 }}
-              onClick={() => setActiveCategory(null)}
-            />
-
-            {/* Menu Content */}
-            <motion.div
-              className="absolute inset-x-0"
-              variants={menuVariants}
-            >
-              <div className="max-w-7xl mx-auto px-4">
-                <div className="bg-white/95 backdrop-blur-md rounded-b-2xl shadow-xl border-x border-b border-border/10 overflow-hidden">
-                  <div className="grid grid-cols-12 divide-x divide-border/5">
-                    {/* Subcategories */}
-                    <div className="col-span-8 p-6">
-                      <div className="grid grid-cols-2 gap-4">
-                        {selectedCategory.subcategories.map((subcategory) => (
-                          <motion.div key={subcategory.name} variants={subItemVariants}>
-                            <Link
-                              href={subcategory.path}
-                              onClick={() => setActiveCategory(null)}
-                              className="group flex items-start gap-4 p-4 rounded-xl transition-all duration-300 hover:bg-primary-50/50"
-                            >
-                              <div className="w-12 h-12 rounded-xl bg-secondary-50 flex items-center justify-center group-hover:bg-white transition-colors duration-300">
-                                <motion.div whileHover={{ scale: 1.1 }} transition={{ duration: 0.3 }}>
-                                  <Icon name={selectedCategory.icon} size={24} className="text-primary-600" />
-                                </motion.div>
+            <div className="max-w-7xl mx-auto px-4">
+              <div className="bg-white/95 backdrop-blur-md rounded-b-2xl shadow-xl border-x border-b border-border/10 overflow-hidden">
+                <div className="grid grid-cols-12 divide-x divide-border/5">
+                  {/* Subcategories */}
+                  <div className="col-span-8 p-6">
+                    <div className="grid grid-cols-2 gap-4">
+                      {selectedCategory.subcategories.map((subcategory, idx) => (
+                        <div 
+                          key={subcategory.name}
+                          className="opacity-0 animate-fade-in-up"
+                          style={{ animationDelay: `${idx * 50}ms`, animationDuration: '300ms' }}
+                        >
+                          <Link
+                            href={subcategory.path}
+                            onClick={() => setActiveCategory(null)}
+                            className="group flex items-start gap-4 p-4 rounded-xl transition-all duration-300 hover:bg-primary-50/50"
+                          >
+                            <div className="w-12 h-12 rounded-xl bg-secondary-50 flex items-center justify-center group-hover:bg-white transition-colors duration-300">
+                              <div className="group-hover:scale-110 transition-transform duration-300">
+                                <Icon name={selectedCategory.icon} size={24} className="text-primary-600" />
                               </div>
-                              <div>
-                                <h3 className="font-bold text-gray-900 group-hover:text-primary-700 transition-colors duration-300">
-                                  {subcategory.name}
-                                </h3>
-                                <p className="text-sm text-gray-500 mt-1">مشاهده محصولات</p>
-                              </div>
-                            </Link>
-                          </motion.div>
-                        ))}
-                      </div>
+                            </div>
+                            <div>
+                              <h3 className="font-bold text-gray-900 group-hover:text-primary-700 transition-colors duration-300">
+                                {subcategory.name}
+                              </h3>
+                              <p className="text-sm text-gray-500 mt-1">مشاهده محصولات</p>
+                            </div>
+                          </Link>
+                        </div>
+                      ))}
                     </div>
+                  </div>
 
-                    {/* Featured Section */}
-                    <motion.div
-                      className="col-span-4 bg-gradient-to-br from-primary-50/50 to-accent-50/50 p-6"
-                      variants={subItemVariants}
-                    >
-                      <div className="text-center">
-                        <motion.div
-                          className="w-16 h-16 mx-auto mb-4 rounded-xl bg-white/80 shadow-sm flex items-center justify-center"
-                          animate={{ rotate: [0, 10, -10, 0] }}
-                          transition={{ duration: 0.5, delay: 0.3 }}
-                        >
-                          <Icon name={selectedCategory.icon} size={32} className="text-primary-600" />
-                        </motion.div>
-                        <h3 className="text-xl font-bold text-primary-900 mb-2">
-                          {selectedCategory.name}
-                        </h3>
-                        <p className="text-sm text-secondary-600 mb-6">
-                          مشاهده تمام محصولات این دسته‌بندی
-                        </p>
-                        <Link
-                          href={`/products?category=${selectedCategory.id}`}
-                          onClick={() => setActiveCategory(null)}
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-primary-700 font-medium shadow-sm hover:shadow-md transition-all duration-300 hover:scale-105"
-                        >
-                          <span>مشاهده همه محصولات</span>
-                          <Icon name="ArrowLeft" size={18} />
-                        </Link>
+                  {/* Featured Section */}
+                  <div
+                    className="col-span-4 bg-gradient-to-br from-primary-50/50 to-accent-50/50 p-6 opacity-0 animate-fade-in"
+                    style={{ animationDelay: '100ms', animationDuration: '300ms' }}
+                  >
+                    <div className="text-center">
+                      <div
+                        className="w-16 h-16 mx-auto mb-4 rounded-xl bg-white/80 shadow-sm flex items-center justify-center animate-wiggle"
+                        style={{ animationDelay: '300ms' }}
+                      >
+                        <Icon name={selectedCategory.icon} size={32} className="text-primary-600" />
                       </div>
-                    </motion.div>
+                      <h3 className="text-xl font-bold text-primary-900 mb-2">
+                        {selectedCategory.name}
+                      </h3>
+                      <p className="text-sm text-secondary-600 mb-6">
+                        مشاهده تمام محصولات این دسته‌بندی
+                      </p>
+                      <Link
+                        href={`/products?category=${selectedCategory.id}`}
+                        onClick={() => setActiveCategory(null)}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-primary-700 font-medium shadow-sm hover:shadow-md transition-all duration-300 hover:scale-105"
+                      >
+                        <span>مشاهده همه محصولات</span>
+                        <Icon name="ArrowLeft" size={18} />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 

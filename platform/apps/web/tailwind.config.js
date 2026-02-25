@@ -116,6 +116,8 @@ module.exports = {
         shimmer: 'shimmer 1.8s infinite linear',
         shine: 'shine 2s infinite linear',
         'fade-in-up': 'fadeInUp 0.7s ease-out forwards',
+        'fade-in': 'fadeIn 0.3s ease-out forwards',
+        'scale-in': 'scaleIn 0.2s ease-out forwards',
       },
       keyframes: {
         shimmer: {
@@ -134,6 +136,20 @@ module.exports = {
           '100%': { 
             opacity: '1',
             transform: 'translateY(0)'
+          },
+        },
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        scaleIn: {
+          '0%': { 
+            opacity: '0',
+            transform: 'scale(0.8)'
+          },
+          '100%': { 
+            opacity: '1',
+            transform: 'scale(1)'
           },
         },
       },

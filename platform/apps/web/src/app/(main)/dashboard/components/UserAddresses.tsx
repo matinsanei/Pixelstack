@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "framer-motion";
 import Icon from "@/components/AppIcon";
 
 interface Address {
@@ -30,31 +29,24 @@ const mockAddresses: Address[] = [
 
 const UserAddresses: React.FC = () => {
   return (
-    <motion.section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6"
-      whileHover={{ scale: 1.005, y: -2 }}
-      transition={{ type: "spring", stiffness: 400, damping: 25 }}
+    <section
+      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6 hover:scale-[1.005] hover:-translate-y-0.5 transition-all duration-300"
     >
       <div className="flex justify-between items-center mb-6">
         <h3 className="text-xl font-bold text-gray-900 dark:text-white">آدرس‌های من</h3>
-        <motion.button
-          whileHover={{ scale: 1.05, y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          transition={{ type: "spring", stiffness: 400, damping: 17 }}
-          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-primary-500/30 hover:shadow-xl hover:shadow-primary-500/40"
+        <button
+          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-primary-500/30 hover:shadow-xl hover:shadow-primary-500/40 hover:scale-105 hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
         >
           <Icon name="Plus" className="w-4 h-4" />
           افزودن آدرس جدید
-        </motion.button>
+        </button>
       </div>
 
       <div className="grid gap-4">
         {mockAddresses.map((address) => (
-          <motion.div
+          <div
             key={address.id}
-            className="relative bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-2xl p-5 border border-gray-200/60 dark:border-gray-600/60 shadow-md hover:shadow-xl transition-all duration-300"
-            whileHover={{ y: -4, scale: 1.01 }}
-            transition={{ type: "spring", stiffness: 400, damping: 20 }}
+            className="relative bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-2xl p-5 border border-gray-200/60 dark:border-gray-600/60 shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:scale-[1.01]"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -76,26 +68,22 @@ const UserAddresses: React.FC = () => {
                 </div>
               </div>
               <div className="flex gap-2">
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  className="p-2 text-gray-500 hover:text-primary-600 dark:text-gray-400 dark:hover:text-primary-400"
+                <button
+                  className="p-2 text-gray-500 hover:text-primary-600 dark:text-gray-400 dark:hover:text-primary-400 hover:scale-110 active:scale-90 transition-all"
                 >
                   <Icon name="Edit" className="w-5 h-5" />
-                </motion.button>
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  className="p-2 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+                </button>
+                <button
+                  className="p-2 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400 hover:scale-110 active:scale-90 transition-all"
                 >
                   <Icon name="Trash" className="w-5 h-5" />
-                </motion.button>
+                </button>
               </div>
             </div>
-          </motion.div>
+          </div>
         ))}
       </div>
-    </motion.section>
+    </section>
   );
 };
 

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import Button from '@/components/ui/Button';
 import Icon from '@/components/AppIcon';
 
@@ -40,23 +39,14 @@ export default function NotFound() {
       {/* Animated SVG background particles for lightness */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none">
         {particles.map((particle, i) => (
-          <motion.circle
+          <circle
             key={i}
             cx={`${particle.x}%`}
             cy={`${particle.y}%`}
             r={particle.size / 2}
             fill="url(#primaryGradient)"
-            initial={{ opacity: 0.1 }}
-            animate={{
-              cy: [`${particle.y}%`, `${particle.y - 15}%`, `${particle.y}%`],
-              opacity: [0.1, 0.25, 0.1],
-            }}
-            transition={{
-              duration: particle.duration,
-              repeat: Infinity,
-              delay: particle.delay,
-              ease: 'easeInOut',
-            }}
+            className="opacity-10 animate-float"
+            style={{ animationDuration: `${particle.duration}s`, animationDelay: `${particle.delay}s` }}
           />
         ))}
         <defs>
@@ -69,48 +59,21 @@ export default function NotFound() {
       
       <div className="text-center relative z-10 max-w-3xl mx-auto">
         {/* Enhanced 404 with subtle glow and bounce */}
-        <motion.div
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          className="relative flex justify-center"
-        >
-          <motion.h1
-            className="text-[140px] sm:text-[180px] md:text-[240px] font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-primary-400 leading-none drop-shadow-md"
-            animate={{
-              y: [0, -10, 0],
-              textShadow: ['0 0 0 rgba(0,0,0,0)', '0 0 20px var(--primary-300)', '0 0 0 rgba(0,0,0,0)'],
-            }}
-            transition={{
-              duration: 3,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
+        <div className="relative flex justify-center opacity-0 animate-scale-in">
+          <h1
+            className="text-[140px] sm:text-[180px] md:text-[240px] font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-primary-400 leading-none drop-shadow-md animate-bounce-slow"
           >
             404
-          </motion.h1>
-          <motion.div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-            animate={{
-              scale: [1, 1.1, 1],
-              rotate: [0, 5, -5, 0],
-            }}
-            transition={{
-              duration: 2.5,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
+          </h1>
+          <div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-wiggle"
           >
             <Icon name="AlertTriangle" className="w-20 h-20 sm:w-24 sm:h-24 md:w-32 md:h-32 text-warning-500 opacity-90" />
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
         {/* Message with fade-in and subtle pulse */}
-        <motion.div
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.3, duration: 0.6 }}
-        >
+        <div className="opacity-0 animate-fade-in animation-delay-300">
           <h2 className="mt-6 text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text-primary">
             صفحه مورد نظر پیدا نشد!
           </h2>
@@ -119,11 +82,7 @@ export default function NotFound() {
           </p>
           
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6">
-            <motion.div
-              whileHover={{ scale: 1.05, boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.2 }}
-            >
+            <div className="hover:scale-105 active:scale-98 transition-transform">
               <Button
                 as={Link}
                 href="/"
@@ -134,13 +93,9 @@ export default function NotFound() {
               >
                 بازگشت به صفحه اصلی
               </Button>
-            </motion.div>
+            </div>
             
-            <motion.div
-              whileHover={{ scale: 1.05, boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.2 }}
-            >
+            <div className="hover:scale-105 active:scale-98 transition-transform">
               <Button
                 as={Link}
                 href="/products"
@@ -151,9 +106,9 @@ export default function NotFound() {
               >
                 مشاهده محصولات
               </Button>
-            </motion.div>
+            </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

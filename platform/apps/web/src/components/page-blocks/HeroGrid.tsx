@@ -3,7 +3,6 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion, Variants } from 'framer-motion';
 import { ArrowRight, ExternalLink, Tag } from 'lucide-react';
 // 👇 1. وارد کردن تابع قدرتمند گلوبال
 import { getStrapiMediaUrl } from '../../lib/strapi';
@@ -38,20 +37,6 @@ interface HeroGridProps {
   bottom_cards?: PromoCardData[];
 }
 
-// --- Animation variants ---
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { duration: 0.3, staggerChildren: 0.08, delayChildren: 0.1 },
-  },
-};
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 15 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } },
-};
-
 // --- Helper Local (استخراج آبجکت مدیا) ---
 const extractMedia = (mediaInput?: MediaObject[] | MediaObject | null): MediaObject | null => {
   if (!mediaInput) return null;
@@ -77,14 +62,14 @@ const PromoCard: React.FC<{
   const altText = mediaObj?.alternativeText || card.title || 'تصویر';
 
   return (
-    <motion.div
-      variants={itemVariants}
+    <div
       className={`
         group relative overflow-hidden bg-white dark:bg-gray-900
         ${size === 'small' ? 'rounded-lg' : 'rounded-xl'}
         ${size === 'medium' ? 'aspect-[4/3]' : ''}
         hover:shadow-lg transition-all duration-300 ease-out
         border border-gray-100 dark:border-gray-800 hover:border-gray-200 dark:hover:border-gray-700
+        opacity-0 animate-fade-in
       `}
     >
       {/* Image */}
@@ -135,7 +120,7 @@ const PromoCard: React.FC<{
 
       {/* Hover effect */}
       <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-    </motion.div>
+    </div>
   );
 };
 
@@ -155,13 +140,13 @@ const MainHeroPanel: React.FC<{
   const altText = mediaObj?.alternativeText || title || 'تصویر اصلی';
 
   return (
-    <motion.div 
-      variants={itemVariants}
+    <div 
       className="
         relative overflow-hidden bg-gray-900 dark:bg-black
         rounded-xl lg:rounded-2xl aspect-[4/3] sm:aspect-[3/2] lg:aspect-[5/3]
         shadow-lg hover:shadow-xl transition-all duration-300
         border border-transparent dark:border-gray-800
+        opacity-0 animate-fade-in
       "
     >
       {/* Background Image */}
@@ -195,7 +180,7 @@ const MainHeroPanel: React.FC<{
           {buttonText && buttonLink && (
             <div className="pt-2">
               <Link href={buttonLink}>
-                <motion.button 
+                <button 
                   className="
                     inline-flex items-center gap-2 z-20 relative
                     bg-white dark:bg-gray-100 text-gray-900 dark:text-black font-medium 
@@ -203,20 +188,18 @@ const MainHeroPanel: React.FC<{
                     hover:bg-gray-100 dark:hover:bg-white 
                     transition-all duration-200
                     text-sm sm:text-base
-                    group
+                    group hover:scale-[1.02] active:scale-98
                   "
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
                 >
                   {buttonText}
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                </motion.button>
+                </button>
               </Link>
             </div>
           )}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -235,13 +218,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
   return (
     <section className="py-6 sm:py-6 lg:py-12 bg-white dark:bg-gray-950" role="region" aria-label="پنل قهرمان">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.div 
-          className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6"
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-50px" }}
-        >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6">
           {/* Main Hero */}
           <div className="lg:col-span-8">
             <MainHeroPanel
@@ -276,7 +253,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
               ))}
             </div>
           )}
-        </motion.div>
+        </div>
       </div>
     </section>
   );
