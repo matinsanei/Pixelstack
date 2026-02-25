@@ -110,6 +110,7 @@ import {
   Calendar,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Globe,
 } from "lucide-react";
 
 interface IconMap {
@@ -226,6 +227,7 @@ export const ICONS: IconMap = {
   Calendar,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Globe,
   // Aliases
   Close: X,
 };

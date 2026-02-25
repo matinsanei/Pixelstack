@@ -54,7 +54,6 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
       }
 
       toast.success('Session revoked successfully');
-      // Refresh page to update sessions list
       window.location.reload();
     } catch (error) {
       console.error('Error revoking session:', error);
@@ -158,133 +157,117 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
           <Button 
             size="sm" 
             variant="secondary"
-            onClick={() => setShowDevicesModal(true)}
+            onClick={() => setShowDevicesModal(!showDevicesModal)}
           >
             <Icon name="Monitor" className="w-4 h-4 mr-2" />
-            Manage Active Devices
+            {showDevicesModal ? "Hide Devices" : "Manage Active Devices"}
           </Button>
           <Button 
             size="sm" 
             variant="secondary"
-            onClick={() => setShowPermissionsModal(true)}
+            onClick={() => setShowPermissionsModal(!showPermissionsModal)}
           >
             <Icon name="Shield" className="w-4 h-4 mr-2" />
-            View Permissions
+            {showPermissionsModal ? "Hide Permissions" : "View Permissions"}
           </Button>
         </div>
       </section>
 
-      {/* Manage Devices Modal */}
+      {/* Manage Devices Section - Inline */}
       {showDevicesModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold text-gray-900 dark:text-white">Active Devices</h3>
-                <button
-                  onClick={() => setShowDevicesModal(false)}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                >
-                  <Icon name="X" className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
-            </div>
+        <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6">
+          <h3 className="text-xl font-bold mb-4 bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
+            Active Devices
+          </h3>
+          
+          <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+            You have {sessions.length} active session(s). You can revoke access from any device.
+          </p>
 
-            <div className="p-6 space-y-4">
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                You have {sessions.length} active session(s). You can revoke access from any device.
-              </p>
-
-              {sessions.map((session) => (
-                <div
-                  key={session.id}
-                  className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-200 dark:border-gray-600"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Icon name="Monitor" className="w-4 h-4 text-gray-600 dark:text-gray-400" />
-                        <span className="font-medium text-gray-900 dark:text-white text-sm">
-                          {session.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop'}
+          <div className="space-y-3">
+            {sessions.map((session) => (
+              <div
+                key={session.id}
+                className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="font-medium text-gray-900 dark:text-white text-sm">
+                        {session.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop'}
+                      </span>
+                      {session.isCurrent && (
+                        <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded text-xs font-medium">
+                          Current
                         </span>
-                        {session.isCurrent && (
-                          <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded text-xs">
-                            Current
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">
-                        IP: {session.ipAddress}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-500">
-                        Last active: {new Date(session.lastUsedAt).toLocaleString('en-US')}
-                      </p>
+                      )}
                     </div>
-                    {!session.isCurrent && (
-                      <button
-                        onClick={() => handleRevokeSession(session.id)}
-                        disabled={revoking === session.id.toString()}
-                        className="px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors disabled:opacity-50"
-                      >
-                        {revoking === session.id.toString() ? 'Revoking...' : 'Revoke'}
-                      </button>
-                    )}
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">
+                      IP: {session.ipAddress}
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-500">
+                      Last active: {new Date(session.lastUsedAt).toLocaleString('en-US')}
+                    </p>
                   </div>
+                  {!session.isCurrent && (
+                    <button
+                      onClick={() => handleRevokeSession(session.id)}
+                      disabled={revoking === session.id.toString()}
+                      className="px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg font-medium transition-colors disabled:opacity-50"
+                    >
+                      {revoking === session.id.toString() ? 'Revoking...' : 'Revoke'}
+                    </button>
+                  )}
                 </div>
-              ))}
+              </div>
+            ))}
 
-              {sessions.length > 1 && (
-                <button
-                  onClick={handleRevokeAllSessions}
-                  className="w-full mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-                >
-                  Revoke All Other Sessions
-                </button>
-              )}
-            </div>
+            {sessions.length > 1 && (
+              <button
+                onClick={handleRevokeAllSessions}
+                className="w-full mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Revoke All Other Sessions
+              </button>
+            )}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Permissions Modal */}
+      {/* Permissions Section - Inline */}
       {showPermissionsModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-lg w-full">
-            <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold text-gray-900 dark:text-white">Account Permissions</h3>
-                <button
-                  onClick={() => setShowPermissionsModal(false)}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                >
-                  <Icon name="X" className="w-5 h-5 text-gray-500" />
-                </button>
+        <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6">
+          <h3 className="text-xl font-bold mb-4 bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
+            Account Permissions
+          </h3>
+
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
+              <Icon name="CheckCircle" className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="font-medium text-green-900 dark:text-green-100 text-sm">Full Account Access</p>
+                <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                  You have full access to all account features
+                </p>
               </div>
             </div>
 
-            <div className="p-6 space-y-4">
-              <div className="flex items-start gap-3 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                <Icon name="CheckCircle" className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5" />
-                <div>
-                  <p className="font-medium text-green-900 dark:text-green-100 text-sm">Full Account Access</p>
-                  <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                    You have full access to all account features
-                  </p>
-                </div>
-              </div>
-
+            <div className="space-y-2">
+              <h4 className="font-medium text-gray-900 dark:text-white text-sm">Granted Permissions:</h4>
               <div className="space-y-2">
-                <h4 className="font-semibold text-gray-900 dark:text-white text-sm">Granted Permissions:</h4>
                 {['View Orders', 'Manage Addresses', 'Create Tickets', 'Manage Wallet', 'Update Profile'].map((perm) => (
-                  <div key={perm} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                  <div 
+                    key={perm} 
+                    className="flex items-center gap-2 p-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg"
+                  >
                     <Icon name="Check" className="w-4 h-4 text-green-600 dark:text-green-400" />
-                    {perm}
+                    <span className="text-sm text-gray-700 dark:text-gray-300">{perm}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-        </div>
+        </section>
       )}
     </>
   );
