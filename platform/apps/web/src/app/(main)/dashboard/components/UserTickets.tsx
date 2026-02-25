@@ -43,56 +43,105 @@ const UserTickets: React.FC = () => {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newTicket, setNewTicket] = useState({
+    subject: '',
+    description: '',
+    priority: 'medium' as 'low' | 'medium' | 'high',
+  });
+
+  const fetchTickets = async () => {
+    if (!accessToken) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const url = filter === 'all' 
+        ? `${API_BASE_URL}/api/tickets`
+        : `${API_BASE_URL}/api/tickets?status=${filter}`;
+
+      const response = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch tickets');
+      }
+
+      const data = await response.json();
+
+      const transformedTickets: Ticket[] = (data.tickets || []).map((ticket: Record<string, unknown>) => {
+        const createdAt = ticket.createdAt || new Date();
+        const updatedAt = ticket.updatedAt || ticket.createdAt || new Date();
+        
+        return {
+          id: (ticket.id || ticket.ticketId || '') as string,
+          subject: (ticket.subject || ticket.title || 'Support Ticket') as string,
+          status: ((ticket.status as string)?.toLowerCase() || 'open') as Ticket['status'],
+          priority: ((ticket.priority as string)?.toLowerCase() || 'medium') as Ticket['priority'],
+          createdAt: new Date(createdAt as string | Date).toLocaleDateString('en-US'),
+          lastUpdate: new Date(updatedAt as string | Date).toLocaleDateString('en-US'),
+          messages: (ticket.commentCount || ticket.messages || 0) as number,
+        };
+      });
+
+      setTickets(transformedTickets);
+    } catch (err) {
+      console.error('Error fetching tickets:', err);
+      setError('Failed to load tickets');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateTicket = async () => {
+    if (!newTicket.subject.trim() || !newTicket.description.trim()) {
+      setError('Please fill in all fields');
+      return;
+    }
+
+    setCreating(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/tickets`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          subject: newTicket.subject,
+          description: newTicket.description,
+          priority: newTicket.priority,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to create ticket');
+      }
+
+      // Reset form and close modal
+      setNewTicket({ subject: '', description: '', priority: 'medium' });
+      setShowCreateModal(false);
+      
+      // Refresh tickets list
+      await fetchTickets();
+    } catch (err) {
+      console.error('Error creating ticket:', err);
+      setError(err instanceof Error ? err.message : 'Failed to create ticket');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchTickets = async () => {
-      if (!accessToken) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const url = filter === 'all' 
-          ? `${API_BASE_URL}/api/tickets`
-          : `${API_BASE_URL}/api/tickets?status=${filter}`;
-
-        const response = await fetch(url, {
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch tickets');
-        }
-
-        const data = await response.json();
-
-        const transformedTickets: Ticket[] = (data.tickets || []).map((ticket: Record<string, unknown>) => {
-          const createdAt = ticket.createdAt || new Date();
-          const updatedAt = ticket.updatedAt || ticket.createdAt || new Date();
-          
-          return {
-            id: (ticket.id || ticket.ticketId || '') as string,
-            subject: (ticket.subject || ticket.title || 'Support Ticket') as string,
-            status: ((ticket.status as string)?.toLowerCase() || 'open') as Ticket['status'],
-            priority: ((ticket.priority as string)?.toLowerCase() || 'medium') as Ticket['priority'],
-            createdAt: new Date(createdAt as string | Date).toLocaleDateString('en-US'),
-            lastUpdate: new Date(updatedAt as string | Date).toLocaleDateString('en-US'),
-            messages: (ticket.commentCount || ticket.messages || 0) as number,
-          };
-        });
-
-        setTickets(transformedTickets);
-      } catch (err) {
-        console.error('Error fetching tickets:', err);
-        setError('Failed to load tickets');
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchTickets();
   }, [accessToken, filter]);
 
@@ -133,12 +182,97 @@ const UserTickets: React.FC = () => {
         
         <Button
           size="sm"
+          onClick={() => setShowCreateModal(true)}
           className="bg-gradient-to-r from-primary-600 to-blue-500 text-white shadow-lg hover:shadow-xl"
         >
           <Icon name="Plus" className="w-4 h-4 ml-2" />
           New Ticket
         </Button>
       </div>
+
+      {/* Create Ticket Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200 dark:border-gray-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-bold text-gray-900 dark:text-white">Create New Ticket</h3>
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                >
+                  <Icon name="X" className="w-5 h-5 text-gray-500" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {error && (
+                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+                  <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Subject
+                </label>
+                <input
+                  type="text"
+                  value={newTicket.subject}
+                  onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
+                  placeholder="Brief description of your issue"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Priority
+                </label>
+                <select
+                  value={newTicket.priority}
+                  onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as 'low' | 'medium' | 'high' })}
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Description
+                </label>
+                <textarea
+                  value={newTicket.description}
+                  onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
+                  placeholder="Provide detailed information about your issue..."
+                  rows={6}
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-gray-200 dark:border-gray-700 flex gap-3">
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateTicket}
+                disabled={creating}
+                className="flex-1 px-4 py-2 bg-gradient-to-r from-primary-600 to-blue-500 text-white rounded-lg hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {creating ? 'Creating...' : 'Create Ticket'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex gap-2 mb-6 overflow-x-auto pb-2">

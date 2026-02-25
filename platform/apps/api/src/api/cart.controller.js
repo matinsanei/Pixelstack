@@ -39,10 +39,12 @@ export async function getProductDetails(req, res, next) {
  */
 export async function getCart(req, res, next) {
   try {
-    const { checkoutId } = req.cookies;
-    logger.info('[cart.controller] Fetching cart:', { checkoutId });
+    // Check both query string and cookies for checkoutId
+    const checkoutId = req.query.checkoutId || req.cookies.checkoutId;
+    logger.info('[cart.controller] Fetching cart:', { checkoutId, source: req.query.checkoutId ? 'query' : 'cookie' });
+    
     if (!checkoutId) {
-      logger.warn('[cart.controller] No checkoutId found in cookies');
+      logger.warn('[cart.controller] No checkoutId found in query or cookies');
       return res.status(404).json({ message: 'No active cart found.' });
     }
 
@@ -56,7 +58,7 @@ export async function getCart(req, res, next) {
     logger.info('[cart.controller] Cart fetched successfully:', { checkoutId, linesCount: cart.lines?.length || 0 });
     res.status(200).json(cart);
   } catch (error) {
-    logger.error('[cart.controller] Error in getCart controller:', { error: error.message, checkoutId });
+    logger.error('[cart.controller] Error in getCart controller:', { error: error.message, checkoutId: req.query.checkoutId || req.cookies.checkoutId });
     next(error);
   }
 }
