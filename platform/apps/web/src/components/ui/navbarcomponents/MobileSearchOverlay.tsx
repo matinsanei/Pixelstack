@@ -18,10 +18,10 @@ interface MobileSearchOverlayProps {
 }
 
 const demoSuggestions: Suggestion[] = [
-  { type: "product", label: "ظرف درب دار بزرگ", icon: "Package", image: "/demo/box1.jpg" },
-  { type: "category", label: "ظروف پلاستیکی", icon: "Box", image: "" },
-  { type: "product", label: "آبکش بزرگ", icon: "Package", image: "/demo/abkesh.jpg" },
-  { type: "category", label: "کیسه فریزر", icon: "Bag", image: "" },
+  { type: "product", label: "Gaming Mouse", icon: "Package", image: "/demo/box1.jpg" },
+  { type: "category", label: "Gaming Accessories", icon: "Box", image: "" },
+  { type: "product", label: "Mechanical Keyboard", icon: "Package", image: "/demo/abkesh.jpg" },
+  { type: "category", label: "PC Components", icon: "Bag", image: "" },
 ];
 
 const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
@@ -147,7 +147,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
             type="button"
             className="p-2 rounded-full text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors ml-1"
             onClick={() => setSearchOpen(false)}
-            aria-label="بستن جستجو"
+            aria-label="Close search"
           >
             <Icon name="ArrowRight" size={24} />
           </button>

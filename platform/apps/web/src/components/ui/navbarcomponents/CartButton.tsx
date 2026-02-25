@@ -22,7 +22,7 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
                 transition-all duration-200 shadow-sm
                 opacity-0 animate-fade-in
                 ${cartBump ? "animate-cart-bump" : ""}`}
-      aria-label="سبد خرید"
+      aria-label="Shopping Cart"
     >
       <Icon
         name="ShoppingCart"

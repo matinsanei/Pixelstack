@@ -218,23 +218,23 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               ${touchedItem === link.path ? "scale-95" : ""}
               ${
                 isActive
-                  ? "text-blue-600 scale-[1.05]"
-                  : `${isInactiveDark ? "text-white/90" : "text-gray-700"} hover:text-blue-500`}
+                  ? isDarkMode ? "text-white" : "text-gray-900"
+                  : `${isInactiveDark ? "text-white/60" : "text-gray-600"} hover:text-gray-900 dark:hover:text-white`}
             `}
             style={
               isActive
                 ? {
                     background: isDarkMode
-                      ? "linear-gradient(135deg, rgba(59,130,246,0.25) 0%, rgba(37,99,235,0.15) 100%)"
+                      ? "linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.08) 100%)"
                       : "linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.75) 100%)",
                     backdropFilter: "blur(12px)",
                     WebkitBackdropFilter: "blur(12px)",
                     boxShadow: isDarkMode
-                      ? "0 4px 16px rgba(59,130,246,0.25), inset 0 1px 0 rgba(255,255,255,0.1)"
-                      : "0 4px 16px rgba(59,130,246,0.15), inset 0 1px 0 rgba(255,255,255,0.9)",
+                      ? "0 4px 16px rgba(255,255,255,0.1), inset 0 1px 0 rgba(255,255,255,0.15)"
+                      : "0 4px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.9)",
                     border: isDarkMode
-                      ? "1px solid rgba(59,130,246,0.3)"
-                      : "1px solid rgba(59,130,246,0.2)",
+                      ? "1px solid rgba(255,255,255,0.2)"
+                      : "1px solid rgba(0,0,0,0.08)",
                   }
                 : {}
             }
@@ -248,7 +248,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
                   transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
                   group-hover:scale-110
                   ${touchedItem === link.path ? "scale-90" : ""}
-                  ${isActive ? "text-blue-600" : isInactiveDark ? "text-white/90" : "text-gray-700"}
+                  ${isActive 
+                    ? isDarkMode ? "text-white" : "text-gray-900"
+                    : isInactiveDark ? "text-white/60" : "text-gray-600"}
                 `}
               />
               {link.path === "/cart" && cartItemsCount > 0 && (

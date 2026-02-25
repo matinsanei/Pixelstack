@@ -15,9 +15,9 @@ interface NavBarProps {
 }
 
 const navLinks: NavLink[] = [
-  { title: "دسته بندی کالا ها", path: "/categories", icon: "Package" },
-  { title: "سوالی دارید؟", path: "/faq", icon: "Phone" },
-  { title: "بلاگ", path: "/blog", icon: "Book" },
+  { title: "Categories", path: "/categories", icon: "Package" },
+  { title: "FAQ", path: "/faq", icon: "Phone" },
+  { title: "Blog", path: "/blog", icon: "Book" },
 ];
 
 const NavBar: React.FC<NavBarProps> = () => {
