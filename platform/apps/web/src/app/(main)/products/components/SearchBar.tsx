@@ -1,15 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import Link from 'next/link'; // ✅ جایگزینی کامپوننت Link
-import Image from 'next/image'; // ✅ جایگزینی کامپوننت تصویر
-import { useDebounce } from '@/hooks/useDebounce'; // مسیر هوک‌های سفارشی اصلاح شد
+import Link from 'next/link';
+import Image from 'next/image';
+import { useDebounce } from '@/hooks/useDebounce';
 import { useClickOutside } from '@/hooks/useClickOutside';
-import api from '@/services/api'; // مسیر سرویس اصلاح شد
+import api from '@/services/api';
 import Icon from '@/components/AppIcon';
 import Input from '@/components/ui/Input';
-
-// --- تعریف تایپ‌ها ---
 
 interface Suggestion {
   id: string | number;
@@ -31,10 +29,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   
-  const debouncedQuery = useDebounce(query, 300); // زمان debounce کمی بیشتر شد
+  const debouncedQuery = useDebounce(query, 300);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
 
   useClickOutside(searchContainerRef, () => setIsOpen(false));
 
@@ -68,7 +65,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
 
   const formatPrice = useCallback((price?: number) => {
     if (typeof price !== 'number') return '';
-    return new Intl.NumberFormat('fa-IR').format(price);
+    return new Intl.NumberFormat('en-US').format(price);
   }, []);
 
   const handleSearchSubmit = useCallback((e: React.FormEvent) => {
@@ -77,8 +74,6 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
       onSearch(query);
       setIsOpen(false);
       inputRef.current?.blur();
-      // Optionally navigate to a search results page
-      // router.push(`/search?q=${query.trim()}`);
     }
   }, [query, onSearch]);
 
@@ -86,52 +81,74 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
     setQuery(e.target.value);
   }, []);
 
+  const handleClearSearch = useCallback(() => {
+    setQuery('');
+    setSuggestions([]);
+    setIsOpen(false);
+    inputRef.current?.focus();
+  }, []);
+
   return (
-    <div className="relative w-full max-w-3xl mx-auto" ref={searchContainerRef}>
+    <div className="relative w-full max-w-4xl mx-auto" ref={searchContainerRef}>
       <form onSubmit={handleSearchSubmit} className="relative">
-        <div className="relative flex items-center bg-white/80 dark:bg-gray-800/80 rounded-xl border border-gray-900/30 dark:border-gray-600/30 shadow-[0_3px_10px_rgba(0,0,0,0.05)] hover:shadow-[0_5px_12px_rgba(0,0,0,0.08)] transition-shadow duration-100">
-          <button
-            type="submit"
-            className="p-2.5 text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 active:scale-95 transition-transform duration-100"
-            aria-label="جستجو"
-          >
-            <Icon name="Search" size={20} />
-          </button>
+        <div className="relative flex items-center bg-white dark:bg-gray-800 rounded-2xl border-2 border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:border-primary-300 dark:hover:border-primary-600 transition-all duration-300 focus-within:border-primary-500 dark:focus-within:border-primary-500 focus-within:ring-4 focus-within:ring-primary-100 dark:focus-within:ring-primary-900/30">
+          <div className="pl-4 text-gray-400 dark:text-gray-500">
+            <Icon name="Search" size={22} />
+          </div>
           <Input
             ref={inputRef}
             type="text"
             value={query}
             onChange={handleInputChange}
-            placeholder="جستجوی محصولات یا دسته‌بندی‌ها..."
-            className="w-full px-4 py-2.5 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 bg-transparent font-medium text-sm border-none"
-            aria-label="جستجوی محصولات یا دسته‌بندی‌ها"
+            placeholder="Search products, categories, brands..."
+            className="flex-1 px-4 py-4 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 bg-transparent font-medium text-base border-none focus:outline-none"
+            aria-label="Search products or categories"
             autoComplete="off"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="p-2 mr-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              aria-label="Clear search"
+            >
+              <Icon name="X" size={18} />
+            </button>
+          )}
+          <button
+            type="submit"
+            className="m-1.5 px-6 py-2.5 bg-gradient-to-r from-primary-600 to-primary-500 text-white font-bold rounded-xl hover:from-primary-700 hover:to-primary-600 active:scale-95 transition-all duration-200 shadow-lg shadow-primary-500/30"
+            aria-label="Search"
+          >
+            Search
+          </button>
         </div>
       </form>
 
       {isOpen && (
-        <div className="absolute top-full mt-1 w-full bg-white dark:bg-gray-800 rounded-xl border border-gray-900/20 dark:border-gray-600/30 shadow-[0_4px_12px_rgba(0,0,0,0.07)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.3)] overflow-hidden z-40 transition-all duration-100">
+        <div className="absolute top-full mt-2 w-full bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl overflow-hidden z-50 animate-fade-in">
           {isLoading ? (
-            <div className="p-4 text-center text-gray-600 dark:text-gray-300 flex items-center justify-center gap-2">
-              <Icon name="LoaderCircle" className="animate-spin" size={18} />
-              <span className="text-sm font-medium">در حال جستجو...</span>
+            <div className="p-6 text-center text-gray-600 dark:text-gray-300 flex items-center justify-center gap-3">
+              <Icon name="LoaderCircle" className="animate-spin" size={20} />
+              <span className="text-sm font-medium">Searching...</span>
             </div>
           ) : suggestions.length > 0 ? (
-            <div className="max-h-80 overflow-y-auto">
+            <div className="max-h-96 overflow-y-auto">
               {categoryResults.length > 0 && (
-                <div className="p-2 border-b border-gray-100 dark:border-gray-700">
-                  <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 px-3 py-1.5">دسته‌بندی‌ها</h3>
-                  <ul>
+                <div className="p-3 border-b border-gray-100 dark:border-gray-700">
+                  <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-3 py-2">Categories</h3>
+                  <ul className="space-y-1">
                     {categoryResults.map(category => (
                       <li key={category.id}>
                         <Link
                           href={`/products?category=${category.slug}`}
                           onClick={() => setIsOpen(false)}
-                          className="flex items-center gap-3 p-3 rounded-lg hover:bg-primary-50 dark:hover:bg-gray-700 active:scale-[0.98] transition-all duration-100"
+                          className="flex items-center gap-3 p-3 rounded-xl hover:bg-primary-50 dark:hover:bg-gray-700 active:scale-[0.98] transition-all duration-200 group"
                         >
-                          <Icon name="Folder" size={16} className="text-gray-400 dark:text-gray-500" />
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{category.name}</span>
+                          <div className="p-2 bg-primary-100 dark:bg-primary-900/30 rounded-lg group-hover:bg-primary-200 dark:group-hover:bg-primary-800/50 transition-colors">
+                            <Icon name="Folder" size={18} className="text-primary-600 dark:text-primary-400" />
+                          </div>
+                          <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">{category.name}</span>
                         </Link>
                       </li>
                     ))}
@@ -139,29 +156,30 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                 </div>
               )}
               {productResults.length > 0 && (
-                <div className="p-2">
-                  <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 px-3 py-1.5">محصولات</h3>
-                  <ul>
+                <div className="p-3">
+                  <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-3 py-2">Products</h3>
+                  <ul className="space-y-1">
                     {productResults.map(product => (
                       <li key={product.id}>
                         <Link
                           href={`/product/${product.slug}`}
                           onClick={() => setIsOpen(false)}
-                          className="flex items-center p-3 gap-3 rounded-lg hover:bg-primary-50 dark:hover:bg-gray-700 active:scale-[0.98] transition-all duration-100"
+                          className="flex items-center p-3 gap-4 rounded-xl hover:bg-primary-50 dark:hover:bg-gray-700 active:scale-[0.98] transition-all duration-200 group"
                         >
-                          <Image
-                            src={product.image || "/images/placeholder.png"}
-                            alt={product.name}
-                            width={40}
-                            height={40}
-                            className="w-10 h-10 rounded-md object-contain flex-shrink-0 bg-white dark:bg-gray-700 border border-gray-100 dark:border-gray-600"
-                          />
-                          <div className="flex-grow">
-                            <p className="text-sm font-medium text-gray-800 dark:text-gray-200 line-clamp-2">{product.name}</p>
+                          <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex-shrink-0">
+                            <Image
+                              src={product.image || "/images/placeholder.png"}
+                              alt={product.name}
+                              fill
+                              className="object-cover"
+                            />
+                          </div>
+                          <div className="flex-grow min-w-0">
+                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 line-clamp-2 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">{product.name}</p>
                           </div>
                           <div className="flex-shrink-0">
-                            <p className="text-sm font-semibold text-primary-600 dark:text-primary-400">
-                              {formatPrice(product.price)} <span className="text-xs">تومان</span>
+                            <p className="text-base font-black text-primary-600 dark:text-primary-400">
+                              ${formatPrice(product.price)}
                             </p>
                           </div>
                         </Link>
@@ -172,8 +190,13 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
               )}
             </div>
           ) : (
-            <div className="p-4 text-center text-gray-600 dark:text-gray-400 text-sm">
-              نتیجه‌ای برای &quot;{debouncedQuery}&quot; یافت نشد.
+            <div className="p-8 text-center">
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-gray-100 dark:bg-gray-700 rounded-full mb-3">
+                <Icon name="SearchX" size={28} className="text-gray-400 dark:text-gray-500" />
+              </div>
+              <p className="text-gray-600 dark:text-gray-400 text-sm font-medium">
+                No results found for &quot;{debouncedQuery}&quot;
+              </p>
             </div>
           )}
         </div>

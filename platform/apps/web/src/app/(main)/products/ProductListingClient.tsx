@@ -27,12 +27,12 @@ interface ProductListingClientProps {
 }
 
 const filterFacts = [
-  "در حال فیلتر کردن هوشمندانه برای بهترین نتایج...",
-  "محصولات تازه و دقیقاً مطابق با سلیقه شما در راهند!",
-  "همین الان، در حال مرتب‌سازی هزاران گزینه برای شما...",
-  "بهینه‌سازی تجربه خرید شما با هر فیلتر!",
-  "جستجوی ماهرانه، نتایج بی‌نظیر!",
-  "داده‌ها در حال رقصیدن‌اند تا محصول رویایی‌تان را بیابید!"
+  "Intelligently filtering for the best results...",
+  "Finding products that match your preferences!",
+  "Sorting through thousands of options for you...",
+  "Optimizing your shopping experience with every filter!",
+  "Smart search, exceptional results!",
+  "Data is dancing to find your dream product!"
 ];
 
 const ProductListingClient: React.FC<ProductListingClientProps> = ({
@@ -160,10 +160,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         min: searchParams.get('minPrice') ? parseInt(searchParams.get('minPrice')!, 10) : null,
         max: searchParams.get('maxPrice') ? parseInt(searchParams.get('maxPrice')!, 10) : null,
       },
-      categories: searchParams.getAll('categories').map(id => ({ id, name: `دسته ${id}` } as FilterItem)),
-      brands: searchParams.getAll('brands').map(id => ({ id, name: `برند ${id}` } as FilterItem)),
-      materials: searchParams.getAll('materials').map(id => ({ id, name: `جنس ${id}` } as FilterItem)),
-      features: searchParams.getAll('features').map(id => ({ id, name: `ویژگی ${id}` } as FilterItem)),
+      categories: searchParams.getAll('categories').map(id => ({ id, name: `Category ${id}` } as FilterItem)),
+      brands: searchParams.getAll('brands').map(id => ({ id, name: `Brand ${id}` } as FilterItem)),
+      materials: searchParams.getAll('materials').map(id => ({ id, name: `Material ${id}` } as FilterItem)),
+      features: searchParams.getAll('features').map(id => ({ id, name: `Feature ${id}` } as FilterItem)),
     };
     const newSort = (searchParams.get('sort') as SortValue) || 'newest';
     const newSearchQuery = searchParams.get('search') || '';
@@ -274,9 +274,14 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const currentFact = useMemo(() => filterFacts[Math.floor(Math.random() * filterFacts.length)], []);
 
   return (
-    <div className="w-full max-w-[1800px] mx-auto px-4 py-4 relative z-0">
-      <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 py-8">
+    <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative z-0">
+      {/* Search Section */}
+      <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-900 dark:to-gray-800 border-b border-gray-200 dark:border-gray-700 py-12 mb-6 rounded-2xl shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-6">
+            <h1 className="text-3xl font-black text-gray-900 dark:text-white mb-2">Discover Products</h1>
+            <p className="text-gray-600 dark:text-gray-400">Find exactly what you&apos;re looking for</p>
+          </div>
           <SearchBar initialQuery={searchQuery} onSearch={handleSearch} />
         </div>
       </div>
@@ -300,16 +305,20 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         <div className="relative min-w-0">
           {isFetching && !products.length && (
             <div
-              className="absolute inset-0 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-20 rounded-lg opacity-0 animate-fade-in"
+              className="absolute inset-0 bg-white/90 dark:bg-gray-950/90 backdrop-blur-md flex flex-col items-center justify-center z-20 rounded-2xl opacity-0 animate-fade-in"
               style={{ animationDuration: '300ms' }}
             >
-              <Icon name="LoaderCircle" className="animate-spin text-blue-600 dark:text-blue-400 mb-4" size={48} />
-              <p className="text-gray-700 dark:text-gray-300 text-lg font-medium text-center px-4">{currentFact}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">در حال اعمال فیلترها...</p>
+              <div className="relative">
+                <div className="absolute inset-0 bg-primary-500/20 blur-3xl rounded-full"></div>
+                <Icon name="LoaderCircle" className="relative animate-spin text-primary-600 dark:text-primary-400 mb-6" size={56} />
+              </div>
+              <p className="text-gray-800 dark:text-gray-200 text-xl font-bold text-center px-4 mb-2">{currentFact}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">Applying filters...</p>
             </div>
           )}
 
-          <div className="flex items-center justify-between mb-4">
+          {/* Toolbar */}
+          <div className="flex items-center justify-between mb-6 bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
             <div className="flex items-center gap-4">
               <Button
                 variant="outline"
@@ -317,26 +326,29 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                 onClick={() => setSidebarOpen(true)}
                 iconName="Filter"
                 iconPosition="right"
-                className="lg:hidden"
-                aria-label="باز کردن فیلترها"
+                className="lg:hidden font-bold"
+                aria-label="Open filters"
               >
-                فیلترها
+                Filters
                 {getActiveFiltersCount() > 0 && (
-                  <span className="mr-2 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-medium px-2 py-1 rounded-full">
+                  <span className="ml-2 bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-bold px-2.5 py-1 rounded-full">
                     {getActiveFiltersCount()}
                   </span>
                 )}
               </Button>
 
-              <div className="text-sm text-gray-600 dark:text-gray-400">
+              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">
                 {isFetching && !products.length ? (
                   <span className="flex items-center gap-2">
                     <Icon name="LoaderCircle" className="animate-spin" size={16} />
-                    در حال بارگذاری...
+                    Loading...
                   </span>
                 ) : (
-                  <span>
-                    {new Intl.NumberFormat('fa-IR').format(products.length)} محصول یافت شد
+                  <span className="flex items-center gap-2">
+                    <span className="text-primary-600 dark:text-primary-400 text-lg font-black">
+                      {new Intl.NumberFormat('en-US').format(products.length)}
+                    </span>
+                    <span className="text-gray-500 dark:text-gray-400">products found</span>
                   </span>
                 )}
               </div>
@@ -344,28 +356,28 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
             <div className="flex items-center gap-4">
               <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
-              <div className="hidden md:flex items-center gap-2">
+              <div className="hidden md:flex items-center gap-2 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
                 <button
                   onClick={() => handleViewModeChange('grid')}
-                  className={`p-2 rounded-md transition-colors duration-200 ${
+                  className={`p-2.5 rounded-lg transition-all duration-200 ${
                     viewMode === 'grid'
-                      ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30'
+                      ? 'bg-white dark:bg-gray-700 text-primary-600 dark:text-primary-400 shadow-sm'
+                      : 'text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400'
                   }`}
-                  title="نمایش شبکه‌ای"
-                  aria-label="نمایش شبکه‌ای"
+                  title="Grid View"
+                  aria-label="Grid View"
                 >
                   <Icon name="Grid3X3" size={20} />
                 </button>
                 <button
                   onClick={() => handleViewModeChange('list')}
-                  className={`p-2 rounded-md transition-colors duration-200 ${
+                  className={`p-2.5 rounded-lg transition-all duration-200 ${
                     viewMode === 'list'
-                      ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                      : 'text-gray-600 dark:text-gray-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30'
+                      ? 'bg-white dark:bg-gray-700 text-primary-600 dark:text-primary-400 shadow-sm'
+                      : 'text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400'
                   }`}
-                  title="نمایش لیستی"
-                  aria-label="نمایش لیستی"
+                  title="List View"
+                  aria-label="List View"
                 >
                   <Icon name="List" size={20} />
                 </button>
@@ -385,8 +397,11 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           />
 
           {isLoadingMore && (
-            <div className="flex justify-center py-4">
-              <Icon name="LoaderCircle" className="animate-spin text-blue-600 dark:text-blue-400" size={32} />
+            <div className="flex justify-center py-8">
+              <div className="flex flex-col items-center gap-3">
+                <Icon name="LoaderCircle" className="animate-spin text-primary-600 dark:text-primary-400" size={40} />
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Loading more products...</p>
+              </div>
             </div>
           )}
         </div>

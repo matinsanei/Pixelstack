@@ -117,8 +117,11 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
         return () => {
           document.removeEventListener("mousedown", handleClickOutside);
           document.removeEventListener("keydown", handleKeyDown);
-          document.body.style.overflow = "unset";
+          document.body.style.overflow = "";
         };
+      } else {
+        // Ensure overflow is reset when searchOpen becomes false
+        document.body.style.overflow = "";
       }
     }, [searchOpen, handleClickOutside, handleKeyDown]);
 

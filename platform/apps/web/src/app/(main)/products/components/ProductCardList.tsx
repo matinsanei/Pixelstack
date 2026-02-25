@@ -18,7 +18,10 @@ interface ProductCardListProps {
 const SALEOR_URL = process.env.NEXT_PUBLIC_SALEOR_URL || 'http://saleor-api:8000';
 
 const ProductCardList: React.FC<ProductCardListProps> = ({ product, onAddToCart, onToggleWishlist, isInWishlist }) => {
-  const outOfStock = useMemo(() => !product.isAvailable, [product.isAvailable]);
+  const outOfStock = useMemo(() => 
+    product.isAvailable === false || (product.stock != null && product.stock === 0), 
+    [product.isAvailable, product.stock]
+  );
 
   const handleWishlistToggle = useCallback((e: React.MouseEvent) => {
     e.preventDefault();

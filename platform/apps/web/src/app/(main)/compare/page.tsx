@@ -1,0 +1,37 @@
+import { Suspense } from 'react';
+import { Metadata } from 'next';
+import CompareClient from './CompareClient';
+
+export const metadata: Metadata = {
+  title: 'مقایسه محصولات | پیکسل استک',
+  description: 'مقایسه دقیق محصولات و انتخاب بهترین گزینه',
+};
+
+export default function ComparePage() {
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      <Suspense fallback={<ComparePageSkeleton />}>
+        <CompareClient />
+      </Suspense>
+    </div>
+  );
+}
+
+function ComparePageSkeleton() {
+  return (
+    <div className="container mx-auto px-4 py-8">
+      <div className="animate-pulse">
+        <div className="h-8 bg-gray-200 rounded w-48 mb-8" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {[1, 2].map((i) => (
+            <div key={i} className="bg-white rounded-xl p-6 h-96">
+              <div className="h-48 bg-gray-200 rounded mb-4" />
+              <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
+              <div className="h-4 bg-gray-200 rounded w-1/2" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
