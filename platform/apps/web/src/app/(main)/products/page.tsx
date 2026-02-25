@@ -4,7 +4,6 @@ import ProductListingClient from './ProductListingClient';
 
 import ProductListingSkeleton from './components/ProductCardSkeleton';
 import { ActiveFilters, SortValue, FilterItem, ALL_SORT_VALUES } from '@/types/filters';
-import NavigationMenu from '@/components/ui/NavigationMenu';
 import { ErrorBoundary } from '@/utils/ErrorBoundary';
 
 // ===========================================================================
@@ -152,10 +151,7 @@ export default async function ProductListingPage({ searchParams }: { searchParam
     // 👇 اضافه کردن paddingTop برای فرار از زیر هدر فیکس
     <div className="pt-[5px] lg:pt-[4px] min-h-screen bg-white dark:bg-gray-950"> 
       
-      {/* منوی نویگیشن دوم (مخصوص محصولات) */}
-      <div className="sticky top-[48px] z-40 bg-white/80 dark:bg-gray-900/80 backdrop-blur-lg shadow-sm">
-         <NavigationMenu className="relative w-full" />
-      </div>
+      {/* منوی نویگیشن دوم (مخصوص محصولات) - REMOVED */}
 
       <ErrorBoundary fallback={<ErrorFallback />}>
         <Suspense fallback={<ProductListingSkeleton />}>

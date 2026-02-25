@@ -191,6 +191,14 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
   const productInfoForDisplay = useMemo<ProductInfoForDisplay | null>(() => {
     if (!product) return null;
 
+    const rawStock = (product as unknown as { stock?: number }).stock;
+    console.log('🔍 Product Detail - Raw Data:', {
+      productName: product.name,
+      isAvailable: product.isAvailable,
+      rawStock: rawStock,
+      stockAfterDefault: rawStock || 0
+    });
+
     const baseInfo: ProductInfoForDisplay = {
       id: product.id,
       name: product.name,
@@ -217,17 +225,30 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
       isAvailable: !!product.isAvailable,
       price: product.pricing?.priceRange?.start?.gross?.amount || 0,
       originalPrice: product.pricing?.priceRange?.stop?.gross?.amount || 0,
-      stock: (product as unknown as { stock?: number }).stock || 0,
+      stock: rawStock ?? 999, // اگر undefined باشه، به جای 0 از 999 استفاده کن
     };
 
+    console.log('🔍 Product Detail - Base Info:', {
+      isAvailable: baseInfo.isAvailable,
+      stock: baseInfo.stock,
+      willBeDisabled: !baseInfo.isAvailable || baseInfo.stock <= 0
+    });
+
     if (selectedVariant) {
+      const variantStock = selectedVariant.quantityAvailable;
+      console.log('🔍 Product Detail - Variant Selected:', {
+        variantName: selectedVariant.name,
+        variantStock: variantStock,
+        willBeDisabled: !baseInfo.isAvailable || (variantStock != null && variantStock <= 0)
+      });
+
       return {
         ...baseInfo,
         id: selectedVariant.id,
         name: selectedVariant.name || baseInfo.name,
         price: selectedVariant.pricing?.price?.gross?.amount || baseInfo.price,
         originalPrice: selectedVariant.pricing?.priceUndiscounted?.gross?.amount || baseInfo.originalPrice,
-        stock: selectedVariant.quantityAvailable,
+        stock: variantStock ?? 999,
         images:
           selectedVariant.media && selectedVariant.media.length > 0
             ? selectedVariant.media.map((m) => m.url)

@@ -5,7 +5,6 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Head from 'next/head';
-import NavigationMenu from '@/components/ui/NavigationMenu';
 import Icon from '@/components/AppIcon';
 import Button from '@/components/ui/Button';
 import VariantSelectorButtons from './components/VariantSelectorButtons';
@@ -289,7 +288,6 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
   if (!product || !productSlug) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <NavigationMenu />
         <div className="py-12">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
             <div className="space-y-4">
@@ -350,8 +348,6 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
           }
         }) }} />
       </Head>
-
-      <NavigationMenu />
 
       {/* Toast */}
       {toast && (
