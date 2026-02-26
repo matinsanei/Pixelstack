@@ -1057,7 +1057,7 @@ services:
       args:
         STATIC_URL: /static/
     container_name: pixelstack_saleor_api
-    command: sh -c "python manage.py migrate && python manage.py populatedb --createsuperuser --superuser_password admin123 && python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, \"SITE_ID\", 1), defaults={\"domain\":\"api.pixelstack.cloud\",\"name\":\"api.pixelstack.cloud\"})' && uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000"
+    command: sh -c "python manage.py migrate && python manage.py populatedb --createsuperuser --superuser_password admin123 && python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, \"SITE_ID\", 1), defaults={\"domain\":\"api.pixelstack.cloud\",\"name\":\"api.pixelstack.cloud\"})' && uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30"
     restart: unless-stopped
     networks:
       - pixelstack-network
@@ -1078,6 +1078,14 @@ services:
       timeout: 10s
       retries: 5
       start_period: 120s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     volumes:
       - saleor-media:/app/media
       - ./saleor-core/saleor:/app/saleor
@@ -1087,6 +1095,10 @@ services:
       - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
       - RSA_PRIVATE_KEY=/app/private_key.pem
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
+      # Read queries go to replica (saleor-db has no replica, points to same db - safe fallback)
+      - DATABASE_URL_REPLICA=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
+      # Keep DB connections alive for 60s (avoids reconnect overhead per request)
+      - DB_CONN_MAX_AGE=60
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - DASHBOARD_URL=http://dashboard.pixelstack.cloud
@@ -1160,6 +1172,17 @@ services:
   saleor-db:
     image: library/postgres:15-alpine
     container_name: pixelstack_saleor_db
+    command: >
+      postgres
+      -c max_connections=200
+      -c shared_buffers=256MB
+      -c effective_cache_size=512MB
+      -c work_mem=8MB
+      -c maintenance_work_mem=64MB
+      -c wal_level=minimal
+      -c max_wal_senders=0
+      -c checkpoint_completion_target=0.9
+      -c random_page_cost=1.1
     volumes:
       - saleor_db_data:/var/lib/postgresql/data
     environment:
@@ -1169,6 +1192,14 @@ services:
     restart: unless-stopped
     networks:
       - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saleor"]
       interval: 5s
@@ -1194,10 +1225,18 @@ services:
       context: ./saleor-core
       dockerfile: Dockerfile
     container_name: pixelstack_saleor_worker
-    command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B
+    command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B --concurrency=4 --autoscale=8,2 --max-tasks-per-child=500 --prefetch-multiplier=2
     restart: unless-stopped
     networks:
       - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     depends_on:
       - saleor-redis
       - saleor-db
