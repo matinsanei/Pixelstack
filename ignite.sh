@@ -18,6 +18,31 @@ GEAR="⚙️"
 SPARKLES="✨"
 STOP="🛑"
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Resource env files
+# .env.resources را auto-generate می‌کنیم اگر وجود نداشته باشد
+# ─────────────────────────────────────────────────────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ENV_RESOURCES="$SCRIPT_DIR/.env.resources"
+
+ensure_resources() {
+    if [ ! -f "$ENV_RESOURCES" ]; then
+        echo -e "${YELLOW}${GEAR} .env.resources پیدا نشد — در حال تولید خودکار...${NC}"
+        "$SCRIPT_DIR/auto-resources.sh"
+    fi
+}
+
+# تمام دستورات docker compose از این تابع عبور می‌کنند
+# تا .env.resources همیشه لود بشه
+dc() {
+    set -a
+    # shellcheck source=/dev/null
+    [ -f "$SCRIPT_DIR/.env" ]           && source "$SCRIPT_DIR/.env"
+    [ -f "$SCRIPT_DIR/.env.resources" ] && source "$SCRIPT_DIR/.env.resources"
+    set +a
+    sudo --preserve-env docker compose "$@"
+}
+
 show_header() {
     clear
     echo ""
@@ -31,9 +56,11 @@ if [ "$1" = "up" ] || [ "$1" = "start" ]; then
     show_header
     echo -e "${GREEN}${ROCKET} Starting PixelStack Platform...${NC}"
     echo ""
-    
+
+    ensure_resources
+
     echo -e "${CYAN}${LIGHTNING} Building and starting all services...${NC}"
-    sudo docker compose up -d --build
+    dc up -d --build
     
     echo ""
     echo -e "${GREEN}${SPARKLES} PixelStack is igniting! ${SPARKLES}${NC}"
@@ -47,7 +74,7 @@ elif [ "$1" = "down" ] || [ "$1" = "stop" ]; then
     echo -e "${YELLOW}${STOP} Stopping PixelStack Platform...${NC}"
     echo ""
     
-    sudo docker compose down
+    dc down
     
     echo ""
     echo -e "${RED}${STOP} PixelStack has been stopped gracefully${NC}"
@@ -58,12 +85,14 @@ elif [ "$1" = "restart" ]; then
     echo -e "${YELLOW}${GEAR} Restarting PixelStack Platform...${NC}"
     echo ""
     
+    ensure_resources
+
     echo -e "${RED}${STOP} Stopping services...${NC}"
-    sudo docker compose down
+    dc down
     
     echo ""
     echo -e "${GREEN}${ROCKET} Starting services...${NC}"
-    sudo docker compose up -d --build
+    dc up -d --build
     
     echo ""
     echo -e "${GREEN}${SPARKLES} PixelStack has been restarted! ${SPARKLES}${NC}"
@@ -79,10 +108,31 @@ elif [ "$1" = "logs" ]; then
     
     if [ -n "$2" ]; then
         echo -e "${CYAN}Following logs for service: ${WHITE}$2${NC}"
-        sudo docker compose logs -f "$2"
+        dc logs -f "$2"
     else
         echo -e "${CYAN}Following all service logs...${NC}"
-        sudo docker compose logs -f
+        dc logs -f
+    fi
+
+elif [ "$1" = "resources" ]; then
+    show_header
+    echo -e "${CYAN}${GEAR} Resource Management${NC}"
+    echo ""
+
+    if [ "$2" = "regen" ]; then
+        RATIO_ARG=""
+        [ -n "$3" ] && RATIO_ARG="--ratio $3"
+        "$SCRIPT_DIR/auto-resources.sh" $RATIO_ARG
+        echo ""
+        echo -e "${YELLOW}برای اعمال تغییرات:${NC}"
+        echo -e "  ${GREEN}./ignite.sh up${NC}  یا  ${GREEN}dc up -d${NC}"
+    elif [ "$2" = "show" ]; then
+        "$SCRIPT_DIR/auto-resources.sh" --dry-run
+    else
+        echo -e "${WHITE}دستورات resource:${NC}"
+        echo -e "  ${GREEN}./ignite.sh resources show${NC}        - نمایش تخصیص فعلی"
+        echo -e "  ${GREEN}./ignite.sh resources regen${NC}       - تولید مجدد با 85% RAM"
+        echo -e "  ${GREEN}./ignite.sh resources regen 70${NC}    - تولید مجدد با 70% RAM"
     fi
 
 else
@@ -90,14 +140,15 @@ else
     echo -e "${WHITE}Usage: ${CYAN}./ignite.sh${NC} ${YELLOW}[command]${NC}"
     echo ""
     echo -e "${CYAN}Available commands:${NC}"
-    echo -e "  ${GREEN}up/start${NC}     - Start all services"
-    echo -e "  ${RED}down/stop${NC}    - Stop all services"
-    echo -e "  ${YELLOW}restart${NC}      - Restart all services"
-    echo -e "  ${BLUE}logs [service]${NC} - Show logs (optionally for specific service)"
+    echo -e "  ${GREEN}up/start${NC}              - Start all services"
+    echo -e "  ${RED}down/stop${NC}             - Stop all services"
+    echo -e "  ${YELLOW}restart${NC}               - Restart all services"
+    echo -e "  ${BLUE}logs [service]${NC}        - Show logs (optionally for specific service)"
+    echo -e "  ${CYAN}resources show${NC}        - نمایش تخصیص منابع"
+    echo -e "  ${CYAN}resources regen [%]${NC}   - تولید مجدد .env.resources"
     echo ""
     echo -e "${PURPLE}Examples:${NC}"
     echo -e "  ${WHITE}./ignite.sh up${NC}"
     echo -e "  ${WHITE}./ignite.sh logs custom-api${NC}"
-    echo -e "  ${WHITE}./ignite.sh restart${NC}"
-    echo ""
+    echo -e "  ${WHITE}./ignite.sh resources regen 80${NC}"
 fi

@@ -1,5 +1,15 @@
 name: pixelstack
 
+# ─────────────────────────────────────────────────────────────────────────────
+# 📦 Resource Management
+# ─────────────────────────────────────────────────────────────────────────────
+# منابع کانتینرها (memory/cpu) از طریق متغیرهای محیطی کنترل می‌شوند.
+# فایل .env.resources این متغیرها را تعریف می‌کند.
+# برای تولید خودکار بر اساس منابع واقعی سرور:
+#   ./auto-resources.sh
+# docker compose به‌صورت خودکار .env و .env.resources را بارگذاری می‌کند.
+# ─────────────────────────────────────────────────────────────────────────────
+
 services:
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1. Traefik Reverse Proxy (The Gateway)
@@ -61,11 +71,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 256M
+          cpus: '${TRAEFIK_CPU_LIMIT:-1.0}'
+          memory: ${TRAEFIK_MEM_LIMIT:-256M}
         reservations:
-          cpus: '0.25'
-          memory: 64M
+          cpus: '${TRAEFIK_CPU_RESERVE:-0.25}'
+          memory: ${TRAEFIK_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 15s
@@ -90,10 +100,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${VERDACCIO_CPU_LIMIT:-0.5}'
+          memory: ${VERDACCIO_MEM_LIMIT:-256M}
         reservations:
-          memory: 64M
+          memory: ${VERDACCIO_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:4873/"]
       interval: 15s
@@ -134,10 +144,10 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256M
-          cpus: '0.5'
+          memory: ${OPS_CENTER_MEM_LIMIT:-256M}
+          cpus: '${OPS_CENTER_CPU_LIMIT:-0.5}'
         reservations:
-          memory: 64M
+          memory: ${OPS_CENTER_MEM_RESERVE:-64M}
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 2. PostgreSQL Cluster (Infrastructure DB)
@@ -179,11 +189,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
-          memory: 3G
+          cpus: '${POSTGRES_PRIMARY_CPU_LIMIT:-1.5}'
+          memory: ${POSTGRES_PRIMARY_MEM_LIMIT:-3G}
         reservations:
-          cpus: '0.8'
-          memory: 1G
+          cpus: '${POSTGRES_PRIMARY_CPU_RESERVE:-0.8}'
+          memory: ${POSTGRES_PRIMARY_MEM_RESERVE:-1G}
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.postgres-primary.rule=HostSNI(`*`)"
@@ -220,11 +230,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
-          memory: 2G
+          cpus: '${POSTGRES_REPLICA_CPU_LIMIT:-1.5}'
+          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-2G}
         reservations:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '${POSTGRES_REPLICA_CPU_RESERVE:-0.5}'
+          memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
       interval: 10s
@@ -262,11 +272,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
-          memory: 2G
+          cpus: '${POSTGRES_REPLICA_CPU_LIMIT:-1.5}'
+          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-2G}
         reservations:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '${POSTGRES_REPLICA_CPU_RESERVE:-0.5}'
+          memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
       interval: 10s
@@ -300,10 +310,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 128M
+          cpus: '${PGBOUNCER_CPU_LIMIT:-0.5}'
+          memory: ${PGBOUNCER_MEM_LIMIT:-128M}
         reservations:
-          memory: 32M
+          memory: ${PGBOUNCER_MEM_RESERVE:-32M}
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
       interval: 10s
@@ -349,8 +359,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.8'
-          memory: 1G
+          cpus: '${REDIS_MASTER_CPU_LIMIT:-0.8}'
+          memory: ${REDIS_MASTER_MEM_LIMIT:-1G}
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.redis-master.rule=HostSNI(`*`)"
@@ -383,10 +393,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '${REDIS_REPLICA_CPU_LIMIT:-0.5}'
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
       interval: 5s
@@ -419,10 +429,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '${REDIS_REPLICA_CPU_LIMIT:-0.5}'
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
       interval: 5s
@@ -448,10 +458,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.2'
-          memory: 64M
+          cpus: '${REDIS_SENTINEL_CPU_LIMIT:-0.2}'
+          memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
         reservations:
-          memory: 16M
+          memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
       interval: 10s
@@ -476,10 +486,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.2'
-          memory: 64M
+          cpus: '${REDIS_SENTINEL_CPU_LIMIT:-0.2}'
+          memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
         reservations:
-          memory: 16M
+          memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
       interval: 10s
@@ -504,10 +514,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.2'
-          memory: 64M
+          cpus: '${REDIS_SENTINEL_CPU_LIMIT:-0.2}'
+          memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
         reservations:
-          memory: 16M
+          memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
       interval: 10s
@@ -545,10 +555,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 1G
+          cpus: '${CLICKHOUSE_CPU_LIMIT:-1.0}'
+          memory: ${CLICKHOUSE_MEM_LIMIT:-1G}
         reservations:
-          memory: 256M
+          memory: ${CLICKHOUSE_MEM_RESERVE:-256M}
 
   clickhouse-shard2:
     image: clickhouse/clickhouse-server:23.12-alpine
@@ -577,10 +587,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 1G
+          cpus: '${CLICKHOUSE_CPU_LIMIT:-1.0}'
+          memory: ${CLICKHOUSE_MEM_LIMIT:-1G}
         reservations:
-          memory: 256M
+          memory: ${CLICKHOUSE_MEM_RESERVE:-256M}
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 5. MinIO Cluster (Object Storage)
@@ -608,10 +618,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 512M
+          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -641,10 +651,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 512M
+          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -674,10 +684,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 512M
+          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -707,10 +717,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 512M
+          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -739,10 +749,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 128M
+          cpus: '${MINIO_LB_CPU_LIMIT:-0.5}'
+          memory: ${MINIO_LB_MEM_LIMIT:-128M}
         reservations:
-          memory: 32M
+          memory: ${MINIO_LB_MEM_RESERVE:-32M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://minio-1:9000/minio/health/live"]
       interval: 10s
@@ -823,11 +833,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '2.0'
-          memory: 1G
+          cpus: '${CUSTOM_API_CPU_LIMIT:-2.0}'
+          memory: ${CUSTOM_API_MEM_LIMIT:-1G}
         reservations:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${CUSTOM_API_CPU_RESERVE:-0.5}'
+          memory: ${CUSTOM_API_MEM_RESERVE:-256M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 30s
@@ -935,11 +945,11 @@ services:
       deploy:
         resources:
           limits:
-            cpus: '4.0'
-            memory: 3G
+            cpus: '${WEB_FRONTEND_CPU_LIMIT:-4.0}'
+            memory: ${WEB_FRONTEND_MEM_LIMIT:-3G}
           reservations:
-            cpus: '2.0'
-            memory: 1.5G
+            cpus: '${WEB_FRONTEND_CPU_RESERVE:-2.0}'
+            memory: ${WEB_FRONTEND_MEM_RESERVE:-1536M}
 
       healthcheck:
         test: ["CMD-SHELL", "node -e \"const http=require('http');const os=require('os');const host=os.hostname();const url='http://'+host+':3000/health';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
@@ -1002,10 +1012,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 512M
+          cpus: '${ADMIN_FRONTEND_CPU_LIMIT:-1.0}'
+          memory: ${ADMIN_FRONTEND_MEM_LIMIT:-512M}
         reservations:
-          memory: 128M
+          memory: ${ADMIN_FRONTEND_MEM_RESERVE:-128M}
     networks:
       - pixelstack-network
     healthcheck:
@@ -1102,11 +1112,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '2.0'
-          memory: 1G
+          cpus: '${STRAPI_CPU_LIMIT:-2.0}'
+          memory: ${STRAPI_MEM_LIMIT:-1G}
         reservations:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${STRAPI_CPU_RESERVE:-0.5}'
+          memory: ${STRAPI_MEM_RESERVE:-256M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:1337/"]
       interval: 30s
@@ -1178,11 +1188,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 512M
+          cpus: '${ARTEMIS_API_CPU_LIMIT:-1.0}'
+          memory: ${ARTEMIS_API_MEM_LIMIT:-512M}
         reservations:
-          cpus: '0.25'
-          memory: 128M
+          cpus: '${ARTEMIS_API_CPU_RESERVE:-0.25}'
+          memory: ${ARTEMIS_API_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3100/api/plugins/live-registry"]
       interval: 30s
@@ -1218,10 +1228,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${ARTEMIS_FRONTEND_CPU_LIMIT:-0.5}'
+          memory: ${ARTEMIS_FRONTEND_MEM_LIMIT:-256M}
         reservations:
-          memory: 64M
+          memory: ${ARTEMIS_FRONTEND_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/"]
       interval: 30s
@@ -1265,11 +1275,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '2.0'
-          memory: 2G
+          cpus: '${SALEOR_API_CPU_LIMIT:-2.0}'
+          memory: ${SALEOR_API_MEM_LIMIT:-2G}
         reservations:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '${SALEOR_API_CPU_RESERVE:-0.5}'
+          memory: ${SALEOR_API_MEM_RESERVE:-512M}
     volumes:
       - saleor-media:/app/media
       - ./saleor-core/saleor:/app/saleor
@@ -1352,10 +1362,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${SALEOR_DASHBOARD_CPU_LIMIT:-0.5}'
+          memory: ${SALEOR_DASHBOARD_MEM_LIMIT:-256M}
         reservations:
-          memory: 64M
+          memory: ${SALEOR_DASHBOARD_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/"]
       interval: 30s
@@ -1394,11 +1404,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 1G
+          cpus: '${SALEOR_DB_CPU_LIMIT:-1.0}'
+          memory: ${SALEOR_DB_MEM_LIMIT:-1G}
         reservations:
-          cpus: '0.25'
-          memory: 256M
+          cpus: '${SALEOR_DB_CPU_RESERVE:-0.25}'
+          memory: ${SALEOR_DB_MEM_RESERVE:-256M}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saleor"]
       interval: 5s
@@ -1416,10 +1426,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 512M
+          cpus: '${SALEOR_REDIS_CPU_LIMIT:-0.5}'
+          memory: ${SALEOR_REDIS_MEM_LIMIT:-512M}
         reservations:
-          memory: 64M
+          memory: ${SALEOR_REDIS_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -1438,11 +1448,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
-          memory: 1G
+          cpus: '${SALEOR_WORKER_CPU_LIMIT:-1.5}'
+          memory: ${SALEOR_WORKER_MEM_LIMIT:-1G}
         reservations:
-          cpus: '0.25'
-          memory: 256M
+          cpus: '${SALEOR_WORKER_CPU_RESERVE:-0.25}'
+          memory: ${SALEOR_WORKER_MEM_RESERVE:-256M}
     depends_on:
       - saleor-redis
       - saleor-db
@@ -1525,10 +1535,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 1G
+          cpus: '${JAEGER_CPU_LIMIT:-1.0}'
+          memory: ${JAEGER_MEM_LIMIT:-1G}
         reservations:
-          memory: 128M
+          memory: ${JAEGER_MEM_RESERVE:-128M}
     networks:
       - pixelstack-network
     healthcheck:
@@ -1552,10 +1562,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.2'
-          memory: 128M
+          cpus: '${MAILPIT_CPU_LIMIT:-0.2}'
+          memory: ${MAILPIT_MEM_LIMIT:-128M}
         reservations:
-          memory: 32M
+          memory: ${MAILPIT_MEM_RESERVE:-32M}
     networks:
       - pixelstack-network
     healthcheck:
@@ -1600,11 +1610,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '4'
-          memory: 2G
+          cpus: '${HAPROXY_CPU_LIMIT:-4.0}'
+          memory: ${HAPROXY_MEM_LIMIT:-2G}
         reservations:
-          cpus: '2'
-          memory: 1G
+          cpus: '${HAPROXY_CPU_RESERVE:-2.0}'
+          memory: ${HAPROXY_MEM_RESERVE:-1G}
     sysctls:
       net.core.somaxconn: 65535
       net.ipv4.ip_local_port_range: "1024 65535"
@@ -1671,11 +1681,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '8'
-          memory: 12G
+          cpus: '${VARNISH_CPU_LIMIT:-8.0}'
+          memory: ${VARNISH_MEM_LIMIT:-12G}
         reservations:
-          cpus: '4'
-          memory: 10G
+          cpus: '${VARNISH_CPU_RESERVE:-4.0}'
+          memory: ${VARNISH_MEM_RESERVE:-10G}
     ulimits:
       nofile:
         soft: 131072
@@ -1708,11 +1718,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '4'
-          memory: 4G
+          cpus: '${NGINX_CPU_LIMIT:-4.0}'
+          memory: ${NGINX_MEM_LIMIT:-4G}
         reservations:
-          cpus: '2'
-          memory: 2G
+          cpus: '${NGINX_CPU_RESERVE:-2.0}'
+          memory: ${NGINX_MEM_RESERVE:-2G}
     sysctls:
       net.core.somaxconn: 65535
       net.ipv4.tcp_tw_reuse: 1
@@ -1765,8 +1775,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2GB
-          cpus: '1.0'
+          memory: ${PROMETHEUS_MEM_LIMIT:-2G}
+          cpus: '${PROMETHEUS_CPU_LIMIT:-1.0}'
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.prometheus.rule=Host(`prometheus.pixelstack.cloud`)"
@@ -1806,8 +1816,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512MB
-          cpus: '0.5'
+          memory: ${GRAFANA_MEM_LIMIT:-512M}
+          cpus: '${GRAFANA_CPU_LIMIT:-0.5}'
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.grafana.rule=Host(`monitor.pixelstack.cloud`)"
@@ -1828,10 +1838,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.2'
-          memory: 64M
+          cpus: '${POSTGRES_EXPORTER_CPU_LIMIT:-0.2}'
+          memory: ${POSTGRES_EXPORTER_MEM_LIMIT:-64M}
         reservations:
-          memory: 16M
+          memory: ${POSTGRES_EXPORTER_MEM_RESERVE:-16M}
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:9187/metrics"]
       interval: 30s
@@ -1859,10 +1869,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${PGADMIN_CPU_LIMIT:-0.5}'
+          memory: ${PGADMIN_MEM_LIMIT:-256M}
         reservations:
-          memory: 64M
+          memory: ${PGADMIN_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:80/misc/ping"]
       interval: 30s
@@ -1953,10 +1963,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '${POSTGRES_BACKUP_CPU_LIMIT:-0.5}'
+          memory: ${POSTGRES_BACKUP_MEM_LIMIT:-256M}
         reservations:
-          memory: 32M
+          memory: ${POSTGRES_BACKUP_MEM_RESERVE:-32M}
     healthcheck:
       test: ["CMD-SHELL", "ls -la /opt/backups | grep -q postgres_backup"]
       interval: 60s
@@ -1979,10 +1989,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.2'
-          memory: 128M
+          cpus: '${REDIS_COMMANDER_CPU_LIMIT:-0.2}'
+          memory: ${REDIS_COMMANDER_MEM_LIMIT:-128M}
         reservations:
-          memory: 32M
+          memory: ${REDIS_COMMANDER_MEM_RESERVE:-32M}
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081"]
       interval: 30s
@@ -2013,8 +2023,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 128MB
-          cpus: '0.1'
+          memory: ${REDIS_EXPORTER_MEM_LIMIT:-128M}
+          cpus: '${REDIS_EXPORTER_CPU_LIMIT:-0.1}'
 
   node-exporter:
     image: prom/node-exporter:latest
@@ -2040,8 +2050,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256MB
-          cpus: '0.25'
+          memory: ${NODE_EXPORTER_MEM_LIMIT:-256M}
+          cpus: '${NODE_EXPORTER_CPU_LIMIT:-0.25}'
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
@@ -2067,8 +2077,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512MB
-          cpus: '0.5'
+          memory: ${CADVISOR_MEM_LIMIT:-512M}
+          cpus: '${CADVISOR_CPU_LIMIT:-0.5}'
 
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
@@ -2089,8 +2099,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 128MB
-          cpus: '0.1'
+          memory: ${BLACKBOX_MEM_LIMIT:-128M}
+          cpus: '${BLACKBOX_CPU_LIMIT:-0.1}'
 
   alertmanager:
     image: prom/alertmanager:latest
@@ -2118,8 +2128,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256MB
-          cpus: '0.25'
+          memory: ${ALERTMANAGER_MEM_LIMIT:-256M}
+          cpus: '${ALERTMANAGER_CPU_LIMIT:-0.25}'
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.alertmanager.rule=Host(`alerts.pixelstack.cloud`)"
