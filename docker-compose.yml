@@ -58,6 +58,14 @@ services:
     depends_on:
       - jaeger
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 64M
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 15s
@@ -79,6 +87,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          memory: 64M
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:4873/"]
       interval: 15s
@@ -116,6 +131,13 @@ services:
       - "traefik.http.routers.ops-center.entrypoints=web"
       - "traefik.http.services.ops-center.loadbalancer.server.port=10101"
       - "traefik.docker.network=pixelstack-network"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+        reservations:
+          memory: 64M
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 2. PostgreSQL Cluster (Infrastructure DB)
@@ -195,6 +217,14 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
       interval: 10s
@@ -229,6 +259,14 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
       interval: 10s
@@ -259,6 +297,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          memory: 32M
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
       interval: 10s
@@ -335,6 +380,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          memory: 128M
     healthcheck:
       test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
       interval: 5s
@@ -364,6 +416,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          memory: 128M
     healthcheck:
       test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
       interval: 5s
@@ -386,6 +445,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 64M
+        reservations:
+          memory: 16M
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
       interval: 10s
@@ -407,6 +473,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 64M
+        reservations:
+          memory: 16M
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
       interval: 10s
@@ -428,6 +501,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 64M
+        reservations:
+          memory: 16M
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
       interval: 10s
@@ -462,6 +542,13 @@ services:
       nofile:
         soft: 262144
         hard: 262144
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          memory: 256M
 
   clickhouse-shard2:
     image: clickhouse/clickhouse-server:23.12-alpine
@@ -487,6 +574,13 @@ services:
       nofile:
         soft: 262144
         hard: 262144
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          memory: 256M
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 5. MinIO Cluster (Object Storage)
@@ -511,6 +605,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 128M
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -537,6 +638,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 128M
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -563,6 +671,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 128M
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -589,6 +704,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 128M
     healthcheck:
       test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
@@ -614,6 +736,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+        reservations:
+          memory: 32M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://minio-1:9000/minio/health/live"]
       interval: 10s
@@ -870,6 +999,13 @@ services:
       saleor-api:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          memory: 128M
     networks:
       - pixelstack-network
     healthcheck:
@@ -963,6 +1099,14 @@ services:
          condition: service_started
       createbuckets:
          condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 256M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:1337/"]
       interval: 30s
@@ -1031,6 +1175,14 @@ services:
         condition: service_healthy
       postgres-primary:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3100/api/plugins/live-registry"]
       interval: 30s
@@ -1063,6 +1215,13 @@ services:
       - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.pixelstack.cloud`)"
       - "traefik.http.routers.artemis-frontend.entrypoints=web"
       - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          memory: 64M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/"]
       interval: 30s
@@ -1190,6 +1349,13 @@ services:
     restart: unless-stopped
     networks:
       - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          memory: 64M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/"]
       interval: 30s
@@ -1247,6 +1413,13 @@ services:
     restart: unless-stopped
     networks:
       - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          memory: 64M
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -1349,6 +1522,13 @@ services:
       - "4317:4317"     # OTLP gRPC receiver
       - "4318:4318"     # OTLP HTTP receiver
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          memory: 128M
     networks:
       - pixelstack-network
     healthcheck:
@@ -1369,6 +1549,13 @@ services:
       - "1025:1025"
       - "8025:8025"
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 128M
+        reservations:
+          memory: 32M
     networks:
       - pixelstack-network
     healthcheck:
@@ -1638,6 +1825,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 64M
+        reservations:
+          memory: 16M
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:9187/metrics"]
       interval: 30s
@@ -1662,6 +1856,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          memory: 64M
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:80/misc/ping"]
       interval: 30s
@@ -1749,6 +1950,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          memory: 32M
     healthcheck:
       test: ["CMD-SHELL", "ls -la /opt/backups | grep -q postgres_backup"]
       interval: 60s
@@ -1768,6 +1976,13 @@ services:
     networks:
       - pixelstack-network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 128M
+        reservations:
+          memory: 32M
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081"]
       interval: 30s
@@ -1852,8 +2067,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256MB
-          cpus: '0.25'
+          memory: 512MB
+          cpus: '0.5'
 
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
