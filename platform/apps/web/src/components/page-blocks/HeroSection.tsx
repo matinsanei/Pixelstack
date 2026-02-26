@@ -179,7 +179,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
   if (!slides.length) return null;
 
   return (
-    <section className="relative w-full h-auto flex flex-col items-center">
+    <section className="relative w-full h-auto flex flex-col items-center pt-[56px] md:pt-0">
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
         <div className="embla" ref={emblaRef}>
           <div className="embla__container flex">
