@@ -1,38 +1,22 @@
-# ══════════════════════════════════════════════════════════════════════════════
 # Traefik Dynamic Middleware Configuration
-# File: traefik/middlewares.yml
-#
-# Auth Flow:
-#   Browser → traefik → [authelia-auth forwardAuth] → authelia:9091
-#   If not logged in → redirect to https://auth.pixelstack.cloud/login
-#   After login → cookie set for *.pixelstack.cloud → access granted
-#
-# To rotate monitoring BasicAuth (legacy fallback):
-#   ./ignite.sh security regen-auth <new-password>
-#
-# To change Authelia password:
-#   ./ignite.sh security change-password <username> <new-password>
-# ══════════════════════════════════════════════════════════════════════════════
+# NOTE: Authelia (SSO) is disabled until SSL is ready.
+# All protected routes use BasicAuth (monitoring-auth) as fallback.
+# Re-enable authelia-auth when SSL is configured.
 
 http:
   middlewares:
 
-    # ── 1. Authelia ForwardAuth ────────────────────────────────────────────────
-    # Primary auth for all protected routes (proper login page + session)
+    # ── 1. Authelia ForwardAuth (DISABLED — needs SSL) ─────────────────────
+    # TODO: Re-enable when SSL is ready by uncommenting forwardAuth block
     authelia-auth:
-      forwardAuth:
-        address: "http://authelia:9091/api/authz/forward-auth"
-        trustForwardHeader: true
-        authResponseHeaders:
-          - "Remote-User"
-          - "Remote-Groups"
-          - "Remote-Name"
-          - "Remote-Email"
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "IgniteStack Monitoring"
 
-    # ── 2. BasicAuth fallback ─────────────────────────────────────────────────
-    # Used only if Authelia is down or for non-browser clients (curl/scripts)
-    # user: admin  |  default pass: monitor_admin_2025
-    # Regenerate: ./ignite.sh security regen-auth <new-pass>
+    # ── 2. BasicAuth (active fallback) ───────────────────────────────────────
+    # user: admin  |  pass: monitor_admin_2025
     monitoring-auth:
       basicAuth:
         users:
@@ -40,7 +24,7 @@ http:
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
-    # ── 3. HTTPS Redirect ─────────────────────────────────────────────────────
+    # ── 3. HTTPS Redirect (disabled until SSL ready) ──────────────────────────
     https-redirect:
       redirectScheme:
         scheme: https
@@ -52,13 +36,9 @@ http:
         frameDeny: true
         browserXssFilter: true
         contentTypeNosniff: true
-        forceSTSHeader: true
-        stsSeconds: 31536000
-        stsIncludeSubdomains: true
-        stsPreload: true
+        forceSTSHeader: false
         referrerPolicy: "strict-origin-when-cross-origin"
         customResponseHeaders:
-          X-Robots-Tag: "noindex,nofollow,nosnippet,noarchive,notranslate,noimageindex"
           server: ""
 
     # ── 5. Security Headers (monitoring/internal tools) ───────────────────────
@@ -67,9 +47,6 @@ http:
         frameDeny: true
         browserXssFilter: true
         contentTypeNosniff: true
-        forceSTSHeader: true
-        stsSeconds: 31536000
-        stsIncludeSubdomains: true
 
     # ── 6. Rate Limiter for public API ─────────────────────────────────────────
     api-ratelimit:
