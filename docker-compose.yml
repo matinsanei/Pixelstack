@@ -18,34 +18,46 @@ services:
     image: "traefik:v3.6.8"
     container_name: "pixelstack_traefik_proxy"
     command:
-      - "--api.insecure=true"
+      # ── API / Dashboard (secured via separate route, no insecure mode) ───────
+      - "--api=true"
       - "--api.dashboard=true"
       - "--ping=true"
+      # ── Providers ─────────────────────────────────────────────────────────────
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.network=pixelstack-network"
       - "--providers.file.directory=/etc/traefik/dynamic"
       - "--providers.file.watch=true"
+      # ── Entrypoints ───────────────────────────────────────────────────────────
       - "--entrypoints.web.address=:80"
+      # HTTP → HTTPS global redirect (disable for specific routes via label override)
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
       - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
+      - "--entrypoints.web.http.encodequerysemicolons=true"
       - "--entrypoints.postgres.address=:5432"
       - "--entrypoints.redis.address=:6379"
-      # ✅ HTTP/2 Support - فقط روی HTTPS فعال می‌شه
-      - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
-      # HTTP/2 Cleartext (h2c) برای HTTP - برای تست محلی
-      - "--entrypoints.web.http.encodequerysemicolons=true"
+      # ── Let's Encrypt (ACME TLS Challenge) ────────────────────────────────────
+      # Requires: DNS A record *.pixelstack.cloud → this server's IP
+      # Set LETSENCRYPT_EMAIL in .env before enabling
+      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@pixelstack.cloud}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      # ── Logging ───────────────────────────────────────────────────────────────
       - "--log.level=INFO"
       - "--accesslog=true"
       - "--accesslog.format=json"
       - "--accesslog.filepath=/logs/access.log"
-      # Prometheus Metrics
+      # ── Prometheus Metrics ────────────────────────────────────────────────────
       - "--metrics.prometheus=true"
       - "--metrics.prometheus.addrouterslabels=true"
       - "--metrics.prometheus.addentrypointslabels=true"
       - "--metrics.prometheus.addserviceslabels=true"
       - "--metrics.prometheus.entrypoint=metrics"
       - "--entrypoints.metrics.address=:8082"
-      # OpenTelemetry Tracing (Traefik v3)
+      # ── OpenTelemetry Tracing (Traefik v3) ────────────────────────────────────
       - "--tracing.otlp=true"
       - "--tracing.otlp.http.endpoint=http://jaeger:4318"
     ports:
@@ -82,6 +94,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      # Secure Traefik dashboard (replaces --api.insecure=true)
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.pixelstack.cloud`)"
+      - "traefik.http.routers.traefik-dashboard.entrypoints=websecure"
+      - "traefik.http.routers.traefik-dashboard.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"
+      - "traefik.http.routers.traefik-dashboard.middlewares=monitoring-auth,monitoring-headers"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1.1. Verdaccio Local Registry (Dependency Cache)
@@ -138,7 +158,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.ops-center.rule=Host(`ops.pixelstack.cloud`)"
-      - "traefik.http.routers.ops-center.entrypoints=web"
+      - "traefik.http.routers.ops-center.entrypoints=websecure"
+      - "traefik.http.routers.ops-center.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.ops-center.middlewares=monitoring-auth,monitoring-headers"
       - "traefik.http.services.ops-center.loadbalancer.server.port=10101"
       - "traefik.docker.network=pixelstack-network"
     deploy:
@@ -763,7 +785,8 @@ services:
       - "traefik.enable=true"
       # Main S3 service (for media)
       - "traefik.http.routers.minio-media.rule=Host(`media.pixelstack.cloud`)"
-      - "traefik.http.routers.minio-media.entrypoints=web,websecure"
+      - "traefik.http.routers.minio-media.entrypoints=websecure"
+      - "traefik.http.routers.minio-media.tls.certresolver=letsencrypt"
       - "traefik.http.routers.minio-media.service=minio-media"
       # Internal port of Nginx container (same as load balancer)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
@@ -849,13 +872,15 @@ services:
       
       # Main API router (HTTP only for development)
       - "traefik.http.routers.custom-api.rule=Host(`api.pixelstack.cloud`) || Host(`127.0.0.1`)"
-      - "traefik.http.routers.custom-api.entrypoints=web"
+      - "traefik.http.routers.custom-api.entrypoints=websecure"
+      - "traefik.http.routers.custom-api.tls.certresolver=letsencrypt"
       - "traefik.http.routers.custom-api.priority=50"
-      - "traefik.http.routers.custom-api.middlewares=api-compress"
+      - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit"
       
       # Admin Panel API router
       - "traefik.http.routers.admin-api-backend.rule=Host(`admin.pixelstack.cloud`) && PathPrefix(`/api/`)"
-      - "traefik.http.routers.admin-api-backend.entrypoints=web"
+      - "traefik.http.routers.admin-api-backend.entrypoints=websecure"
+      - "traefik.http.routers.admin-api-backend.tls.certresolver=letsencrypt"
       - "traefik.http.routers.admin-api-backend.priority=100"
       - "traefik.http.routers.admin-api-backend.middlewares=api-compress"
       
@@ -964,7 +989,8 @@ services:
         - "traefik.enable=true"
         # Main store site domain
         - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
-        - "traefik.http.routers.web-frontend.entrypoints=web"
+        - "traefik.http.routers.web-frontend.entrypoints=websecure"
+        - "traefik.http.routers.web-frontend.tls.certresolver=letsencrypt"
         # Compression middleware for high speed
         - "traefik.http.routers.web-frontend.middlewares=web-compress"
         - "traefik.http.middlewares.web-compress.compress=true"
@@ -1027,7 +1053,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.admin-frontend.rule=Host(`admin.pixelstack.cloud`) || Host(`localhost`)"
-      - "traefik.http.routers.admin-frontend.entrypoints=web"
+      - "traefik.http.routers.admin-frontend.entrypoints=websecure"
+      - "traefik.http.routers.admin-frontend.tls.certresolver=letsencrypt"
       - "traefik.http.routers.admin-frontend.priority=50"
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
 
@@ -1127,7 +1154,8 @@ services:
       - "traefik.enable=true"
       # HTTP Router (no HTTPS for development)
       - "traefik.http.routers.cms.rule=Host(`cms.pixelstack.cloud`)"
-      - "traefik.http.routers.cms.entrypoints=web"
+      - "traefik.http.routers.cms.entrypoints=websecure"
+      - "traefik.http.routers.cms.tls.certresolver=letsencrypt"
       - "traefik.http.services.cms.loadbalancer.server.port=1337"
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -1202,7 +1230,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.pixelstack.cloud`)"
-      - "traefik.http.routers.artemis-api.entrypoints=web"
+      - "traefik.http.routers.artemis-api.entrypoints=websecure"
+      - "traefik.http.routers.artemis-api.tls.certresolver=letsencrypt"
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
 
   artemis-frontend:
@@ -1223,7 +1252,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.pixelstack.cloud`)"
-      - "traefik.http.routers.artemis-frontend.entrypoints=web"
+      - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
+      - "traefik.http.routers.artemis-frontend.tls.certresolver=letsencrypt"
       - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
     deploy:
       resources:
@@ -1330,12 +1360,14 @@ services:
       
       # HTTP Routers (no HTTPS for development)
       - "traefik.http.routers.saleor-api.rule=Host(`api.pixelstack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
-      - "traefik.http.routers.saleor-api.entrypoints=web"
+      - "traefik.http.routers.saleor-api.entrypoints=websecure"
+      - "traefik.http.routers.saleor-api.tls.certresolver=letsencrypt"
       - "traefik.http.routers.saleor-api.service=saleor-api"
       
       # Dedicated API domain with CORS
       - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.pixelstack.cloud`)"
-      - "traefik.http.routers.saleor-api-dedicated.entrypoints=web"
+      - "traefik.http.routers.saleor-api-dedicated.entrypoints=websecure"
+      - "traefik.http.routers.saleor-api-dedicated.tls.certresolver=letsencrypt"
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
       - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
       
@@ -1345,7 +1377,7 @@ services:
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,https://pixelstack.cloud,http://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,https://pixelstack.cloud,http://admin.pixelstack.cloud,https://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,https://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
@@ -1375,7 +1407,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.pixelstack.cloud`)"
-      - "traefik.http.routers.saleor-dashboard.entrypoints=web"
+      - "traefik.http.routers.saleor-dashboard.entrypoints=websecure"
+      - "traefik.http.routers.saleor-dashboard.tls.certresolver=letsencrypt"
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
 
   saleor-db:
@@ -1550,6 +1583,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.jaeger.rule=Host(`tracing.pixelstack.cloud`)"
+      - "traefik.http.routers.jaeger.entrypoints=websecure"
+      - "traefik.http.routers.jaeger.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.jaeger.middlewares=monitoring-auth,monitoring-headers"
       - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
 
   mailpit:
@@ -1577,6 +1613,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.mailpit.rule=Host(`mail.pixelstack.cloud`)"
+      - "traefik.http.routers.mailpit.entrypoints=websecure"
+      - "traefik.http.routers.mailpit.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.mailpit.middlewares=monitoring-auth,monitoring-headers"
       - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
   
   # MongoDB removed - migrated to PostgreSQL/Drizzle ORM
@@ -1602,7 +1641,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.haproxy.rule=Host(`pixelstack.cloud`)"
-      - "traefik.http.routers.haproxy.entrypoints=web"
+      - "traefik.http.routers.haproxy.entrypoints=websecure"
+      - "traefik.http.routers.haproxy.tls.certresolver=letsencrypt"
       - "traefik.http.services.haproxy.loadbalancer.server.port=80"
       - "traefik.docker.network=pixelstack-network"
     networks:
@@ -1780,6 +1820,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.prometheus.rule=Host(`prometheus.pixelstack.cloud`)"
+      - "traefik.http.routers.prometheus.entrypoints=websecure"
+      - "traefik.http.routers.prometheus.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.prometheus.middlewares=monitoring-auth,monitoring-headers"
       - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
 
   grafana:
@@ -1821,6 +1864,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.grafana.rule=Host(`monitor.pixelstack.cloud`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
 
   postgres-exporter:
@@ -1882,6 +1927,8 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.pgadmin.rule=Host(`db.pixelstack.cloud`)"
+      - "traefik.http.routers.pgadmin.entrypoints=websecure"
+      - "traefik.http.routers.pgadmin.tls.certresolver=letsencrypt"
       - "traefik.http.services.pgadmin.loadbalancer.server.port=80"
 
   # --- PostgreSQL Backup Service ---
@@ -2002,6 +2049,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.redis.rule=Host(`redis.pixelstack.cloud`)"
+      - "traefik.http.routers.redis.entrypoints=websecure"
+      - "traefik.http.routers.redis.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.redis.middlewares=monitoring-auth,monitoring-headers"
       - "traefik.http.services.redis.loadbalancer.server.port=8081"
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -2133,6 +2183,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.alertmanager.rule=Host(`alerts.pixelstack.cloud`)"
+      - "traefik.http.routers.alertmanager.entrypoints=websecure"
+      - "traefik.http.routers.alertmanager.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.alertmanager.middlewares=monitoring-auth,monitoring-headers"
       - "traefik.http.services.alertmanager.loadbalancer.server.port=9093"
 
 # ═══════════════════════════════════════════════════════════════════════════════

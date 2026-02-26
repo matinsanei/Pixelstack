@@ -1,0 +1,64 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# Traefik Dynamic Middleware Configuration
+# File: traefik/middlewares.yml
+#
+# To regenerate the monitoring password hash, run:
+#   ./ignite.sh security regen-auth <new-password>
+#
+# Current monitoring credentials:
+#   user: admin
+#   pass: monitor_admin_2025  ← change after first deploy!
+# ══════════════════════════════════════════════════════════════════════════════
+
+http:
+  middlewares:
+
+    # ── 1. BasicAuth for monitoring tools ─────────────────────────────────────
+    # Applied to: Prometheus, Jaeger, Alertmanager, Redis Commander, Mailpit
+    # Generate new hash: openssl passwd -apr1 "YOUR_PASSWORD"
+    monitoring-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "IgniteStack Monitoring"
+
+    # ── 2. HTTPS Redirect ─────────────────────────────────────────────────────
+    # Applied on HTTP entrypoint to redirect all traffic to HTTPS
+    https-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+    # ── 3. Security Headers ────────────────────────────────────────────────────
+    # Applied to all public-facing services
+    secure-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        customResponseHeaders:
+          X-Robots-Tag: "noindex,nofollow,nosnippet,noarchive,notranslate,noimageindex"
+          server: ""
+
+    # ── 4. Monitoring secure-headers (without noindex for internal tools) ─────
+    monitoring-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+
+    # ── 5. Rate Limiter for public API ─────────────────────────────────────────
+    api-ratelimit:
+      rateLimit:
+        average: 300
+        burst: 600
+        period: 1m

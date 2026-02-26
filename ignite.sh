@@ -135,6 +135,76 @@ elif [ "$1" = "resources" ]; then
         echo -e "  ${GREEN}./ignite.sh resources regen 70${NC}    - تولید مجدد با 70% RAM"
     fi
 
+elif [ "$1" = "security" ]; then
+    show_header
+    echo -e "${CYAN}${GEAR} Security Management${NC}"
+    echo ""
+
+    if [ "$2" = "regen-auth" ]; then
+        # Regenerate monitoring BasicAuth password
+        NEW_PASS="${3:-}"
+        if [ -z "$NEW_PASS" ]; then
+            NEW_PASS=$(openssl rand -base64 14 | tr -d '=/+' | head -c 16)
+            echo -e "${YELLOW}No password provided — generated random:${NC} ${WHITE}$NEW_PASS${NC}"
+        fi
+        NEW_HASH=$(openssl passwd -apr1 "$NEW_PASS")
+        # Update hash in middlewares.yml
+        sed -i "s|\"admin:\\\$apr1\\\$[^\"]*\"|\"admin:$NEW_HASH\"|g" "$SCRIPT_DIR/traefik/middlewares.yml"
+        # Update MONITOR_ADMIN_PASS in .env
+        sed -i "s|^MONITOR_ADMIN_PASS=.*|MONITOR_ADMIN_PASS=$NEW_PASS|" "$SCRIPT_DIR/.env"
+        echo -e "${GREEN}✔ Monitoring password updated${NC}"
+        echo -e "  ${WHITE}User:${NC} admin"
+        echo -e "  ${WHITE}Pass:${NC} ${YELLOW}$NEW_PASS${NC}"
+        echo -e "  ${WHITE}Hash:${NC} $NEW_HASH"
+        echo ""
+        echo -e "${YELLOW}Restart Traefik to apply:${NC}"
+        echo -e "  ${GREEN}dc restart traefik${NC}"
+    elif [ "$2" = "ssl-email" ]; then
+        # Update Let's Encrypt email
+        if [ -z "$3" ]; then
+            echo -e "${RED}Usage: ./ignite.sh security ssl-email your@email.com${NC}"
+        else
+            sed -i "s|^LETSENCRYPT_EMAIL=.*|LETSENCRYPT_EMAIL=$3|" "$SCRIPT_DIR/.env"
+            echo -e "${GREEN}✔ Let's Encrypt email set to: ${WHITE}$3${NC}"
+            echo -e "${YELLOW}Restart Traefik to apply:${NC} ${GREEN}dc restart traefik${NC}"
+        fi
+    elif [ "$2" = "check-certs" ]; then
+        # Show current Let's Encrypt cert status
+        ACME_FILE="$SCRIPT_DIR/traefik/letsencrypt/acme.json"
+        if [ -f "$ACME_FILE" ]; then
+            echo -e "${GREEN}✔ acme.json exists${NC}"
+            python3 -c "
+import json, datetime
+with open('$ACME_FILE') as f:
+    data = json.load(f)
+resolver = data.get('letsencrypt', {})
+certs = resolver.get('Certificates', [])
+if not certs:
+    print('  No certificates yet — Let\\'s Encrypt will provision on first request')
+for c in certs:
+    domain = c.get('domain', {}).get('main', 'unknown')
+    print(f'  Domain: {domain}')
+" 2>/dev/null || echo -e "${YELLOW}  acme.json exists but no certs yet (waiting for DNS)${NC}"
+        else
+            echo -e "${YELLOW}  acme.json not found — Let's Encrypt not yet activated${NC}"
+            echo -e "  Make sure DNS *.pixelstack.cloud → your server IP is configured"
+        fi
+    else
+        echo -e "${WHITE}Security commands:${NC}"
+        echo -e "  ${GREEN}./ignite.sh security regen-auth [pass]${NC}  - Regenerate monitoring BasicAuth password"
+        echo -e "  ${GREEN}./ignite.sh security ssl-email <email>${NC}   - Set Let's Encrypt email"
+        echo -e "  ${GREEN}./ignite.sh security check-certs${NC}         - Check SSL certificate status"
+        echo ""
+        echo -e "${WHITE}Protected monitoring routes (user: admin):${NC}"
+        echo -e "  ${CYAN}prometheus.pixelstack.cloud${NC}   - Prometheus metrics"
+        echo -e "  ${CYAN}tracing.pixelstack.cloud${NC}      - Jaeger traces"
+        echo -e "  ${CYAN}alerts.pixelstack.cloud${NC}       - Alertmanager"
+        echo -e "  ${CYAN}redis.pixelstack.cloud${NC}        - Redis Commander"
+        echo -e "  ${CYAN}mail.pixelstack.cloud${NC}         - Mailpit"
+        echo -e "  ${CYAN}traefik.pixelstack.cloud${NC}      - Traefik dashboard"
+        echo -e "  ${CYAN}ops.pixelstack.cloud${NC}          - Ops Center"
+    fi
+
 else
     show_header
     echo -e "${WHITE}Usage: ${CYAN}./ignite.sh${NC} ${YELLOW}[command]${NC}"
@@ -146,9 +216,13 @@ else
     echo -e "  ${BLUE}logs [service]${NC}        - Show logs (optionally for specific service)"
     echo -e "  ${CYAN}resources show${NC}        - نمایش تخصیص منابع"
     echo -e "  ${CYAN}resources regen [%]${NC}   - تولید مجدد .env.resources"
+    echo -e "  ${PURPLE}security regen-auth${NC}   - Regenerate monitoring password"
+    echo -e "  ${PURPLE}security ssl-email${NC}    - Set Let's Encrypt email"
+    echo -e "  ${PURPLE}security check-certs${NC}  - Check SSL certificate status"
     echo ""
     echo -e "${PURPLE}Examples:${NC}"
     echo -e "  ${WHITE}./ignite.sh up${NC}"
     echo -e "  ${WHITE}./ignite.sh logs custom-api${NC}"
     echo -e "  ${WHITE}./ignite.sh resources regen 80${NC}"
+    echo -e "  ${WHITE}./ignite.sh security regen-auth MyNewPass123${NC}"
 fi
