@@ -249,6 +249,8 @@ services:
       RESERVE_POOL_SIZE: 20
       MAX_DB_CONNECTIONS: 200
       MAX_USER_CONNECTIONS: 200
+      # ✅ SCRAM-SHA-256: matches pg_hba.conf and pg library (v8+) defaults
+      AUTH_TYPE: scram-sha-256
     ports:
       - "6432:5432"
     depends_on:
@@ -644,20 +646,25 @@ services:
     env_file:
       - .env
     environment:
-      - NODE_ENV=${NODE_ENV:-development}
-      # PostgreSQL connection (primary database)
-      # Format: redis://:<PASSWORD>@<HOST>:<PORT>
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379 
+      - NODE_ENV=${NODE_ENV:-production}
+      # Redis
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379
+      # Saleor & Strapi
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - SALEOR_ADMIN_AUTH_TOKEN=OlDluQGyBpvNFJYp2fBH0M6Klr6GbZ
       - STRAPI_API_URL=http://strapi-enterprise:1337
       - STRAPI_API_TOKEN=${STRAPI_API_TOKEN}
-      # Postgres connection (used by drizzle config)
-      - DB_HOST=${DB_HOST:-postgres-primary}
-      - DB_PORT=${DB_PORT:-5432}
+      # ✅ Postgres write: route through PgBouncer (transaction pooling)
+      - DB_HOST=pgbouncer
+      - DB_PORT=5432
+      # ✅ Postgres read: route directly to replica (no PgBouncer needed for reads)
+      - DB_REPLICA_HOST=postgres-replica-1
+      - DB_REPLICA_PORT=5432
       - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
+      # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
+      - WORKERS=4
       - COMPONENT_POPULATE_CONFIG_PATH=/app/component-populate-config.json
     volumes:
       - ./component-populate-config.json:/app/component-populate-config.json:ro
@@ -667,19 +674,29 @@ services:
     depends_on:
       redis-master:
         condition: service_healthy
+      pgbouncer:
+        condition: service_started
       postgres-primary:
         condition: service_healthy
       saleor-api:
         condition: service_healthy
       strapi-enterprise:
         condition: service_healthy
-    command: ["sh", "-c", "if [ \"$NODE_ENV\" = \"development\" ]; then pnpm --filter api dev; else node dist/server.js; fi"]
+    command: ["sh", "-c", "if [ \"$NODE_ENV\" = \"development\" ]; then pnpm --filter api dev; else node --max-old-space-size=512 dist/server.js; fi"]
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 256M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 40s
+      start_period: 60s
     labels:
       - "traefik.enable=true"
       

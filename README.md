@@ -540,6 +540,68 @@ docker exec pixelstack_postgres_backup bash -c \
 
 ---
 
+---
+
+### ⚙️ Custom API (Node.js Orchestrator) — Optimization
+
+**مشکلات شناسایی‌شده:**
+1. Single-process: یک Node.js worker از ۱۲ هسته CPU فقط ۱ استفاده می‌کرد
+2. DB routing اشتباه: مستقیم به `postgres-primary:5432` وصل بود — PgBouncer کلاً دور زده می‌شد
+3. بدون read/write splitting: تمام query‌ها (SELECT و INSERT) به primary می‌رفتند
+4. Auth type mismatch: PgBouncer با `md5` کانفیگ بود اما PostgreSQL از `scram-sha-256` استفاده می‌کرد
+5. بدون resource limit در Docker
+
+**فیکس‌های اعمال شده:**
+
+| مشکل | قبل | بعد |
+|------|-----|-----|
+| Concurrency | ۱ worker | **Node.js cluster، ۴ worker** |
+| DB Write path | `postgres-primary:5432` | **`pgbouncer:5432`** (transaction pool) |
+| DB Read path | همه به primary | **`postgres-replica-1:5432`** (read-only) |
+| PgBouncer auth | `md5` (mismatch) | **`scram-sha-256`** |
+| Memory limit | بدون محدودیت | **1GB** (`--max-old-space-size=512`) |
+| CPU limit | بدون محدودیت | **2 vCPU** |
+
+**تغییرات فایل‌ها:**
+- `docker-compose.yml`: `DB_HOST=pgbouncer`, `DB_REPLICA_HOST=postgres-replica-1`, `WORKERS=4`, resource limits، `AUTH_TYPE: scram-sha-256`
+- `platform/apps/api/src/config/drizzle.ts`: دو pool جداگانه (write → PgBouncer، read → replica)، export `readDb` برای queries فقط‌خواندنی
+- `platform/apps/api/src/server.ts`: Node.js `cluster` module با `WORKERS` env var
+
+**نتیجه تأییدشده:**
+```
+Processes in container: 5 (1 master + 4 workers)
+WRITE pool → pgbouncer → postgres-primary ✅
+READ  pool → postgres-replica-1 (is_replica=true) ✅
+Container: healthy ✅
+```
+
+> **نحوه استفاده در کد:** برای query‌های read-only از `readDb` import کنید:
+> ```typescript
+> import { db, readDb } from '../config/drizzle.js';
+> // writes:
+> await db.insert(orders).values({...});
+> // reads:
+> const list = await readDb.select().from(orders).where(...);
+> ```
+
+---
+
+### 🔥 Saleor API — Optimization
+
+**مشکلات شناسایی‌شده:** uvicorn با ۱ worker (single-threaded)، Celery با ۱۲ هسته بدون محدودیت، DB connection بدون pooling
+
+**فیکس‌ها (همه از طریق `docker-compose.yml` — بدون تغییر کد Saleor):**
+
+| مورد | قبل | بعد |
+|------|-----|-----|
+| uvicorn workers | ۱ | **۴** + uvloop + httptools |
+| DB connections | بسته بعد از هر request | **`DB_CONN_MAX_AGE=60`** (persistent) |
+| Read replica | غیرفعال | **`DATABASE_URL_REPLICA`** (PrimaryReplicaRouter فعال) |
+| Celery | unlimited 12-core | **autoscale 2→8**, max-tasks-per-child=500 |
+| saleor-db max_connections | ۱۰۰ | **۲۰۰** |
+
+---
+
 ### 📊 نتایج تست عملیاتی (وضعیت فعلی)
 
 | سرویس | وضعیت |
@@ -547,7 +609,10 @@ docker exec pixelstack_postgres_backup bash -c \
 | PostgreSQL Primary | ✅ Healthy |
 | PostgreSQL Replica 1 | ✅ Healthy، streaming، lag = 0 |
 | PostgreSQL Replica 2 | ✅ Healthy، streaming، lag = 0 |
-| PgBouncer | ✅ Healthy |
+| PgBouncer | ✅ Healthy، scram-sha-256 |
+| Custom API (Node.js) | ✅ Healthy، 4 workers، PgBouncer routing |
+| Saleor API | ✅ Healthy، 4 uvicorn workers، replica routing |
+| Saleor Worker (Celery) | ✅ Healthy، autoscale 2→8 |
 | Redis Master + 2 Replicas | ✅ connected_slaves: 2 |
 | Redis Sentinel (×3) | ✅ همه به یکدیگر متصل |
 | MinIO 4-node | ✅ HTTP 200 |

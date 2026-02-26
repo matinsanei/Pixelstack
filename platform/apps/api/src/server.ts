@@ -1,4 +1,5 @@
 import http from 'http';
+import cluster from 'cluster';
 import createApp from './app.js';
 import { PORT } from './config/index.js';
 import { logger } from './utils/logger.js';
@@ -7,6 +8,20 @@ import { db } from './config/drizzle.js';
 import { initializeSearchIndex } from './services/search.service.js';
 
 console.log('🔥 HOT RELOAD TEST - POLLING MODE -', new Date().toISOString());
+
+// ✅ Cluster: multi-core support
+// WORKERS env var controls how many workers spawn (default: 1 for dev, 4 for prod)
+const WORKERS = parseInt(process.env.WORKERS || '1', 10);
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
+  console.log(`🔱 Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`);
+  for (let i = 0; i < WORKERS; i++) cluster.fork();
+  cluster.on('exit', (worker, code, signal) => {
+    console.warn(`⚠️  Worker ${worker.process.pid} died [${signal || code}] — restarting...`);
+    cluster.fork();
+  });
+} else {
 
 
 // Catch unhandled errors
@@ -70,3 +85,4 @@ const startServer = async () => {
 };
 
 startServer();
+} // end else (cluster worker / dev mode)
