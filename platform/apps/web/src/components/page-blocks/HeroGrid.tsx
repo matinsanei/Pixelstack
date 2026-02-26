@@ -3,18 +3,16 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowRight, ExternalLink, Tag } from 'lucide-react';
-// 👇 1. وارد کردن تابع قدرتمند گلوبال
+import { ArrowRight, Sparkles, TrendingUp } from 'lucide-react';
 import { getStrapiMediaUrl } from '../../lib/strapi';
 
-// --- Types ---
+// =============================================================================
+// TYPES
+// =============================================================================
 interface MediaObject {
   id?: number;
   url: string;
   alternativeText?: string | null;
-  formats?: {
-    thumbnail?: { url: string };
-  };
 }
 
 interface PromoCardData {
@@ -23,7 +21,6 @@ interface PromoCardData {
   subtitle?: string;
   link?: string;
   tag?: string;
-  // 👇 پشتیبانی از هر دو حالت (آبجکت تکی یا آرایه) برای سازگاری کامل
   image?: MediaObject[] | MediaObject | null;
 }
 
@@ -37,94 +34,91 @@ interface HeroGridProps {
   bottom_cards?: PromoCardData[];
 }
 
-// --- Helper Local (استخراج آبجکت مدیا) ---
+// =============================================================================
+// HELPERS
+// =============================================================================
 const extractMedia = (mediaInput?: MediaObject[] | MediaObject | null): MediaObject | null => {
   if (!mediaInput) return null;
   if (Array.isArray(mediaInput)) return mediaInput[0] || null;
   return mediaInput as MediaObject;
 };
 
-// --- PromoCard Component ---
+// =============================================================================
+// PROMO CARD - Mobile Optimized
+// =============================================================================
 const PromoCard: React.FC<{ 
   card: PromoCardData; 
-  size?: 'small' | 'medium';
+  variant?: 'side' | 'bottom';
   priority?: boolean;
-}> = ({ card, size = 'medium', priority = false }) => {
+}> = ({ card, variant = 'bottom', priority = false }) => {
   
-  // 1. استخراج آبجکت مدیا
   const mediaObj = extractMedia(card.image);
-  
-  // 2. ساخت آدرس نهایی با Helper گلوبال
-  // اگر عکس نبود، از فال‌بک استفاده کن
-  const rawUrl = mediaObj?.url;
-  const imageUrl = rawUrl ? getStrapiMediaUrl(rawUrl) : '/fallback.jpg';
-
-  const altText = mediaObj?.alternativeText || card.title || 'تصویر';
+  const imageUrl = mediaObj?.url ? getStrapiMediaUrl(mediaObj.url) : '/fallback.jpg';
+  const altText = mediaObj?.alternativeText || card.title || 'Image';
 
   return (
-    <div
+    <Link 
+      href={card.link || '#'}
       className={`
-        group relative overflow-hidden bg-white dark:bg-gray-900
-        ${size === 'small' ? 'rounded-lg' : 'rounded-xl'}
-        ${size === 'medium' ? 'aspect-[4/3]' : ''}
-        hover:shadow-lg transition-all duration-300 ease-out
-        border border-gray-100 dark:border-gray-800 hover:border-gray-200 dark:hover:border-gray-700
-        opacity-0 animate-fade-in
+        group relative overflow-hidden rounded-xl
+        ${variant === 'side' ? 'aspect-square' : 'aspect-[4/3]'}
+        hover:shadow-2xl transition-all duration-300
+        transform hover:-translate-y-1
       `}
     >
-      {/* Image */}
+      {/* Image with Overlay */}
       <div className="absolute inset-0">
         <Image 
           src={imageUrl} 
           alt={altText} 
           fill
-          className="object-cover transition-transform duration-500 group-hover:scale-102" 
-          sizes={size === 'small' ? '(max-width: 640px) 50vw, 25vw' : '(max-width: 768px) 50vw, 33vw'}
+          className="object-cover transition-transform duration-700 group-hover:scale-110" 
+          sizes={variant === 'side' ? '(max-width: 768px) 50vw, 25vw' : '(max-width: 768px) 100vw, 33vw'}
           priority={priority}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
       </div>
 
       {/* Content */}
-      <div className="relative h-full flex flex-col justify-end p-3 sm:p-4">
+      <div className="relative h-full flex flex-col justify-between p-3 sm:p-4">
+        {/* Top: Tag */}
         {card.tag && (
-          <div className="inline-flex items-center gap-1 text-xs font-medium text-white/90 mb-2 w-fit">
-            <Tag className="w-3 h-3 flex-shrink-0" />
-            <span className="truncate">{card.tag}</span>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/20 backdrop-blur-sm text-white text-xs font-medium w-fit">
+            <Sparkles className="w-3 h-3" />
+            <span>{card.tag}</span>
           </div>
         )}
         
-        <h3 className={`
-          text-white font-semibold leading-tight mb-1 line-clamp-2
-          ${size === 'small' ? 'text-sm' : 'text-sm sm:text-base'}
-        `}>
-          {card.title}
-        </h3>
-        
-        {card.subtitle && (
-          <p className="text-white/80 text-xs line-clamp-2 mb-2">
-            {card.subtitle}
-          </p>
-        )}
+        {/* Bottom: Title & CTA */}
+        <div className="space-y-2">
+          <h3 className="text-white font-bold text-sm sm:text-base leading-tight line-clamp-2">
+            {card.title}
+          </h3>
+          
+          {card.subtitle && (
+            <p className="text-white/90 text-xs sm:text-sm line-clamp-1">
+              {card.subtitle}
+            </p>
+          )}
 
-        {card.link && (
-          <Link 
-            href={card.link} 
-            className="absolute inset-0 z-10"
-            aria-label={`برو به ${card.title}`}
-          />
-        )}
-
-        <ExternalLink className="absolute top-2 right-2 sm:top-3 sm:right-3 w-4 h-4 text-white/50 group-hover:text-white/80 transition-colors flex-shrink-0" />
+          <div className="flex items-center gap-1.5 text-white text-xs font-semibold">
+            <span>Explore</span>
+            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+          </div>
+        </div>
       </div>
 
-      {/* Hover effect */}
-      <div className="absolute inset-0 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-    </div>
+      {/* Shine Effect on Hover */}
+      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
+      </div>
+    </Link>
   );
 };
 
-// --- Main Hero Panel ---
+// =============================================================================
+// MAIN HERO - Mobile First Design
+// =============================================================================
 const MainHeroPanel: React.FC<{
   title: string;
   subtitle?: string;
@@ -133,20 +127,17 @@ const MainHeroPanel: React.FC<{
   image?: MediaObject[] | MediaObject | null;
 }> = ({ title, subtitle, buttonText, buttonLink, image }) => {
   
-  // استخراج عکس اصلی با همون لاجیک
   const mediaObj = extractMedia(image);
-  const rawUrl = mediaObj?.url;
-  const imageUrl = rawUrl ? getStrapiMediaUrl(rawUrl) : '/fallback.jpg';
-  const altText = mediaObj?.alternativeText || title || 'تصویر اصلی';
+  const imageUrl = mediaObj?.url ? getStrapiMediaUrl(mediaObj.url) : '/fallback.jpg';
+  const altText = mediaObj?.alternativeText || title || 'Hero Image';
 
   return (
     <div 
       className="
-        relative overflow-hidden bg-gray-900 dark:bg-black
-        rounded-xl lg:rounded-2xl aspect-[4/3] sm:aspect-[3/2] lg:aspect-[5/3]
-        shadow-lg hover:shadow-xl transition-all duration-300
-        border border-transparent dark:border-gray-800
-        opacity-0 animate-fade-in
+        relative overflow-hidden rounded-2xl
+        aspect-[3/4] sm:aspect-[4/3] lg:aspect-[16/9]
+        shadow-xl hover:shadow-2xl transition-all duration-500
+        group
       "
     >
       {/* Background Image */}
@@ -155,55 +146,68 @@ const MainHeroPanel: React.FC<{
           src={imageUrl}
           alt={altText}
           fill
-          className="object-cover"
+          className="object-cover transition-transform duration-700 group-hover:scale-105"
           sizes="(max-width: 768px) 100vw, 66vw"
           priority
         />
-        <div className="absolute inset-0 bg-black/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
       </div>
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
-
       {/* Content */}
-      <div className="relative h-full flex flex-col justify-end p-4 sm:p-6 lg:p-8 text-white">
-        <div className="space-y-2 sm:space-y-3 lg:space-y-4 max-w-2xl">
-          <h1 className="text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-bold leading-tight">
+      <div className="relative h-full flex flex-col justify-between p-4 sm:p-6 lg:p-8">
+        {/* Top: Badge */}
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs sm:text-sm font-medium w-fit">
+          <TrendingUp className="w-4 h-4" />
+          <span>Featured Collection</span>
+        </div>
+
+        {/* Bottom: Title & CTA */}
+        <div className="space-y-3 sm:space-y-4 max-w-xl">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white leading-tight">
             {title}
           </h1>
           
           {subtitle && (
-            <p className="text-white/90 text-sm sm:text-base lg:text-lg leading-relaxed line-clamp-3">
+            <p className="text-white/90 text-sm sm:text-base lg:text-lg leading-relaxed line-clamp-2 sm:line-clamp-3">
               {subtitle}
             </p>
           )}
 
           {buttonText && buttonLink && (
-            <div className="pt-2">
+            <div className="pt-1">
               <Link href={buttonLink}>
                 <button 
                   className="
-                    inline-flex items-center gap-2 z-20 relative
-                    bg-white dark:bg-gray-100 text-gray-900 dark:text-black font-medium 
-                    px-4 sm:px-6 py-2 sm:py-3 rounded-lg
-                    hover:bg-gray-100 dark:hover:bg-white 
+                    inline-flex items-center gap-2
+                    bg-white text-gray-900 font-bold
+                    px-5 sm:px-7 py-2.5 sm:py-3 rounded-full
+                    hover:bg-gray-100 hover:scale-105
+                    active:scale-95
                     transition-all duration-200
                     text-sm sm:text-base
-                    group hover:scale-[1.02] active:scale-98
+                    shadow-lg hover:shadow-xl
+                    group/btn
                   "
                 >
                   {buttonText}
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" />
                 </button>
               </Link>
             </div>
           )}
         </div>
       </div>
+
+      {/* Decorative Elements */}
+      <div className="absolute top-4 right-4 w-20 h-20 bg-white/5 rounded-full blur-2xl" />
+      <div className="absolute bottom-20 left-4 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl" />
     </div>
   );
 };
 
-// --- HeroGrid Component ---
+// =============================================================================
+// HERO GRID - Mobile Optimized Layout
+// =============================================================================
 const HeroGrid: React.FC<HeroGridProps> = ({
   main_title,
   main_subtitle,
@@ -216,10 +220,36 @@ const HeroGrid: React.FC<HeroGridProps> = ({
   const allCards = [...(side_cards || []), ...(bottom_cards || [])];
 
   return (
-    <section className="py-6 sm:py-6 lg:py-12 bg-white dark:bg-gray-950" role="region" aria-label="پنل قهرمان">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6">
+    <section className="pt-[72px] md:pt-4 sm:py-6 lg:py-8 bg-gradient-to-b from-gray-50 to-white dark:from-gray-950 dark:to-gray-900">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6">
+        {/* Mobile: Stack Layout */}
+        <div className="lg:hidden space-y-3">
           {/* Main Hero */}
+          <MainHeroPanel
+            title={main_title}
+            subtitle={main_subtitle}
+            buttonText={main_button_text}
+            buttonLink={main_button_link}
+            image={main_image}
+          />
+          
+          {/* Cards Grid - 2 columns on mobile */}
+          {allCards.length > 0 && (
+            <div className="grid grid-cols-2 gap-3">
+              {allCards.map((card) => (
+                <PromoCard 
+                  key={card.id} 
+                  card={card}
+                  variant="side"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop: Advanced Grid Layout */}
+        <div className="hidden lg:grid lg:grid-cols-12 gap-4 xl:gap-6">
+          {/* Main Hero - Takes 8 columns */}
           <div className="lg:col-span-8">
             <MainHeroPanel
               title={main_title}
@@ -230,25 +260,25 @@ const HeroGrid: React.FC<HeroGridProps> = ({
             />
           </div>
           
-          {/* Side Cards */}
-          <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-3 sm:gap-4 lg:gap-6">
+          {/* Side Cards - 4 columns, stacked */}
+          <div className="lg:col-span-4 space-y-4 xl:space-y-6">
             {allCards.slice(0, 2).map((card) => (
               <PromoCard 
                 key={card.id} 
                 card={card}
-                size="small"
+                variant="side"
               />
             ))}
           </div>
           
-          {/* Bottom Cards */}
+          {/* Bottom Cards - Full width */}
           {allCards.length > 2 && (
-            <div className="lg:col-span-12 grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
+            <div className="lg:col-span-12 grid grid-cols-4 gap-4 xl:gap-6">
               {allCards.slice(2).map((card) => (
                 <PromoCard 
                   key={card.id} 
                   card={card}
-                  size="medium"
+                  variant="bottom"
                 />
               ))}
             </div>

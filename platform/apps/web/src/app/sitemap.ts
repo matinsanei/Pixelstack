@@ -13,8 +13,13 @@ const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 const BASE_URL = 'https://pixelstack.cloud';
 
 async function getAllProducts() {
+  // Skip during build time — API (custom-api) is only available at runtime
+  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') {
+    return [];
+  }
   try {
-    const response = await fetch(`${API_BASE_URL}/api/products`, {
+    const response = await fetch(`${API_BASE_URL}/api/products`,
+ {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

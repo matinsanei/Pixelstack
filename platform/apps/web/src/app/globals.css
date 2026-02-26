@@ -1,9 +1,8 @@
+@import '../styles/animations.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-/* Import custom animations */
-@import '../styles/animations.css';
 
 /* Base Styles from index.css */
 body {

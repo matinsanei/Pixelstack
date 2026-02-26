@@ -711,7 +711,8 @@ services:
         dockerfile: ./platform/apps/web/Dockerfile
         args:
           # 🔥 Passing environment variables to build time
-          - API_BASE_URL=http://custom-api:3000
+          # NOTE: API_BASE_URL is NOT passed as a build arg - only NEXT_PUBLIC_API_URL.
+          # API_BASE_URL is a runtime-only var (see environment section below).
           - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
       container_name: pixelstack_web_frontend
       volumes:

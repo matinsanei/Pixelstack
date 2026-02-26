@@ -1,5 +1,6 @@
 // ===========================================================================
-// MIDDLEWARE - HIGH-PERFORMANCE REQUEST HANDLER
+// PROXY - HIGH-PERFORMANCE REQUEST HANDLER (Next.js 16+)
+// Renamed from middleware.ts to proxy.ts for clearer network boundary
 // Optimized for 1M+ concurrent users
 // ===========================================================================
 
@@ -57,10 +58,10 @@ setInterval(() => {
 }, 300000);
 
 // ===========================================================================
-// MIDDLEWARE FUNCTION
+// PROXY FUNCTION (formerly middleware in Next.js 15)
 // ===========================================================================
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const startTime = Date.now();
   const { pathname } = request.nextUrl;
   

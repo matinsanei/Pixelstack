@@ -41,7 +41,9 @@
   "blocks.new-products": {
     "populate": "products"
   },
-  "blocks.daily-deal": true,
+  "blocks.daily-deal": {
+    "populate": "product"
+  },
   "blocks.hot-deals": {
     "populate": {
       "icon": true,

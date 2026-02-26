@@ -33,6 +33,7 @@ export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.promotional-banner": PromotionalBanner,
   "blocks.brand-slider": BrandSlider,
   "blocks.hot-deals": HotDeals,
+  "blocks.daily-deal": HotDeals, // Use HotDeals component for daily-deal blocks
   "blocks.new-products": NewProducts,
   "blocks.card-showcase": CardShowcase,
   "blocks.blog-section": BlogSection,

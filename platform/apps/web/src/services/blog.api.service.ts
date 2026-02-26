@@ -23,6 +23,10 @@ export interface BlogPost {
  * دریافت لیست تمام مقالات از بک‌اند.
  */
 export const getBlogPosts = async (): Promise<BlogPost[]> => {
+  // Skip during build time — API (custom-api) is only available at runtime
+  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') {
+    return [];
+  }
   try {
     const response = await api.get('/api/blog');
     return response.data;

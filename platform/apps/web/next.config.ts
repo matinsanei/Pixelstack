@@ -1,4 +1,11 @@
 import type { NextConfig } from 'next';
+import path from 'path';
+import bundleAnalyzer from '@next/bundle-analyzer';
+
+const withBundleAnalyzer = bundleAnalyzer({
+  enabled: process.env.ANALYZE === 'true',
+  openAnalyzer: true,
+});
 
 /** @type {import('next').NextConfig} */
 
@@ -39,7 +46,6 @@ interface ServerActionsConfig {
 }
 
 interface ExperimentalConfig {
-  serverActions: ServerActionsConfig;
   optimizePackageImports: string[];
 }
 
@@ -72,47 +78,15 @@ interface ImagesConfig {
   unoptimized: boolean;
 }
 
-interface WebpackModule {
-  context: string;
-}
-
-interface CacheGroup {
-  name?: string | ((module: WebpackModule) => string);
-  chunks?: 'all' | 'async' | 'initial';
-  test?: RegExp;
-  priority?: number;
-  enforce?: boolean;
-  minChunks?: number;
-  reuseExistingChunk?: boolean;
-}
-
-interface SplitChunksConfig {
-  chunks: 'all' | 'async' | 'initial';
-  cacheGroups: {
-    [key: string]: CacheGroup | false;
-  };
-  maxInitialRequests: number;
-  minSize: number;
-}
-
-interface WebpackConfig {
-  optimization: {
-    usedExports?: boolean;
-    splitChunks?: SplitChunksConfig;
-  };
-}
-
-interface WebpackContext {
-  isServer: boolean;
-  dev: boolean;
-}
-
 const nextConfig: NextConfig = {
   // ===========================================================================
   // ENVIRONMENT VARIABLES - INLINE AT BUILD TIME
   // ===========================================================================
   env: {
-    API_BASE_URL: process.env.API_BASE_URL || 'http://custom-api:3000',
+    // NOTE: API_BASE_URL is intentionally NOT here.
+    // If added to `env`, Turbopack bakes it as a compile-time constant,
+    // which breaks the !process.env.API_BASE_URL checks in generateStaticParams/sitemap.
+    // Server-side code reads it directly from process.env at runtime (standalone mode).
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud',
   },
   
@@ -131,18 +105,20 @@ const nextConfig: NextConfig = {
   // OPTIMIZATION
   // ===========================================================================
   
-  // Optimize packages
-  modularizeImports: {
-    'lucide-react': {
-      transform: 'lucide-react/dist/esm/icons/{{member}}',
-    },
-  } as ModularizeImportsConfig,
+  // ===========================================================================
+  // TURBOPACK CONFIG
+  // ===========================================================================
+  // In a pnpm monorepo, root must point to the workspace root (where pnpm-workspace.yaml is)
+  // platform/apps/web → platform/apps → platform (workspace root)
+  turbopack: {
+    root: path.resolve(process.cwd(), '../..'),
+  },
 
   // ===========================================================================
   // EXPERIMENTAL FEATURES
   // ===========================================================================
   experimental: {
-    // Server Actions
+    // Server Actions (still experimental in Next.js 16)
     serverActions: {
       allowedOrigins: ['pixelstack.cloud', 'www.pixelstack.cloud', 'localhost:3000'],
       bodySizeLimit: 2 * 1024 * 1024, // 2MB in bytes
@@ -150,16 +126,15 @@ const nextConfig: NextConfig = {
     
     // Optimized Package Imports
     optimizePackageImports: ['lucide-react', 'date-fns'],
-  } as ExperimentalConfig,
+  },
   
+  // Allow dev access from local network IPs (suppresses cross-origin warning)
+  allowedDevOrigins: ['10.87.172.103'],
+
   serverExternalPackages: ['@prisma/client'],
   
   typescript: {
     ignoreBuildErrors: false, // در production باید false باشه
-  },
-  
-  eslint: {
-    ignoreDuringBuilds: false,
   },
 
   // ===========================================================================
@@ -362,82 +337,26 @@ const nextConfig: NextConfig = {
     // Device Sizes برای Responsive Images
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
     
-    // Image Sizes برای تصاویر کوچک
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
+    imageSizes: [32, 48, 64, 96, 128, 256, 384],
     
     // فرمت‌های بهینه (WebP و AVIF)
     formats: ['image/webp', 'image/avif'],
     
-    // Cache TTL برای تصاویر optimize شده (30 روز)
-    minimumCacheTTL: 2592000,
+    // Cache TTL برای تصاویر optimize شده (4 ساعت - default در Next.js 16)
+    minimumCacheTTL: 14400,
     
     // SVG Support
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     
-    // Disable External Image Optimization در development
-    unoptimized: process.env.NODE_ENV === 'development',
+    // Custom loader: returns src unchanged so the BROWSER fetches directly from
+    // media.pixelstack.cloud via Traefik — bypasses Next.js 16 SSRF private IP check.
+    // Strapi already generates large_/medium_/small_ variants, so no quality loss.
+    loaderFile: './src/lib/image-loader.ts',
   },
 
-  // ===========================================================================
-  // WEBPACK OPTIMIZATION
-  // ===========================================================================
-  webpack: (config: WebpackConfig, { isServer, dev }: WebpackContext): WebpackConfig => {
-    // Production Optimizations
-    if (!dev && !isServer) {
-      // Tree Shaking بهتر
-      config.optimization.usedExports = true;
-      
-      // Code Splitting بهینه
-      config.optimization.splitChunks = {
-        chunks: 'all',
-        cacheGroups: {
-          default: false,
-          vendors: false,
-          // Framework (React, Next.js)
-          framework: {
-            name: 'framework',
-            chunks: 'all',
-            test: /[\\/]node_modules[\\/](react|react-dom|scheduler|prop-types|use-subscription)[\\/]/,
-            priority: 40,
-            enforce: true,
-          },
-          // Vendor libraries
-          lib: {
-            test: /[\\/]node_modules[\\/]/,
-            name: (module: WebpackModule): string => {
-              const packageName = module.context.match(
-                /[\\/]node_modules[\\/](.*?)([\\/]|$)/
-              )?.[1];
-              return `npm.${packageName?.replace('@', '') || 'vendor'}`;
-            },
-            priority: 30,
-            minChunks: 1,
-            reuseExistingChunk: true,
-          },
-          // Common components
-          commons: {
-            name: 'commons',
-            minChunks: 2,
-            priority: 20,
-          },
-          // Shared code
-          shared: {
-            name: 'shared',
-            minChunks: 2,
-            priority: 10,
-            reuseExistingChunk: true,
-            enforce: true,
-          },
-        },
-        maxInitialRequests: 25,
-        minSize: 20000,
-      };
-    }
-    
-    return config;
-  },
 };
 
-module.exports = nextConfig;
+export default withBundleAnalyzer(nextConfig);
