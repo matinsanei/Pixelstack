@@ -1,10 +1,13 @@
 "use client";
 
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/components/AppIcon";
 
+// ============================================================================
+// Types
+// ============================================================================
 interface Suggestion {
   type: "product" | "category";
   label: string;
@@ -17,215 +20,290 @@ interface MobileSearchOverlayProps {
   setSearchOpen: (value: boolean) => void;
 }
 
+// ============================================================================
+// Demo Data
+// ============================================================================
 const demoSuggestions: Suggestion[] = [
   { type: "product", label: "Gaming Mouse", icon: "Package", image: "/demo/box1.jpg" },
-  { type: "category", label: "Gaming Accessories", icon: "Box", image: "" },
+  { type: "category", label: "Gaming Accessories", icon: "Box" },
   { type: "product", label: "Mechanical Keyboard", icon: "Package", image: "/demo/abkesh.jpg" },
-  { type: "category", label: "PC Components", icon: "Bag", image: "" },
+  { type: "category", label: "PC Components", icon: "Bag" },
 ];
 
+// ============================================================================
+// Suggestion Item Component (Memoized)
+// ============================================================================
+const SuggestionItem = memo<{
+  suggestion: Suggestion;
+  isSelected: boolean;
+  onClick: () => void;
+  onMouseEnter: () => void;
+}>(({ suggestion, isSelected, onClick, onMouseEnter }) => (
+  <li
+    className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all duration-200 ${
+      isSelected
+        ? "bg-blue-50 dark:bg-gray-700 scale-[0.98]"
+        : "hover:bg-gray-50 dark:hover:bg-gray-800"
+    }`}
+    onClick={onClick}
+    onMouseEnter={onMouseEnter}
+  >
+    {suggestion.image ? (
+      <div className="relative w-10 h-10 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-700">
+        <Image
+          src={suggestion.image}
+          alt=""
+          fill
+          className="object-cover"
+          sizes="40px"
+        />
+      </div>
+    ) : (
+      <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-blue-50 dark:bg-gray-700 flex items-center justify-center">
+        <Icon
+          name={suggestion.icon}
+          size={20}
+          className="text-blue-500 dark:text-blue-400"
+        />
+      </div>
+    )}
+    <div className="flex-1 min-w-0">
+      <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
+        {suggestion.label}
+      </p>
+      <p className="text-xs text-gray-500 dark:text-gray-400">
+        {suggestion.type === "product" ? "محصول" : "دسته‌بندی"}
+      </p>
+    </div>
+    <Icon
+      name="ArrowLeft"
+      size={18}
+      className="text-gray-400 dark:text-gray-500 flex-shrink-0"
+    />
+  </li>
+));
+SuggestionItem.displayName = "SuggestionItem";
+
+// ============================================================================
+// Main Component
+// ============================================================================
 const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
   ({ searchOpen, setSearchOpen }) => {
-    MobileSearchOverlay.displayName = 'MobileSearchOverlay';
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
+    const overlayRef = useRef<HTMLDivElement>(null);
+    
     const [searchValue, setSearchValue] = useState("");
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(-1);
 
+    // Filter suggestions with debounce
     useEffect(() => {
       if (searchValue.length > 1) {
         const timer = setTimeout(() => {
-          const filtered = demoSuggestions.filter((sugg) => sugg.label.includes(searchValue));
+          const filtered = demoSuggestions.filter((sugg) =>
+            sugg.label.toLowerCase().includes(searchValue.toLowerCase())
+          );
           setSuggestions(filtered);
           setSelectedIndex(-1);
         }, 200);
         return () => clearTimeout(timer);
       } else {
         setSuggestions([]);
+        setSelectedIndex(-1);
       }
     }, [searchValue]);
 
+    // Auto-focus input when opened
     useEffect(() => {
       if (searchOpen && inputRef.current) {
-        inputRef.current.focus();
+        setTimeout(() => inputRef.current?.focus(), 100);
       }
     }, [searchOpen]);
 
-    const handleClickOutside = useCallback(
-      (e: MouseEvent) => {
-        if (e.target instanceof Element && e.target.closest(".mobile-search-overlay-container")) return;
-        setSearchOpen(false);
-      },
-      [setSearchOpen]
-    );
+    // Handle body scroll lock
+    useEffect(() => {
+      if (searchOpen) {
+        document.body.style.overflow = "hidden";
+        return () => {
+          document.body.style.overflow = "";
+        };
+      }
+    }, [searchOpen]);
 
+    // Close overlay
+    const closeOverlay = useCallback(() => {
+      setSearchOpen(false);
+      setSearchValue("");
+      setSuggestions([]);
+      setSelectedIndex(-1);
+    }, [setSearchOpen]);
+
+    // Handle suggestion click
     const handleSuggestionClick = useCallback(
       (sugg: Suggestion) => {
-        setSearchOpen(false);
-        setSearchValue("");
+        closeOverlay();
         if (sugg.type === "product") {
           router.push(`/product/${sugg.label.replace(/\s/g, "-")}`);
-        } else if (sugg.type === "category") {
+        } else {
           router.push(`/products?cat=${encodeURIComponent(sugg.label)}`);
         }
       },
-      [router, setSearchOpen]
+      [router, closeOverlay]
     );
 
+    // Handle keyboard navigation
     const handleKeyDown = useCallback(
-      (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          setSearchOpen(false);
-        } else if (e.key === "ArrowDown") {
-          e.preventDefault();
-          setSelectedIndex((i) => (i + 1) % suggestions.length);
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          setSelectedIndex((i) => (i - 1 + suggestions.length) % suggestions.length);
-        } else if (e.key === "Enter" && selectedIndex > -1) {
-          e.preventDefault();
-          handleSuggestionClick(suggestions[selectedIndex]);
-        }
-      },
-      [setSearchOpen, selectedIndex, suggestions, handleSuggestionClick]
-    );
-
-    const handleReactKeyDown = useCallback(
       (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Escape") {
-          setSearchOpen(false);
+          closeOverlay();
         } else if (e.key === "ArrowDown") {
           e.preventDefault();
-          setSelectedIndex((i) => (i + 1) % suggestions.length);
+          setSelectedIndex((i) => 
+            suggestions.length > 0 ? (i + 1) % suggestions.length : -1
+          );
         } else if (e.key === "ArrowUp") {
           e.preventDefault();
-          setSelectedIndex((i) => (i - 1 + suggestions.length) % suggestions.length);
-        } else if (e.key === "Enter" && selectedIndex > -1) {
+          setSelectedIndex((i) =>
+            suggestions.length > 0 ? (i - 1 + suggestions.length) % suggestions.length : -1
+          );
+        } else if (e.key === "Enter") {
           e.preventDefault();
-          handleSuggestionClick(suggestions[selectedIndex]);
+          if (selectedIndex > -1 && suggestions[selectedIndex]) {
+            handleSuggestionClick(suggestions[selectedIndex]);
+          } else if (searchValue.trim()) {
+            router.push(`/search?q=${encodeURIComponent(searchValue)}`);
+            closeOverlay();
+          }
         }
       },
-      [setSearchOpen, selectedIndex, suggestions, handleSuggestionClick]
+      [closeOverlay, selectedIndex, suggestions, searchValue, router, handleSuggestionClick]
     );
 
-    useEffect(() => {
-      if (searchOpen) {
-        document.addEventListener("mousedown", handleClickOutside);
-        document.addEventListener("keydown", handleKeyDown);
-        document.body.style.overflow = "hidden";
-        return () => {
-          document.removeEventListener("mousedown", handleClickOutside);
-          document.removeEventListener("keydown", handleKeyDown);
-          document.body.style.overflow = "";
-        };
-      } else {
-        // Ensure overflow is reset when searchOpen becomes false
-        document.body.style.overflow = "";
-      }
-    }, [searchOpen, handleClickOutside, handleKeyDown]);
-
+    // Handle form submit
     const handleSearchSubmit = useCallback(
-      (e: React.FormEvent) => {
+      (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        if (suggestions.length === 1) handleSuggestionClick(suggestions[0]);
-        else if (searchValue.trim()) router.push(`/search?q=${encodeURIComponent(searchValue)}`);
-        setSearchOpen(false);
-        setSearchValue("");
+        if (selectedIndex > -1 && suggestions[selectedIndex]) {
+          handleSuggestionClick(suggestions[selectedIndex]);
+        } else if (searchValue.trim()) {
+          router.push(`/search?q=${encodeURIComponent(searchValue)}`);
+          closeOverlay();
+        }
       },
-      [suggestions, searchValue, router, setSearchOpen, handleSuggestionClick]
+      [selectedIndex, suggestions, searchValue, router, closeOverlay, handleSuggestionClick]
     );
+
+    // Memoize empty state
+    const emptyState = useMemo(() => {
+      if (!searchValue) {
+        return (
+          <div className="text-center py-12 px-4">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+              <Icon name="Search" size={32} className="text-gray-400 dark:text-gray-500" />
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              محصول یا دسته‌بندی مورد نظر خود را جستجو کنید
+            </p>
+          </div>
+        );
+      }
+      if (searchValue.length > 1 && suggestions.length === 0) {
+        return (
+          <div className="text-center py-12 px-4">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+              <Icon name="SearchX" size={32} className="text-gray-400 dark:text-gray-500" />
+            </div>
+            <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              نتیجه‌ای یافت نشد
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              لطفا کلمات دیگری را امتحان کنید
+            </p>
+          </div>
+        );
+      }
+      return null;
+    }, [searchValue, suggestions.length]);
 
     if (!searchOpen) return null;
 
     return (
       <div
-        className="fixed inset-0 z-[1000] bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col items-center pt-4 px-4 mobile-search-overlay-container opacity-0 animate-fade-in"
+        ref={overlayRef}
+        className="fixed inset-0 z-[9999] bg-white dark:bg-gray-950 flex flex-col animate-slide-up"
+        style={{ touchAction: "none" }}
       >
-        <div className="w-full max-w-md flex items-center bg-gray-200 dark:bg-gray-800 rounded-lg h-11 px-2 relative shadow-sm">
-          <button
-            type="button"
-            className="p-2 rounded-full text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors ml-1"
-            onClick={() => setSearchOpen(false)}
-            aria-label="Close search"
-          >
-            <Icon name="ArrowRight" size={24} />
-          </button>
-          <form onSubmit={handleSearchSubmit} className="flex-grow flex items-center relative">
-            <Icon
-              name="Search"
-              size={20}
-              className="text-gray-500 dark:text-gray-400 absolute right-3"
-            />
-            <input
-              ref={inputRef}
-              type="text"
-              placeholder="جستجو در دیجی‌کالا..."
-              className="w-full h-9 bg-gray-200 dark:bg-gray-800 text-gray-900 dark:text-gray-200 placeholder-gray-500 dark:placeholder-gray-500 rounded-lg outline-none pr-12 pl-4 text-base font-medium"
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
-              onKeyDown={handleReactKeyDown}
-              autoFocus
-            />
-            <button
-              type="button"
-              className="absolute right-0 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors hidden sm:block"
-            >
-              <Image src="/demo/camera-icon.png" alt="Scan" className="w-5 h-5" width={20} height={20} />
-            </button>
-            {searchValue && (
+        {/* Header */}
+        <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
+          <div className="px-4 py-3">
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
               <button
                 type="button"
-                className="absolute left-3 p-1 rounded-full hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors"
-                onClick={() => setSearchValue("")}
-                aria-label="پاک کردن"
+                className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors active:scale-95"
+                onClick={closeOverlay}
+                aria-label="بستن جستجو"
               >
-                <Icon name="X" size={18} className="text-gray-500 dark:text-gray-400" />
+                <Icon name="ArrowRight" size={24} />
               </button>
-            )}
-          </form>
+
+              <div className="flex-1 relative">
+                <Icon
+                  name="Search"
+                  size={20}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 pointer-events-none"
+                />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  placeholder="جستجو کنید..."
+                  className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-500 rounded-xl outline-none pr-11 pl-11 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800"
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck="false"
+                />
+                {searchValue && (
+                  <button
+                    type="button"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors active:scale-95"
+                    onClick={() => setSearchValue("")}
+                    aria-label="پاک کردن"
+                  >
+                    <Icon name="X" size={16} className="text-gray-500 dark:text-gray-400" />
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
         </div>
-        <div className="w-full max-w-md mt-4">
-          {suggestions.length > 0 && (
-            <ul className="bg-white dark:bg-gray-800 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-[calc(100vh-140px)] overflow-auto opacity-0 animate-fade-in">
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          {suggestions.length > 0 ? (
+            <ul className="px-4 py-2 space-y-1">
               {suggestions.map((sugg, idx) => (
-                <li
-                  key={sugg.label}
-                  className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
-                    selectedIndex === idx
-                      ? "bg-blue-100 dark:bg-gray-700"
-                      : "hover:bg-blue-50 dark:hover:bg-gray-700"
-                  }`}
+                <SuggestionItem
+                  key={`${sugg.type}-${sugg.label}`}
+                  suggestion={sugg}
+                  isSelected={selectedIndex === idx}
                   onClick={() => handleSuggestionClick(sugg)}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                >
-                  {sugg.image && (
-                    <Image
-                      src={sugg.image}
-                      alt=""
-                      className="w-8 h-8 rounded-md object-cover bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600"
-                      width={32}
-                      height={32}
-                    />
-                  )}
-                  {!sugg.image && (
-                    <Icon
-                      name={sugg.icon}
-                      size={20}
-                      className="text-blue-500 dark:text-blue-400"
-                    />
-                  )}
-                  <span className="font-semibold text-base text-gray-900 dark:text-gray-200">
-                    {sugg.label}
-                  </span>
-                </li>
+                />
               ))}
             </ul>
+          ) : (
+            emptyState
           )}
         </div>
       </div>
     );
   }
 );
+
+MobileSearchOverlay.displayName = "MobileSearchOverlay";
 
 export default MobileSearchOverlay;
