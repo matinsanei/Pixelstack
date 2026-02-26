@@ -167,7 +167,32 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
     return {};
   }
 
-  const context = { productIdsCount: productIds.length, channel, function: 'fetchProductsFromSaleor' };
+  // Normalize IDs — handles:
+  //   • Full URLs:  http://any.domain/dashboard/products/UHJvZHVjdDoxNTU%3D
+  //   • URL-encoded: UHJvZHVjdDoxNTU%3D  → UHJvZHVjdDoxNTU=
+  //   • Missing base64 padding: UHJvZHVjdDoxNjM  → UHJvZHVjdDoxNjM=
+  //   • Already clean IDs: UHJvZHVjdDoxNTU=  → unchanged
+  const normalizedIds = productIds.map(id => {
+    if (!id) return id;
+    // If it looks like a URL, grab the last non-empty path segment
+    if (id.includes('://') || id.startsWith('/')) {
+      try {
+        const url = new URL(id.includes('://') ? id : `http://x${id}`);
+        const segments = url.pathname.split('/').filter(Boolean);
+        id = segments[segments.length - 1] || id;
+      } catch {
+        // not a valid URL — keep as-is
+      }
+    }
+    // URL-decode (%3D → =, %2B → +, etc.)
+    try { id = decodeURIComponent(id); } catch { /* already decoded */ }
+    // Fix missing base64 padding
+    const remainder = id.length % 4;
+    if (remainder !== 0) id = id + '='.repeat(4 - remainder);
+    return id;
+  });
+
+  const context = { productIdsCount: normalizedIds.length, channel, function: 'fetchProductsFromSaleor' };
   
   const query = `query GetProductsByIds($ids: [ID!]!, $channel: String) {
     products(first: 100, filter: {ids: $ids}, channel: $channel) {
@@ -187,7 +212,7 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
     }
   }`;
   
-  const variables = { ids: productIds };
+  const variables = { ids: normalizedIds };
   if (channel) {
     variables.channel = channel;
   }

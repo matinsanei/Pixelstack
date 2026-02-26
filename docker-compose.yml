@@ -666,6 +666,12 @@ services:
       # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
       - WORKERS=4
       - COMPONENT_POPULATE_CONFIG_PATH=/app/component-populate-config.json
+      # ✅ OpenTelemetry → Jaeger
+      - OTEL_SERVICE_NAME=custom-api
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - OTEL_ENABLED=true
+      # ✅ Artemis API URL (docker service name, not localhost)
+      - ARTEMIS_API_URL=http://artemis-api:3100
     volumes:
       - ./component-populate-config.json:/app/component-populate-config.json:ro
       - ./platform/apps/api/src:/app/src:rw
@@ -682,7 +688,9 @@ services:
         condition: service_healthy
       strapi-enterprise:
         condition: service_healthy
-    command: ["sh", "-c", "if [ \"$NODE_ENV\" = \"development\" ]; then pnpm --filter api dev; else node --max-old-space-size=512 dist/server.js; fi"]
+      jaeger:
+        condition: service_healthy
+    command: ["sh", "-c", "if [ \"$NODE_ENV\" = \"development\" ]; then pnpm --filter api dev; else node --max-old-space-size=512 --import ./dist/instrumentation.js dist/server.js; fi"]
     deploy:
       resources:
         limits:
@@ -930,11 +938,11 @@ services:
       # Production Mode Control (set STRAPI_PRODUCTION_MODE=true for production)
       # This variable is used by docker-entrypoint.sh to decide which mode to run
       - STRAPI_PRODUCTION_MODE=${STRAPI_PRODUCTION_MODE:-false}
-      - APP_KEYS=KeyA,KeyB,KeyC,KeyD
-      - API_TOKEN_SALT=RandomSaltHere
-      - ADMIN_JWT_SECRET=RandomSecretHere
-      - TRANSFER_TOKEN_SALT=RandomTransferSalt
-      - JWT_SECRET=RandomJWTSecret
+      - APP_KEYS=grFkMXq7YBF5tTushk4K1w==,OKsi7b8wIT96Fiyzdc8PWA==,JyrHky7ZfQzbya109Wqdkw==,7S4cvClgDBNGw6IQdFkKdA==
+      - API_TOKEN_SALT=bTVF09e9IGX+DClZMV7jD3CdIS6aTUAWX47ZgjIgnvI=
+      - ADMIN_JWT_SECRET=MXTYCk05uPaqhm+JSy8gC/LclluHLb2GiBvEoLq0ZEZApj1lBX9n20KLSoLrEY/R
+      - TRANSFER_TOKEN_SALT=Wlyr3corGN6A1rJV43P1zJQ2nWRZ5keVhcouxe9dhLg=
+      - JWT_SECRET=Dq9NFK5ISAgIyXDSxEFGTq/M0Jh3mm3I8RQLbfiMh0HJHUmkFQmWnexBMOoCeFxk
       # MinIO S3 Upload Configuration
       - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
       - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
@@ -1074,7 +1082,7 @@ services:
       args:
         STATIC_URL: /static/
     container_name: pixelstack_saleor_api
-    command: sh -c "python manage.py migrate && python manage.py populatedb --createsuperuser --superuser_password admin123 && python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, \"SITE_ID\", 1), defaults={\"domain\":\"api.pixelstack.cloud\",\"name\":\"api.pixelstack.cloud\"})' && uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30"
+    command: sh -c "python manage.py migrate && python manage.py populatedb --createsuperuser --superuser_password admin123 && python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, \"SITE_ID\", 1), defaults={\"domain\":\"api.pixelstack.cloud\",\"name\":\"api.pixelstack.cloud\"})' && opentelemetry-instrument uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30"
     restart: unless-stopped
     networks:
       - pixelstack-network
@@ -1140,6 +1148,14 @@ services:
       - DOMAIN=api.pixelstack.cloud
       - ENABLE_SSL=false
       - USE_X_FORWARDED_HOST=true
+      # ✅ OpenTelemetry → Jaeger
+      - OTEL_SERVICE_NAME=saleor-api
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=none
+      - OTEL_LOGS_EXPORTER=none
+      - OTEL_PROPAGATORS=tracecontext,baggage
     labels:
       - "traefik.enable=true"
       
@@ -1242,7 +1258,7 @@ services:
       context: ./saleor-core
       dockerfile: Dockerfile
     container_name: pixelstack_saleor_worker
-    command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B --concurrency=4 --autoscale=8,2 --max-tasks-per-child=500 --prefetch-multiplier=2
+    command: opentelemetry-instrument celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B --concurrency=4 --autoscale=8,2 --max-tasks-per-child=500 --prefetch-multiplier=2
     restart: unless-stopped
     networks:
       - pixelstack-network
@@ -1290,6 +1306,13 @@ services:
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=http:"
       - AWS_QUERYSTRING_AUTH=False
+      # ✅ OpenTelemetry → Jaeger
+      - OTEL_SERVICE_NAME=saleor-worker
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=none
+      - OTEL_LOGS_EXPORTER=none
 
   createbuckets:
     image: minio/mc:latest
@@ -1319,10 +1342,12 @@ services:
       retries: 1
 
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/jaeger:2.15.1
     container_name: pixelstack_jaeger
     ports:
-      - "16686:16686"
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC receiver
+      - "4318:4318"     # OTLP HTTP receiver
     restart: unless-stopped
     networks:
       - pixelstack-network

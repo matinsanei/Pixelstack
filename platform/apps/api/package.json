@@ -25,6 +25,12 @@
   "dependencies": {
     "@ghaem-plastic/e-commerce-logic": "workspace:*",
     "@ghaem-plastic/identity-logic": "workspace:*",
+    "@opentelemetry/auto-instrumentations-node": "^0.56.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.57.0",
+    "@opentelemetry/resources": "^1.30.0",
+    "@opentelemetry/sdk-node": "^0.57.0",
+    "@opentelemetry/sdk-trace-base": "^1.30.0",
+    "@opentelemetry/semantic-conventions": "^1.30.0",
     "axios": "^1.11.0",
     "bcrypt": "^5.1.1",
     "chalk": "^4.1.2",

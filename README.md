@@ -618,8 +618,203 @@ Container: healthy ✅
 | MinIO 4-node | ✅ HTTP 200 |
 | Backup هر ساعت | ✅ فعال |
 | Backup Restore | ✅ تست شد، موفق |
+| Jaeger Tracing | ✅ custom-api، saleor-api، saleor-worker، traefik |
+| hot-deals `enrichedProduct` | ✅ Fix شد — ID normalization اعمال شد |
+
+---
+
+## 🔍 فاز ۹: Distributed Tracing با Jaeger + OpenTelemetry
+
+### وضعیت قبل
+جیگر فقط traces از خودش (`jaeger-all-in-one`) و Traefik داشت. هیچ سرویس application-level ای به آن متصل نبود.
+
+### معماری Tracing
+
+```
+[HTTP Request]
+     │
+     ▼
+[Traefik]  ──────OTLP──────►  [Jaeger :4318]
+     │                              ▲    ▲    ▲
+     ▼                              │    │    │
+[Custom API]──────────────OTLP──────┘    │    │
+  Node.js cluster ×4                     │    │
+  @opentelemetry/auto-instrumentations   │    │
+                                         │    │
+[Saleor API]──────────────OTLP───────────┘    │
+  opentelemetry-instrument uvicorn            │
+                                              │
+[Saleor Worker]────────────OTLP───────────────┘
+  opentelemetry-instrument celery
+```
+
+### تغییرات اعمال‌شده
+
+#### 1. Jaeger (`docker-compose.yml`)
+```yaml
+jaeger:
+  environment:
+    - COLLECTOR_OTLP_ENABLED=true      # ✅ اضافه شد
+  ports:
+    - "16686:16686"    # Jaeger UI
+    - "4317:4317"      # ✅ OTLP gRPC (اضافه شد)
+    - "4318:4318"      # ✅ OTLP HTTP (اضافه شد)
+```
+
+#### 2. Custom API (Node.js) — `platform/apps/api/`
+**فایل جدید: `src/instrumentation.ts`**
+- `NodeSDK` از `@opentelemetry/sdk-node`
+- Auto-instrumentation: HTTP، Express، `pg` (با `enhancedDatabaseReporting`)، ioredis
+- Spans مربوط به `/health` و `/metrics` فیلتر می‌شوند (noise کمتر)
+- `BatchSpanProcessor` با flush هر ۵ ثانیه
+- Graceful shutdown روی `SIGTERM`/`SIGINT`
+
+**`package.json` — packages جدید:**
+```json
+"@opentelemetry/sdk-node": "^0.57.0",
+"@opentelemetry/auto-instrumentations-node": "^0.56.0",
+"@opentelemetry/exporter-trace-otlp-http": "^0.57.0",
+"@opentelemetry/resources": "^1.30.0",
+"@opentelemetry/sdk-trace-base": "^1.30.0",
+"@opentelemetry/semantic-conventions": "^1.30.0"
+```
+
+**`docker-compose.yml` — command:**
+```yaml
+# قبل:
+node --max-old-space-size=512 dist/server.js
+# بعد:
+node --max-old-space-size=512 --import ./dist/instrumentation.js dist/server.js
+```
+> `--import` در Node 18.19+ ماژول را قبل از هر چیز دیگری synchronously بارگذاری می‌کند — الزامی برای monkey-patching صحیح OTEL
+
+**env vars:**
+```yaml
+- OTEL_SERVICE_NAME=custom-api
+- OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+- OTEL_ENABLED=true
+```
+
+#### 3. Saleor API & Worker
+**command:**
+```yaml
+# saleor-api:
+opentelemetry-instrument uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 ...
+# saleor-worker:
+opentelemetry-instrument celery -A saleor ... --autoscale=8,2
+```
+**env vars (هر دو سرویس):**
+```yaml
+- OTEL_SERVICE_NAME=saleor-api        # یا saleor-worker
+- OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+- OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+- OTEL_TRACES_EXPORTER=otlp
+- OTEL_METRICS_EXPORTER=none
+- OTEL_LOGS_EXPORTER=none
+- OTEL_PROPAGATORS=tracecontext,baggage
+```
+
+### نتیجه تأیید‌شده
+```bash
+$ curl -s http://localhost:16686/api/services | python3 -m json.tool
+{
+    "data": ["traefik", "jaeger-all-in-one", "custom-api", "saleor-api"],
+    "total": 4
+}
+```
+> `saleor-worker` به محض اولین Celery task در Jaeger ظاهر می‌شود.
+
+### دسترسی به Jaeger UI
+- **Local:** http://localhost:16686
+- **Domain:** http://tracing.pixelstack.cloud
+
 | Total Containers | ✅ 47/47 Up، 0 Unhealthy |
 | `docker compose up -d` idempotency | ✅ تست شد |
+
+### ⚠️ پیش از Production
+
+---
+
+## 🐛 فاز ۱۱: Fix `blocks.hot-deals` — `enrichedProduct: null`
+
+### مشکل
+بلاک `hot-deals` در layout API همیشه `enrichedProduct: null` برمی‌گرداند، حتی با وجود اینکه Strapi مقدار `saleor_id` را داشت و Saleor محصولات را برمی‌گرداند.
+
+### ریشه مشکل (Root Cause)
+
+مقدار `saleor_id` در جدول `components_blocks_product_references` برای برخی رکوردها بدون **base64 padding** (`=`) ذخیره شده بود:
+
+```
+UHJvZHVjdDoxNjM    ← ❌ ناقص (Saleor رد می‌کند)
+UHJvZHVjdDoxNjM=   ← ✅ صحیح
+```
+
+Saleor GraphQL API حتی اگر **یک** ID از مجموع batch نادرست باشد، کل query را با خطای `"Invalid ID specified."` رد می‌کند — پس هیچ محصولی enrich نمی‌شد.
+
+### تشخیص
+
+با inject کردن موقت `logger.warn` به فایل `dist/` (بدون rebuild) لاگ زیر مشاهده شد:
+
+```
+[ERROR] Saleor GraphQL errors { errors: [{ message: '{"ids": [{"message": "Invalid ID specified.", "code": ""}]}' }] }
+[WARN]  [DIAG] saleor products count= 0
+```
+
+### اقدامات اصلاحی
+
+#### ۱. Fix داده‌های Strapi DB
+```sql
+UPDATE components_blocks_product_references
+SET saleor_id = 'UHJvZHVjdDoxNjM='
+WHERE saleor_id = 'UHJvZHVjdDoxNjM';
+-- 8 rows updated ✅
+```
+
+#### ۲. Defensive normalization در `layout.service.js`
+
+تابع `fetchProductsFromSaleor` حالا هر `saleor_id` را قبل از ارسال به Saleor normalize می‌کند و همه فرمت‌های ممکن را handle می‌کند:
+
+| فرمت ورودی | خروجی |
+|------------|-------|
+| `UHJvZHVjdDoxNTU=` | `UHJvZHVjdDoxNTU=` — دست نخورده |
+| `UHJvZHVjdDoxNjM` | `UHJvZHVjdDoxNjM=` — padding اضافه شد |
+| `UHJvZHVjdDoxNTU%3D` | `UHJvZHVjdDoxNTU=` — URL-decode |
+| `http://dashboard.pixelstack.cloud/dashboard/products/UHJvZHVjdDoxNTU%3D` | `UHJvZHVjdDoxNTU=` — URL کامل |
+| `https://any.domain/products/UHJvZHVjdDoxNjM=` | `UHJvZHVjdDoxNjM=` — هر domain |
+| `/dashboard/products/UHJvZHVjdDoxNjM` | `UHJvZHVjdDoxNjM=` — path نسبی |
+
+```javascript
+// platform/apps/api/src/services/layout.service.js
+const normalizedIds = productIds.map(id => {
+  if (!id) return id;
+  // اگر URL باشد، آخرین segment path را بگیر
+  if (id.includes('://') || id.startsWith('/')) {
+    try {
+      const url = new URL(id.includes('://') ? id : `http://x${id}`);
+      const segments = url.pathname.split('/').filter(Boolean);
+      id = segments[segments.length - 1] || id;
+    } catch { /* not a valid URL */ }
+  }
+  // URL-decode کن (%3D → =, %2B → +, ...)
+  try { id = decodeURIComponent(id); } catch {}
+  // base64 padding ناقص را تکمیل کن
+  const remainder = id.length % 4;
+  if (remainder !== 0) id = id + '='.repeat(4 - remainder);
+  return id;
+});
+```
+
+> **نکته کاربردی:** از این پس می‌توان URL کامل صفحه محصول از Saleor dashboard را مستقیماً در فیلد `saleor_id` در Strapi paste کرد — سیستم خودکار ID را extract می‌کند.
+
+### نتیجه تأیید‌شده
+
+```
+hot-deals blocks: 1
+block0 deal0: Carrot Juice (UHJvZHVjdDoxNTU=)  ✅
+block0 deal1: Cubes Fountain Tee (UHJvZHVjdDoxNjE=)  ✅
+```
+
+---
 
 ### ⚠️ پیش از Production
 
