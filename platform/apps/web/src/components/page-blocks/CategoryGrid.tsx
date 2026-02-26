@@ -58,7 +58,7 @@ const SkeletonCardComponent: React.FC<{ layout: 'carousel' | 'grid' }> = ({ layo
       'w-full': layout === 'grid',
     })}
   >
-    <div className="aspect-[3/4] w-full animate-pulse rounded-2xl bg-gray-200"></div>
+    <div className="aspect-[3/4] w-full animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-700"></div>
   </div>
 );
 
@@ -81,7 +81,7 @@ const IconCardComponent: React.FC<{ item: CategoryItem; layout: 'carousel' | 'gr
       <Link
         href={item.link || '#'}
         aria-label={`Explore category: ${item.label}`}
-        className="block aspect-[3/4] w-full overflow-hidden rounded-2xl bg-gray-100 shadow-md transition-shadow duration-300 ease-in-out hover:shadow-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-100"
+        className="block aspect-[3/4] w-full overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800 shadow-md transition-shadow duration-300 ease-in-out hover:shadow-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-100 dark:focus-visible:ring-offset-gray-900"
       >
         <div className="relative h-full w-full">
           <Image
@@ -111,7 +111,7 @@ const IconCardComponent: React.FC<{ item: CategoryItem; layout: 'carousel' | 'gr
                   {`${item.productCount} products`}
                 </p>
               )}
-              <div className="flex items-center gap-1.5 font-bold text-blue-300 transition-colors hover:text-white">
+              <div className="flex items-center gap-1.5 font-bold text-blue-300 dark:text-blue-400 transition-colors hover:text-white">
                 <span>View</span>
                 <FiArrowLeft className="transition-transform duration-300 group-hover:-translate-x-1" />
               </div>
@@ -150,13 +150,13 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
     <section className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-8 lg:px-6 lg:py-12">
       <div className="text-center">
         <h2
-          className="bg-gradient-to-br from-gray-900 to-gray-600 bg-clip-text text-2xl font-extrabold tracking-tighter text-transparent sm:text-3xl lg:text-4xl opacity-0 animate-fade-in"
+          className="bg-gradient-to-br from-gray-900 to-gray-600 dark:from-gray-100 dark:to-gray-400 bg-clip-text text-2xl font-extrabold tracking-tighter text-transparent sm:text-3xl lg:text-4xl opacity-0 animate-fade-in"
         >
           {title}
         </h2>
         {subtitle && (
           <p
-            className="mx-auto mt-2 max-w-2xl text-sm text-gray-600 sm:text-base sm:mt-3 opacity-0 animate-fade-in animation-delay-100"
+            className="mx-auto mt-2 max-w-2xl text-sm text-gray-600 dark:text-gray-400 sm:text-base sm:mt-3 opacity-0 animate-fade-in animation-delay-100"
           >
             {subtitle}
           </p>
@@ -173,7 +173,7 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
               <IconCard key={item.id} item={item} layout={layout} />
             ))
             : (
-              <div className="col-span-full py-8 text-center text-gray-500">
+              <div className="col-span-full py-8 text-center text-gray-500 dark:text-gray-400">
                 <p>No categories available to display at this time.</p>
               </div>
             )}
@@ -183,7 +183,7 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
         <div
           className="mt-6 text-center sm:mt-8 opacity-0 animate-fade-in animation-delay-200"
         >
-          <Link href={viewAllLink} className="inline-flex items-center gap-2 rounded-full bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all duration-200 ease-in-out hover:scale-105 hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 sm:px-6 sm:py-3 sm:text-base">
+          <Link href={viewAllLink} className="inline-flex items-center gap-2 rounded-full bg-gray-900 dark:bg-gray-100 px-5 py-2.5 text-sm font-semibold text-white dark:text-gray-900 shadow-lg transition-all duration-200 ease-in-out hover:scale-105 hover:bg-gray-800 dark:hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 dark:focus-visible:ring-gray-100 focus-visible:ring-offset-2 sm:px-6 sm:py-3 sm:text-base">
             <FiGrid />
             <span>View All</span>
           </Link>

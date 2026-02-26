@@ -36,10 +36,11 @@ interface HeroSectionProps {
   heroslider: Slide[];
 }
 
-// --- Slide Component (Optimized) ---
+// --- Slide Component (Optimized with Progressive Loading) ---
 const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: boolean }> = React.memo(
   ({ slide, isVisible, isPriority }) => {
     const [isDesktop, setIsDesktop] = useState(false);
+    const [currentImageSrc, setCurrentImageSrc] = useState<string | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
 
     useEffect(() => {
@@ -54,30 +55,77 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
     const media = isDesktop ? desktopMedia : mobileMedia;
     const altText = (isDesktop ? desktopMedia?.alternativeText : mobileMedia?.alternativeText) || slide.title || 'Hero slide';
 
-    // Optimized image source selection
-    const imageSrc = useMemo(() => {
-      if (!media) return '/fallback.jpg';
-      // Use medium quality for better balance between size and quality
-      const size = isDesktop ? 'large' : 'medium';
-      if (media.formats?.[size]?.url) {
-        return getStrapiMediaUrl(media.formats[size].url) || '/fallback.jpg';
-      }
-      return getStrapiMediaUrl(media.url) || '/fallback.jpg';
+    // Progressive image loading: thumbnail -> small -> medium -> large
+    useEffect(() => {
+      let isMounted = true;
+      
+      const qualityLevels: ('thumbnail' | 'small' | 'medium' | 'large' | 'original')[] = 
+        isDesktop ? ['thumbnail', 'small', 'medium', 'large', 'original'] : ['thumbnail', 'small', 'medium'];
+
+      const getStrapiMedia = (quality: typeof qualityLevels[number]): string => {
+        if (!media) return '/fallback.jpg';
+        if (quality !== 'original' && media.formats?.[quality]?.url) {
+          return getStrapiMediaUrl(media.formats[quality].url) || '/fallback.jpg';
+        }
+        return getStrapiMediaUrl(media.url) || '/fallback.jpg';
+      };
+
+      const loadImage = (quality: typeof qualityLevels[number], index: number) => {
+        const targetSrc = getStrapiMedia(quality);
+        const img = new window.Image();
+        img.src = targetSrc;
+        
+        img.onload = () => {
+          if (isMounted) {
+            setCurrentImageSrc(targetSrc);
+            setIsLoaded(true);
+            
+            // Load next quality level after a short delay
+            if (index < qualityLevels.length - 1) {
+              setTimeout(() => {
+                loadImage(qualityLevels[index + 1], index + 1);
+              }, 100);
+            }
+          }
+        };
+        
+        img.onerror = () => {
+          // If loading fails, try next quality
+          if (isMounted && index < qualityLevels.length - 1) {
+            loadImage(qualityLevels[index + 1], index + 1);
+          }
+        };
+      };
+
+      // Preload all qualities in background
+      qualityLevels.forEach((quality) => {
+        const img = new window.Image();
+        img.src = getStrapiMedia(quality);
+      });
+
+      // Start progressive loading from thumbnail
+      loadImage('thumbnail', 0);
+
+      return () => {
+        isMounted = false;
+      };
     }, [media, isDesktop]);
+
+    const imageSrc = currentImageSrc || '/fallback.jpg';
 
     return (
       <div className="relative w-full h-full">
         <div className="relative w-full h-full overflow-hidden">
           <Link href={slide.link ?? '#'} className="block w-full h-full relative">
             <Image
+              key={imageSrc}
               src={imageSrc}
               alt={altText}
               fill
-              className={`object-cover transition-opacity duration-500 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+              className={`object-cover transition-all duration-700 ease-in-out ${isLoaded ? 'opacity-100 blur-0' : 'opacity-80 blur-sm'}`}
               priority={isPriority}
               sizes="100vw"
-              quality={85}
-              onLoad={() => setIsLoaded(true)}
+              quality={isLoaded ? (isDesktop ? 85 : 80) : 30}
             />
             <div className={`absolute inset-0 ${isDesktop ? 'bg-black/10' : 'bg-gradient-to-t from-black/70 via-black/30 to-transparent'}`} />
 
@@ -179,7 +227,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
   if (!slides.length) return null;
 
   return (
-    <section className="relative w-full h-auto flex flex-col items-center pt-[56px] md:pt-0">
+    <section className="relative w-full h-auto flex flex-col items-center pt-[56px] lg:pt-0">
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
         <div className="embla" ref={emblaRef}>
           <div className="embla__container flex">
