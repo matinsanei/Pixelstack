@@ -168,6 +168,79 @@ elif [ "$1" = "security" ]; then
             echo -e "${GREEN}✔ Let's Encrypt email set to: ${WHITE}$3${NC}"
             echo -e "${YELLOW}Restart Traefik to apply:${NC} ${GREEN}dc restart traefik${NC}"
         fi
+    elif [ "$2" = "change-password" ]; then
+        # Change Authelia user password
+        UNAME="${3:-admin}"
+        UPASS="${4:-}"
+        if [ -z "$UPASS" ]; then
+            echo -e "${RED}Usage: ./ignite.sh security change-password <username> <new-password>${NC}"
+        else
+            NEW_HASH=$(docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --password "$UPASS" 2>/dev/null | grep -oP '\$argon2.*')
+            if [ -z "$NEW_HASH" ]; then
+                echo -e "${RED}Failed to generate hash (is Docker running?)${NC}"
+            else
+                # Replace the password line for this user in users_database.yml
+                python3 -c "
+import re, sys
+with open('$SCRIPT_DIR/authelia/users_database.yml', 'r') as f:
+    content = f.read()
+# Find user block and replace password line
+pattern = r'(  $UNAME:\n(?:.*\n)*?    password: )\"[^\"]+\"'
+replacement = r'\1\"$NEW_HASH\"'
+new_content = re.sub(pattern, replacement, content, flags=re.MULTILINE)
+with open('$SCRIPT_DIR/authelia/users_database.yml', 'w') as f:
+    f.write(new_content)
+print('done')
+" 2>/dev/null || sed -i "s|    password: \".*\"|    password: \"$NEW_HASH\"|" "$SCRIPT_DIR/authelia/users_database.yml"
+                echo -e "${GREEN}✔ Password changed for user: ${WHITE}$UNAME${NC}"
+                echo -e "  ${WHITE}New hash:${NC} $NEW_HASH"
+                echo -e "${YELLOW}Authelia auto-reloads users_database.yml — no restart needed.${NC}"
+            fi
+        fi
+    elif [ "$2" = "add-user" ]; then
+        # Add a new user to Authelia
+        UNAME="${3:-}"
+        UPASS="${4:-}"
+        UEMAIL="${5:-${3}@pixelstack.cloud}"
+        UGROUP="${6:-monitoring}"
+        if [ -z "$UNAME" ] || [ -z "$UPASS" ]; then
+            echo -e "${RED}Usage: ./ignite.sh security add-user <username> <password> [email] [group]${NC}"
+            echo -e "  Groups: ${CYAN}admins${NC} (Tier 1 - requires 2FA)  |  ${CYAN}monitoring${NC} (Tier 2 - password only)"
+        else
+            NEW_HASH=$(docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --password "$UPASS" 2>/dev/null | grep -oP '\$argon2.*')
+            if [ -z "$NEW_HASH" ]; then
+                echo -e "${RED}Failed to generate hash (is Docker running?)${NC}"
+            else
+                cat >> "$SCRIPT_DIR/authelia/users_database.yml" << USEREOF
+
+  $UNAME:
+    disabled: false
+    displayname: "$UNAME"
+    password: "$NEW_HASH"
+    email: $UEMAIL
+    groups:
+      - $UGROUP
+USEREOF
+                echo -e "${GREEN}✔ User '${WHITE}$UNAME${GREEN}' added (group: ${WHITE}$UGROUP${GREEN})${NC}"
+                echo -e "${YELLOW}Authelia auto-reloads — no restart needed.${NC}"
+                if [ "$UGROUP" = "admins" ]; then
+                    echo -e "${CYAN}ℹ User is in 'admins' group → must enroll TOTP at:${NC}"
+                    echo -e "  ${WHITE}https://auth.pixelstack.cloud${NC}"
+                fi
+            fi
+        fi
+    elif [ "$2" = "rotate-secrets" ]; then
+        # Rotate all Authelia secrets
+        echo -e "${YELLOW}${GEAR} Rotating Authelia secrets...${NC}"
+        NEW_JWT=$(openssl rand -hex 32)
+        NEW_SESSION=$(openssl rand -hex 32)
+        NEW_STORAGE=$(openssl rand -hex 32)
+        sed -i "s|^AUTHELIA_JWT_SECRET=.*|AUTHELIA_JWT_SECRET=$NEW_JWT|" "$SCRIPT_DIR/.env"
+        sed -i "s|^AUTHELIA_SESSION_SECRET=.*|AUTHELIA_SESSION_SECRET=$NEW_SESSION|" "$SCRIPT_DIR/.env"
+        sed -i "s|^AUTHELIA_STORAGE_ENCRYPTION_KEY=.*|AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_STORAGE|" "$SCRIPT_DIR/.env"
+        echo -e "${GREEN}✔ Secrets rotated in .env${NC}"
+        echo -e "${RED}⚠ All active sessions will be invalidated!${NC}"
+        echo -e "${YELLOW}Restart Authelia to apply:${NC} ${GREEN}dc restart authelia${NC}"
     elif [ "$2" = "check-certs" ]; then
         # Show current Let's Encrypt cert status
         ACME_FILE="$SCRIPT_DIR/traefik/letsencrypt/acme.json"
@@ -191,18 +264,19 @@ for c in certs:
         fi
     else
         echo -e "${WHITE}Security commands:${NC}"
-        echo -e "  ${GREEN}./ignite.sh security regen-auth [pass]${NC}  - Regenerate monitoring BasicAuth password"
-        echo -e "  ${GREEN}./ignite.sh security ssl-email <email>${NC}   - Set Let's Encrypt email"
-        echo -e "  ${GREEN}./ignite.sh security check-certs${NC}         - Check SSL certificate status"
+        echo -e "  ${GREEN}./ignite.sh security regen-auth [pass]${NC}           - Rotate BasicAuth fallback password"
+        echo -e "  ${GREEN}./ignite.sh security ssl-email <email>${NC}           - Set Let's Encrypt email"
+        echo -e "  ${GREEN}./ignite.sh security check-certs${NC}                 - Check SSL certificate status"
+        echo -e "  ${GREEN}./ignite.sh security change-password <u> <p>${NC}     - Change Authelia user password"
+        echo -e "  ${GREEN}./ignite.sh security add-user <u> <p> [e] [g]${NC}   - Add new Authelia user"
+        echo -e "  ${GREEN}./ignite.sh security rotate-secrets${NC}              - Rotate all Authelia secrets"
         echo ""
-        echo -e "${WHITE}Protected monitoring routes (user: admin):${NC}"
-        echo -e "  ${CYAN}prometheus.pixelstack.cloud${NC}   - Prometheus metrics"
-        echo -e "  ${CYAN}tracing.pixelstack.cloud${NC}      - Jaeger traces"
-        echo -e "  ${CYAN}alerts.pixelstack.cloud${NC}       - Alertmanager"
-        echo -e "  ${CYAN}redis.pixelstack.cloud${NC}        - Redis Commander"
-        echo -e "  ${CYAN}mail.pixelstack.cloud${NC}         - Mailpit"
-        echo -e "  ${CYAN}traefik.pixelstack.cloud${NC}      - Traefik dashboard"
-        echo -e "  ${CYAN}ops.pixelstack.cloud${NC}          - Ops Center"
+        echo -e "${WHITE}Auth Tiers:${NC}"
+        echo -e "  ${RED}🔴 Tier 1 — two_factor${NC} (password + TOTP required):"
+        echo -e "     ${CYAN}redis${NC} · ${CYAN}traefik${NC} · ${CYAN}ops${NC} · ${CYAN}alerts${NC}"
+        echo -e "  ${YELLOW}🟡 Tier 2 — one_factor${NC} (password only):"
+        echo -e "     ${CYAN}prometheus${NC} · ${CYAN}tracing${NC} · ${CYAN}mail${NC} · ${CYAN}db${NC} · ${CYAN}monitor${NC}"
+        echo -e "  ${WHITE}Login portal:${NC} https://auth.pixelstack.cloud"
     fi
 
 else
@@ -216,9 +290,12 @@ else
     echo -e "  ${BLUE}logs [service]${NC}        - Show logs (optionally for specific service)"
     echo -e "  ${CYAN}resources show${NC}        - نمایش تخصیص منابع"
     echo -e "  ${CYAN}resources regen [%]${NC}   - تولید مجدد .env.resources"
-    echo -e "  ${PURPLE}security regen-auth${NC}   - Regenerate monitoring password"
+    echo -e "  ${PURPLE}security regen-auth${NC}   - Rotate BasicAuth fallback password"
     echo -e "  ${PURPLE}security ssl-email${NC}    - Set Let's Encrypt email"
     echo -e "  ${PURPLE}security check-certs${NC}  - Check SSL certificate status"
+    echo -e "  ${PURPLE}security change-password${NC} - Change Authelia user password"
+    echo -e "  ${PURPLE}security add-user${NC}     - Add new Authelia user"
+    echo -e "  ${PURPLE}security rotate-secrets${NC} - Rotate Authelia secrets"
     echo ""
     echo -e "${PURPLE}Examples:${NC}"
     echo -e "  ${WHITE}./ignite.sh up${NC}"

@@ -1,0 +1,25 @@
+###############################################################################
+# Authelia Users Database
+# IgniteStack / PixelStack Enterprise
+#
+# To add/change password hash:
+#   ./ignite.sh security add-user <username> <password>
+#   OR manually:
+#   docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --password "YourPass"
+#
+# Groups:
+#   admins     — can access Tier 1 routes (Redis, Traefik, Ops) — requires 2FA
+#   monitoring — can access Tier 2 routes (Prometheus, Jaeger, etc.) — password only
+###############################################################################
+
+users:
+  admin:
+    disabled: false
+    displayname: "IgniteStack Admin"
+    # Default password: IgniteAdmin@2026
+    # ⚠️ CHANGE THIS before going live: ./ignite.sh security change-password admin
+    password: "$argon2id$v=19$m=65536,t=3,p=4$Y5qwM0GtSTapHqzG55SLUQ$gHqGDEIDp+GPFCduo7zPlyEPzK3zHEJbucW62RwfM7Y"
+    email: admin@pixelstack.cloud
+    groups:
+      - admins
+      - monitoring

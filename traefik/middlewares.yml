@@ -2,20 +2,37 @@
 # Traefik Dynamic Middleware Configuration
 # File: traefik/middlewares.yml
 #
-# To regenerate the monitoring password hash, run:
+# Auth Flow:
+#   Browser → traefik → [authelia-auth forwardAuth] → authelia:9091
+#   If not logged in → redirect to https://auth.pixelstack.cloud/login
+#   After login → cookie set for *.pixelstack.cloud → access granted
+#
+# To rotate monitoring BasicAuth (legacy fallback):
 #   ./ignite.sh security regen-auth <new-password>
 #
-# Current monitoring credentials:
-#   user: admin
-#   pass: monitor_admin_2025  ← change after first deploy!
+# To change Authelia password:
+#   ./ignite.sh security change-password <username> <new-password>
 # ══════════════════════════════════════════════════════════════════════════════
 
 http:
   middlewares:
 
-    # ── 1. BasicAuth for monitoring tools ─────────────────────────────────────
-    # Applied to: Prometheus, Jaeger, Alertmanager, Redis Commander, Mailpit
-    # Generate new hash: openssl passwd -apr1 "YOUR_PASSWORD"
+    # ── 1. Authelia ForwardAuth ────────────────────────────────────────────────
+    # Primary auth for all protected routes (proper login page + session)
+    authelia-auth:
+      forwardAuth:
+        address: "http://authelia:9091/api/authz/forward-auth"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - "Remote-User"
+          - "Remote-Groups"
+          - "Remote-Name"
+          - "Remote-Email"
+
+    # ── 2. BasicAuth fallback ─────────────────────────────────────────────────
+    # Used only if Authelia is down or for non-browser clients (curl/scripts)
+    # user: admin  |  default pass: monitor_admin_2025
+    # Regenerate: ./ignite.sh security regen-auth <new-pass>
     monitoring-auth:
       basicAuth:
         users:
@@ -23,15 +40,13 @@ http:
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
-    # ── 2. HTTPS Redirect ─────────────────────────────────────────────────────
-    # Applied on HTTP entrypoint to redirect all traffic to HTTPS
+    # ── 3. HTTPS Redirect ─────────────────────────────────────────────────────
     https-redirect:
       redirectScheme:
         scheme: https
         permanent: true
 
-    # ── 3. Security Headers ────────────────────────────────────────────────────
-    # Applied to all public-facing services
+    # ── 4. Security Headers (public-facing) ────────────────────────────────────
     secure-headers:
       headers:
         frameDeny: true
@@ -46,7 +61,7 @@ http:
           X-Robots-Tag: "noindex,nofollow,nosnippet,noarchive,notranslate,noimageindex"
           server: ""
 
-    # ── 4. Monitoring secure-headers (without noindex for internal tools) ─────
+    # ── 5. Security Headers (monitoring/internal tools) ───────────────────────
     monitoring-headers:
       headers:
         frameDeny: true
@@ -56,7 +71,7 @@ http:
         stsSeconds: 31536000
         stsIncludeSubdomains: true
 
-    # ── 5. Rate Limiter for public API ─────────────────────────────────────────
+    # ── 6. Rate Limiter for public API ─────────────────────────────────────────
     api-ratelimit:
       rateLimit:
         average: 300

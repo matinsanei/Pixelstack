@@ -233,50 +233,176 @@ docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 
 ## 🌐 Service Access Points & Dashboards
 
-Once the stack is operational, the internal Traefik Edge Router exposes the following endpoints. 
-**Note:** Access these URLs via your browser on the host machine.
+Once the stack is operational, Traefik exposes the following endpoints over **HTTPS**.
+All HTTP requests are automatically redirected to HTTPS.
 
-| Application Layer | Domain URL | Description |
+| Application Layer | URL | Description |
 | :--- | :--- | :--- |
-| **Storefront** | `http://pixelstack.cloud` | Public-facing Next.js e-commerce frontend. |
-| **Admin Panel** | `http://admin.pixelstack.cloud` | Custom-built operational dashboard (React/Vite). |
-| **Control Center** | `http://control.pixelstack.cloud` | Server management interface. |
+| **Storefront** | `https://pixelstack.cloud` | Public Next.js e-commerce frontend |
+| **Admin Panel** | `https://admin.pixelstack.cloud` | Custom operational dashboard (React/Vite) |
+| **Saleor Dashboard** | `https://dashboard.pixelstack.cloud` | Commerce management (Products/Orders) |
+| **Strapi CMS** | `https://cms.pixelstack.cloud/admin` | Content Management System |
+| **API Gateway** | `https://api.pixelstack.cloud` | Main REST/GraphQL gateway |
+| **Saleor GraphQL** | `https://api-saleor.pixelstack.cloud/graphql/` | GraphQL Playground |
+| **Media CDN** | `https://media.pixelstack.cloud` | MinIO S3 media assets |
 
-| Backend & API | Domain URL | Description |
-| :--- | :--- | :--- |
-| **Orchestrator API** | `http://api.pixelstack.cloud` | Main REST/GraphQL gateway. |
-| **Strapi CMS** | `http://cms.pixelstack.cloud/admin` | Content Management System login. |
-| **Saleor Dashboard** | `http://dashboard.pixelstack.cloud` | Commerce management (Products/Orders). |
-| **Saleor GraphQL** | `http://api-saleor.pixelstack.cloud/graphql/` | GraphQL Playground. |
+| DevOps & Observability | URL | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| **🔐 Auth Portal** | `https://auth.pixelstack.cloud` | — | Authelia SSO login (all tools below) |
+| **Grafana** | `https://monitor.pixelstack.cloud` | Tier 2 | Infrastructure & DB metrics |
+| **Prometheus** | `https://prometheus.pixelstack.cloud` | Tier 2 | Raw metrics explorer |
+| **Jaeger** | `https://tracing.pixelstack.cloud` | Tier 2 | Distributed trace waterfall |
+| **Alertmanager** | `https://alerts.pixelstack.cloud` | Tier 1 🔴 | Alert routing & silencing |
+| **Redis Commander** | `https://redis.pixelstack.cloud` | Tier 1 🔴 | Visual cache management |
+| **PgAdmin 4** | `https://db.pixelstack.cloud` | Tier 2 | PostgreSQL cluster GUI |
+| **Traefik Dashboard** | `https://traefik.pixelstack.cloud` | Tier 1 🔴 | Routing & load balancer status |
+| **Ops Center** | `https://ops.pixelstack.cloud` | Tier 1 🔴 | Container management |
+| **Mailpit** | `https://mail.pixelstack.cloud` | Tier 2 | Dev email inbox |
 
-| DevOps & Observability | Domain URL | Description |
-| :--- | :--- | :--- |
-| **Grafana** | `http://monitor.pixelstack.cloud` | Infrastructure & DB Metrics (User: `admin`). |
-| **Traefik Dashboard** | `http://traefik.pixelstack.cloud` | Routing health & load balancing status. |
-| **PgAdmin 4** | `http://db.pixelstack.cloud` | GUI for PostgreSQL Cluster management. |
-| **Redis Commander** | `http://localhost:8081` | Visual Redis cache management & monitoring. |
-| **Jaeger UI** | `http://tracing.pixelstack.cloud` | Distributed tracing waterfall views. |
-| **Mailpit** | `http://mail.pixelstack.cloud` | Local email testing tool. |
+> **🔴 Tier 1** = password + TOTP (Google Authenticator) required — can modify/destroy infrastructure  
+> **Tier 2** = password only — read-only observability
 
 ---
 
 ## 🔑 Default Credentials
 
-> **Security Notice:** Change these credentials immediately in the `.env` file before deploying to a public server.
+> **⚠️ Security:** Change ALL of these before going live. Run `./ignite.sh security change-password admin <new>` for the auth portal.
 
-| Service | Username / Email | Password | Context |
+### Authelia Auth Portal (`https://auth.pixelstack.cloud`)
+
+| Username | Default Password | Groups | Note |
 | :--- | :--- | :--- | :--- |
-| **PostgreSQL (System)** | `pixelstack` | `pixelstack_secure_password_2025` | DB Internal Access |
-| **Grafana** | `admin` | `grafana_secure_password` | Monitoring Access |
-| **PgAdmin 4** | `admin@pixelstack.com` | `pgadmin_secure_password` | DB Admin UI |
-| **MinIO** | `minioadmin` | `minio_secure_password_2025` | Object Storage Root |
-| **Redis** | `default` | `redis_secure_password_2025` | Cache Access |
-| **Strapi** | *(First Run)* | *(User defined)* | Creates first admin on launch. |
-| **Saleor** | `admin@example.com` | `admin` | Seeding required (see docs). |
+| `admin` | `IgniteAdmin@2026` | admins + monitoring | **Must change!** Enroll TOTP after first login |
+
+### Infrastructure Services
+
+| Service | Username / Email | Password (`.env` key) | Context |
+| :--- | :--- | :--- | :--- |
+| **PostgreSQL** | `pixelstack` | `POSTGRES_PASSWORD` | DB internal access |
+| **Grafana** | `admin` | `GRAFANA_PASSWORD` | Dashboard login |
+| **PgAdmin 4** | `PGADMIN_EMAIL` | `PGADMIN_PASSWORD` | DB admin UI |
+| **MinIO** | `MINIO_ROOT_USER` | `MINIO_ROOT_PASSWORD` | Object storage root |
+| **Redis** | `default` | `REDIS_PASSWORD` | Cache access |
+| **Strapi** | *(First Run)* | *(User-defined)* | Creates admin on first launch |
+| **Saleor** | `admin@example.com` | `admin` | Seeding required (see docs) |
 
 ---
 
-## � Strapi MinIO Storage Configuration
+## 🔒 Security Architecture
+
+### Authentication Flow
+
+```
+Browser → Traefik → [Authelia ForwardAuth] → authelia:9091
+    │                        │
+    │              Not logged in?
+    │                        ↓
+    │              https://auth.pixelstack.cloud/login
+    │                  (proper login page)
+    │                        │
+    │              ┌─────────┴────────────┐
+    │            Tier 2              Tier 1 (admins)
+    │         password only       password + TOTP app
+    │                        │
+    └──────── Session cookie (*.pixelstack.cloud) ──────→ Access granted
+```
+
+### Security Tiers
+
+| Tier | Auth | Routes | Reason |
+| :--- | :--- | :--- | :--- |
+| **Tier 1 — 2FA** 🔴 | Password + TOTP | `redis`, `traefik`, `ops`, `alerts` | Can modify or destroy data/infrastructure |
+| **Tier 2 — 1FA** 🟡 | Password only | `prometheus`, `tracing`, `mail`, `db`, `monitor` | Read-only, or has own login layer |
+| **Public** ✅ | None | `pixelstack.cloud`, `api`, `cms`, `dashboard` | Business-facing, own auth systems |
+
+### SSL / TLS
+
+All HTTPS certificates are provisioned automatically by **Let's Encrypt** via Traefik's ACME TLS challenge.
+No manual cert management required.
+
+**Requirements before going live:**
+1. Point DNS: `*.pixelstack.cloud` → server IP (wildcard A record)
+2. Set your email: `./ignite.sh security ssl-email you@domain.com`
+3. Restart Traefik — certs are fetched automatically on first request
+
+**Cert storage:** `traefik/letsencrypt/acme.json` (auto-created, chmod 600)
+
+---
+
+## ⚙️ Environment Configuration (`.env`)
+
+All secrets and tunable parameters live in `.env`. **Never commit this file.**
+
+### Core Domain
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `DOMAIN_NAME` | `pixelstack.cloud` | Base domain for all subdomains |
+| `LETSENCRYPT_EMAIL` | `admin@pixelstack.cloud` | Email for SSL cert notifications |
+
+### Authelia (SSO Portal)
+
+| Variable | Description |
+| :--- | :--- |
+| `AUTHELIA_JWT_SECRET` | 32-byte hex secret for JWT tokens. Rotate with `./ignite.sh security rotate-secrets` |
+| `AUTHELIA_SESSION_SECRET` | 32-byte hex secret for session encryption |
+| `AUTHELIA_STORAGE_ENCRYPTION_KEY` | 32-byte hex key for SQLite storage encryption |
+
+> Rotate all at once: `./ignite.sh security rotate-secrets` (invalidates all active sessions)
+
+### Databases
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `POSTGRES_PASSWORD` | `pixelstack_secure_password_2025` | Main PostgreSQL password |
+| `REDIS_PASSWORD` | `redis_secure_password_2025` | Redis cluster password |
+| `SALEOR_DB_PASSWORD` | `strongSaleorPassword123` | Saleor-specific Postgres DB |
+| `MINIO_ROOT_PASSWORD` | `minio_secure_password_2025` | MinIO root credentials |
+
+### Monitoring
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `GRAFANA_USER` | `admin` | Grafana admin username |
+| `GRAFANA_PASSWORD` | `grafana_secure_password` | Grafana admin password |
+| `PGADMIN_EMAIL` | `admin@pixelstack.com` | PgAdmin login email |
+| `PGADMIN_PASSWORD` | `pgadmin_secure_password` | PgAdmin login password |
+
+### Resource Limits (`.env.resources`)
+
+All container memory/CPU limits are defined in `.env.resources`.
+Auto-generate based on your hardware: `./ignite.sh resources regen`
+
+---
+
+## 🔐 Security CLI Reference
+
+```bash
+# ── Auth Portal ──────────────────────────────────────────────────────────────
+./ignite.sh security change-password admin MyNewPassword!
+./ignite.sh security add-user devops DevPass123 devops@company.com monitoring
+./ignite.sh security add-user sysadmin AdminPass! sysadmin@co.com admins
+./ignite.sh security rotate-secrets          # Rotate JWT/session/storage keys
+
+# ── SSL ──────────────────────────────────────────────────────────────────────
+./ignite.sh security ssl-email me@domain.com
+./ignite.sh security check-certs             # Inspect acme.json
+
+# ── BasicAuth fallback (for curl/scripts) ────────────────────────────────────
+./ignite.sh security regen-auth MyFallbackPass
+```
+
+### First Login & TOTP Setup
+
+1. Go to `https://auth.pixelstack.cloud`
+2. Login: `admin` / `IgniteAdmin@2026`
+3. You'll be prompted to **enroll TOTP** (scan QR with Google Authenticator / Authy / 1Password)
+4. After enrollment, every login to Tier 1 routes requires: password **+** 6-digit TOTP code
+5. Session lasts **4 hours** (or 7 days with "Remember me")
+
+---
+
+## 📊 Strapi MinIO Storage Configuration
 
 PixelStack integrates **Strapi CMS** with **MinIO Object Storage** for scalable, S3-compatible media management. This configuration automatically creates dedicated storage buckets and handles both development and production environments.
 
