@@ -476,6 +476,100 @@ docker logs -f --tail 100 pixelstack_custom_api
 
 ---
 
+## ✅ Operational Tests & Production Fixes (Feb 2026)
+
+این بخش نتیجه تست‌های عملیاتی و فیکس‌های اعمال شده قبل از launch را خلاصه می‌کند.
+
+### 🐘 PostgreSQL Streaming Replication — Fix & Verification
+
+**مشکل:** هر دو replica به جای standby mode، به عنوان primary مستقل بالا می‌آمدند (`pg_is_in_recovery = f`).
+
+**علل ریشه‌ای:**
+1. `replicator` user روی primary ساخته نشده بود
+2. `setup-replica.sh` در `initdb.d` قرار داشت — PostgreSQL ابتدا PGDATA را init می‌کند، بنابراین اسکریپت skip می‌شد (`PG_VERSION` وجود داشت)
+3. `max_locks_per_transaction = 256` روی primary بود، ولی در `postgresql.replica.conf` تعریف نشده بود (پیش‌فرض ۶۴ → crash)
+4. هر دو replica از یک `primary_slot_name` استفاده می‌کردند
+
+**فیکس‌های اعمال شده:**
+- ساخت `replicator` user با `REPLICATION` privilege روی primary
+- ساخت `replica-entrypoint.sh` که **قبل از postgres init**، `pg_basebackup -R` اجرا می‌کند (`-R` به صورت خودکار `standby.signal` و `primary_conninfo` را می‌سازد)
+- اضافه‌کردن `max_locks_per_transaction = 256` و `max_connections = 1000` به `postgresql.replica.conf`
+- ساخت دو slot جداگانه: `replica_slot` و `replica_slot_2`
+- اضافه‌کردن env var `POSTGRES_REPLICA_SLOT` به هر replica در `docker-compose.yml`
+- کاهش `shared_buffers` در replica از `4GB` به `512MB` (برای محیط dev با RAM محدود)
+
+**نتیجه تأییدشده:**
+```
+ client_addr |   state   | sent_lsn  | replay_lsn | lag_bytes
+-------------+-----------+-----------+------------+-----------
+ 172.20.0.37 | streaming | 1/CA000060| 1/CA000060 |         0
+ 172.20.0.35 | streaming | 1/CA000060| 1/CA000060 |         0
+```
+
+---
+
+### 💾 Backup & Restore Test
+
+**فرمت backup:** `pg_dump --format=custom --compress=9 | gzip` (فایل `.sql.gz`)
+
+**تست restore:**
+```bash
+# آخرین backup:
+# /opt/backups/postgres_backup_20260226_174034.sql.gz (57.4K)
+
+docker exec pixelstack_postgres_backup bash -c \
+  'gunzip -c /opt/backups/postgres_backup_YYYYMMDD_HHMMSS.sql.gz | \
+   PGPASSWORD=pixelstack_secure_password_2025 \
+   pg_restore -h postgres-primary -U pixelstack -d <target_db> \
+   --no-privileges --no-owner'
+```
+
+**نتیجه:** ۷۸ جدول با موفقیت restore شدند (exit code 0). ⚠️ توجه: فرمت custom است، `psql <` کار **نمی‌کند** — باید از `pg_restore` استفاده شود.
+
+---
+
+### ⚡ Next.js 16 Upgrade Fixes
+
+| مشکل | علت | راه‌حل |
+|------|------|---------|
+| Turbopack build fail | workspace root detection در pnpm monorepo | اضافه‌کردن `turbopack.root: path.resolve(process.cwd(), '../..')` |
+| CSS parse error | `@import` بعد از `@tailwind` | انتقال `@import` به اول فایل |
+| Build error (EAI_AGAIN) | `API_BASE_URL` در `next.config.ts env` (compile-time constant) | حذف از `env` و builder stage |
+| تصاویر 400 Bad Request | Next.js 16 SSRF protection روی `172.17.0.1` | `loaderFile: './src/lib/image-loader.ts'` (browser-side fetch) |
+| `module.exports` error | فایل `.ts` config نیاز به ESM دارد | تغییر به `export default` |
+
+---
+
+### 📊 نتایج تست عملیاتی (وضعیت فعلی)
+
+| سرویس | وضعیت |
+|-------|--------|
+| PostgreSQL Primary | ✅ Healthy |
+| PostgreSQL Replica 1 | ✅ Healthy، streaming، lag = 0 |
+| PostgreSQL Replica 2 | ✅ Healthy، streaming، lag = 0 |
+| PgBouncer | ✅ Healthy |
+| Redis Master + 2 Replicas | ✅ connected_slaves: 2 |
+| Redis Sentinel (×3) | ✅ همه به یکدیگر متصل |
+| MinIO 4-node | ✅ HTTP 200 |
+| Backup هر ساعت | ✅ فعال |
+| Backup Restore | ✅ تست شد، موفق |
+| Total Containers | ✅ 47/47 Up، 0 Unhealthy |
+| `docker compose up -d` idempotency | ✅ تست شد |
+
+### ⚠️ پیش از Production
+
+```bash
+# این ۴ مقدار را با کلیدهای تصادفی واقعی جایگزین کن:
+openssl rand -base64 48  # برای هر کدام یک بار اجرا کن
+
+STRAPI_JWT_SECRET=...
+STRAPI_ADMIN_JWT_SECRET=...
+STRAPI_API_TOKEN_SALT=...
+SALEOR_SECRET_KEY=...
+```
+
+---
+
 ## 🆘 Troubleshooting Common Issues
 
 ### 1. "Bad Gateway" or "404" on Domain Access
