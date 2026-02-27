@@ -1,19 +1,21 @@
 # Traefik Dynamic Middleware Configuration
-# NOTE: Authelia (SSO) is disabled until SSL is ready.
-# All protected routes use BasicAuth (monitoring-auth) as fallback.
-# Re-enable authelia-auth when SSL is configured.
+# Authelia SSO is active — SSL is enabled.
+# Protected routes use Authelia ForwardAuth (authelia-auth).
+# BasicAuth (monitoring-auth) is kept as a fallback for compatibility.
 
 http:
   middlewares:
 
-    # ── 1. Authelia ForwardAuth (DISABLED — needs SSL) ─────────────────────
-    # TODO: Re-enable when SSL is ready by uncommenting forwardAuth block
+    # ── 1. Authelia ForwardAuth (active — SSL enabled) ────────────────────
     authelia-auth:
-      basicAuth:
-        users:
-          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
-        removeHeader: true
-        realm: "IgniteStack Monitoring"
+      forwardAuth:
+        address: "http://authelia:9091/api/authz/forward-auth"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - "Remote-User"
+          - "Remote-Groups"
+          - "Remote-Name"
+          - "Remote-Email"
 
     # ── 2. BasicAuth (active fallback) ───────────────────────────────────────
     # user: admin  |  pass: monitor_admin_2025
