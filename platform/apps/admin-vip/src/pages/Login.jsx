@@ -15,8 +15,7 @@ const Login = () => {
     setLoading(true);
     setError('');
     try {
-      // Use the main backend API URL (assuming it's VITE_API_URL or fallback)
-      const url = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+      const url = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
 
       const res = await fetch(`${url}/api/auth/login`, {
         method: 'POST',
@@ -24,14 +23,17 @@ const Login = () => {
         body: JSON.stringify({
           email,
           password,
-          deviceId: navigator.userAgent // Simple device identifier
+          deviceId: navigator.userAgent
         })
       });
 
       const json = await res.json();
 
       if (json.success && json.accessToken) {
-        // We save it as pixelstack_admin_token to clearly distinguish from store token
+        if (json.user?.role !== 'admin') {
+          setError('دسترسی رد شد. این پنل فقط برای مدیران است.');
+          return;
+        }
         localStorage.setItem('pixelstack_admin_token', json.accessToken);
         window.location.replace('/admin-panel/');
       } else {
