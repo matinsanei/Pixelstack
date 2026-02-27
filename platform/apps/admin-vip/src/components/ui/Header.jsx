@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { label: 'Finance', path: '/financial-performance-dashboard', icon: 'DollarSign', desc: 'Financial performance and reporting' },
   { label: 'Products', path: '/product-catalog-management', icon: 'Package', desc: 'Product catalog management' },
   { label: 'Comments', path: '/comment-management', icon: 'MessageSquare', desc: 'Review and manage user comments' },
+  { label: 'Tickets', path: '/ticket-management', icon: 'LifeBuoy', desc: 'Support ticket management' },
 ];
 
 const Header = () => {

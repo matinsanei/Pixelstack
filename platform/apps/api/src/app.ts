@@ -7,6 +7,8 @@ import { logger } from './utils/logger.js';
 import { errorHandler } from './utils/errorHandler.js';
 import { metricsMiddleware, metricsService } from './services/metrics.service.js';
 import { adminAuthMiddleware } from './middlewares/adminAuth.middleware.js';
+import { authMiddleware } from './middlewares/auth.middleware.js';
+import rateLimit from 'express-rate-limit';
 
 // --- Imports: Core Routes ---
 import authRoutes from './api/auth.routes.js';
@@ -40,6 +42,7 @@ import adminExecutiveRoutes from './routes/admin/executive.routes.js';
 import adminOperationsRoutes from './routes/admin/operations.routes.js';
 import adminCustomerRoutes from './routes/admin/customer.routes.js';
 import adminFinancialRoutes from './routes/admin/financial.routes.js';
+import adminTicketsRoutes from './routes/admin/tickets.routes.js';
 
 const ALLOWED_ORIGINS = [
   // Production Domains
@@ -169,9 +172,11 @@ const createApp = (): Express => {
   adminRouter.use('/operations', adminOperationsRoutes);
   adminRouter.use('/financial', adminFinancialRoutes);
   adminRouter.use('/customers', adminCustomerRoutes);
+  adminRouter.use('/tickets', adminTicketsRoutes);
 
   // Mount Admin to /api/admin
-  apiRouter.use('/admin', adminAuthMiddleware, adminRouter);
+  const adminLimiter = rateLimit({ windowMs: 60_000, limit: 60 });
+  apiRouter.use('/admin', adminLimiter, authMiddleware, adminAuthMiddleware, adminRouter);
 
   // Mount Main Router to /api (standard path)
   app.use('/api', apiRouter);
