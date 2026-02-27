@@ -1,19 +1,36 @@
 // Review routes (file: apps/api/src/api/review.routes.js)
 
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import * as reviewController from './review.controller.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { adminAuthMiddleware } from "../middlewares/adminAuth.middleware.js";
 const router = express.Router();
 
-// Public route to fetch reviews for a product
-router.get('/:productId', reviewController.handleGetReviews);
+const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
+
+// Health check
+router.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+
+// User's own reviews (must be before /:saleorProductId to avoid conflict)
+router.get('/my', authMiddleware, limiter, reviewController.handleGetMyReviews);
+
+// Public route to fetch reviews for a product (accepts any string: slug or Saleor ID)
+router.get('/:saleorProductId', limiter, reviewController.handleGetReviews);
 
 // Authenticated route to allow a user to submit a review
-router.post('/', authMiddleware, reviewController.handleCreateReview);
+router.post('/', authMiddleware, limiter, reviewController.handleCreateReview);
+
+// Mark review as helpful (auth optional)
+router.post('/:id/helpful', limiter, reviewController.handleMarkHelpful);
+
+// Update own review
+router.put('/:id', authMiddleware, limiter, reviewController.handleUpdateReview);
+
+// Delete own review
+router.delete('/:id', authMiddleware, limiter, reviewController.handleDeleteReview);
 
 // --- Admin routes (require admin authentication) ---
-// The following routes must pass through `authMiddleware` then `adminAuthMiddleware`.
 const adminRouter = express.Router();
 adminRouter.use(authMiddleware, adminAuthMiddleware);
 

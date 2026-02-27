@@ -10,41 +10,71 @@ const eventsRepo = new EventsRepository();
 
 
 /**
- * @description Events sent from the client are received and stored in batches.
+ * @description Events sent from the client are received and stored.
+ * Supports both single event and batch event formats:
+ *   Single: { event_type, page_url, session_id?, metadata? }
+ *   Batch:  { events: [...], sessionId }
  * @route POST /api/analytics/track
  */
 export const handleTrackEvents = async (req, res, next) => {
   try {
-    const { events, sessionId } = req.body;
-
-    if (!sessionId || !Array.isArray(events) || events.length === 0) {
-      throw new BadRequestError('Session ID and a non-empty events array are required.');
-    }
-
     // If the user is logged in, authMiddleware sets their info on `req.user`
     const userId = req.user ? req.user.userId : null;
 
-    const eventsToInsert = events.map(event => ({
-      ...event,
-      sessionId,
-      userId,
-    }));
+    let eventsToInsert;
 
-    // Step 1: Store events in the database as before
-    await eventsRepo.bulkInsertEvents(eventsToInsert);
+    // Support both batch format (events array) and single event format
+    if (Array.isArray(req.body.events)) {
+      // Batch format: { events: [...], sessionId }
+      const { events, sessionId } = req.body;
+      if (events.length === 0) {
+        throw new BadRequestError('A non-empty events array is required.');
+      }
+      const resolvedSessionId = sessionId || `anon-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      eventsToInsert = events.map(event => ({
+        ...event,
+        sessionId: event.sessionId || event.session_id || resolvedSessionId,
+        eventType: event.eventType || event.event_type,
+        pageUrl: event.pageUrl || event.page_url || '/',
+        payload: event.metadata || event.payload || {},
+        userId,
+      }));
+    } else {
+      // Single event format: { event_type, page_url, session_id?, metadata? }
+      const { event_type, eventType, page_url, pageUrl, session_id, sessionId, metadata, payload } = req.body;
+      const resolvedEventType = event_type || eventType;
+      const resolvedPageUrl = page_url || pageUrl;
 
-    logger.info(`Tracked ${events.length} events for session ${sessionId}`);
+      if (!resolvedEventType) {
+        throw new BadRequestError('event_type is required.');
+      }
+
+      const resolvedSessionId = session_id || sessionId || `anon-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      eventsToInsert = [{
+        sessionId: resolvedSessionId,
+        eventType: resolvedEventType,
+        pageUrl: resolvedPageUrl || '/',
+        payload: metadata || payload || {},
+        userId,
+      }];
+    }
+
+    // Store events in the database
+    const inserted = await eventsRepo.bulkInsertEvents(eventsToInsert);
+
+    logger.info(`Tracked ${eventsToInsert.length} event(s) for user ${userId || 'anonymous'}`);
     
-    // ✅ 2. New step: if the user is logged in, update their interest profile
+    // If the user is logged in, update their interest profile in the background
     if (userId) {
-      // Run this function in the background so we respond quickly
-      // and don't wait for internal processing (fire-and-forget)
-      updateUserInterestProfile(userId, events)
+      updateUserInterestProfile(userId, eventsToInsert)
         .catch(err => logger.error(`[InterestProfile] Failed to update for user ${userId}:`, err));
     }
     
-    // Send response promptly to the client
-    res.status(202).json({ success: true, message: 'Events accepted for tracking.' });
+    res.status(200).json({
+      success: true,
+      message: 'Events accepted for tracking.',
+      eventId: inserted && inserted[0] ? inserted[0].id : undefined,
+    });
 
   } catch (error) {
     next(error);

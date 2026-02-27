@@ -173,8 +173,8 @@ export async function registerWithEmailPassword(
       .values({
         email,
         passwordHash,
-        isActive: false, // Require email verification
-        isVerified: false,
+        isActive: true, // Auto-activate until SMTP is configured
+        isVerified: true, // Skip email verification until SMTP is configured
         role: 'customer',
         metadata: {},
       })
