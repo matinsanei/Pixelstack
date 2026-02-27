@@ -1,5 +1,35 @@
 # Agent Prompt 2 — Frontend End-to-End Integration & Auth Flow
 
+## ✅ Execution Status (Completed: 2026-02-27)
+
+### What was done ✅
+| Task | Status | Notes |
+|---|---|---|
+| T1 — `AuthContext` با token in memory (نه localStorage) | ✅ Done | `platform/apps/web/src/contexts/AuthContext.tsx` |
+| T1 — Axios interceptor با auto-refresh + request queue | ✅ Done | اگه چند request همزمان 401 بدن فقط یه بار refresh میزنه |
+| T2 — Login page: فرم + redirect + already-logged-in check | ✅ Done | `src/app/(auth)/auth/login/page.tsx` |
+| T3 — Register page: 5 فیلد + validation + auto-login بعد register | ✅ Done | `src/app/(auth)/auth/register/page.tsx` |
+| T4 — `AuthGuard` component با loading spinner | ✅ Done | `src/components/auth/AuthGuard.tsx` |
+| T5 — Account dashboard page | ✅ Done | `src/app/(main)/account/page.tsx` |
+| T6 — Orders page (از `UserOrders` component موجود) | ✅ Done | `src/app/(main)/account/orders/page.tsx` |
+| T7 — Addresses page | ✅ Done | `src/app/(main)/account/addresses/page.tsx` |
+| T8 — Wallet page (از `UserWallet` component موجود) | ✅ Done | `src/app/(main)/account/wallet/page.tsx` |
+
+### What was NOT done ❌
+| Task | Status | Notes |
+|---|---|---|
+| T9 — Cart sync با API (`POST /cart/sync`) | ❌ Not done | Cart page موجود بود ولی server sync اضافه نشد |
+| T10 — Checkout flow (step 1→2→3→4→success) | ❌ Not done | صفحه checkout ساخته نشد |
+| T11 — Blog page: graceful empty state وقتی `[]` برگرده | ❌ Not checked | نیاز به بررسی دارد |
+| T12 — Reviews section روی product detail page | ❌ Not done | `POST /reviews` از UI پیاده‌سازی نشد |
+
+### ⚠️ Important Note for Next Agent
+> صفحات account از **components موجود** در `dashboard/components/` استفاده کردن
+> (`UserOrders`, `UserWallet`). باید بررسی شود این componentها واقعاً به API وصل هستند
+> یا فقط mock data نشان می‌دهند.
+
+---
+
 ## Purpose
 Wire the Next.js 14 frontend (`platform/apps/web`) to the live backend API, implement the full client-side auth flow (login/register/JWT/refresh), and ensure every page correctly fetches and renders real data.
 

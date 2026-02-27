@@ -1,5 +1,39 @@
 # Agent Prompt 1 — Backend API Completion & Hardening
 
+## ✅ Execution Status (Completed: 2026-02-27)
+
+### What was done ✅
+| Task | Status | Notes |
+|---|---|---|
+| T1 — Auth: `deviceId` اختیاری | ✅ Done | `login` no longer requires `deviceId` |
+| T1 — Auth: session invalidation on logout | ✅ Done | `DELETE FROM sessions WHERE id = payload.sid` |
+| T1 — Auth: email verify no longer blocks register | ✅ Done | SMTP error is caught, registration succeeds |
+| T2 — Analytics: single event + batch both supported | ✅ Done | `event_type` + `page_url` alone is enough |
+| T3 — SEO: `organization` type + `id` optional | ✅ Done | Returns static JSON-LD from env vars |
+| T4 — Reviews: accepts any string (not just UUID) | ✅ Done | Route is `/:saleorProductId`, no UUID validation |
+| T4 — Reviews: `handleGetMyReviews`, update, delete, helpful | ✅ Done | Full CRUD added |
+| T5 — Admin `/customers` route mounted in `app.ts` | ✅ Done | `adminRouter.use('/customers', adminCustomerRoutes)` |
+| T6 — Health checks on orders/wallet/tickets/reviews | ✅ Done | `GET /orders/health`, `/wallet/health`, etc. |
+| `review.service.js` created | ✅ Done | `createReview`, `getApprovedReviewsByProduct` |
+
+### What was NOT done ❌
+| Task | Status | Notes |
+|---|---|---|
+| T7 — Drizzle schema sync verification | ❌ Skipped | DB was created via raw SQL — manual column comparison was not done |
+| Admin CRUD endpoints (customers list, orders, tickets for admin) | ❌ Mock data only | `customer.controller.js` returns hardcoded mock data, not real DB queries |
+| Wallet endpoints (deposit, withdraw, transactions) | ❌ Not done | Wallet routes exist but full implementation unclear |
+| Order creation (POST /orders synced with Saleor) | ❌ Not done | |
+
+### ⚠️ Important Note for Next Agent
+> The container runs in **production mode** (`node dist/server.js`), NOT nodemon.
+> Changes to `src/` files do NOT auto-apply. You must run:
+> ```bash
+> docker-compose up --build custom-api -d
+> ```
+> After making changes.
+
+---
+
 ## Purpose
 This prompt is for an AI coding agent to complete, fix, and harden the custom Express/Node.js backend API for the IgniteStack Enterprise DXP platform.
 
