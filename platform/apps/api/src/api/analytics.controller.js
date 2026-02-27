@@ -41,7 +41,7 @@ export const handleTrackEvents = async (req, res, next) => {
       }));
     } else {
       // Single event format: { event_type, page_url, session_id?, metadata? }
-      const { event_type, eventType, page_url, pageUrl, session_id, sessionId, metadata, payload, product_id, category_id } = req.body;
+      const { event_type, eventType, page_url, pageUrl, session_id, sessionId, metadata, payload } = req.body;
       const resolvedEventType = event_type || eventType;
       const resolvedPageUrl = page_url || pageUrl;
 

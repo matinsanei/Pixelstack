@@ -73,7 +73,7 @@ export const handleGetReviews = async (req, res, next) => {
       .limit(limit)
       .offset((page - 1) * limit);
 
-    // If no results and input looks like a slug, try slug-based lookup
+    // If no results and input looks like a slug (not base64-encoded Saleor ID), try slug-based lookup
     if (reviewList.length === 0 && !saleorProductId.match(/^[A-Za-z0-9+/=]+$/) ) {
       try {
         reviewList = await reviewService.getApprovedReviewsByProduct(saleorProductId);
