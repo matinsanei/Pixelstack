@@ -1,5 +1,4 @@
-// ✅ ایمپورت کردن سرویس‌های لازم
-// دیگر از مدل‌های محلی استفاده نمی‌کنیم، بلکه از سرویس Saleor برای گرفتن داده استفاده می‌کنیم
+// Import required services. We fetch data from Saleor rather than local models.
 import { getProductByIdForSeo, getArticleBySlugForSeo } from '../services/saleor.client.js';
 import { logger } from '../utils/logger.js';
 import redisClient from '../config/redis.js';
@@ -13,17 +12,17 @@ export const handleGetStructuredData = async (req, res, next) => {
   try {
     const { type, id } = req.query;
 
-    // ۱. ابتدا کش را چک می‌کنیم تا از درخواست‌های تکراری به دیتابیس یا Saleor جلوگیری کنیم
+    // 1) Check cache first to avoid duplicate requests to Saleor or the DB
     const cacheKey = `structured-data:${type}:${id}`;
     const cachedData = await redisClient.get(cacheKey);
     if (cachedData) {
       logger.info(`Serving cached structured data for ${cacheKey}`);
-      // داده‌های کش شده به صورت رشته هستند، پس باید آن‌ها را به JSON تبدیل کنیم
+      // Cached data is stored as a string, so parse it before returning
       return res.status(200).json({ success: true, data: JSON.parse(cachedData) });
     }
 
     let item;
-    // ۲. بر اساس نوع درخواست، داده‌ها را از سرویس مربوطه واکشی می‌کنیم
+    // 2) Fetch the underlying item from the appropriate external service
     switch (type) {
       case 'product':
         item = await getProductByIdForSeo(id);
@@ -31,7 +30,7 @@ export const handleGetStructuredData = async (req, res, next) => {
         break;
       
       case 'article':
-        // این بخش برای آینده آماده است
+        // Not implemented yet — placeholder for fetching article structured data
         // item = await getArticleBySlugForSeo(id);
         // if (!item) throw new NotFoundError('Article not found');
         // break;
@@ -42,7 +41,7 @@ export const handleGetStructuredData = async (req, res, next) => {
     }
 
     let structuredData;
-    // ۳. آبجکت JSON-LD را بر اساس نوع و داده‌های واکشی شده می‌سازیم
+    // 3) Build the JSON-LD object based on the fetched data and requested type
     if (type === 'product') {
       structuredData = {
         '@context': 'https://schema.org/',
@@ -52,26 +51,25 @@ export const handleGetStructuredData = async (req, res, next) => {
         description: item.description,
         brand: {
           '@type': 'Brand',
-          name: 'PixelStack', // نام برند شما
+          name: 'PixelStack', // Your brand name
         },
-        // فقط در صورتی که محصول قیمت داشته باشد، بخش offers را اضافه می‌کنیم
+        // Only add `offers` if the product has a price
         offers: item.price ? {
           '@type': 'Offer',
-          url: `https://yoursite.com/product/${item.slug}`, // آدرس کامل صفحه محصول
+          url: `https://yoursite.com/product/${item.slug}`, // canonical product page URL
           priceCurrency: item.currency || 'IRR',
           price: item.price,
-          availability: 'https://schema.org/InStock', // این را باید از Saleor بگیری
+          availability: 'https://schema.org/InStock', // This should come from Saleor
           itemCondition: 'https://schema.org/NewCondition',
-        } : undefined, // اگر قیمت نبود، این فیلد کلا حذف می‌شود
+        } : undefined, // if no price, omit the offers block entirely
       };
     }
-    // ... می‌توانید منطق ساخت داده برای 'article' را در اینجا اضافه کنید
+    // ... you can add 'article' logic here in the future
 
-    // ۴. با این تکنیک، تمام فیلدهایی که مقدارشان undefined است، از آبجکت نهایی حذف می‌شوند
-    // این کار برای داشتن یک JSON-LD کاملاً معتبر و تمیز ضروری است
+    // 4) Remove `undefined` fields by serializing/deserializing — keeps JSON-LD clean
     structuredData = JSON.parse(JSON.stringify(structuredData));
 
-    // ۵. نتیجه نهایی را در Redis برای ۱ ساعت (۳۶۰۰ ثانیه) کش می‌کنیم
+    // 5) Cache the generated JSON-LD in Redis for 1 hour to speed up subsequent requests
     await redisClient.set(cacheKey, JSON.stringify(structuredData), {
       EX: 3600,
     });
@@ -80,7 +78,7 @@ export const handleGetStructuredData = async (req, res, next) => {
     res.status(200).json({ success: true, data: structuredData });
 
   } catch (error) {
-    // ۶. تمام خطاها به صورت متمرکز به errorHandler شما ارسال می‌شوند
+    // 6) Forward all errors to the centralized error handler
     logger.error(`Error generating structured data: ${error.message}`);
     next(error);
   }

@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Image, { ImageProps } from "next/image";
-import { motion, AnimatePresence } from "framer-motion";
 
 // By extending ImageProps, we get all the standard next/image props for free
 interface ImageWithLoaderProps extends Omit<ImageProps, 'src' | 'alt'> {
@@ -38,26 +37,23 @@ const ImageWithLoader: React.FC<ImageWithLoaderProps> = ({
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-gray-100 rounded-lg">
-      {/* The placeholder logic remains the same */}
-      <AnimatePresence>
-        {!isLoaded && !hasError && (
-          <motion.img
-            key="placeholder"
-            src={placeholderSrc || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'></svg>"}
-            alt=""
-            className="w-full h-full object-cover absolute top-0 left-0"
-            initial={{ opacity: 1, filter: "blur(20px)" }}
-            exit={{ opacity: 0 }}
-          />
-        )}
-      </AnimatePresence>
+      {/* Placeholder */}
+      {!isLoaded && !hasError && (
+        <div
+          key="placeholder"
+          className="w-full h-full object-cover absolute top-0 left-0 opacity-100 blur-[20px] transition-opacity duration-300"
+          style={{ 
+            opacity: isLoaded || hasError ? 0 : 1,
+            backgroundImage: `url(${placeholderSrc || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'></svg>"})`,
+            backgroundSize: 'cover'
+          }}
+        />
+      )}
 
-      {/* The main image is now animated by its parent div */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: isLoaded || hasError ? 1 : 0 }}
-        transition={{ duration: 0.5 }}
-        className="relative w-full h-full"
+      {/* Main image */}
+      <div
+        className="relative w-full h-full transition-opacity duration-500"
+        style={{ opacity: isLoaded || hasError ? 1 : 0 }}
       >
         <Image
           src={currentSrc}
@@ -69,7 +65,7 @@ const ImageWithLoader: React.FC<ImageWithLoaderProps> = ({
           onError={handleImageError}
           {...props}
         />
-      </motion.div>
+      </div>
     </div>
   );
 };

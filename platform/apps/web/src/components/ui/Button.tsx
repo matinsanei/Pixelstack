@@ -1,7 +1,6 @@
 "use client";
 
 import React, { forwardRef, ElementType, ReactNode, ForwardedRef, ComponentPropsWithoutRef } from "react";
-import { motion, HTMLMotionProps } from "framer-motion";
 import Icon from "@/components/AppIcon";
 
 // تعریف تایپ برای پراپ‌های پایه دکمه
@@ -18,9 +17,6 @@ interface ButtonBaseProps {
   iconColor?: string;
   className?: string;
   spinnerClassName?: string;
-  // برای Framer Motion
-  whileHover?: HTMLMotionProps<'button'>['whileHover'];
-  whileTap?: HTMLMotionProps<'button'>['whileTap'];
 }
 
 // تایپ Polymorphic که به ما اجازه می‌دهد پراپ‌های ElementType را به درستی منتقل کنیم
@@ -48,10 +44,10 @@ const Button = forwardRef(
     }: PolymorphicButtonProps<T>,
     ref: ForwardedRef<T>
   ) => {
-    const Component = motion(as || "button");
+    const Component = as || "button";
 
     const baseClasses =
-      "inline-flex items-center justify-center transition-all duration-200 font-medium focus:ring-2 focus:outline-none focus:ring-blue-500 focus:ring-offset-2";
+      "inline-flex items-center justify-center transition-all duration-200 font-medium focus:ring-2 focus:outline-none focus:ring-blue-500 focus:ring-offset-2 hover:scale-[1.04] active:scale-95";
 
     const sizeClasses: Record<string, string> = {
       "2xs": "text-xs py-0.5 px-1.5 h-6",
@@ -137,8 +133,6 @@ const Button = forwardRef(
     const componentProps: Record<string, unknown> = {
         ref,
         className: classes,
-        whileHover: loading || rest.disabled ? {} : { scale: 1.04 },
-        whileTap: loading || rest.disabled ? {} : { scale: 0.95 },
         ...rest,
     };
     

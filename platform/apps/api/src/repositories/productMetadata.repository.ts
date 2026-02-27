@@ -1,7 +1,7 @@
 /**
  * Product Metadata Repository
- * جایگزین MongoDB ProductMetadata Model با Drizzle ORM
- * با Read/Write Splitting برای horizontal scaling
+ * Replaces MongoDB ProductMetadata model with Drizzle ORM
+ * Uses read/write splitting for horizontal scaling
  */
 
 import { executeRead, executeWrite } from '../config/database-pool.js';
@@ -12,7 +12,7 @@ import { queryCache } from '../services/query-cache.service.js';
 
 export class ProductMetadataRepository {
   /**
-   * ایجاد یا به‌روزرسانی metadata محصول
+   * Create or update product metadata
    */
   async upsert(saleorId: string, attributes: Record<string, any>) {
     try {
@@ -56,7 +56,7 @@ export class ProductMetadataRepository {
   }
 
   /**
-   * دریافت metadata بر اساس saleorId (READ from replica)
+   * Fetch metadata by saleorId (READ from replica)
    */
   async findBySaleorId(saleorId: string) {
     try {
@@ -76,7 +76,7 @@ export class ProductMetadataRepository {
   }
 
   /**
-   * دریافت همه metadata (READ from replica)
+   * Fetch all metadata (READ from replica)
    */
   async findAll() {
     try {
@@ -90,7 +90,7 @@ export class ProductMetadataRepository {
   }
 
   /**
-   * حذف metadata (WRITE to primary)
+   * Delete metadata (WRITE to primary)
    */
   async delete(saleorId: string) {
     try {
@@ -109,13 +109,13 @@ export class ProductMetadataRepository {
   }
 
   /**
-   * Bulk upsert برای بهینه‌سازی
+   * Bulk upsert for optimization
    */
   async bulkUpsert(items: Array<{ saleorId: string; attributes: Record<string, any> }>) {
     try {
       const results = [];
       
-      // در آینده می‌توان از transaction استفاده کرد
+      // Transactions can be used in the future
       for (const item of items) {
         const result = await this.upsert(item.saleorId, item.attributes);
         results.push(result);

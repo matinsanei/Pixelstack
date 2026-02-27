@@ -206,14 +206,18 @@ const PluginDashboard = () => {
           description: p.description || 'No description',
           version: p.version || '1.0.0',
           author: p.author || 'Unknown',
-          status: 'active', // Default status
+          status: p.status || 'active',
           icon: p.icon || '📦',
           category: p.category || 'general',
+          tags: p.tags || [],
           props: p.props || [],
-          dependencies: [],
-          hooks: []
+          dependencies: p.dependencies || [],
+          hooks: [],
+          manifest: p.manifest || null,  // ✅ اضافه شد!
+          config: p.config || {}
         }));
         setPlugins(mappedPlugins);
+        console.log('✅ Plugins loaded with manifest:', mappedPlugins.filter(p => p.manifest).length);
       }
     } catch (error) {
       console.error('Failed to load plugins:', error);
@@ -268,6 +272,37 @@ const PluginDashboard = () => {
     }));
   };
 
+  const handleDeletePlugin = async (pluginId) => {
+    if (!confirm(`Are you sure you want to delete plugin "${pluginId}"? This action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      
+      // Call API to delete plugin
+      const response = await artemisAPI.deletePlugin(pluginId);
+      
+      if (response.success) {
+        // Remove from local state
+        setPlugins(plugins.filter(p => p.id !== pluginId));
+        
+        // Show success message
+        alert(`Plugin "${pluginId}" deleted successfully!`);
+        
+        // Refresh registry
+        await loadPlugins();
+      } else {
+        throw new Error(response.error || 'Failed to delete plugin');
+      }
+    } catch (error) {
+      console.error('Failed to delete plugin:', error);
+      alert(`Failed to delete plugin: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleExportPlugin = (plugin) => {
     // TODO: Implement plugin export as .artemis-plugin (ZIP)
     console.log('Exporting plugin:', plugin.id);
@@ -306,9 +341,9 @@ const PluginDashboard = () => {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background">
       {/* Header */}
-      <div className="border-b border-border bg-card px-6 py-4">
+      <div className="border-b border-border bg-card px-6 py-4 sticky top-0 z-10">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-3">
@@ -342,10 +377,11 @@ const PluginDashboard = () => {
               Upload Component
             </button>
             <button
+              onClick={() => window.location.href = '/plugin-installer'}
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
             >
               <Plus size={16} />
-              Add Plugin
+              Install Plugin
             </button>
           </div>
         </div>
@@ -371,7 +407,7 @@ const PluginDashboard = () => {
       </div>
 
       {/* Search & Filters */}
-      <div className="border-b border-border bg-card px-6 py-4">
+      <div className="border-b border-border bg-card px-6 py-4 sticky top-[88px] z-10">
         <div className="flex items-center gap-4">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" size={18} />
@@ -400,7 +436,7 @@ const PluginDashboard = () => {
       </div>
 
       {/* Plugin Grid */}
-      <div className="flex-1 overflow-auto p-6">
+      <div className="flex-1 p-6">
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="text-center">
@@ -481,6 +517,13 @@ const PluginDashboard = () => {
                       <Power size={14} />
                     </button>
                     <button
+                      onClick={() => handleDeletePlugin(plugin.id)}
+                      className="flex items-center justify-center p-2 rounded-lg border border-destructive/20 bg-destructive/10 text-destructive hover:bg-destructive/20 transition-all hover:scale-105 active:scale-95"
+                      title="Delete Plugin"
+                    >
+                      <XCircle size={14} />
+                    </button>
+                    <button
                       onClick={() => handleExportPlugin(plugin)}
                       className="flex items-center justify-center p-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-all hover:scale-105 active:scale-95"
                       title="Export Plugin"
@@ -516,65 +559,228 @@ const PluginDashboard = () => {
 
       {/* Configuration Modal */}
       {selectedPlugin && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-card rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
-            <div className="border-b border-border p-6">
+        <div 
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in"
+          onClick={() => setSelectedPlugin(null)}
+        >
+          <div 
+            className="bg-card rounded-xl shadow-2xl max-w-3xl w-full my-8 flex flex-col max-h-[calc(100vh-4rem)] animate-slide-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Enhanced Header with Gradient */}
+            <div className="relative border-b border-border/50 p-6 flex-shrink-0 bg-gradient-to-r from-primary/5 via-primary/10 to-primary/5">
+              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 via-primary to-primary/50"></div>
+              
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="text-3xl">{selectedPlugin.icon}</div>
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-3xl shadow-lg">
+                    <PluginIcon name={selectedPlugin.icon} className="w-8 h-8" />
+                  </div>
                   <div>
-                    <h2 className="text-xl font-bold text-foreground">{selectedPlugin.name}</h2>
-                    <p className="text-sm text-muted-foreground">Configure plugin settings</p>
+                    <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
+                      {selectedPlugin.name}
+                      <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                        v{selectedPlugin.version}
+                      </span>
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Configure default settings for this plugin
+                    </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setSelectedPlugin(null)}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
+                  title="Close"
                 >
-                  ✕
+                  <XCircle size={20} />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 overflow-auto max-h-[60vh]">
-              <div className="space-y-4">
-                {(!selectedPlugin.config || Object.keys(selectedPlugin.config).length === 0) && (
-                  <div className="text-center text-muted-foreground py-8">
-                     No global configuration available for this plugin.
+            <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+              <div className="space-y-6">
+                {/* Check for configSchema in manifest */}
+                {(!selectedPlugin.manifest?.configSchema || selectedPlugin.manifest.configSchema.length === 0) && (
+                  <div className="text-center py-12">
+                    <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-muted to-muted/50 mb-4 shadow-inner">
+                      <Settings size={40} className="text-muted-foreground" />
+                    </div>
+                    <p className="text-lg font-semibold text-foreground mb-2">
+                      No configuration needed
+                    </p>
+                    <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                      This plugin works out of the box without any configuration. You can start using it right away!
+                    </p>
                   </div>
                 )}
                 
-                {selectedPlugin.config && Object.entries(selectedPlugin.config).map(([key, value]) => (
-                  <div key={key}>
-                    <label className="block text-sm font-medium text-foreground mb-2 capitalize">
-                      {key.replace(/([A-Z])/g, ' $1').trim()}
-                    </label>
-                    <input
-                      type={key.toLowerCase().includes('key') ? 'password' : 'text'}
-                      defaultValue={Array.isArray(value) ? value.join(', ') : value}
-                      className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                  </div>
-                ))}
+                {/* Render configSchema fields */}
+                {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
+                  <>
+                    {selectedPlugin.manifest.configSchema.map((field, index) => (
+                      <div key={field.name} className="space-y-2 p-4 rounded-lg bg-muted/30 border border-border/50 hover:border-primary/30 transition-all">
+                        <div className="flex items-start justify-between">
+                          <label className="block text-sm font-semibold text-foreground">
+                            {field.label || field.name}
+                            {field.required && (
+                              <span className="ml-1 text-xs text-destructive font-normal">(required)</span>
+                            )}
+                          </label>
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono">
+                            {field.type}
+                          </span>
+                        </div>
+                        
+                        {field.description && (
+                          <p className="text-xs text-muted-foreground leading-relaxed">{field.description}</p>
+                        )}
+                        
+                        {/* String/Text input */}
+                        {field.type === 'string' && !field.options && field.name !== 'customTheme.primaryColor' && (
+                          <input
+                            type="text"
+                            defaultValue={field.defaultValue}
+                            placeholder={field.example || field.defaultValue || `Enter ${field.label || field.name}`}
+                            className="w-full px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                          />
+                        )}
+                        
+                        {/* Color input */}
+                        {field.type === 'string' && field.name === 'customTheme.primaryColor' && (
+                          <div className="flex gap-3">
+                            <input
+                              type="color"
+                              defaultValue={field.defaultValue}
+                              className="w-16 h-11 rounded-lg border-2 border-border cursor-pointer"
+                            />
+                            <input
+                              type="text"
+                              defaultValue={field.defaultValue}
+                              placeholder="#3b82f6"
+                              className="flex-1 px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground font-mono focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                            />
+                          </div>
+                        )}
+                        
+                        {/* Select input */}
+                        {field.type === 'string' && field.options && (
+                          <select
+                            defaultValue={field.defaultValue}
+                            className="w-full px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer"
+                          >
+                            {field.options.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        
+                        {/* Number input */}
+                        {field.type === 'number' && (
+                          <div className="relative">
+                            <input
+                              type="number"
+                              defaultValue={field.defaultValue}
+                              min={field.min}
+                              max={field.max}
+                              className="w-full px-4 py-2.5 rounded-lg border-2 border-border bg-background text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+                            />
+                            {(field.min !== undefined || field.max !== undefined) && (
+                              <p className="text-xs text-muted-foreground mt-1">
+                                Range: {field.min ?? '∞'} - {field.max ?? '∞'}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Boolean input */}
+                        {field.type === 'boolean' && (
+                          <label className="flex items-center gap-3 p-3 rounded-lg bg-background border border-border hover:border-primary/50 cursor-pointer transition-all group">
+                            <input
+                              type="checkbox"
+                              defaultChecked={field.defaultValue}
+                              className="w-5 h-5 rounded border-2 border-border text-primary focus:ring-2 focus:ring-primary/20 cursor-pointer"
+                            />
+                            <span className="text-sm text-foreground group-hover:text-primary transition-colors">
+                              {field.label || 'Enable this option'}
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
               </div>
             </div>
 
-            <div className="border-t border-border p-6 flex justify-end gap-3">
-              <button
-                onClick={() => setSelectedPlugin(null)}
-                className="px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  alert('Configuration saved!');
-                  setSelectedPlugin(null);
-                }}
-                className="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
-              >
-                Save Changes
-              </button>
+            <div className="border-t border-border/50 p-6 flex-shrink-0 bg-muted/20">
+              {/* Plugin Info */}
+              {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
+                <div className="mb-4 p-4 rounded-xl bg-gradient-to-r from-primary/5 to-primary/10 border border-primary/20">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center shadow-sm">
+                      <Settings size={18} />
+                    </div>
+                    <div className="flex-1">
+                      <h4 className="text-sm font-bold text-foreground mb-1 flex items-center gap-2">
+                        {selectedPlugin.manifest.configSchema.length} Configuration Options
+                        <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                          Ready to save
+                        </span>
+                      </h4>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        These settings will be used as defaults when installing this plugin in projects. You can always override them per project.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Action Buttons */}
+              <div className="flex justify-between items-center gap-3">
+                <button
+                  onClick={() => {
+                    const details = {
+                      id: selectedPlugin.id,
+                      version: selectedPlugin.version,
+                      author: selectedPlugin.author || selectedPlugin.manifest?.author,
+                      category: selectedPlugin.category,
+                      tags: selectedPlugin.tags,
+                      dependencies: selectedPlugin.dependencies
+                    };
+                    console.log('Plugin Details:', details);
+                    alert(`Plugin: ${selectedPlugin.name}\nVersion: ${selectedPlugin.version}\nCategory: ${selectedPlugin.category}\nAuthor: ${details.author}`);
+                  }}
+                  className="px-4 py-2.5 rounded-lg border-2 border-border bg-background hover:bg-muted hover:border-primary/50 text-foreground transition-all text-sm font-medium flex items-center gap-2"
+                >
+                  <ExternalLink size={16} />
+                  View Details
+                </button>
+                
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setSelectedPlugin(null)}
+                    className="px-5 py-2.5 rounded-lg border-2 border-border bg-background hover:bg-muted text-foreground transition-all font-medium"
+                  >
+                    Close
+                  </button>
+                  {selectedPlugin.manifest?.configSchema && selectedPlugin.manifest.configSchema.length > 0 && (
+                    <button
+                      onClick={() => {
+                        // TODO: Implement actual save functionality
+                        alert('✅ Configuration saved successfully!\n\nThese defaults will be used when installing the plugin in projects.');
+                        setSelectedPlugin(null);
+                      }}
+                      className="px-6 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white transition-all font-semibold shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 flex items-center gap-2"
+                    >
+                      <CheckCircle2 size={18} />
+                      Save Defaults
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>

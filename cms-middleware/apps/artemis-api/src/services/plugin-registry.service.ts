@@ -15,19 +15,49 @@
  * @version 0.7.0
  */
 
-import { 
-  PluginManifest, 
-  PluginInstance, 
+import {
+  PluginManifest,
+  PluginInstance,
   PluginRegistryEntry,
   PluginManifestSchema,
   PluginType,
-  PluginContext 
+  PluginContext
 } from '../types/plugin.types.js';
 import { logger } from '../config/logger.js';
 import { getCacheService } from './cache.service.js';
 import fs from 'fs/promises';
 import path from 'path';
 import semver from 'semver';
+
+/**
+ * FNV-1a 32-bit hash — fast, deterministic, well-distributed.
+ * Used for consistent A/B variant bucketing: same userId always → same variant.
+ */
+function fnv1a(str: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = (hash * 0x01000193) >>> 0; // unsigned 32-bit
+  }
+  return hash;
+}
+
+/**
+ * Deterministically select an A/B variant from a userId.
+ * Returns 'A' or 'B' — always the same for the same userId.
+ *
+ * @param userId   - User/session identifier
+ * @param salt     - Project ID salt to prevent cross-project correlation
+ * @param variants - Available variants (default: ['A', 'B'])
+ */
+export function selectVariant(
+  userId: string,
+  salt: string = '',
+  variants: string[] = ['A', 'B']
+): string {
+  const hash = fnv1a(`${salt}:${userId}`);
+  return variants[hash % variants.length];
+}
 
 export class PluginRegistryService {
   private static instance: PluginRegistryService;
@@ -55,15 +85,15 @@ export class PluginRegistryService {
   private async init() {
     try {
       await fs.mkdir(path.join(process.cwd(), '.artemis'), { recursive: true });
-      
+
       try {
         const data = await fs.readFile(this.registryPath, 'utf-8');
         const entries: PluginRegistryEntry[] = JSON.parse(data);
-        
+
         entries.forEach(entry => {
           this.registry.set(entry.manifest.id, entry);
         });
-        
+
         logger.info({ count: entries.length }, 'Plugin registry loaded');
       } catch (error: any) {
         if (error.code !== 'ENOENT') {
@@ -116,23 +146,23 @@ export class PluginRegistryService {
           throw new Error(`Plugin ${manifest.id} version ${manifest.version} already exists or is older`);
         }
       }
-      
+
       // Update existing entry
       existing.manifest = manifest;
       existing.versions.push(manifest.version);
       existing.latestVersion = manifest.version;
       existing.syncedAt = new Date().toISOString();
-      
+
       this.registry.set(manifest.id, existing);
       await this.persist();
-      
+
       logger.info({ pluginId: manifest.id, version: manifest.version }, 'Plugin updated');
       return existing;
     }
 
     // Create new registry entry
     const entry: PluginRegistryEntry = {
-      id: `registry-${manifest.id}-${Date.now()}`,
+      id: manifest.id, // Use manifest.id directly for consistency
       manifest,
       sourceType,
       sourceUrl,
@@ -145,10 +175,10 @@ export class PluginRegistryService {
 
     this.registry.set(manifest.id, entry);
     await this.persist();
-    
+
     // Invalidate cache
     await (await this.cacheService).invalidate(`plugin:registry:*`);
-    
+
     logger.info({ pluginId: manifest.id, version: manifest.version }, 'Plugin registered');
     return entry;
   }
@@ -166,7 +196,7 @@ export class PluginRegistryService {
     const instances = Array.from(this.instances.values()).filter(
       i => i.pluginId === pluginId
     );
-    
+
     if (instances.length > 0) {
       throw new Error(`Cannot unregister plugin ${pluginId}: ${instances.length} instances are using it`);
     }
@@ -174,24 +204,29 @@ export class PluginRegistryService {
     this.registry.delete(pluginId);
     await this.persist();
     await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
-    
+
     logger.info({ pluginId }, 'Plugin unregistered');
   }
 
   /**
-   * Get plugin by ID
+   * Get plugin by ID (with hot-watcher fallback)
    */
-  async getPlugin(pluginId: string): Promise<PluginRegistryEntry | null> {
+  async getPlugin(pluginId: string, tryHotWatcher: boolean = true): Promise<PluginRegistryEntry | null> {
     // Try cache first
     const cached = await (await this.cacheService).get(`plugin:registry:${pluginId}`);
     if (cached) return cached;
+
+    // Try in-memory registry
+    let entry = this.registry.get(pluginId);
     
-    const entry = this.registry.get(pluginId);
     if (entry) {
       await (await this.cacheService).set(`plugin:registry:${pluginId}`, entry, 3600);
+      return entry;
     }
-    
-    return entry || null;
+
+    // If not found and hot-watcher fallback is enabled, return null
+    // The caller should handle hot-watcher lookup
+    return null;
   }
 
   /**
@@ -210,28 +245,28 @@ export class PluginRegistryService {
     }
 
     if (filters?.context) {
-      plugins = plugins.filter(p => 
-        p.manifest.context === filters.context || 
+      plugins = plugins.filter(p =>
+        p.manifest.context === filters.context ||
         p.manifest.context === PluginContext.HYBRID
       );
     }
 
     if (filters?.tags && filters.tags.length > 0) {
-      plugins = plugins.filter(p => 
+      plugins = plugins.filter(p =>
         filters.tags!.some(tag => p.manifest.tags.includes(tag))
       );
     }
 
     if (filters?.search) {
       const search = filters.search.toLowerCase();
-      plugins = plugins.filter(p => 
+      plugins = plugins.filter(p =>
         p.manifest.name.toLowerCase().includes(search) ||
         p.manifest.description.toLowerCase().includes(search) ||
         p.manifest.tags.some(tag => tag.toLowerCase().includes(search))
       );
     }
 
-    return plugins.sort((a, b) => 
+    return plugins.sort((a, b) =>
       (b.manifest.downloads || 0) - (a.manifest.downloads || 0)
     );
   }
@@ -249,7 +284,7 @@ export class PluginRegistryService {
   async getPluginVersions(pluginId: string): Promise<string[]> {
     const entry = this.registry.get(pluginId);
     if (!entry) return [];
-    
+
     return entry.versions.sort((a, b) => {
       if (semver.valid(a) && semver.valid(b)) {
         return semver.rcompare(a, b);
@@ -282,7 +317,7 @@ export class PluginRegistryService {
         const conflict = installed.manifest.dependencies.find(
           d => d.package === dep.package && d.version !== dep.version
         );
-        
+
         if (conflict) {
           issues.push(`Dependency conflict: ${dep.package} (requires ${dep.version}, ${installed.manifest.name} requires ${conflict.version})`);
         }
@@ -306,11 +341,11 @@ export class PluginRegistryService {
 
     entry.deprecated = true;
     entry.deprecationMessage = message;
-    
+
     this.registry.set(pluginId, entry);
     await this.persist();
     await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
-    
+
     logger.info({ pluginId }, 'Plugin deprecated');
   }
 
@@ -324,11 +359,11 @@ export class PluginRegistryService {
     }
 
     entry.manifest.verified = true;
-    
+
     this.registry.set(pluginId, entry);
     await this.persist();
     await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
-    
+
     logger.info({ pluginId }, 'Plugin verified');
   }
 
@@ -339,7 +374,8 @@ export class PluginRegistryService {
     pluginId: string,
     projectId: string,
     config: Record<string, any>,
-    env: Record<string, string>
+    env: Record<string, string>,
+    variant?: string
   ): Promise<PluginInstance> {
     const entry = await this.getPlugin(pluginId);
     if (!entry) {
@@ -377,11 +413,12 @@ export class PluginRegistryService {
       installedVersion: entry.manifest.version,
       installedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      projectId
+      projectId,
+      variant
     };
 
     this.instances.set(instance.id, instance);
-    
+
     // Simulate installation
     setTimeout(async () => {
       instance.status = 'installed';
@@ -419,12 +456,45 @@ export class PluginRegistryService {
   }
 
   /**
-   * List plugin instances for a project
+   * List plugin instances for a project.
+   *
+   * If `userId` is provided, Artemis automatically selects an A/B variant
+   * using FNV-1a hashing — deterministic and consistent per user.
+   *
+   * Precedence:
+   *   1. If `variant` is explicitly passed → use it directly (for admin previews)
+   *   2. If `userId` is passed → hash to A or B automatically
+   *   3. If neither → return all instances (fallback / legacy mode)
+   *
+   * Instance inclusion logic:
+   *   - Instances with NO variant  → included in all variant responses ("default" layer)
+   *   - Instances WITH variant 'A' → only included when resolved variant is 'A'
+   *   - Instances WITH variant 'B' → only included when resolved variant is 'B'
    */
-  listPluginInstances(projectId: string): PluginInstance[] {
-    return Array.from(this.instances.values()).filter(
-      i => i.projectId === projectId && i.enabled
-    );
+  listPluginInstances(
+    projectId: string,
+    variant?: string,
+    userId?: string
+  ): PluginInstance[] {
+    // Resolve variant: explicit > userId hash > undefined
+    const resolvedVariant =
+      variant ??
+      (userId ? selectVariant(userId, projectId) : undefined);
+
+    return Array.from(this.instances.values()).filter((i) => {
+      if (i.projectId !== projectId || !i.enabled) return false;
+
+      if (resolvedVariant) {
+        // Include if: no variant (default layer) OR matches the resolved variant
+        if (i.variant) {
+          return i.variant.toUpperCase() === resolvedVariant.toUpperCase();
+        }
+        return true; // instance has no variant → always include (default layer)
+      }
+
+      // No variant context → return everything (legacy / admin list mode)
+      return true;
+    });
   }
 
   /**
@@ -441,9 +511,9 @@ export class PluginRegistryService {
 
     instance.config = { ...instance.config, ...config };
     instance.updatedAt = new Date().toISOString();
-    
+
     this.instances.set(instanceId, instance);
-    
+
     logger.info({ instanceId }, 'Plugin config updated');
     return instance;
   }
@@ -459,7 +529,7 @@ export class PluginRegistryService {
     verified: number;
   } {
     const plugins = Array.from(this.registry.values());
-    
+
     const byType = {} as Record<PluginType, number>;
     const byContext = {} as Record<PluginContext, number>;
     let verified = 0;

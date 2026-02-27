@@ -106,7 +106,26 @@ const DynamicPageClient: React.FC<DynamicPageClientProps> = ({ initialLayout: la
     logger.log(`Product ${productId} with quantity ${quantity} added to cart.`);
   }, []);
 
-  if (!layout || layout.length === 0) {
+  // Transform daily-deal blocks to hot-deals format
+  const transformedLayout = useMemo(() => {
+    return layout.map(block => {
+      if (block.__component === 'blocks.daily-deal' && Array.isArray(block.product)) {
+        // Transform daily-deal to hot-deals format
+        return {
+          ...block,
+          deals: block.product.map((p: any, index: number) => ({
+            id: `${block.id}-${index}`,
+            rank_text: `#${index + 1}`,
+            product: [p],
+            enrichedProduct: p.enrichedProduct || null
+          }))
+        };
+      }
+      return block;
+    });
+  }, [layout]);
+
+  if (!transformedLayout || transformedLayout.length === 0) {
     return <EmptyLayout />;
   }
 
@@ -118,7 +137,7 @@ const DynamicPageClient: React.FC<DynamicPageClientProps> = ({ initialLayout: la
       */}
       <div className="flex flex-col w-full">
         <main className="flex flex-col w-full">
-          {layout.map((block) => {
+          {transformedLayout.map((block) => {
             const { __component, id, ...rest } = block;
             const Component = COMPONENT_MAP[__component] || FallbackComponent;
 

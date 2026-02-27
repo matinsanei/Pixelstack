@@ -17,17 +17,18 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { logger } from '../config/logger.js';
-import { pluginRegistry } from '../services/plugin-registry.service.js';
+import { pluginRegistry, selectVariant } from '../services/plugin-registry.service.js';
 import { pluginLoader } from '../services/plugin-loader.service.js';
 import { logicInjector } from '../codegen/logic-injector.js';
 import { reversePluginService } from '../services/reverse-plugin.service.js';
 import { hotWatcherService } from '../services/hot-watcher.service.js';
-import { 
-  PluginManifestSchema, 
-  ActionBindingSchema, 
+import { validateManifest } from '@artemis/sdk';
+import {
+  PluginManifestSchema,
+  ActionBindingSchema,
   StateBindingSchema,
   PluginType,
-  PluginContext 
+  PluginContext
 } from '../types/plugin.types.js';
 
 // Configure multer for file uploads (memory storage)
@@ -38,8 +39,8 @@ const upload = multer({
   },
   fileFilter: (req, file, cb) => {
     // Only accept .tsx, .ts, .jsx, .js files
-    if (file.mimetype === 'application/octet-stream' || 
-        file.originalname.match(/\.(tsx|ts|jsx|js)$/)) {
+    if (file.mimetype === 'application/octet-stream' ||
+      file.originalname.match(/\.(tsx|ts|jsx|js)$/)) {
       cb(null, true);
     } else {
       cb(new Error('Only React component files (.tsx, .jsx) are allowed'));
@@ -67,18 +68,18 @@ pluginRouter.get('/live-registry', async (req, res) => {
 
     // Flatten plugins to match WebSocket format and Frontend expectations
     const plugins = rawPlugins.map(entry => ({
-        id: entry.id,
-        name: entry.manifest.displayName || entry.manifest.name,
-        description: entry.manifest.description,
-        category: entry.manifest.category,
-        version: entry.manifest.version,
-        path: entry.path,
-        status: entry.status,
-        manifest: entry.manifest,
-        props: entry.manifest.props,
-        dependencies: entry.manifest.dependencies,
-        config: entry.manifest.config,
-        icon: entry.manifest.icon || '🔌'
+      id: entry.id,
+      name: entry.manifest.displayName || entry.manifest.name,
+      description: entry.manifest.description,
+      category: entry.manifest.category,
+      version: entry.manifest.version,
+      path: entry.path,
+      status: entry.status,
+      manifest: entry.manifest,
+      props: entry.manifest.props,
+      dependencies: entry.manifest.dependencies,
+      config: entry.manifest.config,
+      icon: entry.manifest.icon || '🔌'
     }));
 
     return res.json({
@@ -320,7 +321,32 @@ pluginRouter.get('/:pluginId', async (req, res) => {
   try {
     const { pluginId } = req.params;
 
-    const plugin = await pluginRegistry.getPlugin(pluginId);
+    // Try plugin registry first
+    let plugin = await pluginRegistry.getPlugin(pluginId);
+    
+    // If not found, try hot-watcher cache
+    if (!plugin) {
+      const plugins = await hotWatcherService.getAllPluginsFromCache();
+      const hotPlugin = plugins.find(p => p.id === pluginId);
+      
+      if (hotPlugin) {
+        // Convert hot-watcher format to registry format
+        const now = new Date().toISOString();
+        plugin = {
+          id: hotPlugin.id,
+          manifest: hotPlugin.manifest,
+          sourceType: 'local' as const,
+          sourceUrl: hotPlugin.path,
+          published: false,
+          registeredAt: now,
+          syncedAt: now,
+          versions: [hotPlugin.manifest.version],
+          latestVersion: hotPlugin.manifest.version,
+          deprecated: false
+        };
+      }
+    }
+    
     if (!plugin) {
       return res.status(404).json({ error: 'Plugin not found' });
     }
@@ -349,12 +375,12 @@ pluginRouter.post('/register', async (req, res) => {
       });
     }
 
-    // Validate manifest
-    const validation = PluginManifestSchema.safeParse(manifest);
+    // Validate manifest using the official Artemis SDK
+    const validation = validateManifest(manifest);
     if (!validation.success) {
       return res.status(400).json({
         error: 'Invalid plugin manifest',
-        details: validation.error.issues
+        details: (validation as any).errors
       });
     }
 
@@ -545,7 +571,7 @@ pluginRouter.post('/load/local', async (req, res) => {
  */
 pluginRouter.post('/install', async (req, res) => {
   try {
-    const { pluginId, projectId, config, env } = req.body;
+    const { pluginId, projectId, config, env, variant } = req.body;
 
     if (!pluginId || !projectId) {
       return res.status(400).json({
@@ -553,11 +579,45 @@ pluginRouter.post('/install', async (req, res) => {
       });
     }
 
+    // Check if plugin exists in registry
+    let plugin = await pluginRegistry.getPlugin(pluginId);
+    
+    // If not in registry, try hot-watcher and auto-register
+    if (!plugin) {
+      logger.info({ pluginId }, 'Plugin not in registry, checking hot-watcher');
+      
+      const plugins = await hotWatcherService.getAllPluginsFromCache();
+      const hotPlugin = plugins.find(p => p.id === pluginId);
+      
+      if (!hotPlugin) {
+        return res.status(404).json({
+          error: `Plugin ${pluginId} not found in registry or hot-watcher`
+        });
+      }
+      
+      // Auto-register from hot-watcher
+      logger.info({ pluginId }, 'Auto-registering plugin from hot-watcher');
+      try {
+        plugin = await pluginRegistry.registerPlugin(
+          hotPlugin.manifest as any,
+          'local',
+          hotPlugin.path
+        );
+      } catch (regError: any) {
+        logger.error({ error: regError, pluginId }, 'Failed to auto-register plugin');
+        return res.status(500).json({
+          error: `Failed to register plugin: ${regError.message}`
+        });
+      }
+    }
+
+    // Now install the plugin instance
     const instance = await pluginRegistry.installPlugin(
       pluginId,
       projectId,
       config || {},
-      env || {}
+      env || {},
+      variant
     );
 
     return res.json({
@@ -592,22 +652,54 @@ pluginRouter.delete('/install/:instanceId', async (req, res) => {
 
 /**
  * GET /api/plugins/instances/:projectId
- * List plugin instances for project
+ * List plugin instances for project, optionally filtered by A/B variant
  */
 pluginRouter.get('/instances/:projectId', async (req, res) => {
   try {
     const { projectId } = req.params;
+    const { visitorId } = req.query;
 
-    const instances = pluginRegistry.listPluginInstances(projectId);
+    let variant: string | undefined = undefined;
 
-    res.json({
+    // A/B test logic: hash visitorId to variant A or B deterministically using FNV-1a
+    if (visitorId && typeof visitorId === 'string') {
+      variant = selectVariant(visitorId, projectId);
+    }
+
+    // Try cache first if no specific visitorId is changing variants dynamically
+    // Caching logic adapted for variant
+    const cacheKey = `plugin_instances:${projectId}:${variant || 'default'}`;
+
+    // Lazy load cache service to avoid top-level issues
+    const { getCacheService } = await import('../services/cache.service.js');
+    const cacheService = await getCacheService();
+
+    const cachedData = await cacheService.get(cacheKey);
+    if (cachedData) {
+      return res.json({
+        success: true,
+        instances: cachedData,
+        total: cachedData.length,
+        variant,
+        cached: true
+      });
+    }
+
+    const instances = pluginRegistry.listPluginInstances(projectId, variant);
+
+    // Cache the result for 5 minutes (300 seconds)
+    await cacheService.set(cacheKey, instances, 300);
+
+    return res.json({
       success: true,
       instances,
-      total: instances.length
+      total: instances.length,
+      variant,
+      cached: false
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to list plugin instances');
-    res.status(500).json({ error: 'Failed to list plugin instances' });
+    return res.status(500).json({ error: 'Failed to list plugin instances' });
   }
 });
 

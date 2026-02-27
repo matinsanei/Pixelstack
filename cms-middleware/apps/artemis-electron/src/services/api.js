@@ -304,6 +304,18 @@ class ArtemisAPI {
   async getPlugin(pluginId) {
     return this.request(`/api/plugins/${pluginId}`);
   }
+
+  /**
+   * Delete Plugin
+   * Removes plugin from registry and filesystem
+   * @param {string} pluginId - Plugin ID to delete
+   * @returns {Promise<Object>} Deletion status
+   */
+  async deletePlugin(pluginId) {
+    return this.request(`/api/plugins/${pluginId}`, {
+      method: 'DELETE'
+    });
+  }
 }
 
 // Export singleton instance

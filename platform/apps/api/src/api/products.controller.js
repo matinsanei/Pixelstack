@@ -1,8 +1,9 @@
-// مسیر: src/api/products.controller.js
+// File: src/api/products.controller.js
 import * as productService from '../services/products.service.js';
 import { logger } from '../utils/logger.js';
 
-// گرفتن لیست محصولات (موجود بود)
+// Fetches a list of products using filters from the request body.
+// Returns the service response directly and forwards errors to the global handler.
 export const getProducts = async (req, res, next) => {
   try {
     const params = req.body;
@@ -20,11 +21,12 @@ export const getProducts = async (req, res, next) => {
   }
 };
 
-// 👇👇👇 تابع جدید: گرفتن محصول تکی 👇👇👇
+// Fetch detailed product information by slug.
+// Optional `channel` query param can be used to request channel-specific data.
 export const getProductBySlug = async (req, res, next) => {
   try {
     const { slug } = req.params;
-    const { channel } = req.query; // گرفتن کانال (اگر فرستاده شده باشه)
+    const { channel } = req.query; // optional channel parameter
     
     logger.info(`[Controller] Fetching single product slug: ${slug}`);
 

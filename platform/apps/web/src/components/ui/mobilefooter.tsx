@@ -27,8 +27,6 @@ interface MobileFooterProps {
 
 const MobileFooter: React.FC<MobileFooterProps> = ({
   cartItemsCount = 0,
-  glassMode = "light",
-  tintColor = "rgba(255,255,255,0.1)",
 }) => {
   const pathname = usePathname();
   const router = useRouter();
@@ -67,58 +65,138 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     return () => mediaQuery.removeEventListener("change", handler);
   }, []);
 
-  // Generate dynamic styles based on mode and theme
+  // Generate dynamic styles based on mode and theme - Enterprise Liquid Glass
   const getGlassStyles = () => {
-    const baseStyles = {
-      background: tintColor,
-      backdropFilter: "blur(12px) saturate(150%) contrast(110%)",
-      boxShadow: "0 -2px 10px rgba(0,0,0,0.05)",
-      borderColor: "rgba(255,255,255,0.12)",
-    };
-
     if (isDarkMode) {
       return {
-        ...baseStyles,
-        background: "rgba(0,0,0,0.25)",
-        borderColor: "rgba(255,255,255,0.1)",
-        boxShadow: "0 -2px 10px rgba(0,0,0,0.15)",
+        background: "linear-gradient(135deg, rgba(20,20,30,0.85) 0%, rgba(30,30,40,0.75) 100%)",
+        backdropFilter: "blur(24px) saturate(180%) contrast(120%)",
+        WebkitBackdropFilter: "blur(24px) saturate(180%) contrast(120%)",
+        boxShadow: `
+          0 8px 32px rgba(0,0,0,0.5),
+          0 2px 8px rgba(0,0,0,0.4),
+          inset 0 1px 0 rgba(255,255,255,0.12),
+          inset 0 -1px 0 rgba(0,0,0,0.6)
+        `,
+        border: "1px solid rgba(255,255,255,0.1)",
       };
     }
 
-    if (glassMode === "tinted" && tintColor) {
-      return {
-        ...baseStyles,
-        background: tintColor,
-      };
-    }
-
-    return baseStyles;
+    return {
+      background: "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.75) 100%)",
+      backdropFilter: "blur(24px) saturate(180%) contrast(120%)",
+      WebkitBackdropFilter: "blur(24px) saturate(180%) contrast(120%)",
+      boxShadow: `
+        0 8px 32px rgba(31,38,135,0.12),
+        0 4px 16px rgba(31,38,135,0.08),
+        inset 0 1px 0 rgba(255,255,255,0.9),
+        inset 0 -1px 0 rgba(0,0,0,0.04)
+      `,
+      border: "1px solid rgba(255,255,255,0.6)",
+    };
   };
 
   const footerClasses = `
-    lg:hidden fixed bottom-1 left-2 right-2 z-[100]
-    border-t border-white/10
-    flex items-center justify-evenly px-3 gap-1.5 rounded-2xl
-    mx-auto max-w-lg transition-all duration-200 ease-out py-1.5 mb-0.5
-    safe-area-bottom shadow-md backdrop-blur-[8px]
-    bg-white/40 dark:bg-black/30
+    lg:hidden fixed bottom-2 left-3 right-3 z-[100]
+    flex items-center justify-evenly px-3 gap-2 rounded-[20px]
+    mx-auto max-w-lg transition-all duration-300 ease-out py-2.5 mb-1
+    safe-area-bottom
   `.trim();
 
   return (
     <footer
       ref={footerRef}
       className={footerClasses}
-      style={{ ...getGlassStyles(), background: isDarkMode ? "rgba(20,20,20,0.28)" : "rgba(255,255,255,0.38)", borderRadius: "1rem", marginBottom: 4 }}
+      style={{
+        ...getGlassStyles(),
+        position: "fixed",
+        bottom: "0.5rem",
+        left: "0.75rem",
+        right: "0.75rem",
+        borderRadius: "20px",
+        overflow: "hidden",
+        zIndex: 100,
+      }}
     >
-      {/* Glass effect overlays */}
-      <div className="absolute inset-0 rounded-2xl pointer-events-none z-0 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-t from-white/20 to-transparent rounded-2xl" />
-        <div className="absolute inset-0 shadow-[inset_0_2px_6px_rgba(255,255,255,0.15)] rounded-2xl" />
+      {/* Advanced Liquid Glass Layers */}
+      <div className="absolute inset-0 rounded-[20px] pointer-events-none z-0 overflow-hidden">
+        {/* Primary gradient overlay */}
+        <div 
+          className="absolute inset-0 rounded-[20px]"
+          style={{
+            background: isDarkMode 
+              ? "linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.1) 100%)"
+              : "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.6) 100%)",
+          }}
+        />
+        
+        {/* Shimmer effect */}
+        <div 
+          className="absolute inset-0 rounded-[20px] opacity-40"
+          style={{
+            background: isDarkMode
+              ? "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.1) 50%, transparent 75%)"
+              : "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.6) 50%, transparent 75%)",
+            backgroundSize: "200% 100%",
+            animation: "shimmer-effect 3s infinite linear",
+          }}
+        />
+        
+        {/* Top highlight border */}
+        <div 
+          className="absolute top-0 left-0 right-0 h-[1px] rounded-t-[20px]"
+          style={{
+            background: isDarkMode
+              ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent)"
+              : "linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)",
+          }}
+        />
+        
+        {/* Bottom shadow border */}
+        <div 
+          className="absolute bottom-0 left-0 right-0 h-[1px] rounded-b-[20px]"
+          style={{
+            background: isDarkMode
+              ? "linear-gradient(90deg, transparent, rgba(0,0,0,0.4), transparent)"
+              : "linear-gradient(90deg, transparent, rgba(0,0,0,0.08), transparent)",
+          }}
+        />
+        
+        {/* Side glow effects */}
+        <div 
+          className="absolute top-0 bottom-0 left-0 w-[1px] rounded-l-[20px]"
+          style={{
+            background: isDarkMode
+              ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)"
+              : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)",
+          }}
+        />
+        <div 
+          className="absolute top-0 bottom-0 right-0 w-[1px] rounded-r-[20px]"
+          style={{
+            background: isDarkMode
+              ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)"
+              : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)",
+          }}
+        />
+        
+        {/* Frosted texture overlay */}
         <div
-          className="absolute inset-0 opacity-20 mix-blend-overlay"
+          className="absolute inset-0 opacity-[0.15] mix-blend-overlay rounded-[20px]"
           style={{
             backgroundImage:
-              'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'400\'><filter id=\'n\'><feTurbulence baseFrequency=\'0.035\' numOctaves=\'3\' stitchTiles=\'stitch\'/></filter><rect width=\'100%\' height=\'100%\' filter=\'url(%23n)\' opacity=\'0.03\' fill=\'white\'/></svg>")',
+              'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'200\'><filter id=\'noise\'><feTurbulence type=\'fractalNoise\' baseFrequency=\'0.9\' numOctaves=\'4\' stitchTiles=\'stitch\'/></filter><rect width=\'100%\' height=\'100%\' filter=\'url(%23noise)\' opacity=\'1\'/></svg>")',
+            backgroundSize: "128px 128px",
+          }}
+        />
+        
+        {/* Inner glow */}
+        <div 
+          className="absolute inset-0 rounded-[20px]"
+          style={{
+            boxShadow: isDarkMode
+              ? "inset 0 1px 2px rgba(255,255,255,0.1), inset 0 -1px 2px rgba(0,0,0,0.3)"
+              : "inset 0 1px 2px rgba(255,255,255,0.8), inset 0 -1px 2px rgba(0,0,0,0.05)",
           }}
         />
       </div>
@@ -133,28 +211,46 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
             onTouchStart={() => setTouchedItem(link.path)}
             onTouchEnd={() => setTouchedItem(null)}
             className={`
-              relative z-10 flex flex-col items-center justify-center
-              w-12 py-1.5 px-1 rounded-xl font-semibold text-[11px]
+              relative z-10 flex items-center justify-center
+              w-12 h-12 rounded-2xl
               transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-              hover:scale-105 active:scale-95 group
+              hover:scale-105 active:scale-95 group overflow-hidden
               ${touchedItem === link.path ? "scale-95" : ""}
               ${
                 isActive
-                  ? "text-blue-600 bg-white/70 scale-[1.03] shadow-[0_2px_6px_rgba(59,130,246,0.12)] backdrop-blur-md border border-blue-100"
-                  : `${isInactiveDark ? "text-white" : "text-gray-800"} hover:bg-white/40 hover:text-blue-500 border border-transparent`}
+                  ? isDarkMode ? "text-white" : "text-gray-900"
+                  : `${isInactiveDark ? "text-white/60" : "text-gray-600"} hover:text-gray-900 dark:hover:text-white`}
             `}
-            style={{ minWidth: 0 }}
+            style={
+              isActive
+                ? {
+                    background: isDarkMode
+                      ? "linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.08) 100%)"
+                      : "linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.75) 100%)",
+                    backdropFilter: "blur(12px)",
+                    WebkitBackdropFilter: "blur(12px)",
+                    boxShadow: isDarkMode
+                      ? "0 4px 16px rgba(255,255,255,0.1), inset 0 1px 0 rgba(255,255,255,0.15)"
+                      : "0 4px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.9)",
+                    border: isDarkMode
+                      ? "1px solid rgba(255,255,255,0.2)"
+                      : "1px solid rgba(0,0,0,0.08)",
+                  }
+                : {}
+            }
             aria-label={link.title}
           >
             <span className="relative flex items-center justify-center">
               <Icon
                 name={link.icon}
-                size={18}
+                size={22}
                 className={`
                   transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
                   group-hover:scale-110
                   ${touchedItem === link.path ? "scale-90" : ""}
-                  ${isActive ? "text-blue-600" : isInactiveDark ? "text-white" : "text-gray-700"}
+                  ${isActive 
+                    ? isDarkMode ? "text-white" : "text-gray-900"
+                    : isInactiveDark ? "text-white/60" : "text-gray-600"}
                 `}
               />
               {link.path === "/cart" && cartItemsCount > 0 && (
@@ -162,9 +258,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
                   {cartItemsCount > 99 ? "99+" : cartItemsCount}
                 </span>
               )}
-            </span>
-            <span className="mt-0.5 text-[10px] whitespace-nowrap font-medium tracking-tight">
-              {link.title}
             </span>
           </button>
         );

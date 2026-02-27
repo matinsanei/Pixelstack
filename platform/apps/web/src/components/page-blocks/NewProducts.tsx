@@ -1,7 +1,6 @@
 import React, { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
 import { ShoppingCart, Eye } from 'lucide-react'; // آیکون‌های مدرن‌تر
 import { getStrapiMediaUrl } from '../../lib/strapi'; // ✅ استفاده از هلپر مرکزی
 
@@ -66,15 +65,14 @@ const ProductCard: React.FC<{ product: ProductData; onAddToCart?: (id: string | 
 
   return (
     <Link href={`/products/${slug}`} className="h-full block group">
-      <motion.article 
+      <article 
         className="
           h-full bg-white rounded-2xl border border-gray-100 
           overflow-hidden relative
           transition-all duration-300 ease-out
           hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100
+          hover:-translate-y-1 active:scale-98
         "
-        whileHover={{ y: -5 }}
-        whileTap={{ scale: 0.98 }}
       >
         {/* --- Image Section --- */}
         <div className="relative w-full aspect-[4/5] bg-gray-50 overflow-hidden">
@@ -135,7 +133,7 @@ const ProductCard: React.FC<{ product: ProductData; onAddToCart?: (id: string | 
             )}
           </div>
         </div>
-      </motion.article>
+      </article>
     </Link>
   );
 };

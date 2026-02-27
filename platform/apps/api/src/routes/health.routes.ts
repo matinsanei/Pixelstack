@@ -21,8 +21,8 @@ router.get('/', healthCheck);
 
 /**
  * @route   GET /health/detailed
- * @desc    Detailed health check با اطلاعات کامل
- * @access  Public (در production باید محدود شود)
+ * @desc    Detailed health check with full system information
+ * @access  Public (should be restricted in production)
  */
 router.get('/detailed', detailedHealthCheck);
 

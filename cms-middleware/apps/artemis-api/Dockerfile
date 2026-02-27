@@ -59,13 +59,14 @@ RUN pnpm install --prod --frozen-lockfile --filter @artemis/api... && \
 
 # Setup directory structure
 WORKDIR /app/apps/artemis-api
-RUN mkdir -p generated-components logs .registry && \
+RUN mkdir -p generated-components logs .registry plugins && \
     chown -R artemis:artemis /app
 
 # Environment defaults
 ENV NODE_ENV=production \
     PORT=3100 \
-    COMPONENTS_DIR=/app/apps/artemis-api/generated-components
+    COMPONENTS_DIR=/app/apps/artemis-api/generated-components \
+    PLUGINS_DIR=/app/plugins
 
 # Switch to user
 USER artemis

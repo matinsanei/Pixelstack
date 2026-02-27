@@ -23,13 +23,13 @@ const SortDropdown: React.FC<SortDropdownProps> = ({ currentSort, onSortChange }
   useClickOutside(dropdownRef, () => setIsOpen(false));
 
   const sortOptions: SortOption[] = [
-    { value: 'newest', label: 'جدیدترین', icon: 'Clock' },
-    { value: 'oldest', label: 'قدیمی‌ترین', icon: 'History' },
-    { value: 'price-low', label: 'ارزان‌ترین', icon: 'TrendingDown' },
-    { value: 'price-high', label: 'گران‌ترین', icon: 'TrendingUp' },
-    { value: 'rating', label: 'بالاترین امتیاز', icon: 'Star' },
-    { value: 'name-asc', label: 'نام (الف-ی)', icon: 'ArrowUp' },
-    { value: 'name-desc', label: 'نام (ی-الف)', icon: 'ArrowDown' },
+    { value: 'newest', label: 'Newest First', icon: 'Sparkles' },
+    { value: 'oldest', label: 'Oldest First', icon: 'History' },
+    { value: 'price-low', label: 'Price: Low to High', icon: 'TrendingDown' },
+    { value: 'price-high', label: 'Price: High to Low', icon: 'TrendingUp' },
+    { value: 'rating', label: 'Highest Rated', icon: 'Star' },
+    { value: 'name-asc', label: 'Name: A to Z', icon: 'ArrowUp' },
+    { value: 'name-desc', label: 'Name: Z to A', icon: 'ArrowDown' },
   ];
 
   const currentOption = sortOptions.find(option => option.value === currentSort) || sortOptions[0];
@@ -43,39 +43,51 @@ const SortDropdown: React.FC<SortDropdownProps> = ({ currentSort, onSortChange }
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg hover:border-primary-300 dark:hover:border-primary-500 transition-colors duration-200 min-w-[160px]"
-        aria-label={`مرتب‌سازی بر اساس ${currentOption.label}`}
+        className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl hover:border-primary-300 dark:hover:border-primary-600 hover:shadow-lg transition-all duration-200 min-w-[200px] group"
+        aria-label={`Sort by ${currentOption.label}`}
         aria-expanded={isOpen}
       >
-        <Icon name="ChevronDown" size={16} className={`text-gray-500 dark:text-gray-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-        <span className="flex-1 text-right text-sm font-medium text-gray-800 dark:text-gray-200">
+        <div className="p-1.5 bg-primary-50 dark:bg-primary-900/30 rounded-lg group-hover:bg-primary-100 dark:group-hover:bg-primary-800/50 transition-colors">
+          <Icon name={currentOption.icon} size={16} className="text-primary-600 dark:text-primary-400" />
+        </div>
+        <span className="flex-1 text-left text-sm font-bold text-gray-800 dark:text-gray-200">
           {currentOption.label}
         </span>
-        <Icon name={currentOption.icon} size={16} className="text-gray-600 dark:text-gray-300" />
+        <Icon 
+          name="ChevronDown" 
+          size={18} 
+          className={`text-gray-500 dark:text-gray-400 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} 
+        />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-30 animate-fade-in-down">
-          <div className="py-1">
+        <div className="absolute top-full right-0 mt-2 w-64 bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl z-50 overflow-hidden animate-fade-in">
+          <div className="p-2">
             {sortOptions.map((option) => (
               <button
                 key={option.value}
                 onClick={() => handleSortSelect(option.value)}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors duration-200 text-right ${
+                className={`w-full flex items-center gap-3 px-3 py-3 text-sm rounded-lg transition-all duration-200 ${
                   currentSort === option.value
-                    ? 'bg-primary-50 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 font-medium'
-                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                    ? 'bg-gradient-to-r from-primary-50 to-primary-100 dark:from-primary-900/50 dark:to-primary-800/50 text-primary-700 dark:text-primary-300 font-bold shadow-sm'
+                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 font-medium'
                 }`}
-                aria-label={`مرتب‌سازی بر اساس ${option.label}`}
+                aria-label={`Sort by ${option.label}`}
               >
-                <Icon
-                  name={option.icon}
-                  size={16}
-                  className={currentSort === option.value ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-gray-400'}
-                />
-                <span className="flex-1">{option.label}</span>
+                <div className={`p-1.5 rounded-lg transition-colors ${
+                  currentSort === option.value 
+                    ? 'bg-primary-100 dark:bg-primary-800/50' 
+                    : 'bg-gray-100 dark:bg-gray-700'
+                }`}>
+                  <Icon
+                    name={option.icon}
+                    size={16}
+                    className={currentSort === option.value ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-gray-400'}
+                  />
+                </div>
+                <span className="flex-1 text-left">{option.label}</span>
                 {currentSort === option.value && (
-                  <Icon name="Check" size={16} className="text-primary-600 dark:text-primary-400" />
+                  <Icon name="Check" size={18} className="text-primary-600 dark:text-primary-400" />
                 )}
               </button>
             ))}

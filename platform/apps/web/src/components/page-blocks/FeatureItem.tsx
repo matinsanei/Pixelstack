@@ -1,7 +1,6 @@
 "use client";
 
 import React from 'react';
-import { motion, Variants } from 'framer-motion';
 import Icon from '../AppIcon';
 
 // Local small item component (was incorrectly importing itself)
@@ -10,7 +9,7 @@ const FeatureItem: React.FC<{
   title: string;
   description: string;
 }> = ({ icon_name, title, description }) => (
-  <div className="text-center group p-4 bg-white/80 backdrop-blur-md rounded-2xl shadow-md hover:shadow-xl border border-gray-200/50 transition-all duration-300 h-full flex flex-col justify-center">
+  <div className="text-center group p-4 bg-white/80 backdrop-blur-md rounded-2xl shadow-md hover:shadow-xl border border-gray-200/50 transition-all duration-300 h-full flex flex-col justify-center opacity-0 animate-fade-in">
     {icon_name && (
       <div className="w-14 h-14 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-3 shadow-md transition-all duration-300 group-hover:bg-blue-200 group-hover:scale-110">
         <Icon name={icon_name} size={28} className="text-blue-600" />
@@ -38,21 +37,6 @@ interface IconGridProps {
   subtitle?: string;   // توضیحات زیر تیتر (اختیاری)
   IconItem?: FeatureData[]; // آرایه آیتم‌ها از استرپی
 }
-
-// ============================================================================
-// Animation Variants (برای اجرای نوبتی انیمیشن‌ها)
-// ============================================================================
-
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.15, // هر آیتم با 0.15 ثانیه تاخیر نسبت به قبلی ظاهر میشه
-      delayChildren: 0.1
-    }
-  }
-};
 
 // ============================================================================
 // Main Component
@@ -85,12 +69,8 @@ const IconGrid: React.FC<IconGridProps> = ({ title, subtitle, IconItem = [] }) =
         )}
 
         {/* Grid Section */}
-        <motion.div 
+        <div 
           className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8"
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-50px" }} // انیمیشن فقط یکبار اجرا بشه
         >
           {IconItem.map((item) => (
             <div key={item.id} className="h-full">
@@ -102,7 +82,7 @@ const IconGrid: React.FC<IconGridProps> = ({ title, subtitle, IconItem = [] }) =
               />
             </div>
           ))}
-        </motion.div>
+        </div>
 
       </div>
     </section>

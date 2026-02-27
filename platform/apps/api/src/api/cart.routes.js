@@ -15,31 +15,31 @@ import {
 
 const router = express.Router();
 
-// GET /api/cart/products/:slug -> 获取产品详情
+// GET /api/cart/products/:slug -> Get product details
 router.get('/products/:slug', getProductDetails);
 
-// GET /api/cart -> 获取当前购物车信息
+// GET /api/cart -> Get current cart information
 router.get('/', getCart);
 
-// POST /api/cart/add-item -> 添加项目到购物车
+// POST /api/cart/add-item -> Add item to cart
 router.post('/add-item', addItemToCart);
 
-// POST /api/cart/update-item -> 更新购物车中的项目
+// POST /api/cart/update-item -> Update items in cart
 router.post('/update-item', updateCartItem);
 
-// POST /api/cart/remove-item -> 从购物车删除项目
+// POST /api/cart/remove-item -> Remove item from cart
 router.post('/remove-item', removeFromCart);
 
-// POST /api/cart/email -> 更新购物车电子邮件
+// POST /api/cart/email -> Update cart email
 router.post('/email', updateEmail);
 
-// POST /api/cart/shipping-address -> 更新送货地址
+// POST /api/cart/shipping-address -> Update shipping address
 router.post('/shipping-address', updateShippingAddress);
 
-// POST /api/cart/delivery-method -> 更新配送方式
+// POST /api/cart/delivery-method -> Update delivery method
 router.post('/delivery-method', updateDeliveryMethod);
 
-// POST /api/cart/initialize-payment -> 启动支付流程
+// POST /api/cart/initialize-payment -> Initialize payment flow
 router.post('/initialize-payment', initializePayment);
 
 export default router;

@@ -1,5 +1,5 @@
 import express from 'express';
-// ✅ به جای param، از query استفاده می‌کنیم
+// Use query parameters (e.g. ?type=product&id=...) instead of URL params for flexibility
 import { query } from 'express-validator';
 import { handleGetStructuredData } from './seo.controller.js';
 import { validateRequest } from '../middlewares/validateRequest.js';
@@ -9,10 +9,10 @@ const router = express.Router();
 router.get(
   '/structured-data',
   [
-    // ✅ FIX: از param به query تغییر دادیم تا پارامترهای URL (?type=...) را بخواند
+    // Validate `type` coming from query string
     query('type').isIn(['product', 'article', 'category']).withMessage('Invalid structured data type'),
     
-    // ✅ FIX: اعتبارسنجی id را به isString() تغییر دادیم چون IDهای Saleor از نوع MongoID نیستند
+    // Use isString() for `id` since Saleor IDs are not MongoDB ObjectIDs
     query('id').isString().notEmpty().withMessage('Invalid ID format'),
   ],
   validateRequest,

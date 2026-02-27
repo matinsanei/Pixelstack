@@ -19,8 +19,8 @@ import {
     handleAuthenticationInitiation
 } from './auth.controller.js';
 import { strictLimiter, codeRequestLimiter } from '../middlewares/rateLimit.middleware.js';
-// این خط رو تغییر بده:
-import { authMiddleware } from '../middlewares/auth.middleware.js'; // حالا از نام اصلی export شده استفاده می‌کنیم
+// Update this line:
+import { authMiddleware } from '../middlewares/auth.middleware.js'; // now using the originally exported name
 import { profileCompletionAuth } from '../middlewares/profileCompletionAuth.middleware.js';
 const router = express.Router();
 
@@ -45,13 +45,13 @@ router.get('/google', handleGoogleAuthRedirect);
 router.get('/google/callback', handleGoogleCallback);
 router.post('/phone/register', handleRegisterWithPhone);
 
-// --- روت برای دریافت اطلاعات پروفایل کاربر ---
-// حالا از authMiddleware که ایمپورت کردی استفاده می‌کنیم.
-router.get('/me', authMiddleware, handleGetUserProfile); // نام protect به authMiddleware تغییر کرد
+// --- Route for retrieving the user's profile information ---
+// Now use the imported `authMiddleware` here.
+router.get('/me', authMiddleware, handleGetUserProfile); // the name `protect` was changed to `authMiddleware`
 
 router.post('/initiate', codeRequestLimiter, handleAuthenticationInitiation);
 
-// --- روت جدید برای تکمیل پروفایل ---
+// --- New route for completing the user profile ---
 router.post('/complete-profile', profileCompletionAuth, handleCompleteProfile);
 
 

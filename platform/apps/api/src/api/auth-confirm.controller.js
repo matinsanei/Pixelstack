@@ -6,7 +6,7 @@ export const confirmAccountController = async (req, res, next) => {
 
   if (!token || !email) {
     logger.warn('Missing token or email in confirmAccount request');
-    return res.status(400).json({ message: 'اطلاعات تایید نامعتبر است.' });
+    return res.status(400).json({ message: 'Invalid confirmation data.' });
   }
 
   try {

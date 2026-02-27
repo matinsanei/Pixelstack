@@ -5,10 +5,11 @@ import { getPosts, getPostBySlug } from './blog.controller.js';
 
 const router = express.Router();
 
-//  GET /api/blog  ->  لیست تمام مقالات
-router.get('/blog', getPosts);
+// Public blog endpoints — human-friendly notes:
+// GET /api/blog        -> returns a list of all blog posts
+router.get('/', getPosts);
 
-//  GET /api/blog/some-slug  ->  یک مقاله خاص
-router.get('/blog/:slug', getPostBySlug);
+// GET /api/blog/:slug  -> returns a single blog post identified by its slug
+router.get('/:slug', getPostBySlug);
 
 export default router;

@@ -1,11 +1,9 @@
 // مسیر: apps/api/src/services/products.service.js
 
-import NodeCache from 'node-cache';
+import { cacheService } from './cache.service.js';
 import { logger } from '../utils/logger.js';
 import { executeGraphQL } from './saleor.client.js';
 import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
-
-const productCache = new NodeCache({ stdTTL: 300 }); // کش ۵ دقیقه‌ای
 
 // ============================================================================
 //  GraphQL Queries
@@ -118,11 +116,11 @@ const transformProduct = (productNode, cursor) => {
   if (!productNode) return null;
   const totalStock = productNode.variants?.reduce((total, v) => total + (v.quantityAvailable ?? 0), 0) ?? 0;
   const isActuallyAvailable = productNode.isAvailable && totalStock > 0;
-  
+
   // استفاده از تصویر اصلی با کیفیت بالا (بجای thumbnail_256)
   const firstImage = productNode.images?.[0];
   let imageUrl = firstImage?.url || null;
-  
+
   // تبدیل thumbnail_256 به تصویر اصلی برای کیفیت بالاتر
   if (imageUrl && imageUrl.includes('thumbnail_256')) {
     imageUrl = imageUrl.replace('/thumbnails/products/', '/products/').replace(/_thumbnail_256/, '');
@@ -139,7 +137,7 @@ const transformProduct = (productNode, cursor) => {
     thumbnail: firstImage ? { url: imageUrl, alt: firstImage.alt || productNode.name } : null,
     stock: totalStock,
     isAvailable: isActuallyAvailable,
-    cursor, 
+    cursor,
   };
 };
 
@@ -148,7 +146,7 @@ const transformProductDetails = (product) => {
   if (!product) return null;
 
   const priceObj = product.pricing?.priceRange?.start?.gross;
-  
+
   return {
     id: product.id,
     name: product.name,
@@ -158,31 +156,31 @@ const transformProductDetails = (product) => {
     seoDescription: product.seoDescription,
     rating: product.rating,
     isAvailable: product.isAvailable,
-    
+
     // قیمت
     price: priceObj?.amount ?? 0,
     currency: priceObj?.currency || 'IRR',
-    
+
     // تصاویر - از Saleor به صورت مستقیم
     thumbnail: product.thumbnail || { url: product.media?.[0]?.url },
     media: product.media || [],
 
     // ویژگی‌ها و متغیرها
     attributes: product.attributes?.map(a => ({
-        name: a.attribute.name,
-        value: a.values.map(v => v.name).join(', ')
+      name: a.attribute.name,
+      value: a.values.map(v => v.name).join(', ')
     })) || [],
     variants: product.variants?.map(v => ({
-        id: v.id,
-        name: v.name,
-        stock: v.quantityAvailable,
-        price: v.pricing?.price?.gross?.amount
+      id: v.id,
+      name: v.name,
+      stock: v.quantityAvailable,
+      price: v.pricing?.price?.gross?.amount
     })) || [],
-    
+
     category: product.category ? {
-        id: product.category.id,
-        name: product.category.name,
-        slug: product.category.slug
+      id: product.category.id,
+      name: product.category.name,
+      slug: product.category.slug
     } : null
   };
 };
@@ -197,8 +195,8 @@ const transformProductDetails = (product) => {
 export const fetchProducts = async (params) => {
   const { filter = {}, sortBy = { field: 'CREATED_AT', direction: 'DESC' }, first = 20, after = null } = params;
   const cacheKey = `products_v2_${JSON.stringify(params)}`;
-  
-  const cachedResult = productCache.get(cacheKey);
+
+  const cachedResult = await cacheService.get(cacheKey);
   if (cachedResult) {
     logger.info(`[CACHE HIT] Serving products from cache.`);
     return cachedResult;
@@ -208,7 +206,7 @@ export const fetchProducts = async (params) => {
 
   // --- بخش PostgreSQL (فیلترینگ پیشرفته) ---
   const postgresQuery = {};
-  const saleorFilter = { ...filter }; 
+  const saleorFilter = { ...filter };
 
   if (saleorFilter.dynamicAttributes) {
     for (const [key, value] of Object.entries(saleorFilter.dynamicAttributes)) {
@@ -219,18 +217,18 @@ export const fetchProducts = async (params) => {
 
   if (Object.keys(postgresQuery).length > 0) {
     logger.info(`[POSTGRES FILTER] Querying metadata...`);
-    
+
     // دریافت تمام metadata و فیلتر کردن
     const allMetadata = await productMetadataRepository.findAll();
     const matchingMetadata = allMetadata.filter(item => {
       if (!item.attributes) return false;
-      
+
       // بررسی تطابق همه فیلترها
       return Object.entries(postgresQuery).every(([key, value]) => {
         return item.attributes[key] === value;
       });
     });
-    
+
     if (matchingMetadata.length === 0) {
       return { success: true, data: { products: [], pageInfo: { hasNextPage: false, endCursor: null } } };
     }
@@ -249,9 +247,9 @@ export const fetchProducts = async (params) => {
 
     const pageInfo = response.data.products.pageInfo;
     const products = response.data.products.edges.map(edge => transformProduct(edge.node, edge.cursor));
-    
+
     const result = { success: true, data: { products, pageInfo } };
-    productCache.set(cacheKey, result);
+    await cacheService.set(cacheKey, result, 300); // 5 minutes TTL
     return result;
 
   } catch (error) {
@@ -265,34 +263,34 @@ export const fetchProducts = async (params) => {
  * ✅ سرویس جدید: دریافت جزئیات یک محصول خاص بر اساس Slug
  */
 export const fetchProductDetails = async (slug, channel = 'default-channel') => {
-    // کش جداگانه برای هر محصول
-    const cacheKey = `product_single_${slug}_${channel}`;
-    const cached = productCache.get(cacheKey);
-    
-    if (cached) {
-        logger.info(`[CACHE HIT] Serving single product: ${slug}`);
-        return cached;
+  // کش جداگانه برای هر محصول
+  const cacheKey = `product_single_${slug}_${channel}`;
+  const cached = await cacheService.get(cacheKey);
+
+  if (cached) {
+    logger.info(`[CACHE HIT] Serving single product: ${slug}`);
+    return cached;
+  }
+
+  logger.info(`[FETCH] Fetching product details for: ${slug}`);
+
+  try {
+    const response = await executeGraphQL(PRODUCT_DETAILS_QUERY, { slug, channel });
+
+    // بررسی اینکه محصول پیدا شده یا نه
+    if (response.errors || !response.data || !response.data.product) {
+      logger.warn(`[FETCH] Product not found in Saleor: ${slug}`);
+      return null;
     }
 
-    logger.info(`[FETCH] Fetching product details for: ${slug}`);
+    const product = transformProductDetails(response.data.product);
 
-    try {
-        const response = await executeGraphQL(PRODUCT_DETAILS_QUERY, { slug, channel });
+    // ذخیره در کش
+    await cacheService.set(cacheKey, product, 300); // 5 minutes TTL
+    return product;
 
-        // بررسی اینکه محصول پیدا شده یا نه
-        if (response.errors || !response.data || !response.data.product) {
-            logger.warn(`[FETCH] Product not found in Saleor: ${slug}`);
-            return null;
-        }
-
-        const product = transformProductDetails(response.data.product);
-        
-        // ذخیره در کش
-        productCache.set(cacheKey, product);
-        return product;
-
-    } catch (error) {
-        logger.error(`[ERROR] fetchProductDetails for ${slug}:`, error);
-        throw error;
-    }
+  } catch (error) {
+    logger.error(`[ERROR] fetchProductDetails for ${slug}:`, error);
+    throw error;
+  }
 };

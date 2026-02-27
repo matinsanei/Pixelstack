@@ -73,34 +73,34 @@ export enum PluginDataType {
 export interface PluginAction {
   /** Unique action identifier (e.g., "initiate_payment") */
   id: string;
-  
+
   /** Human-readable action name */
   name: string;
-  
+
   /** Action description for UI tooltips */
   description: string;
-  
+
   /** Input parameters */
   inputs: PluginParameter[];
-  
+
   /** Output type */
   output: PluginParameter;
-  
+
   /** Is this an async action? (requires await) */
   async: boolean;
-  
+
   /** Requires authentication? */
   requiresAuth: boolean;
-  
+
   /** Context where this action can run */
   context: PluginContext;
-  
+
   /** Rate limit (calls per minute) */
   rateLimit?: number;
-  
+
   /** Timeout in milliseconds */
   timeout?: number;
-  
+
   /** Tags for categorization */
   tags?: string[];
 }
@@ -111,22 +111,22 @@ export interface PluginAction {
 export interface PluginParameter {
   /** Parameter name */
   name: string;
-  
+
   /** Parameter type */
   type: PluginDataType;
-  
+
   /** Is this parameter required? */
   required: boolean;
-  
+
   /** Default value */
   defaultValue?: any;
-  
+
   /** Parameter description */
   description?: string;
-  
+
   /** Validation schema (Zod schema as JSON) */
   validation?: Record<string, any>;
-  
+
   /** Example value */
   example?: any;
 }
@@ -137,28 +137,28 @@ export interface PluginParameter {
 export interface PluginStateHook {
   /** Hook identifier (e.g., "payment_status") */
   id: string;
-  
+
   /** Human-readable hook name */
   name: string;
-  
+
   /** Hook description */
   description: string;
-  
+
   /** State data type */
   type: PluginDataType;
-  
+
   /** Initial state value */
   initialValue: any;
-  
+
   /** Is this state persisted? (localStorage/sessionStorage) */
   persisted: boolean;
-  
+
   /** Persistence key */
   persistenceKey?: string;
-  
+
   /** React Hook name (e.g., "usePaymentStatus") */
   hookName: string;
-  
+
   /** Update function name (e.g., "setPaymentStatus") */
   updaterName: string;
 }
@@ -169,16 +169,16 @@ export interface PluginStateHook {
 export interface PluginEvent {
   /** Event identifier (e.g., "payment_completed") */
   id: string;
-  
+
   /** Event name */
   name: string;
-  
+
   /** Event description */
   description: string;
-  
+
   /** Event payload type */
   payload: PluginParameter;
-  
+
   /** Can this event trigger state updates? */
   triggersStateUpdate: boolean;
 }
@@ -189,13 +189,13 @@ export interface PluginEvent {
 export interface PluginDependency {
   /** Package name (e.g., "stripe") */
   package: string;
-  
+
   /** Version constraint (e.g., "^10.0.0") */
   version: string;
-  
+
   /** Is this a dev dependency? */
   dev: boolean;
-  
+
   /** Optional dependency? */
   optional: boolean;
 }
@@ -206,19 +206,19 @@ export interface PluginDependency {
 export interface PluginEnvVariable {
   /** Variable name (e.g., "STRIPE_SECRET_KEY") */
   name: string;
-  
+
   /** Variable description */
   description: string;
-  
+
   /** Is this variable required? */
   required: boolean;
-  
+
   /** Default value (for development) */
   defaultValue?: string;
-  
+
   /** Is this a secret? (should be encrypted) */
   secret: boolean;
-  
+
   /** Example value */
   example?: string;
 }
@@ -229,19 +229,19 @@ export interface PluginEnvVariable {
 export interface PluginConfigSchema {
   /** Config field name */
   name: string;
-  
+
   /** Field type */
   type: PluginDataType;
-  
+
   /** Is this field required? */
   required: boolean;
-  
+
   /** Default value */
   defaultValue?: any;
-  
+
   /** Field description */
   description?: string;
-  
+
   /** Validation schema */
   validation?: Record<string, any>;
 }
@@ -255,109 +255,109 @@ export interface PluginManifest {
   // ==================
   // Identity
   // ==================
-  
+
   /** Plugin unique identifier (e.g., "stripe-payment") */
   id: string;
-  
+
   /** Plugin display name (UI friendly) */
   displayName?: string;
-  
+
   /** Plugin category */
   category?: string;
 
   /** Plugin name (machine name) */
   name: string;
-  
+
   /** Plugin version (semantic versioning) */
   version: string;
-  
+
   /** Plugin description */
   description: string;
-  
+
   /** Plugin author/organization */
   author: string;
-  
+
   /** Plugin homepage URL */
   homepage?: string;
-  
+
   /** Plugin repository URL */
   repository?: string;
-  
+
   /** Plugin license (e.g., "MIT", "Apache-2.0") */
   license: string;
-  
+
   /** Plugin type/category */
   type: PluginType;
-  
+
   /** Plugin tags for search/discovery */
   tags: string[];
-  
+
   /** Plugin icon URL or emoji */
   icon?: string;
-  
+
   // ==================
   // Technical Specification
   // ==================
-  
+
   /** Execution context */
   context: PluginContext;
-  
+
   /** Plugin actions (callable functions) */
   actions: PluginAction[];
-  
+
   /** Plugin state hooks (reactive state) */
   stateHooks: PluginStateHook[];
-  
+
   /** Plugin events (external events) */
   events: PluginEvent[];
-  
+
   /** NPM dependencies */
   dependencies: PluginDependency[];
-  
+
   /** Environment variables */
   envVariables: PluginEnvVariable[];
-  
+
   /** Configuration schema */
   configSchema: PluginConfigSchema[];
-  
+
   // ==================
   // Integration
   // ==================
-  
+
   /** React Hook export name (e.g., "useStripePayment") */
   hookExport: string;
-  
+
   /** Higher-Order Component export (e.g., "withStripeProvider") */
   hocExport?: string;
-  
+
   /** Provider component export (e.g., "StripeProvider") */
   providerExport?: string;
-  
+
   /** Plugin initialization function */
   initFunction?: string;
-  
+
   /** Plugin cleanup function */
   cleanupFunction?: string;
-  
+
   /** Server-side handler export (for API routes) */
   serverHandlerExport?: string;
-  
+
   /** Edge handler export (for middleware) */
   edgeHandlerExport?: string;
-  
+
   // ==================
   // Metadata
   // ==================
-  
+
   /** Compatible Artemis versions (e.g., "^0.7.0") */
   artemisVersion: string;
-  
+
   /** Compatible Next.js versions (e.g., "^14.0.0") */
   nextjsVersion?: string;
-  
+
   /** Compatible React versions (e.g., "^18.0.0") */
   reactVersion?: string;
-  
+
   /** Plugin documentation URL */
   documentation?: string;
 
@@ -366,31 +366,31 @@ export interface PluginManifest {
 
   /** Plugin static configuration */
   config?: Record<string, any>;
-  
+
   /** Plugin changelog URL */
   changelog?: string;
-  
+
   /** Plugin examples URL */
   examples?: string;
-  
+
   /** Support URL */
   support?: string;
-  
+
   /** Installation instructions */
   installation?: string;
-  
+
   /** Created timestamp */
   createdAt?: string;
-  
+
   /** Updated timestamp */
   updatedAt?: string;
-  
+
   /** Is this plugin verified by Artemis team? */
   verified?: boolean;
-  
+
   /** Plugin download count */
   downloads?: number;
-  
+
   /** Plugin rating (0-5) */
   rating?: number;
 }
@@ -405,40 +405,43 @@ export interface PluginManifest {
 export interface PluginInstance {
   /** Instance unique identifier */
   id: string;
-  
+
   /** Reference to plugin manifest */
   pluginId: string;
-  
+
   /** Plugin manifest */
   manifest: PluginManifest;
-  
+
   /** Instance configuration */
   config: Record<string, any>;
-  
+
   /** Environment variables (encrypted) */
   env: Record<string, string>;
-  
+
   /** Is this plugin enabled? */
   enabled: boolean;
-  
+
   /** Plugin installation status */
   status: 'installing' | 'installed' | 'failed' | 'updating' | 'uninstalling';
-  
+
   /** Installation error (if failed) */
   error?: string;
-  
+
   /** Installed version */
   installedVersion: string;
-  
+
   /** Installation timestamp */
   installedAt: string;
-  
+
   /** Last updated timestamp */
   updatedAt: string;
-  
+
   /** Project/workspace ID */
   projectId: string;
-  
+
+  /** A/B Test Variant (e.g. 'A' or 'B', optional) */
+  variant?: string;
+
   /** Usage statistics */
   stats?: {
     actionCalls: number;
@@ -457,34 +460,34 @@ export interface PluginInstance {
 export interface PluginRegistryEntry {
   /** Registry entry ID */
   id: string;
-  
+
   /** Plugin manifest */
   manifest: PluginManifest;
-  
+
   /** Plugin source type */
   sourceType: 'npm' | 'github' | 'strapi' | 'local';
-  
+
   /** Plugin source URL */
   sourceUrl: string;
-  
+
   /** Is this plugin published? */
   published: boolean;
-  
+
   /** Registry timestamp */
   registeredAt: string;
-  
+
   /** Last sync timestamp */
   syncedAt: string;
-  
+
   /** Plugin versions available */
   versions: string[];
-  
+
   /** Latest version */
   latestVersion: string;
-  
+
   /** Is this plugin deprecated? */
   deprecated?: boolean;
-  
+
   /** Deprecation message */
   deprecationMessage?: string;
 }
@@ -499,60 +502,60 @@ export interface PluginRegistryEntry {
 export interface ActionBinding {
   /** Binding ID */
   id: string;
-  
+
   /** UI element ID */
   elementId: string;
-  
+
   /** UI event trigger (e.g., "onClick", "onSubmit") */
   trigger: string;
-  
+
   /** Plugin instance ID */
   pluginInstanceId: string;
-  
+
   /** Plugin action ID */
   actionId: string;
-  
+
   /** Input parameter mapping (UI state → plugin inputs) */
   inputMapping: Record<string, string | any>;
-  
+
   /** Output handling (plugin output → UI state) */
   outputMapping?: {
     /** Target state variable */
     target: string;
-    
+
     /** Transform function */
     transform?: string;
   };
-  
+
   /** Error handling */
   errorHandling?: {
     /** Show error message? */
     showError: boolean;
-    
+
     /** Error message template */
     errorMessage?: string;
-    
+
     /** Retry count */
     retryCount?: number;
   };
-  
+
   /** Loading state */
   loadingState?: {
     /** Show loading indicator? */
     show: boolean;
-    
+
     /** Loading message */
     message?: string;
   };
-  
+
   /** Success handling */
   successHandling?: {
     /** Show success message? */
     showSuccess: boolean;
-    
+
     /** Success message template */
     successMessage?: string;
-    
+
     /** Redirect URL */
     redirectUrl?: string;
   };
@@ -568,22 +571,22 @@ export interface ActionBinding {
 export interface StateBinding {
   /** Binding ID */
   id: string;
-  
+
   /** UI element ID */
   elementId: string;
-  
+
   /** Plugin instance ID */
   pluginInstanceId: string;
-  
+
   /** Plugin state hook ID */
   stateHookId: string;
-  
+
   /** UI property to bind (e.g., "disabled", "className", "children") */
   uiProperty: string;
-  
+
   /** Transform function (plugin state → UI property) */
   transform?: string;
-  
+
   /** Is this a two-way binding? */
   twoWay: boolean;
 }
@@ -599,45 +602,45 @@ export interface StateBinding {
 export interface PluginCodegenContext {
   /** Plugin instance */
   plugin: PluginInstance;
-  
+
   /** Action bindings for this component */
   actionBindings: ActionBinding[];
-  
+
   /** State bindings for this component */
   stateBindings: StateBinding[];
-  
+
   /** Required imports */
   imports: {
     /** Import statement */
     statement: string;
-    
+
     /** From package */
     from: string;
   }[];
-  
+
   /** Provider wrapping (if needed) */
   provider?: {
     /** Provider component name */
     component: string;
-    
+
     /** Provider props */
     props: Record<string, any>;
   };
-  
+
   /** Hook calls to inject */
   hooks: {
     /** Hook call statement */
     statement: string;
-    
+
     /** Destructured variables */
     variables: string[];
   }[];
-  
+
   /** Effect hooks (useEffect) */
   effects?: {
     /** Effect body */
     body: string;
-    
+
     /** Dependencies */
     deps: string[];
   }[];

@@ -1,9 +1,11 @@
-// مسیر: apps/api/src/api/productMetadata.controller.js
+// File: apps/api/src/api/productMetadata.controller.js
 
 import * as metadataService from '../services/productMetadata.service.js';
 
 /**
- * متادیتای یک محصول خاص را بر اساس saleorId آپدیت می‌کند.
+ * Update metadata for a single product identified by its Saleor ID.
+ *
+ * Accepts new attribute values in the request body and returns the updated metadata.
  */
 export const handleUpdateMetadata = async (req, res, next) => {
   try {
@@ -18,7 +20,9 @@ export const handleUpdateMetadata = async (req, res, next) => {
 };
 
 /**
- * فرآیند همگام‌سازی تمام محصولات از Saleor را آغاز می‌کند.
+ * Kick off a full product synchronization from Saleor.
+ *
+ * This triggers the background sync process and returns the sync result once finished.
  */
 export const handleSyncProducts = async (req, res, next) => {
   try {

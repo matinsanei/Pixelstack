@@ -21,6 +21,7 @@ import EffectEditor from './pages/effect-editor';
 import ShaderEditor from './pages/shader-editor';
 import AppSettings from './pages/AppSettings';
 import PluginDashboard from './pages/plugin-dashboard';
+import PluginInstaller from './pages/plugin-installer';
 import ComponentVault from './pages/component-vault';
 import ABTesting from './pages/ab-testing';
 import Instructions from './pages/instructions';
@@ -44,6 +45,7 @@ const Routes = () => {
         <Route path="/template-gallery" element={<TemplateGallery />} />
         <Route path="/settings" element={<AppSettings />} />
         <Route path="/plugins" element={<PluginDashboard />} />
+        <Route path="/plugin-installer" element={<PluginInstaller />} />
         <Route path="/component-vault" element={<ComponentVault />} />
         <Route path="/ab-testing" element={<ABTesting />} />
 

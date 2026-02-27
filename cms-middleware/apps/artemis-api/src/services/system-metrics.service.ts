@@ -11,6 +11,15 @@ import { logger } from '../config/logger.js';
 const exec = promisify(execCallback);
 
 class SystemMetricsService {
+  private startTime: number;
+  private requestStats: {
+    total: number;
+    success: number;
+    error: number;
+    lastMinute: number[];
+    responseTimeHistory: number[];
+  };
+
   constructor() {
     this.startTime = Date.now();
     this.requestStats = {
@@ -30,13 +39,13 @@ class SystemMetricsService {
     try {
       const uptimeSeconds = process.uptime();
       const uptimeDays = uptimeSeconds / (60 * 60 * 24);
-      
+
       // Calculate uptime percentage (assuming 30 days monitoring period)
       // Formula: 100 - (downtime_seconds / total_seconds * 100)
       const downtimeMinutes = this.requestStats.error * 0.1; // Estimate 0.1 min per error
       const totalMinutes = uptimeDays * 24 * 60;
       const uptimePercentage = Math.max(99.0, 100 - (downtimeMinutes / totalMinutes * 100));
-      
+
       return {
         percentage: parseFloat(uptimePercentage.toFixed(2)),
         uptimeSeconds: Math.floor(uptimeSeconds),
@@ -65,7 +74,7 @@ class SystemMetricsService {
 
       cpus.forEach(cpu => {
         for (const type in cpu.times) {
-          totalTick += cpu.times[type];
+          totalTick += (cpu.times as any)[type];
         }
         totalIdle += cpu.times.idle;
       });
@@ -127,7 +136,7 @@ class SystemMetricsService {
   /**
    * Track request and calculate average latency
    */
-  recordRequest(responseTime, isError = false) {
+  recordRequest(responseTime: number, isError = false) {
     this.requestStats.total++;
     if (isError) {
       this.requestStats.error++;
@@ -145,7 +154,7 @@ class SystemMetricsService {
     const now = Date.now();
     this.requestStats.lastMinute.push(now);
     this.requestStats.lastMinute = this.requestStats.lastMinute.filter(
-      time => now - time < 60000 // Keep only last minute
+      (time: number) => now - time < 60000 // Keep only last minute
     );
   }
 

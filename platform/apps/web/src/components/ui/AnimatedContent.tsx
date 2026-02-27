@@ -1,8 +1,4 @@
 import React, { useRef, useEffect, ReactNode } from 'react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-gsap.registerPlugin(ScrollTrigger);
 
 interface AnimatedContentProps {
   children: ReactNode;
@@ -25,7 +21,6 @@ const AnimatedContent: React.FC<AnimatedContentProps> = ({
   direction = 'vertical',
   reverse = false,
   duration = 0.8,
-  ease = 'power3.out',
   initialOpacity = 0,
   animateOpacity = true,
   scale = 1,
@@ -39,42 +34,46 @@ const AnimatedContent: React.FC<AnimatedContentProps> = ({
     const el = ref.current;
     if (!el) return;
 
-    const axis = direction === 'horizontal' ? 'x' : 'y';
+    // Create Intersection Observer
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            // Add animation class
+            entry.target.classList.add('animate-in');
+            
+            // Call onComplete after animation duration
+            if (onComplete) {
+              setTimeout(onComplete, duration * 1000);
+            }
+            
+            // Unobserve after animation
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold }
+    );
+
+    // Set initial styles
+    const axis = direction === 'horizontal' ? 'X' : 'Y';
     const offset = reverse ? -distance : distance;
-    const startPct = (1 - threshold) * 100;
+    
+    el.style.opacity = animateOpacity ? String(initialOpacity) : '1';
+    el.style.transform = `translate${axis}(${offset}px) scale(${scale})`;
+    el.style.transition = `all ${duration}s cubic-bezier(0.4, 0, 0.2, 1) ${delay}s`;
 
-    gsap.set(el, {
-      [axis]: offset,
-      scale,
-      opacity: animateOpacity ? initialOpacity : 1
-    });
-
-    gsap.to(el, {
-      [axis]: 0,
-      scale: 1,
-      opacity: 1,
-      duration,
-      ease,
-      delay,
-      onComplete,
-      scrollTrigger: {
-        trigger: el,
-        start: `top ${startPct}%`,
-        toggleActions: 'play none none none',
-        once: true
-      }
-    });
+    // Observe element
+    observer.observe(el);
 
     return () => {
-      ScrollTrigger.getAll().forEach(t => t.kill());
-      gsap.killTweensOf(el);
+      observer.disconnect();
     };
   }, [
     distance,
     direction,
     reverse,
     duration,
-    ease,
     initialOpacity,
     animateOpacity,
     scale,

@@ -490,6 +490,7 @@ export interface ApiPagePage extends Struct.CollectionTypeSchema {
         'blocks.card',
         'blocks.card-showcase',
         'blocks.brand-slider',
+        'blocks.artemis-block',
       ]
     >;
     locale: Schema.Attribute.String & Schema.Attribute.Private;

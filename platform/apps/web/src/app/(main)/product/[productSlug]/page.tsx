@@ -20,8 +20,12 @@ export const dynamicParams = true;
 // ✅ Generate static params for popular/featured products
 // این محصولات در build time pre-render می‌شوند
 export async function generateStaticParams() {
+  // Skip during build time — API (custom-api) is only available at runtime
+  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') {
+    return [];
+  }
   try {
-    const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
+    const API_BASE_URL = process.env.API_BASE_URL;
     
     // فقط محصولات پرفروش/ویژه را pre-render می‌کنیم (20 محصول اول)
     const response = await fetch(`${API_BASE_URL}/api/products`, {

@@ -3,15 +3,14 @@
 "use client";
 
 import React, { useState, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { Toaster, toast } from "react-hot-toast";
 
-// ۱. بازگرداندن ابزارهای واقعی کلاینت
+// Import real client tools
 import { useAuth } from "@/contexts/AuthContext";
 import api from "@/services/api";
 import type { Profile, DashboardData } from "@/types";
 
-// ۲. ایمپورت تمام کامپوننت‌های فرزند (تب‌ها)
+// Import all child components (tabs)
 import UserOverview from "./components/UserOverview";
 import ContactAuth from "./components/ContactAuth";
 import Icon from "@/components/AppIcon";
@@ -21,17 +20,18 @@ import UserAddresses from "./components/UserAddresses";
 import UserTickets from "./components/UserTickets";
 import UserOrders from "./components/UserOrders";
 import UserWallet from "./components/UserWallet";
+import MobileFooter from "@/components/ui/mobilefooter";
 
-// لیست تب‌ها
+// Tab list
 const tabs = [
-    { id: "overview", label: "پروفایل", icon: "User", component: UserOverview },
-    { id: "orders", label: "سفارشات", icon: "ShoppingBag", component: UserOrders },
-    { id: "wallet", label: "کیف پول", icon: "Wallet", component: UserWallet },
-    { id: "tickets", label: "تیکت‌ها", icon: "MessageSquare", component: UserTickets },
-    { id: "addresses", label: "آدرس‌ها", icon: "MapPin", component: UserAddresses },
-    { id: "contact", label: "تماس", icon: "Phone", component: ContactAuth },
-    { id: "security", label: "امنیت", icon: "Shield", component: SecurityActivity },
-    { id: "data", label: "داده‌ها", icon: "Database", component: DataManagement },
+    { id: "overview", label: "Profile", icon: "User", component: UserOverview },
+    { id: "orders", label: "Orders", icon: "ShoppingBag", component: UserOrders },
+    { id: "wallet", label: "Wallet", icon: "Wallet", component: UserWallet },
+    { id: "tickets", label: "Tickets", icon: "MessageSquare", component: UserTickets },
+    { id: "addresses", label: "Addresses", icon: "MapPin", component: UserAddresses },
+    { id: "contact", label: "Contact", icon: "Phone", component: ContactAuth },
+    { id: "security", label: "Security", icon: "Shield", component: SecurityActivity },
+    { id: "data", label: "Data", icon: "Database", component: DataManagement },
 ];
 
 interface DashboardClientProps {
@@ -68,42 +68,42 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     };
   }, [isMobileMenuOpen, windowWidth]);
 
-  // ۳. گرفتن تابع updateUser از کانتکست سراسری برای همگام‌سازی
+  // Get updateUser function from global context for synchronization
   const { updateUser } = useAuth();
 
-  // ۴. پیاده‌سازی تابع handleUpdate واقعی برای ارسال تغییرات به سرور
+  // Implement real handleUpdate function to send changes to server
   const handleUpdate = useCallback(async (updatedProfileData: Partial<Profile>): Promise<boolean> => {
-    const toastId = toast.loading("در حال ذخیره تغییرات...");
+    const toastId = toast.loading("Saving changes...");
 
     try {
-      // ارسال درخواست PATCH به سرور با داده‌های جدید
+      // Send PATCH request to server with new data
       const response = await api.patch('/me/settings', updatedProfileData);
       const newProfile: Profile = response.data.settings;
 
-      // آپدیت استیت محلی کامپوننت داشبورد
+      // Update local dashboard component state
       setDashboardData(prev => ({ ...prev, profile: newProfile }));
 
-      // آپدیت استیت سراسری در AuthContext (برای هدر و سایر بخش‌ها)
+      // Update global state in AuthContext (for header and other sections)
       updateUser(newProfile);
 
-      toast.success("تغییرات با موفقیت ذخیره شد!", { id: toastId });
+      toast.success("Changes saved successfully!", { id: toastId });
       return true;
 
     } catch (error) {
       console.error("Failed to update settings:", error);
-      toast.error("خطا در ذخیره تغییرات.", { id: toastId });
+      toast.error("Error saving changes.", { id: toastId });
       return false;
     }
-  }, [updateUser]); // وابستگی به updateUser
+  }, [updateUser]); // Dependency on updateUser
 
   const ActiveComponent = tabs.find((tab) => tab.id === activeTab)?.component;
 
-  // ۵. آماده‌سازی داده‌ها برای کامپوننت‌های فرزند
-  // کامپوننت SecurityActivity انتظار id دارد در حالی که API ما _id برمی‌گرداند.
+  // Prepare data for child components
+  // SecurityActivity component expects id while our API returns _id.
   const sessionsForComponent = useMemo(() => {
     return (dashboardData.sessions || []).map(session => ({
       ...session,
-      id: session._id, // تبدیل _id به id
+      id: session._id, // Convert _id to id
     }));
   }, [dashboardData.sessions]);
 
@@ -120,12 +120,12 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     if (isMobileMenuOpen) setIsMobileMenuOpen(false);
   }, [isMobileMenuOpen]);
 
-  // اگر در سرور خطایی رخ داده باشد و پروفایل null باشد، یک پیام نمایش بده
+  // If server error occurred and profile is null, show an error message
   if (!dashboardData.profile) {
-     return <div className="flex justify-center items-center min-h-screen text-red-500">خطا: اطلاعات پروفایل بارگذاری نشد. لطفاً دوباره تلاش کنید.</div>;
+     return <div className="flex justify-center items-center min-h-screen text-red-500">Error: Profile information not loaded. Please try again.</div>;
   }
 
-  // ۶. ساخت پراپ‌های مشترک برای ارسال به کامپوننت‌های فرزند
+  // Build common props to send to child components
   const componentProps = {
     data: {
       profile: dashboardData.profile,
@@ -142,16 +142,15 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
       <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 backdrop-blur-lg bg-white/95 dark:bg-gray-800/95">
         <div className="flex items-center justify-between h-16 px-4">
           {/* Hamburger Menu Button */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
+          <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 bg-primary-600 dark:bg-primary-500 rounded-lg shadow-md hover:bg-primary-700 dark:hover:bg-primary-600 transition-colors"
+            className="p-2 bg-primary-600 dark:bg-primary-500 rounded-lg shadow-md hover:bg-primary-700 dark:hover:bg-primary-600 transition-all duration-200 active:scale-95"
           >
             <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-white" />
-          </motion.button>
+          </button>
           
           {/* Title */}
-          <h1 className="text-lg font-bold text-primary-600 dark:text-primary-400">داشبورد من</h1>
+          <h1 className="text-lg font-bold text-primary-600 dark:text-primary-400">My Dashboard</h1>
           
           {/* Right spacer for balance */}
           <div className="w-9"></div>
@@ -163,61 +162,50 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
 
         {/* Overlay for mobile sidebar */}
         {isMobileMenuOpen && windowWidth < 768 && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-[55] bg-black/40 backdrop-blur-sm"
+          <div
+            className="fixed inset-0 z-[55] bg-black/40 backdrop-blur-sm opacity-0 animate-fade-in"
+            style={{ animationDuration: '180ms' }}
             onClick={handleOverlayClick}
           />
         )}
 
         {/* Sidebar - Desktop and Mobile */}
-        <AnimatePresence>
-          {((isMobileMenuOpen && isMounted) || windowWidth >= 768) && (
-            <motion.aside
-              initial={isMounted && windowWidth < 768 ? { x: 300, opacity: 0 } : { x: 0, opacity: 1 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={isMounted && windowWidth < 768 ? { x: 300, opacity: 0 } : { x: 0, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className={`${
-                isMobileMenuOpen && windowWidth < 768
-                  ? "fixed top-0 right-0 z-[60] bg-gradient-to-br from-white via-white to-primary-50/20 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-2xl w-72 h-full overflow-y-auto border-l border-gray-200/50 dark:border-gray-700/50 shadow-2xl"
-                  : "hidden md:block w-72"
-              } bg-gradient-to-br from-white/90 via-white/80 to-primary-50/30 dark:from-gray-800/90 dark:via-gray-800/80 dark:to-primary-950/30 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/60 dark:border-gray-700/60 p-5 md:sticky md:top-24 h-fit`}
-              style={{ pointerEvents: (isMobileMenuOpen && isMounted) || windowWidth >= 768 ? "auto" : "none" }}
-            >
-              {/* Close button for mobile */}
-              {isMobileMenuOpen && windowWidth < 768 && (
-                <motion.button
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="absolute top-4 left-4 p-2 text-gray-500 md:hidden rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
-                >
-                  <Icon name="X" className="w-6 h-6" />
-                </motion.button>
-              )}
+        {((isMobileMenuOpen && isMounted) || windowWidth >= 768) && (
+          <aside
+            className={`${
+              isMobileMenuOpen && windowWidth < 768
+                ? "fixed top-0 right-0 z-[60] bg-gradient-to-br from-white via-white to-primary-50/20 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-2xl w-72 h-full overflow-y-auto border-l border-gray-200/50 dark:border-gray-700/50 shadow-2xl animate-slide-in-right"
+                : "hidden md:block w-72"
+            } bg-gradient-to-br from-white/90 via-white/80 to-primary-50/30 dark:from-gray-800/90 dark:via-gray-800/80 dark:to-primary-950/30 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/60 dark:border-gray-700/60 p-5 md:sticky md:top-24 h-fit`}
+            style={{ 
+              pointerEvents: (isMobileMenuOpen && isMounted) || windowWidth >= 768 ? "auto" : "none",
+              animationDuration: isMobileMenuOpen && windowWidth < 768 ? '300ms' : undefined
+            }}
+          >
+            {/* Close button for mobile */}
+            {isMobileMenuOpen && windowWidth < 768 && (
+              <button
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="absolute top-4 left-4 p-2 text-gray-500 md:hidden rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 opacity-0 animate-fade-in"
+              >
+                <Icon name="X" className="w-6 h-6" />
+              </button>
+            )}
 
-              <ul className="space-y-1.5 mt-14 md:mt-0">
-                {tabs.map((tab) => (
-                  <li key={tab.id}>
-                    <motion.button
-                      whileTap={{ scale: 0.97 }}
-                      whileHover={{ scale: 1.01, x: 2 }}
-                      transition={{ type: "spring", stiffness: 500, damping: 20 }}
-                      className={`w-full flex items-center gap-3 text-right py-3 px-4 rounded-xl transition-all duration-200 font-medium group relative overflow-hidden ${
-                        activeTab === tab.id
-                          ? "bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white shadow-lg shadow-primary-500/30 dark:shadow-primary-500/20"
-                          : "text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60 hover:shadow-sm"
-                      }`}
-                      onClick={() => {
-                        setActiveTab(tab.id);
-                        setIsMobileMenuOpen(false);
-                      }}
-                    >
+            <ul className="space-y-1.5 mt-14 md:mt-0">
+              {tabs.map((tab) => (
+                <li key={tab.id}>
+                  <button
+                    className={`w-full flex items-center gap-3 text-right py-3 px-4 rounded-xl transition-all duration-200 font-medium group relative overflow-hidden active:scale-[0.97] hover:scale-[1.01] hover:translate-x-0.5 ${
+                      activeTab === tab.id
+                        ? "bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white shadow-lg shadow-primary-500/30 dark:shadow-primary-500/20"
+                        : "text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60 hover:shadow-sm"
+                    }`}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setIsMobileMenuOpen(false);
+                    }}
+                  >
                       <div className={`p-2 rounded-lg transition-all ${
                         activeTab === tab.id 
                           ? "bg-white/20" 
@@ -230,106 +218,30 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                         }`} />
                       </div>
                       <span className="flex-1 truncate">{tab.label}</span>
-                      {activeTab === tab.id && (
-                        <motion.div
-                          layoutId="activeTabIndicator"
-                          className="w-1.5 h-1.5 bg-white rounded-full"
-                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                        />
-                      )}
-                    </motion.button>
+                    </button>
                   </li>
                 ))}
               </ul>
-            </motion.aside>
+            </aside>
           )}
-        </AnimatePresence>
 
-        <motion.main className="flex-1 min-w-0 overflow-x-hidden">
-          <AnimatePresence mode="wait">
-            {ActiveComponent && (
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                transition={{ duration: 0.3 }}
-                className="w-full"
-              >
-                {/* ۷. ارسال پراپ‌ها به کامپوننت فعال */}
-                <ActiveComponent {...componentProps} />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.main>
+        <main className="flex-1 min-w-0 overflow-x-hidden">
+          {ActiveComponent && (
+            <div
+              key={activeTab}
+              className="w-full opacity-0 animate-fade-in-up"
+              style={{ animationDuration: '300ms' }}
+            >
+              {/* Send props to active component */}
+              <ActiveComponent {...componentProps} />
+            </div>
+          )}
+        </main>
         </div>
       </div>
 
-      {/* Mobile navigation bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 py-2 px-4 lg:hidden z-50">
-        <div className="flex justify-around items-center max-w-md mx-auto">
-          {/* خانه */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setActiveTab("overview");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className={`flex flex-col items-center px-3 py-1.5 ${
-              activeTab === "overview" 
-                ? "text-primary-600 dark:text-primary-400" 
-                : "text-gray-500 dark:text-gray-400"
-            }`}
-          >
-            <Icon name="Home" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">خانه</span>
-          </motion.button>
-          
-          {/* دسته بندی */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="flex flex-col items-center px-3 py-1.5 text-gray-500 dark:text-gray-400"
-          >
-            <Icon name="Grid" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">دسته بندی</span>
-          </motion.button>
-          
-          {/* سبد خرید */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setActiveTab("orders");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className={`flex flex-col items-center px-3 py-1.5 ${
-              activeTab === "orders" 
-                ? "text-primary-600 dark:text-primary-400" 
-                : "text-gray-500 dark:text-gray-400"
-            }`}
-          >
-            <Icon name="ShoppingCart" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">سبد خرید</span>
-          </motion.button>
-          
-          {/* پروفایل */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setActiveTab("overview");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className={`flex flex-col items-center px-3 py-1.5 ${
-              activeTab === "overview" 
-                ? "text-primary-600 dark:text-primary-400" 
-                : "text-gray-500 dark:text-gray-400"
-            }`}
-          >
-            <Icon name="User" className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">پروفایل</span>
-          </motion.button>
-        </div>
-      </div>
+      {/* Mobile Footer - Replace bottom navigation */}
+      <MobileFooter />
     </>
   );
 };

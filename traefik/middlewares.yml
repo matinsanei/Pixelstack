@@ -1,0 +1,56 @@
+# Traefik Dynamic Middleware Configuration
+# NOTE: Authelia (SSO) is disabled until SSL is ready.
+# All protected routes use BasicAuth (monitoring-auth) as fallback.
+# Re-enable authelia-auth when SSL is configured.
+
+http:
+  middlewares:
+
+    # ── 1. Authelia ForwardAuth (DISABLED — needs SSL) ─────────────────────
+    # TODO: Re-enable when SSL is ready by uncommenting forwardAuth block
+    authelia-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "IgniteStack Monitoring"
+
+    # ── 2. BasicAuth (active fallback) ───────────────────────────────────────
+    # user: admin  |  pass: monitor_admin_2025
+    monitoring-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "IgniteStack Monitoring"
+
+    # ── 3. HTTPS Redirect (disabled until SSL ready) ──────────────────────────
+    https-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+    # ── 4. Security Headers (public-facing) ────────────────────────────────────
+    secure-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: false
+        referrerPolicy: "strict-origin-when-cross-origin"
+        customResponseHeaders:
+          server: ""
+
+    # ── 5. Security Headers (monitoring/internal tools) ───────────────────────
+    monitoring-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+
+    # ── 6. Rate Limiter for public API ─────────────────────────────────────────
+    api-ratelimit:
+      rateLimit:
+        average: 300
+        burst: 600
+        period: 1m

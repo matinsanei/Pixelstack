@@ -7,37 +7,40 @@ import * as schema from '../db/schema.js';
 const { Pool } = pkg;
 
 // Read connection details from env
-const DB_HOST = process.env.DB_HOST || 'localhost';
-const DB_PORT = parseInt(process.env.DB_PORT || '6432'); // ✅ PgBouncer port
-const DB_USER = process.env.POSTGRES_USER || 'postgres';
-const DB_PASSWORD = process.env.POSTGRES_PASSWORD || 'postgres';
-const DB_NAME = process.env.POSTGRES_DB || 'ghaem_plastic';
+const DB_HOST = process.env.DB_HOST || 'pgbouncer';        // ✅ PgBouncer write pool
+const DB_PORT = parseInt(process.env.DB_PORT || '5432');   // ✅ PgBouncer internal port
+const DB_USER = process.env.POSTGRES_USER || 'pixelstack';
+const DB_PASSWORD = process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025';
+const DB_NAME = process.env.POSTGRES_DB || 'pixelstack_db';
 
-// ✅ بهینه‌سازی Connection Pool برای 100k users
+// ✅ Replica connection details
+const DB_REPLICA_HOST = process.env.DB_REPLICA_HOST || '';
+const DB_REPLICA_PORT = parseInt(process.env.DB_REPLICA_PORT || '5432');
+
+// ✅ Primary (Write) Pool — connects to PgBouncer
+// Each cluster worker opens max 10 conns → 4 workers × 10 = 40 conns to PgBouncer → 100 to PostgreSQL
 const pool = new Pool({
   host: DB_HOST,
   port: DB_PORT,
   user: DB_USER,
   password: DB_PASSWORD,
   database: DB_NAME,
-  
-  // ✅ Pool Configuration
-  max: 20,                    // حداکثر 20 connection در هر API instance
-  min: 2,                     // حداقل 2 connection همیشه باز
-  idleTimeoutMillis: 30000,   // بستن idle connections بعد از 30 ثانیه
-  connectionTimeoutMillis: 10000, // timeout برای برقراری connection
-  
-  // ✅ Statement Timeout
-  statement_timeout: 60000,   // حداکثر 60 ثانیه برای هر query
-  
-  // ✅ Keep-alive برای جلوگیری از dropped connections
+
+  // ✅ Reduced pool: PgBouncer handles the real pooling to PostgreSQL
+  max: 10,                    // 10 per worker × 4 workers = 40 client conns to PgBouncer
+  min: 2,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+
+  // NOTE: statement_timeout CANNOT be set here when routing through PgBouncer
+  // (transaction pool mode rejects startup parameters).
+  // Set per-query timeout via: pool.query({text: '...', query_timeout: 60000})
+
+  // ✅ Keep-alive
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
-  
-  // ✅ SSL Configuration (controlled by DB_SSL env var)
-  ssl: process.env.DB_SSL === 'true' ? {
-    rejectUnauthorized: false
-  } : false,
+
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
 });
 
 // ✅ Pool Event Handlers
@@ -55,13 +58,37 @@ pool.on('remove', (client) => {
 
 pool.on('error', (err, client) => {
   logger.error('❌ Unexpected error on idle client:', err);
-  // در production باید این error را به monitoring system بفرستید
 });
+
+// ✅ Read Replica Pool (direct to postgres-replica-1, read-only queries)
+const replicaPool = DB_REPLICA_HOST ? new Pool({
+  host: DB_REPLICA_HOST,
+  port: DB_REPLICA_PORT,
+  user: DB_USER,
+  password: DB_PASSWORD,
+  database: DB_NAME,
+  max: 5,                     // Smaller — reads only
+  min: 1,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  keepAlive: true,
+  ssl: false,
+}) : null;
+
+if (replicaPool) {
+  replicaPool.on('error', (err) => {
+    logger.error('❌ Replica pool error:', err);
+  });
+  logger.info(`✅ Read replica pool configured → ${DB_REPLICA_HOST}:${DB_REPLICA_PORT}`);
+} else {
+  logger.info('ℹ️  No read replica configured (DB_REPLICA_HOST not set)');
+}
 
 // ✅ Graceful Shutdown
 process.on('SIGINT', async () => {
   logger.info('🛑 Shutting down connection pool...');
   await pool.end();
+  if (replicaPool) await replicaPool.end();
   logger.info('✅ Pool closed');
   process.exit(0);
 });
@@ -69,14 +96,21 @@ process.on('SIGINT', async () => {
 process.on('SIGTERM', async () => {
   logger.info('🛑 Shutting down connection pool...');
   await pool.end();
+  if (replicaPool) await replicaPool.end();
   logger.info('✅ Pool closed');
   process.exit(0);
 });
 
-// ✅ Export Drizzle instance با schema
+// ✅ Primary Drizzle instance (writes → PgBouncer → postgres-primary)
 export const db = drizzle(pool, { schema });
 
-// ✅ Export pool برای استفاده مستقیم در جاهای خاص
+// ✅ Read-only Drizzle instance (reads → postgres-replica-1)
+// Falls back to primary if no replica is configured
+export const readDb = replicaPool
+  ? drizzle(replicaPool, { schema })
+  : drizzle(pool, { schema });
+
+// ✅ Export pool for direct use
 export { pool };
 
 // ✅ Health Check Function

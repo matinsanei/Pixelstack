@@ -52,7 +52,7 @@ function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <div className="h-screen overflow-hidden flex flex-col bg-background text-foreground">
+        <div className="h-screen flex flex-col bg-background text-foreground">
           <CustomTitleBar 
             canSave={true}
             hasUnsavedChanges={hasUnsavedChanges}
@@ -72,7 +72,7 @@ function App() {
             isSnapEnabled={isSnapEnabled}
             onToggleSnap={handleToggleSnap}
           />
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 overflow-auto">
             <Routes />
           </div>
         </div>

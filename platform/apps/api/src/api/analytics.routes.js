@@ -9,13 +9,13 @@ import {
 
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { adminAuthMiddleware } from '../middlewares/adminAuth.middleware.js';
-// ✅ 1. میدلور جدید را ایمپورت کن
+// ✅ 1. Import the new middleware
 import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.js';
 
 const router = express.Router();
 
 // --- Public Route ---
-// ✅ 2. از میدلور جدید در روت track استفاده کن
+// ✅ 2. Use the new middleware on the /track route
 router.post('/track', optionalAuthMiddleware, handleTrackEvents);
 
 // --- Protected Admin Routes ---

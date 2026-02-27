@@ -101,5 +101,6 @@ export async function getOptimizedSession(): Promise<OptimizedSession | null> {
 export async function revalidateSession() {
   'use server';
   const { revalidateTag } = await import('next/cache');
-  revalidateTag('session');
+  // Next.js 16: revalidateTag needs second argument (cacheLife profile)
+  revalidateTag('session', 'max');
 }

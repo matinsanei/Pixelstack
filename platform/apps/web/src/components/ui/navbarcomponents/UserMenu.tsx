@@ -1,7 +1,6 @@
 "use client";
 
 import React, { memo, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/AppIcon";
 
@@ -17,9 +16,6 @@ interface UserMenuProps {
   setMenuOpen: (open: boolean) => void;
   menuItems: MenuItem[];
 }
-
-const prefersReducedMotion =
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const UserMenu: React.FC<UserMenuProps> = memo(
   ({ menuOpen, setMenuOpen, menuItems }) => {
@@ -38,7 +34,6 @@ const UserMenu: React.FC<UserMenuProps> = memo(
       [router, setMenuOpen]
     );
 
-    // memoize menu list for performance
     const menuList = useMemo(
       () =>
         menuItems.map((item, idx) => (
@@ -55,21 +50,15 @@ const UserMenu: React.FC<UserMenuProps> = memo(
       [menuItems, handleMenuItemClick]
     );
 
+    if (!menuOpen) return null;
+
     return (
-      <AnimatePresence>
-        {menuOpen && (
-          <motion.ul
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={prefersReducedMotion ? { duration: 0.1 } : { duration: 0.2, ease: "easeOut" }}
-            className="absolute left-0 top-full mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50"
-            role="menu"
-          >
-            {menuList}
-          </motion.ul>
-        )}
-      </AnimatePresence>
+      <ul
+        className="absolute left-0 top-full mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50 opacity-0 animate-fade-in"
+        role="menu"
+      >
+        {menuList}
+      </ul>
     );
   }
 );

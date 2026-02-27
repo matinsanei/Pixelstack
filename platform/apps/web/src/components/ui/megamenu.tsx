@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 
 import Icon from "@/components/AppIcon"; // مسیر ایمپورت اصلاح شد
@@ -141,18 +140,13 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
   return (
     <div className={`relative z-40 ${className}`}>
       {trigger}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            key="mega"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
-            transition={{ duration: 0.2 }}
-            className={`absolute right-0 mt-2 w-[900px] max-w-[95vw] bg-white border border-gray-200 shadow-2xl rounded-2xl flex ${contentClassName}`}
-            style={{ minHeight: 360 }}
-            tabIndex={-1}
-          >
+      {open && (
+        <div
+          key="mega"
+          className={`absolute right-0 mt-2 w-[900px] max-w-[95vw] bg-white border border-gray-200 shadow-2xl rounded-2xl flex opacity-0 animate-fade-in-up ${contentClassName}`}
+          style={{ minHeight: 360, animationDuration: '200ms' }}
+          tabIndex={-1}
+        >
             <div className="w-56 bg-gray-50 border-l border-gray-100 rounded-tr-2xl rounded-br-2xl py-4 px-3 flex flex-col gap-1 overflow-y-auto">
               {categories.map((cat) => (
                 <button
@@ -194,11 +188,10 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
                 </div>
               ))}
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
-    </div>
-  );
+      </div>
+    );
 };
 
 export default MegaMenu;

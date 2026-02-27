@@ -2,7 +2,6 @@
 import React from 'react';
 import Link from 'next/link';
 import MainHeader from '@/components/ui/Mainheader';
-import NavigationMenu from '@/components/ui/NavigationMenu';
 import Icon from '@/components/AppIcon';
 import Button from '@/components/ui/Button';
 
@@ -10,7 +9,6 @@ export default function OrderSuccessPage() {
   return (
     <div className="min-h-screen bg-background">
       <MainHeader />
-      <NavigationMenu />
       
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="text-center">

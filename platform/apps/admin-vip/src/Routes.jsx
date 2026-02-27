@@ -12,7 +12,7 @@ import ProductCatalogManagement from "pages/product-catalog-management";
 import ApiTest from "pages/ApiTest";
 
 // The component for creating and editing products
-import ProductCreationManagement from "pages/product-creation-management"; 
+import ProductCreationManagement from "pages/product-creation-management";
 
 // Comment Management
 import CommentManagement from "pages/comment-management";
@@ -22,9 +22,9 @@ import Login from "pages/Login";
 import AdminSettings from "pages/admin-settings";
 
 const Routes = () => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('saleor_token') : null;
+  const token = typeof window !== 'undefined' ? localStorage.getItem('pixelstack_admin_token') : null;
   return (
-    <BrowserRouter 
+    <BrowserRouter
       basename="/admin-panel"
       future={{
         v7_startTransition: true,
@@ -55,7 +55,7 @@ const Routes = () => {
               {/* <Route path="/dashboard/products/:productId" element={<ProductCreationManagement />} /> */}
               <Route path="/dashboard/products/:productId/edit" element={<ProductCreationManagement />} />
               {/* --- End of Changes --- */}
-              
+
               <Route path="*" element={<NotFound />} />
             </>
           )}

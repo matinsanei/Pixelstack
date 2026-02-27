@@ -6,7 +6,7 @@ import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
 import qs from 'qs';
 
-// راه‌اندازی کلاینت Redis و Strapi (مشابه فایل layout.service.js)
+// Initialize Redis and Strapi clients (similar to layout.service.js)
 const redisClient = createClient({ url: process.env.REDIS_URL || 'redis://localhost:6379' });
 redisClient.on('error', (err) => logger.error('Redis Client Error', err));
 redisClient.connect().catch((err) => logger.error('Failed to connect to Redis', err));
@@ -17,7 +17,7 @@ const strapiClient = axios.create({
 });
 
 /**
- * گرفتن لیست تمام مقالات برای صفحه اصلی وبلاگ
+ * Fetch list of all blog posts for the blog homepage
  */
 export async function fetchBlogPosts() {
   const cacheKey = 'blog:all-posts';
@@ -28,19 +28,19 @@ export async function fetchBlogPosts() {
   }
 
   const query = qs.stringify({
-    populate: ['coverImage', 'author'], // عکس و نویسنده رو هم می‌گیریم
-    sort: ['publishedDate:desc'], // بر اساس تاریخ انتشار مرتب می‌کنیم
+    populate: ['coverImage', 'author'], // include cover image and author
+    sort: ['publishedDate:desc'], // sort by published date (desc)
   }, { encodeValuesOnly: true });
 
   const response = await strapiClient.get(`/api/posts?${query}`);
   const posts = response.data.data;
 
-  await redisClient.setEx(cacheKey, 3600, JSON.stringify(posts)); // کش برای ۱ ساعت
+  await redisClient.setEx(cacheKey, 3600, JSON.stringify(posts)); // cache for 1 hour
   return posts;
 }
 
 /**
- * گرفتن اطلاعات یک مقاله خاص بر اساس اسلاگ
+ * Fetch a single post by slug
  */
 export async function fetchPostBySlug(slug) {
   const cacheKey = `blog:post:${slug}`;
@@ -63,6 +63,6 @@ export async function fetchPostBySlug(slug) {
   }
 
   const post = response.data.data[0];
-  await redisClient.setEx(cacheKey, 3600, JSON.stringify(post));
+  await redisClient.setEx(cacheKey, 3600, JSON.stringify(post)); // cache for 1 hour
   return post;
 }

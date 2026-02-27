@@ -10,15 +10,13 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
       const errorCode = err.extensions?.exception?.code;
 
       // If the token is expired or invalid
-      if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError') {
+      if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError' || err.message?.includes('authorization')) {
         console.error("Token expired or invalid. Logging out automatically.");
-        
+
         // 1. Remove the token from local storage
-        // Using the same key used to store token: 'saleor_token'
-        localStorage.removeItem('saleor_token');
+        localStorage.removeItem('pixelstack_admin_token');
 
         // 2. Redirect user to login page
-        // This triggers a full refresh and clears stale state
         if (typeof window !== 'undefined') {
           window.location.href = '/login';
         }
@@ -42,7 +40,7 @@ const httpLink = createHttpLink({
 
 // Link to add token to request headers (customize as needed)
 const authLink = setContext((_, { headers }) => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('saleor_token') : null;
+  const token = typeof window !== 'undefined' ? localStorage.getItem('pixelstack_admin_token') : null;
   return {
     headers: {
       ...headers,

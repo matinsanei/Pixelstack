@@ -49,7 +49,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     try {
       logger.log('Refreshing cart with checkoutId:', checkoutId);
       
-      const response = await fetch('/api/cart', {
+      const url = checkoutId ? `/api/cart?checkoutId=${checkoutId}` : '/api/cart';
+      const response = await fetch(url, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

@@ -31,6 +31,7 @@
     "format": "prettier --write src/"
   },
   "dependencies": {
+    "@artemis/sdk": "workspace:*",
     "@artemis/editor": "workspace:*",
     "@artemis/effects": "workspace:*",
     "@artemis/shaders": "workspace:*",

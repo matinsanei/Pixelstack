@@ -1,0 +1,118 @@
+###############################################################################
+# Authelia — Authentication & Authorization Portal
+# IgniteStack / PixelStack Enterprise
+#
+# Docs: https://www.authelia.com/configuration/
+# Secrets are injected via docker-compose environment (see .env)
+###############################################################################
+
+server:
+  address: 'tcp://:9091'
+
+log:
+  level: 'info'
+  format: 'text'
+
+# ── NTP (disable startup check — server may lack internet NTP access) ─────────
+ntp:
+  address: 'udp://time.cloudflare.com:123'
+  version: 4
+  max_desync: 3s
+  disable_startup_check: true
+
+# ── TOTP (Two-Factor App) ─────────────────────────────────────────────────────
+# Works with: Google Authenticator, Authy, 1Password, Bitwarden, etc.
+totp:
+  issuer: 'PixelStack'
+  period: 30
+  skew: 1
+
+# ── Identity Validation (password reset) ─────────────────────────────────────
+# JWT secret injected via AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET env var
+identity_validation:
+  reset_password: {}
+
+# ── Users (file-based, change in authelia/users_database.yml) ────────────────
+authentication_backend:
+  password_reset:
+    disable: false
+  file:
+    path: '/config/users_database.yml'
+    watch: true
+    password:
+      algorithm: 'argon2id'
+      argon2:
+        iterations: 3
+        memory: 65536
+        parallelism: 4
+        key_length: 32
+        salt_length: 16
+
+# ── Access Control — Security Tiers ──────────────────────────────────────────
+#
+#  Tier 1 — two_factor  (password + TOTP app code)
+#    → Services that can modify or destroy data/infra
+#
+#  Tier 2 — one_factor  (password only)
+#    → Read-only observability tools
+#
+access_control:
+  default_policy: 'deny'
+  rules:
+    # ── Tier 1: CRITICAL — require password + TOTP ──────────────────────────
+    - domain:
+        - 'redis.pixelstack.cloud'       # Can flush/delete all cache
+        - 'traefik.pixelstack.cloud'     # Can see/modify routing
+        - 'ops.pixelstack.cloud'         # Can restart/manage containers
+        - 'alerts.pixelstack.cloud'      # Can silence production alerts
+      policy: 'two_factor'
+      subject: 'group:admins'
+
+    # ── Tier 2: MONITORING — password only ──────────────────────────────────
+    - domain:
+        - 'prometheus.pixelstack.cloud'  # Metrics (read-only)
+        - 'tracing.pixelstack.cloud'     # Traces (read-only)
+        - 'mail.pixelstack.cloud'        # Dev email (read-only)
+        - 'db.pixelstack.cloud'          # Has its own login, extra layer
+        - 'monitor.pixelstack.cloud'     # Grafana (has its own login)
+      policy: 'one_factor'
+      subject: 'group:monitoring'
+
+# ── Session ───────────────────────────────────────────────────────────────────
+session:
+  secret: '${AUTHELIA_SESSION_SECRET}'
+  cookies:
+    - domain: 'pixelstack.cloud'
+      authelia_url: 'https://auth.pixelstack.cloud'
+      default_redirection_url: 'https://pixelstack.cloud'
+      name: 'pixelstack_auth'
+      same_site: 'lax'
+      inactivity: '30m'
+      expiration: '4h'
+      remember_me: '7d'
+
+# ── Brute-Force Protection ────────────────────────────────────────────────────
+regulation:
+  max_retries: 5
+  find_time: '3m'
+  ban_time: '10m'
+
+# ── Storage (SQLite, persisted via volume) ────────────────────────────────────
+storage:
+  encryption_key: '${AUTHELIA_STORAGE_ENCRYPTION_KEY}'
+  local:
+    path: '/config/db.sqlite3'
+
+# ── Notifications ─────────────────────────────────────────────────────────────
+# For production: switch to smtp provider (see below)
+notifier:
+  disable_startup_check: true
+  filesystem:
+    filename: '/config/notification.txt'
+  # smtp:  ← uncomment for real email notifications
+  #   host: mailpit
+  #   port: 1025
+  #   sender: 'auth@pixelstack.cloud'
+  #   subject: '[PixelStack Auth] {title}'
+  #   disable_html_emails: false
+  #   disable_require_tls: true

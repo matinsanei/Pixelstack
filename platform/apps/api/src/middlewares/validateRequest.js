@@ -1,29 +1,29 @@
 import { validationResult } from 'express-validator';
 import { BadRequestError } from '../utils/customErrors.js';
-import { logger } from '../utils/logger.js'; // ✅ لاگر شما را ایمپورت می‌کنیم
+import { logger } from '../utils/logger.js'; // Import your logger
 
 export const validateRequest = (req, res, next) => {
   const errors = validationResult(req);
 
   if (!errors.isEmpty()) {
     const errorMessages = errors.array().map(err => ({
-      field: err.path, // به جای param از path استفاده می‌کنیم که جدیدتر است
+      field: err.path, // use `path` instead of `param` (newer)
       message: err.msg,
     }));
 
-    // ✅ از لاگر شما برای ثبت یک هشدار (Warning) استفاده می‌کنیم
-    // این یک خطای سرور نیست، بلکه یک خطای ورودی از سمت کاربر است، پس warn مناسب‌تر است
+    // Use the logger to record a warning
+    // This is a client input error, not a server error, so `warn` is appropriate
     logger.warn(`Validation failed for ${req.method} ${req.originalUrl}`, {
       errors: errorMessages,
-      ip: req.ip, // ثبت IP کاربر برای امنیت
+      ip: req.ip, // Record user's IP for security/auditing
     });
 
-    // یک خطای BadRequestError می‌سازیم و آن را به errorHandler مرکزی پاس می‌دهیم
-    // این کار باعث می‌شود تمام منطق پاسخ به خطا در یک جا (errorHandler.js) متمرکز بماند
+    // Create a BadRequestError and pass it to the central error handler
+    // This keeps all error response logic centralized in `errorHandler.js`
     const error = new BadRequestError('Validation failed', errorMessages);
     return next(error);
   }
 
-  // اگر هیچ خطایی وجود نداشت، به کنترلر بعدی برو
+  // If no validation errors, proceed to the next controller
   next();
 };

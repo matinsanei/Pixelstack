@@ -8,7 +8,7 @@ import { systemMetricsService } from '../services/system-metrics.service.js';
 import { logger } from '../config/logger.js';
 
 /** @type {import('express').Router} */
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /api/dashboard/metrics

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "registry-test-hero-plugin-2-1771800767393",
+    "manifest": {
+      "id": "test-hero-plugin-2",
+      "name": "test-hero-plugin-2",
+      "displayName": "Test Hero 2",
+      "description": "A test plugin 2.",
+      "version": "1.0.0",
+      "author": "Test",
+      "type": "custom",
+      "context": "client",
+      "artemisVersion": ">=0.7.0",
+      "tags": [],
+      "dependencies": [],
+      "configSchema": [],
+      "envVariables": [],
+      "license": "MIT",
+      "hookExport": "useTestHero2",
+      "actions": [],
+      "stateHooks": [],
+      "events": []
+    },
+    "sourceType": "local",
+    "sourceUrl": "./test",
+    "published": true,
+    "registeredAt": "2026-02-22T22:52:47.393Z",
+    "syncedAt": "2026-02-22T22:52:47.393Z",
+    "versions": [
+      "1.0.0"
+    ],
+    "latestVersion": "1.0.0"
+  }
+]

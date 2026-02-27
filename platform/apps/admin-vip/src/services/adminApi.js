@@ -16,15 +16,15 @@ console.log('   Full API path example:', `${API_BASE_URL}/api/admin/sales/dashbo
  */
 async function apiCall(endpoint, options = {}) {
   try {
-    // Get token from localStorage
-    const token = localStorage.getItem('saleor_token');
-    
-    // Ensure endpoint starts with /api
+    // Retrieve token from localStorage
+    const token = localStorage.getItem('pixelstack_admin_token');
+
+    // Add Authorization header if token exists
     const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
     const url = `${API_BASE_URL}${fullEndpoint}`;
-    
+
     console.log(`🌐 API Call: ${url}`);
-    
+
     const response = await fetch(url, {
       headers: {
         'Content-Type': 'application/json',

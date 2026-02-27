@@ -268,7 +268,7 @@ metadata:
   namespace: pixelstack
 spec:
   serviceName: clickhouse
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: clickhouse

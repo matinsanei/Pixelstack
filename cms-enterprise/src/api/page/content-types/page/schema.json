@@ -30,7 +30,8 @@
         "blocks.categories",
         "blocks.card",
         "blocks.card-showcase",
-        "blocks.brand-slider"
+        "blocks.brand-slider",
+        "blocks.artemis-block"
       ]
     },
     "slug": {

@@ -5,7 +5,10 @@ import * as cartService from '../services/cart.service.js';
 import { logger } from '../utils/logger.js';
 
 /**
- * 获取 محصول详情
+ * Get product details by slug.
+ *
+ * Friendly: Fetch the product identified by `slug` for the requested `channel`.
+ * Returns 400 when `slug` is missing and 404 when no product is found.
  */
 export async function getProductDetails(req, res, next) {
   try {
@@ -29,14 +32,19 @@ export async function getProductDetails(req, res, next) {
 }
 
 /**
- * دریافت اطلاعات سبد خرید جاری
+ * Get the current cart for the visitor.
+ *
+ * This looks up the `checkoutId` cookie and returns the cart if one exists.
+ * If no cookie is present we return 404 — user doesn't have an active cart yet.
  */
 export async function getCart(req, res, next) {
   try {
-    const { checkoutId } = req.cookies;
-    logger.info('[cart.controller] Fetching cart:', { checkoutId });
+    // Check both query string and cookies for checkoutId
+    const checkoutId = req.query.checkoutId || req.cookies.checkoutId;
+    logger.info('[cart.controller] Fetching cart:', { checkoutId, source: req.query.checkoutId ? 'query' : 'cookie' });
+    
     if (!checkoutId) {
-      logger.warn('[cart.controller] No checkoutId found in cookies');
+      logger.warn('[cart.controller] No checkoutId found in query or cookies');
       return res.status(404).json({ message: 'No active cart found.' });
     }
 
@@ -50,13 +58,16 @@ export async function getCart(req, res, next) {
     logger.info('[cart.controller] Cart fetched successfully:', { checkoutId, linesCount: cart.lines?.length || 0 });
     res.status(200).json(cart);
   } catch (error) {
-    logger.error('[cart.controller] Error in getCart controller:', { error: error.message, checkoutId });
+    logger.error('[cart.controller] Error in getCart controller:', { error: error.message, checkoutId: req.query.checkoutId || req.cookies.checkoutId });
     next(error);
   }
 }
 
 /**
- * افزودن آیتم به سبد خرید
+ * Add an item to the checkout/cart.
+ *
+ * Creates a new checkout if none exists and returns the updated cart and
+ * the (possibly new) `checkoutId` which is set as a cookie for the client.
  */
 export async function addItemToCart(req, res, next) {
   try {
@@ -79,11 +90,11 @@ export async function addItemToCart(req, res, next) {
     logger.info('[cart.controller] Received newCheckoutId and cart:', { newCheckoutId, linesCount: cart.lines?.length || 0 });
 
     if (!checkoutId || checkoutId !== newCheckoutId) {
-      res.cookie('checkoutId', newCheckoutId, { 
-        httpOnly: true, 
-        secure: process.env.NODE_ENV === 'production' ? true : false, // برای localhost از secure=false استفاده می‌کنیم
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // برای توسعه lax می‌گذاریم
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 روز
+      res.cookie('checkoutId', newCheckoutId, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production' ? true : false, // Use secure=true in production (HTTPS). For localhost/dev we set secure=false.
+        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // Use 'lax' while developing; switch to 'strict' in production.
+        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
       });
       logger.info('[cart.controller] Set checkoutId cookie:', { checkoutId: newCheckoutId });
     } else {
@@ -103,7 +114,9 @@ export async function addItemToCart(req, res, next) {
 }
 
 /**
- * به‌روزرسانی تعداد آیتم‌های سبد خرید
+ * Update quantities (lines) in the checkout.
+ *
+ * Expects `checkoutId` cookie and an array of `lines` describing the new quantities.
  */
 export async function updateCartItem(req, res, next) {
   try {
@@ -123,7 +136,9 @@ export async function updateCartItem(req, res, next) {
 }
 
 /**
- * حذف آیتم از سبد خرید
+ * Remove an item from the cart.
+ *
+ * Requires `checkoutId` and the `lineId` to be removed.
  */
 export async function removeFromCart(req, res, next) {
   try {
@@ -143,7 +158,9 @@ export async function removeFromCart(req, res, next) {
 }
 
 /**
- * به‌روزرسانی ایمیل سبد خرید
+ * Update the email associated with the checkout.
+ *
+ * Useful before completing an order — requires `checkoutId` and `email`.
  */
 export async function updateEmail(req, res, next) {
   try {
@@ -163,7 +180,9 @@ export async function updateEmail(req, res, next) {
 }
 
 /**
- * به‌روزرسانی آدرس ارسال و صورت‌حساب
+ * Update shipping and billing addresses for the checkout.
+ *
+ * Pass a full `address` object; the service will map it to Saleor's format.
  */
 export async function updateShippingAddress(req, res, next) {
   try {
@@ -183,7 +202,9 @@ export async function updateShippingAddress(req, res, next) {
 }
 
 /**
- * ثبت روش ارسال انتخاب‌شده در سبد خرید
+ * Save the selected delivery method for the checkout.
+ *
+ * Requires a valid `deliveryMethodId` and the `checkoutId` cookie.
  */
 export async function updateDeliveryMethod(req, res, next) {
   try {
@@ -203,15 +224,29 @@ export async function updateDeliveryMethod(req, res, next) {
 }
 
 /**
- * آغاز فرآیند پرداخت با ایجاد تراکنش در درگاه پرداخت
+ * Initialize payment by creating a transaction with the selected gateway.
+ *
+ * Security note: we fetch the cart server-side and use the authoritative price
+ * instead of trusting client-submitted amounts.
  */
 export async function initializePayment(req, res, next) {
   try {
     const { checkoutId } = req.cookies;
-    const { amount, paymentGateway } = req.body;
+    const { paymentGateway } = req.body;
 
-    if (!checkoutId || !amount || !paymentGateway) {
-      return res.status(400).json({ message: 'Checkout ID, amount, and payment gateway are required.' });
+    if (!checkoutId || !paymentGateway) {
+      return res.status(400).json({ message: 'Checkout ID and payment gateway are required.' });
+    }
+
+    // Security Fix: Fetch actual price instead of trusting the client request
+    const cart = await cartService.fetchCartById(checkoutId);
+    if (!cart || !cart.totalPrice || !cart.totalPrice.gross) {
+      return res.status(404).json({ message: 'Cart not found or invalid.' });
+    }
+
+    const amount = cart.totalPrice.gross.amount;
+    if (amount <= 0) {
+      return res.status(400).json({ message: 'Invalid cart amount for payment.' });
     }
 
     const transactionData = await cartService.initializeSaleorTransaction(checkoutId, amount, paymentGateway);

@@ -42,11 +42,14 @@ const ThemeSwitcher: React.FC = () => {
   if (isDarkMode === null) {
     return (
       <button
-        className="p-2 rounded-full transition-colors duration-200 hover:bg-background-secondary"
+        className="p-2 rounded-xl 
+                 bg-gray-100 dark:bg-gray-900 
+                 border border-gray-300/60 dark:border-gray-700/60
+                 transition-all duration-200 shadow-sm"
         aria-label="Toggle theme"
         disabled
       >
-        <Icon name="Sun" size={20} className="text-gray-500 dark:text-gray-400" />
+        <Icon name="Sun" size={18} className="text-gray-900 dark:text-gray-100" />
       </button>
     );
   }
@@ -54,13 +57,17 @@ const ThemeSwitcher: React.FC = () => {
   return (
     <button
       onClick={toggleTheme}
-      className="p-2 rounded-full transition-colors duration-200 hover:bg-background-secondary"
+      className="p-2 rounded-xl 
+               bg-gray-100 dark:bg-gray-900 
+               hover:bg-gray-200 dark:hover:bg-gray-800 
+               border border-gray-300/60 dark:border-gray-700/60
+               transition-all duration-200 shadow-sm"
       aria-label="Toggle theme"
     >
       <Icon
         name={isDarkMode ? "Sun" : "Moon"}
-        size={20}
-        className="text-gray-500 dark:text-gray-400"
+        size={18}
+        className="text-gray-900 dark:text-gray-100"
       />
     </button>
   );

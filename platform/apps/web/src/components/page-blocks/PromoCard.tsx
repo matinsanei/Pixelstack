@@ -3,7 +3,6 @@
 import React from 'react';
 import Link from 'next/link'; // ✅ استفاده از Link کامپوننت Next.js
 import Image from 'next/image';
-import { motion } from 'framer-motion';
 import { FiArrowRight } from 'react-icons/fi';
 import { getStrapiMediaUrl } from '../../lib/strapi';
 
@@ -36,9 +35,8 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
   if (!card) return null;
 
   return (
-    <motion.div
-      className="group relative bg-white/80 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl overflow-hidden h-full transition-all duration-300"
-      whileHover={{ y: -5, scale: 1.02 }}
+    <div
+      className="group relative bg-white/80 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl overflow-hidden h-full transition-all duration-300 hover:-translate-y-1 hover:scale-[1.02]"
     >
       <Link href={card.link || '#'} className="block h-full flex flex-col rounded-2xl">
         <div className="relative flex-grow rounded-2xl overflow-hidden">
@@ -62,7 +60,7 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
           <FiArrowRight size={20} />
         </div>
       </Link>
-    </motion.div>
+    </div>
   );
 };
 
