@@ -23,3 +23,13 @@ users:
     groups:
       - admins
       - monitoring
+  matin:
+    disabled: false
+    displayname: "Matin"
+    # Default password: IgniteAdmin@2026
+    # ⚠️ CHANGE THIS before going live: ./ignite.sh security change-password matin
+    password: "$argon2id$v=19$m=65536,t=3,p=4$Y5qwM0GtSTapHqzG55SLUQ$gHqGDEIDp+GPFCduo7zPlyEPzK3zHEJbucW62RwfM7Y"
+    email: matin@pixelstack.cloud
+    groups:
+      - admins
+      - monitoring
