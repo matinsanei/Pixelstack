@@ -12,6 +12,14 @@ console.log('   VITE_ADMIN_API_URL:', import.meta.env.VITE_ADMIN_API_URL);
 console.log('   Full API path example:', `${API_BASE_URL}/api/admin/sales/dashboard`);
 
 /**
+ * Build the full request URL from a relative endpoint path.
+ */
+function buildUrl(endpoint) {
+  const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
+  return `${API_BASE_URL}${fullEndpoint}`;
+}
+
+/**
  * Generic API call handler with error handling
  */
 async function apiCall(endpoint, options = {}) {
@@ -19,9 +27,7 @@ async function apiCall(endpoint, options = {}) {
     // Retrieve token from localStorage
     const token = localStorage.getItem('pixelstack_admin_token');
 
-    // Add Authorization header if token exists
-    const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
-    const url = `${API_BASE_URL}${fullEndpoint}`;
+    const url = buildUrl(endpoint);
 
     console.log(`🌐 API Call: ${url}`);
 
@@ -48,6 +54,41 @@ async function apiCall(endpoint, options = {}) {
 
     console.log(`✅ API Success:`, data);
     return data.data;
+  } catch (error) {
+    console.error(`❌ API Call Failed [${endpoint}]:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Like apiCall but returns the full response body (useful when you need
+ * extra fields like `total` alongside `data`).
+ */
+async function apiCallFull(endpoint, options = {}) {
+  try {
+    const token = localStorage.getItem('pixelstack_admin_token');
+    const url = buildUrl(endpoint);
+
+    const response = await fetch(url, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { 'Authorization': `Bearer ${token}` }),
+        ...options.headers,
+      },
+      ...options,
+    });
+
+    if (!response.ok) {
+      throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json();
+
+    if (!data.success) {
+      throw new Error(data.message || 'API call failed');
+    }
+
+    return data;
   } catch (error) {
     console.error(`❌ API Call Failed [${endpoint}]:`, error);
     throw error;
@@ -219,49 +260,49 @@ export const customerApi = {
    * دریافت بخش‌بندی مشتریان
    */
   async getSegments() {
-    return apiCall('/admin/customer/segments');
+    return apiCall('/admin/customers/segments');
   },
 
   /**
    * دریافت تحلیل کوهورت
    */
   async getCohortAnalysis() {
-    return apiCall('/admin/customer/cohort');
+    return apiCall('/admin/customers/cohort');
   },
 
   /**
    * دریافت الگوهای رفتاری
    */
   async getBehaviorPatterns() {
-    return apiCall('/admin/customer/behavior');
+    return apiCall('/admin/customers/behavior');
   },
 
   /**
    * دریافت ارزش طول عمر مشتری
    */
   async getLifetimeValue() {
-    return apiCall('/admin/customer/lifetime-value');
+    return apiCall('/admin/customers/lifetime-value');
   },
 
   /**
    * دریافت داده‌های ریزش مشتری
    */
   async getChurnData() {
-    return apiCall('/admin/customer/churn');
+    return apiCall('/admin/customers/churn');
   },
 
   /**
    * دریافت معیارهای تعامل
    */
   async getEngagementMetrics() {
-    return apiCall('/admin/customer/engagement');
+    return apiCall('/admin/customers/engagement');
   },
 
   /**
    * دریافت کل داشبورد مشتری
    */
   async getDashboard() {
-    return apiCall('/admin/customer/dashboard');
+    return apiCall('/admin/customers/dashboard');
   },
 };
 
@@ -467,3 +508,51 @@ export async function deleteReview(reviewId) {
     method: 'DELETE',
   });
 }
+
+// ===========================
+// Ticket Management APIs (Admin)
+// ===========================
+
+export const ticketApi = {
+  /**
+   * Get all tickets (admin view) — returns { data, total, limit, offset }
+   */
+  async getTickets(params = {}) {
+    const queryString = new URLSearchParams(params).toString();
+    return apiCallFull(`/admin/tickets?${queryString}`);
+  },
+
+  /**
+   * Get a single ticket by ID
+   */
+  async getTicket(id) {
+    return apiCall(`/admin/tickets/${id}`);
+  },
+
+  /**
+   * Update ticket (status, assignedTo, etc.)
+   */
+  async updateTicket(id, data) {
+    return apiCall(`/admin/tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Add a comment to a ticket
+   */
+  async addComment(id, content, isInternal = true) {
+    return apiCall(`/admin/tickets/${id}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ content, isInternal }),
+    });
+  },
+
+  /**
+   * Get comments for a ticket
+   */
+  async getComments(id) {
+    return apiCall(`/admin/tickets/${id}/comments`);
+  },
+};
