@@ -7,9 +7,9 @@ const router = express.Router();
 
 // Public blog endpoints — human-friendly notes:
 // GET /api/blog        -> returns a list of all blog posts
-router.get('/blog', getPosts);
+router.get('/', getPosts);
 
 // GET /api/blog/:slug  -> returns a single blog post identified by its slug
-router.get('/blog/:slug', getPostBySlug);
+router.get('/:slug', getPostBySlug);
 
 export default router;

@@ -246,6 +246,21 @@ certificates/
 *.csr
 
 # =======================
+# Notification & Alert Credentials
+# =======================
+*.notification
+notification*.json
+notification*.yaml
+notification*.yml
+notifications/
+alert_channels.json
+notification.txt
+alert_channels.yaml
+fcm_service_account.json
+firebase_credentials.json
+push_notification_config.*
+
+# =======================
 # Backup & Archive Files
 # =======================
 # Backup files
@@ -312,3 +327,16 @@ rust-gateway/target/
 # Rust gateway build artifacts
 rust-gateway/Cargo.lock
 rust-gateway/**/*.rs.bk
+
+# =======================
+# Root Artifact & Runtime Garbage Files
+# =======================
+# Empty artifact files created by terminal operations
+ERROR
+[builder
+next
+web@0.1.0
+
+# Docker compose backups (local only)
+docker-compose.yml.bak
+docker-compose.yml.ssl-backup
