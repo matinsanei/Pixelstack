@@ -1,0 +1,56 @@
+# ─────────────────────────────────────────────────────────────────────
+# DEV MODE middlewares — loaded by docker-compose.override.yml
+# authelia-auth → replaced with basicAuth (no SSO required)
+# user: admin  |  pass: monitor_admin_2025
+# ─────────────────────────────────────────────────────────────────────
+
+http:
+  middlewares:
+
+    # In dev mode, authelia-auth is a simple basicAuth fallback
+    authelia-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "IgniteStack Dev"
+
+    monitoring-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "IgniteStack Monitoring"
+
+    https-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+    secure-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        customResponseHeaders:
+          server: ""
+
+    monitoring-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+
+    api-ratelimit:
+      rateLimit:
+        average: 300
+        burst: 600
+        period: 1m

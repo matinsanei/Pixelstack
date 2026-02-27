@@ -3,7 +3,7 @@
 # =======================
 # Docker volumes data
 **/volumes/
-docker-compose.override.yml
+# docker-compose.override.yml is tracked (dev mode config)
 docker-compose.dev.yml
 docker-compose.prod.yml
 
