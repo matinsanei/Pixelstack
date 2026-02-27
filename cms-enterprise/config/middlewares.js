@@ -14,6 +14,7 @@ module.exports = [
             'blob:',
             'https://market-assets.strapi.io',
             'http://media.pixelstack.cloud',
+            'https://media.pixelstack.cloud',
             'http://localhost:9005',
           ],
           'media-src': [
@@ -21,6 +22,7 @@ module.exports = [
             'data:',
             'blob:',
             'http://media.pixelstack.cloud',
+            'https://media.pixelstack.cloud',
             'http://localhost:9005',
           ],
           upgradeInsecureRequests: null,
