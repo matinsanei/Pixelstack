@@ -1,6 +1,21 @@
 # PixelStack Enterprise
 
-## 🚀 CI/CD Pipeline Status
+## � Project Progress (2026-02-27)
+
+| Component | Progress |
+|---|---|
+| Backend API | ████████░░ 72% |
+| Frontend Web | ███████░░░ 65% |
+| Admin Panel | █████████░ 88% |
+| SSL / Authelia (code ready) | █████████░ 95% |
+| Production Hardening | ██████░░░░ 60% |
+| **Overall** | **████████░░ 76%** |
+
+> See [PROJECT-PROGRESS-REPORT.md](PROJECT-PROGRESS-REPORT.md) for full breakdown.
+
+---
+
+## �🚀 CI/CD Pipeline Status
 
 [![CI/CD](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/pixelstack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/pixelstack-ci-cd.yml)
 
@@ -213,12 +228,29 @@ Update your hosts file (`/etc/hosts` or `C:\Windows\System32\drivers\etc\hosts`)
 ```
 
 ### 3. Launching the Infrastructure
+
+> **DEV MODE (Default):** `docker-compose.override.yml` is auto-loaded — HTTP only, no SSL, no Authelia.
+> **PRODUCTION MODE:** rename override first → `mv docker-compose.override.yml docker-compose.override.yml.dev`
+
 PixelStack uses a unified build process. The initial build may take 5-10 minutes as it compiles Rust dependencies (for infrastructure tools) and builds the Node.js layers.
 
 ```bash
-# Build and Start in Detached Mode
+# Build and Start (Dev — HTTP, no SSL, Authelia disabled)
 docker compose up -d --build
 ```
+
+**Dev URLs (HTTP — no SSL needed):**
+| Service | URL |
+|---|---|
+| Web Frontend | http://pixelstack.cloud |
+| Custom API | http://api.pixelstack.cloud |
+| Admin Panel | http://admin.pixelstack.cloud |
+| CMS (Strapi) | http://cms.pixelstack.cloud |
+| Saleor GraphQL | http://api-saleor.pixelstack.cloud/graphql/ |
+| Saleor Dashboard | http://dashboard.pixelstack.cloud |
+| Traefik Dashboard | http://localhost:8089/dashboard/ |
+| Grafana | http://monitor.pixelstack.cloud |
+| pgAdmin | http://db.pixelstack.cloud |
 
 **Verify the Deployment:**
 Check the health status of the containers. All core services (Postgres, Redis, Traefik) must report as `healthy` or `running`.
