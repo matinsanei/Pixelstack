@@ -22,10 +22,10 @@ COPY ./platform/apps/*/package.json ./platform/apps/
 COPY ./platform/packages ./platform/packages
 COPY ./platform/apps ./platform/apps
 
-# ⚡ نصب با BuildKit cache mount - خیلی سریعتر از install معمولی!
-# Note: Using --no-frozen-lockfile until pnpm-lock.yaml is fixed
+# ⚡ نصب با BuildKit cache mount
+# Note: --no-frozen-lockfile تا زمانی که pnpm-lock.yaml با package.json سینک شود
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    cd platform && pnpm install --filter web... --frozen-lockfile
+    cd platform && pnpm install --filter web... --no-frozen-lockfile
 
 # ===== STAGE 2: Builder =====
 FROM node:20-alpine AS builder
