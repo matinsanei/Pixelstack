@@ -745,3 +745,46 @@ echo -e "\n✅ Checklist complete"
 - **PHASE 4 (Performance):** next.config.ts already optimized; Redis caching already in API routes.
 - **PHASE 5 (CI/CD):** `deploy.yml` workflow created; existing `ignitestack-ci-cd.yml` also covers full pipeline.
 - **PHASE 6 (Security):** Traefik `headers.yml` created; rate limiting + CORS already in API.
+
+---
+
+## 🔍 Code Review Findings (2026-02-27)
+
+**Reviewer**: GitHub Copilot post-merge audit
+
+### ⚠️ Issues Found — Must Fix Before CI/CD Works
+
+| # | File | Issue | Severity |
+|---|------|--------|----------|
+| 1 | `.github/workflows/deploy.yml` L21,33 | Uses `npm ci` but API uses **pnpm** (has `pnpm-lock.yaml`, no `package-lock.json`). Web has no lock file at all. | 🔴 Critical — CI will fail |
+| 2 | `.github/workflows/deploy.yml` L24 | `npm run lint` — **no `lint` script** in `platform/apps/api/package.json`, no ESLint installed | 🔴 Critical — CI will fail |
+| 3 | `.github/workflows/deploy.yml` L27 | `npm run type-check` — **no `type-check` script** in `platform/apps/api/package.json` | 🔴 Critical — CI will fail |
+| 4 | `.github/workflows/deploy.yml` L30 | `npm test` — **no `test` script** in `platform/apps/api/package.json` | 🔴 Critical — CI will fail |
+| 5 | `platform/apps/api/src/__tests__/health.test.ts` | Imports `supertest` but **`supertest` is NOT in devDependencies** | 🔴 Critical — tests won't compile |
+| 6 | `platform/apps/api/` | **No `vitest.config.ts`** — vitest is installed but not configured, no test runner setup | 🟡 Warning — tests may not find config |
+| 7 | `.github/workflows/deploy.yml` L59-60 | Uses `docker-compose` (v1) but server runs **Docker Compose v5** (`docker compose`) | 🟡 Warning — may fail on server |
+| 8 | `load-tests/k6/api-load-test.js` L5-6 | Base URLs are `http://` but project now uses HTTPS (Prompt 4). Should be `https://` | 🟡 Warning — tests will get 301 redirects |
+| 9 | `load-tests/k6/saleor-load-test.js` L4 | Same — Saleor URL is `http://api-saleor.pixelstack.cloud/graphql/` | 🟡 Warning — 301 redirect |
+| 10 | `.github/workflows/deploy.yml` L59 | Service names `web`, `admin-frontend` don't match compose: actual names are `web-frontend`, `admin-frontend` | 🟡 Warning — deploy may rebuild wrong containers |
+
+### ✅ What Is Correct
+
+| Item | Status |
+|------|--------|
+| `traefik/dynamic/headers.yml` — security headers (HSTS, frameDeny, XSS, referrer) | ✅ Correct |
+| `monitoring/grafana/alerts/critical-alerts.yaml` — 5 meaningful alert rules | ✅ Correct |
+| k6 load test structure — stages, thresholds, metrics | ✅ Correct (just fix URLs) |
+| `health.test.ts` — test logic (register + login + health) | ✅ Correct (just add supertest dep) |
+| vitest in devDependencies | ✅ Present |
+| GitHub Actions secrets pattern (`SERVER_HOST`, `SERVER_USER`, `SSH_PRIVATE_KEY`) | ✅ Correct |
+
+### 📋 Fix Checklist
+
+- [ ] `platform/apps/api/package.json`: add scripts `"test": "vitest run"`, `"type-check": "tsc --noEmit"`
+- [ ] `platform/apps/api/package.json`: add `supertest` + `@types/supertest` to devDependencies
+- [ ] `platform/apps/api/`: create `vitest.config.ts`
+- [ ] `.github/workflows/deploy.yml`: replace `npm ci` with `pnpm install --frozen-lockfile` for API; use `npm install` for web (no lock file)
+- [ ] `.github/workflows/deploy.yml`: remove `npm run lint` step (ESLint not installed) or add ESLint first
+- [ ] `.github/workflows/deploy.yml`: fix `docker-compose` → `docker compose`
+- [ ] `.github/workflows/deploy.yml`: fix service name `web` → `web-frontend`
+- [ ] `load-tests/k6/*.js`: change `http://` base URLs → `https://`
