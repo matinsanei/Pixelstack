@@ -45,7 +45,7 @@ const injectedServices = {
 // --- Email & Password Handlers ---
 export const handleRegister = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, username, full_name } = req.body;
     if (!email || !password) {
       const error = new Error("Email and password are required.");
       error.statusCode = 400;
@@ -54,17 +54,22 @@ export const handleRegister = async (req, res, next) => {
 
     const newUser = await userService.registerWithEmailPassword(email, password, injectedServices);
 
-    const verificationToken = jwt.sign(
-      { userId: newUser.id },
-      JWT_EMAIL_VERIFICATION_SECRET,
-      { expiresIn: "1h" }
-    );
-
-    await injectedServices.email.sendVerificationEmail(newUser.authMethods.email.email, verificationToken);
+    // Try to send verification email, but don't block registration if SMTP is not configured
+    try {
+      const verificationToken = jwt.sign(
+        { userId: newUser.id },
+        JWT_EMAIL_VERIFICATION_SECRET,
+        { expiresIn: "1h" }
+      );
+      await injectedServices.email.sendVerificationEmail(newUser.authMethods.email.email, verificationToken);
+    } catch (emailError) {
+      logger.warn("[Auth] Could not send verification email (SMTP may not be configured):", emailError.message);
+    }
 
     res.status(201).json({
       success: true,
-      message: "Registration successful. Please check your email to verify your account.",
+      message: "Registration successful. Account is active.",
+      userId: newUser.id,
     });
   } catch (error) {
     next(error);
@@ -74,8 +79,8 @@ export const handleRegister = async (req, res, next) => {
 export const handleLogin = async (req, res, next) => {
   try {
     const { email, password, deviceId } = req.body;
-    if (!email || !password || !deviceId) {
-      const err = new Error("Email, password, and deviceId are required.");
+    if (!email || !password) {
+      const err = new Error("Email and password are required.");
       err.statusCode = 400;
       throw err;
     }
@@ -106,12 +111,6 @@ export const handleLogin = async (req, res, next) => {
 
     const user = await userService.loginWithEmailPassword(email, password);
 
-    if (user.status !== "active") {
-      const error = new Error("Your account is not activated. Please verify your email first.");
-      error.statusCode = 403;
-      throw error;
-    }
-
     const tokenPayload = { userId: user.id, roles: user.roles };
     const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
 
@@ -124,12 +123,12 @@ export const handleLogin = async (req, res, next) => {
       user.id,
       tempRefreshToken,
       sessionInfo,
-      deviceId,
+      deviceId || null,
       "password-email"
     );
     const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, newSession.id, jwtSecrets);
 
-    if (isNewDevice) {
+    if (isNewDevice && deviceId) {
       logger.warn(`New device detected for user ${user.id}. Device ID: ${deviceId}`);
     }
 
@@ -671,9 +670,39 @@ export const handleCompleteProfile = async (req, res, next) => {
   }
 };
 
-export const handleLogout = (req, res) => {
-  res.clearCookie("refreshToken");
-  res.status(200).json({ success: true, message: "Successfully logged out." });
+export const handleLogout = async (req, res) => {
+  try {
+    // Attempt to invalidate the session in the database
+    const refreshToken = req.cookies.refreshToken;
+    if (refreshToken) {
+      try {
+        const payload = tokenService.verifyToken(refreshToken, true, jwtSecrets);
+        if (payload && payload.sid) {
+          // Import db and sessions to delete the session
+          const { db } = await import('../config/drizzle.js');
+          const { sessions } = await import('../db/schema.js');
+          const { eq } = await import('drizzle-orm');
+          await db.delete(sessions).where(eq(sessions.id, payload.sid));
+          logger.info(`[Auth] Session ${payload.sid} invalidated on logout.`);
+        }
+      } catch (e) {
+        // Token may be invalid/expired, just clear the cookie
+        logger.warn('[Auth] Could not invalidate session on logout:', e.message);
+      }
+    }
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      domain: ".pixelstack.cloud",
+      path: "/",
+    });
+    res.status(200).json({ success: true, message: "Successfully logged out." });
+  } catch (error) {
+    logger.error('[Auth] Error during logout:', error);
+    res.clearCookie("refreshToken");
+    res.status(200).json({ success: true, message: "Successfully logged out." });
+  }
 };
 
 export const handleGetUserProfile = async (req, res, next) => {

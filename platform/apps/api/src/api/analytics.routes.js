@@ -14,6 +14,9 @@ import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.j
 
 const router = express.Router();
 
+// Health check
+router.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+
 // --- Public Route ---
 // ✅ 2. Use the new middleware on the /track route
 router.post('/track', optionalAuthMiddleware, handleTrackEvents);

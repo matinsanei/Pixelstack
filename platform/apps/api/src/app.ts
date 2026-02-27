@@ -168,6 +168,7 @@ const createApp = (): Express => {
   adminRouter.use('/executive', adminExecutiveRoutes);
   adminRouter.use('/operations', adminOperationsRoutes);
   adminRouter.use('/financial', adminFinancialRoutes);
+  adminRouter.use('/customers', adminCustomerRoutes);
 
   // Mount Admin to /api/admin
   apiRouter.use('/admin', adminAuthMiddleware, adminRouter);
