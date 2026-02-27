@@ -25,16 +25,22 @@ export const handleGetStructuredData = async (req, res, next) => {
     // 2) Fetch the underlying item from the appropriate external service
     switch (type) {
       case 'product':
+        if (!id) throw new BadRequestError('ID is required for product structured data');
         item = await getProductByIdForSeo(id);
         if (!item) throw new NotFoundError('Product not found in the external service (Saleor)');
         break;
       
       case 'article':
+        if (!id) throw new BadRequestError('ID is required for article structured data');
         // Not implemented yet — placeholder for fetching article structured data
         // item = await getArticleBySlugForSeo(id);
         // if (!item) throw new NotFoundError('Article not found');
         // break;
         throw new BadRequestError('Article type is not yet implemented.');
+
+      case 'organization':
+        // Organization type returns static JSON-LD — no external fetch needed
+        break;
 
       default:
         throw new BadRequestError('Unsupported structured data type');
@@ -56,15 +62,28 @@ export const handleGetStructuredData = async (req, res, next) => {
         // Only add `offers` if the product has a price
         offers: item.price ? {
           '@type': 'Offer',
-          url: `https://yoursite.com/product/${item.slug}`, // canonical product page URL
+          url: `https://pixelstack.cloud/product/${item.slug}`,
           priceCurrency: item.currency || 'IRR',
           price: item.price,
-          availability: 'https://schema.org/InStock', // This should come from Saleor
+          availability: 'https://schema.org/InStock',
           itemCondition: 'https://schema.org/NewCondition',
-        } : undefined, // if no price, omit the offers block entirely
+        } : undefined,
+      };
+    } else if (type === 'organization') {
+      structuredData = {
+        '@context': 'https://schema.org/',
+        '@type': 'Organization',
+        name: process.env.COMPANY_NAME || 'PixelStack',
+        url: process.env.COMPANY_URL || 'https://pixelstack.cloud',
+        logo: process.env.COMPANY_LOGO_URL || 'https://pixelstack.cloud/logo.png',
+        description: process.env.COMPANY_DESCRIPTION || 'PixelStack Enterprise DXP Platform',
+        contactPoint: {
+          '@type': 'ContactPoint',
+          contactType: 'customer service',
+          availableLanguage: ['fa', 'en'],
+        },
       };
     }
-    // ... you can add 'article' logic here in the future
 
     // 4) Remove `undefined` fields by serializing/deserializing — keeps JSON-LD clean
     structuredData = JSON.parse(JSON.stringify(structuredData));

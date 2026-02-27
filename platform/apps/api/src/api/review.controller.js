@@ -1,48 +1,10 @@
-import * as reviewService from '@ghaem-plastic/e-commerce-logic/reviews/review.service.js';
-import { executeGraphQL } from '../services/saleor.client.js';
+// Review controller (file: apps/api/src/api/review.controller.js)
+
+import * as reviewService from '../services/review.service.js';
+import { db } from '../config/drizzle.js';
+import { reviews } from '../db/schema.js';
+import { eq, and, desc } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
-
-// Helper function to get Saleor product ID by slug
-const getSaleorProductIdBySlug = async (slug) => {
-  logger.info(`[DEBUG] Attempting to find product ID for slug: "${slug}"`);
-
-  if (!slug) {
-    logger.error('[ERROR] getSaleorProductIdBySlug was called with an empty or undefined slug.');
-    const error = new Error('A product slug must be provided.');
-    error.statusCode = 400;
-    throw error;
-  }
-
-  const query = `
-    query GetProductBySlug($slug: String!) {
-      product(slug: $slug, channel: "default-channel") {
-        id
-      }
-    }
-  `;
-
-  const variables = { slug };
-  const response = await executeGraphQL(query, variables);
-
-  if (response.errors || !response.data) {
-    logger.error('[ERROR] GraphQL query failed when fetching product by slug.', { 
-      slug, 
-      errors: response.errors 
-    });
-    const error = new Error('Could not retrieve product information from the server.');
-    error.statusCode = 500;
-    throw error;
-  }
-
-  if (!response.data.product) {
-    logger.warn(`[WARN] Product with slug "${slug}" not found in Saleor.`);
-    const error = new Error(`Product with slug "${slug}" could not be found.`);
-    error.statusCode = 404;
-    throw error;
-  }
-
-  return response.data.product.id;
-};
 
 export const handleCreateReview = async (req, res, next) => {
   try {
@@ -56,21 +18,20 @@ export const handleCreateReview = async (req, res, next) => {
       throw error;
     }
 
-    // Get Saleor product ID from slug
-    const productId = await getSaleorProductIdBySlug(productSlug);
-
     const reviewData = {
-      productId,
+      productSlug,
       userId: req.user?.userId,
       authorName,
       comment,
       rating,
-      ipAddress: req.ip,
-      userAgent: req.get('User-Agent'),
-      status: 'pending',
     };
 
-    const newReview = await reviewService.createReview(reviewData);
+    const requestInfo = {
+      ipAddress: req.ip,
+      userAgent: req.get('User-Agent'),
+    };
+
+    const newReview = await reviewService.createReview(reviewData, requestInfo);
     res.status(201).json({ success: true, data: newReview });
   } catch (error) {
     logger.error(`Error in handleCreateReview: ${error.message}`);
@@ -80,20 +41,155 @@ export const handleCreateReview = async (req, res, next) => {
 
 export const handleGetReviews = async (req, res, next) => {
   try {
-    const { productSlug } = req.params;
+    const { saleorProductId } = req.params;
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 20;
 
-    if (!productSlug) {
-      logger.error('productSlug is required to fetch reviews.');
-      const error = new Error('productSlug is required.');
+    if (!saleorProductId) {
+      logger.error('saleorProductId is required to fetch reviews.');
+      const error = new Error('Product ID is required.');
       error.statusCode = 400;
       throw error;
     }
 
-    const productId = await getSaleorProductIdBySlug(productSlug);
-    const reviews = await reviewService.getApprovedReviewsByProductId(productId);
-    res.status(200).json({ success: true, data: reviews });
+    // Try direct lookup first (by Saleor product ID stored in DB)
+    let reviewList = await db.select({
+      id: reviews.id,
+      productId: reviews.productId,
+      authorName: reviews.authorName,
+      comment: reviews.comment,
+      rating: reviews.rating,
+      status: reviews.status,
+      createdAt: reviews.createdAt,
+    })
+      .from(reviews)
+      .where(
+        and(
+          eq(reviews.productId, saleorProductId),
+          eq(reviews.status, 'approved')
+        )
+      )
+      .orderBy(desc(reviews.createdAt))
+      .limit(limit)
+      .offset((page - 1) * limit);
+
+    // If no results and input looks like a slug, try slug-based lookup
+    if (reviewList.length === 0 && !saleorProductId.match(/^[A-Za-z0-9+/=]+$/) ) {
+      try {
+        reviewList = await reviewService.getApprovedReviewsByProduct(saleorProductId);
+      } catch (e) {
+        // If slug lookup fails, return empty results
+        logger.warn(`Slug-based review lookup failed for "${saleorProductId}": ${e.message}`);
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      reviews: reviewList,
+      total: reviewList.length,
+      page,
+    });
   } catch (error) {
     logger.error(`Error in handleGetReviews: ${error.message}`);
+    next(error);
+  }
+};
+
+export const handleGetMyReviews = async (req, res, next) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) {
+      const error = new Error('Authentication required.');
+      error.statusCode = 401;
+      throw error;
+    }
+
+    const myReviews = await db.select()
+      .from(reviews)
+      .where(eq(reviews.userId, userId))
+      .orderBy(desc(reviews.createdAt));
+
+    res.status(200).json({ success: true, data: myReviews });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const handleUpdateReview = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.userId;
+    const { comment, rating } = req.body;
+
+    // Verify ownership
+    const [existing] = await db.select().from(reviews).where(eq(reviews.id, id));
+    if (!existing) {
+      const error = new Error('Review not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (existing.userId !== userId) {
+      const error = new Error('You can only update your own reviews.');
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const updateData = {};
+    if (comment) updateData.comment = comment;
+    if (rating) updateData.rating = rating;
+    updateData.updatedAt = new Date();
+    updateData.status = 'pending'; // Re-enter moderation on edit
+
+    const [updated] = await db.update(reviews)
+      .set(updateData)
+      .where(eq(reviews.id, id))
+      .returning();
+
+    res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const handleDeleteReview = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.userId;
+
+    // Verify ownership
+    const [existing] = await db.select().from(reviews).where(eq(reviews.id, id));
+    if (!existing) {
+      const error = new Error('Review not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (existing.userId !== userId) {
+      const error = new Error('You can only delete your own reviews.');
+      error.statusCode = 403;
+      throw error;
+    }
+
+    await db.delete(reviews).where(eq(reviews.id, id));
+    res.status(200).json({ success: true, message: 'Review deleted.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const handleMarkHelpful = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const [existing] = await db.select().from(reviews).where(eq(reviews.id, id));
+    if (!existing) {
+      const error = new Error('Review not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    // For now, just acknowledge the action (a proper implementation would track per-user)
+    res.status(200).json({ success: true, message: 'Marked as helpful.' });
+  } catch (error) {
     next(error);
   }
 };
@@ -102,8 +198,8 @@ export const handleGetReviews = async (req, res, next) => {
 
 export const getPendingReviews = async (req, res, next) => {
   try {
-    const reviews = await reviewService.getReviewsByStatus('pending');
-    res.status(200).json({ success: true, data: reviews });
+    const pendingReviews = await reviewService.getReviewsByStatus('pending');
+    res.status(200).json({ success: true, data: pendingReviews });
   } catch (error) {
     next(error);
   }
@@ -112,7 +208,7 @@ export const getPendingReviews = async (req, res, next) => {
 export const changeReviewStatus = async (req, res, next) => {
   try {
     const { reviewId } = req.params;
-    const { status } = req.body; // status should be 'approved' or 'rejected'
+    const { status } = req.body;
     
     const updatedReview = await reviewService.updateReviewStatus(reviewId, status);
     res.status(200).json({ success: true, data: updatedReview });
@@ -120,7 +216,6 @@ export const changeReviewStatus = async (req, res, next) => {
     next(error);
   }
 };
-
 
 export const removeReview = async (req, res, next) => {
   try {
