@@ -127,14 +127,86 @@ api.interceptors.request.use(
 );
 
 // --- Response Interceptor ---
+// ===========================================================================
+// AUTO-REFRESH: JWT Token Refresh on 401 (Token Bucket)
+// ===========================================================================
+
+interface RetryConfig {
+  _retry?: boolean;
+}
+
+let isRefreshing = false;
+let refreshSubscribers: Array<(token: string) => void> = [];
+
+function subscribeTokenRefresh(cb: (token: string) => void) {
+  refreshSubscribers.push(cb);
+}
+
+function onTokenRefreshed(token: string) {
+  refreshSubscribers.forEach((cb) => cb(token));
+  refreshSubscribers = [];
+}
+
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     logger.log(`✅ [API:${response.config.url}]: Response received - Status ${response.status}`);
     return response;
   },
-  (error: AxiosError) => {
-    const endpoint = error.config?.url || 'unknown';
+  async (error: AxiosError) => {
+    const originalConfig = error.config as (typeof error.config & RetryConfig) | undefined;
+    const endpoint = originalConfig?.url || 'unknown';
     const status = error.response?.status;
+
+    // Auto-refresh on 401 (skip auth endpoints to avoid refresh loops)
+    const isAuthEndpoint = endpoint.includes('/auth/refresh') || endpoint.includes('/auth/login') || endpoint.includes('/auth/logout');
+    if (status === 401 && !originalConfig?._retry && !isAuthEndpoint) {
+      if (isRefreshing) {
+        // Queue the request until the refresh completes
+        return new Promise((resolve) => {
+          subscribeTokenRefresh((token) => {
+            if (originalConfig) {
+              originalConfig.headers = originalConfig.headers || {};
+              originalConfig.headers['Authorization'] = `Bearer ${token}`;
+              resolve(api(originalConfig));
+            }
+          });
+        });
+      }
+
+      if (originalConfig) originalConfig._retry = true;
+      isRefreshing = true;
+
+      try {
+        const refreshController = new AbortController();
+        const refreshTimeout = setTimeout(() => refreshController.abort(), 8000);
+        const refreshRes = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          signal: refreshController.signal,
+        });
+        clearTimeout(refreshTimeout);
+
+        if (!refreshRes.ok) throw new Error('Refresh token expired');
+
+        const { accessToken: newToken } = await refreshRes.json();
+        api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
+        onTokenRefreshed(newToken);
+        isRefreshing = false;
+
+        if (originalConfig) {
+          originalConfig.headers = originalConfig.headers || {};
+          originalConfig.headers['Authorization'] = `Bearer ${newToken}`;
+          return api(originalConfig);
+        }
+      } catch (refreshError) {
+        isRefreshing = false;
+        refreshSubscribers = [];
+        logger.log('🔴 [API]: Token refresh failed, user needs to re-login');
+        return Promise.reject(refreshError);
+      }
+    }
+
     let apiError: ApiError;
 
     switch (status) {

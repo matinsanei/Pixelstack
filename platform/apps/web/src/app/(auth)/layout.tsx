@@ -17,7 +17,7 @@ export default async function AuthLayout({
 
   // ۲. اگر سشن وجود داشت (یعنی کاربر لاگین کرده بود)، اون رو به داشبورد هدایت می‌کنیم
   if (session) {
-    redirect("/dashboard"); // یا هر آدرس اصلی دیگری مثل "/"
+    redirect("/account"); // Redirect authenticated users to account page
   }
 
   // ۳. اگر سشنی وجود نداشت، فرزندان (صفحه لاگین یا ثبت‌نام) رو نمایش می‌دهیم
