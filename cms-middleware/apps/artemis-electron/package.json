@@ -52,9 +52,6 @@
     "@radix-ui/react-slot": "^1.2.3",
     "@reduxjs/toolkit": "^2.6.1",
     "@tailwindcss/forms": "^0.5.7",
-    "@testing-library/jest-dom": "^5.15.1",
-    "@testing-library/react": "^11.2.7",
-    "@testing-library/user-event": "^12.8.3",
     "artemis-core": "workspace:*",
     "axios": "^1.8.4",
     "class-variance-authority": "^0.7.1",
@@ -86,7 +83,8 @@
     "start": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:production": "vite build --mode production && vite preview"
+    "build:production": "vite build --mode production && vite preview",
+    "test": "vitest run"
   },
   "eslintConfig": {
     "extends": [
@@ -111,6 +109,9 @@
     "@tailwindcss/container-queries": "^0.1.1",
     "@tailwindcss/line-clamp": "^0.1.0",
     "@tailwindcss/typography": "^0.5.16",
+    "@testing-library/jest-dom": "^5.15.1",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
     "@types/d3": "^7.4.3",
     "@types/lodash": "^4.17.20",
     "@types/react": "^19.2.2",
@@ -124,10 +125,12 @@
     "cross-env": "^10.1.0",
     "electron": "^39.1.1",
     "electron-builder": "^26.0.12",
+    "jsdom": "^28.1.0",
     "postcss": "8.4.8",
     "tailwindcss": "3.4.6",
     "vite": "5.0.0",
     "vite-tsconfig-paths": "3.6.0",
+    "vitest": "^4.0.18",
     "wait-on": "^9.0.1"
   }
 }
