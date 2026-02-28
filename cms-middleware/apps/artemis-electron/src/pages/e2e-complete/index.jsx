@@ -160,7 +160,6 @@ export default function E2EComplete() {
   // WebSocket state
   const [wsConnected, setWsConnected]   = useState(false);
   const [wsEvents, setWsEvents]         = useState([]);
-  const socketRef = useRef(null);
 
   // Performance metrics
   const [metrics, setMetrics] = useState({
