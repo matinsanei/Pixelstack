@@ -25,6 +25,7 @@ import PluginInstaller from './pages/plugin-installer';
 import ComponentVault from './pages/component-vault';
 import ABTesting from './pages/ab-testing';
 import Instructions from './pages/instructions';
+import E2EComplete from './pages/e2e-complete';
 
 /**
  * PixelStack SDUI Routes - All Pages Available
@@ -48,6 +49,7 @@ const Routes = () => {
         <Route path="/plugin-installer" element={<PluginInstaller />} />
         <Route path="/component-vault" element={<ComponentVault />} />
         <Route path="/ab-testing" element={<ABTesting />} />
+        <Route path="/e2e-complete" element={<E2EComplete />} />
 
         {/* Editors */}
         <Route path="/visual-editor" element={<MainVisualEditor />} />
