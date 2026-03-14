@@ -1,6 +1,6 @@
 # PixelStack Commercial Platform License Agreement
 
-Copyright (c) 2025 Matin Sanei.  
+Copyright (c) 2026 Matin Sanei.  
 All rights reserved.
 
 This license agreement governs the use of the PixelStack platform software.
