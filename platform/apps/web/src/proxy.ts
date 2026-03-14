@@ -192,3 +192,88 @@ export const config = {
     '/((?!_next/static|_next/image|favicon.ico|public/).*)',
   ],
 };
+
+
+
+/*
+#این کد خیلی مشکل داره 
+
+import { NextRequest, NextResponse } from "next/server"
+
+export function proxy(request: NextRequest) {
+  const start = Date.now()
+
+  const response = NextResponse.next()
+
+  const pathname = request.nextUrl.pathname
+
+ #  ---------------- CORS (API routes only) ---------------- 
+
+  if (pathname.startsWith("/api")) {
+    const origin = request.headers.get("origin")
+
+    const allowedOrigins = [
+      "https://example.com",
+      "https://app.example.com"
+    ]
+
+    if (origin && allowedOrigins.includes(origin)) {
+      response.headers.set("Access-Control-Allow-Origin", origin)
+    }
+
+    response.headers.set(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, DELETE, OPTIONS"
+    )
+
+    response.headers.set(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization"
+    )
+  }
+
+  /* ---------------- Cache hints ---------------- 
+
+  if (
+    pathname.match(/\.(jpg|jpeg|png|webp|svg|ico|woff2?)$/)
+  ) {
+    response.headers.set(
+      "Cache-Control",
+      "public, max-age=31536000, immutable"
+    )
+  }
+
+  if (pathname === "/") {
+    response.headers.set(
+      "Cache-Control",
+      "public, s-maxage=60, stale-while-revalidate=300"
+    )
+  }
+
+  /* ---------------- Prefetch control (optional) ---------------- 
+
+  const purpose = request.headers.get("purpose")
+
+  if (purpose === "prefetch") {
+    response.headers.set("x-prefetch", "1")
+  }
+
+  /* ---------------- Observability ---------------- 
+
+  const duration = Date.now() - start
+
+  response.headers.set(
+    "Server-Timing",
+    `edge;dur=${duration}`
+  )
+
+  return response
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico).*)"
+  ]
+}
+
+*/
