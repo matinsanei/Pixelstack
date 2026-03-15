@@ -1,5 +1,0 @@
-{
-  "name": "Server Control Center",
-  "description": "A comprehensive and graphical web application to monitor and control a web server environment, including Docker containers, logs, API requests, database health, and security, with AI-powered analysis.",
-  "requestFramePermissions": []
-}
