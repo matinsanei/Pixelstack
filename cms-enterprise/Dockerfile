@@ -2,12 +2,12 @@
 #  PixelStack - Strapi Enterprise Dockerfile (Final Floating Version)
 # ==============================================================================
 
-# استفاده از syntax جدید برای قابلیت‌های کش پیشرفته
+# Use the new syntax for advanced cache capabilities
 # syntax=docker/dockerfile:1
 
 FROM node:20-slim
 
-# 1. نصب ابزارهای سیستم و PNPM
+# 1. Install system tools and PNPM
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y \
@@ -22,14 +22,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 WORKDIR /opt/app
 
-# 2. کپی فایل‌های پروژه
+# 2. Copy project files
 COPY package.json ./
 
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 ENV NODE_ENV=development
 
-# 3. نصب وابستگی‌ها با PNPM (بسیار سریع‌تر و مقاوم‌تر در برابر قطعی شبکه)
-# تنظیمات timeout بالا و غیرفعال کردن strict-ssl برای شرایط شبکه ناپایدار
+# 3. Install dependencies with PNPM (much faster and more resilient to network interruptions)
+# Configure higher timeout and disable strict-ssl for unstable network conditions
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm config set store-dir /root/.local/share/pnpm/store \
     && pnpm config set registry https://registry.npmjs.org/ \
@@ -38,7 +38,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     && pnpm config set strict-ssl false \
     && pnpm install --no-frozen-lockfile
 
-# 5. کپی سورس
+# 5. Copy source code
 COPY . .
 
 ENV PATH /opt/app/node_modules/.bin:$PATH

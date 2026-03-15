@@ -1,104 +1,104 @@
-# 🎯 CLI بروزرسانی شد!
+# 🎯 CLI Updated!
 
-## ✨ تغییرات اعمال شده
+## ✨ Applied Changes
 
-### منوی Database Operations کامل بازنویسی شد
+### Database Operations Menu Completely Rewritten
 
-**منوی جدید شامل:**
+**The new menu includes:**
 
-#### 🔥 Enterprise Database Stack (جدید)
-1. **Start Database Infrastructure** - راه‌اندازی کامل زیرساخت
-2. **Database Health Check** - بررسی سلامت تمام سرویس‌ها
-3. **PostgreSQL Cluster Shell** - دسترسی به Primary/Replicas/PgBouncer
-4. **Redis Cluster Shell** - دسترسی به Master/Replicas/Sentinel
-5. **ClickHouse Shell** - دسترسی به Shard 1 & 2
-6. **Create Full Backup** - Backup خودکار تمام دیتابیس‌ها
-7. **Show Monitoring Dashboards** - دسترسی به Grafana, Prometheus, etc.
+#### 🔥 Enterprise Database Stack (New)
+1. **Start Database Infrastructure** - Launch the full infrastructure  
+2. **Database Health Check** - Check the health of all services  
+3. **PostgreSQL Cluster Shell** - Access Primary / Replicas / PgBouncer  
+4. **Redis Cluster Shell** - Access Master / Replicas / Sentinel  
+5. **ClickHouse Shell** - Access Shard 1 & 2  
+6. **Create Full Backup** - Automatic backup of all databases  
+7. **Show Monitoring Dashboards** - Access Grafana, Prometheus, etc.
 
 #### 📦 Legacy Databases
-8. MongoDB Shell (Legacy)
-9. PostgreSQL Shell (Saleor)
+8. MongoDB Shell (Legacy)  
+9. PostgreSQL Shell (Saleor)  
 10. View Database Logs
 
 ---
 
-## 🚀 نحوه استفاده
+## 🚀 How to Use
 
 ```bash
-# اجرای CLI
+# Run the CLI
 cd /home/matin/PixelStack
 ./ignite-cli.sh
 
-# از منو گزینه 7 رو انتخاب کن: Database Operations
-# بعد هر یک از گزینه‌های جدید رو امتحان کن
+# From the menu select option 7: Database Operations
+# Then try any of the new options
 ```
 
 ---
 
-## 🎮 توابع جدید CLI
+## 🎮 New CLI Functions
 
 ### 1️⃣ start_db_infrastructure()
-- چک می‌کنه .env وجود داره یا نه
-- اسکریپت start.sh رو اجرا می‌کنه
-- لیست تمام URL های دسترسی رو نشون میده
+- Checks whether `.env` exists  
+- Runs the `start.sh` script  
+- Shows a list of all access URLs  
 
 ### 2️⃣ run_db_health_check()
-- health-check.sh رو اجرا می‌کنه
-- وضعیت تمام سرویس‌ها رو نمایش میده
-- Success rate رو گزارش میده
+- Runs `health-check.sh`  
+- Displays the status of all services  
+- Reports the success rate  
 
 ### 3️⃣ postgresql_cluster_shell()
-- انتخاب بین Primary, Replica 1, Replica 2, PgBouncer
-- اتصال مستقیم به psql
+- Choose between Primary, Replica 1, Replica 2, PgBouncer  
+- Connects directly to `psql`  
 
 ### 4️⃣ redis_cluster_shell()
-- انتخاب بین Master, Replica 1, Replica 2, Sentinel
-- اتصال مستقیم به redis-cli
+- Choose between Master, Replica 1, Replica 2, Sentinel  
+- Connects directly to `redis-cli`  
 
 ### 5️⃣ clickhouse_shell()
-- انتخاب بین Shard 1 & Shard 2
-- اتصال به clickhouse-client
+- Choose between Shard 1 & Shard 2  
+- Connects to `clickhouse-client`  
 
 ### 6️⃣ create_full_backup()
-- backup.sh رو اجرا می‌کنه
-- Progress bar نشون میده
-- مسیر فایل backup رو میده
+- Runs `backup.sh`  
+- Shows a progress bar  
+- Displays the backup file path  
 
 ### 7️⃣ show_monitoring_dashboards()
-- لیست کامل URL ها
-- Username & Password
-- باز کردن خودکار Grafana در مرورگر
+- Full list of URLs  
+- Username & Password  
+- Automatically opens Grafana in the browser  
 
 ---
 
-## 🎨 ویژگی‌های بصری
+## 🎨 Visual Features
 
-- ✅ رنگ‌بندی حرفه‌ای
-- ✅ Emoji های توضیحی
-- ✅ Progress bars
-- ✅ پیام‌های واضح Success/Error
-- ✅ Navigation ساده
+- ✅ Professional color scheme  
+- ✅ Descriptive emojis  
+- ✅ Progress bars  
+- ✅ Clear Success/Error messages  
+- ✅ Simple navigation  
 
 ---
 
-## 📝 مثال استفاده
+## 📝 Usage Example
 
 ```bash
-# اجرای CLI
+# Run the CLI
 ./ignite-cli.sh
 
-# انتخاب گزینه 7 (Database Operations)
+# Select option 7 (Database Operations)
 Choose option [0-13]: 7
 
-# انتخاب گزینه 1 (Start Database Infrastructure)
+# Select option 1 (Start Database Infrastructure)
 Choose option [0-10]: 1
 
-# CLI به طور خودکار:
-# ✅ .env رو چک می‌کنه
-# ✅ database infrastructure رو start می‌کنه
-# ✅ تمام URL ها رو نشون میده
+# The CLI automatically:
+# ✅ Checks the .env file
+# ✅ Starts the database infrastructure
+# ✅ Shows all URLs
 ```
 
 ---
 
-**🎉 CLI آماده استفاده است!**
+**🎉 The CLI is ready to use!**

@@ -1,59 +1,63 @@
-# 🎫 راهنمای ساخت لایسنس جدید
+# 🎫 License Creation Guide
 
-## 🚀 3 روش برای ساخت لایسنس
+## 🚀 Available Methods for Creating a License
 
-### روش 1️⃣: از Supabase Dashboard (ساده‌ترین)
+### Method 1️⃣: Using the Supabase Dashboard (Simplest)
 
-1. برو به: https://supabase.com/dashboard/project/ecctqsbsofriwgimnwvb/editor
-2. کلیک روی **SQL Editor**
-3. فایل `CREATE-LICENSE-GUIDE.sql` رو باز کن
-4. یکی از templateهای آماده رو کپی کن
-5. مقادیر رو تغییر بده:
-   ```sql
-   INSERT INTO licenses (
-       license_key,        -- 'MYKEY-2026'
-       is_active,          -- true
-       expiry_date,        -- '2027-12-31 23:59:59+00'
-       license_type,       -- 'DEV' یا 'PRODUCTION' یا 'ENTERPRISE'
-       max_activations,    -- 1
-       metadata            -- '{"owner": "Matin"}'::jsonb
-   ) VALUES (
-       'MATIN-STUDIO-2026',
-       true,
-       '2027-12-31 23:59:59+00',
-       'DEV',
-       1,
-       '{"owner": "Matin", "project": "MyApp"}'::jsonb
-   );
-   ```
-6. دکمه **Run** رو بزن
+1. Navigate to:  
+   https://supabase.com/dashboard/project/ecctqsbsofriwgimnwvb/editor
+2. Open **SQL Editor**
+3. Open the file `CREATE-LICENSE-GUIDE.sql`
+4. Copy one of the provided templates
+5. Update the required fields:
 
-✅ **تمام!** لایسنست آماده است.
+```sql
+INSERT INTO licenses (
+    license_key,        -- Unique license identifier (e.g., 'MYKEY-2026')
+    is_active,          -- Activation status (true = active)
+    expiry_date,        -- License expiration timestamp
+    license_type,       -- 'DEV', 'PRODUCTION', or 'ENTERPRISE'
+    max_activations,    -- Maximum number of allowed device activations
+    metadata            -- Additional structured metadata stored as JSONB
+) VALUES (
+    'MATIN-STUDIO-2026',
+    true,
+    '2027-12-31 23:59:59+00',
+    'DEV',
+    1,
+    '{"owner": "Matin", "project": "MyApp"}'::jsonb
+);
+```
+
+6. Click **Run**
+
+✅ The license will be created immediately.
 
 ---
 
-### روش 2️⃣: از Terminal با اسکریپت (سریع‌ترین)
+# Method 2️⃣: Using the Terminal Script (Fastest)
 
 ```bash
 cd /home/matin/Desktop/dev/IgniteStack-Enterprise/rust-gateway
 
-# اجازه اجرا بده
+# Grant execution permission
 chmod +x create-license.sh
 
-# ساخت لایسنس DEV ساده
+# Create a simple DEV license
 ./create-license.sh
 
-# ساخت لایسنس با کلید دلخواه
+# Create a license with a custom key
 ./create-license.sh --key MATIN-2026 --type DEV --days 365
 
-# ساخت لایسنس TRIAL برای مشتری
+# Generate a TRIAL license for a customer
 ./create-license.sh --type TRIAL --days 30 --customer "John Doe"
 
-# ساخت لایسنس ENTERPRISE با 10 activation
+# Create an ENTERPRISE license with 10 activations
 ./create-license.sh --type ENTERPRISE --max-activations 10 --customer "Big Corp"
 ```
 
-**خروجی:**
+Example Output:
+
 ```
 ╔═══════════════════════════════════════════════════╗
 ║   🎫 PixelStack License Generator                ║
@@ -76,12 +80,12 @@ DEV-20260215-A3F2B1
 
 ---
 
-### روش 3️⃣: از Supabase CLI (حرفه‌ای‌ترین)
+# Method 3️⃣: Using Supabase CLI (Advanced / Automated)
 
 ```bash
 cd /home/matin/Desktop/dev/IgniteStack-Enterprise/rust-gateway
 
-# ساخت لایسنس با SQL مستقیم
+# Create a license using direct SQL execution
 npx supabase db execute <<SQL
 INSERT INTO licenses (
     license_key,
@@ -103,9 +107,10 @@ SQL
 
 ---
 
-## 📝 Template‌های آماده
+# 📝 Ready‑to‑Use Templates
 
-### 🔧 لایسنس DEV (برای خودت)
+## 🔧 DEV License (Internal Development)
+
 ```sql
 INSERT INTO licenses (license_key, is_active, expiry_date, license_type, max_activations, metadata)
 VALUES (
@@ -118,7 +123,8 @@ VALUES (
 );
 ```
 
-### ⏰ لایسنس TRIAL (30 روزه)
+## ⏰ TRIAL License (30‑Day Evaluation)
+
 ```sql
 INSERT INTO licenses (license_key, is_active, expiry_date, license_type, metadata)
 VALUES (
@@ -130,7 +136,8 @@ VALUES (
 ) RETURNING license_key;
 ```
 
-### 🏢 لایسنس PRODUCTION (برای مشتری)
+## 🏢 PRODUCTION License (Customer Deployment)
+
 ```sql
 INSERT INTO licenses (license_key, is_active, expiry_date, license_type, metadata)
 VALUES (
@@ -142,7 +149,8 @@ VALUES (
 );
 ```
 
-### 🚀 لایسنس ENTERPRISE (چند دستگاه)
+## 🚀 ENTERPRISE License (Multi‑Device)
+
 ```sql
 INSERT INTO licenses (license_key, is_active, expiry_date, license_type, max_activations, metadata)
 VALUES (
@@ -150,16 +158,17 @@ VALUES (
     true,
     '2028-12-31 23:59:59+00',
     'ENTERPRISE',
-    10,  -- 10 دستگاه
+    10,
     '{"customer": "Big Corp", "features": ["full_access", "priority_support"]}'::jsonb
 );
 ```
 
 ---
 
-## 🔍 Query‌های کاربردی
+# 🔍 Useful Queries
 
-### مشاهده تمام لایسنس‌ها
+## List All Licenses
+
 ```sql
 SELECT 
     license_key,
@@ -172,21 +181,24 @@ FROM licenses
 ORDER BY created_at DESC;
 ```
 
-### لایسنس‌های فعال
+## Active Licenses
+
 ```sql
 SELECT license_key, license_type, expiry_date
 FROM licenses 
 WHERE is_active = true AND expiry_date > NOW();
 ```
 
-### لایسنس‌های منقضی شده
+## Expired Licenses
+
 ```sql
 SELECT license_key, expiry_date
 FROM licenses 
 WHERE expiry_date < NOW();
 ```
 
-### لایسنس‌هایی که activate نشدن
+## Licenses Not Yet Activated
+
 ```sql
 SELECT license_key, created_at
 FROM licenses 
@@ -195,30 +207,34 @@ WHERE hardware_id IS NULL;
 
 ---
 
-## 🛠️ مدیریت لایسنس‌ها
+# 🛠 License Management
 
-### تمدید لایسنس
+## Extend License Expiration
+
 ```sql
 UPDATE licenses 
 SET expiry_date = '2028-12-31 23:59:59+00'
 WHERE license_key = 'YOUR-LICENSE-KEY';
 ```
 
-### غیرفعال کردن
+## Deactivate License
+
 ```sql
 UPDATE licenses 
 SET is_active = false 
 WHERE license_key = 'YOUR-LICENSE-KEY';
 ```
 
-### Unbind کردن (برای transfer)
+## Unbind Hardware (License Transfer)
+
 ```sql
 UPDATE licenses 
 SET hardware_id = NULL, activated_at = NULL
 WHERE license_key = 'YOUR-LICENSE-KEY';
 ```
 
-### حذف لایسنس
+## Delete License
+
 ```sql
 DELETE FROM licenses 
 WHERE license_key = 'YOUR-LICENSE-KEY';
@@ -226,9 +242,10 @@ WHERE license_key = 'YOUR-LICENSE-KEY';
 
 ---
 
-## 🧪 تست لایسنس
+# 🧪 License Validation Testing
 
-### از Terminal
+## Using Terminal
+
 ```bash
 curl -X POST http://localhost:10101/validate-license \
   -H 'Content-Type: application/json' \
@@ -238,17 +255,20 @@ curl -X POST http://localhost:10101/validate-license \
   }'
 ```
 
-### از Frontend
-1. برو به: http://localhost:3000/admin-settings
-2. تب **Billing** → **License Management**
-3. لایسنس رو وارد کن
-4. کلیک روی **Validate License**
+## Using the Admin UI
+
+1. Navigate to:  
+   http://localhost:3000/admin-settings
+2. Open **Billing → License Management**
+3. Enter the license key
+4. Click **Validate License**
 
 ---
 
-## 📊 آمار و گزارش
+# 📊 Reporting and Analytics
 
-### تعداد لایسنس‌ها به تفکیک نوع
+## License Distribution by Type
+
 ```sql
 SELECT 
     license_type,
@@ -259,7 +279,8 @@ FROM licenses
 GROUP BY license_type;
 ```
 
-### آخرین validation‌ها
+## Recent Validation Attempts
+
 ```sql
 SELECT 
     license_key,
@@ -271,7 +292,8 @@ ORDER BY created_at DESC
 LIMIT 20;
 ```
 
-### نرخ موفقیت validation
+## Validation Success Rate
+
 ```sql
 SELECT 
     DATE(created_at) as date,
@@ -286,49 +308,86 @@ ORDER BY date DESC;
 
 ---
 
-## 💡 نکات مهم
+# 💡 Best Practices
 
-### ✅ فرمت کلید لایسنس
-- باید **منحصر به فرد** باشه
-- توصیه: `PREFIX-DATE-RANDOM`
-- مثال: `MATIN-20260215-ABC123`
+## License Key Format
 
-### ✅ تاریخ انقضا
-- همیشه UTC timezone استفاده کن: `+00`
-- Format: `YYYY-MM-DD HH:MI:SS+00`
-- مثال: `2027-12-31 23:59:59+00`
+- Must be **globally unique**
+- Recommended pattern:  
 
-### ✅ انواع لایسنس
-- **DEV**: برای توسعه
-- **TRIAL**: نسخه آزمایشی (معمولاً 30 روز)
-- **PRODUCTION**: محیط production
-- **ENTERPRISE**: سازمان‌های بزرگ
+```
+PREFIX-DATE-RANDOM
+```
 
-### ✅ Hardware Binding
-- اولین validation → hardware_id ذخیره می‌شه
-- بعدش فقط همون hardware میتونه استفاده کنه
-- برای transfer باید `hardware_id = NULL` کنی
+Example:
+
+```
+MATIN-20260215-ABC123
+```
 
 ---
 
-## 🎯 مثال‌های عملی
+## Expiration Date
 
-### مثال 1: لایسنس برای خودت
+Always store timestamps in **UTC timezone**.
+
+Format:
+
+```
+YYYY-MM-DD HH:MI:SS+00
+```
+
+Example:
+
+```
+2027-12-31 23:59:59+00
+```
+
+---
+
+## License Types
+
+DEV → Internal development usage  
+TRIAL → Time‑limited evaluation (typically 30 days)  
+PRODUCTION → Standard production deployment  
+ENTERPRISE → Multi‑device or organization‑wide license
+
+---
+
+## Hardware Binding
+
+- On the first successful validation, the `hardware_id` is stored.
+- Future validations must originate from the same hardware.
+- To transfer a license to another device, reset the binding:
+
+```
+hardware_id = NULL
+```
+
+---
+
+# 🎯 Practical Examples
+
+### Personal Development License
+
 ```bash
 ./create-license.sh --key MATIN-STUDIO-2026 --type DEV --days 365
 ```
 
-### مثال 2: لایسنس Trial برای مشتری
+### Trial License for Customer
+
 ```bash
 ./create-license.sh --type TRIAL --days 30 --customer "John Doe"
 ```
 
-### مثال 3: لایسنس Enterprise
+### Enterprise License
+
 ```bash
 ./create-license.sh --key BIGCORP-2026 --type ENTERPRISE --max-activations 10 --days 730 --customer "Big Corporation"
 ```
 
-### مثال 4: Bulk generation (10 لایسنس trial)
+### Bulk Generation (10 Trial Licenses)
+
 ```sql
 INSERT INTO licenses (license_key, is_active, expiry_date, license_type, metadata)
 SELECT 
@@ -343,28 +402,32 @@ RETURNING license_key;
 
 ---
 
-## ❓ سوالات متداول
+# ❓ FAQ
 
-**Q: چطور لایسنس رو test کنم؟**
+**How can I test a license?**
+
 ```bash
 curl -X POST http://localhost:10101/validate-license \
   -H 'Content-Type: application/json' \
   -d '{"license_key": "YOUR-KEY", "hardware_id": "test"}'
 ```
 
-**Q: چطور ببینم چند لایسنس دارم؟**
+**How can I count all licenses?**
+
 ```sql
 SELECT COUNT(*) FROM licenses;
 ```
 
-**Q: چطور لایسنس منقضی شده رو تمدید کنم؟**
+**How can I extend an expired license?**
+
 ```sql
 UPDATE licenses 
 SET expiry_date = NOW() + INTERVAL '1 year'
 WHERE license_key = 'YOUR-KEY';
 ```
 
-**Q: چطور لایسنس رو unbind کنم؟**
+**How can I unbind a license from hardware?**
+
 ```sql
 UPDATE licenses 
 SET hardware_id = NULL, activated_at = NULL
@@ -373,4 +436,4 @@ WHERE license_key = 'YOUR-KEY';
 
 ---
 
-**🎉 حالا آماده‌ای که لایسنس بسازی و مدیریتشون کنی!**
+🎉 Your license management workflow is now fully operational.

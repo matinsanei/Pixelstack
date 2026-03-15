@@ -1,6 +1,6 @@
-# 🏗️ Artemis Architecture - Client-Server Separation
+# 🏗️ Artemis Architecture – Client-Server Separation
 
-## 📐 معماری جدید (Backend/Frontend Split)
+## 📐 New Architecture (Backend/Frontend Split)
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -33,20 +33,20 @@
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-## 🎯 چرا این معماری؟
+## 🎯 Why This Architecture?
 
-### ❌ قبلاً (Monolithic):
-- Frontend و backend توی هم بودند
-- State فقط در browser
-- Code generation در client
-- مشکل برای scaling و collaboration
+### ❌ Before (Monolithic):
+- Frontend and backend were tightly coupled
+- State existed only in the browser
+- Code generation happened on the client
+- Difficult to scale and support collaboration
 
-### ✅ حالا (Client-Server):
-- **Frontend**: فقط UI و interaction
-- **Backend**: State management، code gen، persistence
-- **Scalable**: می‌شود چندین کاربر همزمان کار کنند
-- **Offline-capable**: با service worker
-- **API-first**: می‌شود CLI، Mobile App، VS Code Extension بسازیم
+### ✅ Now (Client-Server):
+- **Frontend**: UI and user interaction only
+- **Backend**: State management, code generation, persistence
+- **Scalable**: Multiple users can work simultaneously
+- **Offline-capable**: With service worker support
+- **API-first**: Enables CLI, Mobile App, and VS Code Extension
 
 ## 📡 API Communication
 
@@ -74,77 +74,77 @@ const { data } = await artemisAPI.generateCode(elements, {
 
 #### 1. Canvas Management
 ```bash
-GET    /api/canvas/state           # دریافت state
-POST   /api/canvas/state           # ذخیره state
-POST   /api/canvas/elements        # افزودن element
-PUT    /api/canvas/elements/:id    # ویرایش element
-DELETE /api/canvas/elements/:id    # حذف element
+GET    /api/canvas/state           # Retrieve state
+POST   /api/canvas/state           # Save state
+POST   /api/canvas/elements        # Add element
+PUT    /api/canvas/elements/:id    # Edit element
+DELETE /api/canvas/elements/:id    # Delete element
 POST   /api/canvas/undo            # Undo
-POST   /api/canvas/clear           # پاک کردن canvas
+POST   /api/canvas/clear           # Clear canvas
 ```
 
 #### 2. Code Generation
 ```bash
-POST /api/codegen/generate         # تولید کد React/Vue
-POST /api/codegen/generate-project # تولید پروژه کامل
+POST /api/codegen/generate         # Generate React/Vue code
+POST /api/codegen/generate-project # Generate a full project
 ```
 
 #### 3. Effects
 ```bash
-GET  /api/effects/list             # لیست effects
-GET  /api/effects/:id              # جزئیات effect
-POST /api/effects/apply            # اعمال effect
-POST /api/effects/custom           # ساخت custom effect
+GET  /api/effects/list             # List effects
+GET  /api/effects/:id              # Effect details
+POST /api/effects/apply            # Apply effect
+POST /api/effects/custom           # Create custom effect
 ```
 
 #### 4. Projects
 ```bash
-GET    /api/projects               # لیست پروژه‌ها
-GET    /api/projects/:id           # جزئیات پروژه
-POST   /api/projects               # ساخت پروژه جدید
-PUT    /api/projects/:id           # ویرایش پروژه
-DELETE /api/projects/:id           # حذف پروژه
-GET    /api/projects/:id/export    # Export پروژه
+GET    /api/projects               # List projects
+GET    /api/projects/:id           # Project details
+POST   /api/projects               # Create new project
+PUT    /api/projects/:id           # Update project
+DELETE /api/projects/:id           # Delete project
+GET    /api/projects/:id/export    # Export project
 ```
 
-## 🚀 راه‌اندازی
+## 🚀 Setup
 
-### 1. نصب Dependencies
+### 1. Install Dependencies
 ```bash
 cd cms-middleware
 pnpm install
 ```
 
-### 2. اجرای Backend
+### 2. Run Backend
 ```bash
-# فقط API
+# API only
 pnpm dev:api
 
-# یا از پوشه artemis-api
+# or from artemis-api folder
 cd apps/artemis-api
 pnpm dev
 ```
 
-Backend روی `http://localhost:3100` اجرا می‌شود
+Backend runs on `http://localhost:3100`
 
-### 3. اجرای Frontend
+### 3. Run Frontend
 ```bash
-# فقط Frontend
+# Frontend only
 pnpm dev
 
-# یا از پوشه artemis-electron
+# or from artemis-electron folder
 cd apps/artemis-electron
 pnpm start
 ```
 
-Frontend روی `http://localhost:5173` اجرا می‌شود
+Frontend runs on `http://localhost:5173`
 
-### 4. اجرای همزمان (Full Stack)
+### 4. Run Both (Full Stack)
 ```bash
 pnpm dev:full
 ```
 
-## 📦 ساختار پروژه
+## 📦 Project Structure
 
 ```
 cms-middleware/
@@ -153,12 +153,12 @@ cms-middleware/
 │   │   ├── src/
 │   │   │   ├── services/
 │   │   │   │   └── api.js        # ⭐ API Client
-│   │   │   ├── pages/            # صفحات UI
-│   │   │   ├── components/       # کامپوننت‌ها
+│   │   │   ├── pages/            # UI pages
+│   │   │   ├── components/       # Components
 │   │   │   └── App.pixelstack.jsx
 │   │   └── package.json
 │   │
-│   └── artemis-api/              # ⭐ Backend API (جدید)
+│   └── artemis-api/              # ⭐ Backend API (new)
 │       ├── src/
 │       │   ├── server.js         # Express server
 │       │   └── routes/
@@ -170,10 +170,10 @@ cms-middleware/
 │       └── README.md
 │
 └── packages/
-    ├── artemis-core/             # هسته اصلی (مشترک)
-    ├── artemis-codegen/          # تولید کد (مشترک)
-    ├── artemis-effects/          # افکت‌ها (مشترک)
-    └── artemis-shaders/          # شیدرها (مشترک)
+    ├── artemis-core/             # Core engine (shared)
+    ├── artemis-codegen/          # Code generation (shared)
+    ├── artemis-effects/          # Effects (shared)
+    └── artemis-shaders/          # Shaders (shared)
 ```
 
 ## 🔄 Data Flow
@@ -200,7 +200,7 @@ React State Update
 UI Re-render
 ```
 
-## 🎨 مثال عملی: افزودن Element
+## 🎨 Practical Example: Adding an Element
 
 ### Frontend (React):
 ```jsx
@@ -246,21 +246,21 @@ router.post('/elements', (req, res) => {
 });
 ```
 
-## 🔮 آینده (Roadmap)
+## 🔮 Future (Roadmap)
 
-### فاز 1: ✅ جدا کردن Backend (الان)
+### Phase 1: ✅ Backend Separation (Current)
 - [x] Express API server
 - [x] REST endpoints
 - [x] API client
 - [x] In-memory storage
 
-### فاز 2: 🔄 Persistence (بعدی)
+### Phase 2: 🔄 Persistence (Next)
 - [ ] PostgreSQL integration
 - [ ] Redis caching
 - [ ] File storage (S3/MinIO)
 - [ ] Database migrations
 
-### فاز 3: 🚀 Advanced Features
+### Phase 3: 🚀 Advanced Features
 - [ ] WebSocket (real-time collaboration)
 - [ ] Authentication & Authorization (JWT)
 - [ ] Multi-user projects
@@ -268,23 +268,23 @@ router.post('/elements', (req, res) => {
 - [ ] API rate limiting
 - [ ] GraphQL API
 
-### فاز 4: 🌐 Ecosystem
+### Phase 4: 🌐 Ecosystem
 - [ ] CLI tool (`artemis-cli`)
 - [ ] VS Code extension
 - [ ] Mobile app (React Native)
 - [ ] Desktop app (Tauri)
 
-## 📊 مقایسه قبل/بعد
+## 📊 Before/After Comparison
 
-| ویژگی | قبل (Monolithic) | بعد (Client-Server) |
+| Feature | Before (Monolithic) | After (Client-Server) |
 |-------|-----------------|---------------------|
-| State | فقط browser | Server + Sync |
+| State | Browser only | Server + Sync |
 | Code Gen | Client-side | Server-side |
-| Collaboration | ❌ | ✅ (آینده) |
-| Mobile Support | ❌ | ✅ (با API) |
-| CLI Tool | ❌ | ✅ (ممکن) |
-| Scaling | محدود | Horizontal |
-| Offline | ✅ | ✅ (با sync) |
+| Collaboration | ❌ | ✅ (Future) |
+| Mobile Support | ❌ | ✅ (via API) |
+| CLI Tool | ❌ | ✅ (Possible) |
+| Scaling | Limited | Horizontal |
+| Offline | ✅ | ✅ (with sync) |
 
 ## 🔧 Environment Variables
 
@@ -300,16 +300,16 @@ NODE_ENV=development
 FRONTEND_URL=http://localhost:5173
 ```
 
-## ✨ مزایای این معماری
+## ✨ Advantages of This Architecture
 
-1. **Separation of Concerns**: Frontend فقط UI، Backend فقط logic
-2. **Scalability**: Backend را می‌شود scale کرد
-3. **Security**: Logic حساس در server
-4. **Multi-platform**: یک API، چندین client (Web, Mobile, CLI)
-5. **Team Collaboration**: Frontend و Backend teams جدا کار می‌کنند
-6. **Testing**: Backend را جدا test کردن آسان‌تر است
-7. **Future-proof**: آماده برای features بزرگ (collaboration، auth، ...)
+1. **Separation of Concerns**: Frontend handles UI, backend handles logic  
+2. **Scalability**: Backend can be scaled independently  
+3. **Security**: Sensitive logic remains on the server  
+4. **Multi-platform**: One API, multiple clients (Web, Mobile, CLI)  
+5. **Team Collaboration**: Frontend and backend teams can work independently  
+6. **Testing**: Backend testing becomes easier when isolated  
+7. **Future-proof**: Ready for large features (collaboration, auth, etc.)
 
 ---
 
-**تمام! 🎉 حالا Artemis یک معماری enterprise-grade داره!**
+**Done! 🎉 Artemis now has an enterprise-grade architecture!**

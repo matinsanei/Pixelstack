@@ -1,137 +1,152 @@
-# 🚀 راه‌اندازی سریع - Quick Start Guide
+```markdown
+# 🚀 Quick Start Guide
 
-## مرحله 1: آماده‌سازی (5 دقیقه)
+## Step 1: Preparation (5 minutes)
 
 ```bash
 cd /home/matin/PixelStack/database-infrastructure
 
-# کپی فایل محیطی
+# Copy environment configuration file
 cp .env.example .env
 
-# ویرایش پسوردها (اختیاری برای تست)
+# Edit passwords if needed (optional for testing)
 nano .env
 ```
 
-## مرحله 2: راه‌اندازی خودکار (10-15 دقیقه)
+## Step 2: Automated Infrastructure Startup (10–15 minutes)
 
 ```bash
-# راه‌اندازی تمام سرویس‌ها
+# Start all services
 ./start.sh
 ```
 
-این اسکریپت به طور خودکار:
-- ✅ Docker images را pull می‌کند
-- ✅ تمام سرویس‌ها را start می‌کند
-- ✅ سلامت سرویس‌ها را چک می‌کند
-- ✅ اطلاعات دسترسی را نمایش می‌دهد
+This script automatically:
 
-## مرحله 3: تست سلامت
+- ✅ Pulls required Docker images
+- ✅ Starts all infrastructure services
+- ✅ Performs service health checks
+- ✅ Displays access credentials and service endpoints
+
+## Step 3: Verify System Health
 
 ```bash
-# بررسی وضعیت سرویس‌ها
+# Check the health status of all services
 ./health-check.sh
 ```
 
-## مرحله 4: دسترسی به پنل‌های مدیریتی
+## Step 4: Access Management Dashboards
 
-| پنل | آدرس | کاربر | پسورد |
-|-----|------|-------|-------|
-| **Grafana** | http://localhost:3000 | admin | (از .env) |
-| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (از .env) |
+| Panel | URL | Username | Password |
+|------|------|------|------|
+| **Grafana** | http://localhost:3000 | admin | (from `.env`) |
+| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (from `.env`) |
 | **Redis Commander** | http://localhost:8081 | - | - |
-| **MinIO Console** | http://localhost:9001 | minioadmin | (از .env) |
+| **MinIO Console** | http://localhost:9001 | minioadmin | (from `.env`) |
 | **Prometheus** | http://localhost:9090 | - | - |
 
-## دستورات مفید
+## Useful Commands
 
-### مشاهده لاگ‌ها
+### View Logs
+
 ```bash
-# تمام سرویس‌ها
+# All services
 docker compose -f docker-compose.db.yml logs -f
 
-# یک سرویس خاص
+# Specific service
 docker compose -f docker-compose.db.yml logs -f postgres-primary
 ```
 
-### بررسی وضعیت
+### Check Service Status
+
 ```bash
 docker compose -f docker-compose.db.yml ps
 ```
 
-### متوقف کردن
+### Stop Infrastructure
+
 ```bash
 docker compose -f docker-compose.db.yml down
 ```
 
-### ری‌استارت یک سرویس
+### Restart a Specific Service
+
 ```bash
 docker compose -f docker-compose.db.yml restart postgres-primary
 ```
 
 ### Backup
+
 ```bash
 ./backup.sh
 ```
 
-## اتصال به دیتابیس‌ها
+## Database Connections
 
 ### PostgreSQL (via PgBouncer)
+
 ```
 Host: localhost
 Port: 6432
 Database: pixelstack_db
 User: pixelstack
-Password: (از .env)
+Password: (from .env)
 ```
 
 ### Redis
+
 ```
 Host: localhost
 Port: 6379
-Password: (از .env)
+Password: (from .env)
 ```
 
 ### ClickHouse
+
 ```
 Host: localhost
 Port: 8123 (HTTP) / 9000 (Native)
 User: pixelstack
-Password: (از .env)
+Password: (from .env)
 ```
 
 ### MinIO (S3 API)
+
 ```
 Endpoint: http://localhost:9000
 Access Key: minioadmin
-Secret Key: (از .env)
+Secret Key: (from .env)
 ```
 
-## عیب‌یابی سریع
+## Quick Troubleshooting
 
-### PostgreSQL رو نمی‌بینی؟
+### PostgreSQL Not Responding?
+
 ```bash
 docker logs pixelstack_postgres_primary
 ```
 
-### Redis خطا می‌ده؟
+### Redis Returning Errors?
+
 ```bash
 docker exec -it pixelstack_redis_master redis-cli -a "PASSWORD" INFO
 ```
 
-### MinIO کار نمی‌کنه؟
+### MinIO Not Working?
+
 ```bash
 curl http://localhost:9000/minio/health/live
 ```
 
-## مراحل بعدی
+## Next Steps
 
-1. ✅ راه‌اندازی زیرساخت (✓ تکمیل شد)
-2. 🔄 مهاجرت داده‌ها از MongoDB/SQLite
-3. 🔗 اتصال Application به دیتابیس جدید
-4. 📊 تنظیم Grafana Dashboards
-5. 🔐 تغییر پسوردها برای Production
-6. 📦 راه‌اندازی Backup خودکار
+1. ✅ **Infrastructure Deployment** (completed)
+2. 🔄 **Data Migration from MongoDB/SQLite**
+3. 🔗 **Connect the Application to the New Database Stack**
+4. 📊 **Configure Grafana Dashboards**
+5. 🔐 **Update Credentials for Production**
+6. 📦 **Configure Automated Backup**
 
 ---
 
-**🎯 سیستم آماده است! می‌تونی شروع کنی به استفاده.**
+**🎯 The system is ready. You can start using the infrastructure now.**
+```

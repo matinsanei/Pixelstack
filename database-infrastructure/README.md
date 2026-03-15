@@ -1,12 +1,12 @@
 # 🚀 Enterprise Database Infrastructure
 
-## معماری یکپارچه دیتابیس برای 100,000+ کاربر همزمان
+## Unified Database Architecture for 100,000+ Concurrent Users
 
-این پروژه یک معماری **Production-Ready** و **Enterprise-Grade** برای دیتابیس فروشگاه اینترنتی است که برای پشتیبانی از 100,000+ کاربر همزمان طراحی شده.
+This project provides a **Production-Ready** and **Enterprise-Grade** database architecture designed to support large-scale e‑commerce workloads with **100,000+ concurrent users**.
 
 ---
 
-## 📊 معماری کلی
+## 📊 Overall Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -60,82 +60,82 @@
 
 ---
 
-## ⚡ مشخصات فنی
+## ⚡ Technical Specifications
 
 ### PostgreSQL 16 Cluster
-- **Primary**: 1 Master node for all write operations
-- **Replicas**: 2 Read replicas for load balancing
-- **Replication**: Streaming replication with WAL
-- **Connection Pooling**: PgBouncer (10,000 concurrent connections)
-- **Memory**: 4GB shared buffers, 12GB effective cache
+- **Primary**: Single master node handling all write operations
+- **Replicas**: Two read replicas for horizontal read scaling
+- **Replication**: Streaming replication using WAL
+- **Connection Pooling**: PgBouncer (supports up to 10,000 concurrent connections)
+- **Memory Configuration**: 4GB shared buffers, 12GB effective cache
 - **Extensions**: uuid-ossp, pgcrypto, pg_trgm, pg_stat_statements
-- **Performance**: Optimized for SSD with parallel queries
+- **Performance**: Tuned for SSD storage with parallel query execution
 
 ### Redis Sentinel Cluster
-- **Master**: 1 Master node (4GB memory)
-- **Replicas**: 2 Replica nodes for high availability
-- **Sentinels**: 3 Sentinel nodes for automatic failover
-- **Persistence**: AOF + RDB snapshots
+- **Master**: One master node (4GB memory)
+- **Replicas**: Two replicas for high availability
+- **Sentinels**: Three sentinel nodes responsible for automated failover
+- **Persistence**: AOF + RDB snapshot persistence
 - **Eviction Policy**: allkeys-lru
-- **Use Cases**: Caching, sessions, queues
+- **Use Cases**: Caching, session storage, background queues
 
 ### ClickHouse Cluster
-- **Shards**: 2 shards for horizontal scaling
-- **Replication**: Each shard has a replica
+- **Shards**: Two shards enabling horizontal scalability
+- **Replication**: Each shard includes a replica for fault tolerance
 - **Memory**: 8GB per node
-- **Compression**: LZ4 compression
-- **Use Cases**: Analytics, reports, logs
+- **Compression**: LZ4 compression for high‑performance analytics
+- **Use Cases**: Analytical workloads, reporting, and log processing
 
 ### MinIO Cluster
-- **Nodes**: 4 nodes in distributed mode
-- **Erasure Coding**: 2+2 (50% storage efficiency)
-- **Load Balancer**: Nginx for request distribution
-- **Use Cases**: Images, videos, file uploads
+- **Nodes**: Four nodes operating in distributed mode
+- **Erasure Coding**: 2+2 configuration (50% storage efficiency)
+- **Load Balancer**: Nginx used for request distribution
+- **Use Cases**: Product images, media files, and user uploads
 
 ### Monitoring
-- **Prometheus**: Metrics collection
-- **Grafana**: Visualization dashboards
-- **Exporters**: PostgreSQL, Redis exporters
-- **Alerts**: Critical alerts via Prometheus
+- **Prometheus**: Metrics collection and time‑series storage
+- **Grafana**: Visualization dashboards and monitoring UI
+- **Exporters**: PostgreSQL and Redis exporters
+- **Alerts**: Critical alerting via Prometheus rules
 
 ---
 
-## 🚀 راه‌اندازی سریع
+## 🚀 Quick Start
 
-### پیش‌نیازها
+### Prerequisites
 ```bash
 # Docker & Docker Compose
 docker --version  # >= 24.0
 docker compose version  # >= 2.20
 
-# حداقل سخت‌افزار توصیه شده:
+# Recommended minimum hardware:
 # - CPU: 8+ cores
 # - RAM: 32GB+
 # - Storage: 500GB+ SSD
 # - Network: 1Gbps+
 ```
 
-### مرحله 1: تنظیمات اولیه
+### Step 1: Initial Configuration
 ```bash
 cd /home/matin/PixelStack/database-infrastructure
 
-# کپی فایل .env
+# Copy environment configuration
 cp .env.example .env
 
-# ویرایش پسوردها (مهم!)
+# Update credentials and environment variables (important)
 nano .env
 ```
 
-### مرحله 2: راه‌اندازی کامل زیرساخت
+### Step 2: Start the Full Infrastructure
 ```bash
-# بیلد و اجرای تمام سرویس‌ها
+# Build and start all services
 docker compose -f docker-compose.db.yml up -d
 
-# بررسی وضعیت
+# Verify container status
 docker compose -f docker-compose.db.yml ps
 ```
 
-### مرحله 3: تست سلامت سرویس‌ها
+### Step 3: Service Health Checks
 ```bash
 # PostgreSQL
 docker exec -it pixelstack_postgres_primary psql -U pixelstack -d pixelstack_db -c "SELECT version();"
@@ -152,11 +152,11 @@ curl http://localhost:9000/minio/health/live
 
 ---
 
-## 🔌 اتصال به دیتابیس‌ها
+## 🔌 Database Connections
 
 ### PostgreSQL
 
-**اتصال از Application:**
+**Application Connection Example:**
 ```javascript
 // Primary (Write)
 const primaryPool = new Pool({
@@ -165,7 +165,7 @@ const primaryPool = new Pool({
   database: 'pixelstack_db',
   user: 'app_user',
   password: 'app_user_secure_password',
-  max: 100, // PgBouncer handles pooling
+  max: 100, // PgBouncer manages connection pooling
 });
 
 // Replica (Read) - Load Balanced
@@ -179,7 +179,7 @@ const replicaPool = new Pool({
 });
 ```
 
-**Connection String:**
+**Connection Strings:**
 ```
 # Primary (via PgBouncer)
 postgresql://app_user:password@pgbouncer:6432/pixelstack_db
@@ -193,7 +193,7 @@ postgresql://readonly_user:password@postgres-replica-1:5432/pixelstack_db
 
 ### Redis
 
-**اتصال با Sentinel (توصیه می‌شود):**
+**Recommended Connection Using Sentinel:**
 ```javascript
 const Redis = require('ioredis');
 
@@ -209,7 +209,7 @@ const redis = new Redis({
 });
 ```
 
-**اتصال مستقیم:**
+**Direct Connection:**
 ```javascript
 const redis = new Redis({
   host: 'redis-master',
@@ -250,82 +250,84 @@ const s3 = new AWS.S3({
 
 ---
 
-## 📈 مانیتورینگ و مدیریت
+## 📈 Monitoring & Management
 
-### دسترسی به پنل‌های مدیریتی
+### Access to Management Panels
 
-| سرویس | آدرس | کاربر | پسورد |
+| Service | URL | Username | Password |
 |-------|------|-------|-------|
-| **Grafana** | http://localhost:3000 | admin | (از .env) |
+| **Grafana** | http://localhost:3000 | admin | (from .env) |
 | **Prometheus** | http://localhost:9090 | - | - |
-| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (از .env) |
+| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (from .env) |
 | **Redis Commander** | http://localhost:8081 | - | - |
-| **MinIO Console** | http://localhost:9001 | minioadmin | (از .env) |
+| **MinIO Console** | http://localhost:9001 | minioadmin | (from .env) |
 
 ### Grafana Dashboards
 
-پس از ورود به Grafana:
-1. رفتن به **Dashboards** → **Import**
-2. استفاده از ID های زیر:
-   - PostgreSQL: `9628`
-   - Redis: `11835`
-   - ClickHouse: `14999`
+After logging into Grafana:
+
+1. Navigate to **Dashboards → Import**
+2. Import dashboards using the following IDs:
+
+- PostgreSQL: `9628`
+- Redis: `11835`
+- ClickHouse: `14999`
 
 ---
 
-## 🔧 عملیات مدیریتی
+## 🔧 Administrative Operations
 
-### Backup PostgreSQL
+### PostgreSQL Backup
 
 ```bash
-# Full backup of primary
+# Full backup of the primary database
 docker exec pixelstack_postgres_primary pg_dump -U pixelstack pixelstack_db > backup_$(date +%Y%m%d_%H%M%S).sql
 
-# Backup with compression
+# Compressed backup format
 docker exec pixelstack_postgres_primary pg_dump -U pixelstack -Fc pixelstack_db > backup_$(date +%Y%m%d_%H%M%S).dump
 ```
 
-### Restore PostgreSQL
+### PostgreSQL Restore
 
 ```bash
-# Restore from SQL
+# Restore from SQL file
 docker exec -i pixelstack_postgres_primary psql -U pixelstack pixelstack_db < backup.sql
 
-# Restore from dump
+# Restore from compressed dump
 docker exec -i pixelstack_postgres_primary pg_restore -U pixelstack -d pixelstack_db backup.dump
 ```
 
 ### Redis Backup
 
 ```bash
-# Trigger save
+# Trigger a manual snapshot
 docker exec pixelstack_redis_master redis-cli -a "YOUR_PASSWORD" SAVE
 
-# Copy RDB file
+# Copy the generated RDB file
 docker cp pixelstack_redis_master:/data/dump.rdb ./redis_backup_$(date +%Y%m%d).rdb
 ```
 
 ### Scale Services
 
 ```bash
-# اضافه کردن replica جدید PostgreSQL
+# Add an additional PostgreSQL replica
 docker compose -f docker-compose.db.yml up -d --scale postgres-replica=3
 
-# اضافه کردن MinIO node
-# (نیاز به تغییر کانفیگ)
+# Add additional MinIO nodes
+# (requires configuration updates)
 ```
 
 ---
 
-## 🎯 بهینه‌سازی عملکرد
+## 🎯 Performance Optimization
 
 ### PostgreSQL Tuning
 
 ```sql
--- فعال‌سازی pg_stat_statements
+-- Enable pg_stat_statements extension
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 
--- مشاهده slow queries
+-- Identify slow queries
 SELECT 
   query,
   calls,
@@ -336,28 +338,28 @@ WHERE mean_exec_time > 100
 ORDER BY mean_exec_time DESC
 LIMIT 20;
 
--- ایجاد index برای بهبود عملکرد
+-- Create indexes to improve query performance
 CREATE INDEX CONCURRENTLY idx_table_column ON schema.table(column);
 ```
 
 ### Redis Optimization
 
 ```bash
-# بررسی استفاده از memory
+# Inspect memory usage
 docker exec pixelstack_redis_master redis-cli -a "PASSWORD" INFO memory
 
-# مشاهده slow log
+# Review slow query log
 docker exec pixelstack_redis_master redis-cli -a "PASSWORD" SLOWLOG GET 10
 
-# پاک کردن expired keys
+# Remove expired keys
 docker exec pixelstack_redis_master redis-cli -a "PASSWORD" --scan --pattern "expired:*" | xargs redis-cli -a "PASSWORD" DEL
 ```
 
 ---
 
-## 🔐 امنیت
+## 🔐 Security
 
-### تغییر پسوردها
+### Changing Credentials
 
 ```bash
 # PostgreSQL
@@ -368,65 +370,67 @@ ALTER USER pixelstack WITH PASSWORD 'new_secure_password';
 docker exec pixelstack_redis_master redis-cli -a "OLD_PASSWORD" CONFIG SET requirepass "NEW_PASSWORD"
 ```
 
-### فعال‌سازی SSL/TLS
+### Enabling SSL/TLS
 
-برای production، حتماً SSL/TLS را فعال کنید:
-- PostgreSQL: تنظیم `ssl = on` و اضافه کردن certificates
-- Redis: استفاده از `redis-tls`
-- MinIO: فعال‌سازی HTTPS
+For production environments, SSL/TLS must be enabled:
+
+- PostgreSQL: enable `ssl = on` and configure certificates
+- Redis: deploy using `redis-tls`
+- MinIO: enable HTTPS endpoints
 
 ---
 
-## 📊 ظرفیت و مقیاس‌پذیری
+## 📊 Capacity & Scalability
 
-### حدود توان فعلی
+### Current Capacity Estimates
 
-| متریک | مقدار |
+| Metric | Value |
 |-------|-------|
 | **Concurrent Users** | 100,000+ |
 | **Requests/Second** | 50,000+ |
 | **Database Connections** | 10,000 (via PgBouncer) |
 | **Redis Operations/Sec** | 100,000+ |
-| **Storage Capacity** | چندین ترابایت |
+| **Storage Capacity** | Multiple terabytes |
 
-### گسترش افقی
+### Horizontal Scaling Strategy
 
-برای افزایش ظرفیت:
-1. **PostgreSQL**: اضافه کردن replica بیشتر
-2. **Redis**: استفاده از Redis Cluster
-3. **ClickHouse**: اضافه کردن shard جدید
-4. **MinIO**: اضافه کردن node بیشتر
+To increase capacity:
+
+1. **PostgreSQL** → Add additional read replicas
+2. **Redis** → Migrate to Redis Cluster
+3. **ClickHouse** → Add additional shards
+4. **MinIO** → Add more storage nodes
 
 ---
 
-## 🆘 عیب‌یابی
+## 🆘 Troubleshooting
 
 ### PostgreSQL Issues
 
 ```bash
-# بررسی logs
+# Inspect container logs
 docker logs pixelstack_postgres_primary -f
 
-# بررسی replication status
+# Check replication status
 docker exec pixelstack_postgres_primary psql -U pixelstack -c "SELECT * FROM pg_stat_replication;"
 
-# بررسی connection count
+# Monitor active connections
 docker exec pixelstack_postgres_primary psql -U pixelstack -c "SELECT count(*) FROM pg_stat_activity;"
 ```
 
 ### Redis Issues
 
 ```bash
-# بررسی sentinel status
+# Check Sentinel cluster status
 docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL masters
 
-# بررسی replication
+# Check replication state
 docker exec pixelstack_redis_master redis-cli -a "PASSWORD" INFO replication
 ```
 
 ---
 
-## 📝 لاگ‌ها
+## 📝 Logs
 
 ```bash
 # PostgreSQL
@@ -441,31 +445,32 @@ docker logs pixelstack_clickhouse_shard1 --tail 100 -f
 # MinIO
 docker logs pixelstack_minio_1 --tail 100 -f
 
-# تمام سرویس‌ها
+# All services
 docker compose -f docker-compose.db.yml logs -f
 ```
 
 ---
 
-## 🎉 مراحل بعدی
+## 🎉 Next Steps
 
-1. ✅ **راه‌اندازی زیرساخت** (فعلی)
-2. 🔄 **مهاجرت داده‌ها** (فاز بعد)
-3. 🔗 **یکپارچه‌سازی با Application**
-4. 📊 **تنظیم Monitoring & Alerting**
-5. 🔐 **پیاده‌سازی Security Best Practices**
-6. 🚀 **Load Testing & Optimization**
-7. 📦 **Backup & Disaster Recovery**
-
----
-
-## 📞 پشتیبانی
-
-برای مشکلات و سوالات:
-- Issues در GitHub
-- Documentation: این README
-- Monitoring: Grafana dashboards
+1. ✅ **Infrastructure Deployment** (current phase)
+2. 🔄 **Data Migration**
+3. 🔗 **Application Integration**
+4. 📊 **Monitoring & Alerting Configuration**
+5. 🔐 **Security Hardening**
+6. 🚀 **Load Testing & Performance Optimization**
+7. 📦 **Backup & Disaster Recovery Strategy**
 
 ---
 
-**🎯 این زیرساخت آماده پشتیبانی از 100,000+ کاربر همزمان است!**
+## 📞 Support
+
+For issues or questions:
+
+- GitHub Issues
+- Project Documentation (this README)
+- Monitoring insights via Grafana dashboards
+
+---
+
+**🎯 This infrastructure is designed to reliably support 100,000+ concurrent users.**

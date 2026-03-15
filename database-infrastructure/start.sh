@@ -1,17 +1,17 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════
 # Database Infrastructure Quick Start Script
-# راه‌اندازی خودکار تمام سرویس‌های دیتابیس
+# Automated initialization and startup for all database services
 # ═══════════════════════════════════════════════════════════════════
 
 set -e
 
-# رنگ‌ها برای خروجی
+# Terminal color definitions for formatted output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+NC='\033[0m' # Reset color
 
 echo -e "${BLUE}"
 echo "═══════════════════════════════════════════════════════════════════"
@@ -19,13 +19,14 @@ echo "   🚀 Database Infrastructure Setup - PixelStack E-commerce"
 echo "═══════════════════════════════════════════════════════════════════"
 echo -e "${NC}"
 
-# بررسی Docker
+# Verify Docker installation
 echo -e "${YELLOW}🔍 Checking prerequisites...${NC}"
 if ! command -v docker &> /dev/null; then
     echo -e "${RED}❌ Docker is not installed!${NC}"
     exit 1
 fi
 
+# Verify Docker Compose availability
 if ! command -v docker compose &> /dev/null; then
     echo -e "${RED}❌ Docker Compose is not installed!${NC}"
     exit 1
@@ -33,7 +34,7 @@ fi
 
 echo -e "${GREEN}✅ Docker & Docker Compose are installed${NC}"
 
-# بررسی فایل .env
+# Validate presence of environment configuration file
 if [ ! -f .env ]; then
     echo -e "${YELLOW}⚠️  .env file not found. Creating from example...${NC}"
     cp .env.example .env
@@ -42,7 +43,7 @@ if [ ! -f .env ]; then
     read -p "Press Enter to continue with default values for testing..."
 fi
 
-# ایجاد دایرکتوری‌های لازم
+# Create required directory structure for service configuration and data
 echo -e "${YELLOW}📁 Creating required directories...${NC}"
 mkdir -p postgres/config postgres/scripts postgres/init
 mkdir -p redis
@@ -51,19 +52,19 @@ mkdir -p minio
 mkdir -p monitoring/prometheus/alerts monitoring/grafana/dashboards monitoring/grafana/datasources
 echo -e "${GREEN}✅ Directories created${NC}"
 
-# دادن permission به اسکریپت setup-replica
+# Grant execution permission to the PostgreSQL replica setup script
 chmod +x postgres/scripts/setup-replica.sh
 
-# Pull کردن ایمیج‌ها
+# Pull required Docker images for all services
 echo -e "${YELLOW}📦 Pulling Docker images (this may take a few minutes)...${NC}"
 docker compose -f docker-compose.db.yml pull -q > /dev/null 2>&1 && echo -e "${GREEN}✅ Images pulled successfully${NC}" || echo -e "${RED}⚠️  Some images may already exist${NC}"
 
-# راه‌اندازی سرویس‌ها
+# Start all database infrastructure services
 echo -e "${YELLOW}🚀 Starting database infrastructure...${NC}"
 echo -e "${YELLOW}⏳ Creating volumes and starting containers (this will take 30-60 seconds)...${NC}"
 echo ""
 
-# استفاده از --quiet-pull و فیلتر کردن output
+# Start services while filtering verbose Docker output for cleaner logs
 docker compose -f docker-compose.db.yml up -d 2>&1 | \
     grep -v "Pulling" | \
     grep -v "Waiting" | \
@@ -76,11 +77,11 @@ docker compose -f docker-compose.db.yml up -d 2>&1 | \
 
 echo ""
 
-# انتظار برای آماده شدن سرویس‌ها
+# Allow time for services to fully initialize
 echo -e "${YELLOW}⏳ Waiting for services to be ready...${NC}"
 sleep 30
 
-# بررسی وضعیت سرویس‌ها
+# Display container status for all database services
 echo -e "${BLUE}"
 echo "═══════════════════════════════════════════════════════════════════"
 echo "   📊 Services Status"
@@ -89,14 +90,14 @@ echo -e "${NC}"
 
 docker compose -f docker-compose.db.yml ps
 
-# تست اتصال به سرویس‌ها
+# Perform basic connectivity checks for core services
 echo -e "${BLUE}"
 echo "═══════════════════════════════════════════════════════════════════"
 echo "   🔍 Testing Service Connections"
 echo "═══════════════════════════════════════════════════════════════════"
 echo -e "${NC}"
 
-# PostgreSQL
+# PostgreSQL health check
 echo -e "${YELLOW}Testing PostgreSQL...${NC}"
 if docker exec pixelstack_postgres_primary pg_isready -U pixelstack > /dev/null 2>&1; then
     echo -e "${GREEN}✅ PostgreSQL Primary is ready${NC}"
@@ -104,7 +105,7 @@ else
     echo -e "${RED}❌ PostgreSQL Primary is not ready${NC}"
 fi
 
-# Redis
+# Redis connectivity test
 echo -e "${YELLOW}Testing Redis...${NC}"
 if docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" ping > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Redis Master is ready${NC}"
@@ -112,7 +113,7 @@ else
     echo -e "${RED}❌ Redis Master is not ready${NC}"
 fi
 
-# MinIO
+# MinIO health endpoint check
 echo -e "${YELLOW}Testing MinIO...${NC}"
 if curl -s http://localhost:9000/minio/health/live > /dev/null 2>&1; then
     echo -e "${GREEN}✅ MinIO is ready${NC}"
@@ -120,7 +121,7 @@ else
     echo -e "${RED}❌ MinIO is not ready (may take a few more seconds)${NC}"
 fi
 
-# نمایش اطلاعات دسترسی
+# Display service access information
 echo -e "${BLUE}"
 echo "═══════════════════════════════════════════════════════════════════"
 echo "   🎉 Setup Complete! Access Information:"

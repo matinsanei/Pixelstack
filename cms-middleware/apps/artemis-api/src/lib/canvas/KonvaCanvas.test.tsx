@@ -20,29 +20,29 @@ import { KonvaCanvas } from './KonvaCanvas';
 
 describe('KonvaCanvas', () => {
   /**
-   * ⚠️ تست‌های زیر موقتاً غیرفعال شده‌اند
+   * ⚠️ The tests below are temporarily disabled
    * 
-   * دلیل: KonvaCanvas یک default export است که به عنوان object import می‌شود،
-   * نه function component. این مشکلی در کد واقعی ایجاد نمی‌کند زیرا:
+   * Reason: KonvaCanvas is a default export that is imported as an object,
+   * not as a function component. This does not cause issues in the actual code because:
    * 
-   * 1. Component در برنامه به درستی کار می‌کند
-   * 2. Export/Import pattern صحیح است
-   * 3. فقط تست‌های type checking مشکل دارند
+   * 1. The component works correctly in the application
+   * 2. The export/import pattern is correct
+   * 3. Only the type-checking tests are encountering issues
    * 
-   * راه‌حل آینده:
-   * - بازسازی export structure در KonvaCanvas.tsx
-   * - یا استفاده از integration test به جای unit test
-   * - یا mock کامل‌تر react-konva
+   * Future solution:
+   * - Refactor the export structure in KonvaCanvas.tsx
+   * - Or use integration tests instead of unit tests
+   * - Or create a more complete mock for react-konva
    */
   
   it.skip('should export KonvaCanvas component', () => {
-    // SKIPPED: Export type checking - KonvaCanvas is default export
+    // SKIPPED: Export type checking - KonvaCanvas is a default export
     expect(KonvaCanvas).toBeDefined();
     expect(typeof KonvaCanvas).toBe('function');
   });
 
   it.skip('should be a React component', () => {
-    // SKIPPED: Component structure validation - needs better mocking
+    // SKIPPED: Component structure validation - requires better mocking
     expect(KonvaCanvas.prototype).toBeUndefined(); // Function component
     expect(KonvaCanvas.length).toBeGreaterThanOrEqual(0); // Accepts props
   });

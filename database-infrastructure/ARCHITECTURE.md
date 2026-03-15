@@ -1,64 +1,64 @@
-# 📋 خلاصه معماری دیتابیس - PixelStack E-commerce
+# 📋 Database Architecture Summary – PixelStack E-commerce
 
-## 🎯 هدف طراحی
-معماری یکپارچه دیتابیس برای پشتیبانی از **100,000+ کاربر همزمان** در یک پلتفرم فروشگاه اینترنتی
+## 🎯 Design Goal
+A unified database architecture to support **100,000+ concurrent users** on an e-commerce platform.
 
 ---
 
-## 🏗️ اجزای معماری
+## 🏗️ Architecture Components
 
 ### 1️⃣ PostgreSQL 16 Cluster (Primary Database)
-**نقش**: دیتابیس اصلی برای تمام داده‌های تراکنشی
+**Role**: Main database for all transactional data.
 
-**ساختار**:
-- ✅ 1 × Primary (Master) - Write Operations
-- ✅ 2 × Replica (Read-only) - Read Operations  
-- ✅ 1 × PgBouncer - Connection Pooling (10,000 connections)
+**Structure**:
+- ✅ 1 × Primary (Master) – Write Operations  
+- ✅ 2 × Replica (Read-only) – Read Operations  
+- ✅ 1 × PgBouncer – Connection Pooling (10,000 connections)
 
-**قابلیت‌ها**:
-- Streaming Replication برای High Availability
-- JSONB Support برای داده‌های نیمه‌ساختاریافته
-- Full-text Search داخلی
-- Partitioning برای جداول پرحجم
+**Features**:
+- Streaming Replication for High Availability
+- JSONB support for semi-structured data
+- Built-in Full-text Search
+- Partitioning for large tables
 - Point-in-Time Recovery
 
-**کاربردها**:
-- کاربران و احراز هویت
-- محصولات و موجودی
-- سفارشات و تراکنش‌ها
+**Use Cases**:
+- Users and authentication
+- Products and inventory
+- Orders and transactions
 - CMS Content (Strapi)
 - Saleor E-commerce Data
 
-**عملکرد**:
+**Performance**:
 - 50,000+ queries/second
-- < 10ms latency برای read operations
-- < 50ms latency برای write operations
+- < 10ms latency for read operations
+- < 50ms latency for write operations
 
 ---
 
 ### 2️⃣ Redis Sentinel Cluster (Caching & Queue)
-**نقش**: کش لایه اول و صف پیام
+**Role**: First-layer cache and message queue.
 
-**ساختار**:
+**Structure**:
 - ✅ 1 × Master (4GB RAM)
 - ✅ 2 × Replica (Standby)
 - ✅ 3 × Sentinel (Auto Failover)
 
-**قابلیت‌ها**:
+**Features**:
 - Automatic Failover (< 30 seconds)
 - AOF + RDB Persistence
 - LRU Eviction Policy
-- Pub/Sub برای Real-time
+- Pub/Sub for real-time messaging
 
-**کاربردها**:
-- Session Management
-- Page/Query Caching
-- Rate Limiting
-- Message Queue (Bull/BullMQ)
-- Real-time Notifications
-- Shopping Cart Data
+**Use Cases**:
+- Session management
+- Page/query caching
+- Rate limiting
+- Message queue (Bull/BullMQ)
+- Real-time notifications
+- Shopping cart data
 
-**عملکرد**:
+**Performance**:
 - 100,000+ operations/second
 - < 1ms latency
 - 99.99% availability
@@ -66,56 +66,56 @@
 ---
 
 ### 3️⃣ ClickHouse Cluster (Analytics)
-**نقش**: تحلیل داده و گزارش‌گیری
+**Role**: Data analytics and reporting.
 
-**ساختار**:
-- ✅ 2 × Shards (Horizontal Scaling)
-- ✅ Replication برای هر Shard
+**Structure**:
+- ✅ 2 × Shards (Horizontal scaling)
+- ✅ Replication for each shard
 
-**قابلیت‌ها**:
-- Column-oriented Storage
-- LZ4 Compression (فشرده‌سازی 10x)
-- Distributed Queries
-- Real-time Analytics
+**Features**:
+- Column-oriented storage
+- LZ4 Compression (10× compression)
+- Distributed queries
+- Real-time analytics
 
-**کاربردها**:
-- User Behavior Tracking
-- Sales Analytics
-- Inventory Reports
-- Log Analysis
-- Business Intelligence
-- A/B Testing Results
+**Use Cases**:
+- User behavior tracking
+- Sales analytics
+- Inventory reports
+- Log analysis
+- Business intelligence
+- A/B testing results
 
-**عملکرد**:
-- میلیاردها رکورد
-- Real-time Query (< 1 second)
+**Performance**:
+- Billions of records
+- Real-time queries (< 1 second)
 - 10TB+ data capacity
 
 ---
 
 ### 4️⃣ MinIO Distributed Cluster (Object Storage)
-**نقش**: ذخیره‌سازی فایل‌ها و تصاویر
+**Role**: File and image storage.
 
-**ساختار**:
+**Structure**:
 - ✅ 4 × MinIO Nodes (Distributed Mode)
 - ✅ Nginx Load Balancer
 - ✅ Erasure Coding (2+2)
 
-**قابلیت‌ها**:
-- S3-Compatible API
-- Automatic Replication
+**Features**:
+- S3-compatible API
+- Automatic replication
 - Versioning
-- Encryption at Rest
-- CDN Integration Ready
+- Encryption at rest
+- CDN integration ready
 
-**کاربردها**:
-- تصاویر محصولات
-- فایل‌های آپلود کاربران
-- رسانه‌های CMS
-- Backup Files
-- Static Assets
+**Use Cases**:
+- Product images
+- User uploaded files
+- CMS media
+- Backup files
+- Static assets
 
-**عملکرد**:
+**Performance**:
 - 10,000+ concurrent uploads
 - Multi-GB file support
 - 99.99% durability
@@ -123,40 +123,40 @@
 ---
 
 ### 5️⃣ Monitoring Stack
-**نقش**: نظارت و هشدار
+**Role**: Monitoring and alerting.
 
-**اجزا**:
+**Components**:
 - ✅ Prometheus (Metrics)
 - ✅ Grafana (Visualization)
 - ✅ Exporters (PostgreSQL, Redis)
 - ✅ AlertManager (Alerts)
 
-**Dashboard‌ها**:
-- Database Performance
-- Query Analytics
-- Resource Usage
-- Error Tracking
+**Dashboards**:
+- Database performance
+- Query analytics
+- Resource usage
+- Error tracking
 
 ---
 
-## 📊 مقایسه با معماری قبلی
+## 📊 Comparison with the Previous Architecture
 
-| ویژگی | قبل | بعد | بهبود |
+| Feature | Before | After | Improvement |
 |------|-----|-----|-------|
-| **دیتابیس‌ها** | MongoDB + PostgreSQL + SQLite | PostgreSQL Cluster | یکپارچگی 100% |
-| **ظرفیت** | ~10K users | 100K+ users | 10x |
-| **Availability** | 95% | 99.99% | 5% بهبود |
-| **Backup** | دستی | خودکار | اتوماتیک |
-| **Monitoring** | ندارد | کامل | 100% visibility |
-| **Failover** | دستی | خودکار | < 30 sec |
-| **Scalability** | محدود | Unlimited | ∞ |
+| **Databases** | MongoDB + PostgreSQL + SQLite | PostgreSQL Cluster | 100% consolidation |
+| **Capacity** | ~10K users | 100K+ users | 10× |
+| **Availability** | 95% | 99.99% | 5% improvement |
+| **Backup** | Manual | Automated | Automatic |
+| **Monitoring** | None | Complete | 100% visibility |
+| **Failover** | Manual | Automatic | < 30 sec |
+| **Scalability** | Limited | Unlimited | ∞ |
 
 ---
 
-## 🔄 جریان داده (Data Flow)
+## 🔄 Data Flow
 
 ```
-کاربر
+User
   ↓
 Nginx Load Balancer
   ↓
@@ -191,42 +191,42 @@ Application (API/Web)
 
 ---
 
-## 💾 استراتژی Backup
+## 💾 Backup Strategy
 
 ### PostgreSQL
-- **روش**: pg_dump + WAL archiving
-- **فرکانس**: هر 6 ساعت
-- **Retention**: 30 روز
-- **Recovery Point**: < 5 دقیقه
+- **Method**: pg_dump + WAL archiving
+- **Frequency**: Every 6 hours
+- **Retention**: 30 days
+- **Recovery Point**: < 5 minutes
 
 ### Redis
-- **روش**: RDB + AOF
-- **فرکانس**: هر ساعت
-- **Retention**: 7 روز
+- **Method**: RDB + AOF
+- **Frequency**: Every hour
+- **Retention**: 7 days
 
 ### ClickHouse
-- **روش**: Native format export
-- **فرکانس**: روزانه
-- **Retention**: 90 روز
+- **Method**: Native format export
+- **Frequency**: Daily
+- **Retention**: 90 days
 
 ### MinIO
-- **روش**: Object versioning
-- **فرکانس**: Real-time
-- **Retention**: بر اساس policy
+- **Method**: Object versioning
+- **Frequency**: Real-time
+- **Retention**: Based on policy
 
 ---
 
-## 🚀 مقیاس‌پذیری (Scalability)
+## 🚀 Scalability
 
 ### Vertical Scaling
-| سرویس | فعلی | حداکثر |
+| Service | Current | Maximum |
 |-------|------|---------|
 | PostgreSQL | 8GB RAM | 128GB RAM |
 | Redis | 4GB RAM | 64GB RAM |
 | ClickHouse | 8GB RAM | 256GB RAM |
 
 ### Horizontal Scaling
-| سرویس | فعلی | قابل افزایش |
+| Service | Current | Expandable |
 |-------|------|-------------|
 | PostgreSQL Replicas | 2 | ∞ |
 | Redis Replicas | 2 | 5+ |
@@ -235,12 +235,12 @@ Application (API/Web)
 
 ---
 
-## 🔐 امنیت (Security)
+## 🔐 Security
 
-### لایه‌های امنیتی
+### Security Layers
 
 1. **Network Isolation**
-   - Private Docker Network
+   - Private Docker network
    - No direct external access
 
 2. **Authentication**
@@ -264,21 +264,21 @@ Application (API/Web)
 
 ## 📈 Capacity Planning
 
-### سناریو فعلی (100K users)
+### Current Scenario (100K users)
 - **PostgreSQL**: 500GB data
 - **Redis**: 20GB cache
 - **ClickHouse**: 5TB analytics
 - **MinIO**: 10TB files
 
-### پیش‌بینی رشد (1M users)
-- **PostgreSQL**: 5TB data → نیاز به sharding
+### Growth Projection (1M users)
+- **PostgreSQL**: 5TB data → Requires sharding
 - **Redis**: 100GB cache → Redis Cluster
 - **ClickHouse**: 50TB analytics → More shards
 - **MinIO**: 100TB files → More nodes
 
 ---
 
-## 🎯 KPIs و Metrics
+## 🎯 KPIs and Metrics
 
 ### Performance
 - ✅ Response Time: < 100ms (95th percentile)
@@ -299,9 +299,9 @@ Application (API/Web)
 
 ## 🔧 Maintenance Windows
 
-- **Planned Maintenance**: یکشنبه‌ها 2-4 صبح
-- **Patch Updates**: ماهانه
-- **Major Upgrades**: سالانه
+- **Planned Maintenance**: Sundays 02:00–04:00 AM  
+- **Patch Updates**: Monthly  
+- **Major Upgrades**: Annually  
 
 ---
 
@@ -333,18 +333,18 @@ docker exec pixelstack_clickhouse_shard1 clickhouse-client --query="SELECT * FRO
 
 ---
 
-## ✅ Checklist راه‌اندازی Production
+## ✅ Production Deployment Checklist
 
-- [ ] تغییر تمام پسوردها
-- [ ] فعال‌سازی SSL/TLS
-- [ ] تنظیم Firewall Rules
-- [ ] پیکربندی Automated Backups
-- [ ] راه‌اندازی Monitoring Alerts
-- [ ] Load Testing
-- [ ] Disaster Recovery Plan
+- [ ] Change all passwords
+- [ ] Enable SSL/TLS
+- [ ] Configure firewall rules
+- [ ] Configure automated backups
+- [ ] Set up monitoring alerts
+- [ ] Load testing
+- [ ] Disaster recovery plan
 - [ ] Documentation
-- [ ] Team Training
+- [ ] Team training
 
 ---
 
-**🎉 این معماری آماده پشتیبانی از صدها هزار کاربر است!**
+**🎉 This architecture is ready to support hundreds of thousands of users!**

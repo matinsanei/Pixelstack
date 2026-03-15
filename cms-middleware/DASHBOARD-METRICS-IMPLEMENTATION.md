@@ -1,36 +1,36 @@
 # Dashboard Real-Time Metrics Implementation
 
-## تغییرات اعمال شده ✅
+## Applied Changes ✅
 
 ### Backend (Artemis API)
 
 #### 1. System Metrics Service
-فایل جدید: `src/services/system-metrics.service.js`
+New file: `src/services/system-metrics.service.js`
 
-**قابلیت‌ها:**
-- ✅ جمع‌آوری metrics واقعی سیستم
-- ✅ پیگیری CPU Usage (درصد استفاده از پردازنده)
-- ✅ پیگیری Memory Usage (درصد استفاده از حافظه)
-- ✅ محاسبه System Uptime (بر اساس process uptime)
-- ✅ پیگیری Response Time / Latency (میانگین، min, max, p95, p99)
-- ✅ پیگیری Total Requests (موفق، خطا، در دقیقه)
+**Capabilities:**
+- ✅ Collecting real system metrics
+- ✅ Tracking CPU Usage (processor usage percentage)
+- ✅ Tracking Memory Usage (memory usage percentage)
+- ✅ Calculating System Uptime (based on process uptime)
+- ✅ Tracking Response Time / Latency (average, min, max, p95, p99)
+- ✅ Tracking Total Requests (success, errors, per minute)
 
-**متریک‌های جمع‌آوری شده:**
+**Collected Metrics:**
 ```javascript
 {
   uptime: {
-    percentage: 99.97,    // درصد uptime
-    uptimeSeconds: 3600,  // ثانیه
-    uptimeDays: 0.04      // روز
+    percentage: 99.97,    // uptime percentage
+    uptimeSeconds: 3600,  // seconds
+    uptimeDays: 0.04      // days
   },
   cpu: {
-    percentage: 42.3,     // درصد استفاده
-    cores: 8,             // تعداد هسته‌ها
-    model: "Intel...",    // مدل CPU
-    speed: 2400           // سرعت MHz
+    percentage: 42.3,     // usage percentage
+    cores: 8,             // number of cores
+    model: "Intel...",    // CPU model
+    speed: 2400           // MHz speed
   },
   memory: {
-    percentage: 58.7,     // درصد استفاده
+    percentage: 58.7,     // usage percentage
     total: 16,            // GB
     used: 9,              // GB
     free: 7,              // GB
@@ -41,54 +41,54 @@
     }
   },
   latency: {
-    avg: 187,             // میانگین (ms)
-    min: 50,              // کمترین (ms)
-    max: 500,             // بیشترین (ms)
+    avg: 187,             // average (ms)
+    min: 50,              // minimum (ms)
+    max: 500,             // maximum (ms)
     p95: 250,             // percentile 95
     p99: 400              // percentile 99
   },
   requests: {
-    total: 8234521,       // کل درخواست‌ها
-    success: 8234498,     // موفق
-    error: 23,            // خطا
-    successRate: 99.99,   // درصد موفقیت
-    requestsPerMinute: 45 // درخواست در دقیقه
+    total: 8234521,       // total requests
+    success: 8234498,     // successful
+    error: 23,            // errors
+    successRate: 99.99,   // success percentage
+    requestsPerMinute: 45 // requests per minute
   }
 }
 ```
 
 #### 2. Dashboard Routes
-فایل جدید: `src/routes/dashboard.routes.js`
+New file: `src/routes/dashboard.routes.js`
 
 **Endpoints:**
 
 ```bash
-# دریافت خلاصه metrics برای داشبورد
+# Get summary metrics for the dashboard
 GET /api/dashboard/metrics
 
-# دریافت جزئیات کامل metrics
+# Get full detailed metrics
 GET /api/dashboard/metrics/detailed
 
-# دریافت اطلاعات uptime
+# Get uptime information
 GET /api/dashboard/metrics/uptime
 
-# دریافت CPU usage
+# Get CPU usage
 GET /api/dashboard/metrics/cpu
 
-# دریافت Memory usage
+# Get memory usage
 GET /api/dashboard/metrics/memory
 
-# دریافت آمار latency
+# Get latency statistics
 GET /api/dashboard/metrics/latency
 
-# دریافت آمار requests
+# Get request statistics
 GET /api/dashboard/metrics/requests
 
-# Health check ساده
+# Simple health check
 GET /api/dashboard/health
 ```
 
-**مثال Response:**
+**Example Response:**
 ```json
 {
   "success": true,
@@ -111,20 +111,20 @@ GET /api/dashboard/health
 ```
 
 #### 3. Request Tracking Middleware
-تغییرات در `src/server.js`:
+Changes in `src/server.js`:
 
-- ✅ اضافه شدن middleware برای track کردن زمان response
-- ✅ ثبت خودکار metrics برای هر request
-- ✅ تشخیص خطاها (status >= 400)
-- ✅ محاسبه میانگین latency
+- ✅ Added middleware to track response time
+- ✅ Automatic metrics recording for every request
+- ✅ Error detection (status >= 400)
+- ✅ Average latency calculation
 
 ```javascript
-// در هر request:
+// On every request:
 systemMetricsService.recordRequest(duration, isError);
 ```
 
 #### 4. CORS Configuration
-CORS برای دسترسی frontend:
+CORS configured for frontend access:
 ```javascript
 origin: [
   'http://localhost:5173',      // Local development
@@ -139,9 +139,9 @@ origin: [
 ### Frontend (Artemis Electron)
 
 #### 1. Real-Time Data Fetching
-تغییرات در `src/pages/project-dashboard/index.jsx`:
+Changes in `src/pages/project-dashboard/index.jsx`:
 
-**Auto-refresh هر 5 ثانیه:**
+**Auto-refresh every 5 seconds:**
 ```javascript
 useEffect(() => {
   fetchMetrics();
@@ -150,122 +150,122 @@ useEffect(() => {
 }, []);
 ```
 
-**Fetch از API:**
+**Fetching from API:**
 ```javascript
 const response = await fetch(`${apiUrl}/api/dashboard/metrics`);
 const result = await response.json();
 ```
 
-#### 2. نمایش داده‌های واقعی
+#### 2. Displaying Real Data
 
-**بخش‌های به‌روز شده:**
+**Updated Sections:**
 
 1. **System Uptime** ✅
-   - نمایش درصد واقعی uptime
-   - نمایش وضعیت (OPTIMAL/DEGRADED)
+   - Displays real uptime percentage
+   - Shows status (OPTIMAL / DEGRADED)
 
 2. **CPU Usage** ✅
-   - نمایش درصد واقعی استفاده از CPU
-   - نوار progress با رنگ gradient
+   - Displays real CPU usage percentage
+   - Progress bar with gradient color
 
 3. **Memory Usage** ✅
-   - نمایش درصد واقعی استفاده از Memory
-   - نوار progress با رنگ gradient
+   - Displays real memory usage percentage
+   - Progress bar with gradient color
 
-4. **Speed/Latency** ✅
-   - نمایش میانگین latency واقعی (ms)
+4. **Speed / Latency** ✅
+   - Displays real average latency (ms)
 
 5. **Total Requests** ✅
-   - نمایش کل درخواست‌ها
-   - نمایش Success Rate
-   - نمایش تعداد Errors
-   - نمایش Requests per Minute
+   - Displays total requests
+   - Displays success rate
+   - Displays number of errors
+   - Displays requests per minute
 
 6. **Performance Analytics** ✅
-   - نمایش Success Rate واقعی
-   - نمایش Avg Load Time
-   - نمایش تعداد API Errors
+   - Displays real success rate
+   - Displays average load time
+   - Displays number of API errors
 
-7. **Request Statistics Panel** (جدید) ✅
-   - جدول زنده با آمار کامل requests
-   - نمایش Total Requests
-   - نمایش Success Rate
-   - نمایش Error Count
-   - نمایش Requests/Minute
+7. **Request Statistics Panel** (New) ✅
+   - Live table with full request statistics
+   - Shows Total Requests
+   - Shows Success Rate
+   - Shows Error Count
+   - Shows Requests per Minute
 
 ---
 
-## نحوه استفاده
+## How to Use
 
-### 1. راه‌اندازی Backend
+### 1. Start the Backend
 
 ```bash
 cd cms-middleware/apps/artemis-api
 
-# نصب dependencies (اگر نیاز است)
+# install dependencies if needed
 pnpm install
 
-# اجرای API
+# run the API
 pnpm dev
 ```
 
-API روی پورت `3100` اجرا می‌شود.
+The API runs on port `3100`.
 
-### 2. راه‌اندازی Frontend
+### 2. Start the Frontend
 
 ```bash
 cd cms-middleware/apps/artemis-electron
 
-# نصب dependencies (اگر نیاز است)
+# install dependencies if needed
 pnpm install
 
-# اجرای frontend
+# run the frontend
 pnpm dev
 ```
 
-Frontend روی پورت `5173` اجرا می‌شود.
+The frontend runs on port `5173`.
 
-### 3. دسترسی به داشبورد
+### 3. Access the Dashboard
 
-- **Local Development:** http://localhost:5173
-- **Docker:** http://artemis.pixelstack.cloud (پورت 3200)
+- **Local Development:** http://localhost:5173  
+- **Docker:** http://artemis.pixelstack.cloud (port 3200)
 
 ---
 
-## تست API Endpoints
+## Testing API Endpoints
 
-### با curl:
+### Using curl:
 
 ```bash
-# دریافت metrics خلاصه
+# get summary metrics
 curl http://localhost:3100/api/dashboard/metrics
 
-# دریافت جزئیات کامل
+# get full details
 curl http://localhost:3100/api/dashboard/metrics/detailed
 
-# Health check
+# health check
 curl http://localhost:3100/api/dashboard/health
 
-# فقط CPU
+# CPU only
 curl http://localhost:3100/api/dashboard/metrics/cpu
 
-# فقط Memory
+# memory only
 curl http://localhost:3100/api/dashboard/metrics/memory
 
-# فقط Latency
+# latency only
 curl http://localhost:3100/api/dashboard/metrics/latency
 
-# فقط Requests
+# requests only
 curl http://localhost:3100/api/dashboard/metrics/requests
 ```
 
-### با httpie:
+### Using httpie:
 
 ```bash
 http GET http://localhost:3100/api/dashboard/metrics
 ```
 
-### در مرورگر:
+### In the browser:
 
 ```
 http://localhost:3100/api/dashboard/metrics
@@ -277,17 +277,17 @@ http://localhost:3100/api/dashboard/metrics
 
 ### docker-compose.yml
 
-سرویس‌ها آماده هستند:
-- ✅ `artemis-api` (پورت 3100)
-- ✅ `artemis-frontend` (پورت 3200)
+Services are ready:
+- ✅ `artemis-api` (port 3100)
+- ✅ `artemis-frontend` (port 3200)
 
-### راه‌اندازی:
+### Start / Restart:
 
 ```bash
-# ری‌استارت سرویس‌ها
+# restart services
 docker-compose restart artemis-api artemis-frontend
 
-# مشاهده logs
+# view logs
 docker-compose logs -f artemis-api
 docker-compose logs -f artemis-frontend
 ```
@@ -296,23 +296,23 @@ docker-compose logs -f artemis-frontend
 
 ## Monitoring & Debugging
 
-### چک کردن Metrics:
+### Checking Metrics:
 
 ```bash
-# از داخل کانتینر API
+# inside the API container
 docker exec -it pixelstack_artemis_api sh
 wget -O- http://localhost:3100/api/dashboard/metrics
 ```
 
-### مشاهده CPU واقعی:
+### Checking Real CPU Usage:
 
 ```bash
-# از داخل کانتینر
+# inside the container
 top
-htop  # اگر نصب باشد
+htop  # if installed
 ```
 
-### مشاهده Memory:
+### Checking Memory:
 
 ```bash
 free -h
@@ -321,37 +321,37 @@ cat /proc/meminfo
 
 ---
 
-## فایل‌های تغییر یافته
+## Modified Files
 
 ### Backend:
-- ✅ `cms-middleware/apps/artemis-api/src/services/system-metrics.service.js` (جدید)
-- ✅ `cms-middleware/apps/artemis-api/src/routes/dashboard.routes.js` (جدید)
-- ✅ `cms-middleware/apps/artemis-api/src/server.js` (تغییر یافته)
+- ✅ `cms-middleware/apps/artemis-api/src/services/system-metrics.service.js` (new)
+- ✅ `cms-middleware/apps/artemis-api/src/routes/dashboard.routes.js` (new)
+- ✅ `cms-middleware/apps/artemis-api/src/server.js` (modified)
 
 ### Frontend:
-- ✅ `cms-middleware/apps/artemis-electron/src/pages/project-dashboard/index.jsx` (تغییر یافته)
+- ✅ `cms-middleware/apps/artemis-electron/src/pages/project-dashboard/index.jsx` (modified)
 
 ---
 
 ## Performance Considerations
 
-1. **Caching:** Metrics هر 5 ثانیه refresh می‌شوند (قابل تنظیم)
-2. **Lightweight:** سرویس metrics overhead کمی دارد
-3. **Real-time:** تمام داده‌ها از سیستم واقعی خوانده می‌شوند
-4. **History:** 100 آخرین response time ذخیره می‌شود برای محاسبه دقیق
+1. **Caching:** Metrics refresh every 5 seconds (configurable)
+2. **Lightweight:** Metrics service has minimal overhead
+3. **Real-time:** All data is read from the real system
+4. **History:** The last 100 response times are stored for accurate calculations
 
 ---
 
-## Next Steps (پیشنهادی)
+## Next Steps (Suggested)
 
-1. ✨ اضافه کردن **Redis metrics** (cache hit rate, keys count)
-2. ✨ اضافه کردن **Database metrics** (query time, connections)
-3. ✨ اضافه کردن **Network metrics** واقعی
-4. ✨ ذخیره **historical data** در database
-5. ✨ اضافه کردن **alerts** برای وضعیت‌های بحرانی
-6. ✨ نمودارهای **time-series** برای trends
+1. ✨ Add **Redis metrics** (cache hit rate, keys count)
+2. ✨ Add **Database metrics** (query time, connections)
+3. ✨ Add real **Network metrics**
+4. ✨ Store **historical data** in the database
+5. ✨ Add **alerts** for critical states
+6. ✨ Add **time-series charts** for trends
 
 ---
 
-## توسعه‌دهنده
-ساخته شده با ❤️ برای PixelStack Enterprise
+## Developer
+Built with ❤️ for PixelStack Enterprise

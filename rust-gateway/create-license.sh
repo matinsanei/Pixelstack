@@ -3,30 +3,31 @@
 # =====================================================
 # 🎫 PixelStack License Generator CLI
 # =====================================================
-# این اسکریپت به شما کمک می‌کنه که به راحتی لایسنس جدید بسازید
-# 
-# استفاده:
+# This script provides a convenient CLI utility for
+# generating and registering new license records.
+#
+# Usage:
 #   ./create-license.sh
 #   ./create-license.sh --key MYKEY-2026 --type DEV --days 365
 # =====================================================
 
 set -e
 
-# Colors for output
+# ANSI color codes used for formatted CLI output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m' # Reset terminal color
 
-# Default values
+# Default configuration values
 LICENSE_KEY=""
 LICENSE_TYPE="DEV"
 DAYS=365
 IS_ACTIVE=true
 MAX_ACTIVATIONS=1
 
-# Supabase connection (change these to your values)
+# Supabase connection configuration (override via environment variables if needed)
 SUPABASE_PROJECT_REF="${SUPABASE_PROJECT_REF:-ecctqsbsofriwgimnwvb}"
 SUPABASE_DB_PASSWORD="${SUPABASE_DB_PASSWORD:-your-db-password}"
 SUPABASE_URL="https://${SUPABASE_PROJECT_REF}.supabase.co"
@@ -47,11 +48,11 @@ print_usage() {
     echo -e "${YELLOW}Options:${NC}"
     echo "  --key KEY           License key (default: auto-generated)"
     echo "  --type TYPE         License type: DEV, TRIAL, PRODUCTION, ENTERPRISE (default: DEV)"
-    echo "  --days DAYS         Days until expiration (default: 365)"
-    echo "  --inactive          Create as inactive license"
-    echo "  --max-activations N Maximum activations allowed (default: 1)"
-    echo "  --customer NAME     Customer name for metadata"
-    echo "  --help              Show this help message"
+    echo "  --days DAYS         Number of days before license expiration (default: 365)"
+    echo "  --inactive          Create the license in an inactive state"
+    echo "  --max-activations N Maximum number of allowed device activations (default: 1)"
+    echo "  --customer NAME     Customer name to be stored in metadata"
+    echo "  --help              Display this help message"
     echo ""
     echo -e "${YELLOW}Examples:${NC}"
     echo "  $0 --key MATIN-2026 --type DEV --days 365"
@@ -63,6 +64,9 @@ generate_license_key() {
     local prefix="$1"
     local date=$(date +%Y%m%d)
     local random=$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')
+
+    # Generates a structured license key using the format:
+    # PREFIX-YYYYMMDD-RANDOMHEX
     echo "${prefix}-${date}-${random}"
 }
 
@@ -74,16 +78,17 @@ create_license() {
     local max_act="$5"
     local customer="$6"
     
-    # Generate SQL
+    # Calculate the license expiration timestamp in UTC
     local expiry_date=$(date -d "+${days} days" -u +"%Y-%m-%d %H:%M:%S+00")
     
-    # Prepare metadata
+    # Construct JSON metadata payload
     local metadata='{"created_by": "cli", "created_at": "'$(date -u +"%Y-%m-%dT%H:%M:%SZ")'"'
     if [ ! -z "$customer" ]; then
         metadata+=', "customer": "'$customer'"'
     fi
     metadata+='}'
     
+    # SQL statement used to create the license record
     local sql="INSERT INTO licenses (license_key, is_active, expiry_date, license_type, max_activations, metadata) VALUES ('${key}', ${active}, '${expiry_date}', '${type}', ${max_act}, '${metadata}'::jsonb) RETURNING license_key, expiry_date, license_type;"
     
     echo -e "${BLUE}Creating license...${NC}"
@@ -96,7 +101,7 @@ create_license() {
     fi
     echo ""
     
-    # Execute via Supabase CLI
+    # Execute the SQL statement using Supabase CLI if available
     if command -v npx &> /dev/null && [ -f "supabase/config.toml" ]; then
         echo "$sql" | npx supabase db execute
         if [ $? -eq 0 ]; then
@@ -114,6 +119,7 @@ create_license() {
             return 1
         fi
     else
+        # Fallback path when Supabase CLI is not available
         echo -e "${YELLOW}ℹ Supabase CLI not found. Here's the SQL to run manually:${NC}"
         echo ""
         echo "$sql"
@@ -123,9 +129,10 @@ create_license() {
     fi
 }
 
-# Parse arguments
+# Variable used to store optional customer metadata
 CUSTOMER_NAME=""
 
+# Parse CLI arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
         --key)
@@ -165,17 +172,20 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Main execution
+# =====================================================
+# Main Execution Flow
+# =====================================================
+
 print_banner
 
-# Generate key if not provided
+# Generate a license key automatically if not provided
 if [ -z "$LICENSE_KEY" ]; then
     LICENSE_KEY=$(generate_license_key "$LICENSE_TYPE")
     echo -e "${BLUE}Generated license key: ${GREEN}${LICENSE_KEY}${NC}"
     echo ""
 fi
 
-# Validate license type
+# Validate license type against supported values
 case $LICENSE_TYPE in
     DEV|TRIAL|PRODUCTION|ENTERPRISE)
         ;;
@@ -186,7 +196,7 @@ case $LICENSE_TYPE in
         ;;
 esac
 
-# Create the license
+# Create the license record
 create_license "$LICENSE_KEY" "$LICENSE_TYPE" "$DAYS" "$IS_ACTIVE" "$MAX_ACTIVATIONS" "$CUSTOMER_NAME"
 
 echo ""
@@ -194,7 +204,7 @@ echo -e "${GREEN}═════════════════════
 echo -e "${BLUE}📊 Quick Stats:${NC}"
 echo ""
 
-# Show license count (if Supabase CLI available)
+# Display license statistics if Supabase CLI is available
 if command -v npx &> /dev/null && [ -f "supabase/config.toml" ]; then
     echo "SELECT license_type, COUNT(*) as count FROM licenses GROUP BY license_type;" | npx supabase db execute 2>/dev/null || true
 fi

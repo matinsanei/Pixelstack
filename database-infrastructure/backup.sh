@@ -6,19 +6,19 @@
 
 set -e
 
-# تنظیمات
+# Configuration
 BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
 DATE=$(date +%Y%m%d_%H%M%S)
 RETENTION_DAYS=7
 
-# رنگ‌ها
+# Colors
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
 echo -e "${YELLOW}🔄 Starting backup process...${NC}"
 
-# ایجاد دایرکتوری backup
+# Create backup directories
 mkdir -p "${BACKUP_DIR}/postgres"
 mkdir -p "${BACKUP_DIR}/redis"
 mkdir -p "${BACKUP_DIR}/clickhouse"
@@ -94,7 +94,7 @@ cd "${BACKUP_DIR}"
 tar -czf "full_backup_${DATE}.tar.gz" \
   postgres redis clickhouse minio
 
-# حذف فایل‌های غیرفشرده
+# Remove uncompressed files
 rm -rf postgres redis clickhouse minio
 
 echo -e "${GREEN}✅ Backup compressed${NC}"

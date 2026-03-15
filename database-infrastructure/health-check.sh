@@ -1,12 +1,12 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════
 # Health Check & Performance Test Script
-# بررسی سلامت و عملکرد تمام سرویس‌های دیتابیس
+# Verifies the health and performance of all database infrastructure services
 # ═══════════════════════════════════════════════════════════════════
 
 set -e
 
-# رنگ‌ها
+# Terminal colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -16,7 +16,7 @@ NC='\033[0m'
 PASSED=0
 FAILED=0
 
-# تابع برای تست
+# Test helper function
 test_service() {
     local name="$1"
     local command="$2"
@@ -41,7 +41,7 @@ echo "════════════════════════�
 echo -e "${NC}"
 
 # ═══════════════════════════════════════════════════════════════════
-# Container Status
+# Container Status Verification
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${BLUE}1️⃣  Container Status${NC}"
 
@@ -63,7 +63,7 @@ test_service "Grafana" "docker ps | grep pixelstack_grafana | grep -q Up"
 echo ""
 
 # ═══════════════════════════════════════════════════════════════════
-# Service Connectivity
+# Service Connectivity Tests
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${BLUE}2️⃣  Service Connectivity${NC}"
 
@@ -129,11 +129,11 @@ fi
 echo ""
 
 # ═══════════════════════════════════════════════════════════════════
-# Performance Metrics
+# Performance Metrics Overview
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${BLUE}5️⃣  Performance Metrics${NC}"
 
-# PostgreSQL Connections
+# PostgreSQL Active Connections
 echo -ne "${YELLOW}PostgreSQL active connections...${NC} "
 PG_CONNECTIONS=$(docker exec pixelstack_postgres_primary psql -U pixelstack -t -c "SELECT count(*) FROM pg_stat_activity WHERE state = 'active';" | tr -d ' ')
 echo -e "${GREEN}$PG_CONNECTIONS${NC}"
@@ -168,7 +168,7 @@ echo -e "${GREEN}$REDIS_LATENCY${NC}"
 echo ""
 
 # ═══════════════════════════════════════════════════════════════════
-# Summary
+# Final Test Summary
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${BLUE}"
 echo "═══════════════════════════════════════════════════════════════════"
@@ -188,7 +188,7 @@ if [ $FAILED -eq 0 ]; then
     echo -e "${GREEN}🎉 All tests passed! System is healthy.${NC}"
     exit 0
 else
-    echo -e "${RED}⚠️  Some tests failed. Please check the logs.${NC}"
+    echo -e "${RED}⚠️  Some tests failed. Please review the logs.${NC}"
     echo ""
     echo "To view logs:"
     echo "  docker compose -f docker-compose.db.yml logs -f"

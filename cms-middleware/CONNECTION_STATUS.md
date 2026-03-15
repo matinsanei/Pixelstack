@@ -1,100 +1,100 @@
-# 🚀 وضعیت اتصال Artemis Core به Electron
+# 🚀 Artemis Core Connection Status with Electron
 
-## ✅ کارهای انجام شده
+## ✅ Completed Tasks
 
-### 1. راه‌اندازی Monorepo
-- ✅ ساخت `pnpm-workspace.yaml`
-- ✅ تنظیم `package.json` در ریشه
-- ✅ ساختار workspace با apps و packages
+### 1. Monorepo Setup
+- ✅ Created `pnpm-workspace.yaml`
+- ✅ Configured root `package.json`
+- ✅ Workspace structure with apps and packages
 
-### 2. ساخت Artemis Core
-- ✅ `packages/artemis-core/package.json` با وابستگی‌های React
-- ✅ کامپوننت `ArtemisCanvas` با iframe
-- ✅ Export صحیح در `index.js`
-- ✅ فایل `canvas.html` در public
+### 2. Artemis Core Setup
+- ✅ `packages/artemis-core/package.json` with React dependencies
+- ✅ `ArtemisCanvas` component with iframe
+- ✅ Proper export in `index.js`
+- ✅ `canvas.html` file in public
 
-### 3. اتصال به Electron
-- ✅ افزودن `artemis-core: workspace:*` به dependencies
-- ✅ اجرای `pnpm install` و ایجاد symlink
-- ✅ Import کامپوننت در `DesignCanvas.jsx`
-- ✅ استفاده از `<ArtemisCanvas />` در UI
+### 3. Electron Integration
+- ✅ Added `artemis-core: workspace:*` to dependencies
+- ✅ Ran `pnpm install` and created symlink
+- ✅ Imported component in `DesignCanvas.jsx`
+- ✅ Used `<ArtemisCanvas />` in the UI
 
-## 📁 ساختار نهایی
+## 📁 Final Structure
 
-\`\`\`
+```
 artemis-project/
-├── pnpm-workspace.yaml          ✅ تنظیمات workspace
-├── package.json                 ✅ پکیج اصلی monorepo
+├── pnpm-workspace.yaml          ✅ workspace configuration
+├── package.json                 ✅ main monorepo package
 ├── apps/
 │   └── artemis-electron/
-│       ├── package.json         ✅ با وابستگی artemis-core
+│       ├── package.json         ✅ with artemis-core dependency
 │       ├── public/
 │       │   └── canvas.html      ✅ HTML canvas
 │       └── src/
 │           └── pages/main-visual-editor/components/
-│               └── DesignCanvas.jsx  ✅ استفاده از ArtemisCanvas
+│               └── DesignCanvas.jsx  ✅ uses ArtemisCanvas
 └── packages/
     └── artemis-core/
-        ├── package.json         ✅ تنظیمات پکیج
-        ├── index.js            ✅ Export اصلی
-        ├── README.md           ✅ مستندات
+        ├── package.json         ✅ package configuration
+        ├── index.js             ✅ main export
+        ├── README.md            ✅ documentation
         └── src/
-            └── ArtemisCanvas.jsx    ✅ کامپوننت اصلی
-\`\`\`
+            └── ArtemisCanvas.jsx ✅ main component
+```
 
-## 🎯 نتیجه
+## 🎯 Result
 
-**موتور Artemis Core با موفقیت به Electron متصل شد!**
+**The Artemis Core engine has been successfully connected to Electron.**
 
-### چگونه کار می‌کند:
+### How It Works
 
-1. **Import**: \`import { ArtemisCanvas } from 'artemis-core'\`
-2. **Usage**: \`<ArtemisCanvas />\`
-3. **Render**: iframe با src="/canvas.html"
+1. **Import**: `import { ArtemisCanvas } from 'artemis-core'`
+2. **Usage**: `<ArtemisCanvas />`
+3. **Render**: iframe with `src="/canvas.html"`
 
-### مزایای این معماری:
+### Advantages of This Architecture
 
-- 🔧 **Modularity**: موتور جدا از UI
-- 🔄 **Reusability**: قابل استفاده در پروژه‌های دیگر
-- 🧪 **Testability**: تست مستقل هر بخش
-- 📦 **Maintainability**: مدیریت آسان‌تر کد
+- 🔧 **Modularity**: Engine separated from UI
+- 🔄 **Reusability**: Can be reused in other projects
+- 🧪 **Testability**: Each part can be tested independently
+- 📦 **Maintainability**: Easier code management
 
-## 🚦 مرحله بعدی: توسعه موتور
+## 🚦 Next Step: Engine Development
 
-حالا می‌توانید روی قابلیت‌های موتور کار کنید:
+Now you can start developing engine capabilities:
 
-1. **سیستم ارتباطی**: postMessage بین iframe و اپلیکیشن
-2. **Component Rendering**: رندر کردن کامپوننت‌های React در canvas
-3. **Event Handling**: مدیریت کلیک، drag، resize
-4. **State Management**: مدیریت وضعیت عناصر در canvas
-5. **Code Generation**: تبدیل طراحی به کد
+1. **Communication System**: postMessage between iframe and application
+2. **Component Rendering**: Render React components inside the canvas
+3. **Event Handling**: Manage click, drag, and resize events
+4. **State Management**: Manage the state of elements inside the canvas
+5. **Code Generation**: Convert designs into code
 
-## 📝 دستورات مفید
+## 📝 Useful Commands
 
-\`\`\`bash
-# نصب وابستگی‌ها
+```bash
+# Install dependencies
 pnpm install
 
-# اجرای dev
+# Run development mode
 pnpm dev
 
-# اجرای فقط electron
+# Run only electron
 cd apps/artemis-electron
 pnpm start
 
-# بیلد پروژه
+# Build the project
 pnpm build
-\`\`\`
+```
 
-## 🎨 تست اتصال
+## 🎨 Connection Test
 
-برای تست اینکه آیا اتصال کار می‌کند:
+To verify that the connection works:
 
-1. اپلیکیشن را اجرا کنید: \`pnpm dev\`
-2. به صفحه Visual Editor بروید
-3. باید iframe با متن "🎨 Artemis Canvas" را ببینید
-4. در پایین صفحه "✨ Artemis Core Connected" را ببینید
+1. Run the application: `pnpm dev`
+2. Go to the Visual Editor page
+3. You should see an iframe with the text **"🎨 Artemis Canvas"**
+4. At the bottom of the page you should see **"✨ Artemis Core Connected"**
 
 ---
 
-**🎉 تبریک! پایه‌های موتور Artemis آماده است.**
+**🎉 Congratulations! The foundation of the Artemis engine is ready.**

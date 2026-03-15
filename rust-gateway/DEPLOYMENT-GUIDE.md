@@ -1,80 +1,111 @@
-# PixelStack Enterprise License System - Deployment Guide
+# PixelStack Enterprise License System – Deployment Guide
 
 ## 📋 Overview
 
-سیستم لایسنس enterprise-grade با امکانات:
-- ✅ HMAC-SHA256 signature verification
-- ✅ Hardware ID binding
-- ✅ Audit logging
-- ✅ Rate limiting ready
-- ✅ Comprehensive error handling
-- ✅ Request tracking with UUID
+This document describes the deployment and operational setup of the **PixelStack Enterprise License Validation System**.
+
+Key capabilities of the system include:
+
+- ✅ **HMAC‑SHA256 signature verification** for tamper‑proof validation responses  
+- ✅ **Hardware ID binding** to restrict license usage to authorized devices  
+- ✅ **Comprehensive audit logging** for all validation attempts  
+- ✅ **Rate‑limiting ready architecture** for abuse protection  
+- ✅ **Robust error handling** with structured responses  
+- ✅ **Request tracing with UUID identifiers** for observability and debugging  
 
 ---
 
-## 🚀 Step 1: Setup Supabase Database
+# 🚀 Step 1: Setup Supabase Database
 
-### 1.1 اجرای Migration
+## 1.1 Run the Database Migration
 
-در Supabase Dashboard:
-1. برو به **SQL Editor**
-2. محتوای فایل `supabase-migrations.sql` رو کپی کن
-3. Execute کن
+In the **Supabase Dashboard**:
 
-این کار موارد زیر رو انجام میده:
-- جدول `licenses` رو می‌سازه
-- جدول `license_validation_logs` برای audit logging
-- Index‌های لازم برای performance
-- دو لایسنس نمونه (`MATIN-DEV-2026` و `FULL-DEV`)
+1. Navigate to **SQL Editor**
+2. Copy the contents of the file `supabase-migrations.sql`
+3. Execute the script
+
+This migration performs the following tasks:
+
+- Creates the **`licenses`** table for license storage
+- Creates **`license_validation_logs`** for audit and validation tracking
+- Adds **performance indexes** required for high‑volume validation requests
+- Inserts **two example licenses** for testing:
+  - `MATIN-DEV-2026`
+  - `FULL-DEV`
 
 ---
 
-## 🔧 Step 2: Deploy Edge Function
+# 🔧 Step 2: Deploy the Edge Function
 
-### 2.1 نصب Supabase CLI
+## 2.1 Install Supabase CLI
 
 ```bash
 npm install -g supabase
 supabase login
 ```
 
-### 2.2 لینک کردن پروژه
+---
+
+## 2.2 Link the Project
 
 ```bash
 supabase link --project-ref ecctqsbsofriwgimnwvb
 ```
 
-### 2.3 ساخت Edge Function
+This command associates the local project with the Supabase backend.
+
+---
+
+## 2.3 Create the Edge Function
 
 ```bash
 cd /home/matin/Desktop/dev/IgniteStack-Enterprise/rust-gateway
 
-# ساخت دایرکتوری function
+# Create function directory
 mkdir -p supabase/functions/super-handler
 
-# کپی کردن کد
+# Copy implementation
 cp supabase-edge-function.ts supabase/functions/super-handler/index.ts
 ```
 
-### 2.4 تنظیم Environment Variables
+---
+
+## 2.4 Configure Environment Variables
 
 ```bash
 supabase secrets set APP_PRIVATE_KEY="your-hardcoded-private-key-here"
 ```
 
-**⚠️ مهم:** این کلید باید با کلید موجود در [hardware.rs:88](rust-gateway/crates/ops-core/src/hardware.rs#L88) یکسان باشه.
+⚠️ **Important**
 
-### 2.5 Deploy کردن
+The value of `APP_PRIVATE_KEY` **must match** the key defined in:
+
+```
+rust-gateway/crates/ops-core/src/hardware.rs (line 88)
+```
+
+Any mismatch will cause **signature verification failures**.
+
+---
+
+## 2.5 Deploy the Function
 
 ```bash
 supabase functions deploy super-handler
 ```
 
+After deployment, the validation endpoint will be available at:
+
+```
+https://<project-id>.supabase.co/functions/v1/super-handler
+```
+
 ---
 
-## 🧪 Step 3: Testing
+# 🧪 Step 3: Testing
 
-### 3.1 تست مستقیم با curl
+## 3.1 Direct Test Using curl
 
 ```bash
 curl -X POST 'https://ecctqsbsofriwgimnwvb.supabase.co/functions/v1/super-handler' \
@@ -87,7 +118,8 @@ curl -X POST 'https://ecctqsbsofriwgimnwvb.supabase.co/functions/v1/super-handle
   }'
 ```
 
-پاسخ موفق:
+Successful response example:
+
 ```json
 {
   "status": "valid",
@@ -97,13 +129,19 @@ curl -X POST 'https://ecctqsbsofriwgimnwvb.supabase.co/functions/v1/super-handle
 }
 ```
 
-### 3.2 تست با Operations Center
+---
+
+## 3.2 Testing via Operations Center
+
+### CLI
 
 ```bash
-# از طریق CLI
 cargo run --release --bin ops-cli validate-license -- "FULL-DEV" "https://ecctqsbsofriwgimnwvb.supabase.co/functions/v1/super-handler"
+```
 
-# از طریق API
+### API
+
+```bash
 curl -X POST http://localhost:10101/validate-license \
   -H "Content-Type: application/json" \
   -d '{
@@ -114,14 +152,13 @@ curl -X POST http://localhost:10101/validate-license \
 
 ---
 
-## 📊 Step 4: Monitoring & Audit
+# 📊 Step 4: Monitoring & Audit
 
-### 4.1 مشاهده لاگ‌های Validation
+## 4.1 View Validation Logs
 
-در Supabase Dashboard > SQL Editor:
+Open **Supabase Dashboard → SQL Editor** and run:
 
 ```sql
--- آخرین تلاش‌های validation
 SELECT 
     request_id,
     license_key,
@@ -135,7 +172,11 @@ ORDER BY created_at DESC
 LIMIT 50;
 ```
 
-### 4.2 آمار لایسنس‌ها
+This query displays the **most recent license validation attempts**.
+
+---
+
+## 4.2 License Usage Statistics
 
 ```sql
 SELECT 
@@ -149,46 +190,68 @@ GROUP BY license_key
 ORDER BY total_attempts DESC;
 ```
 
-### 4.3 مشاهده لاگ‌های Edge Function
+This provides an overview of **license usage patterns and failure rates**.
+
+---
+
+## 4.3 View Edge Function Logs
 
 ```bash
 supabase functions logs super-handler
 ```
 
+Useful for diagnosing runtime issues or validation failures.
+
 ---
 
-## 🔐 Security Best Practices
+# 🔐 Security Best Practices
 
-### Environment Variables
+## Environment Variables
 
-در production حتما موارد زیر رو تنظیم کن:
+In production environments, configure the following secrets:
 
 ```bash
-# Private key برای HMAC (باید با Rust code یکسان باشه)
 supabase secrets set APP_PRIVATE_KEY="your-super-secret-key-minimum-32-chars"
-
-# اگر rate limiting می‌خوای
 supabase secrets set RATE_LIMIT_PER_MINUTE="10"
 ```
 
-### Hardware ID Binding
+`APP_PRIVATE_KEY` must be:
 
-- اولین بار که لایسنس validate میشه، hardware_id ذخیره میشه
-- بعد از اون، فقط همون hardware_id میتونه از لایسنس استفاده کنه
-- برای unbind کردن، باید hardware_id رو از database null کنی
-
-### Signature Verification
-
-کد Rust و Edge Function هر دو از HMAC-SHA256 استفاده می‌کنند:
-- **Message format:** `license_key + hardware_id + expires_at`
-- **Algorithm:** HMAC-SHA256
-- **Key:** `APP_PRIVATE_KEY`
+- **at least 32 characters**
+- **identical across all services performing signature validation**
 
 ---
 
-## 📝 Managing Licenses
+## Hardware ID Binding
 
-### ساخت لایسنس جدید
+The system enforces **device binding**:
+
+- On the **first successful validation**, the `hardware_id` is stored
+- All subsequent validations must originate from the **same hardware ID**
+- To reassign a license, the hardware binding must be cleared manually
+
+---
+
+## Signature Verification
+
+Both the **Rust service** and the **Edge Function** generate signatures using:
+
+- **Algorithm:** HMAC‑SHA256
+- **Message format:**
+
+```
+license_key + hardware_id + expires_at
+```
+
+- **Key:** `APP_PRIVATE_KEY`
+
+This ensures responses **cannot be forged or modified**.
+
+---
+
+# 📝 Managing Licenses
+
+## Create a New License
 
 ```sql
 INSERT INTO licenses (
@@ -202,11 +265,13 @@ INSERT INTO licenses (
     true,
     '2027-12-31 23:59:59+00',
     'ENTERPRISE',
-    5  -- اجازه 5 activation
+    5
 );
 ```
 
-### غیرفعال کردن لایسنس
+---
+
+## Disable a License
 
 ```sql
 UPDATE licenses 
@@ -214,7 +279,9 @@ SET is_active = false
 WHERE license_key = 'SOME-LICENSE-KEY';
 ```
 
-### Unbind کردن Hardware
+---
+
+## Remove Hardware Binding
 
 ```sql
 UPDATE licenses 
@@ -223,7 +290,9 @@ SET hardware_id = NULL,
 WHERE license_key = 'SOME-LICENSE-KEY';
 ```
 
-### تمدید لایسنس
+---
+
+## Extend License Expiration
 
 ```sql
 UPDATE licenses 
@@ -233,65 +302,95 @@ WHERE license_key = 'SOME-LICENSE-KEY';
 
 ---
 
-## 🐛 Troubleshooting
+# 🐛 Troubleshooting
 
-### مشکل: "Hardware ID mismatch"
+## Hardware ID Mismatch
 
-**علت:** لایسنس قبلاً به یک hardware دیگه bind شده
+Cause:
 
-**حل:**
+The license has already been bound to another device.
+
+Check stored hardware ID:
+
 ```sql
--- ببین کدوم hardware_id ثبت شده
 SELECT hardware_id FROM licenses WHERE license_key = 'YOUR-KEY';
+```
 
--- اگر می‌خوای unbind کنی
+Unbind the license if required:
+
+```sql
 UPDATE licenses SET hardware_id = NULL WHERE license_key = 'YOUR-KEY';
 ```
 
-### مشکل: "License expired"
+---
 
-**حل:**
+## License Expired
+
+Extend expiration date:
+
 ```sql
--- تمدید تاریخ
 UPDATE licenses 
 SET expiry_date = '2030-12-31 23:59:59+00'
 WHERE license_key = 'YOUR-KEY';
 ```
 
-### مشکل: Signature mismatch در Rust
+---
 
-**علت:** Private key در Edge Function و Rust code یکسان نیست
+## Signature Verification Failure (Rust)
 
-**حل:**
-1. چک کن که `APP_PRIVATE_KEY` در Supabase secrets درست تنظیم شده
-2. چک کن که [hardware.rs:88](rust-gateway/crates/ops-core/src/hardware.rs#L88) همون key رو داره
-3. Edge function رو دوباره deploy کن
+Cause:
+
+`APP_PRIVATE_KEY` differs between the **Edge Function** and the **Rust service**.
+
+Resolution:
+
+1. Verify the secret in Supabase:
+
+```bash
+supabase secrets list
+```
+
+2. Ensure it matches the key defined in:
+
+```
+rust-gateway/crates/ops-core/src/hardware.rs
+```
+
+3. Redeploy the Edge Function:
+
+```bash
+supabase functions deploy super-handler
+```
 
 ---
 
-## 📈 Performance Tips
+# 📈 Performance Recommendations
 
-1. **Indexes:** همه index‌های لازم در migration ساخته شدن
-2. **Connection Pooling:** Supabase به صورت خودکار handle می‌کنه
-3. **Caching:** می‌تونی Redis اضافه کنی برای cache کردن valid licenses
-4. **Rate Limiting:** می‌تونی از Supabase Edge Functions rate limiting استفاده کنی
+1. **Indexes**  
+   All required indexes are created during migration.
+
+2. **Connection Pooling**  
+   Managed automatically by Supabase infrastructure.
+
+3. **Caching Layer (Optional)**  
+   A Redis cache can significantly reduce validation latency for frequently validated licenses.
+
+4. **Rate Limiting**  
+   Implement rate limiting in Edge Functions or upstream API gateway.
 
 ---
 
-## 🔄 Rebuild & Redeploy Rust Service
+# 🔄 Rebuild & Redeploy Rust Service
 
-بعد از هر تغییر در کد:
+After modifying the Rust code:
 
 ```bash
 cd /home/matin/Desktop/dev/IgniteStack-Enterprise/rust-gateway
 
-# کامپایل
 cargo build --release
 
-# ساخت ایمیج
 docker build -t pixelstack-ops-center .
 
-# اجرای کانتینر
 docker stop pixelstack_ops_center 2>/dev/null || true
 docker rm pixelstack_ops_center 2>/dev/null || true
 
@@ -309,16 +408,17 @@ docker run -d \
 
 ---
 
-## ✅ Final Checklist
+# ✅ Final Deployment Checklist
 
-- [ ] Migration در Supabase اجرا شده
-- [ ] Edge Function deploy شده
-- [ ] `APP_PRIVATE_KEY` تنظیم شده
-- [ ] Rust service کامپایل و اجرا شده
-- [ ] تست با curl موفق بوده
-- [ ] تست با Operations Center موفق بوده
-- [ ] Audit logs کار می‌کنند
+- [ ] Database migration executed successfully  
+- [ ] Edge Function deployed  
+- [ ] `APP_PRIVATE_KEY` configured correctly  
+- [ ] Rust service compiled and running  
+- [ ] Direct curl validation successful  
+- [ ] Operations Center validation successful  
+- [ ] Audit logging verified  
 
 ---
 
-**🎉 تبریک! سیستم لایسنس enterprise شما آماده است!**
+✅ **Congratulations — your PixelStack Enterprise License System is now fully operational.**
+

@@ -1,12 +1,12 @@
 # 🎯 Artemis - Client-Server Architecture Complete!
 
-## ✅ انجام شد:
+## ✅ Completed:
 
 ### 1️⃣ Backend API (Node.js + Express)
 ```
 📦 apps/artemis-api/
 ├── src/
-│   ├── server.js           ✅ Express server با helmet, cors, compression
+│   ├── server.js           ✅ Express server with helmet, cors, compression
 │   └── routes/
 │       ├── canvas.js       ✅ Canvas state management
 │       ├── codegen.js      ✅ Code generation service
@@ -24,7 +24,7 @@
 └── api.js                  ✅ Artemis API client class
 ```
 
-### 3️⃣ Shared Packages (هسته مشترک)
+### 3️⃣ Shared Packages (Shared Core)
 ```
 📦 packages/
 ├── artemis-core/           ✅ Core engine (workspace package)
@@ -35,84 +35,84 @@
 
 ---
 
-## 🚀 راه‌اندازی
+## 🚀 Setup
 
-### فقط Backend:
-\`\`\`bash
+### Backend only:
+```
 pnpm dev:api
-\`\`\`
+```
 → http://localhost:3100
 
-### فقط Frontend:
-\`\`\`bash
+### Frontend only:
+```
 pnpm dev
-\`\`\`
+```
 → http://localhost:5173
 
-### هر دو همزمان:
-\`\`\`bash
+### Both simultaneously:
+```
 pnpm dev:full
-\`\`\`
+```
 
 ---
 
 ## 📡 API Endpoints
 
 ### Canvas
-- `GET /api/canvas/state` - دریافت state
-- `POST /api/canvas/state` - ذخیره state  
-- `POST /api/canvas/elements` - افزودن element
-- `PUT /api/canvas/elements/:id` - ویرایش
-- `DELETE /api/canvas/elements/:id` - حذف
+- `GET /api/canvas/state` - Get state
+- `POST /api/canvas/state` - Save state  
+- `POST /api/canvas/elements` - Add element
+- `PUT /api/canvas/elements/:id` - Edit
+- `DELETE /api/canvas/elements/:id` - Delete
 - `POST /api/canvas/undo` - Undo
 - `POST /api/canvas/clear` - Clear
 
 ### Code Generation
-- `POST /api/codegen/generate` - تولید کد React/Vue
-- `POST /api/codegen/generate-project` - تولید پروژه کامل
+- `POST /api/codegen/generate` - Generate React/Vue code
+- `POST /api/codegen/generate-project` - Generate full project
 
 ### Effects
-- `GET /api/effects/list` - لیست effects
-- `GET /api/effects/:id` - جزئیات effect
-- `POST /api/effects/apply` - اعمال effect
-- `POST /api/effects/custom` - ساخت custom effect
+- `GET /api/effects/list` - List effects
+- `GET /api/effects/:id` - Effect details
+- `POST /api/effects/apply` - Apply effect
+- `POST /api/effects/custom` - Create custom effect
 
 ### Projects
-- `GET /api/projects` - لیست پروژه‌ها
-- `GET /api/projects/:id` - جزئیات پروژه
-- `POST /api/projects` - ساخت پروژه
-- `PUT /api/projects/:id` - ویرایش
-- `DELETE /api/projects/:id` - حذف
+- `GET /api/projects` - Project list
+- `GET /api/projects/:id` - Project details
+- `POST /api/projects` - Create project
+- `PUT /api/projects/:id` - Edit
+- `DELETE /api/projects/:id` - Delete
 - `GET /api/projects/:id/export` - Export
 
 ---
 
-## 💻 استفاده در Frontend
+## 💻 Usage in Frontend
 
-\`\`\`javascript
+```javascript
 import { artemisAPI } from '@/services/api';
 
-// دریافت canvas state
+// Get canvas state
 const { data } = await artemisAPI.getCanvasState();
 
-// افزودن element
+// Add element
 await artemisAPI.addElement({
   type: 'div',
   props: { className: 'container' }
 });
 
-// تولید کد
+// Generate code
 const result = await artemisAPI.generateCode(elements, {
   language: 'jsx',
   styleApproach: 'tailwind'
 });
-\`\`\`
+```
 
 ---
 
-## 🏗️ معماری
+## 🏗️ Architecture
 
-\`\`\`
+```
 ┌─────────────────┐         ┌──────────────────┐
 │  Frontend       │   REST  │  Backend API     │
 │  React (5173)   │ ◄─────► │  Node.js (3100)  │
@@ -128,29 +128,29 @@ const result = await artemisAPI.generateCode(elements, {
          │   Shared Packages        │
          │  (@artemis/core, etc)    │
          └──────────────────────────┘
-\`\`\`
+```
 
 ---
 
-## 🎯 مزایا
+## 🎯 Advantages
 
-✅ **جداسازی کامل**: Frontend و Backend جدا  
-✅ **Scalable**: Backend را می‌شود scale کرد  
-✅ **API-First**: آماده برای CLI, Mobile, VS Code Extension  
-✅ **Team Collaboration**: Frontend و Backend teams جدا  
-✅ **Security**: Business logic در server  
-✅ **Testable**: Backend را می‌شود جدا test کرد  
+✅ **Full separation**: Frontend and Backend are independent  
+✅ **Scalable**: Backend can be scaled independently  
+✅ **API-First**: Ready for CLI, Mobile, and VS Code Extension  
+✅ **Team Collaboration**: Separate frontend and backend teams  
+✅ **Security**: Business logic runs on the server  
+✅ **Testable**: Backend can be tested independently  
 
 ---
 
-## 📚 مستندات
+## 📚 Documentation
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) - معماری کامل
+- [ARCHITECTURE.md](./ARCHITECTURE.md) - Full architecture
 - [apps/artemis-api/README.md](./apps/artemis-api/README.md) - Backend docs
 
 ---
 
-## 🔮 آینده
+## 🔮 Future
 
 - [ ] PostgreSQL integration
 - [ ] Redis caching
@@ -163,4 +163,4 @@ const result = await artemisAPI.generateCode(elements, {
 
 ---
 
-**🎉 Backend و Frontend کاملاً جدا شدند!**
+**🎉 Backend and Frontend are now fully separated!**
