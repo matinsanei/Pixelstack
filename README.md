@@ -636,27 +636,33 @@ docker logs -f --tail 100 pixelstack_custom_api
 
 ## ✅ Operational Tests & Production Fixes (Feb 2026)
 
-این بخش نتیجه تست‌های عملیاتی و فیکس‌های اعمال شده قبل از launch را خلاصه می‌کند.
+This section summarizes the operational tests and fixes applied prior to the production launch.
+
+---
 
 ### 🐘 PostgreSQL Streaming Replication — Fix & Verification
 
-**مشکل:** هر دو replica به جای standby mode، به عنوان primary مستقل بالا می‌آمدند (`pg_is_in_recovery = f`).
+**Issue:**  
+Both replicas were starting as independent primary nodes instead of standby nodes (`pg_is_in_recovery = f`).
 
-**علل ریشه‌ای:**
-1. `replicator` user روی primary ساخته نشده بود
-2. `setup-replica.sh` در `initdb.d` قرار داشت — PostgreSQL ابتدا PGDATA را init می‌کند، بنابراین اسکریپت skip می‌شد (`PG_VERSION` وجود داشت)
-3. `max_locks_per_transaction = 256` روی primary بود، ولی در `postgresql.replica.conf` تعریف نشده بود (پیش‌فرض ۶۴ → crash)
-4. هر دو replica از یک `primary_slot_name` استفاده می‌کردند
+**Root Causes:**
+1. The `replicator` user was not created on the primary node.
+2. `setup-replica.sh` was placed inside `initdb.d`. PostgreSQL initializes `PGDATA` first, causing the script to be skipped (`PG_VERSION` already exists).
+3. `max_locks_per_transaction = 256` was configured on primary but missing in `postgresql.replica.conf` (default 64 → crash).
+4. Both replicas were using the same `primary_slot_name`.
 
-**فیکس‌های اعمال شده:**
-- ساخت `replicator` user با `REPLICATION` privilege روی primary
-- ساخت `replica-entrypoint.sh` که **قبل از postgres init**، `pg_basebackup -R` اجرا می‌کند (`-R` به صورت خودکار `standby.signal` و `primary_conninfo` را می‌سازد)
-- اضافه‌کردن `max_locks_per_transaction = 256` و `max_connections = 1000` به `postgresql.replica.conf`
-- ساخت دو slot جداگانه: `replica_slot` و `replica_slot_2`
-- اضافه‌کردن env var `POSTGRES_REPLICA_SLOT` به هر replica در `docker-compose.yml`
-- کاهش `shared_buffers` در replica از `4GB` به `512MB` (برای محیط dev با RAM محدود)
+**Applied Fixes:**
+- Created `replicator` user with `REPLICATION` privilege on the primary node.
+- Implemented `replica-entrypoint.sh` that executes **before PostgreSQL initialization** and runs `pg_basebackup -R`.  
+  The `-R` flag automatically generates `standby.signal` and `primary_conninfo`.
+- Added the following settings to `postgresql.replica.conf`:
+  - `max_locks_per_transaction = 256`
+  - `max_connections = 1000`
+- Created two separate replication slots: `replica_slot` and `replica_slot_2`.
+- Added environment variable `POSTGRES_REPLICA_SLOT` for each replica in `docker-compose.yml`.
+- Reduced `shared_buffers` on replicas from `4GB` to `512MB` for development environments with limited RAM.
 
-**نتیجه تأییدشده:**
+**Verified Result:**
 ```
  client_addr |   state   | sent_lsn  | replay_lsn | lag_bytes
 -------------+-----------+-----------+------------+-----------
@@ -668,11 +674,12 @@ docker logs -f --tail 100 pixelstack_custom_api
 
 ### 💾 Backup & Restore Test
 
-**فرمت backup:** `pg_dump --format=custom --compress=9 | gzip` (فایل `.sql.gz`)
+**Backup Format:**  
+`pg_dump --format=custom --compress=9 | gzip` → `.sql.gz`
 
-**تست restore:**
+**Restore Test:**
 ```bash
-# آخرین backup:
+# Latest backup example:
 # /opt/backups/postgres_backup_20260226_174034.sql.gz (57.4K)
 
 docker exec pixelstack_postgres_backup bash -c \
@@ -682,50 +689,52 @@ docker exec pixelstack_postgres_backup bash -c \
    --no-privileges --no-owner'
 ```
 
-**نتیجه:** ۷۸ جدول با موفقیت restore شدند (exit code 0). ⚠️ توجه: فرمت custom است، `psql <` کار **نمی‌کند** — باید از `pg_restore` استفاده شود.
+**Result:**  
+78 tables restored successfully (`exit code 0`).
+
+⚠️ Note: Since the backup format is **custom**, restoring via `psql < file.sql.gz` will **not work**.  
+Always use `pg_restore`.
 
 ---
 
 ### ⚡ Next.js 16 Upgrade Fixes
 
-| مشکل | علت | راه‌حل |
+| Issue | Root Cause | Resolution |
 |------|------|---------|
-| Turbopack build fail | workspace root detection در pnpm monorepo | اضافه‌کردن `turbopack.root: path.resolve(process.cwd(), '../..')` |
-| CSS parse error | `@import` بعد از `@tailwind` | انتقال `@import` به اول فایل |
-| Build error (EAI_AGAIN) | `API_BASE_URL` در `next.config.ts env` (compile-time constant) | حذف از `env` و builder stage |
-| تصاویر 400 Bad Request | Next.js 16 SSRF protection روی `172.17.0.1` | `loaderFile: './src/lib/image-loader.ts'` (browser-side fetch) |
-| `module.exports` error | فایل `.ts` config نیاز به ESM دارد | تغییر به `export default` |
-
----
+| Turbopack build failure | Workspace root detection issue in pnpm monorepo | Added `turbopack.root: path.resolve(process.cwd(), '../..')` |
+| CSS parse error | `@import` appeared after `@tailwind` | Moved `@import` to the beginning of the CSS file |
+| Build error (`EAI_AGAIN`) | `API_BASE_URL` defined in `next.config.ts env` (compile-time constant) | Removed from `env` and from builder stage |
+| Images returning 400 | Next.js 16 SSRF protection on `172.17.0.1` | Implemented `loaderFile: './src/lib/image-loader.ts'` |
+| `module.exports` error | `.ts` config requires ESM syntax | Replaced with `export default` |
 
 ---
 
 ### ⚙️ Custom API (Node.js Orchestrator) — Optimization
 
-**مشکلات شناسایی‌شده:**
-1. Single-process: یک Node.js worker از ۱۲ هسته CPU فقط ۱ استفاده می‌کرد
-2. DB routing اشتباه: مستقیم به `postgres-primary:5432` وصل بود — PgBouncer کلاً دور زده می‌شد
-3. بدون read/write splitting: تمام query‌ها (SELECT و INSERT) به primary می‌رفتند
-4. Auth type mismatch: PgBouncer با `md5` کانفیگ بود اما PostgreSQL از `scram-sha-256` استفاده می‌کرد
-5. بدون resource limit در Docker
+**Identified Issues:**
+1. Single-process execution (only 1 CPU core used out of 12).
+2. Database connections bypassed PgBouncer (`postgres-primary:5432` directly).
+3. No read/write query separation.
+4. PgBouncer authentication mismatch (`md5` vs PostgreSQL `scram-sha-256`).
+5. No container resource limits.
 
-**فیکس‌های اعمال شده:**
+**Applied Fixes:**
 
-| مشکل | قبل | بعد |
+| Issue | Before | After |
 |------|-----|-----|
-| Concurrency | ۱ worker | **Node.js cluster، ۴ worker** |
-| DB Write path | `postgres-primary:5432` | **`pgbouncer:5432`** (transaction pool) |
-| DB Read path | همه به primary | **`postgres-replica-1:5432`** (read-only) |
-| PgBouncer auth | `md5` (mismatch) | **`scram-sha-256`** |
-| Memory limit | بدون محدودیت | **1GB** (`--max-old-space-size=512`) |
-| CPU limit | بدون محدودیت | **2 vCPU** |
+| Concurrency | 1 worker | **Node.js cluster (4 workers)** |
+| Write DB Path | `postgres-primary:5432` | **`pgbouncer:5432`** |
+| Read DB Path | All queries to primary | **`postgres-replica-1:5432`** |
+| PgBouncer Auth | `md5` mismatch | **`scram-sha-256`** |
+| Memory Limit | None | **1GB** (`--max-old-space-size=512`) |
+| CPU Limit | None | **2 vCPU** |
 
-**تغییرات فایل‌ها:**
+**Modified Files:**
 - `docker-compose.yml`: `DB_HOST=pgbouncer`, `DB_REPLICA_HOST=postgres-replica-1`, `WORKERS=4`, resource limits، `AUTH_TYPE: scram-sha-256`
 - `platform/apps/api/src/config/drizzle.ts`: دو pool جداگانه (write → PgBouncer، read → replica)، export `readDb` برای queries فقط‌خواندنی
 - `platform/apps/api/src/server.ts`: Node.js `cluster` module با `WORKERS` env var
 
-**نتیجه تأییدشده:**
+**Verified Result:**
 ```
 Processes in container: 5 (1 master + 4 workers)
 WRITE pool → pgbouncer → postgres-primary ✅
@@ -746,47 +755,54 @@ Container: healthy ✅
 
 ### 🔥 Saleor API — Optimization
 
-**مشکلات شناسایی‌شده:** uvicorn با ۱ worker (single-threaded)، Celery با ۱۲ هسته بدون محدودیت، DB connection بدون pooling
+**Issues Identified:**
+- `uvicorn` running with a single worker
+- Celery using unlimited CPU
+- No database connection pooling
 
-**فیکس‌ها (همه از طریق `docker-compose.yml` — بدون تغییر کد Saleor):**
+**Fixes (via `docker-compose.yml`, no Saleor code changes):**
 
-| مورد | قبل | بعد |
+| Component | Before | After |
 |------|-----|-----|
-| uvicorn workers | ۱ | **۴** + uvloop + httptools |
-| DB connections | بسته بعد از هر request | **`DB_CONN_MAX_AGE=60`** (persistent) |
-| Read replica | غیرفعال | **`DATABASE_URL_REPLICA`** (PrimaryReplicaRouter فعال) |
-| Celery | unlimited 12-core | **autoscale 2→8**, max-tasks-per-child=500 |
-| saleor-db max_connections | ۱۰۰ | **۲۰۰** |
+| uvicorn workers | 1 | **4 workers + uvloop + httptools** |
+| DB Connections | Closed after every request | **`DB_CONN_MAX_AGE=60` persistent** |
+| Read Replica | Disabled | **`DATABASE_URL_REPLICA` enabled** |
+| Celery | Unlimited CPU | **autoscale 2→8** |
+| DB max_connections | 100 | **200** |
 
 ---
 
-### 📊 نتایج تست عملیاتی (وضعیت فعلی)
+### 📊 Operational Status
 
-| سرویس | وضعیت |
+| Service | Status |
 |-------|--------|
 | PostgreSQL Primary | ✅ Healthy |
-| PostgreSQL Replica 1 | ✅ Healthy، streaming، lag = 0 |
-| PostgreSQL Replica 2 | ✅ Healthy، streaming، lag = 0 |
-| PgBouncer | ✅ Healthy، scram-sha-256 |
-| Custom API (Node.js) | ✅ Healthy، 4 workers، PgBouncer routing |
-| Saleor API | ✅ Healthy، 4 uvicorn workers، replica routing |
-| Saleor Worker (Celery) | ✅ Healthy، autoscale 2→8 |
-| Redis Master + 2 Replicas | ✅ connected_slaves: 2 |
-| Redis Sentinel (×3) | ✅ همه به یکدیگر متصل |
-| MinIO 4-node | ✅ HTTP 200 |
-| Backup هر ساعت | ✅ فعال |
-| Backup Restore | ✅ تست شد، موفق |
-| Jaeger Tracing | ✅ custom-api، saleor-api، saleor-worker، traefik |
-| hot-deals `enrichedProduct` | ✅ Fix شد — ID normalization اعمال شد |
+| PostgreSQL Replica 1 | ✅ Streaming, lag = 0 |
+| PostgreSQL Replica 2 | ✅ Streaming, lag = 0 |
+| PgBouncer | ✅ Healthy |
+| Custom API | ✅ 4 workers |
+| Saleor API | ✅ 4 workers |
+| Saleor Worker | ✅ autoscale 2→8 |
+| Redis Cluster | ✅ 1 master + 2 replicas |
+| Redis Sentinel | ✅ 3 nodes connected |
+| MinIO (4 nodes) | ✅ HTTP 200 |
+| Backup Scheduler | ✅ Hourly |
+| Backup Restore | ✅ Verified |
+| Jaeger Tracing | ✅ Active |
+| hot-deals enrichedProduct | ✅ Fixed |
+
+**Total Containers:**  
+✅ **47 / 47 running** (0 unhealthy)
 
 ---
 
-## 🔍 فاز ۹: Distributed Tracing با Jaeger + OpenTelemetry
+## 🔍 Phase 9 — Distributed Tracing (Jaeger + OpenTelemetry)
 
-### وضعیت قبل
-جیگر فقط traces از خودش (`jaeger-all-in-one`) و Traefik داشت. هیچ سرویس application-level ای به آن متصل نبود.
+### Previous State
+Only `traefik` and `jaeger-all-in-one` produced traces.  
+No application-level services were instrumented.
 
-### معماری Tracing
+### Tracing Architecture
 
 ```
 [HTTP Request]
@@ -806,28 +822,41 @@ Container: healthy ✅
   opentelemetry-instrument celery
 ```
 
-### تغییرات اعمال‌شده
+---
 
-#### 1. Jaeger (`docker-compose.yml`)
+### Jaeger Configuration
+
 ```yaml
 jaeger:
   environment:
-    - COLLECTOR_OTLP_ENABLED=true      # ✅ اضافه شد
+    - COLLECTOR_OTLP_ENABLED=true
   ports:
-    - "16686:16686"    # Jaeger UI
-    - "4317:4317"      # ✅ OTLP gRPC (اضافه شد)
-    - "4318:4318"      # ✅ OTLP HTTP (اضافه شد)
+    - "16686:16686"
+    - "4317:4317"
+    - "4318:4318"
 ```
 
-#### 2. Custom API (Node.js) — `platform/apps/api/`
-**فایل جدید: `src/instrumentation.ts`**
-- `NodeSDK` از `@opentelemetry/sdk-node`
-- Auto-instrumentation: HTTP، Express، `pg` (با `enhancedDatabaseReporting`)، ioredis
-- Spans مربوط به `/health` و `/metrics` فیلتر می‌شوند (noise کمتر)
-- `BatchSpanProcessor` با flush هر ۵ ثانیه
-- Graceful shutdown روی `SIGTERM`/`SIGINT`
+---
 
-**`package.json` — packages جدید:**
+### Custom API Instrumentation
+
+**New File**
+```
+platform/apps/api/src/instrumentation.ts
+```
+
+Features:
+- OpenTelemetry `NodeSDK`
+- Auto instrumentation:
+  - HTTP
+  - Express
+  - PostgreSQL (`pg`)
+  - Redis (`ioredis`)
+- Noise filtering (`/health`, `/metrics`)
+- BatchSpanProcessor with 5s flush
+- Graceful shutdown support
+
+**New Dependencies**
 ```json
 "@opentelemetry/sdk-node": "^0.57.0",
 "@opentelemetry/auto-instrumentations-node": "^0.56.0",
@@ -839,12 +868,12 @@ jaeger:
 
 **`docker-compose.yml` — command:**
 ```yaml
-# قبل:
+# Before:
 node --max-old-space-size=512 dist/server.js
-# بعد:
+# After:
 node --max-old-space-size=512 --import ./dist/instrumentation.js dist/server.js
 ```
-> `--import` در Node 18.19+ ماژول را قبل از هر چیز دیگری synchronously بارگذاری می‌کند — الزامی برای monkey-patching صحیح OTEL
+> `--import` in Node 18.19+ loads the module synchronously before anything else — required for correct OTEL monkey-patching
 
 **env vars:**
 ```yaml
@@ -861,9 +890,9 @@ opentelemetry-instrument uvicorn saleor.asgi:application --host 0.0.0.0 --port 8
 # saleor-worker:
 opentelemetry-instrument celery -A saleor ... --autoscale=8,2
 ```
-**env vars (هر دو سرویس):**
+**env vars (both services):**
 ```yaml
-- OTEL_SERVICE_NAME=saleor-api        # یا saleor-worker
+- OTEL_SERVICE_NAME=saleor-api        # or saleor-worker
 - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
 - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 - OTEL_TRACES_EXPORTER=otlp
@@ -872,7 +901,10 @@ opentelemetry-instrument celery -A saleor ... --autoscale=8,2
 - OTEL_PROPAGATORS=tracecontext,baggage
 ```
 
-### نتیجه تأیید‌شده
+---
+
+### Verified Services in Jaeger
+
 ```bash
 $ curl -s http://localhost:16686/api/services | python3 -m json.tool
 {
@@ -880,47 +912,47 @@ $ curl -s http://localhost:16686/api/services | python3 -m json.tool
     "total": 4
 }
 ```
-> `saleor-worker` به محض اولین Celery task در Jaeger ظاهر می‌شود.
+> `saleor-worker` will appear in Jaeger as soon as the first Celery task runs.
 
-### دسترسی به Jaeger UI
+### Accessing Jaeger UI
 - **Local:** http://localhost:16686
 - **Domain:** http://tracing.pixelstack.cloud
 
-| Total Containers | ✅ 47/47 Up، 0 Unhealthy |
-| `docker compose up -d` idempotency | ✅ تست شد |
+| Total Containers | ✅ 47/47 Up, 0 Unhealthy |
+| `docker compose up -d` idempotency | ✅ Tested |
 
-### ⚠️ پیش از Production
+### ⚠️ Before Production
 
 ---
 
-## 🐛 فاز ۱۱: Fix `blocks.hot-deals` — `enrichedProduct: null`
+### 🐛 Phase 11 — Fix `hot-deals` `enrichedProduct: null`
 
-### مشکل
-بلاک `hot-deals` در layout API همیشه `enrichedProduct: null` برمی‌گرداند، حتی با وجود اینکه Strapi مقدار `saleor_id` را داشت و Saleor محصولات را برمی‌گرداند.
+### Problem
+The `hot-deals` block in the layout API always returned `enrichedProduct: null`, even though Strapi had the `saleor_id` and Saleor was returning products.
 
-### ریشه مشکل (Root Cause)
+### Root Cause
 
-مقدار `saleor_id` در جدول `components_blocks_product_references` برای برخی رکوردها بدون **base64 padding** (`=`) ذخیره شده بود:
+The `saleor_id` value in the `components_blocks_product_references` table was stored without **base64 padding** (`=`) for some records:
 
 ```
-UHJvZHVjdDoxNjM    ← ❌ ناقص (Saleor رد می‌کند)
-UHJvZHVjdDoxNjM=   ← ✅ صحیح
+UHJvZHVjdDoxNjM    ❌ invalid
+UHJvZHVjdDoxNjM=   ✅ valid
 ```
 
-Saleor GraphQL API حتی اگر **یک** ID از مجموع batch نادرست باشد، کل query را با خطای `"Invalid ID specified."` رد می‌کند — پس هیچ محصولی enrich نمی‌شد.
+Saleor's GraphQL API rejects the entire query with a `"Invalid ID specified."` error if even **one** ID from a batch is incorrect — thus, no products were being enriched.
 
-### تشخیص
+### Diagnosis
 
-با inject کردن موقت `logger.warn` به فایل `dist/` (بدون rebuild) لاگ زیر مشاهده شد:
+An `ERROR` log was observed by temporarily injecting `logger.warn` into the `dist/` file (without rebuilding):
 
 ```
 [ERROR] Saleor GraphQL errors { errors: [{ message: '{"ids": [{"message": "Invalid ID specified.", "code": ""}]}' }] }
 [WARN]  [DIAG] saleor products count= 0
 ```
 
-### اقدامات اصلاحی
+### Fixes
 
-#### ۱. Fix داده‌های Strapi DB
+#### 1. Fix Strapi DB data
 ```sql
 UPDATE components_blocks_product_references
 SET saleor_id = 'UHJvZHVjdDoxNjM='
@@ -928,24 +960,24 @@ WHERE saleor_id = 'UHJvZHVjdDoxNjM';
 -- 8 rows updated ✅
 ```
 
-#### ۲. Defensive normalization در `layout.service.js`
+#### 2. Defensive normalization in `layout.service.js`
 
-تابع `fetchProductsFromSaleor` حالا هر `saleor_id` را قبل از ارسال به Saleor normalize می‌کند و همه فرمت‌های ممکن را handle می‌کند:
+The `fetchProductsFromSaleor` function now normalizes each `saleor_id` before sending it to Saleor, handling all possible formats:
 
-| فرمت ورودی | خروجی |
-|------------|-------|
-| `UHJvZHVjdDoxNTU=` | `UHJvZHVjdDoxNTU=` — دست نخورده |
-| `UHJvZHVjdDoxNjM` | `UHJvZHVjdDoxNjM=` — padding اضافه شد |
-| `UHJvZHVjdDoxNTU%3D` | `UHJvZHVjdDoxNTU=` — URL-decode |
-| `http://dashboard.pixelstack.cloud/dashboard/products/UHJvZHVjdDoxNTU%3D` | `UHJvZHVjdDoxNTU=` — URL کامل |
-| `https://any.domain/products/UHJvZHVjdDoxNjM=` | `UHJvZHVjdDoxNjM=` — هر domain |
-| `/dashboard/products/UHJvZHVjdDoxNjM` | `UHJvZHVjdDoxNjM=` — path نسبی |
+| Input Format | Output |
+|---|---|
+| `UHJvZHVjdDoxNTU=` | `UHJvZHVjdDoxNTU=` — Unchanged |
+| `UHJvZHVjdDoxNjM` | `UHJvZHVjdDoxNjM=` — Padding added |
+| `UHJvZHVjdDoxNTU%3D` | `UHJvZHVjdDoxNTU=` — URL-decoded |
+| `http://dashboard.pixelstack.cloud/dashboard/products/UHJvZHVjdDoxNTU%3D` | `UHJvZHVjdDoxNTU=` — Full URL |
+| `https://any.domain/products/UHJvZHVjdDoxNjM=` | `UHJvZHVjdDoxNjM=` — Any domain |
+| `/dashboard/products/UHJvZHVjdDoxNjM` | `UHJvZHVjdDoxNjM=` — Relative path |
 
 ```javascript
 // platform/apps/api/src/services/layout.service.js
 const normalizedIds = productIds.map(id => {
   if (!id) return id;
-  // اگر URL باشد، آخرین segment path را بگیر
+  // If it's a URL, get the last path segment
   if (id.includes('://') || id.startsWith('/')) {
     try {
       const url = new URL(id.includes('://') ? id : `http://x${id}`);
@@ -953,18 +985,18 @@ const normalizedIds = productIds.map(id => {
       id = segments[segments.length - 1] || id;
     } catch { /* not a valid URL */ }
   }
-  // URL-decode کن (%3D → =, %2B → +, ...)
+  // URL-decode (%3D → =, %2B → +, ...)
   try { id = decodeURIComponent(id); } catch {}
-  // base64 padding ناقص را تکمیل کن
+  // Complete incomplete base64 padding
   const remainder = id.length % 4;
   if (remainder !== 0) id = id + '='.repeat(4 - remainder);
   return id;
 });
 ```
 
-> **نکته کاربردی:** از این پس می‌توان URL کامل صفحه محصول از Saleor dashboard را مستقیماً در فیلد `saleor_id` در Strapi paste کرد — سیستم خودکار ID را extract می‌کند.
+> **Pro-Tip:** From now on, you can paste the full product page URL from the Saleor dashboard directly into the `saleor_id` field in Strapi — the system will automatically extract the ID.
 
-### نتیجه تأیید‌شده
+### Verified Result
 
 ```
 hot-deals blocks: 1
@@ -974,11 +1006,11 @@ block0 deal1: Cubes Fountain Tee (UHJvZHVjdDoxNjE=)  ✅
 
 ---
 
-### ⚠️ پیش از Production
+### ⚠️ Before Production
 
 ```bash
-# این ۴ مقدار را با کلیدهای تصادفی واقعی جایگزین کن:
-openssl rand -base64 48  # برای هر کدام یک بار اجرا کن
+# Replace these 4 values with actual random keys:
+openssl rand -base64 48  # Run once for each
 
 STRAPI_JWT_SECRET=...
 STRAPI_ADMIN_JWT_SECRET=...
@@ -1011,7 +1043,11 @@ SALEOR_SECRET_KEY=...
 
 ## 📜 Legal
 
-**Proprietary Software.**
-This codebase and its architecture are the intellectual property of **PixelStack Development Group**. Unauthorized distribution, reproduction, or reverse engineering is strictly prohibited.
+**Proprietary Software**
 
-Built with ❤️ and Engineering Precision.
+This platform and its architecture are proprietary technology developed by **PixelStack Development Group**.
+
+Unauthorized distribution, reproduction, modification, or reverse engineering of this system is strictly prohibited.
+
+© PixelStack Development Group. All rights reserved.
+```
