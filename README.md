@@ -1050,4 +1050,3 @@ This platform and its architecture are proprietary technology developed by **Pix
 Unauthorized distribution, reproduction, modification, or reverse engineering of this system is strictly prohibited.
 
 © PixelStack Development Group. All rights reserved.
-```
