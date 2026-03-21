@@ -2,25 +2,32 @@
 
 "use client";
 
-import React from 'react';
-import AnimateOnView from './AnimateOnView';
-import LoadMoreTrigger from './LoadMoreTrigger';
-import ProductCardGrid from './ProductCardGrid';
-import ProductCardList from './ProductCardList';
-import ProductCardSkeleton from './ProductCardSkeleton';
-import ProductCardListSkeleton from './ProductCardListSkeleton';
-import { Product } from '@/types/filters'; // تایپ Product از فایل اصلی ایمپورت شد
+import React from "react";
+import AnimateOnView from "./AnimateOnView";
+import LoadMoreTrigger from "./LoadMoreTrigger";
+import ProductCardGrid from "./ProductCardGrid";
+import ProductCardList from "./ProductCardList";
+import ProductCardSkeleton from "./ProductCardSkeleton";
+import ProductCardListSkeleton from "./ProductCardListSkeleton";
+import { Product } from "@/types/filters";
 
-// اینترفیس پراپ‌های ورودی کامپوننت
+/**
+ * ==========================================================
+ *  PixelStack Store — ProductGrid Component
+ *  Purpose: Responsive adaptive grid/list product renderer
+ *  Handles loading states, skeleton rendering, and wishlist logic
+ * ==========================================================
+ */
+
 interface ProductGridProps {
-  products: Product[]; // از تایپ ایمپورت شده استفاده می‌شود
+  products: Product[];
   isLoading: boolean;
   onAddToCart: (productId: string) => void;
   onToggleWishlist?: (productId: string) => void;
   wishlistItems: string[];
   hasMore: boolean;
   onLoadMore: () => void;
-  viewMode: 'grid' | 'list';
+  viewMode: "grid" | "list";
 }
 
 const ProductGrid: React.FC<ProductGridProps> = ({
@@ -31,51 +38,64 @@ const ProductGrid: React.FC<ProductGridProps> = ({
   wishlistItems,
   hasMore,
   onLoadMore,
-  viewMode
+  viewMode,
 }) => {
-  const isInWishlist = (productId: string): boolean => {
-    return wishlistItems.includes(productId);
-  };
+  /** Check if a product exists in the wishlist */
+  const isInWishlist = (productId: string): boolean =>
+    wishlistItems.includes(productId);
 
-  const ProductCardComponent = viewMode === 'list' ? ProductCardList : ProductCardGrid;
-  const ProductCardSkeletonComponent = viewMode === 'list' ? ProductCardListSkeleton : ProductCardSkeleton;
+  /** Dynamic component switching based on view mode */
+  const ProductCardComponent =
+    viewMode === "list" ? ProductCardList : ProductCardGrid;
+  const ProductCardSkeletonComponent =
+    viewMode === "list" ? ProductCardListSkeleton : ProductCardSkeleton;
 
-  const gridClasses = "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6";
+  /** Unified layout configurations */
+  const gridClasses =
+    "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6";
   const listClasses = "flex flex-col gap-4 lg:gap-6";
 
-  // Disable animations on scroll for better Firefox performance
-  const isFirefox = typeof window !== 'undefined' && navigator.userAgent.toLowerCase().indexOf('firefox') > -1;
+  /** Performance guard: disable scroll animations for Firefox */
+  const isFirefox =
+    typeof window !== "undefined" &&
+    navigator.userAgent.toLowerCase().includes("firefox");
 
+  /** Initial load state (no products yet) */
   if (isLoading && products.length === 0) {
     return (
-      <div className={viewMode === 'list' ? listClasses : gridClasses}>
-        {[...Array(viewMode === 'list' ? 6 : 12)].map((_, index) => (
+      <div className={viewMode === "list" ? listClasses : gridClasses}>
+        {[...Array(viewMode === "list" ? 6 : 12)].map((_, index) => (
           <ProductCardSkeletonComponent key={index} />
         ))}
       </div>
     );
   }
 
+  /** Empty dataset state */
   if (products.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        {/* SVG Icon for empty state */}
         <h3 className="text-xl font-semibold text-gray-800 dark:text-gray-200 mb-2">
-          محصولی یافت نشد
+          No products found
         </h3>
         <p className="text-gray-600 dark:text-gray-400 max-w-md">
-          متأسفانه محصولی با فیلترهای انتخابی شما پیدا نشد. لطفاً فیلترهای خود را تغییر دهید.
+          Unfortunately, no products matched your selected filters. Please
+          adjust your filtering criteria.
         </p>
       </div>
     );
   }
 
+  /** Render products grid/list */
   return (
     <div className="space-y-6">
-      <div className={viewMode === 'list' ? listClasses : gridClasses} style={{ contain: 'layout style paint' }}>
-        {products.map((product) => (
+      <div
+        className={viewMode === "list" ? listClasses : gridClasses}
+        style={{ contain: "layout style paint" }}
+      >
+        {products.map((product) =>
           isFirefox ? (
-            // Firefox: No animation wrapper for better scroll performance
+            // Firefox: skip animation for smoother scrolling
             <div key={product.id}>
               <ProductCardComponent
                 product={product}
@@ -85,7 +105,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
               />
             </div>
           ) : (
-            // Chrome: Full animation
+            // Chrome: full animation enabled
             <AnimateOnView key={product.id}>
               <ProductCardComponent
                 product={product}
@@ -95,23 +115,30 @@ const ProductGrid: React.FC<ProductGridProps> = ({
               />
             </AnimateOnView>
           )
-        ))}
+        )}
       </div>
 
+      {/* Loading skeletons appended below grid during pagination */}
       {isLoading && products.length > 0 && (
-        <div className={viewMode === 'list' ? listClasses : gridClasses}>
-          {[...Array(viewMode === 'list' ? 3 : 8)].map((_, index) => (
+        <div className={viewMode === "list" ? listClasses : gridClasses}>
+          {[...Array(viewMode === "list" ? 3 : 8)].map((_, index) => (
             <ProductCardSkeletonComponent key={`loading-${index}`} />
           ))}
         </div>
       )}
 
-      <LoadMoreTrigger onLoadMore={onLoadMore} hasMore={hasMore} isLoading={isLoading} />
+      {/* Infinite scroll trigger */}
+      <LoadMoreTrigger
+        onLoadMore={onLoadMore}
+        hasMore={hasMore}
+        isLoading={isLoading}
+      />
 
+      {/* Termination notice */}
       {!hasMore && products.length > 0 && (
         <div className="text-center py-8">
           <p className="text-gray-600 dark:text-gray-400">
-            همه محصولات نمایش داده شد.
+            All products have been displayed.
           </p>
         </div>
       )}

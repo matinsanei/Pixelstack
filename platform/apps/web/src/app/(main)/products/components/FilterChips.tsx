@@ -1,8 +1,8 @@
 "use client";
 
-import React from 'react';
-import Icon from '@/components/AppIcon';
-import type { ActiveFilters, FilterItem } from '@/types/filters';
+import React from "react";
+import Icon from "@/components/AppIcon";
+import type { ActiveFilters, FilterItem } from "@/types/filters";
 
 type Chip = {
   id: string;
@@ -20,24 +20,33 @@ interface FilterChipsProps {
 const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter, onClearAll }) => {
   const getFilterChips = (): Chip[] => {
     const chips: Chip[] = [];
-    const formatPrice = (price: number) => new Intl.NumberFormat('fa-IR').format(price);
 
-    if (activeFilters.priceRange && (activeFilters.priceRange.min != null || activeFilters.priceRange.max != null)) {
+    const formatPriceUSD = (price: number) =>
+      new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 0,
+      }).format(price);
+
+    if (
+      activeFilters.priceRange &&
+      (activeFilters.priceRange.min != null || activeFilters.priceRange.max != null)
+    ) {
       const { min, max } = activeFilters.priceRange;
-      const minLabel = min != null ? formatPrice(min) : '۰';
-      const maxLabel = max != null ? formatPrice(max) : '∞';
-      
-      // فقط اگر با قیمت پیش‌فرض متفاوت بود چیپ را نشان بده (این بخش اختیاری است)
-      // if (min !== defaultMin || max !== defaultMax) {
-         chips.push({
-          id: 'priceRange',
-          label: `قیمت: ${minLabel} - ${maxLabel} تومان`,
-          type: 'priceRange',
-        });
-      // }
+      const minLabel = min != null ? formatPriceUSD(min) : "$0";
+      const maxLabel = max != null ? formatPriceUSD(max) : "∞";
+
+      chips.push({
+        id: "priceRange",
+        label: `Price: ${minLabel} - ${maxLabel}`,
+        type: "priceRange",
+      });
     }
 
-    const createChipsFromArray = (items: FilterItem[] | undefined, type: keyof Omit<ActiveFilters, 'priceRange'>) => {
+    const createChipsFromArray = (
+      items: FilterItem[] | undefined,
+      type: keyof Omit<ActiveFilters, "priceRange">
+    ) => {
       if (items) {
         items.forEach((item) => {
           chips.push({
@@ -50,10 +59,10 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
       }
     };
 
-    createChipsFromArray(activeFilters.categories, 'categories');
-    createChipsFromArray(activeFilters.materials, 'materials');
-    createChipsFromArray(activeFilters.brands, 'brands');
-    createChipsFromArray(activeFilters.features, 'features');
+    createChipsFromArray(activeFilters.categories, "categories");
+    createChipsFromArray(activeFilters.materials, "materials");
+    createChipsFromArray(activeFilters.brands, "brands");
+    createChipsFromArray(activeFilters.features, "features");
 
     return chips;
   };
@@ -62,7 +71,7 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
   if (chips.length === 0) return null;
 
   const handleRemoveChip = (chip: Chip) => {
-    onRemoveFilter(chip.type, chip.type === 'priceRange' ? null : chip.value ?? null);
+    onRemoveFilter(chip.type, chip.type === "priceRange" ? null : chip.value ?? null);
   };
 
   return (
@@ -70,7 +79,7 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
-            فیلترهای فعال:
+            Active Filters:
           </span>
           <div className="flex items-center gap-2 flex-wrap">
             {chips.map((chip) => (
@@ -81,7 +90,7 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
                 <button
                   onClick={() => handleRemoveChip(chip)}
                   className="p-0.5 hover:bg-primary-100 dark:hover:bg-primary-900 rounded-full transition-colors duration-200"
-                  aria-label={`حذف فیلتر ${chip.label}`}
+                  aria-label={`Remove filter ${chip.label}`}
                 >
                   <Icon name="X" size={14} className="text-primary-600 dark:text-primary-300" />
                 </button>
@@ -89,13 +98,14 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
               </div>
             ))}
           </div>
+
           <button
             onClick={onClearAll}
             className="flex items-center gap-1 text-sm text-red-600 hover:text-red-700 font-medium transition-colors duration-200 whitespace-nowrap"
-            aria-label="پاک کردن همه فیلترها"
+            aria-label="Clear all filters"
           >
             <Icon name="Trash2" size={14} />
-            <span>پاک کردن همه</span>
+            <span>Clear All</span>
           </button>
         </div>
       </div>
