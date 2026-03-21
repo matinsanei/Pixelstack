@@ -5,23 +5,27 @@ import Link from 'next/link';
 import Button from '@/components/ui/Button';
 import Icon from '@/components/AppIcon';
 
-// Simplified animated particles using SVG for better performance
-const generateParticles = () => [...Array(15)].map(() => ({
-  size: Math.random() * 30 + 5,
-  x: Math.random() * 100,
-  y: Math.random() * 100,
-  duration: Math.random() * 4 + 3,
-  delay: Math.random() * 2,
-}));
+// Generate lightweight animated SVG particles for background effects
+const generateParticles = () =>
+  [...Array(15)].map(() => ({
+    size: Math.random() * 30 + 5,
+    x: Math.random() * 100,
+    y: Math.random() * 100,
+    duration: Math.random() * 4 + 3,
+    delay: Math.random() * 2,
+  }));
 
 export default function NotFound() {
-  const [particles, setParticles] = useState<Array<{size: number, x: number, y: number, duration: number, delay: number}>>([]);
+  const [particles, setParticles] = useState<
+    Array<{ size: number; x: number; y: number; duration: number; delay: number }>
+  >([]);
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     setParticles(generateParticles());
     setIsMounted(true);
   }, []);
+
   if (!isMounted) {
     return (
       <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-background via-background to-primary-50 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -36,7 +40,7 @@ export default function NotFound() {
 
   return (
     <div className="min-h-screen relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-background via-background to-primary-50 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-      {/* Animated SVG background particles for lightness */}
+      {/* Animated SVG background particles */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none">
         {particles.map((particle, i) => (
           <circle
@@ -46,7 +50,10 @@ export default function NotFound() {
             r={particle.size / 2}
             fill="url(#primaryGradient)"
             className="opacity-10 animate-float"
-            style={{ animationDuration: `${particle.duration}s`, animationDelay: `${particle.delay}s` }}
+            style={{
+              animationDuration: `${particle.duration}s`,
+              animationDelay: `${particle.delay}s`,
+            }}
           />
         ))}
         <defs>
@@ -56,31 +63,31 @@ export default function NotFound() {
           </radialGradient>
         </defs>
       </svg>
-      
+
       <div className="text-center relative z-10 max-w-3xl mx-auto">
-        {/* Enhanced 404 with subtle glow and bounce */}
+        {/* Animated 404 headline */}
         <div className="relative flex justify-center opacity-0 animate-scale-in">
-          <h1
-            className="text-[140px] sm:text-[180px] md:text-[240px] font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-primary-400 leading-none drop-shadow-md animate-bounce-slow"
-          >
+          <h1 className="text-[140px] sm:text-[180px] md:text-[240px] font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-primary-400 leading-none drop-shadow-md animate-bounce-slow">
             404
           </h1>
-          <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-wiggle"
-          >
-            <Icon name="AlertTriangle" className="w-20 h-20 sm:w-24 sm:h-24 md:w-32 md:h-32 text-warning-500 opacity-90" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-wiggle">
+            <Icon
+              name="AlertTriangle"
+              className="w-20 h-20 sm:w-24 sm:h-24 md:w-32 md:h-32 text-warning-500 opacity-90"
+            />
           </div>
         </div>
 
-        {/* Message with fade-in and subtle pulse */}
+        {/* Message section */}
         <div className="opacity-0 animate-fade-in animation-delay-300">
           <h2 className="mt-6 text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text-primary">
-            صفحه مورد نظر پیدا نشد!
+            Page Not Found
           </h2>
           <p className="mt-4 text-base sm:text-lg md:text-xl leading-6 text-text-secondary max-w-xl mx-auto">
-            متأسفانه صفحه‌ای که به دنبال آن هستید وجود ندارد یا جابجا شده است. بیایید به جایی بهتر برویم!
+            The page you are looking for does not exist or may have been moved. Let’s take you
+            somewhere useful.
           </p>
-          
+
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6">
             <div className="hover:scale-105 active:scale-98 transition-transform">
               <Button
@@ -91,10 +98,10 @@ export default function NotFound() {
                 iconName="Home"
                 iconPosition="right"
               >
-                بازگشت به صفحه اصلی
+                Back to Home
               </Button>
             </div>
-            
+
             <div className="hover:scale-105 active:scale-98 transition-transform">
               <Button
                 as={Link}
@@ -104,7 +111,7 @@ export default function NotFound() {
                 iconName="ShoppingBag"
                 iconPosition="right"
               >
-                مشاهده محصولات
+                Browse Products
               </Button>
             </div>
           </div>

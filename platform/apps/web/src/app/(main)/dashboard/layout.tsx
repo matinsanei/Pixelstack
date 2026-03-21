@@ -1,10 +1,17 @@
-// مسیر فایل: src/app/(main)/layout.tsx (بعد از تغییر ساختار)
+// File: src/app/(main)/layout.tsx
+
 export default function MainLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // دیگر نیازی به گرفتن سشن یا AuthProvider در اینجا نیست
-  // چون RootLayout این کار را انجام داده است.
+  /**
+   * Main layout wrapper for the primary application routes.
+   *
+   * Authentication and global providers (AuthProvider, CartProvider, etc.)
+   * are already initialized in the RootLayout. Therefore, this layout
+   * intentionally remains minimal and only renders its children.
+   */
+
   return <>{children}</>;
 }

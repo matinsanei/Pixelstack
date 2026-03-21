@@ -1,25 +1,25 @@
-// مسیر: src/app/(auth)/layout.tsx
-
 import { getServerSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import React from "react";
 
-// Mark as dynamic since it uses getServerSession (which calls headers/cookies)
-export const dynamic = 'force-dynamic';
+// This layout must be dynamic because it checks authentication
+// using server-side session data (cookies/headers).
+export const dynamic = "force-dynamic";
 
 export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // ۱. سشن کاربر رو روی سرور بررسی می‌کنیم
+  // Retrieve the current user session on the server
   const session = await getServerSession();
 
-  // ۲. اگر سشن وجود داشت (یعنی کاربر لاگین کرده بود)، اون رو به داشبورد هدایت می‌کنیم
+  // If a valid session exists, redirect authenticated users
+  // away from auth pages (login/register) to their account dashboard
   if (session) {
-    redirect("/account"); // Redirect authenticated users to account page
+    redirect("/account");
   }
 
-  // ۳. اگر سشنی وجود نداشت، فرزندان (صفحه لاگین یا ثبت‌نام) رو نمایش می‌دهیم
+  // If no session exists, allow access to authentication pages
   return <>{children}</>;
 }

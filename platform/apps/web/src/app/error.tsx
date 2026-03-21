@@ -13,25 +13,25 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log the error to an error reporting service
+    // Log the error to an external monitoring or reporting service
     console.error('Application error:', error);
   }, [error]);
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-background px-6 py-24 sm:py-32 lg:px-8">
       <div className="text-center">
-        {/* Animated Error Icon */}
+        {/* Animated error icon */}
         <div className="flex justify-center opacity-0 animate-scale-in">
           <Icon name="XCircle" className="w-32 h-32 text-error-500" />
         </div>
 
-        {/* Error Content */}
+        {/* Error content */}
         <div className="opacity-0 animate-fade-in animation-delay-200">
           <h1 className="mt-4 text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
-            متأسفانه مشکلی پیش آمده!
+            Something went wrong
           </h1>
           <p className="mt-4 text-base leading-7 text-text-secondary max-w-[40ch] mx-auto">
-            یک خطای غیرمنتظره رخ داده است. لطفاً دوباره تلاش کنید یا به صفحه اصلی بازگردید.
+            An unexpected error occurred. Please try again or return to the homepage.
           </p>
           <div className="mt-8 flex items-center justify-center gap-x-6">
             <Button
@@ -41,7 +41,7 @@ export default function Error({
               iconName="RefreshCw"
               iconPosition="right"
             >
-              تلاش مجدد
+              Try Again
             </Button>
             <Button
               as={Link}
@@ -51,16 +51,16 @@ export default function Error({
               iconName="Home"
               iconPosition="right"
             >
-              صفحه اصلی
+              Back to Home
             </Button>
           </div>
         </div>
 
-        {/* Error Details (در محیط توسعه) */}
+        {/* Error details (development environment only) */}
         {process.env.NODE_ENV === 'development' && (
           <div className="mt-8 text-left opacity-0 animate-fade-in animation-delay-400">
             <details className="bg-error-50 rounded-lg p-4 text-sm text-error-900">
-              <summary className="cursor-pointer font-medium">جزئیات خطا</summary>
+              <summary className="cursor-pointer font-medium">Error Details</summary>
               <pre className="mt-2 whitespace-pre-wrap">{error.message}</pre>
               {error.digest && (
                 <p className="mt-2 text-xs text-error-700">Error ID: {error.digest}</p>

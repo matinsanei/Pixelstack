@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useMemo } from 'react';
-import Link from 'next/link'; // ✅ استفاده از Link برای ناوبری بهینه
-import Icon from '@/components/AppIcon'; // مسیر ایمپورت اصلاح شد
+import React, { useMemo } from "react";
+import Link from "next/link";
+import Icon from "@/components/AppIcon";
 
-// ۱. تعریف پراپ‌ها برای دریافت داده به صورت مستقیم
+/**
+ * =========================================================
+ * Breadcrumb Navigation Component
+ * Part of PixelStack Enterprise Commerce Platform
+ * Developed and maintained by PixelStack
+ * =========================================================
+ */
+
 interface BreadcrumbNavigationProps {
   product: {
     name: string;
@@ -14,24 +21,32 @@ interface BreadcrumbNavigationProps {
   };
 }
 
-// تعریف نوع آیتم‌های بردکرامب برای خوانایی بهتر
 interface BreadcrumbItem {
   label: string;
   path: string;
-  icon?: string; // برای سازگاری با کامپوننت Icon شما
+  icon?: string;
   current?: boolean;
 }
 
 const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) => {
-
-  // ۲. منطق ساخت بردکرامب بر اساس پراپ‌ها، نه URL
+  /**
+   * Build breadcrumb structure based on product data.
+   * This avoids relying on URL parsing and keeps navigation
+   * predictable and SEO-friendly.
+   */
   const breadcrumbItems = useMemo<BreadcrumbItem[]>(() => {
-    const items: BreadcrumbItem[] = [{ label: 'خانه', path: '/', icon: 'Home' }];
+    const items: BreadcrumbItem[] = [
+      {
+        label: "Home",
+        path: "/",
+        icon: "Home",
+      },
+    ];
 
     if (product.category && product.categorySlug) {
       items.push({
         label: product.category,
-        path: `/categories/${product.categorySlug}`, // مسیر فرضی برای دسته‌بندی‌ها
+        path: `/categories/${product.categorySlug}`,
       });
     }
 
@@ -50,20 +65,19 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) 
         {breadcrumbItems.map((item, index) => (
           <li key={item.path} className="flex items-center gap-2">
             {index > 0 && (
-              <Icon 
-                name="ChevronLeft" 
-                size={16} 
-                className="rotate-180" 
+              <Icon
+                name="ChevronLeft"
+                size={16}
+                className="rotate-180"
               />
             )}
-            
+
             {item.current ? (
               <span className="flex items-center gap-2 font-medium text-gray-800 dark:text-gray-200">
                 {item.icon && <Icon name={item.icon} size={16} />}
                 {item.label}
               </span>
             ) : (
-              // ۳. استفاده از کامپوننت Link برای بهترین عملکرد و SEO
               <Link
                 href={item.path}
                 className="flex items-center gap-2 hover:text-primary-600 transition-colors duration-200"

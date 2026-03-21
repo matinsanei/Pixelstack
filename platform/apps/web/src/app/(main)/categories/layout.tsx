@@ -1,9 +1,9 @@
-import React from 'react';
-import type { Metadata } from 'next';
+import React from "react";
+import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: 'دسته‌بندی محصولات | PixelStackیک',
-  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات PixelStackیک',
+  title: "Product Categories | PixelStack",
+  description: "Browse and explore product categories in the PixelStack store",
 };
 
 export default function CategoriesLayout({
@@ -14,7 +14,7 @@ export default function CategoriesLayout({
   return (
     <div className="flex flex-col min-h-screen">
       <main className="flex-grow">{children}</main>
-      {/* Footer is intentionally hidden in this layout */}
+      {/* Footer intentionally excluded from the categories layout */}
     </div>
   );
 }

@@ -1,17 +1,31 @@
-"use client"; // برای استفاده از هوک‌های کلاینت ساید مثل useRef و useEffect
+"use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from "react";
 
-// ۱. تعریف پراپ‌ها با استفاده از اینترفیس
 interface AnimateOnViewProps {
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
 }
 
-// ۲. تایپ کردن کامپوننت با React.FC
-const AnimateOnView: React.FC<AnimateOnViewProps> = ({ children, className = '', style = {} }) => {
-  // ۳. تایپ کردن هوک useRef برای اتصال به یک المان div
+/**
+ * AnimateOnView
+ * --------------------------------------------------
+ * A lightweight visibility-based animation wrapper.
+ * Uses the IntersectionObserver API to detect when
+ * an element enters the viewport and triggers a
+ * one-time animation by toggling CSS classes.
+ *
+ * Key Features:
+ * - Optimized observer configuration for early trigger
+ * - Runs only once per element (unobserves after visible)
+ * - Minimal overhead and fully client-side
+ */
+const AnimateOnView: React.FC<AnimateOnViewProps> = ({
+  children,
+  className = "",
+  style = {},
+}) => {
   const ref = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState<boolean>(false);
 
@@ -19,7 +33,12 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({ children, className = '',
     const element = ref.current;
     if (!element) return;
 
-    // Optimized for Firefox: rootMargin for earlier trigger, higher threshold
+    /**
+     * IntersectionObserver configuration
+     * - threshold: very low to trigger quickly
+     * - rootMargin: triggers slightly before the element
+     *   fully enters the viewport for smoother UX
+     */
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -27,15 +46,15 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({ children, className = '',
           observer.unobserve(element);
         }
       },
-      { 
-        threshold: 0.01, // Lower threshold for faster trigger
-        rootMargin: '50px' // Trigger 50px before visible
+      {
+        threshold: 0.01,
+        rootMargin: "50px",
       }
     );
 
     observer.observe(element);
 
-    // تایپ‌اسکریپت به درستی تشخیص می‌دهد که observer می‌تواند null باشد
+    // Cleanup observer on unmount
     return () => {
       if (element) {
         observer.unobserve(element);
@@ -46,7 +65,7 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({ children, className = '',
   return (
     <div
       ref={ref}
-      className={`${className} ${isVisible ? 'card-visible' : 'card-hidden'}`}
+      className={`${className} ${isVisible ? "card-visible" : "card-hidden"}`}
       style={style}
     >
       {children}

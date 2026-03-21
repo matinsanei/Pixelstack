@@ -12,9 +12,26 @@ interface RelatedProductsProps {
   productId: string;
 }
 
+/**
+ * ----------------------------------------------------------------
+ * RelatedProducts Component
+ * ----------------------------------------------------------------
+ * Displays product recommendations related to the current product
+ * in a horizontal carousel using Embla.
+ *
+ * Features:
+ * - RTL optimized carousel behavior
+ * - Responsive slide sizing
+ * - Skeleton loading state
+ * - Smooth navigation controls
+ *
+ * Part of the PixelStack enterprise storefront component library.
+ * ----------------------------------------------------------------
+ */
+
 const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
   const { products, isLoading: loading } = useProductRecommendations('related', productId);
-  
+
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: 'start',
     direction: 'rtl',
@@ -49,41 +66,48 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
   return (
     <section className="py-10 w-full overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      {/* Section Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-1 h-7 bg-gray-900 rounded-full" />
-          <h2 className="text-xl font-bold text-gray-900">محصولات مرتبط</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          <button 
-            onClick={scrollPrev}
-            className="w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
-          >
-            <AppIcon icon="ChevronRight" size={16} />
-          </button>
-          <button 
-            onClick={scrollNext}
-            className="w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
-          >
-            <AppIcon icon="ChevronLeft" size={16} />
-          </button>
-        </div>
-      </div>
 
-      {/* Products Carousel */}
-      <div className="embla overflow-hidden -mx-2 sm:-mx-3" ref={emblaRef}>
-        <div className="embla__container flex gap-4 px-2 sm:px-3">
-          {products.map((product: Product) => (
-            <div 
-              key={product.id}
-              className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%]"
+        {/* Section Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <div className="w-1 h-7 bg-gray-900 rounded-full" />
+            <h2 className="text-xl font-bold text-gray-900">محصولات مرتبط</h2>
+          </div>
+
+          {/* Carousel Navigation Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={scrollPrev}
+              className="w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
+              aria-label="Scroll to previous products"
             >
-              <ProductCard product={convertToProductCardProduct(product)} />
-            </div>
-          ))}
+              <AppIcon icon="ChevronRight" size={16} />
+            </button>
+
+            <button
+              onClick={scrollNext}
+              className="w-9 h-9 rounded-xl border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:border-gray-300 transition-all"
+              aria-label="Scroll to next products"
+            >
+              <AppIcon icon="ChevronLeft" size={16} />
+            </button>
+          </div>
         </div>
-      </div>
+
+        {/* Products Carousel */}
+        <div className="embla overflow-hidden -mx-2 sm:-mx-3" ref={emblaRef}>
+          <div className="embla__container flex gap-4 px-2 sm:px-3">
+            {products.map((product: Product) => (
+              <div
+                key={product.id}
+                className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%]"
+              >
+                <ProductCard product={convertToProductCardProduct(product)} />
+              </div>
+            ))}
+          </div>
+        </div>
+
       </div>
     </section>
   );

@@ -1,10 +1,16 @@
-import { Suspense } from 'react';
-import { Metadata } from 'next';
-import CompareClient from './CompareClient';
+import { Suspense } from "react";
+import { Metadata } from "next";
+import CompareClient from "./CompareClient";
+
+/**
+ * PixelStack Store
+ * Product comparison page
+ * Developed and maintained by PixelStack
+ */
 
 export const metadata: Metadata = {
-  title: 'مقایسه محصولات | پیکسل استک',
-  description: 'مقایسه دقیق محصولات و انتخاب بهترین گزینه',
+  title: "Product Comparison | PixelStack",
+  description: "Compare products side-by-side and choose the best option.",
 };
 
 export default function ComparePage() {
@@ -17,6 +23,10 @@ export default function ComparePage() {
   );
 }
 
+/**
+ * Skeleton loader displayed while the comparison page content is loading.
+ * Improves perceived performance and user experience.
+ */
 function ComparePageSkeleton() {
   return (
     <div className="container mx-auto px-4 py-8">

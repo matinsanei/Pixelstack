@@ -1,7 +1,5 @@
-// مسیر صحیح: src/app/layout.tsx
-
 import "./globals.css";
-import type { Viewport } from 'next';
+import type { Viewport } from "next";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
@@ -9,34 +7,55 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { CacheBuster } from "@/components/CacheBuster";
 import ConsoleArtInit from "@/components/ConsoleArtInit";
 
-// ✅ Removed force-dynamic for better performance
-// Session preferences are fetched with proper caching strategy
+/**
+ * ===============================================
+ *   PixelStack Store — Enterprise E‑Commerce Core
+ *   Developed & maintained by PixelStack
+ * ===============================================
+ */
 
 export const metadata = {
   title: "PixelStack Store",
-  description: "فروش عمده و خرده محصولات پلاستیکی",
-  // Viewport settings are now exported separately — see `export const viewport` below.
-}; 
+  description: "Wholesale and retail of plastic products",
+  // Viewport is defined separately below
+};
 
 export const viewport: Viewport = {
-  width: 'device-width',
+  width: "device-width",
   initialScale: 1,
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // ✅ Enterprise Solution: Remove server-side session fetch from root layout
-  // This prevents all pages from becoming dynamic due to cookies() call
-  // Protected routes use requireAuthentication() in their page.tsx instead
-  
-  // Static defaults for theme and language
-  const language = 'fa';
-  const theme = 'light';
-  const direction = 'rtl';
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  /**
+   * ---------------------------------------------------------------
+   * Enterprise Notes:
+   * - Server-side session fetching is removed to improve performance.
+   * - Protected routes implement `requireAuthentication()` individually.
+   * - Static defaults for language, theme, and reading direction.
+   * ---------------------------------------------------------------
+   */
+
+  const language = "fa";
+  const theme = "light";
+  const direction = "rtl";
 
   return (
-    <html lang={language} dir={direction} className={theme === 'light' ? '' : 'dark'} suppressHydrationWarning>
+    <html
+      lang={language}
+      dir={direction}
+      className={theme === "light" ? "" : "dark"}
+      suppressHydrationWarning
+    >
       <body className="bg-background text-text-primary transition-colors duration-300">
-        {/* این اسکریپت برای جلوگیری از "چشمک زدن تم" حیاتی است */}
+        {/* 
+          This inline script prevents theme flicker 
+          during hydration by applying the saved theme 
+          before React rendering occurs.
+        */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -61,7 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <CacheBuster />
         <ConsoleArtInit />
         <ErrorBoundary>
-          {/* ✅ AuthProvider now works with optional session for static pages */}
+          {/* AuthProvider supports both static and dynamic pages */}
           <AuthProvider>
             <CartProvider>
               <Toaster position="bottom-right" richColors duration={3000} />

@@ -1,10 +1,18 @@
 // src/app/(auth)/layout.tsx
 
-// در این layout، ما فقط children را render می‌کنیم و header و footer را حذف می‌کنیم.
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen">
-      {children}
-    </div>
-  );
+/**
+ * AuthLayout
+ * ------------------------------------------------
+ * Layout used for authentication-related pages.
+ * Global UI elements such as the main header and
+ * footer are intentionally excluded to provide
+ * a clean and focused authentication interface.
+ */
+
+export default function AuthLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <div className="min-h-screen">{children}</div>;
 }
