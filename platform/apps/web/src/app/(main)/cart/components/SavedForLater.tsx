@@ -1,12 +1,31 @@
 // components/cart/SavedForLater.tsx
 "use client";
 
-import React, { useState, useCallback } from 'react';
-import Icon from '@/components/AppIcon';
-import Button from '@/components/ui/Button';
-import Image from 'next/image';
+import React, { useState, useCallback } from "react";
+import Icon from "@/components/AppIcon";
+import Button from "@/components/ui/Button";
+import Image from "next/image";
 
-// --- Type Definitions ---
+/**
+ * ------------------------------------------------------------------
+ * SavedForLater Component
+ * ------------------------------------------------------------------
+ * Displays products that the user has saved for later instead of
+ * keeping them in the active shopping cart.
+ *
+ * Features:
+ * - Expandable list UI
+ * - Move item back to cart
+ * - Remove item from saved list
+ * - Bulk move available items to cart
+ * - Persian price and number formatting
+ * ------------------------------------------------------------------
+ */
+
+/* ------------------------------------------------------------------
+ * Type Definitions
+ * ------------------------------------------------------------------ */
+
 interface SavedItem {
   id: string;
   name: string;
@@ -22,27 +41,46 @@ interface SavedForLaterProps {
   onRemoveFromSaved: (id: string) => void;
 }
 
-const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart, onRemoveFromSaved }) => {
+/* ------------------------------------------------------------------
+ * Component
+ * ------------------------------------------------------------------ */
+
+const SavedForLater: React.FC<SavedForLaterProps> = ({
+  savedItems,
+  onMoveToCart,
+  onRemoveFromSaved,
+}) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
+  /**
+   * Formats price using Persian locale number formatting.
+   */
   const formatPrice = useCallback((price: number) => {
-    return new Intl.NumberFormat('fa-IR').format(price);
+    return new Intl.NumberFormat("fa-IR").format(price);
   }, []);
 
+  /**
+   * Converts Latin digits to Persian digits.
+   */
   const formatPersianNumber = useCallback((num: number | string) => {
-    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-    return num.toString().replace(/\d/g, (digit) => persianDigits[parseInt(digit, 10)]);
+    const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
+    return num
+      .toString()
+      .replace(/\d/g, (digit) => persianDigits[parseInt(digit, 10)]);
   }, []);
 
+  // Do not render component if there are no saved items
   if (!savedItems || savedItems.length === 0) {
     return null;
   }
 
-  const inStockItemsCount = savedItems.filter(item => item.inStock).length;
+  const inStockItemsCount = savedItems.filter((item) => item.inStock).length;
 
   return (
     <div className="mt-8 bg-surface border border-border rounded-lg shadow-elevation-1">
-      {/* Header */}
+      {/* ------------------------------------------------------------
+          Header (Toggle)
+      ------------------------------------------------------------ */}
       <button
         onClick={() => setIsExpanded(!isExpanded)}
         className="w-full flex items-center justify-between p-4 hover:bg-secondary-50 transition-colors duration-200"
@@ -51,24 +89,28 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart,
       >
         <div className="flex items-center gap-3">
           <Icon name="Heart" size={20} className="text-secondary-600" />
+
           <h2 className="text-lg font-medium text-text-primary">
-            ذخیره شده برای بعد
+            Saved for Later
           </h2>
+
           <span className="bg-secondary-100 text-secondary-700 px-2 py-1 rounded-full text-sm font-medium">
             {formatPersianNumber(savedItems.length)}
           </span>
         </div>
-        
-        <Icon 
-          name="ChevronDown" 
-          size={20} 
+
+        <Icon
+          name="ChevronDown"
+          size={20}
           className={`text-secondary-600 transition-transform duration-200 ${
-            isExpanded ? 'rotate-180' : ''
+            isExpanded ? "rotate-180" : ""
           }`}
         />
       </button>
 
-      {/* Saved Items */}
+      {/* ------------------------------------------------------------
+          Saved Items List
+      ------------------------------------------------------------ */}
       {isExpanded && (
         <div id="saved-items-content" className="border-t border-border">
           <div className="p-4 space-y-4">
@@ -84,7 +126,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart,
                     alt={item.name}
                     fill
                     sizes="64px"
-                    style={{ objectFit: 'cover' }}
+                    style={{ objectFit: "cover" }}
                     className="w-full h-full"
                   />
                 </div>
@@ -94,34 +136,52 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart,
                   <h3 className="text-sm font-medium text-text-primary line-clamp-2 mb-1">
                     {item.name}
                   </h3>
-                  
+
+                  {/* Price */}
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-sm font-semibold text-primary-700">
                       {formatPersianNumber(formatPrice(item.price))} ﷼
                     </span>
-                    {item.originalPrice && item.originalPrice > item.price && (
-                      <span className="text-xs text-secondary-500 line-through">
-                        {formatPersianNumber(formatPrice(item.originalPrice))} ﷼
-                      </span>
-                    )}
+
+                    {item.originalPrice &&
+                      item.originalPrice > item.price && (
+                        <span className="text-xs text-secondary-500 line-through">
+                          {formatPersianNumber(
+                            formatPrice(item.originalPrice)
+                          )}{" "}
+                          ﷼
+                        </span>
+                      )}
                   </div>
 
-                  {/* Stock Status */}
+                  {/* Inventory Status */}
                   <div className="flex items-center gap-1 mb-2">
                     {item.inStock ? (
                       <>
-                        <Icon name="CheckCircle" size={14} className="text-success-600" />
-                        <span className="text-xs text-success-600">موجود در انبار</span>
+                        <Icon
+                          name="CheckCircle"
+                          size={14}
+                          className="text-success-600"
+                        />
+                        <span className="text-xs text-success-600">
+                          In stock
+                        </span>
                       </>
                     ) : (
                       <>
-                        <Icon name="XCircle" size={14} className="text-error-600" />
-                        <span className="text-xs text-error-600">ناموجود</span>
+                        <Icon
+                          name="XCircle"
+                          size={14}
+                          className="text-error-600"
+                        />
+                        <span className="text-xs text-error-600">
+                          Out of stock
+                        </span>
                       </>
                     )}
                   </div>
 
-                  {/* Action Buttons */}
+                  {/* Actions */}
                   <div className="flex items-center gap-2">
                     <Button
                       variant="primary"
@@ -131,9 +191,9 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart,
                       iconName="ShoppingCart"
                       iconPosition="right"
                     >
-                      افزودن به سبد
+                      Add to Cart
                     </Button>
-                    
+
                     <Button
                       variant="ghost"
                       size="xs"
@@ -141,7 +201,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart,
                       iconName="Trash2"
                       className="text-error-600 hover:text-error-700 hover:bg-error-50"
                     >
-                      حذف
+                      Remove
                     </Button>
                   </div>
                 </div>
@@ -149,26 +209,30 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({ savedItems, onMoveToCart,
             ))}
           </div>
 
-          {/* Footer Actions */}
+          {/* ------------------------------------------------------------
+              Footer Actions
+          ------------------------------------------------------------ */}
           <div className="border-t border-border p-4 bg-secondary-25">
             <div className="flex items-center justify-between">
               <span className="text-sm text-secondary-600">
-                {formatPersianNumber(inStockItemsCount)} محصول موجود
+                {formatPersianNumber(inStockItemsCount)} items available
               </span>
-              
+
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  savedItems.filter(item => item.inStock).forEach(item => {
-                    onMoveToCart(item.id);
-                  });
+                  savedItems
+                    .filter((item) => item.inStock)
+                    .forEach((item) => {
+                      onMoveToCart(item.id);
+                    });
                 }}
                 disabled={inStockItemsCount === 0}
                 iconName="ShoppingCart"
                 iconPosition="right"
               >
-                افزودن همه به سبد
+                Add All to Cart
               </Button>
             </div>
           </div>

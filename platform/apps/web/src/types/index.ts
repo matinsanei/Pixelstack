@@ -1,12 +1,30 @@
-// مسیر: src/types/index.ts
-import { z } from 'zod';
-import type { ReactNode } from 'react';
+// File: src/types/index.ts
 
-// تعریف تایپ‌های ثابت برای نقش‌ها و وضعیت‌ها به عنوان enum در Zod
-export const UserRole = z.enum(['user', 'admin']);
-export const UserStatus = z.enum(['active', 'inactive', 'locked']);
+import { z } from "zod";
+import type { ReactNode } from "react";
 
-// --- Zod Schemas ---
+/**
+ * ------------------------------------------------------------
+ * PixelStack Platform — Core Type Definitions
+ * ------------------------------------------------------------
+ * Centralized Zod schemas and TypeScript types used across
+ * the application. These schemas provide runtime validation
+ * and compile-time type inference for user identity, sessions,
+ * cart operations, and API responses.
+ * ------------------------------------------------------------
+ */
+
+/* ============================================================
+   User Role & Status Enumerations
+   ============================================================ */
+
+export const UserRole = z.enum(["user", "admin"]);
+export const UserStatus = z.enum(["active", "inactive", "locked"]);
+
+/* ============================================================
+   Zod Schemas
+   ============================================================ */
+
 export const sessionSchema = z.object({
   _id: z.string(),
   deviceId: z.string().optional(),
@@ -21,32 +39,67 @@ export const userSchema = z.object({
   _id: z.string(),
   username: z.string().optional(),
   avatarUrl: z.string().url(),
+
   settings: z.object({
-    theme: z.enum(['light', 'dark']),
-    language: z.enum(['fa', 'en']),
+    theme: z.enum(["light", "dark"]),
+    language: z.enum(["fa", "en"]),
   }),
+
   authMethods: z.object({
-    google: z.object({ googleId: z.string(), email: z.string(), verified: z.boolean() }).optional(),
-    email: z.object({ email: z.string(), verified: z.boolean() }).optional(),
-    phone: z.object({ number: z.string(), verified: z.boolean() }).optional(),
-    password: z.object({ hash: z.string().optional() }).optional(),
+    google: z
+      .object({
+        googleId: z.string(),
+        email: z.string(),
+        verified: z.boolean(),
+      })
+      .optional(),
+
+    email: z
+      .object({
+        email: z.string(),
+        verified: z.boolean(),
+      })
+      .optional(),
+
+    phone: z
+      .object({
+        number: z.string(),
+        verified: z.boolean(),
+      })
+      .optional(),
+
+    password: z
+      .object({
+        hash: z.string().optional(),
+      })
+      .optional(),
   }),
+
   sessions: z.array(sessionSchema),
   roles: z.array(UserRole),
   status: UserStatus,
+
   external: z.object({
     saleorId: z.string(),
     saleorEmail: z.string().optional(),
   }),
+
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
 
-// --- Inferred TypeScript Types ---
+/* ============================================================
+   Inferred TypeScript Types
+   ============================================================ */
+
 export type User = z.infer<typeof userSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type UserRole = z.infer<typeof UserRole>;
 export type UserStatus = z.infer<typeof UserStatus>;
+
+/* ============================================================
+   Authentication & Session Models
+   ============================================================ */
 
 export interface ServerSession {
   user: User;
@@ -54,6 +107,10 @@ export interface ServerSession {
   isCurrent: boolean;
   authMethod: string;
 }
+
+/* ============================================================
+   Profile & Dashboard Models
+   ============================================================ */
 
 export interface Profile {
   _id: string;
@@ -64,8 +121,8 @@ export interface Profile {
   status: UserStatus;
   avatarUrl: string;
   createdAt: string;
-  theme: 'light' | 'dark';
-  language: 'fa' | 'en';
+  theme: "light" | "dark";
+  language: "fa" | "en";
   updatedAt?: string;
 }
 
@@ -74,24 +131,47 @@ export interface DashboardData {
   sessions: Session[] | null;
 }
 
+/* ============================================================
+   UI Components
+   ============================================================ */
+
 export interface ErrorBoundaryProps {
   title: string;
   message: string;
   children?: ReactNode;
 }
 
+/* ============================================================
+   Cart Models (Saleor Integration)
+   ============================================================ */
+
 export interface CartData {
   id: string;
   lines: CartLine[];
-  subtotalPrice: { gross: { amount: number } };
-  shippingPrice: { gross: { amount: number } };
-  discount?: { amount: number };
-  totalPrice: { gross: { amount: number } };
+
+  subtotalPrice: {
+    gross: { amount: number };
+  };
+
+  shippingPrice: {
+    gross: { amount: number };
+  };
+
+  discount?: {
+    amount: number;
+  };
+
+  totalPrice: {
+    gross: { amount: number };
+  };
+
   email?: string;
+
   deliveryMethod?: {
     id: string;
     name?: string;
   };
+
   availableShippingMethods?: Array<{
     id: string;
     name: string;
@@ -102,19 +182,30 @@ export interface CartData {
 export interface CartLine {
   id: string;
   quantity: number;
+
   variant: {
     quantityAvailable: number;
-    attributes: { attribute: { name: string }; values: { name: string }[] }[];
+
+    attributes: {
+      attribute: { name: string };
+      values: { name: string }[];
+    }[];
+
     product: {
       name: string;
       thumbnail?: { url: string };
     };
+
     pricing: {
       price: { gross: { amount: number } };
       priceUndiscounted: { gross: { amount: number } };
     };
   };
 }
+
+/* ============================================================
+   Checkout & Payment Models
+   ============================================================ */
 
 export interface AddressData {
   firstName: string;
@@ -130,6 +221,10 @@ export interface TransactionResponse {
   transactionId: string;
   paymentUrl?: string;
 }
+
+/* ============================================================
+   API Error Model
+   ============================================================ */
 
 export interface ApiError {
   message: string;

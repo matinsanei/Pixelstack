@@ -1,9 +1,12 @@
 "use client";
 
-import React from 'react';
-import Icon from '../AppIcon';
+import React from "react";
+import Icon from "../AppIcon";
 
-// Local small item component (was incorrectly importing itself)
+/**
+ * Feature item card — rendered inside the grid.
+ * Clean, isolated, and animation-safe for enterprise UI components.
+ */
 const FeatureItem: React.FC<{
   icon_name?: string;
   title: string;
@@ -15,44 +18,42 @@ const FeatureItem: React.FC<{
         <Icon name={icon_name} size={28} className="text-blue-600" />
       </div>
     )}
+
     <h3 className="text-lg font-semibold text-gray-800 mb-1">{title}</h3>
     <p className="text-sm text-gray-600">{description}</p>
   </div>
 );
 
-// ============================================================================
 // Types
-// ============================================================================
-
 interface FeatureData {
   id: string | number;
-  icon_name: string; // نام آیکون (مثلا "Truck", "Shield", etc)
+  icon_name: string;
   title: string;
   description: string;
 }
 
 interface IconGridProps {
-  // این نام‌ها باید با فیلدهای Strapi یکی باشن
-  title?: string;      // تیتر کل سکشن (اختیاری)
-  subtitle?: string;   // توضیحات زیر تیتر (اختیاری)
-  IconItem?: FeatureData[]; // آرایه آیتم‌ها از استرپی
+  title?: string;
+  subtitle?: string;
+  IconItem?: FeatureData[];
 }
 
-// ============================================================================
-// Main Component
-// ============================================================================
-
-const IconGrid: React.FC<IconGridProps> = ({ title, subtitle, IconItem = [] }) => {
-  // گارد امنیتی: اگر لیستی وجود نداشت، سکشن خالی رندر نشه
-  if (!IconItem || IconItem.length === 0) {
-    return null;
-  }
+/**
+ * IconGrid Component
+ * Enterprise-grade section renderer for feature/service highlights.
+ * Includes defensive guards and supports Strapi-driven content structures.
+ */
+const IconGrid: React.FC<IconGridProps> = ({
+  title,
+  subtitle,
+  IconItem = [],
+}) => {
+  // Defensive guard — do not render empty sections.
+  if (!IconItem || IconItem.length === 0) return null;
 
   return (
     <section className="w-full py-12 bg-gray-50/50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Header Section (Title & Subtitle) */}
         {(title || subtitle) && (
           <div className="text-center mb-10 max-w-3xl mx-auto">
             {title && (
@@ -60,6 +61,7 @@ const IconGrid: React.FC<IconGridProps> = ({ title, subtitle, IconItem = [] }) =
                 {title}
               </h2>
             )}
+
             {subtitle && (
               <p className="text-gray-500 text-sm md:text-base leading-relaxed">
                 {subtitle}
@@ -68,26 +70,21 @@ const IconGrid: React.FC<IconGridProps> = ({ title, subtitle, IconItem = [] }) =
           </div>
         )}
 
-        {/* Grid Section */}
-        <div 
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8"
-        >
+        {/* Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8">
           {IconItem.map((item) => (
             <div key={item.id} className="h-full">
-              {/* استفاده از کامپوننت خودت */}
-              <FeatureItem 
-                icon_name={item.icon_name} 
-                title={item.title} 
-                description={item.description} 
+              <FeatureItem
+                icon_name={item.icon_name}
+                title={item.title}
+                description={item.description}
               />
             </div>
           ))}
         </div>
-
       </div>
     </section>
   );
 };
 
-// Memoize for Titan-level performance
 export default React.memo(IconGrid);

@@ -2,74 +2,108 @@
 
 import { Suspense } from "react";
 
-// کامپوننت‌های UI
+// UI Components
 import { DashboardClient } from "./dashboard-client";
 import DashboardSkeleton from "./components/DashboardSkeleton";
 import { DashboardLayoutClient } from "./dashboard-layout.client";
 
-// ابزار واقعی احراز هویت سمت سرور شما
+// Server-side authentication utility
 import { requireAuthentication } from "@/components/DynamicPage";
+
 import type { DashboardData } from "@/types";
 
-// ✅ Mark as dynamic since it requires authentication
-// This page cannot be statically generated
-export const dynamic = 'force-dynamic';
+/**
+ * ============================================================
+ * Dashboard Page (SSR)
+ * PixelStack Enterprise Platform
+ * ------------------------------------------------------------
+ * This page requires authenticated access and therefore must
+ * always render dynamically on the server.
+ * ============================================================
+ */
 
-// ===========================================================================
-// Smart SSR/Client Detection for API Base URL
-// ===========================================================================
-const IS_SERVER = typeof window === 'undefined';
+export const dynamic = "force-dynamic";
 
-// SSR uses internal service mesh (low latency), Client uses load balancer
+// ============================================================
+// Smart SSR / Client Detection for API Base URL
+// ============================================================
+
+const IS_SERVER = typeof window === "undefined";
+
+/**
+ * Server requests use the internal service mesh for lower latency.
+ * Browser requests use the public load balancer endpoint.
+ */
 const API_BASE_URL = IS_SERVER
-  ? (process.env.API_BASE_URL || 'http://custom-api:3000')          // Server: Direct Service Mesh
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud'); // Browser: Load Balancer
+  ? process.env.API_BASE_URL || "http://custom-api:3000"
+  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
 export default async function DashboardPage() {
-
-  // ✅ Enterprise: Use authentication wrapper that forces dynamic rendering
+  /**
+   * Enforce authentication at the server layer.
+   * This utility guarantees the presence of a valid session
+   * and ensures the page is rendered dynamically.
+   */
   const session = await requireAuthentication();
 
   let dashboardData: DashboardData;
 
   try {
     const fetchOptions = {
-        headers: {
-            'Authorization': `Bearer ${session.accessToken}`,
-        },
-        // ✅ Dashboard data can be cached for 60 seconds per user
-        next: { revalidate: 60 },
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+      },
+      // Cache dashboard data per user for a short duration
+      next: { revalidate: 60 },
     };
 
-    // ✅ اصلاح شد: پیشوند /api به صورت دستی به مسیرها اضافه می‌شود
+    /**
+     * Fetch dashboard resources concurrently for improved latency.
+     */
     const [settingsRes, sessionsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/me/settings`, fetchOptions),
-        fetch(`${API_BASE_URL}/api/sessions/me`, fetchOptions)
+      fetch(`${API_BASE_URL}/api/me/settings`, fetchOptions),
+      fetch(`${API_BASE_URL}/api/sessions/me`, fetchOptions),
     ]);
 
     if (!settingsRes.ok) {
-        const errorBody = await settingsRes.text();
-        console.error(`🔴 [DashboardPage Server]: Failed to fetch /api/me/settings. Status: ${settingsRes.status}. Body:`, errorBody);
-        throw new Error(`API error for /api/me/settings with status ${settingsRes.status}`);
+      const errorBody = await settingsRes.text();
+      console.error(
+        `[DashboardPage SSR] Failed to fetch /api/me/settings. Status: ${settingsRes.status}. Response:`,
+        errorBody
+      );
+      throw new Error(`API error for /api/me/settings (${settingsRes.status})`);
     }
 
     if (!sessionsRes.ok) {
-        const errorBody = await sessionsRes.text();
-        console.error(`🔴 [DashboardPage Server]: Failed to fetch /api/sessions/me. Status: ${sessionsRes.status}. Body:`, errorBody);
-        throw new Error(`API error for /api/sessions/me with status ${sessionsRes.status}`);
+      const errorBody = await sessionsRes.text();
+      console.error(
+        `[DashboardPage SSR] Failed to fetch /api/sessions/me. Status: ${sessionsRes.status}. Response:`,
+        errorBody
+      );
+      throw new Error(`API error for /api/sessions/me (${sessionsRes.status})`);
     }
 
     const settingsData = await settingsRes.json();
     const sessionsData = await sessionsRes.json();
 
     dashboardData = {
-        profile: settingsData.settings,
-        sessions: sessionsData.sessions,
+      profile: settingsData.settings,
+      sessions: sessionsData.sessions,
     };
-
   } catch (error) {
-    console.error("🔴 [DashboardPage Server]: A critical error occurred during data fetching:", error);
-    dashboardData = { profile: null, sessions: [] };
+    /**
+     * Defensive fallback to prevent total page failure
+     * if the API is temporarily unavailable.
+     */
+    console.error(
+      "[DashboardPage SSR] Critical error during dashboard data retrieval:",
+      error
+    );
+
+    dashboardData = {
+      profile: null,
+      sessions: [],
+    };
   }
 
   return (
@@ -80,5 +114,5 @@ export default async function DashboardPage() {
         </Suspense>
       </div>
     </DashboardLayoutClient>
-  );  
+  );
 }

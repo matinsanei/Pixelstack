@@ -55,9 +55,9 @@ services:
   # ─────────────────────────────────────────────────────────────────────
   # Authelia — disabled in dev (requires HTTPS)
   # ─────────────────────────────────────────────────────────────────────
-  authelia:
-    profiles:
-      - production
+#  authelia:
+#    profiles:
+#      - production
 
   # ─────────────────────────────────────────────────────────────────────
   # Main services — switch to HTTP (web entrypoint, no TLS)

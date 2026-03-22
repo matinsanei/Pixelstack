@@ -1,9 +1,18 @@
 // src/components/blog/PromotionalBanner.tsx
 
-import React from 'react';
-import Link from 'next/link'; // ✅ استفاده از Link کامپوننت Next.js
+import React from "react";
+import Link from "next/link";
+import { getStrapiMediaUrl } from "../../lib/strapi";
 
-// تعریف نوع برای پراپ‌ها
+/**
+ * PromotionalBanner
+ *
+ * Reusable marketing banner component rendered inside blog or landing layouts.
+ * Content and background media are provided dynamically via Strapi CMS.
+ * The component resolves Strapi media URLs safely at runtime and renders
+ * a glassmorphic promotional card over a background image.
+ */
+
 interface MediaObject {
   url: string;
 }
@@ -16,10 +25,13 @@ interface PromotionalBannerProps {
   background_image?: MediaObject[];
 }
 
-import { getStrapiMediaUrl } from '../../lib/strapi';
-
-// helper that resolves a strapi image URL in a runtime-safe way
-const getStrapiMedia = (mediaObject: MediaObject[] | undefined): string | null => {
+/**
+ * Resolves a Strapi media object into a fully qualified URL.
+ * Handles undefined media arrays and invalid entries safely.
+ */
+const resolveStrapiMedia = (
+  mediaObject: MediaObject[] | undefined
+): string | null => {
   const image = mediaObject?.[0];
   if (!image?.url) return null;
   return getStrapiMediaUrl(image.url) || null;
@@ -28,56 +40,60 @@ const getStrapiMedia = (mediaObject: MediaObject[] | undefined): string | null =
 const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
   const { title, subtitle, button_text, button_link, background_image } = props;
 
-  const bgImageUrl = getStrapiMedia(background_image);
+  const backgroundImageUrl = resolveStrapiMedia(background_image);
 
-  if (!bgImageUrl) return null;
+  // If no background image is available, the banner should not render.
+  if (!backgroundImageUrl) return null;
 
   return (
-    <section className="py-20 relative bg-gray-800 text-white mt-8 overflow-hidden">
+    <section className="relative mt-8 overflow-hidden bg-gray-800 py-20 text-white">
+      {/* Background image layer */}
       <div
         className="absolute inset-0 bg-cover bg-center bg-fixed opacity-80"
-        style={{ backgroundImage: `url(${bgImageUrl})` }}
-      ></div>
-      <div className="absolute inset-0 bg-black/50"></div>
+        style={{ backgroundImage: `url(${backgroundImageUrl})` }}
+        aria-hidden="true"
+      />
 
-      <div className="relative z-10 flex justify-center items-center">
-        <div className="w-full max-w-2xl mx-4 md:mx-auto text-center relative">
-          {/* Glassmorphic gradient background */}
+      {/* Dark overlay for contrast */}
+      <div className="absolute inset-0 bg-black/50" aria-hidden="true" />
+
+      <div className="relative z-10 flex items-center justify-center">
+        <div className="relative mx-4 w-full max-w-2xl text-center md:mx-auto">
+          {/* Glass gradient backdrop */}
           <div
             className="absolute inset-0 rounded-3xl"
             style={{
-              background: "linear-gradient(135deg, #ffe5ec 0%, #e0c3fc 40%, #f9f6e7 70%, #c1c8e4 100%)",
+              background:
+                "linear-gradient(135deg, #ffe5ec 0%, #e0c3fc 40%, #f9f6e7 70%, #c1c8e4 100%)",
               opacity: 0.85,
               zIndex: 0,
             }}
             aria-hidden="true"
-          ></div>
-          {/* Glassmorphic card content */}
+          />
+
+          {/* Content container */}
           <div
-            className="relative z-10 rounded-3xl shadow-2xl px-6 py-10 md:px-12 md:py-14 border border-white/30"
+            className="relative z-10 rounded-3xl border border-white/30 px-6 py-10 shadow-2xl md:px-12 md:py-14"
             style={{
               background: "rgba(255,255,255,0.25)",
               backdropFilter: "blur(18px) saturate(180%)",
               WebkitBackdropFilter: "blur(18px) saturate(180%)",
               border: "1.5px solid rgba(255,255,255,0.3)",
-              boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.15)",
+              boxShadow: "0 8px 32px rgba(31, 38, 135, 0.15)",
             }}
           >
-            <h2
-              className="text-3xl md:text-5xl font-extrabold mb-4 text-gray-900 opacity-0 animate-fade-in"
-            >
+            <h2 className="animate-fade-in mb-4 text-3xl font-extrabold text-gray-900 opacity-0 md:text-5xl">
               {title}
             </h2>
-            <p
-              className="text-lg md:text-xl text-gray-700 mb-8 opacity-0 animate-fade-in animation-delay-100"
-            >
+
+            <p className="animate-fade-in animation-delay-100 mb-8 text-lg text-gray-700 opacity-0 md:text-xl">
               {subtitle}
             </p>
 
             {button_text && button_link && (
               <Link href={button_link}>
                 <button
-                  className="bg-gradient-to-r from-pink-500 to-purple-500 text-white font-bold px-8 py-3 rounded-xl text-lg shadow-lg hover:from-pink-600 hover:to-purple-600 transition-all duration-200 hover:scale-105 active:scale-95 opacity-0 animate-fade-in animation-delay-200"
+                  className="animate-fade-in animation-delay-200 rounded-xl bg-gradient-to-r from-pink-500 to-purple-500 px-8 py-3 text-lg font-bold text-white shadow-lg transition-all duration-200 hover:scale-105 hover:from-pink-600 hover:to-purple-600 active:scale-95"
                 >
                   {button_text}
                 </button>

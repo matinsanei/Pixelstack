@@ -1,14 +1,19 @@
 // src/types/product.ts
 
-import type { Variant } from './variant'; // ✅ Import Variant from the canonical source
+import type { Variant } from "./variant"; // Import Variant type from the canonical source
 
-// تایپ برای آیتم‌های فیلتر (مثل دسته‌بندی‌ها، برندها و غیره)
+/**
+ * Represents a selectable item used within product filtering
+ * (e.g., categories, brands, materials, or features).
+ */
 export interface FilterItem {
   id: string;
   name: string;
 }
 
-// تایپ برای فیلترهای فعال
+/**
+ * Represents the currently applied filters in the product listing UI.
+ */
 export interface ActiveFilters {
   priceRange?: { min: number | null; max: number | null };
   categories?: FilterItem[];
@@ -17,13 +22,27 @@ export interface ActiveFilters {
   features?: FilterItem[];
 }
 
-// تایپ برای گزینه‌های مرتب‌سازی
-export type SortValue = 'newest' | 'price_low' | 'price_high' | 'rating';
+/**
+ * Supported product sorting options.
+ */
+export type SortValue =
+  | "newest"
+  | "price_low"
+  | "price_high"
+  | "rating";
 
-// تایپ برای نوع فیلترهای آرایه‌ای
-export type ArrayFilterType = 'categories' | 'brands' | 'materials' | 'features';
+/**
+ * Filter keys that accept array-based values.
+ */
+export type ArrayFilterType =
+  | "categories"
+  | "brands"
+  | "materials"
+  | "features";
 
-// تایپ پایه برای محصول
+/**
+ * Base product structure shared across product representations.
+ */
 export interface BaseProduct {
   id: string;
   name: string;
@@ -33,7 +52,10 @@ export interface BaseProduct {
   image?: string;
 }
 
-// تایپ کامل برای محصول
+/**
+ * Full product representation used across product detail pages,
+ * search results, and product listings.
+ */
 export interface Product extends BaseProduct {
   rating?: number | null;
   stock?: number;
@@ -43,14 +65,35 @@ export interface Product extends BaseProduct {
   seoDescription?: string;
   reviewCount?: number;
   externalReference?: string;
-  category?: { name: string; slug: string };
+
+  category?: {
+    name: string;
+    slug: string;
+  };
+
   pricing?: {
     priceRange?: {
-      start?: { gross?: { amount: number } };
-      stop?: { gross?: { amount: number } };
+      start?: {
+        gross?: {
+          amount: number;
+        };
+      };
+      stop?: {
+        gross?: {
+          amount: number;
+        };
+      };
     };
   };
-  media?: { url: string }[];
-  thumbnail?: { url: string; alt?: string };
+
+  media?: {
+    url: string;
+  }[];
+
+  thumbnail?: {
+    url: string;
+    alt?: string;
+  };
+
   variants?: Variant[];
 }

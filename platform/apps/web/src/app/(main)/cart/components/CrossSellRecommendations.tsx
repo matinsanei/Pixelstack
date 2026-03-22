@@ -1,11 +1,11 @@
 // components/cart/CrossSellRecommendations.tsx
 "use client";
 
-import React, { useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
-import Icon from '@/components/AppIcon';
-import Button from '@/components/ui/Button';
+import React, { useCallback } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import Icon from "@/components/AppIcon";
+import Button from "@/components/ui/Button";
 
 // --- Type Definitions ---
 interface Product {
@@ -17,7 +17,7 @@ interface Product {
   rating: number;
   reviewCount: number;
   features: string[];
-  badge?: 'پرفروش' | 'جدید' | 'تخفیف ویژه' | null;
+  badge?: "Best Seller" | "New" | "Special Offer" | null;
 }
 
 interface CrossSellRecommendationsProps {
@@ -27,60 +27,77 @@ interface CrossSellRecommendationsProps {
 const recommendedProducts: Product[] = [
   {
     id: 101,
-    name: 'ظرف نگهداری غذا ۵۰۰ میلی‌لیتری',
-    image: 'https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?w=400&h=400&fit=crop',
+    name: "500ml Food Storage Container",
+    image:
+      "https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?w=400&h=400&fit=crop",
     price: 35000,
     originalPrice: 42000,
     rating: 4.5,
     reviewCount: 128,
-    features: ['ضد نشت', 'قابل شستشو در ماشین ظرفشویی', 'مقاوم در برابر حرارت'],
-    badge: 'پرفروش'
+    features: [
+      "Leak-proof design",
+      "Dishwasher safe",
+      "Heat resistant material",
+    ],
+    badge: "Best Seller",
   },
   {
     id: 102,
-    name: 'کیسه خرید تاشو مقاوم',
-    image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&h=400&fit=crop',
+    name: "Foldable Heavy-Duty Shopping Bag",
+    image:
+      "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&h=400&fit=crop",
     price: 28000,
     originalPrice: null,
     rating: 4.8,
     reviewCount: 95,
-    features: ['قابل تا شدن', 'ظرفیت ۲۰ کیلوگرم', 'ضد آب'],
-    badge: 'جدید'
+    features: [
+      "Compact foldable design",
+      "20kg carrying capacity",
+      "Water-resistant fabric",
+    ],
+    badge: "New",
   },
   {
     id: 103,
-    name: 'بطری آب ورزشی ۷۵۰ میلی‌لیتر',
-    image: 'https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=400&h=400&fit=crop',
+    name: "750ml Sports Water Bottle",
+    image:
+      "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=400&h=400&fit=crop",
     price: 45000,
     originalPrice: 55000,
     rating: 4.3,
     reviewCount: 76,
-    features: ['درپوش ضد نشت', 'مناسب ورزش', 'بدون BPA'],
-    badge: 'تخفیف ویژه'
+    features: [
+      "Leak-proof lid",
+      "Perfect for sports activities",
+      "BPA-free material",
+    ],
+    badge: "Special Offer",
   },
   {
     id: 104,
-    name: 'سطل زباله پدالی ۱۰ لیتری',
-    image: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&h=400&fit=crop',
+    name: "10L Pedal Trash Bin",
+    image:
+      "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&h=400&fit=crop",
     price: 125000,
     originalPrice: null,
     rating: 4.6,
     reviewCount: 203,
-    features: ['پدال فلزی', 'درپوش آرام بسته شو', 'ضد بو'],
-    badge: null
-  }
+    features: [
+      "Durable metal pedal",
+      "Soft-close lid mechanism",
+      "Odor-resistant design",
+    ],
+    badge: null,
+  },
 ];
 
-const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onAddToCart }) => {
+const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({
+  onAddToCart,
+}) => {
   const router = useRouter();
 
   const formatPrice = useCallback((price: number): string => {
-    return new Intl.NumberFormat('fa-IR').format(price);
-  }, []);
-
-  const formatPersianNumber = useCallback((num: number | string): string => {
-    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-    return num.toString().replace(/\d/g, (digit) => persianDigits[parseInt(digit, 10)]);
+    return new Intl.NumberFormat("en-US").format(price);
   }, []);
 
   const renderStars = useCallback((rating: number) => {
@@ -91,7 +108,12 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
     return (
       <div className="flex items-center gap-0.5">
         {[...Array(fullStars)].map((_, i) => (
-          <Icon key={i} name="Star" size={14} className="text-accent fill-current" />
+          <Icon
+            key={i}
+            name="Star"
+            size={14}
+            className="text-accent fill-current"
+          />
         ))}
         {hasHalfStar && (
           <Icon name="StarHalf" size={14} className="text-accent fill-current" />
@@ -103,25 +125,25 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
     );
   }, []);
 
-  const getBadgeColor = useCallback((badge: Product['badge']): string => {
+  const getBadgeColor = useCallback((badge: Product["badge"]): string => {
     switch (badge) {
-      case 'پرفروش':
-        return 'bg-success-100 text-success-700';
-      case 'جدید':
-        return 'bg-primary-100 text-primary-700';
-      case 'تخفیف ویژه':
-        return 'bg-accent-100 text-accent-700';
+      case "Best Seller":
+        return "bg-success-100 text-success-700";
+      case "New":
+        return "bg-primary-100 text-primary-700";
+      case "Special Offer":
+        return "bg-accent-100 text-accent-700";
       default:
-        return 'bg-secondary-100 text-secondary-700';
+        return "bg-secondary-100 text-secondary-700";
     }
   }, []);
 
   const handleProductAddToCart = async (product: Product) => {
     try {
-      // ✅ تبدیل id به string قبل از ارسال به تابع onAddToCart
+      // Convert numeric ID to string before sending to the cart handler
       await onAddToCart(product.id.toString(), 1);
     } catch (error) {
-      console.error('Error adding to cart:', error);
+      console.error("Error adding to cart:", error);
     }
   };
 
@@ -130,22 +152,22 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-xl font-semibold text-text-primary mb-1">
-            محصولات پیشنهادی
+            Recommended Products
           </h2>
           <p className="text-sm text-secondary-600">
-            محصولاتی که ممکن است مورد علاقه شما باشد
+            Products you may also be interested in
           </p>
         </div>
-        
+
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => router.push('/products')}
+          onClick={() => router.push("/products")}
           iconName="ArrowLeft"
           iconPosition="left"
           className="hidden sm:flex"
         >
-          مشاهده همه
+          View All
         </Button>
       </div>
 
@@ -164,10 +186,14 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
                 height={400}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
-              
-              {/* Badge */}
+
+              {/* Product Badge */}
               {product.badge && (
-                <div className={`absolute top-2 right-2 px-2 py-1 rounded-md text-xs font-medium ${getBadgeColor(product.badge)}`}>
+                <div
+                  className={`absolute top-2 right-2 px-2 py-1 rounded-md text-xs font-medium ${getBadgeColor(
+                    product.badge
+                  )}`}
+                >
                   {product.badge}
                 </div>
               )}
@@ -193,15 +219,22 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
               <div className="flex items-center gap-2 mb-2">
                 {renderStars(product.rating)}
                 <span className="text-xs text-secondary-500">
-                  ({formatPersianNumber(product.reviewCount)})
+                  ({product.reviewCount})
                 </span>
               </div>
 
               {/* Features */}
               <div className="mb-3">
                 {product.features.slice(0, 2).map((feature, index) => (
-                  <div key={index} className="flex items-center gap-1 text-xs text-secondary-600 mb-1">
-                    <Icon name="Check" size={12} className="text-success-600 flex-shrink-0" />
+                  <div
+                    key={index}
+                    className="flex items-center gap-1 text-xs text-secondary-600 mb-1"
+                  >
+                    <Icon
+                      name="Check"
+                      size={12}
+                      className="text-success-600 flex-shrink-0"
+                    />
                     <span>{feature}</span>
                   </div>
                 ))}
@@ -211,23 +244,29 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
               <div className="flex items-center justify-between mb-3">
                 <div className="flex flex-col">
                   <span className="text-lg font-semibold text-primary-700">
-                    {formatPersianNumber(formatPrice(product.price))} ﷼
+                    {formatPrice(product.price)} IRR
                   </span>
                   {product.originalPrice && (
                     <span className="text-sm text-secondary-500 line-through">
-                      {formatPersianNumber(formatPrice(product.originalPrice))} ﷼
+                      {formatPrice(product.originalPrice)} IRR
                     </span>
                   )}
                 </div>
-                
-                {product.originalPrice && product.originalPrice > product.price && (
-                  <div className="bg-error-100 text-error-700 text-xs font-medium px-2 py-1 rounded-md">
-                    {formatPersianNumber(Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100))}%
-                  </div>
-                )}
+
+                {product.originalPrice &&
+                  product.originalPrice > product.price && (
+                    <div className="bg-error-100 text-error-700 text-xs font-medium px-2 py-1 rounded-md">
+                      {Math.round(
+                        ((product.originalPrice - product.price) /
+                          product.originalPrice) *
+                          100
+                      )}
+                      %
+                    </div>
+                  )}
               </div>
 
-              {/* Add to Cart Button */}
+              {/* Add to Cart */}
               <Button
                 variant="primary"
                 size="sm"
@@ -237,7 +276,7 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
                 iconPosition="right"
                 className="group-hover:shadow-elevation-1 transition-shadow duration-200"
               >
-                افزودن به سبد
+                Add to Cart
               </Button>
             </div>
           </div>
@@ -249,11 +288,11 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({ onA
         <Button
           variant="outline"
           size="md"
-          onClick={() => router.push('/products')}
+          onClick={() => router.push("/products")}
           iconName="ArrowLeft"
           iconPosition="left"
         >
-          مشاهده همه محصولات
+          View All Products
         </Button>
       </div>
     </div>

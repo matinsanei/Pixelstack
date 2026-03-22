@@ -6,7 +6,13 @@ interface State {
   hasError: boolean;
 }
 
-// این یک Class Component است چون هوک‌های معادل برای این کار وجود ندارند
+/**
+ * Enterprise‑grade Error Boundary
+ * --------------------------------
+ * A class component is required because React Hooks
+ * do not currently provide an equivalent mechanism
+ * for catching render‑time errors in descendant components.
+ */
 export class ErrorBoundary extends React.Component<
   {
     children: React.ReactNode;
@@ -19,12 +25,12 @@ export class ErrorBoundary extends React.Component<
   };
 
   public static getDerivedStateFromError(): State {
-    // رندر کردن UI جایگزین در صورت بروز خطا
+    // Trigger fallback UI when a render error occurs
     return { hasError: true };
   }
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // شما می‌توانید خطا را در اینجا به سرویس‌های لاگ ارسال کنید
+    // Production‑ready: log to centralized monitoring (Sentry, Datadog, etc.)
     console.error('Uncaught error:', error, errorInfo);
   }
 

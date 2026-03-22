@@ -3,47 +3,91 @@
 import React, { Component, ReactNode } from "react";
 import Icon from "@/components/AppIcon";
 
-// گسترش تایپ Error برای پشتیبانی از ویژگی __ErrorBoundary
+/**
+ * Extend the native Error type to include an internal marker
+ * used to identify errors already handled by ErrorBoundary.
+ */
 interface CustomError extends Error {
   __ErrorBoundary?: boolean;
 }
 
-// گسترش تایپ Window برای پشتیبانی از __COMPONENT_ERROR__
+/**
+ * Extend the global Window interface to support a centralized
+ * component error handler hook if the host application provides one.
+ */
 declare global {
   interface Window {
-    __COMPONENT_ERROR__?: (error: CustomError, errorInfo: React.ErrorInfo) => void;
+    __COMPONENT_ERROR__?: (
+      error: CustomError,
+      errorInfo: React.ErrorInfo
+    ) => void;
   }
 }
 
 interface ErrorBoundaryProps {
   children: ReactNode;
-  title?: string; // اضافه کردن پراپ title
-  message?: string; // اضافه کردن پراپ message
+  title?: string;
+  message?: string;
 }
 
 interface ErrorBoundaryState {
   hasError: boolean;
 }
 
-class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+/**
+ * ErrorBoundary
+ *
+ * A resilient UI safety wrapper that prevents the entire React tree
+ * from crashing when a child component throws a runtime error.
+ *
+ * Features:
+ * - Captures rendering errors from child components
+ * - Reports errors to a global error handler (if defined)
+ * - Displays a user-friendly fallback UI
+ */
+class ErrorBoundary extends Component<
+  ErrorBoundaryProps,
+  ErrorBoundaryState
+> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false };
+
+    this.state = {
+      hasError: false,
+    };
   }
 
+  /**
+   * React lifecycle hook triggered when a descendant throws.
+   * Updates state to trigger the fallback UI.
+   */
   static getDerivedStateFromError(): ErrorBoundaryState {
     return { hasError: true };
   }
 
+  /**
+   * Capture error details and forward them to the global
+   * error reporting mechanism if available.
+   */
   componentDidCatch(error: CustomError, errorInfo: React.ErrorInfo): void {
     error.__ErrorBoundary = true;
-    window.__COMPONENT_ERROR__?.(error, errorInfo);
-    // logger.log("Error caught by ErrorBoundary:", error, errorInfo);
+
+    if (typeof window !== "undefined") {
+      window.__COMPONENT_ERROR__?.(error, errorInfo);
+    }
+
+    // Optional: integrate with external logging systems
+    // Example: Sentry, Datadog, OpenTelemetry logging pipeline
+    // logger.error("ErrorBoundary captured error", { error, errorInfo });
   }
 
   render(): ReactNode {
     if (this.state.hasError) {
-      const { title = "Something went wrong", message = "We encountered an unexpected error while processing your request." } = this.props;
+      const {
+        title = "Something went wrong",
+        message =
+          "An unexpected error occurred while processing your request.",
+      } = this.props;
 
       return (
         <div className="min-h-screen flex items-center justify-center bg-neutral-50">
@@ -79,10 +123,16 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
                 />
               </svg>
             </div>
+
             <div className="flex flex-col gap-1 text-center">
-              <h1 className="text-2xl font-medium text-neutral-800">{title}</h1>
-              <p className="text-neutral-600 text-base w-8/12 mx-auto">{message}</p>
+              <h1 className="text-2xl font-medium text-neutral-800">
+                {title}
+              </h1>
+              <p className="text-neutral-600 text-base w-8/12 mx-auto">
+                {message}
+              </p>
             </div>
+
             <div className="flex justify-center items-center mt-6">
               <button
                 onClick={() => {

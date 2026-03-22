@@ -3,8 +3,16 @@ import Link from 'next/link';
 import Image from 'next/image';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
-// تعریف انواع برای داده‌ها
+/**
+ * ------------------------------------------------------------
+ * Brand Slider Component (Enterprise UI Component)
+ * PixelStack — Stateless, Performant, RTL‑Aware Carousel
+ * ------------------------------------------------------------
+ */
+
+/* Types */
 interface MediaObject {
   url: string;
 }
@@ -21,8 +29,7 @@ interface BrandSliderProps {
   BrandLogo?: BrandLogo[];
 }
 
-import { getStrapiMediaUrl } from '../../lib/strapi';
-
+/* Normalize Strapi Media Object */
 const getStrapiMedia = (mediaObject: MediaObject[] | MediaObject): string => {
   const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
   if (!image?.url) return '/path/to/fallback-logo.png';
@@ -41,14 +48,13 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
     [Autoplay({ delay: 3000, stopOnInteraction: false })]
   );
 
-  if (!brands || brands.length === 0) {
-    return null;
-  }
+  if (!brands || brands.length === 0) return null;
 
   return (
     <section className="py-6 bg-white rounded-3xl shadow-md hover:shadow-xl transition-all duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="text-3xl font-bold text-gray-800 text-center mb-8">{title}</h2>
+
         <div className="embla overflow-hidden rounded-3xl" ref={emblaRef}>
           <div className="embla__container flex gap-0">
             {brands.map((brand) => (
@@ -75,6 +81,7 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
             ))}
           </div>
         </div>
+
       </div>
     </section>
   );

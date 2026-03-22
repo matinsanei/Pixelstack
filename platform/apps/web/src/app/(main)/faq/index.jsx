@@ -1,26 +1,127 @@
-import React, { useState } from 'react';
+
+import React, { useState } from "react";
 
 const faqs = [
-  { question: 'چگونه می‌توانم سفارش خود را ثبت کنم؟', answer: 'برای ثبت سفارش، محصول مورد نظر را به سبد خرید اضافه کرده و مراحل پرداخت را دنبال کنید.', category: 'سفارش' },
-  { question: 'آیا نیاز به حساب کاربری برای سفارش دارم؟', answer: 'خیر، می‌توانید به‌عنوان مهمان خرید کنید، اما حساب کاربری امکانات بیشتری مثل پیگیری سفارش ارائه می‌دهد.', category: 'سفارش' },
-  { question: 'چگونه کد تخفیف اعمال کنم؟', answer: 'در مرحله پرداخت، کد تخفیف را در فیلد مربوطه وارد کنید و دکمه اعمال را بزنید.', category: 'سفارش' },
-  { question: 'آیا می‌توانم سفارش را لغو کنم؟', answer: 'بله، تا قبل از ارسال می‌توانید از طریق پنل کاربری یا تماس با پشتیبانی سفارش را لغو کنید.', category: 'سفارش' },
-  { question: 'چگونه فاکتور سفارش را دریافت کنم؟', answer: 'فاکتور پس از ثبت سفارش به ایمیل شما ارسال می‌شود یا از پنل کاربری قابل دانلود است.', category: 'سفارش' },
-  { question: 'زمان ارسال سفارش‌ها چقدر است؟', answer: 'سفارش‌ها بین ۳ تا ۵ روز کاری به آدرس شما ارسال می‌شوند.', category: 'ارسال' },
-  { question: 'هزینه ارسال چقدر است؟', answer: 'هزینه ارسال بسته به وزن و مقصد متغیر است و در مرحله پرداخت نمایش داده می‌شود.', category: 'ارسال' },
-  { question: 'آیا ارسال رایگان دارید؟', answer: 'برای سفارش‌های بالای ۵۰۰ هزار تومان، ارسال رایگان ارائه می‌شود.', category: 'ارسال' },
-  { question: 'چگونه سفارش خود را پیگیری کنم؟', answer: 'با کد رهگیری که پس از ارسال دریافت می‌کنید، می‌توانید وضعیت سفارش را از سایت پست پیگیری کنید.', category: 'ارسال' },
-  { question: 'آیا امکان تحویل در همان روز وجود دارد؟', answer: 'برای برخی شهرها و سفارش‌های خاص، تحویل همان روز با هماهنگی امکان‌پذیر است.', category: 'ارسال' },
-  { question: 'آیا امکان بازگشت کالا وجود دارد؟', answer: 'بله، تا ۷ روز پس از دریافت کالا می‌توانید آن را طبق شرایط سایت بازگردانید.', category: 'بازگشت' },
-  { question: 'هزینه بازگشت کالا بر عهده کیست؟', answer: 'اگر کالا معیوب باشد، هزینه بازگشت با ماست؛ در غیر این صورت بر عهده مشتری است.', category: 'بازگشت' },
-  { question: 'چگونه درخواست بازگشت ثبت کنم؟', answer: 'از طریق پنل کاربری یا تماس با پشتیبانی، فرم بازگشت را تکمیل کنید.', category: 'بازگشت' },
-  { question: 'چه کالاهایی قابل بازگشت نیستند؟', answer: 'کالاهای بهداشتی و شخصی به دلایل بهداشتی قابل بازگشت نیستند.', category: 'بازگشت' },
-  { question: 'زمان پردازش درخواست بازگشت چقدر است؟', answer: 'درخواست بازگشت ظرف ۴۸ ساعت بررسی و نتیجه به شما اطلاع داده می‌شود.', category: 'بازگشت' },
-  { question: 'چگونه با پشتیبانی تماس بگیرم؟', answer: 'از طریق صفحه تماس با ما یا ایمیل support@example.com با ما در ارتباط باشید.', category: 'پشتیبانی' },
-  { question: 'ساعات کاری پشتیبانی چگونه است؟', answer: 'پشتیبانی از ساعت ۹ صبح تا ۹ شب، همه‌روزه در دسترس است.', category: 'پشتیبانی' },
-  { question: 'آیا چت آنلاین دارید؟', answer: 'بله، چت آنلاین در سایت از ساعت ۱۰ صبح تا ۸ شب فعال است.', category: 'پشتیبانی' },
-  { question: 'چگونه شکایت خود را ثبت کنم؟', answer: 'از طریق فرم شکایات در صفحه تماس با ما یا تماس تلفنی می‌توانید شکایت خود را ثبت کنید.', category: 'پشتیبانی' },
-  { question: 'آیا پشتیبانی تلفنی دارید؟', answer: 'بله، شماره پشتیبانی در صفحه تماس با ما درج شده است.', category: 'پشتیبانی' },
+  {
+    question: "How can I place an order?",
+    answer:
+      "To place an order, add the desired product to your cart and follow the checkout process.",
+    category: "Orders",
+  },
+  {
+    question: "Do I need an account to place an order?",
+    answer:
+      "No, you can complete your purchase as a guest. However, creating an account provides additional features such as order tracking.",
+    category: "Orders",
+  },
+  {
+    question: "How do I apply a discount code?",
+    answer:
+      "During checkout, enter your discount code in the designated field and click apply.",
+    category: "Orders",
+  },
+  {
+    question: "Can I cancel my order?",
+    answer:
+      "Yes, you can cancel your order before it is shipped through your user panel or by contacting support.",
+    category: "Orders",
+  },
+  {
+    question: "How can I receive my invoice?",
+    answer:
+      "Your invoice will be sent to your email after the order is placed and can also be downloaded from your user panel.",
+    category: "Orders",
+  },
+  {
+    question: "How long does shipping take?",
+    answer:
+      "Orders are typically delivered within 3 to 5 business days.",
+    category: "Shipping",
+  },
+  {
+    question: "How much does shipping cost?",
+    answer:
+      "Shipping costs depend on the package weight and destination and will be displayed during checkout.",
+    category: "Shipping",
+  },
+  {
+    question: "Do you offer free shipping?",
+    answer:
+      "Yes, free shipping is available for orders above 500,000 Tomans.",
+    category: "Shipping",
+  },
+  {
+    question: "How can I track my order?",
+    answer:
+      "You can track your order using the tracking code provided after shipment on the postal service website.",
+    category: "Shipping",
+  },
+  {
+    question: "Is same-day delivery available?",
+    answer:
+      "Same-day delivery may be available for certain cities and specific orders with prior coordination.",
+    category: "Shipping",
+  },
+  {
+    question: "Can I return a product?",
+    answer:
+      "Yes, you can return a product within 7 days of receiving it according to the website’s return policy.",
+    category: "Returns",
+  },
+  {
+    question: "Who pays for the return shipping?",
+    answer:
+      "If the product is defective, we cover the return shipping cost. Otherwise, the customer is responsible.",
+    category: "Returns",
+  },
+  {
+    question: "How do I submit a return request?",
+    answer:
+      "You can submit a return request through your user panel or by contacting customer support.",
+    category: "Returns",
+  },
+  {
+    question: "Which products cannot be returned?",
+    answer:
+      "Hygienic and personal care products cannot be returned for health and safety reasons.",
+    category: "Returns",
+  },
+  {
+    question: "How long does it take to process a return request?",
+    answer:
+      "Return requests are reviewed within 48 hours and the result will be communicated to you.",
+    category: "Returns",
+  },
+  {
+    question: "How can I contact support?",
+    answer:
+      "You can reach us through the contact page or via email at support@example.com.",
+    category: "Support",
+  },
+  {
+    question: "What are the support working hours?",
+    answer:
+      "Customer support is available daily from 9 AM to 9 PM.",
+    category: "Support",
+  },
+  {
+    question: "Do you offer live chat support?",
+    answer:
+      "Yes, live chat is available on the website from 10 AM to 8 PM.",
+    category: "Support",
+  },
+  {
+    question: "How can I file a complaint?",
+    answer:
+      "You can submit your complaint through the contact page form or by calling our support line.",
+    category: "Support",
+  },
+  {
+    question: "Do you provide phone support?",
+    answer:
+      "Yes, the support phone number is listed on the contact page.",
+    category: "Support",
+  },
 ];
 
 const FaqItem = ({ faq }) => {
@@ -29,15 +130,16 @@ const FaqItem = ({ faq }) => {
   return (
     <div className="bg-white rounded-lg shadow-md p-6 mb-4 transition-all duration-300 hover:shadow-lg">
       <button
-        className="w-full text-right flex justify-between items-center focus:outline-none"
+        className="w-full text-left flex justify-between items-center focus:outline-none"
         onClick={() => setIsOpen(!isOpen)}
       >
         <h3 className="text-lg font-bold text-gray-900">{faq.question}</h3>
-        <span className="text-2xl text-gray-500">{isOpen ? '−' : '+'}</span>
+        <span className="text-2xl text-gray-500">{isOpen ? "−" : "+"}</span>
       </button>
+
       <div
         className={`mt-2 text-base text-gray-600 overflow-hidden transition-all duration-300 ${
-          isOpen ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
+          isOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
         }`}
       >
         <p>{faq.answer}</p>
@@ -47,29 +149,35 @@ const FaqItem = ({ faq }) => {
 };
 
 const FaqPage = () => {
-  const [selectedCategory, setSelectedCategory] = useState('همه');
+  const [selectedCategory, setSelectedCategory] = useState("All");
 
-  const categories = ['همه', 'سفارش', 'ارسال', 'بازگشت', 'پشتیبانی'];
-  const filteredFaqs = selectedCategory === 'همه' ? faqs : faqs.filter(faq => faq.category === selectedCategory);
+  const categories = ["All", "Orders", "Shipping", "Returns", "Support"];
+
+  const filteredFaqs =
+    selectedCategory === "All"
+      ? faqs
+      : faqs.filter((faq) => faq.category === selectedCategory);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 font-vazir" dir="rtl">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12" dir="ltr">
       <div className="text-center">
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-gray-900">
-          سوالات متداول
+          Frequently Asked Questions
         </h1>
+
         <p className="mt-4 text-xl text-gray-600">
-          پاسخ به پرتکرارترین سوالات شما را در اینجا گردآوری کرده‌ایم.
+          Here you can find answers to the most common questions.
         </p>
       </div>
+
       <div className="mt-8 flex flex-wrap justify-center gap-2">
-        {categories.map(category => (
+        {categories.map((category) => (
           <button
             key={category}
             className={`px-4 py-2 rounded-full text-sm font-medium transition-colors duration-200 ${
               selectedCategory === category
-                ? 'bg-indigo-600 text-white'
-                : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                ? "bg-indigo-600 text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
             }`}
             onClick={() => setSelectedCategory(category)}
           >
@@ -77,11 +185,16 @@ const FaqPage = () => {
           </button>
         ))}
       </div>
+
       <div className="mt-10 space-y-4">
         {filteredFaqs.length > 0 ? (
-          filteredFaqs.map((faq, index) => <FaqItem key={index} faq={faq} />)
+          filteredFaqs.map((faq, index) => (
+            <FaqItem key={index} faq={faq} />
+          ))
         ) : (
-          <p className="text-center text-gray-600">هیچ سوالی در این دسته‌بندی یافت نشد.</p>
+          <p className="text-center text-gray-600">
+            No questions were found in this category.
+          </p>
         )}
       </div>
     </div>

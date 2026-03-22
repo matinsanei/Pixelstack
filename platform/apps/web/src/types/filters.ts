@@ -1,81 +1,209 @@
-// مسیر: src/types/filters.ts
+// Path: src/types/filters.ts
 
-// تایپ برای آیتم‌های فیلتر (مانند دسته‌بندی‌ها، برندها)
+/**
+ * ============================================================
+ *  Product Filtering & Sorting Type Definitions
+ *  Maintained by PixelStack Engineering
+ *
+ *  Purpose:
+ *  Provides strongly‑typed structures for product filtering,
+ *  sorting, and product data representation used across the
+ *  storefront and API integration layers.
+ *
+ *  Notes:
+ *  - API responses return IDs as strings.
+ *  - Many fields are optional to remain compatible with
+ *    partial responses from GraphQL queries.
+ * ============================================================
+ */
+
+/**
+ * Generic filter item used for category, brand, material, etc.
+ */
 export interface FilterItem {
-  id: string; // سازگار با API که id را به‌صورت string برمی‌گرداند
+  /** Unique identifier (string to match API response format) */
+  id: string;
+
+  /** Display name shown in the UI */
   name: string;
-  slug?: string; // اختیاری برای ساخت URL
-  count?: number; // اختیاری برای تعداد آیتم‌ها
+
+  /** Optional slug used for SEO-friendly URLs */
+  slug?: string;
+
+  /** Optional item count returned by aggregation queries */
+  count?: number;
 }
 
-// تایپ برای داده‌های متادیتای فیلترها که از API دریافت می‌شود
+/**
+ * Filter metadata returned from the API.
+ * Used to populate filter panels and available options.
+ */
 export interface FilterData {
   categories: FilterItem[];
   brands: FilterItem[];
   materials: FilterItem[];
-  priceRange: { min: number; max: number };
+
+  /** Global price range derived from catalog data */
+  priceRange: {
+    min: number;
+    max: number;
+  };
 }
 
-// تایپ برای فیلترهای فعال
+/**
+ * Currently active filters selected by the user.
+ */
 export interface ActiveFilters {
-  priceRange?: { min: number | null; max: number | null };
+  /** Selected price boundaries */
+  priceRange?: {
+    min: number | null;
+    max: number | null;
+  };
+
   categories?: FilterItem[];
   brands?: FilterItem[];
   materials?: FilterItem[];
   features?: FilterItem[];
 }
 
-// تایپ برای نوع فیلترهای آرایه‌ای
-export type ArrayFilterType = keyof Omit<ActiveFilters, 'priceRange'>;
+/**
+ * Keys representing array-based filters.
+ * Excludes the priceRange filter which has a different structure.
+ */
+export type ArrayFilterType = keyof Omit<ActiveFilters, "priceRange">;
 
-// تایپ برای گزینه‌های مرتب‌سازی
-export type SortValue = 'newest' | 'oldest' | 'price-low' | 'price-high' | 'rating' | 'name-asc' | 'name-desc';
+/**
+ * Supported sorting values used in UI and API queries.
+ */
+export type SortValue =
+  | "newest"
+  | "oldest"
+  | "price-low"
+  | "price-high"
+  | "rating"
+  | "name-asc"
+  | "name-desc";
 
-// مپ مرتب‌سازی
-export const sortMap: Record<SortValue, { field: string; direction: 'ASC' | 'DESC' }> = {
-  newest: { field: 'CREATED_AT', direction: 'DESC' },
-  oldest: { field: 'CREATED_AT', direction: 'ASC' },
-  'price-low': { field: 'MINIMAL_PRICE', direction: 'ASC' },
-  'price-high': { field: 'MINIMAL_PRICE', direction: 'DESC' },
-  rating: { field: 'RATING', direction: 'DESC' },
-  'name-asc': { field: 'NAME', direction: 'ASC' },
-  'name-desc': { field: 'NAME', direction: 'DESC' },
+/**
+ * Mapping between UI sorting options and backend query parameters.
+ */
+export const sortMap: Record<
+  SortValue,
+  { field: string; direction: "ASC" | "DESC" }
+> = {
+  newest: { field: "CREATED_AT", direction: "DESC" },
+  oldest: { field: "CREATED_AT", direction: "ASC" },
+  "price-low": { field: "MINIMAL_PRICE", direction: "ASC" },
+  "price-high": { field: "MINIMAL_PRICE", direction: "DESC" },
+  rating: { field: "RATING", direction: "DESC" },
+  "name-asc": { field: "NAME", direction: "ASC" },
+  "name-desc": { field: "NAME", direction: "DESC" },
 };
 
-export const ALL_SORT_VALUES: SortValue[] = Object.keys(sortMap) as SortValue[];
+/**
+ * List of all available sort values.
+ * Useful for validation and dropdown generation.
+ */
+export const ALL_SORT_VALUES: SortValue[] =
+  Object.keys(sortMap) as SortValue[];
 
-// تایپ برای واریانت‌ها
+/**
+ * Product variant definition.
+ */
 export interface Variant {
+  /** Variant identifier */
   id: string;
+
+  /** Variant display name (e.g., size or color) */
   name: string;
+
+  /** Available stock quantity */
   quantityAvailable?: number;
-  price?: number; // اختیاری، زیرا در API استفاده نشده
+
+  /** Variant price if returned by the API */
+  price?: number;
 }
 
-// تایپ برای محصول
+/**
+ * Product entity used throughout the storefront.
+ * Designed to be compatible with partial GraphQL responses.
+ */
 export interface Product {
+  /** Unique product identifier */
   id: string;
+
+  /** Product name */
   name: string;
+
+  /** SEO-friendly product slug */
   slug: string;
+
+  /** Primary price displayed in listings */
   price: number;
-  originalPrice?: number; // سازگار با پاسخ API
-  image?: string; // سازگار با پاسخ API
-  rating?: number | null; // سازگار با پاسخ API
-  isAvailable: boolean; // سازگار با پاسخ API
-  stock?: number; // سازگار با پاسخ API
-  cursor?: string; // برای صفحه‌بندی
-  isNew?: boolean; // اختیاری
-  description?: string; // اختیاری
-  seoDescription?: string; // اختیاری
-  reviewCount?: number; // اختیاری
-  externalReference?: string; // اختیاری
-  category?: { name: string; slug: string }; // اختیاری
+
+  /** Original price before discount */
+  originalPrice?: number;
+
+  /** Primary product image URL */
+  image?: string;
+
+  /** Average product rating */
+  rating?: number | null;
+
+  /** Availability flag */
+  isAvailable: boolean;
+
+  /** Total stock count */
+  stock?: number;
+
+  /** Pagination cursor (used in cursor-based pagination) */
+  cursor?: string;
+
+  /** Indicates newly released products */
+  isNew?: boolean;
+
+  /** Full product description */
+  description?: string;
+
+  /** SEO-optimized description */
+  seoDescription?: string;
+
+  /** Total number of reviews */
+  reviewCount?: number;
+
+  /** External system reference ID */
+  externalReference?: string;
+
+  /** Product category information */
+  category?: {
+    name: string;
+    slug: string;
+  };
+
+  /**
+   * Pricing structure returned by GraphQL API.
+   * Represents min/max variant prices.
+   */
   pricing?: {
     priceRange?: {
-      start?: { gross?: { amount: number } };
-      stop?: { gross?: { amount: number } };
+      start?: {
+        gross?: {
+          amount: number;
+        };
+      };
+      stop?: {
+        gross?: {
+          amount: number;
+        };
+      };
     };
-  }; // اختیاری
-  media?: { url: string }[]; // اختیاری
-  variants?: Variant[]; // اختیاری
+  };
+
+  /** Media assets associated with the product */
+  media?: {
+    url: string;
+  }[];
+
+  /** Product variants */
+  variants?: Variant[];
 }
