@@ -1,141 +1,164 @@
 // ===========================================================================
-// ADVANCED API CLIENT - Enterprise-Grade HTTP Client
-// Optimized for 1M+ concurrent users
+// ENTERPRISE API CLIENT
+// Backward compatible + production hardened
 // ===========================================================================
 
-import { logger } from './logger';
+import { logger } from "./logger";
 
 // ===========================================================================
-// RATE LIMITER (Token Bucket Algorithm)
+// TYPES
+// ===========================================================================
+
+export interface ApiClientOptions extends RequestInit {
+  queuePriority?: number;
+  timeout?: number;
+  skipRateLimit?: boolean;
+  skipQueue?: boolean;
+  retries?: number;
+}
+
+// ===========================================================================
+// UTILS
+// ===========================================================================
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function generateRequestId(): string {
+  return crypto.randomUUID();
+}
+
+// ===========================================================================
+// RATE LIMITER (Drift‑Safe Token Bucket)
 // ===========================================================================
 
 class RateLimiter {
   private tokens: number;
   private lastRefill: number;
-  private readonly maxTokens: number;
-  private readonly refillRate: number; // tokens per second
+  private readonly capacity: number;
+  private readonly refillRate: number;
 
-  constructor(maxTokens: number = 100, refillRate: number = 10) {
-    this.maxTokens = maxTokens;
-    this.tokens = maxTokens;
+  constructor(capacity = 100, refillRate = 20) {
+    this.capacity = capacity;
+    this.tokens = capacity;
     this.refillRate = refillRate;
-    this.lastRefill = Date.now();
+    this.lastRefill = performance.now();
   }
 
-  private refill(): void {
-    const now = Date.now();
-    const timePassed = (now - this.lastRefill) / 1000;
-    const tokensToAdd = timePassed * this.refillRate;
-    
-    this.tokens = Math.min(this.maxTokens, this.tokens + tokensToAdd);
+  private refill() {
+    const now = performance.now();
+    const delta = (now - this.lastRefill) / 1000;
     this.lastRefill = now;
+
+    this.tokens = Math.min(
+      this.capacity,
+      this.tokens + delta * this.refillRate
+    );
   }
 
-  async acquire(tokens: number = 1): Promise<boolean> {
-    this.refill();
-    
-    if (this.tokens >= tokens) {
-      this.tokens -= tokens;
-      return true;
+  async acquire(tokens = 1): Promise<void> {
+    while (true) {
+      this.refill();
+
+      if (this.tokens >= tokens) {
+        this.tokens -= tokens;
+        return;
+      }
+
+      const waitTime =
+        ((tokens - this.tokens) / this.refillRate) * 1000;
+
+      await sleep(Math.max(waitTime, 10));
     }
-    
-    // اگر توکن کافی نداری، منتظر بمون
-    const waitTime = ((tokens - this.tokens) / this.refillRate) * 1000;
-    logger.log(`⏳ [RateLimiter] Waiting ${waitTime}ms for tokens`);
-    
-    await new Promise(resolve => setTimeout(resolve, waitTime));
-    this.tokens = 0;
-    return true;
   }
 
-  getStatus() {
+  snapshot() {
     this.refill();
     return {
-      availableTokens: Math.floor(this.tokens),
-      maxTokens: this.maxTokens,
-      utilizationPercent: ((this.maxTokens - this.tokens) / this.maxTokens) * 100,
+      capacity: this.capacity,
+      available: Math.floor(this.tokens),
+      utilizationPercent:
+        ((this.capacity - this.tokens) / this.capacity) * 100,
     };
   }
 }
 
 // ===========================================================================
-// REQUEST QUEUE (Priority Queue)
+// REQUEST QUEUE (Concurrency + Priority + Starvation Safe)
 // ===========================================================================
 
-interface QueuedRequest {
-  id: string;
-  priority: number; // 0 = highest
-  execute: () => Promise<unknown>;
-  resolve: (value: unknown) => void;
+interface QueuedRequest<T> {
+  execute: () => Promise<T>;
+  resolve: (value: T) => void;
   reject: (error: unknown) => void;
+  priority: number;
+  enqueuedAt: number;
 }
 
 class RequestQueue {
-  private queue: QueuedRequest[] = [];
-  private processing = false;
+  private queue: QueuedRequest<any>[] = [];
+  private active = 0;
   private readonly maxConcurrent: number;
-  private activeRequests = 0;
+  private readonly maxQueueSize = 1000;
 
-  constructor(maxConcurrent: number = 6) {
+  constructor(maxConcurrent = 6) {
     this.maxConcurrent = maxConcurrent;
   }
 
-  async add<T>(
-    execute: () => Promise<T>,
-    priority: number = 5
-  ): Promise<T> {
-    return new Promise((resolve, reject) => {
-      const request: QueuedRequest = {
-        id: Math.random().toString(36),
-        priority,
-        execute,
-        resolve: resolve as (value: unknown) => void,
-        reject,
-      };
+  add<T>(execute: () => Promise<T>, priority = 5): Promise<T> {
+    if (this.queue.length >= this.maxQueueSize) {
+      return Promise.reject(
+        new Error("API request queue overflow")
+      );
+    }
 
-      this.queue.push(request);
-      this.queue.sort((a, b) => a.priority - b.priority);
-      
-      logger.log(`📋 [Queue] Added request (priority: ${priority}), queue size: ${this.queue.length}`);
-      
-      this.processQueue();
+    return new Promise((resolve, reject) => {
+      this.queue.push({
+        execute,
+        resolve,
+        reject,
+        priority,
+        enqueuedAt: Date.now(),
+      });
+
+      this.process();
     });
   }
 
-  private async processQueue(): Promise<void> {
-    if (this.processing || this.activeRequests >= this.maxConcurrent) {
-      return;
-    }
+  private process() {
+    while (
+      this.active < this.maxConcurrent &&
+      this.queue.length > 0
+    ) {
+      this.queue.sort((a, b) => {
+        if (a.priority !== b.priority) {
+          return a.priority - b.priority;
+        }
+        return a.enqueuedAt - b.enqueuedAt; // starvation safe
+      });
 
-    this.processing = true;
+      const task = this.queue.shift();
+      if (!task) return;
 
-    while (this.queue.length > 0 && this.activeRequests < this.maxConcurrent) {
-      const request = this.queue.shift();
-      if (!request) break;
+      this.active++;
 
-      this.activeRequests++;
-      
-      logger.log(`🚀 [Queue] Processing request, active: ${this.activeRequests}/${this.maxConcurrent}`);
-
-      request
+      task
         .execute()
-        .then(result => request.resolve(result))
-        .catch(error => request.reject(error))
+        .then(task.resolve)
+        .catch(task.reject)
         .finally(() => {
-          this.activeRequests--;
-          this.processQueue();
+          this.active--;
+          this.process();
         });
     }
-
-    this.processing = false;
   }
 
-  getStatus() {
+  snapshot() {
     return {
-      queueLength: this.queue.length,
-      activeRequests: this.activeRequests,
+      queued: this.queue.length,
+      active: this.active,
       maxConcurrent: this.maxConcurrent,
-      utilizationPercent: (this.activeRequests / this.maxConcurrent) * 100,
     };
   }
 }
@@ -144,97 +167,128 @@ class RequestQueue {
 // GLOBAL INSTANCES
 // ===========================================================================
 
-const rateLimiter = new RateLimiter(100, 20); // 100 tokens, 20/sec refill
-const requestQueue = new RequestQueue(6); // 6 concurrent requests max
+const rateLimiter = new RateLimiter(100, 20);
+const requestQueue = new RequestQueue(6);
 
 // ===========================================================================
-// ENHANCED FETCH WRAPPER
+// FETCH CORE
 // ===========================================================================
 
-export interface ApiClientOptions extends RequestInit {
-  queuePriority?: number;
-  timeout?: number;
-  skipRateLimit?: boolean;
-  skipQueue?: boolean;
+async function executeFetch<T>(
+  url: string,
+  options: ApiClientOptions
+): Promise<T> {
+  const {
+    timeout = 10000,
+    retries = 2,
+    skipRateLimit,
+    ...fetchOptions
+  } = options;
+
+  const requestId = generateRequestId();
+  const headers = new Headers(fetchOptions.headers);
+
+  headers.set("x-request-id", requestId);
+  headers.set("x-api-client", "pixelstack-web");
+
+  let attempt = 0;
+
+  while (true) {
+    attempt++;
+
+    try {
+      if (!skipRateLimit) {
+        await rateLimiter.acquire(1);
+      }
+
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Request timeout")), timeout)
+      );
+
+      const response = (await Promise.race([
+        fetch(url, {
+          ...fetchOptions,
+          headers,
+        }),
+        timeoutPromise,
+      ])) as Response;
+
+      if (!response.ok) {
+        if (
+          attempt <= retries &&
+          [429, 502, 503, 504].includes(response.status)
+        ) {
+          await sleep(2 ** attempt * 100);
+          continue;
+        }
+
+        throw new Error(
+          `HTTP ${response.status}: ${response.statusText}`
+        );
+      }
+
+      const contentType =
+        response.headers.get("content-type") || "";
+
+      const data = contentType.includes("application/json")
+        ? await response.json()
+        : ((await response.text()) as any);
+
+      logger.info("API request success", {
+        url,
+        requestId,
+        attempt,
+      });
+
+      return data as T;
+    } catch (error) {
+      logger.warn("API request failed", {
+        url,
+        requestId,
+        attempt,
+        error,
+      });
+
+      if (attempt > retries) {
+        throw error;
+      }
+
+      await sleep(2 ** attempt * 100);
+    }
+  }
 }
 
-/**
- * Enhanced fetch with rate limiting, queuing, and timeout
- */
+// ===========================================================================
+// PUBLIC API (Backward Compatible)
+// ===========================================================================
+
 export async function apiClient<T = unknown>(
   url: string,
   options: ApiClientOptions = {}
 ): Promise<T> {
-  const {
-    queuePriority = 5,
-    timeout = 10000,
-    skipRateLimit = false,
-    skipQueue = false,
-    ...fetchOptions
-  } = options;
+  const { queuePriority = 5, skipQueue } = options;
 
-  const execute = async (): Promise<T> => {
-    // Rate limiting
-    if (!skipRateLimit) {
-      await rateLimiter.acquire(1);
-    }
-
-    // Timeout wrapper
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-    try {
-      const response = await fetch(url, {
-        ...fetchOptions,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      clearTimeout(timeoutId);
-      
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error(`Request timeout after ${timeout}ms`);
-      }
-      
-      throw error;
-    }
-  };
-
-  // Queue management
   if (skipQueue) {
-    return execute();
+    return executeFetch<T>(url, options);
   }
 
-  return requestQueue.add(execute, queuePriority);
+  return requestQueue.add(
+    () => executeFetch<T>(url, options),
+    queuePriority
+  );
 }
 
 // ===========================================================================
-// MONITORING & STATS
+// METRICS
 // ===========================================================================
 
 export function getApiClientStats() {
   return {
-    rateLimiter: rateLimiter.getStatus(),
-    requestQueue: requestQueue.getStatus(),
+    rateLimiter: rateLimiter.snapshot(),
+    queue: requestQueue.snapshot(),
   };
 }
 
-export function logApiClientStats(): void {
-  const stats = getApiClientStats();
-  logger.log('📊 [API Client Stats]', {
-    rateLimiter: stats.rateLimiter,
-    requestQueue: stats.requestQueue,
-  });
-}
-
-// Auto-log stats every 30 seconds (only in development)
-if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
-  setInterval(logApiClientStats, 30000);
+export function logApiClientStats() {
+  logger.info("API Client Stats", getApiClientStats());
 }

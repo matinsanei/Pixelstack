@@ -1,106 +1,159 @@
-/**
- * Optimized Server Session Management
- * 
- * Enterprise-grade solution for Next.js App Router:
- * - Uses React cache for session lookup optimization
- * - Supports both static and dynamic rendering
- * - Implements proper cache invalidation
- * - Falls back gracefully for static pages
- */
+import { cookies } from 'next/headers'
+import { cache } from 'react'
+import { unstable_noStore as noStore } from 'next/cache'
+import { logger } from '@/lib/logger'
 
-import { cookies } from 'next/headers';
-import { cache } from 'react';
-
-/**
- * Lightweight session for static pages
- * Contains minimal data needed for layout/theme/language
- */
 export interface OptimizedSession {
   user?: {
-    id: string;
-    email: string;
-    name: string;
+    id: string
+    email: string
+    name: string
     settings?: {
-      language?: string;
-      theme?: string;
-    };
-  };
+      language?: string
+      theme?: string
+    }
+  }
 }
 
-/**
- * Get session from cookies with React cache
- * This ensures session is only fetched once per request
- */
-export const getCachedSession = cache(async (): Promise<OptimizedSession | null> => {
+const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000'
+const TIMEOUT = 7000
+const MAX_RETRIES = 2
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+async function fetchWithTimeout(url: string, options: RequestInit) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT)
+
   try {
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('session-token')?.value;
-    
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchWithRetry(url: string, options: RequestInit) {
+  let attempt = 0
+
+  while (true) {
+    attempt++
+
+    try {
+      const res = await fetchWithTimeout(url, options)
+
+      if (!res.ok && [429, 502, 503, 504].includes(res.status) && attempt <= MAX_RETRIES) {
+        await sleep(200 * attempt)
+        continue
+      }
+
+      return res
+    } catch (err) {
+      if (attempt > MAX_RETRIES) throw err
+      await sleep(200 * attempt)
+    }
+  }
+}
+
+function generateRequestId() {
+  return crypto.randomUUID()
+}
+
+export const getCachedSession = cache(async (): Promise<OptimizedSession | null> => {
+
+  noStore()
+
+  const requestId = generateRequestId()
+
+  try {
+
+    const cookieStore = await cookies()
+    const sessionToken = cookieStore.get('session-token')?.value
+
     if (!sessionToken) {
-      return null;
+      return null
     }
 
-    // Validate session token with backend
-    const response = await fetch(`${process.env.API_BASE_URL || 'http://custom-api:3000'}/api/auth/session`, {
-      headers: {
-        'Cookie': `session-token=${sessionToken}`,
-      },
-      // Cache for 60 seconds to reduce backend calls
-      next: { revalidate: 60, tags: ['session'] },
-    });
+    const response = await fetchWithRetry(
+      `${API_BASE_URL}/api/auth/session`,
+      {
+        headers: {
+          Cookie: `session-token=${sessionToken}`,
+          'x-request-id': requestId
+        },
+        next: {
+          revalidate: 60,
+          tags: ['session']
+        }
+      }
+    )
 
     if (!response.ok) {
-      return null;
+      logger.warn('session.fetch.failed', {
+        requestId,
+        status: response.status
+      })
+      return null
     }
 
-    const session = await response.json();
-    return session;
-  } catch (error) {
-    console.error('Error fetching session:', error);
-    return null;
-  }
-});
+    const data = await response.json().catch(() => null)
 
-/**
- * Get session preferences with defaults
- * Safe for static generation - returns defaults if session unavailable
- */
+    if (!data?.user) {
+      return null
+    }
+
+    return data
+
+  } catch (error) {
+
+    logger.error('session.fetch.error', {
+      requestId,
+      error
+    })
+
+    return null
+  }
+})
+
 export async function getSessionPreferences() {
+
   try {
-    const session = await getCachedSession();
-    
+
+    const session = await getCachedSession()
+
+    const language = session?.user?.settings?.language || 'fa'
+    const theme = session?.user?.settings?.theme || 'light'
+
     return {
-      language: session?.user?.settings?.language || 'fa',
-      theme: session?.user?.settings?.theme || 'light',
-      direction: (session?.user?.settings?.language === 'en' ? 'ltr' : 'rtl') as 'ltr' | 'rtl',
-      isAuthenticated: !!session?.user,
-    };
+      language,
+      theme,
+      direction: language === 'en' ? 'ltr' : 'rtl',
+      isAuthenticated: !!session?.user
+    }
+
   } catch {
-    // If session fetch fails (e.g., during static generation), return defaults
+
     return {
       language: 'fa',
       theme: 'light',
       direction: 'rtl' as const,
-      isAuthenticated: false,
-    };
+      isAuthenticated: false
+    }
   }
 }
 
-/**
- * Get optimized session for static pages
- * Returns lightweight session data without forcing dynamic rendering
- */
 export async function getOptimizedSession(): Promise<OptimizedSession | null> {
-  return getCachedSession();
+  return getCachedSession()
 }
 
-/**
- * Revalidate session cache
- * Call this after login/logout
- */
 export async function revalidateSession() {
-  'use server';
-  const { revalidateTag } = await import('next/cache');
-  // Next.js 16: revalidateTag needs second argument (cacheLife profile)
-  revalidateTag('session', 'max');
+  'use server'
+
+  const { revalidateTag } = await import('next/cache')
+
+  revalidateTag('session', 'max')
 }
