@@ -1,11 +1,19 @@
 // src/services/blog.api.service.ts
 
-import api from './api';
+import api from "./api";
 
+/**
+ * Blog author representation returned by the API.
+ */
 export interface Author {
   name: string;
 }
 
+/**
+ * Blog post entity returned by the backend blog API.
+ * All properties are required to ensure strict typing
+ * and predictable rendering in the frontend.
+ */
 export interface BlogPost {
   id: string | number;
   title: string;
@@ -13,38 +21,48 @@ export interface BlogPost {
   content: string;
   author: Author;
   createdAt: string;
-  // ✅ پراپرتی‌ها اکنون الزامی هستند
   excerpt: string;
-  publishedDate: string; // ✅ فرض می‌کنیم که این پراپرتی از API می‌آید
-  imageUrl: string; // ✅ فرض می‌کنیم که این پراپرتی از API می‌آید
+  publishedDate: string;
+  imageUrl: string;
 }
 
 /**
- * دریافت لیست تمام مقالات از بک‌اند.
+ * Fetch all published blog posts from the backend API.
+ *
+ * Notes:
+ * - During Next.js build phase the API service may not be available.
+ * - In such cases an empty array is returned to avoid build failures.
  */
 export const getBlogPosts = async (): Promise<BlogPost[]> => {
-  // Skip during build time — API (custom-api) is only available at runtime
-  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') {
+  if (
+    !process.env.API_BASE_URL ||
+    process.env.NEXT_PHASE === "phase-production-build"
+  ) {
     return [];
   }
+
   try {
-    const response = await api.get('/api/blog');
+    const response = await api.get("/api/blog");
     return response.data;
   } catch (error) {
-    console.error("Error fetching blog posts:", error);
+    console.error("Blog API request failed (getBlogPosts):", error);
     return [];
   }
 };
 
 /**
- * دریافت اطلاعات یک مقاله خاص بر اساس slug.
+ * Fetch a single blog post by its slug identifier.
+ *
+ * Returns null if the post cannot be retrieved or does not exist.
  */
-export const getPostBySlug = async (slug: string): Promise<BlogPost | null> => {
+export const getPostBySlug = async (
+  slug: string
+): Promise<BlogPost | null> => {
   try {
     const response = await api.get(`/api/blog/${slug}`);
     return response.data;
   } catch (error) {
-    console.error(`Error fetching post with slug "${slug}":`, error);
+    console.error(`Blog API request failed (getPostBySlug: ${slug}):`, error);
     return null;
   }
 };

@@ -9,9 +9,9 @@ import { useCart } from '@/contexts/CartContext';
 import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
+// ===============================================================================
+// TYPES & INTERFACES
+// ===============================================================================
 
 interface CartItem {
   id: string;
@@ -34,9 +34,9 @@ interface CartItem {
   };
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// MAIN COMPONENT
-// ═══════════════════════════════════════════════════════════════════════════════
+// ===============================================================================
+// MAIN COMPONENT: ShoppingCartClient
+// ===============================================================================
 
 export default function ShoppingCartClient() {
   const router = useRouter();
@@ -44,9 +44,9 @@ export default function ShoppingCartClient() {
   const [processingItems, setProcessingItems] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
 
-  // ═══════════════════════════════════════════════════════════════════════════════
+  // ===============================================================================
   // HANDLERS
-  // ═══════════════════════════════════════════════════════════════════════════════
+  // ===============================================================================
 
   const handleQuantityChange = useCallback(async (lineId: string, newQuantity: number) => {
     if (newQuantity < 1) return;
@@ -99,9 +99,9 @@ export default function ShoppingCartClient() {
     router.push('/checkout/payment');
   }, [cart, router]);
 
-  // ═══════════════════════════════════════════════════════════════════════════════
+  // ===============================================================================
   // HELPERS
-  // ═══════════════════════════════════════════════════════════════════════════════
+  // ===============================================================================
 
   const formatPrice = useCallback((amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -120,9 +120,9 @@ export default function ShoppingCartClient() {
     }, 0);
   }, [cart]);
 
-  // ═══════════════════════════════════════════════════════════════════════════════
-  // RENDER
-  // ═══════════════════════════════════════════════════════════════════════════════
+  // ===============================================================================
+  // RENDER LOGIC
+  // ===============================================================================
 
   if (loading) {
     return <CartPageSkeleton />;
@@ -136,9 +136,7 @@ export default function ShoppingCartClient() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      {/* ═══════════════════════════════════════════════════════════════════════════════
-          HEADER - با فاصله مناسب از navbar
-      ═══════════════════════════════════════════════════════════════════════════════ */}
+      {/* HEADER - Navigation Bar Area */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 pt-20 sm:pt-24 pb-6 sm:pb-8">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
@@ -180,7 +178,6 @@ export default function ShoppingCartClient() {
 
           {/* Desktop Layout */}
           <div className="hidden sm:flex sm:items-center sm:justify-between gap-4">
-            {/* Left Side - Title & Item Count */}
             <div className="flex items-center gap-4">
               <div className="p-3 bg-primary-50 dark:bg-primary-900/30 rounded-xl">
                 <Icon name="ShoppingCart" size={32} className="text-primary-600 dark:text-primary-400" />
@@ -222,12 +219,10 @@ export default function ShoppingCartClient() {
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════════════════════════
-          MAIN CONTENT
-      ═══════════════════════════════════════════════════════════════════════════════ */}
+      {/* MAIN CONTENT LAYOUT */}
       <div className="container mx-auto px-4 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Cart Items */}
+          {/* Cart Items List */}
           <div className="lg:col-span-2 space-y-4">
           {cart.lines.map((line) => (
             <CartItemCard
@@ -320,9 +315,9 @@ export default function ShoppingCartClient() {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CART ITEM CARD
-// ═══════════════════════════════════════════════════════════════════════════════
+// ===============================================================================
+// CART ITEM CARD COMPONENT
+// ===============================================================================
 
 interface CartItemCardProps {
   item: CartItem;
@@ -349,7 +344,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
       isProcessing ? 'opacity-50 pointer-events-none' : ''
     }`}>
       <div className="flex gap-4">
-        {/* Product Image */}
+        {/* Product Image Link */}
         <Link
           href={`/product/${item.variant.product.slug || 'unknown'}`}
           className="relative w-24 h-24 md:w-32 md:h-32 flex-shrink-0 bg-gray-50 dark:bg-gray-700 rounded-lg overflow-hidden group"
@@ -368,7 +363,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
           )}
         </Link>
 
-        {/* Product Info */}
+        {/* Product Info & Controls */}
         <div className="flex-1 min-w-0">
           <div className="flex justify-between gap-4 mb-2">
             <Link
@@ -378,6 +373,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
               {item.variant.product.name}
             </Link>
 
+            {/* Remove Button */}
             <button
               onClick={() => onRemove(item.id)}
               className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors flex-shrink-0"
@@ -387,7 +383,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             </button>
           </div>
 
-          {/* Price */}
+          {/* Price Display */}
           <div className="mb-4">
             <div className="flex items-baseline gap-2">
               <span className="text-lg font-bold text-gray-900 dark:text-gray-50">
@@ -401,13 +397,15 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             </div>
           </div>
 
-          {/* Quantity Controls */}
+          {/* Quantity Controls & Item Total */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
+              {/* Decrement Button */}
               <button
                 onClick={() => onQuantityChange(item.id, item.quantity - 1)}
                 disabled={item.quantity <= 1 || isProcessing}
                 className="w-8 h-8 rounded-lg border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                aria-label="Decrease quantity"
               >
                 <Icon name="Minus" size={16} />
               </button>
@@ -416,18 +414,20 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
                 {item.quantity}
               </span>
 
+              {/* Increment Button */}
               <button
                 onClick={() => onQuantityChange(item.id, item.quantity + 1)}
                 disabled={item.quantity >= item.variant.quantityAvailable || isProcessing}
                 className="w-8 h-8 rounded-lg border border-gray-300 dark:border-gray-600 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                aria-label="Increase quantity"
               >
                 <Icon name="Plus" size={16} />
               </button>
             </div>
 
-            {/* Item Total */}
+            {/* Item Subtotal */}
             <div className="text-right">
-              <div className="text-sm text-gray-600 dark:text-gray-400">Total</div>
+              <div className="text-sm text-gray-600 dark:text-gray-400">Line Total</div>
               <div className="text-lg font-bold text-gray-900 dark:text-gray-50">
                 {formatPrice(item.variant.pricing.price.gross.amount * item.quantity)}
               </div>
@@ -437,7 +437,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
           {/* Stock Warning */}
           {item.variant.quantityAvailable < 5 && (
             <div className="mt-2 text-xs text-orange-600 dark:text-orange-400">
-              Only {item.variant.quantityAvailable} left in stock
+              Warning: Only {item.variant.quantityAvailable} left in stock
             </div>
           )}
         </div>
@@ -446,9 +446,9 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// EMPTY CART
-// ═══════════════════════════════════════════════════════════════════════════════
+// ===============================================================================
+// EMPTY CART VIEW
+// ===============================================================================
 
 function EmptyCart() {
   return (
@@ -461,7 +461,7 @@ function EmptyCart() {
           Your cart is empty
         </h2>
         <p className="text-gray-600 dark:text-gray-400 mb-8">
-          Looks like you haven&apos;t added anything to your cart yet
+          Looks like you haven&apos;t added anything to your cart yet.
         </p>
         <Link
           href="/products"
@@ -475,9 +475,9 @@ function EmptyCart() {
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
+// ===============================================================================
 // SKELETON LOADER
-// ═══════════════════════════════════════════════════════════════════════════════
+// ===============================================================================
 
 function CartPageSkeleton() {
   return (

@@ -187,3 +187,4 @@ If you encounter issues:
 - [page-with-api.tsx.example](./page-with-api.tsx.example) - API integration example
 - [TypeScript Types](../../../types/faq.ts) - Type definitions
 - [API Route](../../api/faq/route.ts) - Backend implementation
+

@@ -1,9 +1,10 @@
 /**
- * Organization Schema Component
- * 
- * Generates structured data for the organization/business
- * Used on homepage and other key pages
- * 
+ * Organization Structured Data Component
+ *
+ * Generates Schema.org structured data for the business organization.
+ * Intended for use on the homepage and other primary pages to improve SEO
+ * and search engine understanding of the brand.
+ *
  * @see https://schema.org/Organization
  */
 
@@ -16,24 +17,24 @@ interface OrganizationSchemaProps {
 }
 
 export function OrganizationSchema({
-  name = 'فروشگاه پلاستیک قائم',
-  url = 'https://pixelstack.cloud',
-  logo = '/logo.png',
-  telephone = '+98-21-12345678',
+  name = "Pixel Stack Platform",
+  url = "https://pixelstack.cloud",
+  logo = "/logo.png",
+  telephone = "+98-21-12345678",
   socialLinks = [],
 }: OrganizationSchemaProps) {
   const schema = {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
+    "@context": "https://schema.org",
+    "@type": "Organization",
     name,
     url,
     logo,
     contactPoint: {
-      '@type': 'ContactPoint',
+      "@type": "ContactPoint",
       telephone,
-      contactType: 'customer service',
-      areaServed: 'IR',
-      availableLanguage: ['fa', 'en'],
+      contactType: "customer service",
+      areaServed: "IR",
+      availableLanguage: ["Persian", "English"],
     },
     ...(socialLinks.length > 0 && {
       sameAs: socialLinks,

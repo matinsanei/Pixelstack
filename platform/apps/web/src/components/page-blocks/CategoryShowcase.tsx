@@ -1,7 +1,7 @@
 import React, { useState, useEffect, memo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { getStrapiMediaUrl } from '../../lib/strapi'; 
+import { getStrapiMediaUrl } from '../../lib/strapi';
 
 // ============================================================================
 // Types
@@ -44,9 +44,14 @@ const SkeletonLoader: React.FC = () => (
 // Main Component
 // ============================================================================
 
-const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, fallbackImage }) => {
+const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
+  title,
+  categories,
+  fallbackImage,
+}) => {
   const [isLoading, setIsLoading] = useState(true);
 
+  // Simulated short loading state to display skeleton UI
   useEffect(() => {
     const timer = setTimeout(() => setIsLoading(false), 300);
     return () => clearTimeout(timer);
@@ -57,26 +62,33 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
   }
 
   return (
-    <section className="bg-white dark:bg-gray-950 py-8" aria-labelledby={title ? 'category-title' : undefined}>
+    <section
+      className="bg-white dark:bg-gray-950 py-8"
+      aria-labelledby={title ? 'category-title' : undefined}
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {title && (
           <header className="mb-6">
-            <h2 id="category-title" className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+            <h2
+              id="category-title"
+              className="text-xl font-semibold text-gray-900 dark:text-gray-100"
+            >
               {title}
             </h2>
           </header>
         )}
-        
+
         <div className="relative">
           <div className="overflow-x-auto scrollbar-hide -mx-2 px-2">
             <div className="flex gap-6 py-2">
               {isLoading
-                ? Array.from({ length: Math.min(categories.length, 8) }).map((_, index) => (
-                    <SkeletonLoader key={index} />
-                  ))
+                ? Array.from({ length: Math.min(categories.length, 8) }).map(
+                    (_, index) => <SkeletonLoader key={index} />
+                  )
                 : categories.map((category) => {
                     let imageObj: StrapiImage | null = null;
 
+                    // Handle both single image and image array responses from Strapi
                     if (Array.isArray(category.image) && category.image.length > 0) {
                       imageObj = category.image[0];
                     } else if (category.image && !Array.isArray(category.image)) {
@@ -93,7 +105,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
                       <Link
                         key={category.id}
                         href={category.link || '/'}
-                        aria-label={`مشاهده دسته‌بندی ${category.title}`}
+                        aria-label={`View category ${category.title}`}
                         className="group flex-shrink-0 w-32 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 rounded-lg"
                       >
                         <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 group-hover:border-blue-500 dark:group-hover:border-blue-400 transition-all duration-200 group-hover:shadow-lg">
@@ -107,6 +119,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
                             priority={false}
                           />
                         </div>
+
                         <p className="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100 text-center line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors duration-200">
                           {category.title}
                         </p>
@@ -117,11 +130,13 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({ title, categories, 
           </div>
         </div>
       </div>
-      
+
       <style jsx>{`
+        /* Hide scrollbar for horizontal category slider */
         .scrollbar-hide::-webkit-scrollbar {
           display: none;
         }
+
         .scrollbar-hide {
           -ms-overflow-style: none;
           scrollbar-width: none;

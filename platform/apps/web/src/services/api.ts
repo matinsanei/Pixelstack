@@ -1,42 +1,67 @@
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import { logger } from '@/lib/logger';
 
-// ===========================================================================
-// CONFIGURATION: URL Strategy (Smart Client/Server Detection) 🧠
-// ===========================================================================
+/**
+ * ======================================================================
+ *  PixelStack Enterprise Platform
+ *  HTTP Client Configuration (Production Grade)
+ *  Axios Instance + Rate Limiting + Token Refresh + Error Handling
+ * ======================================================================
+ */
 
-// شناخت محیط (سرور یا کلاینت)
+/* ---------------------------------------------------------------------
+ * Runtime Context Detection (Server vs Browser)
+ * ------------------------------------------------------------------- */
+
 const IS_SERVER = typeof window === 'undefined';
-const PUBLIC_DOMAIN_API = 'http://api.pixelstack.cloud'; // آدرس عمومی بک‌ند (از طریق Traefik)
+
+/**
+ * Public API domain routed through the edge proxy (Traefik).
+ * Browser requests must NEVER hit the internal Docker network.
+ */
+const PUBLIC_DOMAIN_API = 'https://api.pixelstack.cloud';
 
 let resolvedBaseUrl = '';
 
 if (IS_SERVER) {
-  // --- سمت سرور (Node.js/SSR) ---
-  // اولویت ۱: API_BASE_URL (محیط متغیر خصوصی سرور)
-  // اولویت ۲: NEXT_PUBLIC_API_URL (محیط متغیر عمومی)
-  // اولویت ۳: آدرس شبکه داخلی داکر (Fallback)
-  resolvedBaseUrl = 
-    process.env.API_BASE_URL || 
-    process.env.NEXT_PUBLIC_API_URL || 
+  /**
+   * Server-side (SSR/Node.js)
+   * Priority:
+   *  1. API_BASE_URL         – private server-only env
+   *  2. NEXT_PUBLIC_API_URL  – public env (if explicitly set)
+   *  3. Internal Docker hostname (fallback)
+   */
+  resolvedBaseUrl =
+    process.env.API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
     'http://custom-api:3000';
-  logger.log(`🔗 [API:SERVER] Using: ${resolvedBaseUrl}`);
+
+  logger.log(`[API:SERVER] Using base URL: ${resolvedBaseUrl}`);
 } else {
-  // --- سمت مرورگر (Client Side/Browser) ---
-  // ⚠️ مرورگر نباید به custom-api یا شبکه داخلی وصل شود!
-  // اولویت ۱: NEXT_PUBLIC_API_URL (متغیر عمومی)
-  // اولویت ۲: دامنه عمومی (هاردکد شده برای اطمینان)
+  /**
+   * Client-side (Browser)
+   * Must always use the public domain. Never expose internal service names.
+   */
   resolvedBaseUrl = process.env.NEXT_PUBLIC_API_URL || PUBLIC_DOMAIN_API;
-  logger.log(`🔗 [API:CLIENT] Using: ${resolvedBaseUrl}`);
+
+  logger.log(`[API:CLIENT] Using base URL: ${resolvedBaseUrl}`);
 }
 
-// تمیز کردن URL: حذف اسلش اضافی در انتهای URL
-const API_BASE_URL = resolvedBaseUrl.replace(/\/$/, '') || PUBLIC_DOMAIN_API;
-const REQUEST_TIMEOUT = 10000; // 10 seconds timeout
+/* Normalize URL (remove trailing slash) */
+const API_BASE_URL =
+  resolvedBaseUrl.replace(/\/$/, '') || PUBLIC_DOMAIN_API;
 
-logger.log(`🚀 [API Config] Environment: ${IS_SERVER ? '🖥️ SERVER (SSR)' : '🌐 CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`);
+const REQUEST_TIMEOUT = 10_000;
 
-// --- Rate Limiter ---
+logger.log(
+  `[API Config] Environment: ${IS_SERVER ? 'SERVER' : 'CLIENT'} | BaseURL: ${API_BASE_URL}`
+);
+
+/* ---------------------------------------------------------------------
+ * Enterprise Rate Limiter (Endpoint-Level)
+ * Prevents accidental request storms and protects API stability.
+ * ------------------------------------------------------------------- */
+
 interface RateLimitRecord {
   count: number;
   lastReset: number;
@@ -44,9 +69,9 @@ interface RateLimitRecord {
 
 class RateLimiter {
   private static instance: RateLimiter;
-  private attempts: Map<string, RateLimitRecord> = new Map();
+  private attempts = new Map<string, RateLimitRecord>();
   private readonly MAX_ATTEMPTS = 5;
-  private readonly WINDOW_MS = 10000;
+  private readonly WINDOW_MS = 10_000;
 
   private constructor() {}
 
@@ -60,29 +85,42 @@ class RateLimiter {
   canAttempt(endpoint: string): boolean {
     const now = Date.now();
     const key = `api:${endpoint}`;
-    const record = this.attempts.get(key) || { count: 0, lastReset: now };
+    const record =
+      this.attempts.get(key) || { count: 0, lastReset: now };
 
     if (now - record.lastReset > this.WINDOW_MS) {
       this.attempts.set(key, { count: 0, lastReset: now });
     }
 
     if (record.count >= this.MAX_ATTEMPTS) {
-      console.error(`🔴 [RateLimiter:API]: Rate limit exceeded for ${endpoint}. Attempts: ${record.count}/${this.MAX_ATTEMPTS}`);
+      logger.error(
+        `[RateLimiter] Rate limit exceeded for ${endpoint}: ${record.count}/${this.MAX_ATTEMPTS}`
+      );
       return false;
     }
 
-    this.attempts.set(key, { count: record.count + 1, lastReset: record.lastReset });
-    logger.log(`🔢 [RateLimiter:API]: Attempt ${record.count + 1}/${this.MAX_ATTEMPTS} for ${endpoint}`);
+    this.attempts.set(key, {
+      count: record.count + 1,
+      lastReset: record.lastReset,
+    });
+
+    logger.log(
+      `[RateLimiter] Attempt ${record.count + 1}/${this.MAX_ATTEMPTS} for ${endpoint}`
+    );
+
     return true;
   }
 
   reset(): void {
     this.attempts.clear();
-    logger.log('🔄 [RateLimiter:API]: All rate limit counters reset');
+    logger.log('[RateLimiter] Rate limiter reset');
   }
 }
 
-// --- Error Handling ---
+/* ---------------------------------------------------------------------
+ * API Error Handling (Strongly Typed)
+ * ------------------------------------------------------------------- */
+
 enum ApiErrorCode {
   RATE_LIMIT_EXCEEDED = 'RATE_LIMIT_EXCEEDED',
   NETWORK_ERROR = 'NETWORK_ERROR',
@@ -92,13 +130,20 @@ enum ApiErrorCode {
 }
 
 class ApiError extends Error {
-  constructor(public code: ApiErrorCode, message: string, public status?: number) {
+  constructor(
+    public code: ApiErrorCode,
+    message: string,
+    public status?: number
+  ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-// --- API Instance ---
+/* ---------------------------------------------------------------------
+ * Axios Client Initialization
+ * ------------------------------------------------------------------- */
+
 const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
@@ -108,28 +153,34 @@ const api: AxiosInstance = axios.create({
   },
 });
 
-// --- Request Interceptor ---
+/* ---------------------------------------------------------------------
+ * Request Interceptor (Rate Limiting + Logging)
+ * ------------------------------------------------------------------- */
+
 api.interceptors.request.use(
   (config) => {
-    const rateLimiter = RateLimiter.getInstance();
-    const endpoint = (config.url as string) || 'unknown';
-    if (!rateLimiter.canAttempt(endpoint)) {
-      throw new ApiError(ApiErrorCode.RATE_LIMIT_EXCEEDED, `Rate limit exceeded for ${endpoint}`);
+    const endpoint = config.url || 'unknown';
+    const limiter = RateLimiter.getInstance();
+
+    if (!limiter.canAttempt(endpoint)) {
+      throw new ApiError(
+        ApiErrorCode.RATE_LIMIT_EXCEEDED,
+        `Rate limit exceeded for ${endpoint}`
+      );
     }
-    logger.log(`🟢 [API:${endpoint}]: Sending request to ${config.url}`);
+
+    logger.log(`[API Request] → ${endpoint}`);
     return config;
   },
-  (error: unknown) => {
-    const err = error as Error;
-    console.error(`🔴 [API]: Request error - ${err?.message ?? String(error)}`);
+  (error) => {
+    logger.error(`[API Request Error] ${error?.message || error}`);
     return Promise.reject(error);
   }
 );
 
-// --- Response Interceptor ---
-// ===========================================================================
-// AUTO-REFRESH: JWT Token Refresh on 401 (Token Bucket)
-// ===========================================================================
+/* ---------------------------------------------------------------------
+ * Response Interceptor (JWT Auto-Refresh with Token Queueing)
+ * ------------------------------------------------------------------- */
 
 interface RetryConfig {
   _retry?: boolean;
@@ -138,98 +189,150 @@ interface RetryConfig {
 let isRefreshing = false;
 let refreshSubscribers: Array<(token: string) => void> = [];
 
-function subscribeTokenRefresh(cb: (token: string) => void) {
+const subscribeTokenRefresh = (cb: (token: string) => void) =>
   refreshSubscribers.push(cb);
-}
 
-function onTokenRefreshed(token: string) {
+const onTokenRefreshed = (token: string) => {
   refreshSubscribers.forEach((cb) => cb(token));
   refreshSubscribers = [];
-}
+};
 
 api.interceptors.response.use(
   (response: AxiosResponse) => {
-    logger.log(`✅ [API:${response.config.url}]: Response received - Status ${response.status}`);
+    logger.log(
+      `[API Response] ← ${response.config.url} (Status ${response.status})`
+    );
     return response;
   },
+
   async (error: AxiosError) => {
-    const originalConfig = error.config as (typeof error.config & RetryConfig) | undefined;
-    const endpoint = originalConfig?.url || 'unknown';
+    const original = error.config as RetryConfig & any;
+    const endpoint = original?.url || 'unknown';
     const status = error.response?.status;
 
-    // Auto-refresh on 401 (skip auth endpoints to avoid refresh loops)
-    const isAuthEndpoint = endpoint.includes('/auth/refresh') || endpoint.includes('/auth/login') || endpoint.includes('/auth/logout');
-    if (status === 401 && !originalConfig?._retry && !isAuthEndpoint) {
+    const isAuthEndpoint =
+      endpoint.includes('/auth/refresh') ||
+      endpoint.includes('/auth/login') ||
+      endpoint.includes('/auth/logout');
+
+    /* ------------------------------
+     * Handle 401 Automatically
+     * ------------------------------ */
+    if (status === 401 && !original?._retry && !isAuthEndpoint) {
       if (isRefreshing) {
-        // Queue the request until the refresh completes
         return new Promise((resolve) => {
           subscribeTokenRefresh((token) => {
-            if (originalConfig) {
-              originalConfig.headers = originalConfig.headers || {};
-              originalConfig.headers['Authorization'] = `Bearer ${token}`;
-              resolve(api(originalConfig));
-            }
+            original.headers = original.headers || {};
+            original.headers['Authorization'] = `Bearer ${token}`;
+            resolve(api(original));
           });
         });
       }
 
-      if (originalConfig) originalConfig._retry = true;
+      original._retry = true;
       isRefreshing = true;
 
       try {
-        const refreshController = new AbortController();
-        const refreshTimeout = setTimeout(() => refreshController.abort(), 8000);
-        const refreshRes = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          signal: refreshController.signal,
-        });
-        clearTimeout(refreshTimeout);
+        const controller = new AbortController();
+        const timeout = setTimeout(
+          () => controller.abort(),
+          8_000
+        );
 
-        if (!refreshRes.ok) throw new Error('Refresh token expired');
+        const refreshResponse = await fetch(
+          `${API_BASE_URL}/api/auth/refresh`,
+          {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+          }
+        );
 
-        const { accessToken: newToken } = await refreshRes.json();
-        api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
+        clearTimeout(timeout);
+
+        if (!refreshResponse.ok) {
+          throw new Error('Refresh token expired');
+        }
+
+        const { accessToken: newToken } =
+          await refreshResponse.json();
+
+        api.defaults.headers.common[
+          'Authorization'
+        ] = `Bearer ${newToken}`;
+
         onTokenRefreshed(newToken);
         isRefreshing = false;
 
-        if (originalConfig) {
-          originalConfig.headers = originalConfig.headers || {};
-          originalConfig.headers['Authorization'] = `Bearer ${newToken}`;
-          return api(originalConfig);
-        }
-      } catch (refreshError) {
+        original.headers = original.headers || {};
+        original.headers['Authorization'] = `Bearer ${newToken}`;
+        return api(original);
+      } catch (refreshErr) {
         isRefreshing = false;
         refreshSubscribers = [];
-        logger.log('🔴 [API]: Token refresh failed, user needs to re-login');
-        return Promise.reject(refreshError);
+        logger.error(
+          `[API] Token refresh failed — user session expired`
+        );
+        return Promise.reject(refreshErr);
       }
     }
+
+    /* ------------------------------
+     * Error Classification
+     * ------------------------------ */
 
     let apiError: ApiError;
 
     switch (status) {
       case 401:
-        apiError = new ApiError(ApiErrorCode.UNAUTHORIZED, `Unauthorized request to ${endpoint}`, status);
+        apiError = new ApiError(
+          ApiErrorCode.UNAUTHORIZED,
+          `Unauthorized request to ${endpoint}`,
+          status
+        );
         break;
+
       case 429:
-        apiError = new ApiError(ApiErrorCode.RATE_LIMIT_EXCEEDED, `Too many requests to ${endpoint}`, status);
+        apiError = new ApiError(
+          ApiErrorCode.RATE_LIMIT_EXCEEDED,
+          `Too many requests sent to ${endpoint}`,
+          status
+        );
         break;
+
       case 400:
       case 422:
-        apiError = new ApiError(ApiErrorCode.CLIENT_ERROR, `Client error in request to ${endpoint}`, status);
+        apiError = new ApiError(
+          ApiErrorCode.CLIENT_ERROR,
+          `Invalid request sent to ${endpoint}`,
+          status
+        );
         break;
+
       case 500:
       case 502:
       case 503:
-        apiError = new ApiError(ApiErrorCode.SERVER_ERROR, `Server error in request to ${endpoint}`, status);
+        apiError = new ApiError(
+          ApiErrorCode.SERVER_ERROR,
+          `Server error occurred while calling ${endpoint}`,
+          status
+        );
         break;
+
       default:
-        apiError = new ApiError(ApiErrorCode.NETWORK_ERROR, `Network error in request to ${endpoint}: ${error.message}`, status);
+        apiError = new ApiError(
+          ApiErrorCode.NETWORK_ERROR,
+          `Network error while calling ${endpoint}: ${error.message}`,
+          status
+        );
+        break;
     }
 
-    console.error(`🔴 [API:${endpoint}]: ${apiError.message} (Status: ${status || 'N/A'})`);
+    logger.error(
+      `[API Error] ${endpoint} (Status: ${status || 'N/A'}) → ${apiError.message}`
+    );
+
     return Promise.reject(apiError);
   }
 );

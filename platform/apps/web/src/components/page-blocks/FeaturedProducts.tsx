@@ -1,13 +1,26 @@
 "use client";
 
-import React, { useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
-import Button from '@/components/ui/Button';
-import Container from '@/components/ui/Container'; // ✅ ایمپورت کانتینر
-import { FiChevronLeft, FiChevronRight, FiShoppingCart } from 'react-icons/fi';
+import React, { useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import Button from "@/components/ui/Button";
+import Container from "@/components/ui/Container";
+import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
 
-// --- Types (No changes needed) ---
+/**
+ * =========================================================
+ * FeaturedProducts Component
+ * PixelStack Enterprise UI Component Library
+ * ---------------------------------------------------------
+ * Displays a horizontally scrollable list of featured
+ * products with optimized navigation and card rendering.
+ * =========================================================
+ */
+
+/* -------------------------------------------------------------------------- */
+/*                                   Types                                    */
+/* -------------------------------------------------------------------------- */
+
 interface Price {
   amount: number;
   currency: string;
@@ -39,16 +52,26 @@ interface FeaturedProductsProps {
   onAddToCart: (productId: string) => void;
 }
 
-// --- Helper Function (No changes needed) ---
+/* -------------------------------------------------------------------------- */
+/*                              Helper Functions                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Formats price values using the Persian locale while preserving
+ * the original currency provided by the backend.
+ */
 const formatPrice = (amount: number, currency: string): string => {
-  return new Intl.NumberFormat('fa-IR', {
-    style: 'currency',
+  return new Intl.NumberFormat("fa-IR", {
+    style: "currency",
     currency: currency,
     minimumFractionDigits: 0,
   }).format(amount);
 };
 
-// --- Sub-component: ProductCard ---
+/* -------------------------------------------------------------------------- */
+/*                              Product Card UI                               */
+/* -------------------------------------------------------------------------- */
+
 const ProductCard: React.FC<{
   product: Product;
   onProductClick: (slug: string) => void;
@@ -61,27 +84,36 @@ const ProductCard: React.FC<{
     <div
       onClick={() => onProductClick(product.slug)}
       className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1"
-      style={{ willChange: 'transform, box-shadow' }}
+      style={{ willChange: "transform, box-shadow" }}
     >
       <div className="relative h-56 overflow-hidden rounded-t-2xl">
         <Image
-          src={thumbnail?.url || '/no-image.png'}
+          src={thumbnail?.url || "/no-image.png"}
           alt={thumbnail?.alt || name}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          style={{ objectFit: 'cover' }}
+          style={{ objectFit: "cover" }}
         />
       </div>
+
       <div className="p-4 flex flex-col flex-grow">
-        <h3 className="text-lg font-semibold text-gray-800 mb-2 group-hover:text-blue-700 flex-grow">{name}</h3>
+        <h3 className="text-lg font-semibold text-gray-800 mb-2 group-hover:text-blue-700 flex-grow">
+          {name}
+        </h3>
+
         <div className="flex items-center justify-between my-3">
           {price ? (
-            <span className="text-lg font-bold text-gray-800">{formatPrice(price.amount, price.currency)}</span>
+            <span className="text-lg font-bold text-gray-800">
+              {formatPrice(price.amount, price.currency)}
+            </span>
           ) : (
-            <span className="text-lg font-bold text-gray-500">Unavailable</span>
+            <span className="text-lg font-bold text-gray-500">
+              Price unavailable
+            </span>
           )}
         </div>
+
         <Button
           variant="primary"
           size="sm"
@@ -100,27 +132,48 @@ const ProductCard: React.FC<{
   );
 });
 
-ProductCard.displayName = 'ProductCard';
+ProductCard.displayName = "ProductCard";
 
-// --- Main Component: FeaturedProducts ---
-const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ title, subtitle, products = [], onAddToCart }) => {
-  const router = useRouter(); // Using Next.js router
+/* -------------------------------------------------------------------------- */
+/*                         Featured Products Component                        */
+/* -------------------------------------------------------------------------- */
+
+const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
+  title,
+  subtitle,
+  products = [],
+  onAddToCart,
+}) => {
+  const router = useRouter();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  const handleProductClick = useCallback((productSlug: string) => {
-    router.push(`/product/${productSlug}`); // Updated navigation
-  }, [router]);
+  /**
+   * Navigates to the product detail page.
+   */
+  const handleProductClick = useCallback(
+    (productSlug: string) => {
+      router.push(`/product/${productSlug}`);
+    },
+    [router]
+  );
 
-  const scroll = (direction: 'next' | 'prev') => {
+  /**
+   * Scrolls the horizontal product list.
+   */
+  const scroll = (direction: "next" | "prev") => {
     if (scrollContainerRef.current) {
       const scrollAmount = scrollContainerRef.current.offsetWidth;
-      scrollContainerRef.current.scrollBy({ 
-        left: direction === 'next' ? scrollAmount : -scrollAmount, 
-        behavior: 'smooth' 
+
+      scrollContainerRef.current.scrollBy({
+        left: direction === "next" ? scrollAmount : -scrollAmount,
+        behavior: "smooth",
       });
     }
   };
-  
+
+  /**
+   * Prevent rendering when no products exist.
+   */
   if (!products || products.length === 0) {
     return null;
   }
@@ -131,21 +184,38 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ title, subtitle, pr
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-3xl font-bold text-gray-800">{title}</h2>
-            {subtitle && <p className="text-base text-gray-600 mt-2">{subtitle}</p>}
+
+            {subtitle && (
+              <p className="text-base text-gray-600 mt-2">{subtitle}</p>
+            )}
           </div>
+
           <div className="hidden lg:flex items-center gap-2">
-            <button onClick={() => scroll('prev')} className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border" aria-label="Previous slide">
+            <button
+              onClick={() => scroll("prev")}
+              className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
+              aria-label="Previous slide"
+            >
               <FiChevronRight size={20} />
             </button>
-            <button onClick={() => scroll('next')} className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border" aria-label="Next slide">
+
+            <button
+              onClick={() => scroll("next")}
+              className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
+              aria-label="Next slide"
+            >
               <FiChevronLeft size={20} />
             </button>
           </div>
         </div>
+
         <div
           ref={scrollContainerRef}
           className="grid gap-6 overflow-x-auto scrollbar-hide lg:grid-cols-4"
-          style={{ gridAutoFlow: 'column', gridAutoColumns: 'minmax(260px, 1fr)' }}
+          style={{
+            gridAutoFlow: "column",
+            gridAutoColumns: "minmax(260px, 1fr)",
+          }}
         >
           {products.map((product) => (
             <ProductCard

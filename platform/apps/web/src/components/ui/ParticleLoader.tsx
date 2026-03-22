@@ -2,7 +2,15 @@
 
 import React, { useMemo } from "react";
 
-const random = (min: number, max: number): number => Math.random() * (max - min) + min;
+/**
+ * Generate a random floating point number within a given range.
+ */
+const random = (min: number, max: number): number =>
+  Math.random() * (max - min) + min;
+
+/**
+ * Total number of particles rendered in the loader animation.
+ */
 const PARTICLE_COUNT = 36;
 
 interface Particle {
@@ -12,13 +20,27 @@ interface Particle {
   animationDuration: string;
 }
 
+/**
+ * ParticleLoader
+ *
+ * Lightweight animated placeholder used during loading states.
+ * Renders floating glowing particles with randomized positions,
+ * sizes, delays, and animation durations to create a dynamic effect.
+ *
+ * Designed to be inexpensive to render and suitable for skeleton UIs
+ * or full-screen loading placeholders.
+ */
 const ParticleLoader: React.FC = () => {
+  /**
+   * Precompute particle configuration once to avoid
+   * recalculating on every render.
+   */
   const particles: Particle[] = useMemo(() => {
     return Array.from({ length: PARTICLE_COUNT }).map(() => ({
-      left: `${random(-10, 110)}%`,
-      size: random(4, 12),
-      animationDelay: `${random(0, 10)}s`,
-      animationDuration: `${random(6, 13)}s`,
+      left: `${random(-10, 110)}%`, // Allows particles to originate slightly outside viewport
+      size: random(4, 12), // Particle diameter in pixels
+      animationDelay: `${random(0, 10)}s`, // Staggered animation start
+      animationDuration: `${random(6, 13)}s`, // Variation in fall speed
     }));
   }, []);
 

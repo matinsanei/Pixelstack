@@ -11,10 +11,10 @@ interface MobileMenuLink {
 }
 
 const mobileMenuLinks: MobileMenuLink[] = [
-  { title: "خانه", path: "/", icon: "Home" },
-  { title: "دسته‌بندی", path: "/categories", icon: "Grid" },
-  { title: "سبد خرید", path: "/cart", icon: "ShoppingCart" },
-  { title: "پروفایل", path: "/dashboard", icon: "User" },
+  { title: "Home", path: "/", icon: "Home" },
+  { title: "Categories", path: "/categories", icon: "Grid" },
+  { title: "Cart", path: "/cart", icon: "ShoppingCart" },
+  { title: "Profile", path: "/dashboard", icon: "User" },
 ];
 
 type GlassMode = "light" | "dark" | "tinted";
@@ -34,7 +34,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [touchedItem, setTouchedItem] = useState<string | null>(null);
 
-  // Normalize paths and check for active route
+  // Normalize paths and determine active navigation state
   const normalizePath = (p?: string | null) => {
     if (!p) return "/";
     if (p === "/") return "/";
@@ -50,12 +50,12 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     );
   };
 
-  // Handle scroll effects
+  // Reserved effect hook for scroll-related interactions if needed in future
   useEffect(() => {
-    // Scroll effects removed as requested
+    // Scroll-related behavior intentionally disabled
   }, []);
 
-  // Handle system theme changes
+  // Detect system theme preference changes
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     setIsDarkMode(mediaQuery.matches);
@@ -65,11 +65,12 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     return () => mediaQuery.removeEventListener("change", handler);
   }, []);
 
-  // Generate dynamic styles based on mode and theme - Enterprise Liquid Glass
+  // Generate enterprise-grade liquid glass styling based on theme
   const getGlassStyles = () => {
     if (isDarkMode) {
       return {
-        background: "linear-gradient(135deg, rgba(20,20,30,0.85) 0%, rgba(30,30,40,0.75) 100%)",
+        background:
+          "linear-gradient(135deg, rgba(20,20,30,0.85) 0%, rgba(30,30,40,0.75) 100%)",
         backdropFilter: "blur(24px) saturate(180%) contrast(120%)",
         WebkitBackdropFilter: "blur(24px) saturate(180%) contrast(120%)",
         boxShadow: `
@@ -83,7 +84,8 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     }
 
     return {
-      background: "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.75) 100%)",
+      background:
+        "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.75) 100%)",
       backdropFilter: "blur(24px) saturate(180%) contrast(120%)",
       WebkitBackdropFilter: "blur(24px) saturate(180%) contrast(120%)",
       boxShadow: `
@@ -118,20 +120,20 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
         zIndex: 100,
       }}
     >
-      {/* Advanced Liquid Glass Layers */}
+      {/* Multi-layer liquid glass visual system */}
       <div className="absolute inset-0 rounded-[20px] pointer-events-none z-0 overflow-hidden">
-        {/* Primary gradient overlay */}
-        <div 
+        {/* Primary gradient layer */}
+        <div
           className="absolute inset-0 rounded-[20px]"
           style={{
-            background: isDarkMode 
+            background: isDarkMode
               ? "linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.1) 100%)"
               : "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.6) 100%)",
           }}
         />
-        
-        {/* Shimmer effect */}
-        <div 
+
+        {/* Subtle shimmer animation */}
+        <div
           className="absolute inset-0 rounded-[20px] opacity-40"
           style={{
             background: isDarkMode
@@ -141,9 +143,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
             animation: "shimmer-effect 3s infinite linear",
           }}
         />
-        
-        {/* Top highlight border */}
-        <div 
+
+        {/* Top highlight edge */}
+        <div
           className="absolute top-0 left-0 right-0 h-[1px] rounded-t-[20px]"
           style={{
             background: isDarkMode
@@ -151,9 +153,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)",
           }}
         />
-        
-        {/* Bottom shadow border */}
-        <div 
+
+        {/* Bottom shadow edge */}
+        <div
           className="absolute bottom-0 left-0 right-0 h-[1px] rounded-b-[20px]"
           style={{
             background: isDarkMode
@@ -161,9 +163,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(90deg, transparent, rgba(0,0,0,0.08), transparent)",
           }}
         />
-        
-        {/* Side glow effects */}
-        <div 
+
+        {/* Side glow accents */}
+        <div
           className="absolute top-0 bottom-0 left-0 w-[1px] rounded-l-[20px]"
           style={{
             background: isDarkMode
@@ -171,7 +173,8 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)",
           }}
         />
-        <div 
+
+        <div
           className="absolute top-0 bottom-0 right-0 w-[1px] rounded-r-[20px]"
           style={{
             background: isDarkMode
@@ -179,8 +182,8 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)",
           }}
         />
-        
-        {/* Frosted texture overlay */}
+
+        {/* Frosted glass texture */}
         <div
           className="absolute inset-0 opacity-[0.15] mix-blend-overlay rounded-[20px]"
           style={{
@@ -189,9 +192,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
             backgroundSize: "128px 128px",
           }}
         />
-        
-        {/* Inner glow */}
-        <div 
+
+        {/* Inner light reflection */}
+        <div
           className="absolute inset-0 rounded-[20px]"
           style={{
             boxShadow: isDarkMode
@@ -204,6 +207,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
       {mobileMenuLinks.map((link) => {
         const isActive = isActivePage(link.path);
         const isInactiveDark = !isActive && isDarkMode;
+
         return (
           <button
             key={link.title}
@@ -218,8 +222,13 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               ${touchedItem === link.path ? "scale-95" : ""}
               ${
                 isActive
-                  ? isDarkMode ? "text-white" : "text-gray-900"
-                  : `${isInactiveDark ? "text-white/60" : "text-gray-600"} hover:text-gray-900 dark:hover:text-white`}
+                  ? isDarkMode
+                    ? "text-white"
+                    : "text-gray-900"
+                  : `${
+                      isInactiveDark ? "text-white/60" : "text-gray-600"
+                    } hover:text-gray-900 dark:hover:text-white`
+              }
             `}
             style={
               isActive
@@ -248,11 +257,18 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
                   transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
                   group-hover:scale-110
                   ${touchedItem === link.path ? "scale-90" : ""}
-                  ${isActive 
-                    ? isDarkMode ? "text-white" : "text-gray-900"
-                    : isInactiveDark ? "text-white/60" : "text-gray-600"}
+                  ${
+                    isActive
+                      ? isDarkMode
+                        ? "text-white"
+                        : "text-gray-900"
+                      : isInactiveDark
+                      ? "text-white/60"
+                      : "text-gray-600"
+                  }
                 `}
               />
+
               {link.path === "/cart" && cartItemsCount > 0 && (
                 <span className="absolute -top-1.5 -right-2 bg-blue-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-[0_1px_5px_rgba(59,130,246,0.5)] animate-pulse">
                   {cartItemsCount > 99 ? "99+" : cartItemsCount}

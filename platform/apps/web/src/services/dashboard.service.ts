@@ -1,67 +1,113 @@
-// مسیر: src/services/dashboard.service.ts
+// Path: src/services/dashboard.service.ts
 
-import api from './api'; // کلاینت Axios شما
-import { logger } from '@/lib/logger';
-import type { DashboardData, Profile, Session } from '@/types';
+import api from "./api";
+import { logger } from "@/lib/logger";
+import type { DashboardData, Profile, Session } from "@/types";
 
 /**
- * داده‌های مورد نیاز برای صفحه داشبورد را از اندپوینت‌های مختلف واکشی می‌کند.
- * @param userId - شناسه کاربری برای لاگینگ
- * @param accessToken - توکن دسترسی برای احراز هویت درخواست‌ها
- * @returns آبجکتی شامل پروفایل و نشست‌های کاربر، یا null در صورت بروز خطای اساسی.
+ * Dashboard Service
+ *
+ * Aggregates all data required for the user dashboard by querying
+ * multiple backend endpoints in parallel. The service is designed
+ * for production reliability and partial-failure tolerance.
+ *
+ * Behavior:
+ * - Executes requests concurrently to minimize latency.
+ * - Uses Promise.allSettled to tolerate partial failures.
+ * - Logs structured events with request correlation IDs.
+ * - Returns a normalized DashboardData object.
+ *
+ * @param userId       Unique user identifier (used for trace logging)
+ * @param accessToken  Bearer access token used for API authentication
+ * @returns DashboardData object or null if a critical failure occurs
  */
 export async function fetchDashboardData(
   userId: string,
   accessToken: string
 ): Promise<DashboardData | null> {
-  const uniqueRequestId = crypto.randomUUID();
-  logger.info(`[DashboardService:${uniqueRequestId}]: Starting to fetch data for user ${userId}.`);
+  const requestId = crypto.randomUUID();
 
-  // ✅ ۱. هدر احراز هویت را یک بار تعریف می‌کنیم تا در تمام درخواست‌ها استفاده شود.
+  logger.info(
+    `[DashboardService:${requestId}] Fetching dashboard data for user ${userId}`
+  );
+
+  /**
+   * Shared authentication header used across all API requests.
+   */
   const authHeader = {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
   };
 
   try {
-    // ✅ ۲. استفاده از Promise.allSettled برای ارسال موازی درخواست‌ها
-    // این متد منتظر می‌ماند تا تمام پرامیس‌ها تمام شوند، حتی اگر برخی از آنها با خطا مواجه شوند.
+    /**
+     * Execute requests concurrently to reduce total response latency.
+     * Promise.allSettled ensures all requests complete even if one fails.
+     */
     const results = await Promise.allSettled([
-      api.get<{ profile: Profile }>('/users/me/profile', authHeader), // اندپوینت فرضی برای پروفایل
-      api.get<{ sessions: Session[] }>('/sessions/me', authHeader)     // اندپوینت فرضی برای نشست‌ها
+      api.get<{ profile: Profile }>("/users/me/profile", authHeader),
+      api.get<{ sessions: Session[] }>("/sessions/me", authHeader),
     ]);
 
-    // ✅ ۳. پردازش نتایج هر درخواست به صورت جداگانه
     let profile: Profile | null = null;
     let sessions: Session[] = [];
 
-    // پردازش نتیجه درخواست پروفایل
-    if (results[0].status === 'fulfilled') {
+    /**
+     * Profile request handling
+     */
+    if (results[0].status === "fulfilled") {
       profile = results[0].value.data.profile;
-      logger.success(`[DashboardService:${uniqueRequestId}]: Successfully fetched profile data.`);
+
+      logger.info(
+        `[DashboardService:${requestId}] Profile data retrieved successfully`
+      );
     } else {
-      logger.error(`[DashboardService:${uniqueRequestId}]: Failed to fetch profile data.`, results[0].reason);
+      logger.error(
+        `[DashboardService:${requestId}] Profile request failed`,
+        results[0].reason
+      );
     }
 
-    // پردازش نتیجه درخواست نشست‌ها
-    if (results[1].status === 'fulfilled') {
+    /**
+     * Sessions request handling
+     */
+    if (results[1].status === "fulfilled") {
       sessions = results[1].value.data.sessions;
-      logger.success(`[DashboardService:${uniqueRequestId}]: Successfully fetched ${sessions.length} sessions.`);
+
+      logger.info(
+        `[DashboardService:${requestId}] ${sessions.length} active sessions retrieved`
+      );
     } else {
-      logger.error(`[DashboardService:${uniqueRequestId}]: Failed to fetch sessions data.`, results[1].reason);
+      logger.error(
+        `[DashboardService:${requestId}] Sessions request failed`,
+        results[1].reason
+      );
     }
-    
-    // ✅ ۴. تجمیع نتایج در یک آبجکت واحد و بازگرداندن آن
+
+    /**
+     * Construct normalized dashboard payload
+     */
     const dashboardData: DashboardData = {
       profile,
       sessions,
     };
 
-    logger.info(`[DashboardService:${uniqueRequestId}]: Finished fetching data.`);
-    return dashboardData;
+    logger.info(
+      `[DashboardService:${requestId}] Dashboard data aggregation completed`
+    );
 
+    return dashboardData;
   } catch (error) {
-    // این خطا فقط در صورتی رخ می‌دهد که مشکلی اساسی و پیش‌بینی‌نشده وجود داشته باشد.
-    logger.error(`[DashboardService:${uniqueRequestId}]: A critical unexpected error occurred.`, error);
+    /**
+     * Catch block is triggered only for unexpected runtime failures
+     * such as runtime exceptions or infrastructure-level issues.
+     */
+    logger.error(
+      `[DashboardService:${requestId}] Critical service failure`,
+      error
+    );
+
     return null;
   }
 }

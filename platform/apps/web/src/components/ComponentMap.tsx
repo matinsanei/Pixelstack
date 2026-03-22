@@ -13,16 +13,25 @@ import BlogSection from "@/components/page-blocks/BlogSection";
 import CategoryShowcase from "@/components/page-blocks/CategoryShowcase";
 import CardShowcase from "@/components/page-blocks/CardShowcase";
 import ArtemisBlockRenderer from "@/components/page-blocks/ArtemisBlockRenderer";
+
+/**
+ * Fallback component rendered when a block type does not have
+ * a registered renderer inside COMPONENT_MAP.
+ */
 interface FallbackComponentProps {
   componentName: string;
 }
 
 export const FallbackComponent: FC<FallbackComponentProps> = ({ componentName }) => (
   <div className="text-center py-10 bg-red-100 text-red-700">
-    کامپوننت &quot;{componentName}&quot; پیدا نشد یا هنوز ساخته نشده است.
+    Component &quot;{componentName}&quot; was not found or has not been implemented yet.
   </div>
 );
 
+/**
+ * Maps CMS block identifiers to their corresponding React components.
+ * This registry allows dynamic rendering of page sections coming from CMS layouts.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.hero-carousel": HeroSection,
@@ -33,7 +42,7 @@ export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.promotional-banner": PromotionalBanner,
   "blocks.brand-slider": BrandSlider,
   "blocks.hot-deals": HotDeals,
-  "blocks.daily-deal": HotDeals, // Use HotDeals component for daily-deal blocks
+  "blocks.daily-deal": HotDeals, // Reuse HotDeals renderer for daily-deal blocks
   "blocks.new-products": NewProducts,
   "blocks.card-showcase": CardShowcase,
   "blocks.blog-section": BlogSection,

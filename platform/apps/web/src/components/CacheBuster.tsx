@@ -2,63 +2,70 @@
 
 import { useEffect, useState } from 'react';
 
-// این کامپوننت کش مرورگر را بررسی و در صورت لزوم پاک می‌کند
+/**
+ * CacheBuster Component
+ *
+ * This component ensures client-side cache invalidation when a new application
+ * version is deployed. It compares the stored version in localStorage with the
+ * current build version. If they differ, it clears:
+ *
+ * - Browser Cache API
+ * - Registered Service Workers
+ *
+ * After cleanup, it updates the stored version and forces a reload.
+ */
 export function CacheBuster() {
   const [showNotification, setShowNotification] = useState(false);
-  const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '1.0.2'; // Changed from 1.0.0
+  const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || '1.0.2';
 
   useEffect(() => {
     const checkVersion = async () => {
       try {
         const storedVersion = localStorage.getItem('app_version');
-        
-        // اگر نسخه تغییر کرده باشد، کش را پاک کن
+
+        // Version mismatch → clear all caches
         if (storedVersion && storedVersion !== APP_VERSION) {
-          console.log('🔄 App version changed, clearing caches...');
-          
-          // پاک کردن Cache API
+          console.log('App version changed. Clearing caches...');
+
+          // Clear Cache API entries
           if ('caches' in window) {
             const cacheNames = await caches.keys();
-            await Promise.all(
-              cacheNames.map(cacheName => caches.delete(cacheName))
-            );
-            console.log('✅ Cache API cleared');
+            await Promise.all(cacheNames.map(cacheName => caches.delete(cacheName)));
+            console.log('Cache API cleared');
           }
 
-          // پاک کردن Service Worker
+          // Unregister all Service Worker instances
           if ('serviceWorker' in navigator) {
             const registrations = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(
-              registrations.map(registration => registration.unregister())
-            );
-            console.log('✅ Service Workers unregistered');
+            await Promise.all(registrations.map(reg => reg.unregister()));
+            console.log('Service Workers unregistered');
           }
 
-          // ذخیره نسخه جدید
+          // Save new version
           localStorage.setItem('app_version', APP_VERSION);
-          
-          // نمایش نوتیفیکیشن
+
+          // Display update notification
           setShowNotification(true);
-          
-          // رفرش صفحه بعد از 2 ثانیه
+
+          // Reload page after 2 seconds
           setTimeout(() => {
             window.location.reload();
           }, 2000);
         } else {
-          // اگر نسخه جدید اول بار است، ذخیره کن
+          // First-time initialization
           if (!storedVersion) {
             localStorage.setItem('app_version', APP_VERSION);
           }
         }
       } catch (error) {
-        console.error('Error checking version:', error);
+        console.error('Error checking app version:', error);
       }
     };
 
     checkVersion();
   }, [APP_VERSION]);
 
-  // نمایش نوتیفیکیشن در صورت نیاز به رفرش
+  // Render update notification
   if (showNotification) {
     return (
       <div className="fixed top-4 right-4 left-4 z-[9999] animate-in slide-in-from-top duration-300">
@@ -87,8 +94,8 @@ export function CacheBuster() {
               </svg>
             </div>
             <div>
-              <p className="font-semibold">در حال به‌روزرسانی...</p>
-              <p className="text-sm opacity-90">نسخه جدید در حال بارگذاری است</p>
+              <p className="font-semibold">Updating...</p>
+              <p className="text-sm opacity-90">A new version is being loaded</p>
             </div>
           </div>
         </div>

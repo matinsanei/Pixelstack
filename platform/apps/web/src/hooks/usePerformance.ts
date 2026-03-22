@@ -1,5 +1,5 @@
 // ===========================================================================
-// PERFORMANCE HOOKS - React Hooks for Performance Monitoring
+// PERFORMANCE HOOKS — React Hooks for Runtime Performance Monitoring
 // ===========================================================================
 
 'use client';
@@ -8,46 +8,73 @@ import { useEffect, useCallback, useRef } from 'react';
 import { logger } from '@/lib/logger';
 import { performanceMonitor } from '@/lib/performance-monitor';
 import { getApiClientStats } from '@/lib/api-client';
-import { 
-  getCacheStats, 
-  getCircuitBreakerStatus, 
-  clearProductCache 
+import {
+  getCacheStats,
+  getCircuitBreakerStatus,
+  clearProductCache
 } from '@/services/product.api.service';
 
 // ===========================================================================
-// usePerformanceMonitor Hook
+// usePerformanceMonitor
 // ===========================================================================
 
 /**
- * Hook برای track کردن performance یک component
+ * Tracks lifecycle performance metrics for a React component.
+ *
+ * Captures:
+ * - Component mount duration
+ * - Component total lifetime
+ * - Custom action timings within the component
+ *
+ * Metrics are recorded via the centralized performance monitor.
  */
 export function usePerformanceMonitor(componentName: string) {
-  const mountTime = useRef<number>(Date.now());
+  const mountTimestamp = useRef<number>(Date.now());
 
   useEffect(() => {
-    const mountDuration = Date.now() - mountTime.current;
-    performanceMonitor.recordMetric(`component_mount_${componentName}`, mountDuration);
+    const mountDuration = Date.now() - mountTimestamp.current;
 
-    const startTime = mountTime.current; // Capture the current value
+    performanceMonitor.recordMetric(
+      `component_mount_${componentName}`,
+      mountDuration
+    );
+
+    const startTimestamp = mountTimestamp.current;
+
     return () => {
-      const lifetime = Date.now() - startTime;
-      performanceMonitor.recordMetric(`component_lifetime_${componentName}`, lifetime);
+      const lifetime = Date.now() - startTimestamp;
+
+      performanceMonitor.recordMetric(
+        `component_lifetime_${componentName}`,
+        lifetime
+      );
     };
   }, [componentName]);
 
-  const trackAction = useCallback((actionName: string, duration: number) => {
-    performanceMonitor.recordMetric(`action_${componentName}_${actionName}`, duration);
-  }, [componentName]);
+  const trackAction = useCallback(
+    (actionName: string, duration: number) => {
+      performanceMonitor.recordMetric(
+        `action_${componentName}_${actionName}`,
+        duration
+      );
+    },
+    [componentName]
+  );
 
   return { trackAction };
 }
 
 // ===========================================================================
-// useTimedAction Hook
+// useTimedAction
 // ===========================================================================
 
 /**
- * Hook برای اندازه‌گیری زمان یک action
+ * Utility hook for measuring execution time of arbitrary actions.
+ *
+ * Usage pattern:
+ * start(label)
+ * ...perform action...
+ * stop()
  */
 export function useTimedAction() {
   const timerRef = useRef<(() => void) | null>(null);
@@ -67,11 +94,20 @@ export function useTimedAction() {
 }
 
 // ===========================================================================
-// useApiMetrics Hook
+// useApiMetrics
 // ===========================================================================
 
 /**
- * Hook برای نمایش metrics در real-time
+ * Provides aggregated runtime metrics for operational monitoring.
+ *
+ * Includes:
+ * - API client statistics
+ * - Cache metrics
+ * - Circuit breaker state
+ * - Web Vitals averages
+ * - Request-level performance data
+ *
+ * Intended primarily for diagnostics dashboards or internal tooling.
  */
 export function useApiMetrics() {
   const getMetrics = useCallback(() => {
@@ -87,27 +123,28 @@ export function useApiMetrics() {
         lcp: performanceMonitor.getAverageMetric('web_vitals_lcp'),
         fid: performanceMonitor.getAverageMetric('web_vitals_fid'),
         cls: performanceMonitor.getAverageMetric('web_vitals_cls'),
-        ttfb: performanceMonitor.getAverageMetric('web_vitals_ttfb'),
+        ttfb: performanceMonitor.getAverageMetric('web_vitals_ttfb')
       },
-      requests: performanceMonitor.getRequestStats(),
+      requests: performanceMonitor.getRequestStats()
     };
   }, []);
 
   const clearCache = useCallback(() => {
     clearProductCache();
-    logger.log('✅ Cache cleared');
+    logger.log('Product cache cleared successfully');
   }, []);
 
   const exportMetrics = useCallback(() => {
     const data = performanceMonitor.exportMetrics();
-    
-    // دانلود به صورت JSON
+
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `metrics-${Date.now()}.json`;
-    a.click();
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `metrics-${Date.now()}.json`;
+    link.click();
+
     URL.revokeObjectURL(url);
   }, []);
 
@@ -119,52 +156,62 @@ export function useApiMetrics() {
     getMetrics,
     clearCache,
     exportMetrics,
-    logSummary,
+    logSummary
   };
 }
 
 // ===========================================================================
-// useApiRequest Hook (با automatic tracking)
+// useApiRequest
 // ===========================================================================
 
 /**
- * Hook برای ساخت API request با automatic performance tracking
+ * Wrapper hook for executing HTTP requests with automatic
+ * performance instrumentation.
+ *
+ * Captured metrics:
+ * - Request duration
+ * - HTTP method
+ * - Status code
+ * - Error information
  */
 export function useApiRequest<T>(url: string, options?: RequestInit) {
   const executeRequest = useCallback(async (): Promise<T | null> => {
     const startTime = performance.now();
-    
+
     try {
       const response = await fetch(url, options);
       const duration = performance.now() - startTime;
-      
-      // ثبت metrics
+
       performanceMonitor.recordRequest({
         url,
         method: options?.method || 'GET',
         status: response.status,
         duration,
-        timestamp: Date.now(),
+        timestamp: Date.now()
       });
-      
+
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      
+
       return await response.json();
     } catch (error) {
       const duration = performance.now() - startTime;
-      
+
       performanceMonitor.recordRequest({
         url,
         method: options?.method || 'GET',
         status: 0,
         duration,
         timestamp: Date.now(),
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : 'Unknown error'
       });
-      
-      console.error('❌ [API Request] Failed:', error);
+
+      logger.error('API request failed', {
+        url,
+        error
+      });
+
       return null;
     }
   }, [url, options]);
@@ -173,25 +220,44 @@ export function useApiRequest<T>(url: string, options?: RequestInit) {
 }
 
 // ===========================================================================
-// usePageLoadMetrics Hook
+// usePageLoadMetrics
 // ===========================================================================
 
 /**
- * Hook برای track کردن page load metrics
+ * Captures page-level load performance metrics using
+ * the Navigation Timing API.
+ *
+ * Metrics recorded:
+ * - Total page load time
+ * - DOMContentLoaded timing
+ * - Full load event timing
  */
 export function usePageLoadMetrics(pageName: string) {
   useEffect(() => {
-    // بعد از اینکه page load شد
-    if (typeof window !== 'undefined' && window.performance) {
-      const loadTime = performance.now();
-      performanceMonitor.recordMetric(`page_load_${pageName}`, loadTime);
-      
-      // Navigation Timing API
-      const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
-      if (navigation) {
-        performanceMonitor.recordMetric(`page_dom_content_loaded_${pageName}`, navigation.domContentLoadedEventEnd);
-        performanceMonitor.recordMetric(`page_load_complete_${pageName}`, navigation.loadEventEnd);
-      }
+    if (typeof window === 'undefined' || !window.performance) return;
+
+    const loadTime = performance.now();
+
+    performanceMonitor.recordMetric(
+      `page_load_${pageName}`,
+      loadTime
+    );
+
+    const navigation =
+      performance.getEntriesByType(
+        'navigation'
+      )[0] as PerformanceNavigationTiming;
+
+    if (navigation) {
+      performanceMonitor.recordMetric(
+        `page_dom_content_loaded_${pageName}`,
+        navigation.domContentLoadedEventEnd
+      );
+
+      performanceMonitor.recordMetric(
+        `page_load_complete_${pageName}`,
+        navigation.loadEventEnd
+      );
     }
   }, [pageName]);
 }

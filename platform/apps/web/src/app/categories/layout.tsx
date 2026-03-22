@@ -1,11 +1,11 @@
-import React from 'react';
-import type { Metadata } from 'next';
-import Mainheader from '@/components/ui/Mainheader';
-import MobileFooter from '@/components/ui/mobilefooter';
+import React from "react";
+import type { Metadata } from "next";
+import Mainheader from "@/components/ui/Mainheader";
+import MobileFooter from "@/components/ui/mobilefooter";
 
 export const metadata: Metadata = {
-  title: 'دسته‌بندی محصولات | PixelStackیک',
-  description: 'مشاهده و جستجو در دسته‌بندی‌های محصولات PixelStackیک',
+  title: "Product Categories | PixelStack",
+  description: "Browse and explore product categories available on the PixelStack platform.",
 };
 
 export default function CategoriesLayout({

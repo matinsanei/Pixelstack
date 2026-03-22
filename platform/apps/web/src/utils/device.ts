@@ -1,9 +1,17 @@
-"use client"; // این فایل فقط در کلاینت کار می‌کند
+"use client"; // This module runs exclusively in the browser environment
 
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4 } from "uuid";
 
-const DEVICE_ID_KEY = 'app_device_id';
+const DEVICE_ID_KEY = "app_device_id";
 
+/**
+ * Returns a persistent unique identifier for the current device.
+ *
+ * The ID is stored in localStorage to ensure it remains stable
+ * across browser sessions for the same user/device.
+ *
+ * If no identifier exists, a new UUID v4 is generated and persisted.
+ */
 export const getDeviceId = (): string => {
   let deviceId = localStorage.getItem(DEVICE_ID_KEY);
 
@@ -12,5 +20,5 @@ export const getDeviceId = (): string => {
     localStorage.setItem(DEVICE_ID_KEY, deviceId);
   }
 
-  return deviceId!; // اطمینان داریم که null نیست
+  return deviceId!; // Guaranteed non-null after initialization
 };

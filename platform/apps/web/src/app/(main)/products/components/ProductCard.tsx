@@ -1,12 +1,14 @@
-// ProductCard.tsx
 "use client";
 
-import React, { useCallback, useMemo } from 'react';
-import { logger } from '@/lib/logger';
-import { useRouter } from 'next/navigation';
-import Icon from '@/components/AppIcon';
-import SmartImage from '@/components/ui/SmartImage';
+import React, { useCallback, useMemo } from "react";
+import { logger } from "@/lib/logger";
+import { useRouter } from "next/navigation";
+import Icon from "@/components/AppIcon";
+import SmartImage from "@/components/ui/SmartImage";
 
+/**
+ * Product entity definition used by the ProductCard component.
+ */
 interface Product {
   id: string;
   name: string;
@@ -20,77 +22,154 @@ interface Product {
   brand?: string;
 }
 
+/**
+ * Props accepted by ProductCard.
+ */
 interface ProductCardProps {
   product: Product;
   onToggleWishlist?: (id: string) => void;
   isInWishlist?: boolean;
 }
 
-const SALEOR_URL = process.env.NEXT_PUBLIC_SALEOR_URL || 'http://saleor-api:8000';
-const DEFAULT_IMAGE = '/images/placeholder.png';
+/**
+ * Base Saleor media endpoint used for resolving relative image paths.
+ */
+const SALEOR_URL =
+  process.env.NEXT_PUBLIC_SALEOR_URL || "http://saleor-api:8000";
 
-const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, isInWishlist }) => {
+/**
+ * Fallback image used when no product image is available.
+ */
+const DEFAULT_IMAGE = "/images/placeholder.png";
+
+const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  onToggleWishlist,
+  isInWishlist,
+}) => {
   const router = useRouter();
 
-  // لاگ اطلاعات محصول
-  logger.log('[ProductCard] Rendered for product:', product);
+  /**
+   * Development diagnostic log.
+   * Provides visibility into rendered product payloads.
+   */
+  logger.log("[ProductCard] Rendered product:", product);
 
-  const outOfStock = useMemo(() => 
-    product.isAvailable === false || product.stock === 0, 
+  /**
+   * Determines whether the product should be considered out of stock.
+   */
+  const outOfStock = useMemo(
+    () => product.isAvailable === false || product.stock === 0,
     [product.isAvailable, product.stock]
   );
 
+  /**
+   * Calculates discount percentage when originalPrice is greater than price.
+   */
   const discountPercentage = useMemo(() => {
-    if (product.originalPrice && product.price && product.originalPrice > product.price) {
-      return Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100);
+    if (
+      product.originalPrice &&
+      product.price &&
+      product.originalPrice > product.price
+    ) {
+      return Math.round(
+        ((product.originalPrice - product.price) / product.originalPrice) * 100
+      );
     }
     return 0;
   }, [product.price, product.originalPrice]);
 
-  const hasValidPrice = useMemo(() => 
-    product.price !== null && typeof product.price !== 'undefined' && product.price > 0, 
+  /**
+   * Validates whether the product has a usable numeric price.
+   */
+  const hasValidPrice = useMemo(
+    () =>
+      product.price !== null &&
+      typeof product.price !== "undefined" &&
+      product.price > 0,
     [product.price]
   );
 
-  // مدیریت URL تصویر با لاگ بیشتر
+  /**
+   * Resolves the product image URL.
+   *
+   * Handles three scenarios:
+   * 1. Missing image → fallback placeholder
+   * 2. Absolute URL → returned directly
+   * 3. Relative path → normalized and prefixed with the Saleor media host
+   */
   const imageUrl = useMemo(() => {
-    if (!product.image || typeof product.image !== 'string' || product.image.trim() === '') {
-      logger.log(`[ProductCard] No image for product ${product.id}, using DEFAULT_IMAGE`);
+    if (
+      !product.image ||
+      typeof product.image !== "string" ||
+      product.image.trim() === ""
+    ) {
+      logger.log(
+        `[ProductCard] Missing image for product ${product.id}, using fallback`
+      );
       return DEFAULT_IMAGE;
     }
-    if (product.image.startsWith('http')) {
-      logger.log(`[ProductCard] Absolute image for product ${product.id}: ${product.image}`);
+
+    if (product.image.startsWith("http")) {
+      logger.log(
+        `[ProductCard] Using absolute image for product ${product.id}: ${product.image}`
+      );
       return product.image;
     }
+
     let relative = product.image;
-    if (!relative.startsWith('/media')) {
-      relative = `/media/${relative.replace(/^\/+/, '')}`;
+
+    if (!relative.startsWith("/media")) {
+      relative = `/media/${relative.replace(/^\/+/, "")}`;
     }
+
     const fullUrl = `${SALEOR_URL}${relative}`;
-    logger.log(`[ProductCard] Relative image for product ${product.id}: ${fullUrl}`);
+
+    logger.log(
+      `[ProductCard] Resolved relative image for product ${product.id}: ${fullUrl}`
+    );
+
     return fullUrl;
   }, [product.image, product.id]);
 
-  // لاگ قبل از رندر تصویر
-  logger.log(`[ProductCard] Will render Image for product ${product.id} with src: ${imageUrl}`);
+  /**
+   * Diagnostic log prior to image rendering.
+   */
+  logger.log(
+    `[ProductCard] Rendering image for product ${product.id} with src: ${imageUrl}`
+  );
 
-  const handleWishlistToggle = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (onToggleWishlist) {
-      onToggleWishlist(product.id);
-    }
-  }, [onToggleWishlist, product.id]);
+  /**
+   * Handles wishlist toggle interaction.
+   * Stops event propagation to prevent card navigation.
+   */
+  const handleWishlistToggle = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
 
+      if (onToggleWishlist) {
+        onToggleWishlist(product.id);
+      }
+    },
+    [onToggleWishlist, product.id]
+  );
+
+  /**
+   * Navigates to the product detail page using the product slug.
+   */
   const handleCardClick = useCallback(() => {
     if (product.slug) {
       router.push(`/product/${product.slug}`);
     }
   }, [router, product.slug]);
 
+  /**
+   * Formats price for the Persian locale.
+   */
   const formatPrice = useCallback((price?: number) => {
-    if (typeof price !== 'number') return "";
-    return new Intl.NumberFormat('fa-IR').format(price);
+    if (typeof price !== "number") return "";
+    return new Intl.NumberFormat("fa-IR").format(price);
   }, []);
 
   return (
@@ -100,7 +179,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
       role="button"
       tabIndex={0}
       onKeyDown={(e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           handleCardClick();
         }
@@ -123,7 +202,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
       >
         <SmartImage
           src={imageUrl}
-          alt={product.name || 'محصول بدون نام'}
+          alt={product.name || "Product"}
           className="object-cover object-center transition-all duration-500 group-hover:scale-110"
           fill
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -133,7 +212,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
 
         {discountPercentage > 0 && (
           <div className="absolute top-3 left-3 z-10 bg-gradient-to-r from-red-500 to-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg">
-            %{discountPercentage} تخفیف
+            {discountPercentage}% OFF
           </div>
         )}
 
@@ -141,18 +220,30 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
           <button
             onClick={handleWishlistToggle}
             className={`absolute top-3 right-3 z-10 p-2.5 rounded-full bg-white/95 dark:bg-gray-800/95 shadow-lg transition-all duration-300 hover:bg-white dark:hover:bg-gray-700 hover:scale-110 opacity-0 group-hover:opacity-100 ${
-              isInWishlist ? 'text-red-500 shadow-red-200 dark:shadow-red-900' : 'text-gray-500 dark:text-gray-300 hover:text-red-500'
+              isInWishlist
+                ? "text-red-500 shadow-red-200 dark:shadow-red-900"
+                : "text-gray-500 dark:text-gray-300 hover:text-red-500"
             }`}
-            aria-label={isInWishlist ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
+            aria-label={
+              isInWishlist
+                ? "Remove from wishlist"
+                : "Add to wishlist"
+            }
           >
-            <Icon name="Heart" size={18} className={isInWishlist ? 'fill-current' : ''} />
+            <Icon
+              name="Heart"
+              size={18}
+              className={isInWishlist ? "fill-current" : ""}
+            />
           </button>
         )}
-        
+
         {outOfStock && (
           <div className="absolute inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center rounded-t-2xl">
             <div className="bg-white/95 dark:bg-gray-800/95 px-4 py-2 rounded-lg shadow-lg">
-              <span className="text-gray-800 dark:text-gray-100 font-semibold text-sm">ناموجود</span>
+              <span className="text-gray-800 dark:text-gray-100 font-semibold text-sm">
+                Out of Stock
+              </span>
             </div>
           </div>
         )}
@@ -164,34 +255,44 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onToggleWishlist, is
             {product.brand}
           </span>
         )}
+
         <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 line-clamp-2 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors flex-grow">
-          {product.name || 'محصول بدون نام'}
+          {product.name || "Unnamed Product"}
         </h3>
+
         <div className="mt-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col items-end">
               {hasValidPrice ? (
                 <span className="text-base font-bold text-gray-800 dark:text-gray-50">
                   {formatPrice(product.price)}
-                  <span className="text-xs font-normal mr-1 text-gray-600 dark:text-gray-400">تومان</span>
+                  <span className="text-xs font-normal mr-1 text-gray-600 dark:text-gray-400">
+                    Toman
+                  </span>
                 </span>
               ) : (
                 <span className="text-sm font-normal text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">
-                  برای قیمت تماس بگیرید
+                  Contact for price
                 </span>
               )}
+
               {discountPercentage > 0 && (
                 <span className="text-xs font-normal text-gray-400 dark:text-gray-500 line-through">
                   {formatPrice(product.originalPrice)}
                 </span>
               )}
             </div>
+
             {product.rating != null && product.rating > 0 && (
               <div className="flex items-center gap-0.5">
                 <span className="text-xs text-gray-700 dark:text-gray-200 font-medium">
                   {product.rating.toFixed(1)}
                 </span>
-                <Icon name="Star" size={14} className="text-yellow-400 fill-current" />
+                <Icon
+                  name="Star"
+                  size={14}
+                  className="text-yellow-400 fill-current"
+                />
               </div>
             )}
           </div>

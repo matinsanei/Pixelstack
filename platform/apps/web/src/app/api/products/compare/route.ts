@@ -25,6 +25,8 @@ interface Product {
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // GET /api/products/compare
+// Product comparison API endpoint
+// Accepts up to 4 product IDs and returns normalized comparison data
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export async function GET(request: NextRequest) {
@@ -47,19 +49,20 @@ export async function GET(request: NextRequest) {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════
-    // FETCH PRODUCTS - از API اصلی یا دیتابیس
+    // FETCH PRODUCTS
+    // Retrieve product data from the primary API service
+    // Requests are executed in parallel for optimal performance
     // ═══════════════════════════════════════════════════════════════════════════════
 
     const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
-    
-    // Fetch products in parallel
+
     const productPromises = ids.map(async (id) => {
       try {
         const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
           headers: {
             'Content-Type': 'application/json',
           },
-          next: { revalidate: 60 }, // Cache for 1 minute
+          next: { revalidate: 60 }, // Cache response for 60 seconds
         });
 
         if (!response.ok) {
@@ -87,10 +90,12 @@ export async function GET(request: NextRequest) {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════
-    // EXTRACT CATEGORIES
+    // EXTRACT ATTRIBUTE CATEGORIES
+    // Collect unique attribute categories for UI grouping
     // ═══════════════════════════════════════════════════════════════════════════════
 
     const categories = new Set<string>();
+
     products.forEach(product => {
       product.attributes.forEach(attr => {
         if (attr.category) {
@@ -114,7 +119,8 @@ export async function GET(request: NextRequest) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// TRANSFORM PRODUCT - تبدیل محصول به فرمت مقایسه
+// TRANSFORM PRODUCT
+// Converts raw product data into a normalized comparison structure
 // ═══════════════════════════════════════════════════════════════════════════════
 
 interface RawProduct {
@@ -136,20 +142,22 @@ interface RawProduct {
 }
 
 function transformProduct(rawProduct: RawProduct): Product {
-  // استخراج attributes از محصول
+
+  // Aggregated list of attributes used in comparison
   const attributes: ProductAttribute[] = [];
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // BASIC ATTRIBUTES - همیشه موجود
+  // BASIC ATTRIBUTES
+  // Core product information commonly displayed in comparisons
   // ═══════════════════════════════════════════════════════════════════════════════
 
   if (rawProduct.price) {
     attributes.push({
       key: 'price',
-      label: 'قیمت',
+      label: 'Price',
       value: rawProduct.price,
       type: 'price',
-      category: 'اطلاعات پایه',
+      category: 'General Information',
     });
   }
 
@@ -157,47 +165,49 @@ function transformProduct(rawProduct: RawProduct): Product {
     const discount = Math.round(
       ((rawProduct.originalPrice - rawProduct.price) / rawProduct.originalPrice) * 100
     );
+
     attributes.push({
       key: 'discount',
-      label: 'تخفیف',
+      label: 'Discount',
       value: `${discount}%`,
       type: 'text',
-      category: 'اطلاعات پایه',
+      category: 'General Information',
     });
   }
 
   if (rawProduct.rating) {
     attributes.push({
       key: 'rating',
-      label: 'امتیاز',
+      label: 'Rating',
       value: rawProduct.rating,
       type: 'rating',
-      category: 'اطلاعات پایه',
+      category: 'General Information',
     });
   }
 
   if (rawProduct.brand) {
     attributes.push({
       key: 'brand',
-      label: 'برند',
+      label: 'Brand',
       value: rawProduct.brand,
       type: 'text',
-      category: 'اطلاعات پایه',
+      category: 'General Information',
     });
   }
 
   if (rawProduct.stock !== undefined) {
     attributes.push({
       key: 'availability',
-      label: 'موجودی',
+      label: 'Availability',
       value: rawProduct.stock > 0,
       type: 'boolean',
-      category: 'اطلاعات پایه',
+      category: 'General Information',
     });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // DYNAMIC ATTRIBUTES - از metadata یا specifications
+  // SPECIFICATION ATTRIBUTES
+  // Dynamically extracted technical specifications
   // ═══════════════════════════════════════════════════════════════════════════════
 
   if (rawProduct.specifications) {
@@ -207,13 +217,14 @@ function transformProduct(rawProduct: RawProduct): Product {
         label: spec.label || key,
         value: spec.value,
         type: detectType(spec.value),
-        category: spec.category || 'مشخصات فنی',
+        category: spec.category || 'Technical Specifications',
       });
     });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // METADATA ATTRIBUTES - اطلاعات اضافی
+  // METADATA ATTRIBUTES
+  // Additional structured metadata used for comparison
   // ═══════════════════════════════════════════════════════════════════════════════
 
   if (rawProduct.metadata) {
@@ -224,14 +235,15 @@ function transformProduct(rawProduct: RawProduct): Product {
           label: value.label || key,
           value: value.value,
           type: detectType(value.value),
-          category: value.category || 'اطلاعات تکمیلی',
+          category: value.category || 'Additional Information',
         });
       }
     });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // FEATURES - ویژگی‌های محصول
+  // PRODUCT FEATURES
+  // List of boolean or descriptive feature flags
   // ═══════════════════════════════════════════════════════════════════════════════
 
   if (rawProduct.features && Array.isArray(rawProduct.features)) {
@@ -242,7 +254,7 @@ function transformProduct(rawProduct: RawProduct): Product {
           label: feature,
           value: true,
           type: 'boolean',
-          category: 'ویژگی‌ها',
+          category: 'Features',
         });
       } else if (typeof feature === 'object') {
         attributes.push({
@@ -250,61 +262,63 @@ function transformProduct(rawProduct: RawProduct): Product {
           label: feature.label || feature.name || 'Feature',
           value: feature.value !== undefined ? feature.value : true,
           type: detectType(feature.value),
-          category: 'ویژگی‌ها',
+          category: 'Features',
         });
       }
     });
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // DIMENSIONS - ابعاد و وزن
+  // DIMENSIONS
+  // Physical measurements and weight information
   // ═══════════════════════════════════════════════════════════════════════════════
 
   if (rawProduct.dimensions) {
     const { width, height, depth, weight } = rawProduct.dimensions;
-    
+
     if (width || height || depth) {
       attributes.push({
         key: 'dimensions',
-        label: 'ابعاد',
-        value: `${width || 0} × ${height || 0} × ${depth || 0} سانتی‌متر`,
+        label: 'Dimensions',
+        value: `${width || 0} × ${height || 0} × ${depth || 0} cm`,
         type: 'text',
-        category: 'ابعاد و وزن',
+        category: 'Dimensions & Weight',
       });
     }
 
     if (weight) {
       attributes.push({
         key: 'weight',
-        label: 'وزن',
-        value: `${weight} کیلوگرم`,
+        label: 'Weight',
+        value: `${weight} kg`,
         type: 'text',
-        category: 'ابعاد و وزن',
+        category: 'Dimensions & Weight',
       });
     }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════
   // WARRANTY & SHIPPING
+  // Service and logistics related attributes
   // ═══════════════════════════════════════════════════════════════════════════════
 
   if (rawProduct.warranty) {
     attributes.push({
       key: 'warranty',
-      label: 'گارانتی',
+      label: 'Warranty',
       value: rawProduct.warranty,
       type: 'text',
-      category: 'خدمات',
+      category: 'Services',
     });
   }
 
   if (rawProduct.shipping?.free !== undefined) {
     attributes.push({
       key: 'shipping',
-      label: 'ارسال رایگان',
+      label: 'Free Shipping',
       value: rawProduct.shipping.free || false,
       type: 'boolean',
-      category: 'خدمات',
+      category: 'Services',
     });
   }
 
@@ -321,7 +335,8 @@ function transformProduct(rawProduct: RawProduct): Product {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// DETECT TYPE - تشخیص نوع داده
+// DETECT ATTRIBUTE TYPE
+// Determines the attribute rendering type based on value structure
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function detectType(value: string | number | boolean | null | unknown): ProductAttribute['type'] {
