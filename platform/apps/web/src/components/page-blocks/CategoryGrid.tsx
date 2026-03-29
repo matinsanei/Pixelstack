@@ -1,134 +1,174 @@
-import React from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { FiArrowLeft, FiGrid } from 'react-icons/fi';
-import clsx from 'clsx';
+import React, { useRef } from 'react'
+import Link from 'next/link'
+import Image from 'next/image'
+import { FiArrowLeft, FiGrid } from 'react-icons/fi'
+import clsx from 'clsx'
+import { getStrapiMediaUrl } from '../../lib/strapi'
 
-// ============================================================================
-// 1. TypeScript Interfaces
-// ============================================================================
+/* ===============================
+Types
+=============================== */
+
 interface StrapiMedia {
-  url: string;
-  width?: number;
-  height?: number;
+  url: string
+  width?: number
+  height?: number
 }
 
 interface CategoryItem {
-  id: string | number;
-  label: string;
-  icon: StrapiMedia | StrapiMedia[];
-  link?: string;
-  productCount?: number;
+  id: string | number
+  label: string
+  icon: StrapiMedia | StrapiMedia[]
+  link?: string
+  productCount?: number
 }
 
 interface CategoryGridProps {
-  title: string;
-  subtitle?: string;
-  IconItem?: CategoryItem[];
-  isLoading?: boolean;
-  layout?: 'carousel' | 'grid';
-  viewAllLink?: string;
+  title: string
+  subtitle?: string
+  IconItem?: CategoryItem[]
+  isLoading?: boolean
+  layout?: 'carousel' | 'grid'
+  viewAllLink?: string
 }
 
-// ============================================================================
-// 2. Custom Hook for Strapi Media Management with next/image Support
-// ============================================================================
-import { getStrapiMediaUrl } from '../../lib/strapi';
+/* ===============================
+Strapi Image Hook
+=============================== */
 
-const useStrapiMedia = (mediaObject: CategoryItem['icon'] | undefined): { src: string } => {
-  const fallbackImage = { src: '/fallback-category-image.svg' };
+const useStrapiMedia = (mediaObject: CategoryItem['icon'] | undefined) => {
+  const fallback = '/fallback-category-image.svg'
 
-  const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
+  const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject
 
-  if (!image?.url) {
-    return fallbackImage;
+  if (!image?.url) return fallback
+
+  return getStrapiMediaUrl(image.url) || fallback
+}
+
+/* ===============================
+Drag Scroll Hook
+=============================== */
+
+const useDragScroll = () => {
+  const ref = useRef<HTMLDivElement>(null)
+
+  const isDown = useRef(false)
+  const startX = useRef(0)
+  const scrollLeft = useRef(0)
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (!ref.current) return
+    isDown.current = true
+    startX.current = e.pageX - ref.current.offsetLeft
+    scrollLeft.current = ref.current.scrollLeft
   }
 
-  const src = getStrapiMediaUrl(image.url) || fallbackImage.src;
-  return { src };
-};
+  const onMouseLeave = () => (isDown.current = false)
+  const onMouseUp = () => (isDown.current = false)
 
-// ============================================================================
-// 3. Skeleton Component with Fixed Aspect Ratio
-// ============================================================================
-const SkeletonCardComponent: React.FC<{ layout: 'carousel' | 'grid' }> = ({ layout }) => (
+  const onMouseMove = (e: React.MouseEvent) => {
+    if (!isDown.current || !ref.current) return
+    e.preventDefault()
+
+    const x = e.pageX - ref.current.offsetLeft
+    const walk = (x - startX.current) * 1.3
+
+    ref.current.scrollLeft = scrollLeft.current - walk
+  }
+
+  return {
+    ref,
+    handlers: {
+      onMouseDown,
+      onMouseLeave,
+      onMouseUp,
+      onMouseMove,
+    },
+  }
+}
+
+/* ===============================
+Skeleton
+=============================== */
+
+const SkeletonCard = ({ layout }: { layout: 'carousel' | 'grid' }) => (
   <div
-    className={clsx('flex-shrink-0', {
-      'w-4/5 sm:w-72': layout === 'carousel',
-      'w-full': layout === 'grid',
-    })}
+    className={clsx(
+      'flex-shrink-0 animate-pulse',
+      layout === 'carousel'
+        ? 'w-[150px] sm:w-[170px] md:w-[220px]'
+        : 'w-full max-w-[180px] mx-auto'
+    )}
   >
-    <div className="aspect-[3/4] w-full animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-700"></div>
+    <div className="aspect-[3/4] w-full rounded-2xl bg-gray-200 dark:bg-gray-700" />
   </div>
-);
+)
 
-SkeletonCardComponent.displayName = 'SkeletonCard';
-const SkeletonCard = React.memo(SkeletonCardComponent);
+/* ===============================
+Card
+=============================== */
 
-// ============================================================================
-// 4. Card Component with Fixed Aspect Ratio, Responsive Design, and next/image
-// ============================================================================
-const IconCardComponent: React.FC<{ item: CategoryItem; layout: 'carousel' | 'grid' }> = ({ item, layout }) => {
-  const { src } = useStrapiMedia(item.icon);
+const IconCard = ({
+  item,
+  layout,
+}: {
+  item: CategoryItem
+  layout: 'carousel' | 'grid'
+}) => {
+  const src = useStrapiMedia(item.icon)
 
   return (
     <div
-      className={clsx('group relative flex-shrink-0 opacity-0 animate-fade-in', {
-        'w-4/5 sm:w-72': layout === 'carousel',
-        'w-full': layout === 'grid',
-      })}
+      className={clsx(
+        'group relative flex-shrink-0',
+        layout === 'carousel'
+          ? 'w-[150px] sm:w-[170px] md:w-[220px]'
+          : 'w-full max-w-[180px] mx-auto'
+      )}
     >
       <Link
         href={item.link || '#'}
-        aria-label={`Explore category: ${item.label}`}
-        className="block aspect-[3/4] w-full overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800 shadow-md transition-shadow duration-300 ease-in-out hover:shadow-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-100 dark:focus-visible:ring-offset-gray-900"
+        className="block aspect-[3/4] overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800 shadow-md transition hover:shadow-xl"
       >
-        <div className="relative h-full w-full">
+        <div className="relative w-full h-full">
           <Image
             src={src}
-            alt={item.label || 'Category image'}
+            alt={item.label}
             fill
             className="object-cover"
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            loading="lazy"
-            priority={false}
-            quality={75}
+            sizes="(max-width:768px) 160px,(max-width:1200px) 200px,220px"
           />
-          <div
-            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300"
-          />
-          <div className="absolute inset-0 flex flex-col justify-end p-3 text-white sm:p-4">
-            <h3
-              className="text-base font-bold tracking-tight drop-shadow-md sm:text-lg opacity-0 animate-fade-in"
-            >
+
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+
+          <div className="absolute bottom-0 w-full p-3 text-white">
+            <h3 className="font-bold text-sm sm:text-base">
               {item.label}
             </h3>
-            <div
-              className="mt-1.5 flex items-center justify-between text-xs sm:mt-2 sm:text-sm opacity-0 animate-fade-in animation-delay-100"
-            >
-              {item.productCount !== undefined && (
-                <p className="rounded-full bg-black/30 px-2 py-0.5 font-semibold backdrop-blur-sm">
-                  {`${item.productCount} products`}
-                </p>
+
+            <div className="flex justify-between items-center text-xs mt-1">
+              {item.productCount && (
+                <span className="bg-black/40 px-2 py-0.5 rounded-full">
+                  {item.productCount}
+                </span>
               )}
-              <div className="flex items-center gap-1.5 font-bold text-blue-300 dark:text-blue-400 transition-colors hover:text-white">
-                <span>View</span>
-                <FiArrowLeft className="transition-transform duration-300 group-hover:-translate-x-1" />
-              </div>
+
+              <span className="flex items-center gap-1 text-blue-300">
+                View <FiArrowLeft />
+              </span>
             </div>
           </div>
         </div>
       </Link>
     </div>
-  );
-};
+  )
+}
 
-IconCardComponent.displayName = 'IconCard';
-const IconCard = React.memo(IconCardComponent);
+/* ===============================
+Main Component
+=============================== */
 
-// ============================================================================
-// 5. Main Component with Responsive Layout and Smooth Horizontal Scroll
-// ============================================================================
 const CategoryGridComponent: React.FC<CategoryGridProps> = ({
   title,
   subtitle = 'Explore our popular categories and find the best products.',
@@ -137,74 +177,67 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
   layout = 'carousel',
   viewAllLink = '/categories',
 }) => {
-  const hasContent = icons.length > 0;
+  const { ref, handlers } = useDragScroll()
 
-  const containerClasses = clsx('mt-6', {
-    // Carousel: horizontal scroll with snap
-    'flex snap-x snap-mandatory scroll-p-3 flex-row items-stretch gap-3 overflow-x-auto pb-4 no-scrollbar sm:gap-4 sm:scroll-p-4': layout === 'carousel',
-    // Grid: actual grid layout without horizontal scroll
-    'grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-4': layout === 'grid',
-  });
+  const hasContent = icons.length > 0
 
   return (
-    <section className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-8 lg:px-6 lg:py-12">
-      <div className="text-center">
-        <h2
-          className="bg-gradient-to-br from-gray-900 to-gray-600 dark:from-gray-100 dark:to-gray-400 bg-clip-text text-2xl font-extrabold tracking-tighter text-transparent sm:text-3xl lg:text-4xl opacity-0 animate-fade-in"
+    <section className="w-full">
+
+      <div className="mx-auto max-w-[1600px] w-full px-4 lg:px-6">
+
+        {/* header */}
+
+        <div className="text-center">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight">
+            {title}
+          </h2>
+
+          {subtitle && (
+            <p className="mt-2 text-gray-600 dark:text-gray-400 max-w-2xl mx-auto text-sm sm:text-base">
+              {subtitle}
+            </p>
+          )}
+        </div>
+
+        {/* content */}
+
+        <div
+          ref={layout === 'carousel' ? ref : undefined}
+          {...(layout === 'carousel' ? handlers : {})}
+          className={clsx(
+            'mt-8',
+            layout === 'carousel' &&
+              'flex gap-4 overflow-x-auto cursor-grab active:cursor-grabbing select-none pb-4 no-scrollbar',
+            layout === 'grid' &&
+              'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5'
+          )}
         >
-          {title}
-        </h2>
-        {subtitle && (
-          <p
-            className="mx-auto mt-2 max-w-2xl text-sm text-gray-600 dark:text-gray-400 sm:text-base sm:mt-3 opacity-0 animate-fade-in animation-delay-100"
-          >
-            {subtitle}
-          </p>
+          {isLoading
+            ? Array.from({ length: 8 }).map((_, i) => (
+                <SkeletonCard key={i} layout={layout} />
+              ))
+            : icons.map((item) => (
+                <IconCard key={item.id} item={item} layout={layout} />
+              ))}
+        </div>
+
+        {/* view all */}
+
+        {hasContent && viewAllLink && (
+          <div className="text-center mt-10">
+            <Link
+              href={viewAllLink}
+              className="inline-flex items-center gap-2 bg-gray-900 text-white px-6 py-3 rounded-full hover:scale-105 transition"
+            >
+              <FiGrid />
+              View All
+            </Link>
+          </div>
         )}
       </div>
-
-      <div
-        className={containerClasses}
-      >
-        {isLoading
-          ? Array.from({ length: layout === 'grid' ? 8 : 4 }).map((_, index) => <SkeletonCard key={index} layout={layout} />)
-          : hasContent
-            ? icons.map((item) => (
-              <IconCard key={item.id} item={item} layout={layout} />
-            ))
-            : (
-              <div className="col-span-full py-8 text-center text-gray-500 dark:text-gray-400">
-                <p>No categories available to display at this time.</p>
-              </div>
-            )}
-      </div>
-
-      {hasContent && viewAllLink && (
-        <div
-          className="mt-6 text-center sm:mt-8 opacity-0 animate-fade-in animation-delay-200"
-        >
-          <Link href={viewAllLink} className="inline-flex items-center gap-2 rounded-full bg-gray-900 dark:bg-gray-100 px-5 py-2.5 text-sm font-semibold text-white dark:text-gray-900 shadow-lg transition-all duration-200 ease-in-out hover:scale-105 hover:bg-gray-800 dark:hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 dark:focus-visible:ring-gray-100 focus-visible:ring-offset-2 sm:px-6 sm:py-3 sm:text-base">
-            <FiGrid />
-            <span>View All</span>
-          </Link>
-        </div>
-      )}
     </section>
-  );
-};
+  )
+}
 
-CategoryGridComponent.displayName = 'CategoryGrid';
-const CategoryGrid = React.memo(CategoryGridComponent);
-
-// Add this style to your global CSS file or _app.js to hide scrollbar in carousel:
-/*
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-*/
-
-export default CategoryGrid;
+export default CategoryGridComponent

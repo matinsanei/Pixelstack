@@ -97,9 +97,21 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
   const imageUrl = getStrapiMediaUrl(rawUrl);
 
   return (
-    <Link href={`/products/${product.slug}`} className="block h-full">
-      <div className="flex items-center justify-between p-3 border border-gray-200 rounded-2xl bg-white shadow-sm hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 h-full">
-        
+    <Link
+      href={`/products/${product.slug}`}
+      className="block h-full transition-transform duration-300 hover:-translate-y-2"
+    >
+      <div
+        className="
+    flex items-center justify-between
+    p-3 border border-gray-200 rounded-2xl
+    bg-white shadow-sm
+    hover:shadow-xl
+    transition-shadow duration-300
+    h-full
+    "
+      >
+
         {/* Product image container */}
         <div className="flex-shrink-0 w-20 h-20 relative bg-gray-50 rounded-lg p-1 overflow-hidden">
           <Image
@@ -170,8 +182,8 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
         </div>
 
         {/* Mobile & Tablet Layout (Horizontal Scroll Grid) */}
-        <div className="md:hidden w-full overflow-x-auto pb-4 scrollbar-hide">
-          <div className="grid grid-rows-2 grid-flow-col gap-3 w-max px-1">
+        <div className="md:hidden w-full overflow-x-auto overflow-y-visible pb-4 scrollbar-hide">
+          <div className="grid grid-rows-2 grid-flow-col gap-3 w-max px-1 overflow-visible">
             {deals.map((deal) => (
               <div key={deal.id} className="w-[85vw] sm:w-[300px]">
                 <HotDealItem deal={deal} />

@@ -442,14 +442,10 @@ nav,
 
 /* ===== SCROLL PERFORMANCE OPTIMIZATION ===== */
 /* CSS Containment for better scroll performance */
-[class*="grid"]>* {
-  contain: layout style paint;
+.grid > * {
   content-visibility: auto;
-  image-rendering: auto;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
-  -ms-interpolation-mode: bicubic;
 }
+
 
 /* HIGH QUALITY font rendering for all elements */
 * {
@@ -515,4 +511,17 @@ video {
 body {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+
+
+
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }

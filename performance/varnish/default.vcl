@@ -90,59 +90,68 @@ sub vcl_init {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 sub vcl_recv {
+
+    # PURGE support
+    if (req.method == "PURGE") {
+        if (client.ip != "127.0.0.1" && client.ip != "::1") {
+            return (synth(403, "Access denied"));
+        }
+        return (purge);
+    }
+
     # Set backend
     set req.backend_hint = nextjs_cluster.backend();
-    
+
     # Forward client IP
     if (req.http.X-Forwarded-For) {
         set req.http.X-Forwarded-For = req.http.X-Forwarded-For + ", " + client.ip;
     } else {
         set req.http.X-Forwarded-For = client.ip;
     }
-    
-    # Health check endpoint - pass through directly, no caching
+
+    # Health check
     if (req.url == "/health") {
         return (pass);
     }
-    
-    # Only cache GET and HEAD requests
+
+    # Only cache GET/HEAD
     if (req.method != "GET" && req.method != "HEAD") {
         return (pass);
     }
-    
-    # Don't cache API requests
+
+    # Don't cache API
     if (req.url ~ "^/api/") {
         return (pass);
     }
-    
-    # Don't cache authenticated requests
+
+    # Auth requests
     if (req.http.Authorization || req.http.Cookie ~ "auth|session") {
         return (pass);
     }
-    
-    # Cache static assets aggressively
+
+    # Static assets
     if (req.url ~ "\.(js|css|jpg|jpeg|png|gif|ico|svg|woff|woff2|ttf|eot|webp|avif)$") {
         unset req.http.Cookie;
         return (hash);
     }
-    
-    # Cache _next/data and _next/static
+
+    # Next.js static
     if (req.url ~ "^/_next/(data|static)/") {
         unset req.http.Cookie;
         return (hash);
     }
-    
-    # Cache product pages
+
+    # Product pages
     if (req.url ~ "^/products") {
         unset req.http.Cookie;
         return (hash);
     }
-    
-    # Normalize query parameters
+
+    # Normalize query
     if (req.url ~ "\?") {
         set req.url = std.querysort(req.url);
     }
-    
+
     return (hash);
 }
 
@@ -278,16 +287,3 @@ sub vcl_backend_error {
     return (deliver);
 }
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# PURGE - Cache Invalidation
-# ═══════════════════════════════════════════════════════════════════════════════
-
-sub vcl_recv {
-    # Allow PURGE requests from localhost only
-    if (req.method == "PURGE") {
-        if (client.ip != "127.0.0.1" && client.ip != "::1") {
-            return (synth(403, "Access denied"));
-        }
-        return (purge);
-    }
-}

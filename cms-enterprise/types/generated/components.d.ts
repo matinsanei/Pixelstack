@@ -129,7 +129,14 @@ export interface BlocksHeroGrid extends Struct.ComponentSchema {
     displayName: 'HeroGrid';
   };
   attributes: {
-    bottom_cards: Schema.Attribute.Component<'blocks.promo-card', true>;
+    bottom_cards: Schema.Attribute.Component<'blocks.promo-card', true> &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 4;
+          min: 4;
+        },
+        number
+      >;
     main_button_link: Schema.Attribute.String;
     main_button_text: Schema.Attribute.String;
     main_description: Schema.Attribute.String;
@@ -137,10 +144,18 @@ export interface BlocksHeroGrid extends Struct.ComponentSchema {
     main_image: Schema.Attribute.Media<
       'images' | 'files' | 'videos' | 'audios',
       true
-    >;
+    > &
+      Schema.Attribute.Required;
     main_subtitle: Schema.Attribute.String;
     main_title: Schema.Attribute.String;
-    side_cards: Schema.Attribute.Component<'blocks.promo-card', true>;
+    side_cards: Schema.Attribute.Component<'blocks.promo-card', true> &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 4;
+          min: 4;
+        },
+        number
+      >;
   };
 }
 

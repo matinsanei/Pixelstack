@@ -1307,6 +1307,14 @@ services:
       dockerfile: apps/artemis-electron/Dockerfile
     expose:
       - "80"
+    volumes:
+      # مسیر روی هاست: ./public/pixelstack-logo.png
+      # مسیر داخل کانتینر: /usr/share/nginx/html/pixelstack-logo.png
+      # با این کار، لوگوی شما در کنار سایر فایل‌های build شده (index.html, css, js) قرار می‌گیرد.
+      - ./public/pixelstack-logo.png:/usr/share/nginx/html/pixelstack-logo.png:ro
+      
+      # اگر فایل favicon هم دارید، آن را نیز به همین شکل اضافه کنید
+      # - ./public/favicon.ico:/usr/share/nginx/html/favicon.ico:ro
     environment:
       - NODE_ENV=production
     restart: unless-stopped

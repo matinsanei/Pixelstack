@@ -26,6 +26,7 @@
     "main_image": {
       "type": "media",
       "multiple": true,
+      "required": true,
       "allowedTypes": [
         "images",
         "files",
@@ -36,12 +37,16 @@
     "side_cards": {
       "type": "component",
       "component": "blocks.promo-card",
-      "repeatable": true
+      "repeatable": true,
+      "min": 4,
+      "max": 4
     },
     "bottom_cards": {
       "type": "component",
       "component": "blocks.promo-card",
-      "repeatable": true
+      "repeatable": true,
+      "min": 4,
+      "max": 4
     }
   },
   "config": {}

@@ -66,7 +66,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
       className="bg-white dark:bg-gray-950 py-8"
       aria-labelledby={title ? 'category-title' : undefined}
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
         {title && (
           <header className="mb-6">
             <h2
