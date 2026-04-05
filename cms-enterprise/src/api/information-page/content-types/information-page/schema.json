@@ -1,0 +1,33 @@
+{
+  "kind": "collectionType",
+  "collectionName": "information_pages",
+  "info": {
+    "singularName": "information-page",
+    "pluralName": "information-pages",
+    "displayName": "InformationPage"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true
+    },
+    "slug": {
+      "type": "uid",
+      "targetField": "title",
+      "required": true
+    },
+    "content": {
+      "type": "blocks"
+    },
+    "seoTitle": {
+      "type": "text"
+    },
+    "seoDescription": {
+      "type": "text"
+    }
+  }
+}

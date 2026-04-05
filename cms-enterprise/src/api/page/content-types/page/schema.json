@@ -31,7 +31,8 @@
         "blocks.card",
         "blocks.card-showcase",
         "blocks.brand-slider",
-        "blocks.artemis-block"
+        "blocks.artemis-block",
+        "mock-blocks.image-features"
       ]
     },
     "slug": {

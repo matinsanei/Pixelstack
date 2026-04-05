@@ -66,5 +66,15 @@
       }
     }
   },
-  "blocks.artemis-block": true
+  "blocks.artemis-block": true ,
+  "mock-blocks.image-features": {
+   "populate": {
+     "main_image": true,
+     "items": {
+       "populate": {
+         "icon": true
+       }
+     }
+   }
+  }  
 }

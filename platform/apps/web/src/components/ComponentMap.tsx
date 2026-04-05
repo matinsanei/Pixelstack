@@ -13,7 +13,8 @@ import BlogSection from "@/components/page-blocks/BlogSection";
 import CategoryShowcase from "@/components/page-blocks/CategoryShowcase";
 import CardShowcase from "@/components/page-blocks/CardShowcase";
 import ArtemisBlockRenderer from "@/components/page-blocks/ArtemisBlockRenderer";
-
+import ImageFeaturesSection from "@/components/page-blocks/ImageFeaturesSection";
+import DailyDeals from "@/components/page-blocks/DailyDeals"
 /**
  * Fallback component rendered when a block type does not have
  * a registered renderer inside COMPONENT_MAP.
@@ -42,10 +43,11 @@ export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.promotional-banner": PromotionalBanner,
   "blocks.brand-slider": BrandSlider,
   "blocks.hot-deals": HotDeals,
-  "blocks.daily-deal": HotDeals, // Reuse HotDeals renderer for daily-deal blocks
+  "blocks.daily-deal": DailyDeals, 
   "blocks.new-products": NewProducts,
   "blocks.card-showcase": CardShowcase,
   "blocks.blog-section": BlogSection,
   "blocks.category-showcase": CategoryShowcase,
   "blocks.artemis-block": ArtemisBlockRenderer,
+  "mock-blocks.image-features": ImageFeaturesSection,
 };

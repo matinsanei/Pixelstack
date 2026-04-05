@@ -97,7 +97,7 @@ const PromoCard: React.FC<{
       <div className="relative h-full flex flex-col justify-between p-4">
 
         {card.tag && (
-          <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/20 backdrop-blur text-white text-xs w-fit">
+          <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/20 backdrop-blur text-dark text-xs w-fit">
             <Sparkles className="w-3 h-3" />
             {card.tag}
           </div>
@@ -169,7 +169,7 @@ const MainHeroPanel: React.FC<{
 
       <div className="relative h-full flex flex-col justify-between p-6 lg:p-8">
 
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/20 text-white text-xs w-fit">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/20 text-dark text-xs w-fit">
           <TrendingUp className="w-4 h-4" />
           Featured Collection
         </div>

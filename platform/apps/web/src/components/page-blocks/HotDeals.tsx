@@ -103,11 +103,11 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
     >
       <div
         className="
-    flex items-center justify-between
-    p-3 border border-gray-200 rounded-2xl
-    bg-white shadow-sm
-    hover:shadow-xl
-    transition-shadow duration-300
+        flex items-center justify-between
+        p-3 border border-gray-200 dark:border-gray-700 rounded-2xl
+        bg-white dark:bg-gray-900 shadow-sm dark:shadow-none
+        hover:shadow-xl dark:hover:shadow-lg
+        transition-shadow duration-300
     h-full
     "
       >
@@ -127,23 +127,23 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
 
         {/* Product content */}
         <div className="flex-grow min-w-0 mx-3 text-right flex flex-col h-full justify-center">
-          <h3 className="text-sm md:text-base text-gray-800 font-bold line-clamp-2 leading-snug">
+          <h3 className="text-sm md:text-base text-gray-800 dark:text-gray-100 font-bold line-clamp-2 leading-snug">
             {product.name}
           </h3>
 
           {product.subtitle && (
-            <p className="text-xs text-gray-500 mt-1 line-clamp-1">
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-1">
               {product.subtitle}
             </p>
           )}
 
           <div className="w-full flex flex-wrap items-center gap-2 mt-2">
-            <span className="text-rose-600 text-sm font-black bg-rose-50 px-2 py-0.5 rounded-md">
+            <span className="text-rose-600 dark:text-rose-400 text-sm font-black bg-rose-50 dark:bg-rose-900/40 px-2 py-0.5 rounded-md">
               {rank_text}
             </span>
 
             {deal_info && (
-              <span className="text-indigo-600 text-[10px] md:text-xs font-semibold bg-indigo-50 border border-indigo-100 rounded px-1.5 py-0.5 truncate max-w-[120px]">
+              <span className="text-indigo-600 dark:text-indigo-300 text-[10px] md:text-xs font-semibold bg-indigo-50 dark:bg-indigo-900/40 border border-indigo-100 dark:border-indigo-700 rounded px-1.5 py-0.5 truncate max-w-[120px]">
                 {deal_info}
               </span>
             )}
@@ -176,7 +176,7 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
         <div className="flex items-center gap-3 mb-6 pr-2 border-r-4 border-rose-500 rounded-sm">
           <SectionLogo />
 
-          <h2 className="text-xl md:text-2xl font-black text-gray-800 tracking-tight">
+          <h2 className="text-xl md:text-2xl font-black text-gray-800 dark:text-gray-100 tracking-tight">
             {title}
           </h2>
         </div>

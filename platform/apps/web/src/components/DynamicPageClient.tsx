@@ -146,11 +146,17 @@ const DynamicPageClient: React.FC<DynamicPageClientProps> = ({
    * structure expected by the UI components.
    */
   const transformedLayout = useMemo(() => {
-    return layout.map((block) => {
-      if (block.__component === "blocks.daily-deal" && Array.isArray(block.product)) {
+  return layout.map((block) => {
+    if (block.__component === "blocks.daily-deal") {
+
+      if (Array.isArray((block as any).deals)) {
+        return block;
+      }
+
+      if (Array.isArray((block as any).product)) {
         return {
           ...block,
-          deals: block.product.map((p: any, index: number) => ({
+          deals: (block as any).product.map((p: any, index: number) => ({
             id: `${block.id}-${index}`,
             rank_text: `#${index + 1}`,
             product: [p],
@@ -158,10 +164,12 @@ const DynamicPageClient: React.FC<DynamicPageClientProps> = ({
           })),
         };
       }
+    }
 
-      return block;
-    });
+     return block;
+   });
   }, [layout]);
+
 
   if (!transformedLayout || transformedLayout.length === 0) {
     return <EmptyLayout />;

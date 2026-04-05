@@ -304,6 +304,33 @@ export interface BlocksTag extends Struct.ComponentSchema {
   };
 }
 
+export interface MockBlocksFeatureItem extends Struct.ComponentSchema {
+  collectionName: 'components_mock_blocks_feature_items';
+  info: {
+    displayName: 'Feature Item';
+    icon: 'arrowDown';
+  };
+  attributes: {
+    description: Schema.Attribute.String;
+    icon: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    title: Schema.Attribute.String;
+  };
+}
+
+export interface MockBlocksImageFeatures extends Struct.ComponentSchema {
+  collectionName: 'components_mock_blocks_image_features';
+  info: {
+    displayName: 'Image Features';
+    icon: 'filePdf';
+  };
+  attributes: {
+    items: Schema.Attribute.Component<'mock-blocks.feature-item', true>;
+    main_image: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
+  };
+}
+
 declare module '@strapi/strapi' {
   export module Public {
     export interface ComponentSchemas {
@@ -329,6 +356,8 @@ declare module '@strapi/strapi' {
       'blocks.promotional-banner': BlocksPromotionalBanner;
       'blocks.slide': BlocksSlide;
       'blocks.tag': BlocksTag;
+      'mock-blocks.feature-item': MockBlocksFeatureItem;
+      'mock-blocks.image-features': MockBlocksImageFeatures;
     }
   }
 }
