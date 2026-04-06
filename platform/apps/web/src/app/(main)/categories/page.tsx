@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import CategoriesTemplate from './template';
 import Image from 'next/image';
-import Icon from '@/components/AppIcon';
+import Icon from '@/shared/ui/AppIcon';
 import { useRouter } from 'next/navigation';
 
 interface Category {

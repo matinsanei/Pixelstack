@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, FormEvent } from "react";
-import { submitReview } from "@/services/review.api.service";
-import Button from "@/components/ui/Button";
-import { AppIcon } from "@/components/common/AppIcon";
+import { submitReview } from "@/features/reviews/services/review.api.service";
+import Button from "@/shared/ui/Button";
+import { AppIcon } from "@/shared/ui/common/AppIcon";
 
 interface StarRatingInputProps {
   rating: number;

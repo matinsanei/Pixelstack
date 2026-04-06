@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
-import Mainheader from "@/components/ui/Mainheader";
-import MobileFooter from "@/components/ui/mobilefooter";
+import Mainheader from "@/shared/layout/Mainheader";
+import MobileFooter from "@/shared/layout/mobilefooter";
 
 export const metadata: Metadata = {
   title: "Product Categories | PixelStack",

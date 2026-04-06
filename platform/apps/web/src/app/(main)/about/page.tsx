@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import Icon from '@/components/AppIcon';
+import Icon from '@/shared/ui/AppIcon';
 import { branding } from '@/config/branding';
 
 // Stats data

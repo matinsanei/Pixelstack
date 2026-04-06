@@ -3,8 +3,8 @@
 import React, { useCallback, useMemo } from "react";
 import { logger } from "@/lib/logger";
 import { useRouter } from "next/navigation";
-import Icon from "@/components/AppIcon";
-import SmartImage from "@/components/ui/SmartImage";
+import Icon from "@/shared/ui/AppIcon";
+import SmartImage from "@/shared/ui/SmartImage";
 
 /**
  * Product entity definition used by the ProductCard component.

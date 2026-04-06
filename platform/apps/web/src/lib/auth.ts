@@ -2,7 +2,7 @@
 
 import 'server-only';
 import { headers } from 'next/headers';
-import type { User } from '@/types';
+import type { User } from '@/shared/types';
 import { logger } from './logger';
 
 export interface ServerSession {

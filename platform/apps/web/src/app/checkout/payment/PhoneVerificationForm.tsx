@@ -4,9 +4,9 @@
 import React, { useState } from "react";
 import api from "@/services/api";
 import { toast } from "sonner";
-import Button from "@/components/ui/Button";
-import Input from "@/components/ui/Input";
-import { useAuth } from "@/contexts/AuthContext";
+import Button from "@/shared/ui/Button";
+import Input from "@/shared/ui/Input";
+import { useAuth } from "@/core/providers/AuthContext";
 
 interface PhoneVerificationFormProps {
   phone: string;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
-import Button from "@/components/ui/Button";
+import Button from "@/shared/ui/Button";
 
-import { DashboardData, Profile } from "@/types/index";
+import { DashboardData, Profile } from "@/shared/types/index";
 
 interface ContactAuthProps {
   data: DashboardData;

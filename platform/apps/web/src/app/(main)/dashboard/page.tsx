@@ -8,9 +8,9 @@ import DashboardSkeleton from "./components/DashboardSkeleton";
 import { DashboardLayoutClient } from "./dashboard-layout.client";
 
 // Server-side authentication utility
-import { requireAuthentication } from "@/components/DynamicPage";
+import { requireAuthentication } from "@/modules/cms/renderer/DynamicPage";
 
-import type { DashboardData } from "@/types";
+import type { DashboardData } from "@/shared/types";
 
 /**
  * ============================================================

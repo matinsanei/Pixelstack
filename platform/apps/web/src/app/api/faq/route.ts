@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import faqData from '@/data/faq.json';
-import type { FAQData } from '@/types/faq';
+import type { FAQData } from '@/shared/types/faq';
 
 // GET /api/faq - Returns all FAQ data
 export async function GET(request: Request) {

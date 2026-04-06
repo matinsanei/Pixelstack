@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import Icon from "@/components/AppIcon";
+import Icon from "@/shared/ui/AppIcon";
 
 /**
  * =========================================================

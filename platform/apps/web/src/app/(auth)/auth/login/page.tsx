@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FiArrowLeft, FiEye, FiEyeOff } from 'react-icons/fi';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/core/providers/AuthContext';
 
 const API_URL =
   typeof window !== 'undefined'

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Variant } from '@/types/variant';
+import { Variant } from '@/shared/types/variant';
 
 interface VariantSelectorButtonsProps {
   variants: Variant[];

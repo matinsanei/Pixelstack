@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { FiArrowLeft } from 'react-icons/fi';
-import { AuthGuard } from '@/components/auth/AuthGuard';
+import { AuthGuard } from '@/features/auth/guards/AuthGuard';
 import UserWallet from '@/app/(main)/dashboard/components/UserWallet';
 
 function WalletContent() {

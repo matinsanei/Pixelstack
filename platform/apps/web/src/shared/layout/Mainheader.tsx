@@ -1,0 +1,491 @@
+"use client";
+
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/core/providers/AuthContext";
+import Icon from "@/shared/ui/AppIcon";
+import Logo from "./navbarcomponents/Logo";
+import NavBar from "./navbarcomponents/navbar";
+import CartButton from "./navbarcomponents/CartButton";
+import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
+import UserMenu from "./navbarcomponents/UserMenu";
+import useIsMobile from "@/shared/hooks/useIsMobile";
+import ThemeSwitcher from '@/shared/ui/ThemeSwitcher';
+import Image from 'next/image';
+
+interface MenuItem {
+  title: string;
+  path?: string;
+  action?: () => Promise<void>;
+  icon: string;
+}
+
+const SCROLL_CONFIG = {
+  TRANSFORM_THRESHOLD: 500,
+  TRANSFORM_DURATION: 300,
+  STICKY_DURATION: 1200,
+};
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+interface Suggestion {
+  type: "product" | "category";
+  label: string;
+  icon: string;
+  image?: string;
+}
+
+const demoSuggestions: Suggestion[] = [
+  { type: "product", label: "Large Storage Container", icon: "Package", image: "/demo/box1.jpg" },
+  { type: "category", label: "Plastic Containers", icon: "Box", image: "" },
+  { type: "product", label: "Large Strainer", icon: "Package", image: "/demo/abkesh.jpg" },
+  { type: "category", label: "Freezer Bags", icon: "Bag", image: "" },
+];
+
+function useCartBump() {
+  const [cartBump, setCartBump] = useState(false);
+
+  useEffect(() => {
+    const handleBump = () => {
+      setCartBump(true);
+      setTimeout(() => setCartBump(false), 100);
+    };
+    window.addEventListener("cart-bump", handleBump);
+    return () => window.removeEventListener("cart-bump", handleBump);
+  }, []);
+
+  return cartBump;
+}
+
+interface MainHeaderProps {
+  variant?: "dynamic" | "sticky" | "floating";
+}
+
+const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
+  const { user, logout } = useAuth();
+  const cartBump = useCartBump();
+  const [cartItemsCount] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const isMobile = useIsMobile();
+
+  const effectiveVariant = isMobile ? "sticky" : variant;
+
+  // Scroll-based state
+  const [scrollY, setScrollY] = useState(0);
+  const [isHidden, setIsHidden] = useState(false);
+  const lastScrollY = useRef(0);
+  const HIDE_THRESHOLD = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION + SCROLL_CONFIG.STICKY_DURATION;
+
+  // Calculate transform values based on scroll
+  const calculateTransform = (scroll: number, start: number, end: number, fromValue: number, toValue: number) => {
+    if (scroll <= start) return fromValue;
+    if (scroll >= end) return toValue;
+    const progress = (scroll - start) / (end - start);
+    return fromValue + (toValue - fromValue) * progress;
+  };
+
+  const transformStart = SCROLL_CONFIG.TRANSFORM_THRESHOLD;
+  const transformEnd = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION;
+
+  const top = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
+  const leftRight = calculateTransform(scrollY, transformStart, transformEnd, 16, 0);
+  const height = calculateTransform(scrollY, transformStart, transformEnd, 64, 56);
+  const borderRadius = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
+  const innerPadding = calculateTransform(scrollY, transformStart, transformEnd, 6, 2);
+
+  // Handle scroll events
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      setScrollY(currentScrollY);
+
+      if (effectiveVariant === "dynamic") {
+        if (currentScrollY > lastScrollY.current && currentScrollY > HIDE_THRESHOLD) {
+          setIsHidden(true);
+        } else {
+          setIsHidden(false);
+        }
+      } else {
+        setIsHidden(false);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [effectiveVariant, HIDE_THRESHOLD]);
+
+  const handleSuggestionClick = useCallback(
+    (sugg: Suggestion) => {
+      setSearchOpen(false);
+      setSearchValue("");
+      if (sugg.type === "product") {
+        router.push(`/product/${sugg.label.replace(/\s/g, "-")}`);
+      } else if (sugg.type === "category") {
+        router.push(`/products?cat=${encodeURIComponent(sugg.label)}`);
+      }
+    },
+    [router]
+  );
+
+  const handleSearchSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (suggestions.length === 1) handleSuggestionClick(suggestions[0]);
+      else if (searchValue.trim()) router.push(`/search?q=${encodeURIComponent(searchValue)}`);
+      setSearchOpen(false);
+    },
+    [suggestions, searchValue, router, handleSuggestionClick]
+  );
+
+  const handleMobileSearchKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (!isMobile || !suggestions.length) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (suggestions.length > 0) {
+          setSelectedIndex((i: number) => (i + 1) % suggestions.length);
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (suggestions.length > 0) {
+          setSelectedIndex((i: number) => {
+            const newIndex = (i - 1 + suggestions.length) % suggestions.length;
+            return newIndex;
+          });
+        }
+      } else if (e.key === "Enter" && selectedIndex > -1 && suggestions[selectedIndex]) {
+        e.preventDefault();
+        handleSuggestionClick(suggestions[selectedIndex]);
+      }
+    },
+    [suggestions, selectedIndex, handleSuggestionClick, isMobile]
+  );
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        setMenuOpen(false);
+      }
+    },
+    []
+  );
+
+  const handleClickOutside = useCallback(
+    (e: MouseEvent) => {
+      if (!isMobile && searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    },
+    [isMobile]
+  );
+
+  useEffect(() => {
+    if (menuOpen || (!isMobile && searchOpen)) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+        document.removeEventListener("keydown", handleKeyDown);
+      };
+    }
+  }, [menuOpen, searchOpen, handleClickOutside, handleKeyDown, isMobile]);
+
+  useEffect(() => {
+    if (!isMobile && searchValue.length > 1) {
+      const timer = setTimeout(() => {
+        const filtered = demoSuggestions.filter((sugg) => sugg.label.includes(searchValue));
+        setSuggestions(filtered);
+        setSelectedIndex(-1);
+      }, 200);
+      return () => clearTimeout(timer);
+    } else if (!isMobile && searchValue.length <= 1) {
+      setSuggestions([]);
+    }
+  }, [searchValue, isMobile]);
+
+  const menuItems: MenuItem[] = [
+    { title: "Dashboard", path: "/dashboard", icon: "Dashboard" },
+    { title: "Orders", path: "/orders", icon: "ShoppingBag" },
+    { title: "Addresses", path: "/addresses", icon: "MapPin" },
+    { title: "Profile", path: "/profile", icon: "User" },
+    { title: "Settings", path: "/settings", icon: "Settings" },
+    {
+      title: "Logout",
+      action: async () => {
+        try {
+          await logout();
+          router.push("/");
+        } catch (error) {
+          console.error("Logout error:", error);
+        }
+      },
+      icon: "LogOut",
+    },
+  ];
+
+  // Improved: Check for user existence and information
+  const userName = user 
+    ? (user.authMethods?.email?.email?.split('@')[0] || user.username || "User")
+    : null;
+
+  let headerStyle: React.CSSProperties = {
+    willChange: "top, left, right, height, transform, opacity, borderRadius",
+  };
+
+  switch (effectiveVariant) {
+    case "sticky":
+      headerStyle = { ...headerStyle, top: 0, left: 0, right: 0, height: 56, borderRadius: 0 };
+      break;
+    case "floating":
+      headerStyle = { ...headerStyle, top: 8, left: 16, right: 16, height: 64, borderRadius: 8 };
+      break;
+    case "dynamic":
+    default:
+      headerStyle = { ...headerStyle };
+      break;
+  }
+
+  return (
+    <>
+      <header
+        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/95 dark:bg-gray-950/95 border-b border-gray-200/80 dark:border-gray-800/80 shadow-sm dark:shadow-gray-950/50 transition-all duration-300"
+        style={{
+          ...headerStyle,
+          borderWidth: 0,
+          top: effectiveVariant === "dynamic" ? `${top}px` : headerStyle.top,
+          left: effectiveVariant === "dynamic" ? `${leftRight}px` : headerStyle.left,
+          right: effectiveVariant === "dynamic" ? `${leftRight}px` : headerStyle.right,
+          height: effectiveVariant === "dynamic" ? `${height}px` : headerStyle.height,
+          borderRadius: effectiveVariant === "dynamic" ? `${borderRadius}px` : headerStyle.borderRadius,
+          paddingTop: effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
+          paddingBottom: effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
+          transform: effectiveVariant === "dynamic" && isHidden ? "translateY(-110%)" : "translateY(0)",
+          transition: prefersReducedMotion() ? "all 0.05s ease" : "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
+        }}
+        role="banner"
+      >
+        <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
+          {!isMobile && (
+            <>
+              {/* Logo Section */}
+              <div className="flex items-center flex-shrink-0">
+                <Logo />
+              </div>
+
+              {/* Navigation Section */}
+              <div className="flex items-center flex-grow">
+                <NavBar />
+              </div>
+
+              {/* Actions Section */}
+              <div className="flex items-center gap-2.5 flex-shrink-0">
+                {/* Search Bar */}
+                <div className="relative" ref={searchContainerRef}>
+                  <div className={`relative transition-all duration-300 ${searchOpen ? 'w-[380px]' : 'w-[240px]'}`}>
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={searchValue}
+                      onChange={(e) => setSearchValue(e.target.value)}
+                      onFocus={() => setSearchOpen(true)}
+                      placeholder="Search products..."
+                      className="w-full h-10 pl-11 pr-3.5 text-sm 
+                               bg-gray-100/90 dark:bg-gray-900/90 
+                               border border-gray-300/60 dark:border-gray-700/60 
+                               text-gray-900 dark:text-gray-100
+                               placeholder:text-gray-500 dark:placeholder:text-gray-400
+                               rounded-xl transition-all duration-200 outline-none
+                               hover:bg-gray-50 dark:hover:bg-gray-900 
+                               hover:border-gray-400 dark:hover:border-gray-600
+                               focus:bg-white dark:focus:bg-gray-900 
+                               focus:border-blue-500 dark:focus:border-blue-400 
+                               focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
+                    />
+                    <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                      <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
+                      {searchValue && (
+                        <button
+                          onClick={() => setSearchValue("")}
+                          className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors"
+                        >
+                          <Icon name="X" size={13} className="text-gray-500 dark:text-gray-400" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Suggestions Dropdown */}
+                  {searchOpen && suggestions.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 mt-2 py-2 
+                                  bg-white dark:bg-gray-900 
+                                  rounded-xl border border-gray-200 dark:border-gray-700 
+                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50">
+                      {suggestions.map((sugg, idx) => (
+                        <div
+                          key={`${sugg.type}-${sugg.label}-${idx}`}
+                          onClick={() => handleSuggestionClick(sugg)}
+                          className={`flex items-center gap-3 px-4 py-3 cursor-pointer transition-colors
+                                    ${selectedIndex === idx 
+                                      ? 'bg-blue-50 dark:bg-blue-900/20' 
+                                      : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'}`}
+                        >
+                          <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
+                            <Icon name={sugg.icon} size={18} className="text-gray-600 dark:text-gray-300" />
+                          </div>
+                          <div className="flex-grow">
+                            <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.label}</div>
+                            <div className="text-xs text-gray-500 dark:text-gray-400">
+                              {sugg.type === 'product' ? 'Product' : 'Category'}
+                            </div>
+                          </div>
+                          {sugg.image && (
+                            <Image
+                              src={sugg.image}
+                              alt={sugg.label}
+                              width={48}
+                              height={48}
+                              className="rounded-lg object-cover border border-gray-200 dark:border-gray-700"
+                              unoptimized
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Cart Button - Always Visible */}
+                <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+
+                {/* Theme Switcher */}
+                <ThemeSwitcher />
+
+                {/* User Menu / Login */}
+                {user && userName ? (
+                  <div className="relative" ref={menuRef}>
+                    <button
+                      onClick={() => setMenuOpen(!menuOpen)}
+                      className="flex items-center gap-2 px-3.5 py-2 
+                               bg-gray-900 dark:bg-gray-100 
+                               text-white dark:text-gray-900 
+                               hover:bg-gray-800 dark:hover:bg-gray-200 
+                               rounded-xl transition-all duration-200 
+                               font-medium text-sm shadow-sm
+                               border border-gray-800 dark:border-gray-200
+                               opacity-0 animate-fade-in"
+                      aria-expanded={menuOpen}
+                      aria-controls="user-menu"
+                    >
+                      <Icon name="User" size={16} />
+                      <span className="whitespace-nowrap max-w-[120px] truncate">{userName}</span>
+                    </button>
+                    <UserMenu
+                      menuOpen={menuOpen}
+                      setMenuOpen={setMenuOpen}
+                      menuItems={menuItems}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => router.push("/auth")}
+                    className="flex items-center gap-2 px-3.5 py-2 
+                             bg-gray-900 dark:bg-gray-100 
+                             text-white dark:text-gray-900 
+                             hover:bg-gray-800 dark:hover:bg-gray-200 
+                             rounded-xl transition-all duration-200 
+                             font-medium text-sm shadow-sm
+                             border border-gray-800 dark:border-gray-200"
+                  >
+                    <Icon name="User" size={16} />
+                    <span>Login</span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {isMobile && (
+            <div className="flex items-center w-full py-2 px-3 gap-2 opacity-0 animate-fade-in">
+              {/* Logo */}
+              <div
+                onClick={() => router.push("/")}
+                aria-label="PixelStack Home"
+                className="flex-shrink-0 opacity-0 animate-fade-in animation-delay-100"
+              >
+                <div className="rounded-xl bg-gray-900 dark:bg-gray-100 flex items-center justify-center w-10 h-10 shadow-sm">
+                  <Icon name="Package" size={20} className="text-white dark:text-gray-900" />
+                </div>
+              </div>
+
+              {/* Search Bar */}
+              <form onSubmit={handleSearchSubmit} className="flex-grow relative">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  placeholder="Search..."
+                  className="w-full h-10 pl-10 pr-3 outline-none text-sm 
+                           bg-gray-100 dark:bg-gray-900 
+                           text-gray-900 dark:text-gray-100
+                           placeholder:text-gray-500 dark:placeholder:text-gray-400
+                           rounded-xl transition-all duration-200 
+                           border border-gray-300/60 dark:border-gray-700/60
+                           focus:bg-white dark:focus:bg-gray-900 
+                           focus:border-blue-500 dark:focus:border-blue-400 
+                           focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  onFocus={() => setSearchOpen(true)}
+                  onKeyDown={handleMobileSearchKeyDown}
+                />
+                <button
+                  type={searchValue ? "button" : "submit"}
+                  onClick={searchValue ? () => setSearchValue("") : undefined}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1.5 
+                           text-gray-500 dark:text-gray-400 
+                           hover:bg-gray-200 dark:hover:bg-gray-700 
+                           rounded-lg transition-colors"
+                  aria-label={searchValue ? "Clear text" : "Search"}
+                >
+                  {searchValue ? (
+                    <Icon name="X" size={16} />
+                  ) : (
+                    <Icon name="Search" size={16} />
+                  )}
+                </button>
+              </form>
+
+              {/* Cart Button */}
+              <div className="flex-shrink-0">
+                <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+              </div>
+            </div>
+          )}
+        </div>
+        {isMobile && (
+          <MobileSearchOverlay
+            searchOpen={searchOpen}
+            setSearchOpen={setSearchOpen}
+          />
+        )}
+      </header>
+    </>
+  );
+};
+
+export default MainHeader;

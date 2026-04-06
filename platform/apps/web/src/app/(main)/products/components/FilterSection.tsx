@@ -3,8 +3,8 @@
 "use client";
 
 import React from "react";
-import Input from "@/components/ui/Input";
-import type { FilterItem, ArrayFilterType } from "@/types/filters";
+import Input from "@/shared/ui/Input";
+import type { FilterItem, ArrayFilterType } from "@/shared/types/filters";
 
 interface FilterSectionProps {
   title: string;

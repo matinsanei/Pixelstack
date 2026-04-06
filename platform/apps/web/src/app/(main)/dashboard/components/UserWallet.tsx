@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Icon from "@/components/AppIcon";
-import { useAuth } from "@/contexts/AuthContext";
+import Icon from "@/shared/ui/AppIcon";
+import { useAuth } from "@/core/providers/AuthContext";
 
 interface Transaction {
   id: string;

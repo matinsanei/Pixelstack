@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, useRef } from 'react';
-import Icon from '@/components/AppIcon';
-import { useClickOutside } from '@/hooks/useClickOutside';
-import { SortValue } from '@/types/filters';
+import Icon from '@/shared/ui/AppIcon';
+import { useClickOutside } from '@/shared/hooks/useClickOutside';
+import { SortValue } from '@/shared/types/filters';
 
 interface SortOption {
   value: SortValue;

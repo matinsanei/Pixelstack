@@ -8,8 +8,8 @@ import {
   SortValue,
   FilterItem,
   ALL_SORT_VALUES,
-} from "@/types/filters";
-import { ErrorBoundary } from "@/utils/ErrorBoundary";
+} from "@/shared/types/filters";
+import { ErrorBoundary } from "@/shared/utils/ErrorBoundary";
 
 /**
  * ============================================================================

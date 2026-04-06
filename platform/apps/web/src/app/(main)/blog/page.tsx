@@ -1,8 +1,8 @@
 // app/blog/page.tsx
 import React from "react";
 import { logger } from "@/lib/logger";
-import { getBlogPosts, BlogPost } from "@/services/blog.api.service";
-import BlogPostCard from "@/components/blog/BlogPostCard";
+import { getBlogPosts, BlogPost } from "@/features/blog/services/blog.api.service";
+import BlogPostCard from "@/features/blog/BlogPostCard";
 
 /**
  * Fetch blog posts from the API layer.

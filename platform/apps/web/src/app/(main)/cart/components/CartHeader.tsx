@@ -4,8 +4,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Icon from "@/components/AppIcon";
-import Button from "@/components/ui/Button";
+import Icon from "@/shared/ui/AppIcon";
+import Button from "@/shared/ui/Button";
 
 /**
  * CartHeader Component

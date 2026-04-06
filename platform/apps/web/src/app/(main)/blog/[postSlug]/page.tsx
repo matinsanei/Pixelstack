@@ -3,7 +3,7 @@ import React from "react";
 import Image from "next/image";
 import type { Metadata } from "next";
 
-import { getPostBySlug, BlogPost } from "@/services/blog.api.service";
+import { getPostBySlug, BlogPost } from "@/features/blog/services/blog.api.service";
 import { getStrapiMediaUrl } from "../../../../lib/strapi";
 import PostContent from "./PostContent";
 

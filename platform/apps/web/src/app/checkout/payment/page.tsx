@@ -2,8 +2,8 @@
 
 "use client";
 import React from "react";
-import MainHeader from '@/components/ui/Mainheader';
-import Icon from '@/components/AppIcon';
+import MainHeader from '@/shared/layout/Mainheader';
+import Icon from '@/shared/ui/AppIcon';
 import CheckoutClient from './CheckoutClient';
 
 export default function CheckoutPage() {

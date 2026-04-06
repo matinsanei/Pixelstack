@@ -2,8 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { AuthGuard } from '@/components/auth/AuthGuard';
-import { useAuth } from '@/contexts/AuthContext';
+import { AuthGuard } from '@/features/auth/guards/AuthGuard';
+import { useAuth } from '@/core/providers/AuthContext';
 import UserOrders from '@/app/(main)/dashboard/components/UserOrders';
 import UserWallet from '@/app/(main)/dashboard/components/UserWallet';
 import UserAddresses from '@/app/(main)/dashboard/components/UserAddresses';

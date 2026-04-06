@@ -2,8 +2,8 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import Button from '@/components/ui/Button';
-import Icon from '@/components/AppIcon';
+import Button from '@/shared/ui/Button';
+import Icon from '@/shared/ui/AppIcon';
 
 export default function Error({
   error,

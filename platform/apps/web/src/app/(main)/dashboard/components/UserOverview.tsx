@@ -3,7 +3,7 @@
 import React from "react";
 import Image from "next/image";
 import toast from "react-hot-toast";
-import Icon from "@/components/AppIcon";
+import Icon from "@/shared/ui/AppIcon";
 
 interface Profile {
   avatarUrl?: string;

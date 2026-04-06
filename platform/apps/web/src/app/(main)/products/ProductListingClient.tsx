@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue } from '@/types/filters';
+import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue } from '@/shared/types/filters';
 import api from '@/services/api';
 
 import FilterSidebar from './components/FilterSidebar';
@@ -12,8 +12,8 @@ import ProductGrid from './components/ProductGrid';
 import SortDropdown from './components/SortDropdown';
 import FilterChips from './components/FilterChips';
 import SearchBar from './components/SearchBar';
-import Button from '@/components/ui/Button';
-import Icon from '@/components/AppIcon';
+import Button from '@/shared/ui/Button';
+import Icon from '@/shared/ui/AppIcon';
 
 
 

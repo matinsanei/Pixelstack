@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import Icon from "@/components/AppIcon";
+import Icon from "@/shared/ui/AppIcon";
 
 const FALLBACK = "/no_image.png";
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
-import { AppIcon } from '@/components/common/AppIcon';
+import { AppIcon } from '@/shared/ui/common/AppIcon';
 
 interface Review {
   id: string;

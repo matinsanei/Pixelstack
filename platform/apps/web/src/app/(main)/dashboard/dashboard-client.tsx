@@ -6,21 +6,21 @@ import React, { useState, useCallback, useMemo } from "react";
 import { Toaster, toast } from "react-hot-toast";
 
 // Import real client tools
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth } from "@/core/providers/AuthContext";
 import api from "@/services/api";
-import type { Profile, DashboardData } from "@/types";
+import type { Profile, DashboardData } from "@/shared/types";
 
 // Import all child components (tabs)
 import UserOverview from "./components/UserOverview";
 import ContactAuth from "./components/ContactAuth";
-import Icon from "@/components/AppIcon";
+import Icon from "@/shared/ui/AppIcon";
 import SecurityActivity from "./components/SecurityActivity";
 import DataManagement from "./components/DataManagement";
 import UserAddresses from "./components/UserAddresses";
 import UserTickets from "./components/UserTickets";
 import UserOrders from "./components/UserOrders";
 import UserWallet from "./components/UserWallet";
-import MobileFooter from "@/components/ui/mobilefooter";
+import MobileFooter from "@/shared/layout/mobilefooter";
 
 // Tab list
 const tabs = [

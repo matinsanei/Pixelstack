@@ -2,8 +2,8 @@
 "use client";
 
 import React, { useState, useCallback } from "react";
-import Icon from "@/components/AppIcon";
-import Button from "@/components/ui/Button";
+import Icon from "@/shared/ui/AppIcon";
+import Button from "@/shared/ui/Button";
 import Image from "next/image";
 
 /**

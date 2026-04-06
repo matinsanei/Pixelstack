@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Icon from "@/components/AppIcon";
+import Icon from "@/shared/ui/AppIcon";
 import Reviews from "./Reviews";
 
 export interface Specification {

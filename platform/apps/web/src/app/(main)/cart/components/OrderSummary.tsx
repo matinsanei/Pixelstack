@@ -3,8 +3,8 @@
 
 import React, { useState, useCallback, useMemo, ChangeEvent } from "react";
 import clsx from "clsx";
-import Icon from "@/components/AppIcon";
-import Input from "@/components/ui/Input";
+import Icon from "@/shared/ui/AppIcon";
+import Input from "@/shared/ui/Input";
 
 /**
  * Order Summary Component

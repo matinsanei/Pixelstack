@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import Icon from '@/components/AppIcon';
+import Icon from '@/shared/ui/AppIcon';
 
 interface Product {
   category: string;

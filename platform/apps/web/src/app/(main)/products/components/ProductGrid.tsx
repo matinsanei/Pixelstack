@@ -9,7 +9,7 @@ import ProductCardGrid from "./ProductCardGrid";
 import ProductCardList from "./ProductCardList";
 import ProductCardSkeleton from "./ProductCardSkeleton";
 import ProductCardListSkeleton from "./ProductCardListSkeleton";
-import { Product } from "@/types/filters";
+import { Product } from "@/shared/types/filters";
 
 /**
  * ==========================================================

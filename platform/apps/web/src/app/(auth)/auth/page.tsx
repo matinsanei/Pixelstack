@@ -19,7 +19,7 @@ const SkeletonForm = () => (
   </div>
 );
 
-const OtpForm = dynamic(() => import('@/components/froms/OtpForm'), {
+const OtpForm = dynamic(() => import('@/shared/forms/OtpForm'), {
   loading: () => <SkeletonForm />,
 });
 

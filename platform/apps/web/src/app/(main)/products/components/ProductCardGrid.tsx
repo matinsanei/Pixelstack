@@ -4,9 +4,9 @@
 
 import React, { useCallback, useMemo } from "react";
 import Link from "next/link";
-import SmartImage from "@/components/ui/SmartImage";
-import Icon from "@/components/AppIcon";
-import type { Product } from "@/types/filters";
+import SmartImage from "@/shared/ui/SmartImage";
+import Icon from "@/shared/ui/AppIcon";
+import type { Product } from "@/shared/types/filters";
 
 interface ProductCardGridProps {
   product: Product;

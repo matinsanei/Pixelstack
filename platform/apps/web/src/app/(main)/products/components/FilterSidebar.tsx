@@ -4,8 +4,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import FilterSection from "./FilterSection";
-import Button from "@/components/ui/Button";
-import Icon from "@/components/AppIcon";
+import Button from "@/shared/ui/Button";
+import Icon from "@/shared/ui/AppIcon";
 import Slider from "rc-slider";
 /* NOTE: Import the slider stylesheet only if global styles do not already include it */
 /* import 'rc-slider/assets/index.css'; */
@@ -16,7 +16,7 @@ import type {
   ActiveFilters,
   ArrayFilterType,
   FilterData,
-} from "@/types/filters";
+} from "@/shared/types/filters";
 
 /**
  * =========================================================

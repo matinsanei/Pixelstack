@@ -8,7 +8,7 @@ import { FiArrowLeft, FiUser, FiCheckCircle } from 'react-icons/fi';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
 import toast from 'react-hot-toast';
 import api from '@/services/api';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/core/providers/AuthContext';
 
 interface ApiError {
   response?: {

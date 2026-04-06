@@ -1,8 +1,8 @@
 // src/app/page.tsx
 
-import DynamicPageClient from "@/components/DynamicPageClient";
+import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
-import { OrganizationSchema } from "@/components/schemas/OrganizationSchema";
+import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 
 /**
  * =========================================================

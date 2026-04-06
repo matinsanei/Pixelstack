@@ -4,8 +4,8 @@ import React, { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import Icon from '@/components/AppIcon';
-import { useCart } from '@/contexts/CartContext';
+import Icon from '@/shared/ui/AppIcon';
+import { useCart } from '@/core/providers/CartContext';
 import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 

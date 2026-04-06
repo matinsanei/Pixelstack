@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation';
 import ProductDetailClient from './ProductDetailClient';
-import { fetchProductBySlug } from '@/services/product.api.service';
+import { fetchProductBySlug } from '@/features/products/services/product.api.service';
 import type { Metadata } from 'next';
-import { ProductSchema } from '@/components/schemas/ProductSchema';
-import { BreadcrumbSchema } from '@/components/schemas/BreadcrumbSchema';
+import { ProductSchema } from '@/shared/seo/schemas/ProductSchema';
+import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
 
 // ============================================================================
 // NEXT.JS PERFORMANCE CONFIGURATION

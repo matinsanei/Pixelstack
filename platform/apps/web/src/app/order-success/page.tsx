@@ -1,9 +1,9 @@
 // app/order-success/page.tsx
 import React from 'react';
 import Link from 'next/link';
-import MainHeader from '@/components/ui/Mainheader';
-import Icon from '@/components/AppIcon';
-import Button from '@/components/ui/Button';
+import MainHeader from '@/shared/layout/Mainheader';
+import Icon from '@/shared/ui/AppIcon';
+import Button from '@/shared/ui/Button';
 
 export default function OrderSuccessPage() {
   return (

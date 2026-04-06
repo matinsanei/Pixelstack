@@ -2,12 +2,12 @@
 
 import React, { useState, useCallback } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
-import { useProductRecommendations } from '@/hooks/useProductRecommendations';
-import { convertToProductCardProduct } from '@/utils/product-adapters';
-import ProductCard from '@/components/product/ProductCard';
-import { AppIcon } from '@/components/common/AppIcon';
-import Button from '@/components/ui/Button';
-import type { Product } from '@/types/product';
+import { useProductRecommendations } from '@/shared/hooks/useProductRecommendations';
+import { convertToProductCardProduct } from '@/shared/utils/product-adapters';
+import ProductCard from '@/features/products/components/ProductCard';
+import { AppIcon } from '@/shared/ui/common/AppIcon';
+import Button from '@/shared/ui/Button';
+import type { Product } from '@/shared/types/product';
 
 /**
  * FrequentlyBoughtTogether

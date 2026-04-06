@@ -453,7 +453,7 @@ export function BreadcrumbSchema({ items }: { items: BreadcrumbItem[] }) {
 // apps/web/src/app/(main)/product/[productSlug]/page.tsx
 
 import { ProductSchema } from '@/components/schemas/ProductSchema';
-import { BreadcrumbSchema } from '@/components/schemas/BreadcrumbSchema';
+import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
 
 export default async function ProductPage({ params }: Props) {
   const product = await getProduct(params.productSlug);

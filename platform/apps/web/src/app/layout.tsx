@@ -1,11 +1,11 @@
 import "./globals.css";
 import type { Viewport } from "next";
 import { Toaster } from "sonner";
-import { AuthProvider } from "@/contexts/AuthContext";
-import { CartProvider } from "@/contexts/CartContext";
-import ErrorBoundary from "@/components/ErrorBoundary";
-import { CacheBuster } from "@/components/CacheBuster";
-import ConsoleArtInit from "@/components/ConsoleArtInit";
+import { AuthProvider } from "@/core/providers/AuthContext";
+import { CartProvider } from "@/core/providers/CartContext";
+import ErrorBoundary from "@/shared/system/ErrorBoundary";
+import { CacheBuster } from "@/shared/system/CacheBuster";
+import ConsoleArtInit from "@/shared/system/ConsoleArtInit";
 
 /**
  * ===============================================

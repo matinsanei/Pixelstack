@@ -2,9 +2,9 @@
 
 import React, { Suspense } from 'react';
 import { usePathname } from 'next/navigation';
-import MainHeader from '@/components/ui/Mainheader';
-import FooterVisibility from '@/components/FooterVisibility';
-import MobileFooter from '@/components/ui/mobilefooter';
+import MainHeader from '@/shared/layout/Mainheader';
+import FooterVisibility from '@/shared/system/FooterVisibility';
+import MobileFooter from '@/shared/layout/mobilefooter';
 
 export default function MainLayout({ 
   children 

@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Icon from "@/components/AppIcon";
-import Button from "@/components/ui/Button";
-import { useAuth } from "@/contexts/AuthContext";
+import Icon from "@/shared/ui/AppIcon";
+import Button from "@/shared/ui/Button";
+import { useAuth } from "@/core/providers/AuthContext";
 
 interface Ticket {
   id: string;

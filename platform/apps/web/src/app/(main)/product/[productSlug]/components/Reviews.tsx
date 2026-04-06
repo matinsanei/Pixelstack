@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import type { Review } from "@/services/review.api.service";
-import { getReviewsBySlug } from "@/services/review.api.service";
+import type { Review } from "@/features/reviews/services/review.api.service";
+import { getReviewsBySlug } from "@/features/reviews/services/review.api.service";
 import ReviewForm from "./ReviewForm";
-import { AppIcon } from "@/components/common/AppIcon";
+import { AppIcon } from "@/shared/ui/common/AppIcon";
 
 interface ReviewsProps {
   productSlug: string;

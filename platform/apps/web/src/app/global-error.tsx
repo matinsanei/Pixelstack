@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import Icon from '@/components/AppIcon';
+import Icon from '@/shared/ui/AppIcon';
 
 export default function GlobalError({
   error,

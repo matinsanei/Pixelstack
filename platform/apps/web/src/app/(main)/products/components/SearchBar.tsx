@@ -3,11 +3,11 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useDebounce } from '@/hooks/useDebounce';
-import { useClickOutside } from '@/hooks/useClickOutside';
+import { useDebounce } from '@/shared/hooks/useDebounce';
+import { useClickOutside } from '@/shared/hooks/useClickOutside';
 import api from '@/services/api';
-import Icon from '@/components/AppIcon';
-import Input from '@/components/ui/Input';
+import Icon from '@/shared/ui/AppIcon';
+import Input from '@/shared/ui/Input';
 
 interface Suggestion {
   id: string | number;

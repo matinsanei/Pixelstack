@@ -4,15 +4,15 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import Button from '@/components/ui/Button';
+import Button from '@/shared/ui/Button';
 import PhoneVerificationForm from '@/app/checkout/payment/PhoneVerificationForm';
-import { CartData, AddressData } from '@/types';
-import Input from '@/components/ui/Input';
-import { useAuth } from '@/contexts/AuthContext';
-import Icon from '@/components/AppIcon';
-import { Stepper, StepperStep } from '@/components/ui/Stepper'; // Assume we have a Stepper component
-import { Tooltip } from '@/components/ui/Tooltip'; // Assume Tooltip component
-import { Progress } from '@/components/ui/Progress'; // Assume Progress bar component
+import { CartData, AddressData } from '@/shared/types';
+import Input from '@/shared/ui/Input';
+import { useAuth } from '@/core/providers/AuthContext';
+import Icon from '@/shared/ui/AppIcon';
+import { Stepper, StepperStep } from '@/shared/ui/Stepper'; // Assume we have a Stepper component
+import { Tooltip } from '@/shared/ui/Tooltip'; // Assume Tooltip component
+import { Progress } from '@/shared/ui/Progress'; // Assume Progress bar component
 
 // Lazy load Confetti - only loads when needed (on success)
 const Confetti = dynamic(() => import('react-confetti'), { ssr: false });

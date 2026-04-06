@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
-import Icon from "@/components/AppIcon";
+import Icon from "@/shared/ui/AppIcon";
 import { apiClient } from "@/lib/api-client";
 
 // ═══════════════════════════════════════════════════════════════════════════════

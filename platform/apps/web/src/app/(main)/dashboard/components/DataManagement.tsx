@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import Button from "@/components/ui/Button";
-import Icon from "@/components/AppIcon";
+import Button from "@/shared/ui/Button";
+import Icon from "@/shared/ui/AppIcon";
 import toast from "react-hot-toast";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth } from "@/core/providers/AuthContext";
 
 const API_BASE_URL = typeof window === 'undefined'
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')

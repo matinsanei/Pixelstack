@@ -5,14 +5,14 @@
 import React, { useState, useEffect, useCallback, useMemo, Suspense, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Head from 'next/head';
-import Icon from '@/components/AppIcon';
-import Button from '@/components/ui/Button';
+import Icon from '@/shared/ui/AppIcon';
+import Button from '@/shared/ui/Button';
 import VariantSelectorButtons from './components/VariantSelectorButtons';
 import StickyFooter from './components/StickyFooter';
-import { Product } from '@/types/product';
-import type { Variant } from '@/types/variant';
+import { Product } from '@/shared/types/product';
+import type { Variant } from '@/shared/types/variant';
 import type { Specification } from './components/ProductTabs';
-import { useCart } from '@/contexts/CartContext';
+import { useCart } from '@/core/providers/CartContext';
 
 // Lazy-loaded components
 const ProductImageGallery = React.lazy(() => import('./components/ProductImageGallery'));

@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import Icon from "@/components/AppIcon";
-import type { ActiveFilters, FilterItem } from "@/types/filters";
+import Icon from "@/shared/ui/AppIcon";
+import type { ActiveFilters, FilterItem } from "@/shared/types/filters";
 
 type Chip = {
   id: string;

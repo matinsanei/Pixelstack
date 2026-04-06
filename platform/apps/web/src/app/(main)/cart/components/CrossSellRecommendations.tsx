@@ -4,8 +4,8 @@
 import React, { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import Icon from "@/components/AppIcon";
-import Button from "@/components/ui/Button";
+import Icon from "@/shared/ui/AppIcon";
+import Button from "@/shared/ui/Button";
 
 // --- Type Definitions ---
 interface Product {
