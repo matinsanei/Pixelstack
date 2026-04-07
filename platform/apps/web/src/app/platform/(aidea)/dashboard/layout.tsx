@@ -1,3 +1,5 @@
-export default function Page() {
-  return <div></div>;
+import { ReactNode } from "react";
+
+export default function DashboardLayout({ children }: { children: ReactNode }) {
+  return <>{children}</>;
 }

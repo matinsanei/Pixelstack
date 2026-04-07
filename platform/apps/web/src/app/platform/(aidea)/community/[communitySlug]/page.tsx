@@ -1,3 +1,3 @@
 export default function Page() {
-  return <div></div>;
+  return <div><h1>sad</h1></div>;
 }

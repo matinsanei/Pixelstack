@@ -256,7 +256,7 @@ certificates/
 notification*.json
 notification*.yaml
 notification*.yml
-notifications/
+
 alert_channels.json
 notification.txt
 alert_channels.yaml
