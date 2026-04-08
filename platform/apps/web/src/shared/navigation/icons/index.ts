@@ -23,6 +23,7 @@ export { default as ResearchIcon } from "./ResearchIcon";
 export { default as SocialFeedIcon } from "./SocialFeedIcon";
 export { default as TeamIcon } from "./TeamIcon";
 export { default as MentorshipIcon } from "./MentorshipIcon";
+export { default as GitBranch } from "./GitBranch";
 
 // Optional placeholder (only if you want it)
 // export { default as NullIcon } from "./NullIcon";

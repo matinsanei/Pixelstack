@@ -15,6 +15,7 @@ import {
   SocialFeedIcon,   
   TeamIcon,         
   MentorshipIcon,   
+  GitBranch
   // ----------------------------------
 } from "./icons";
 
@@ -46,7 +47,7 @@ const NAV_SECTIONS = [
   {
     title: "Tools & AI",
     items: [
-      { label: "Idea Graph Editor", href: "/platform/graph-editor", Icon: null }, // نیاز به تعریف آیکون مناسب
+      { label: "Idea Graph Editor", href: "/platform/graph-editor", Icon: GitBranch }, // نیاز به تعریف آیکون مناسب
       { label: "AI Analysis Engine", href: "/platform/ai-analysis", Icon: AIAnalysisIcon },
       { label: "Research Assistant", href: "/platform/research", Icon: ResearchIcon },
       // --- در ادامه می توان موارد دیگری مانند Data Analysis و BYOM را هم اضافه کرد ---
