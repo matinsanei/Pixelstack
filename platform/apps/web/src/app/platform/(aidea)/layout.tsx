@@ -5,7 +5,6 @@ import { ReactNode } from "react";
 import { GlobalNav, Sidebar } from "@/shared/navigation";
 
 export default function AideaLayout({ children }: { children: ReactNode }) {
-  // پیش‌فرض: بسته (مثل GitHub)
   const [isMinimized, setIsMinimized] = useState(true);
 
   const toggleSidebar = () => setIsMinimized((prev) => !prev);

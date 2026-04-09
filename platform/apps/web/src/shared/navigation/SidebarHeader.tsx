@@ -12,25 +12,11 @@ export default function SidebarHeader({ isMinimized, onToggle }: SidebarHeaderPr
         flex items-center h-16 px-3 shrink-0
         border-b border-gray-200 dark:border-gray-700
         transition-all duration-300
-        ${isMinimized ? "justify-center" : "justify-between"}
+        justify-${isMinimized ? "center" : "end"}
       `}
     >
-      {/* لوگو - opacity transition به جای حذف */}
-      <span
-        className={`
-          font-bold text-xl text-indigo-600 dark:text-indigo-400
-          whitespace-nowrap overflow-hidden
-          transition-all duration-200
-          ${isMinimized
-            ? "opacity-0 w-0"
-            : "opacity-100 w-auto"
-          }
-        `}
-      >
-        Aidea
-      </span>
 
-      {/* دکمه toggle */}
+      {/* دکمه باز/بستن سایدبار */}
       <button
         onClick={onToggle}
         className="
@@ -42,19 +28,32 @@ export default function SidebarHeader({ isMinimized, onToggle }: SidebarHeaderPr
         "
         aria-label={isMinimized ? "Expand sidebar" : "Collapse sidebar"}
       >
-        <svg
-          className={`h-5 w-5 transition-transform duration-300 ${isMinimized ? "rotate-180" : "rotate-0"}`}
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M11 19l-7-7 7-7M18 19l-7-7 7-7"
-          />
-        </svg>
+        {/* آیکون باز و بسته (بهترین UX) */}
+        {isMinimized ? (
+          // آیکون باز کردن → >
+          <svg
+            className="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M9 5l7 7-7 7"
+            />
+          </svg>
+        ) : (
+          // آیکون بستن → <
+          <svg
+            className="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M15 19l-7-7 7-7"
+            />
+          </svg>
+        )}
       </button>
     </div>
   );
