@@ -1,13 +1,89 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, type KeyboardEvent } from "react";
-import type { Message, AIModel, User, Attachment } from "./types";
+import type { MessageAttachment } from "./types";
+export interface ChatUser {
+  id: string;
+  username: string;
+  displayName: string;
+  status: string;
+  isAI?: boolean;
+}
+
+
+
+interface ChatMessage {
+  id: string;
+  author: ChatUser;
+  content: string;
+  type: "text" | "ai_response";
+  attachments: MessageAttachment[];
+  isEdited?: boolean;
+  status: "sending" | "sent" | "delivered";
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+
+
+
+/* ───────── Message Status ───────── */
+
+export type MessageStatus =
+  | "sending"
+  | "sent"
+  | "delivered"
+  | "failed";
+
+
+
+
+
+/* ───────── Message Type ───────── */
+
+export type ChatMessageType =
+  | "text"
+  | "ai_response";
+
+
+/* ───────── Base Message ───────── */
+
+export interface BaseMessage {
+  id: string;
+  author: ChatUser;
+  content: string;
+  attachments: MessageAttachment[];
+
+  status: MessageStatus;
+
+  createdAt: Date;
+  updatedAt: Date;
+
+  isEdited?: boolean;
+}
+
+
+/* ───────── AI Model ───────── */
+
+export type AIModel =
+  | "aidea-default"
+  | "gpt-4o"
+  | "gpt-4o-mini"
+  | "claude-3-5-sonnet"
+  | "claude-3-haiku"
+  | "gemini-1-5-pro";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
-interface AIMessage extends Omit<Message, "conversationId" | "reactions" | "linkPreviews" | "isPinned" | "isDeleted" | "status"> {
+export interface AIMessage extends BaseMessage {
+  type: ChatMessageType;
+
   isStreaming?: boolean;
+
   tokensUsed?: number;
+
+  aiModel?: AIModel;
 }
+
 
 interface ModelOption {
   id: AIModel;
@@ -117,7 +193,7 @@ const PROMPT_TEMPLATES = [
   },
 ];
 
-const AI_USER: User = {
+const AI_USER: ChatUser = {
   id: "aidea-ai",
   username: "aidea_ai",
   displayName: "Aidea AI",
@@ -125,12 +201,13 @@ const AI_USER: User = {
   isAI: true,
 };
 
-const ME_USER: User = {
+const ME_USER: ChatUser = {
   id: "me",
   username: "me",
   displayName: "You",
   status: "online",
 };
+
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function formatTokens(n: number): string {

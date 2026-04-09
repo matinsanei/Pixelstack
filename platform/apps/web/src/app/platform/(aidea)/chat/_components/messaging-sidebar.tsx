@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { SidebarSection, Conversation, UserStatus, AIModel } from "./types";
+import type { SidebarSection, Conversation, UserStatus } from "./conversation-types";
 
 // ─── Mock Data ────────────────────────────────────────────────
 const MOCK_SECTIONS: SidebarSection[] = [
