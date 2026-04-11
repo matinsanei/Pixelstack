@@ -7,7 +7,7 @@ interface SidebarFooterProps {
 const mockUsers = [
   {
     id: 1,
-    name: "Alex Johnson",
+    name: "Matin Sanei",
     role: "Innovator",
     initials: "AJ",
     status: "online" as const,
