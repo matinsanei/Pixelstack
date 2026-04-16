@@ -115,35 +115,37 @@ export default function IntegrationsPage() {
   };
 
   return (
-    <div className="p-6">
+    // تغییر رنگ پس‌زمینه اصلی به تم تیره
+    <div className="p-6 bg-[#0c0c0e]">
       <div className="max-w-4xl mx-auto space-y-6">
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 border-b border-gray-200">
+        <div className="flex items-center gap-1 border-b border-white/10">
           {tabs.map((tab) => (
             <Link
               key={tab.label}
               href={tab.href}
               className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                // رنگ‌های تم تیره برای تب فعال (آبی/بنفش)
                 tab.label === 'Integrations'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-600 hover:text-gray-900'
+                  ? 'border-[#8b5cf6] text-[#8b5cf6]' // بنفش
+                  : 'border-transparent text-gray-400 hover:text-white' // خاکستری روشن برای غیرفعال
               }`}
             >
-              <tab.icon className="w-4 h-4" />
+              <tab.icon className="w-4 h-4 text-gray-400" />
               {tab.label}
             </Link>
           ))}
         </div>
 
         {/* Stats Bar */}
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center gap-4">
-          <Zap className="w-5 h-5 text-blue-600" />
+        <div className="bg-[#1e293b] border border-[#1e3a8a] rounded-lg p-4 flex items-center gap-4">
+          <Zap className="w-5 h-5 text-purple-400" />
           <div className="flex-1">
-            <span className="text-sm font-medium text-blue-900">
+            <span className="text-sm font-medium text-white">
               {integrations.filter((i) => i.connected).length} of {integrations.length} integrations connected
             </span>
-            <p className="text-xs text-blue-700 mt-0.5">
+            <p className="text-xs text-gray-300 mt-0.5">
               Connect more tools to supercharge your workflow.
             </p>
           </div>
@@ -151,12 +153,12 @@ export default function IntegrationsPage() {
 
         {/* Integrations by Category */}
         {categories.map((category) => (
-          <div key={category} className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
-              <h2 className="text-sm font-semibold text-gray-700">{category}</h2>
+          <div key={category} className="bg-[#141419] border border-white/10 rounded-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-white/10 bg-[#1c1c21]">
+              <h2 className="text-sm font-semibold text-gray-300">{category}</h2>
             </div>
 
-            <div className="divide-y divide-gray-200">
+            <div className="divide-y divide-white/5">
               {integrations
                 .filter((i) => i.category === category)
                 .map((integration) => (
@@ -170,19 +172,19 @@ export default function IntegrationsPage() {
                     {/* Info */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium text-gray-900">
+                        <span className="text-sm font-medium text-white">
                           {integration.name}
                         </span>
                         {integration.connected && (
-                          <span className="flex items-center gap-1 text-xs text-green-600">
+                          <span className="flex items-center gap-1 text-xs text-green-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Connected
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-gray-500 mt-0.5">{integration.description}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{integration.description}</p>
                       {integration.connected && integration.connectedAs && (
-                        <p className="text-xs text-blue-600 mt-1">
+                        <p className="text-xs text-purple-400 mt-1">
                           {integration.connectedAs}
                         </p>
                       )}
@@ -191,7 +193,7 @@ export default function IntegrationsPage() {
                     {/* Actions */}
                     <div className="flex items-center gap-2">
                       {integration.connected && (
-                        <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
+                        <button className="p-1.5 text-gray-400 hover:text-gray-200 hover:bg-white/5 rounded-lg transition-colors">
                           <RefreshCw className="w-4 h-4" />
                         </button>
                       )}
@@ -200,8 +202,8 @@ export default function IntegrationsPage() {
                         onClick={() => toggleConnect(integration.id)}
                         className={`px-4 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                           integration.connected
-                            ? 'text-red-600 border border-red-200 hover:bg-red-50'
-                            : 'text-white bg-blue-600 hover:bg-blue-700'
+                            ? 'text-red-400 border border-red-600/30 hover:bg-red-600/10'
+                            : 'text-white bg-purple-600 hover:bg-purple-700'
                         }`}
                       >
                         {integration.connected ? 'Disconnect' : 'Connect'}
@@ -214,24 +216,24 @@ export default function IntegrationsPage() {
         ))}
 
         {/* Webhook */}
-        <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
+        <div className="bg-[#141419] border border-white/10 rounded-lg p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-gray-900">Webhooks</h2>
-              <p className="text-sm text-gray-500 mt-0.5">
+              <h2 className="text-base font-semibold text-white">Webhooks</h2>
+              <p className="text-sm text-gray-400 mt-0.5">
                 Send real-time events to your own endpoints.
               </p>
             </div>
-            <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors">
+            <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-purple-600 rounded-lg hover:bg-purple-700 transition-colors">
               <ExternalLink className="w-4 h-4" />
               Add Webhook
             </button>
           </div>
 
-          <div className="border border-dashed border-gray-300 rounded-lg p-8 text-center">
-            <Puzzle className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-            <p className="text-sm text-gray-500">No webhooks configured yet.</p>
-            <p className="text-xs text-gray-400 mt-1">
+          <div className="border border-dashed border-gray-700 rounded-lg p-8 text-center">
+            <Puzzle className="w-8 h-8 text-gray-600 mx-auto mb-2" />
+            <p className="text-sm text-gray-400">No webhooks configured yet.</p>
+            <p className="text-xs text-gray-500 mt-1">
               Add a webhook to receive events when ideas are created or updated.
             </p>
           </div>

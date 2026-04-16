@@ -1,208 +1,142 @@
-// app/(dashboard)/workspace/[workspaceId]/layout.tsx
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
+import Link from 'next/link';
 import {
-  LayoutDashboard,
-  Lightbulb,
-  Users,
-  Settings,
-  Plus,
-  ChevronDown,
-  Search,
-  Bell,
-  MoreHorizontal,
-  Folder,
-  Star,
-  Archive,
-  TrendingUp,
+  LayoutDashboard, Lightbulb, Users, Settings,
+  Plug, ChevronRight, ArrowLeft, Sparkles,
+  Bell, Search,
 } from 'lucide-react';
+
+// Mock implementations for WorkspaceIcon and getWorkspaceById (keeping them as they are in your code)
+const WorkspaceIcon = ({ icon: Icon, color, size = "md" }: { icon: React.ComponentType<any>; color: string; size?: "sm" | "md" | "lg" }) => {
+  const sizeClasses = {
+    sm: "w-4 h-4",
+    md: "w-5 h-5",
+    lg: "w-6 h-6",
+  };
+  // Changed alpha value to be more subtle with violet
+  return (
+    <div className={`flex items-center justify-center rounded-lg ${sizeClasses[size]}`} style={{ backgroundColor: `${color}33` }}> {/* Using color with a subtle alpha */}
+      <Icon size={size === "sm" ? 12 : size === "md" ? 16 : 20} color={color} />
+    </div>
+  );
+};
+
+const getWorkspaceById = (id: string) => {
+  // Mock data
+  return {
+    id: id,
+    name: "My Awesome Workspace",
+    icon: LayoutDashboard, // Default icon
+    color: "#8b5cf6", // Default violet color
+    plan: "enterprise",
+  };
+};
+
+const NAV_ITEMS = [
+  { label: 'Overview',     href: '',            icon: LayoutDashboard },
+  { label: 'Ideas',        href: '/ideas',      icon: Lightbulb },
+  { label: 'Members',      href: '/settings/members',      icon: Users },
+  { label: 'Integrations', href: '/settings/integrations', icon: Plug },
+  { label: 'Settings',     href: '/settings',   icon: Settings },
+];
 
 export default function WorkspaceLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: { workspaceId: string };
 }) {
-  const params = useParams();
   const pathname = usePathname();
-  const workspaceId = params.workspaceId as string;
-
-  const [workspaces] = useState([
-    { id: 'ws-1', name: 'Personal Workspace', icon: '👤' },
-    { id: 'ws-2', name: 'Startup Ideas', icon: '🚀' },
-    { id: 'ws-3', name: 'AI Research', icon: '🤖' },
-  ]);
-
-  const currentWorkspace = workspaces.find((w) => w.id === workspaceId) || workspaces[0];
-
-const navigation = [
-  {
-    name: 'Overview',
-    href: `/platform/workspace/${workspaceId}`,
-    icon: LayoutDashboard,
-    exact: true,
-  },
-  {
-    name: 'Ideas',
-    icon: Lightbulb,
-    children: [
-      { name: 'All Ideas', href: `/platform/workspace/${workspaceId}?view=ideas` },
-      { name: 'Starred', href: `/platform/workspace/${workspaceId}?view=starred`, icon: Star },
-      { name: 'Trending', href: `/platform/workspace/${workspaceId}?view=trending`, icon: TrendingUp },
-      { name: 'Archived', href: `/platform/workspace/${workspaceId}?view=archived`, icon: Archive },
-    ],
-  },
-  {
-    name: 'Members',
-    href: `/platform/workspace/${workspaceId}/settings/members`,
-    icon: Users,
-  },
-  {
-    name: 'Settings',
-    href: `/platform/workspace/${workspaceId}/settings`,
-    icon: Settings,
-  },
-];
-
-
-  const [expandedSections, setExpandedSections] = useState<string[]>(['Ideas']);
-
-  const toggleSection = (name: string) => {
-    setExpandedSections((prev) =>
-      prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]
-    );
-  };
-
-  const isActive = (href: string, exact = false) => {
-    if (exact) return pathname === href;
-    return pathname.startsWith(href);
-  };
+  const workspace = getWorkspaceById(params.workspaceId);
+  const base = `/platform/workspace/${params.workspaceId}`;
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* Sidebar */}
-      <aside className="w-64 bg-white border-r border-gray-200 flex flex-col">
-        {/* Workspace Switcher */}
-        <div className="p-4 border-b border-gray-200">
-          <button className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors group">
-            <span className="text-2xl">{currentWorkspace.icon}</span>
-            <div className="flex-1 text-left">
-              <div className="font-semibold text-sm text-gray-900">
-                {currentWorkspace.name}
-              </div>
-              <div className="text-xs text-gray-500">Free Plan</div>
-            </div>
-            <ChevronDown className="w-4 h-4 text-gray-400 group-hover:text-gray-600" />
+    // Main background color set to dark charcoal
+    <div className="min-h-screen flex flex-col bg-[#0c0c0e] text-gray-300">
+
+      {/* Top Bar */}
+      {/* Darker, slightly transparent background with subtle border and blur */}
+      <header className="h-14 border-b border-white/10 bg-[#0c0c0e]/80 backdrop-blur-xl sticky top-0 z-40 flex items-center px-6 gap-4">
+        
+        {/* Link to Workspaces - using gray tones */}
+        <Link
+          href="/platform/workspace"
+          className="flex items-center gap-1.5 text-gray-500 hover:text-gray-300 text-xs transition-colors"
+        >
+          <ArrowLeft size={13} className="text-gray-500" />
+          Workspaces
+        </Link>
+
+        <ChevronRight size={13} className="text-gray-700" />
+
+        <div className="flex items-center gap-2">
+          {/* Workspace Icon - using the default violet color with subtle background */}
+          <WorkspaceIcon icon={workspace.icon} color={workspace.color} size="sm" />
+          {/* Workspace Name - white for prominence */}
+          <span className="text-sm font-medium text-white">{workspace.name}</span>
+          
+          {/* Enterprise Tag - using violet accent colors */}
+          {workspace.plan === 'enterprise' && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-400 border border-violet-500/30 font-medium">
+              Enterprise
+            </span>
+          )}
+        </div>
+
+        <div className="ml-auto flex items-center gap-2">
+          {/* Action Buttons - subtle gray hover, violet for generate */}
+          <button className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-300 hover:bg-gray-800 transition-colors">
+            <Search size={15} />
+          </button>
+          <button className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-300 hover:bg-gray-800 transition-colors relative">
+            <Bell size={15} />
+            {/* Notification Dot - violet accent */}
+            <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-violet-500" />
+          </button>
+          {/* Generate Idea Button - prominent violet color */}
+          <button className="flex items-center gap-2 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium rounded-lg transition-colors">
+            <Sparkles size={13} />
+            Generate Idea
           </button>
         </div>
+      </header>
 
-        {/* Search */}
-        <div className="p-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search ideas..."
-              className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
+      {/* Sub Nav */}
+      {/* Dark gray background with subtle border */}
+      <nav className="border-b border-white/10  px-6">
+        <div className="flex items-center gap-1">
+          {NAV_ITEMS.map(item => {
+            const href = `${base}${item.href}`;
+            const isActive = item.href === ''
+              ? pathname === base
+              : pathname.startsWith(href);
+
+            return (
+              <Link
+                key={item.label}
+                href={href}
+                className={`flex items-center gap-2 px-3 py-3 text-sm border-b-2 transition-colors ${
+                  isActive
+                    ? 'border-violet-500 text-white' // Active state: violet border, white text
+                    : 'border-transparent text-gray-500 hover:text-gray-300' // Inactive state: transparent border, gray text with white hover
+                }`}
+              >
+                <item.icon size={14} />
+                {item.label}
+              </Link>
+            );
+          })}
         </div>
+      </nav>
 
-        {/* Navigation */}
-        <nav className="flex-1 px-3 py-2 overflow-y-auto">
-          <div className="space-y-1">
-            {navigation.map((item) => (
-              <div key={item.name}>
-                {item.children ? (
-                  <>
-                    <button
-                      onClick={() => toggleSection(item.name)}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-                    >
-                      <item.icon className="w-4 h-4" />
-                      <span className="flex-1 text-left">{item.name}</span>
-                      <ChevronDown
-                        className={`w-4 h-4 transition-transform ${
-                          expandedSections.includes(item.name) ? 'rotate-0' : '-rotate-90'
-                        }`}
-                      />
-                    </button>
-                    {expandedSections.includes(item.name) && (
-                      <div className="ml-6 mt-1 space-y-1">
-                        {item.children.map((child) => (
-                          <Link
-                            key={child.name}
-                            href={child.href}
-                            className={`flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg transition-colors ${
-                              isActive(child.href)
-                                ? 'bg-blue-50 text-blue-700 font-medium'
-                                : 'text-gray-600 hover:bg-gray-50'
-                            }`}
-                          >
-                            {child.icon && <child.icon className="w-3.5 h-3.5" />}
-                            {child.name}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <Link
-                    href={item.href}
-                    className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                      isActive(item.href, item.exact)
-                        ? 'bg-blue-50 text-blue-700'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <item.icon className="w-4 h-4" />
-                    {item.name}
-                  </Link>
-                )}
-              </div>
-            ))}
-          </div>
-        </nav>
-
-        {/* New Idea Button */}
-        <div className="p-4 border-t border-gray-200">
-          <button className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
-            <Plus className="w-4 h-4" />
-            New Idea
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6">
-          <div className="flex items-center gap-4">
-            <h1 className="text-lg font-semibold text-gray-900">
-              {pathname.includes('/settings')
-                ? 'Workspace Settings'
-                : pathname.includes('/idea/')
-                ? 'Idea Details'
-                : 'Dashboard'}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full"></span>
-            </button>
-            <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-              <MoreHorizontal className="w-5 h-5" />
-            </button>
-          </div>
-        </header>
-
-        {/* Page Content */}
-        <main className="flex-1 overflow-y-auto">{children}</main>
-      </div>
+      {/* Content Area */}
+      {/* Max width and centered, with padding */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+        {children}
+      </main>
     </div>
   );
 }

@@ -711,29 +711,7 @@ Sustainable revenue model aligned with user value.
 
 ---
 
-## Project Structure (Frontend)
 
-
-src/
-├── app/
-│   └── platform/
-│       └── (aidea)/
-│           ├── workspace/[workspaceId]/
-│           │   ├── idea/[ideaId]/
-│           │   └── settings/
-│           ├── ideas/
-│           ├── community/
-│           ├── knowledge-hub/
-│           ├── marketplace/
-│           ├── profile/[username]/
-│           └── settings/
-├── features/          # Feature-scoped logic
-├── modules/           # Shared platform modules
-├── graph/             # Knowledge graph engine
-├── ai/                # AI integration layer
-└── shared/            # UI, hooks, utils, types
-
----
 
 ## Design Principles
 
