@@ -4,8 +4,7 @@ import { Clock } from "lucide-react";
 import { getStrapiMediaUrl } from "@/lib/strapi";
 
 /* -------------------------------------------------------------------------- */
-/*                               Type Definitions                             */
-/*     Clean, safe data structures to avoid undefined traps and DX pitfalls   */
+/*                             Type Definitions                               */
 /* -------------------------------------------------------------------------- */
 
 interface ProductThumbnail {
@@ -43,9 +42,7 @@ interface DailyDealProps {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                Deal Card                                   */
-/*   Updated version: horizontal layout, cleaner UI, tighter padding,          */
-/*   improved touch interactions, stable image box, smooth hover effects       */
+/*                         Deal Card (Unified Style)                          */
 /* -------------------------------------------------------------------------- */
 
 const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
@@ -58,35 +55,59 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
   return (
     <Link
       href={`/products/${p.slug}`}
-      className="group relative flex flex-col h-full rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 p-3"
+      className="
+        block h-full rounded-2xl
+        border border-gray-200 dark:border-gray-700
+        bg-white dark:bg-[#1e1e27]
+        shadow-sm dark:shadow-none
+        hover:shadow-xl dark:hover:shadow-lg
+        transition-all duration-300 hover:-translate-y-2 p-4 relative
+      "
     >
+      {/* Hover gradient similar to HotDeals */}
+      <div
+        className="
+        absolute inset-0 opacity-0 group-hover:opacity-100 pointer-events-none
+        bg-gradient-to-br from-rose-500/5 via-transparent to-indigo-500/5
+        transition-opacity duration-500
+        "
+      />
 
-      {/* lightweight GPU-accelerated hover gradient overlay */}
-      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-gradient-to-br from-rose-500/5 via-transparent to-purple-500/5 pointer-events-none" />
-
-      {/* small ranking badge with high visibility */}
-      <div className="absolute top-2 left-2 z-10 text-[10px] font-black text-white bg-rose-600 px-2 py-0.5 rounded-md shadow">
+      {/* Rank Badge */}
+      <div
+        className="
+        absolute top-3 left-3 z-10 text-[10px] md:text-xs font-black
+        text-rose-600 dark:text-rose-400
+        bg-rose-50 dark:bg-rose-900/40
+        px-2 py-0.5 rounded-md shadow
+        "
+      >
         {deal.rank_text}
       </div>
 
-      {/* main horizontal layout */}
-      <div className="flex items-center gap-3 mt-4">
+      <div className="flex items-center gap-4 mt-6">
 
-        {/* fixed-size image box to prevent layout shift */}
-        <div className="flex-shrink-0 w-16 h-16 rounded-lg bg-gray-50 dark:bg-gray-800 overflow-hidden flex items-center justify-center border border-gray-200 dark:border-gray-700">
+        {/* Product image box – exact same style as HotDeals */}
+        <div
+          className="
+            flex-shrink-0 w-20 h-20 relative
+            bg-gray-50 
+            rounded-lg p-1 overflow-hidden
+            border border-gray-200 dark:border-gray-700
+          "
+        >
           {img && (
             <img
               src={img}
               alt={p.thumbnail?.alt || p.name}
               loading="lazy"
-              className="object-contain w-full h-full p-2 transition-transform duration-500 group-hover:scale-105"
+              className="object-contain w-full h-full p-2 transition-transform duration-500 hover:scale-110"
             />
           )}
         </div>
 
-        {/* product text area – optimized for RTL */}
         <div className="flex flex-col flex-1 text-right">
-          <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100 line-clamp-2">
+          <h4 className="text-sm font-bold text-gray-900 dark:text-gray-100 line-clamp-2 leading-snug">
             {p.name}
           </h4>
 
@@ -97,14 +118,12 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
           )}
         </div>
       </div>
-
     </Link>
   );
 };
 
 /* -------------------------------------------------------------------------- */
-/*                              Daily Deals Section                           */
-/*   Main structured renderer for the Deals section with featured main deal    */
+/*                         Daily Deals Section (Unified)                      */
 /* -------------------------------------------------------------------------- */
 
 const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
@@ -115,7 +134,7 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
     <section className="w-full py-8 my-6">
       <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
 
-        {/* header with title and countdown indicator */}
+        {/* Header (same border style as HotDeals) */}
         <div className="flex items-center justify-between mb-8 border-r-4 border-rose-500 pr-3">
           <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
             {title}
@@ -129,17 +148,16 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
           )}
         </div>
 
-        {/* responsive grid with equal-height rows using auto-rows-fr */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 auto-rows-fr">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 lg:gap-6 auto-rows-fr">
 
-          {/* main deal spanning wider grid columns */}
+          {/* Main Deal (big) */}
           {mainDeal && (
             <div className="col-span-2 md:col-span-3 lg:col-span-2">
               <DealCard deal={mainDeal} />
             </div>
           )}
 
-          {/* render the rest of deals */}
+          {/* Other Deals */}
           {restDeals.map((d) => (
             <DealCard key={d.id} deal={d} />
           ))}

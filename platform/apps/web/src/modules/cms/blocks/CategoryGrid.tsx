@@ -154,7 +154,7 @@ const IconCard = ({
                 </span>
               )}
 
-              <span className="flex items-center gap-1 text-blue-300">
+              <span className="flex items-center gap-1 text-[#BFDBFE]">
                 View <FiArrowLeft />
               </span>
             </div>
@@ -188,8 +188,8 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
 
         {/* header */}
 
-        <div className="text-center">
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight">
+        <div className="text-center ">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight dark:text-white">
             {title}
           </h2>
 
@@ -225,10 +225,10 @@ const CategoryGridComponent: React.FC<CategoryGridProps> = ({
         {/* view all */}
 
         {hasContent && viewAllLink && (
-          <div className="text-center mt-10">
+          <div className="text-center mt-2">
             <Link
               href={viewAllLink}
-              className="inline-flex items-center gap-2 bg-gray-900 text-white px-6 py-3 rounded-full hover:scale-105 transition"
+              className="inline-flex items-center gap-2 bg-gray-900 text-white px-6 py-3 rounded-xl hover:scale-105 transition dark:text-white dark:bg-[#1e1e27] dark:border border-purple-400 "
             >
               <FiGrid />
               View All

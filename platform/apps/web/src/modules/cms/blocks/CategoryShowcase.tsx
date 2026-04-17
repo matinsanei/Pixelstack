@@ -63,10 +63,10 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
 
   return (
     <section
-      className="bg-white dark:bg-gray-950 py-8"
+      className="py-8"
       aria-labelledby={title ? 'category-title' : undefined}
     >
-        <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8 "> 
         {title && (
           <header className="mb-6">
             <h2
@@ -106,9 +106,9 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                         key={category.id}
                         href={category.link || '/'}
                         aria-label={`View category ${category.title}`}
-                        className="group flex-shrink-0 w-32 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 rounded-lg"
+                        className="group flex-shrink-0 w-32 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-purple-400 rounded-lg"
                       >
-                        <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 group-hover:border-blue-500 dark:group-hover:border-blue-400 transition-all duration-200 group-hover:shadow-lg">
+                        <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 dark:group-hover:border-purple-400 transition-all duration-200 group-hover:shadow-lg">
                           <Image
                             src={finalSrc}
                             alt={altText}
@@ -120,9 +120,11 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                           />
                         </div>
 
-                        <p className="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100 text-center line-clamp-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors duration-200">
-                          {category.title}
-                        </p>
+                        <div className="mt-2 rounded-md  border-gray-300/70 dark:border-white/15 bg-gray-50/70 dark:bg-white/5 backdrop-bur-md border-b-2 dark:border-purple-500">
+                          <p className="p-2 text-sm font-medium text-gray-900 dark:text-gray-100 text-center line-clamp-2 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors duration-200">
+                            {category.title}
+                          </p>
+                        </div>
                       </Link>
                     );
                   })}

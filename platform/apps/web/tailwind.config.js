@@ -11,8 +11,10 @@ module.exports = {
         'responsive-cards': 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
       },
       fontFamily: {
-        body: ['Estedad', 'sans-serif'],
-        heading: ['Estedad', 'sans-serif'],
+        inter: ["var(--font-inter)"],
+        estedad: ["var(--font-estedad)"],
+        body: ["var(--font-inter)", "var(--font-estedad)", "sans-serif"],
+        heading: ["var(--font-inter)", "var(--font-estedad)", "sans-serif"],
       },
       colors: {
         primary: '#1E40AF',

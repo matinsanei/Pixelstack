@@ -6,7 +6,7 @@ import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import ConsoleArtInit from "@/shared/system/ConsoleArtInit";
-
+import { inter, estedad } from "./fonts"; 
 /**
  * ===============================================
  *   PixelStack Store — Enterprise E‑Commerce Core
@@ -47,11 +47,11 @@ export default async function RootLayout({
     <html
       lang={language}
       dir={direction}
-      className={theme === "light" ? "" : "dark"}
+      className={`${inter.variable} ${estedad.variable} ${theme === "light" ? "" : "dark"}`}
       suppressHydrationWarning
     >
-      <body className="bg-background text-text-primary transition-colors duration-300">
-        {/* 
+      <body className="font-body bg-background text-text-primary transition-colors duration-300">
+                {/* 
           This inline script prevents theme flicker 
           during hydration by applying the saved theme 
           before React rendering occurs.
@@ -68,11 +68,7 @@ export default async function RootLayout({
                   }
                 }
                 var savedTheme = localStorage.getItem('theme');
-                if (savedTheme) {
-                  setTheme(savedTheme);
-                } else {
-                  setTheme('light');
-                }
+                setTheme(savedTheme || 'light');
               })();
             `,
           }}

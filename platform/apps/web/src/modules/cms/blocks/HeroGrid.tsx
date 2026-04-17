@@ -7,7 +7,7 @@ import { ArrowRight, Sparkles, TrendingUp } from "lucide-react";
 import { getStrapiMediaUrl } from "@/lib/strapi";
 
 // =============================================================================
-// TYPES
+// TYPES (UNCHANGED)
 // =============================================================================
 
 interface MediaObject {
@@ -48,7 +48,7 @@ const extractMedia = (
 };
 
 // =============================================================================
-// PROMO CARD
+// PROMO CARD (ENTERPRISE REFACTORED)
 // =============================================================================
 
 const PromoCard: React.FC<{
@@ -72,11 +72,14 @@ const PromoCard: React.FC<{
     <Link
       href={card.link || "#"}
       className={`
-      group relative overflow-hidden rounded-xl
+      group relative overflow-hidden
+      rounded-2xl                 /* unified radius */
+      bg-white                    /* surface consistency */
+      shadow-sm                   /* elevation-standard */
+      hover:shadow-md             /* hover elevation */
+      transition-all duration-300
       ${aspect}
       flex flex-col justify-between
-      transition-all duration-300
-      hover:-translate-y-1 hover:shadow-2xl
       `}
     >
       {/* IMAGE */}
@@ -89,15 +92,16 @@ const PromoCard: React.FC<{
           sizes="(max-width:1024px) 50vw, 25vw"
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
-
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
       </div>
 
       {/* CONTENT */}
-      <div className="relative h-full flex flex-col justify-between p-4">
+      <div className="relative h-full flex flex-col justify-between p-5">
 
         {card.tag && (
-          <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/20 backdrop-blur text-dark text-xs w-fit">
+          <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full 
+          bg-white/15 backdrop-blur 
+          text-white text-xs font-medium w-fit shadow-sm">
             <Sparkles className="w-3 h-3" />
             {card.tag}
           </div>
@@ -105,17 +109,17 @@ const PromoCard: React.FC<{
 
         <div className="space-y-1 mt-auto">
 
-          <h3 className="text-white font-bold text-sm sm:text-base leading-tight line-clamp-2 break-words">
+          <h3 className="text-white font-bold text-base leading-tight line-clamp-2 break-words">
             {card.title}
           </h3>
 
           {card.subtitle && (
-            <p className="text-white/90 text-xs sm:text-sm line-clamp-1">
+            <p className="text-white/90 text-sm line-clamp-1">
               {card.subtitle}
             </p>
           )}
 
-          <div className="flex items-center gap-1 text-white text-xs font-semibold">
+          <div className="flex items-center gap-1 text-white text-xs font-semibold pt-1">
             Explore
             <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
           </div>
@@ -127,7 +131,7 @@ const PromoCard: React.FC<{
 };
 
 // =============================================================================
-// HERO PANEL
+// MAIN HERO PANEL (ENTERPRISE REFACTORED)
 // =============================================================================
 
 const MainHeroPanel: React.FC<{
@@ -148,12 +152,12 @@ const MainHeroPanel: React.FC<{
   return (
     <div
       className="
-      relative overflow-hidden rounded-2xl
+      relative overflow-hidden rounded-3xl
       aspect-[4/5] sm:aspect-[4/3] lg:aspect-[3/2] xl:aspect-[16/9]
       flex flex-col justify-between
-      shadow-lg hover:shadow-2xl
+      shadow-md hover:shadow-xl
       transition-all duration-500
-      group
+      group bg-white
       "
     >
       <Image
@@ -165,23 +169,24 @@ const MainHeroPanel: React.FC<{
         sizes="(max-width:1024px)100vw,66vw"
       />
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/35 to-transparent" />
 
-      <div className="relative h-full flex flex-col justify-between p-6 lg:p-8">
+      <div className="relative h-full flex flex-col justify-between p-8 lg:p-10">
 
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/20 text-dark text-xs w-fit">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur border border-white/20 
+        text-white text-xs font-medium w-fit shadow-sm">
           <TrendingUp className="w-4 h-4" />
           Featured Collection
         </div>
 
         <div className="space-y-4 max-w-xl">
 
-          <h1 className="text-3xl lg:text-4xl xl:text-5xl font-black text-white leading-tight">
+          <h1 className="text-4xl lg:text-5xl xl:text-6xl font-black text-white leading-tight">
             {title}
           </h1>
 
           {subtitle && (
-            <p className="text-white/90 text-base lg:text-lg line-clamp-3">
+            <p className="text-white/90 text-lg lg:text-xl leading-relaxed line-clamp-3">
               {subtitle}
             </p>
           )}
@@ -191,7 +196,7 @@ const MainHeroPanel: React.FC<{
               <button
                 className="
                 inline-flex items-center gap-2
-                bg-white text-gray-900 font-bold
+                bg-white text-gray-900 font-bold shadow-sm
                 px-6 py-3 rounded-full
                 hover:bg-gray-100
                 transition
@@ -210,7 +215,7 @@ const MainHeroPanel: React.FC<{
 };
 
 // =============================================================================
-// HERO GRID
+// HERO GRID (NO LOGIC CHANGES — ONLY UI REFINEMENT)
 // =============================================================================
 
 const HeroGrid: React.FC<HeroGridProps> = ({
@@ -226,7 +231,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
   const allCards = [...side_cards, ...bottom_cards];
 
   return (
-    <section className="pt-[72px] lg:py-8">
+    <section className="pt-[72px] lg:py-10">
 
       <div className="max-w-[1600px] mx-auto px-4 lg:px-6">
 
@@ -242,8 +247,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
             image={main_image}
           />
 
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             {allCards.map((card) => (
               <PromoCard key={card.id} card={card} variant="side" />
             ))}
@@ -253,9 +257,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
 
         {/* DESKTOP */}
 
-        <div className="hidden lg:grid grid-cols-12 gap-6">
-
-          {/* HERO */}
+        <div className="hidden lg:grid grid-cols-12 gap-8">
 
           <div className="col-span-8">
             <MainHeroPanel
@@ -267,10 +269,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
             />
           </div>
 
-          {/* SIDE CARDS */}
-
           <div className="col-span-4 grid grid-cols-2 gap-6">
-
             {side_cards.slice(0,4).map((card) => (
               <PromoCard
                 key={card.id}
@@ -278,13 +277,9 @@ const HeroGrid: React.FC<HeroGridProps> = ({
                 variant="side"
               />
             ))}
-
           </div>
 
-          {/* BOTTOM CARDS */}
-
           <div className="col-span-12 grid grid-cols-4 gap-6">
-
             {bottom_cards.slice(0,4).map((card) => (
               <PromoCard
                 key={card.id}
@@ -292,7 +287,6 @@ const HeroGrid: React.FC<HeroGridProps> = ({
                 variant="bottom"
               />
             ))}
-
           </div>
 
         </div>

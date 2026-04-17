@@ -105,11 +105,11 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
         className="
         flex items-center justify-between
         p-3 border border-gray-200 dark:border-gray-700 rounded-2xl
-        bg-white dark:bg-gray-900 shadow-sm dark:shadow-none
+        bg-white dark:bg-[#18181f] shadow-sm dark:shadow-none
         hover:shadow-xl dark:hover:shadow-lg
         transition-shadow duration-300
     h-full
-    "
+      "
       >
 
         {/* Product image container */}
@@ -170,13 +170,10 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
 
   return (
     <section className="bg-transparent py-4 my-4">
-      <div className="w-full max-w-[2000px] mx-auto px-4 sm:px-6 lg:px-8">
-
-        {/* Section header */}
-        <div className="flex items-center gap-3 mb-6 pr-2 border-r-4 border-rose-500 rounded-sm">
-          <SectionLogo />
-
-          <h2 className="text-xl md:text-2xl font-black text-gray-800 dark:text-gray-100 tracking-tight">
+      <div className="w-full max-w-[2000px] mx-auto px-5 sm:px-7 lg:px-9">
+        {/* Header without logo */}
+        <div className="flex items-center justify-between mb-8 pr-3 border-r-4 border-rose-500 rounded-sm">
+          <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-950 dark:text-gray-100">
             {title}
           </h2>
         </div>

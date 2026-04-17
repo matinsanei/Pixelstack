@@ -45,7 +45,7 @@ export default function MainLayout({
         </div>
       )}
       
-      <main className="min-h-screen bg-white dark:bg-gray-950 transition-colors duration-300">
+      <main className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
         {children}
       </main>
       

@@ -264,7 +264,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>
       <header
-        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/95 dark:bg-gray-950/95 border-b border-gray-200/80 dark:border-gray-800/80 shadow-sm dark:shadow-gray-950/50 transition-all duration-300"
+        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/70 dark:bg-[#0c0c0e]/90 border-b border-white/10 dark:border-white/10 shadow-sm shadow-black/30 dark:shadow-black/50 transition-all duration-300"
         style={{
           ...headerStyle,
           borderWidth: 0,

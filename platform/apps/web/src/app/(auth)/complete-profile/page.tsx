@@ -70,7 +70,7 @@ const CompleteProfileFormContent: React.FC = () => {
   return (
     <main className="min-h-screen flex" dir="ltr">
       {/* Left Side - Image */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-gray-900">
+      <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
         <Image
           src="/auth-bg.jpg"
           alt="Complete profile background"
@@ -78,89 +78,89 @@ const CompleteProfileFormContent: React.FC = () => {
           className="object-cover opacity-80"
           priority
         />
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 to-purple-600/20" />
+        <div className="absolute inset-0 bg-gradient-to-br from-purple-500/20 to-purple-700/20" />
         
         {/* Overlay Content */}
-        <div className="relative z-10 flex flex-col justify-between p-12 text-white">
+        <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
           <div>
-            <Link href="/" className="inline-flex items-center gap-2 text-white hover:text-blue-200 transition-colors">
+            <Link href="/" className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors">
               <FiArrowLeft size={20} />
               <span className="font-semibold">Back to home</span>
             </Link>
           </div>
 
           <div className="max-w-md">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 backdrop-blur-sm rounded-full mb-6">
-              <FiUser size={40} />
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-[#18181f] border border-white/10 rounded-full mb-6">
+              <FiUser size={40} className="text-gray-300" />
             </div>
-            <h1 className="text-5xl font-bold mb-6 leading-tight">
+            <h1 className="text-5xl font-bold mb-6 leading-tight text-white">
               Almost there!
             </h1>
-            <p className="text-xl text-gray-200 leading-relaxed">
+            <p className="text-xl text-gray-300 leading-relaxed">
               Just one more step to complete your profile and access your enterprise dashboard
             </p>
             
             <div className="mt-12 space-y-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center">
-                  <FiCheckCircle size={24} />
+                <div className="w-12 h-12 bg-[#18181f] border border-white/10 rounded-xl flex items-center justify-center">
+                  <FiCheckCircle size={24} className="text-gray-300" />
                 </div>
                 <div>
-                  <div className="font-semibold">Unique Username</div>
+                  <div className="font-semibold text-white">Unique Username</div>
                   <div className="text-sm text-gray-300">Choose your identity</div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center">
-                  <FiCheckCircle size={24} />
+                <div className="w-12 h-12 bg-[#18181f] border border-white/10 rounded-xl flex items-center justify-center">
+                  <FiCheckCircle size={24} className="text-gray-300" />
                 </div>
                 <div>
-                  <div className="font-semibold">Instant Access</div>
+                  <div className="font-semibold text-white">Instant Access</div>
                   <div className="text-sm text-gray-300">Get started immediately</div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center">
-                  <FiCheckCircle size={24} />
+                <div className="w-12 h-12 bg-[#18181f] border border-white/10 rounded-xl flex items-center justify-center">
+                  <FiCheckCircle size={24} className="text-gray-300" />
                 </div>
                 <div>
-                  <div className="font-semibold">Full Features</div>
+                  <div className="font-semibold text-white">Full Features</div>
                   <div className="text-sm text-gray-300">Access all platform capabilities</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="text-sm text-gray-400">
+          <div className="text-sm text-gray-500">
             © {new Date().getFullYear()} PixelStack. All rights reserved.
           </div>
         </div>
       </div>
 
       {/* Right Side - Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-gray-50 dark:bg-gray-950">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#101015]">
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="lg:hidden mb-8 text-center">
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">PixelStack</h1>
-            <p className="text-gray-600 dark:text-gray-400 mt-2">Enterprise E-Commerce</p>
+            <h1 className="text-3xl font-bold text-white">PixelStack</h1>
+            <p className="text-gray-400 mt-2">Enterprise E-Commerce</p>
           </div>
 
           {/* Form Card */}
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-8 border border-gray-200 dark:border-gray-800">
+          <div className="bg-[#141419] rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] p-8 border border-white/10">
             <div className="text-center mb-8">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 dark:bg-blue-900/30 rounded-full mb-4">
-                <FiUser size={32} className="text-blue-600 dark:text-blue-400" />
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-900/30 rounded-full mb-4">
+                <FiUser size={32} className="text-purple-400" />
               </div>
-              <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Complete your profile</h2>
-              <p className="text-gray-600 dark:text-gray-400">
+              <h2 className="text-3xl font-bold text-white mb-2">Complete your profile</h2>
+              <p className="text-gray-400">
                 Choose a unique username to get started
               </p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label htmlFor="username" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-2">
                   Username
                 </label>
                 <input
@@ -169,23 +169,23 @@ const CompleteProfileFormContent: React.FC = () => {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Enter your username"
-                  className="w-full px-4 py-3 rounded-xl bg-white dark:bg-gray-800
-                           border border-gray-300 dark:border-gray-700
-                           text-gray-900 dark:text-white placeholder-gray-500
-                           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                  className="w-full px-4 py-3 rounded-xl bg-[#18181f]
+                           border border-white/10
+                           text-gray-100 placeholder-gray-500
+                           focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
                            transition-all"
                   required
                   autoFocus
                 />
-                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-2 text-xs text-gray-500">
                   Use letters, numbers, and underscores only
                 </p>
               </div>
 
               <button
                 type="submit"
-                className="w-full rounded-xl py-3 px-4 bg-blue-600 hover:bg-blue-700
-                         text-white font-semibold shadow-lg hover:shadow-xl
+                className="w-full rounded-xl py-3 px-4 bg-purple-600 hover:bg-purple-700
+                         text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)]
                          transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={isLoading}
               >
@@ -205,15 +205,15 @@ const CompleteProfileFormContent: React.FC = () => {
           </div>
 
           {/* Footer Links */}
-          <div className="mt-8 text-center text-sm text-gray-600 dark:text-gray-400">
+          <div className="mt-8 text-center text-sm text-gray-500">
             <div className="flex items-center justify-center gap-6">
-              <Link href="/privacy" className="hover:text-gray-900 dark:hover:text-white transition-colors">
+              <Link href="/privacy" className="text-purple-400 hover:underline font-medium transition-colors">
                 Privacy
               </Link>
-              <Link href="/terms" className="hover:text-gray-900 dark:hover:text-white transition-colors">
+              <Link href="/terms" className="text-purple-400 hover:underline font-medium transition-colors">
                 Terms
               </Link>
-              <Link href="/help" className="hover:text-gray-900 dark:hover:text-white transition-colors">
+              <Link href="/help" className="text-purple-400 hover:underline font-medium transition-colors">
                 Help
               </Link>
             </div>
@@ -227,10 +227,10 @@ const CompleteProfileFormContent: React.FC = () => {
 const CompleteProfilePage: React.FC = () => {
   return (
     <Suspense fallback={
-      <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950">
+      <div className="flex items-center justify-center min-h-screen bg-[#101015]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Loading...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-4 border-purple-500 border-t-transparent mx-auto mb-4"></div>
+          <p className="text-gray-400">Loading...</p>
         </div>
       </div>
     }>

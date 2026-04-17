@@ -50,12 +50,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     );
   };
 
-  // Reserved effect hook for scroll-related interactions if needed in future
-  useEffect(() => {
-    // Scroll-related behavior intentionally disabled
-  }, []);
-
-  // Detect system theme preference changes
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     setIsDarkMode(mediaQuery.matches);
@@ -120,31 +114,33 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
         zIndex: 100,
       }}
     >
-      {/* Multi-layer liquid glass visual system */}
+      {/* Multi-layer glass visual layers */}
       <div className="absolute inset-0 rounded-[20px] pointer-events-none z-0 overflow-hidden">
         {/* Primary gradient layer */}
         <div
           className="absolute inset-0 rounded-[20px]"
           style={{
-            background: isDarkMode
+            backgroundImage: isDarkMode
               ? "linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.1) 100%)"
               : "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.6) 100%)",
           }}
         />
 
-        {/* Subtle shimmer animation */}
+        {/* ✅ Fixed shimmer animation (no style conflict now) */}
         <div
           className="absolute inset-0 rounded-[20px] opacity-40"
           style={{
-            background: isDarkMode
+            backgroundImage: isDarkMode
               ? "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.1) 50%, transparent 75%)"
               : "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.6) 50%, transparent 75%)",
             backgroundSize: "200% 100%",
+            backgroundRepeat: "no-repeat",
+            backgroundPosition: "0 0",
             animation: "shimmer-effect 3s infinite linear",
           }}
         />
 
-        {/* Top highlight edge */}
+        {/* Decorative edges */}
         <div
           className="absolute top-0 left-0 right-0 h-[1px] rounded-t-[20px]"
           style={{
@@ -153,8 +149,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)",
           }}
         />
-
-        {/* Bottom shadow edge */}
         <div
           className="absolute bottom-0 left-0 right-0 h-[1px] rounded-b-[20px]"
           style={{
@@ -163,8 +157,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(90deg, transparent, rgba(0,0,0,0.08), transparent)",
           }}
         />
-
-        {/* Side glow accents */}
         <div
           className="absolute top-0 bottom-0 left-0 w-[1px] rounded-l-[20px]"
           style={{
@@ -173,7 +165,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
               : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)",
           }}
         />
-
         <div
           className="absolute top-0 bottom-0 right-0 w-[1px] rounded-r-[20px]"
           style={{
@@ -183,23 +174,13 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
 
-        {/* Frosted glass texture */}
+        {/* Sub-noise and reflection */}
         <div
           className="absolute inset-0 opacity-[0.15] mix-blend-overlay rounded-[20px]"
           style={{
             backgroundImage:
               'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'200\'><filter id=\'noise\'><feTurbulence type=\'fractalNoise\' baseFrequency=\'0.9\' numOctaves=\'4\' stitchTiles=\'stitch\'/></filter><rect width=\'100%\' height=\'100%\' filter=\'url(%23noise)\' opacity=\'1\'/></svg>")',
             backgroundSize: "128px 128px",
-          }}
-        />
-
-        {/* Inner light reflection */}
-        <div
-          className="absolute inset-0 rounded-[20px]"
-          style={{
-            boxShadow: isDarkMode
-              ? "inset 0 1px 2px rgba(255,255,255,0.1), inset 0 -1px 2px rgba(0,0,0,0.3)"
-              : "inset 0 1px 2px rgba(255,255,255,0.8), inset 0 -1px 2px rgba(0,0,0,0.05)",
           }}
         />
       </div>
@@ -215,8 +196,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
             onTouchStart={() => setTouchedItem(link.path)}
             onTouchEnd={() => setTouchedItem(null)}
             className={`
-              relative z-10 flex items-center justify-center
-              w-12 h-12 rounded-2xl
+              relative z-10 flex items-center justify-center w-12 h-12 rounded-2xl
               transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
               hover:scale-105 active:scale-95 group overflow-hidden
               ${touchedItem === link.path ? "scale-95" : ""}
@@ -233,7 +213,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
             style={
               isActive
                 ? {
-                    background: isDarkMode
+                    backgroundImage: isDarkMode
                       ? "linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.08) 100%)"
                       : "linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.75) 100%)",
                     backdropFilter: "blur(12px)",
@@ -268,7 +248,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
                   }
                 `}
               />
-
               {link.path === "/cart" && cartItemsCount > 0 && (
                 <span className="absolute -top-1.5 -right-2 bg-blue-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-[0_1px_5px_rgba(59,130,246,0.5)] animate-pulse">
                   {cartItemsCount > 99 ? "99+" : cartItemsCount}

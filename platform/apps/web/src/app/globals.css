@@ -56,13 +56,7 @@ body {
     linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
 }
 
-/* Fonts */
-@font-face {
-  font-family: 'Estedad';
-  src: url('/fonts/Estedad-Variable.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-}
+
 
 /* Base styles defined in tailwind.css */
 @layer base {
@@ -110,10 +104,9 @@ body {
   body {
     @apply bg-background text-text-primary transition-colors duration-300;
     /* Smooth color transition when switching themes */
-    font-family: 'Estedad', sans-serif !important;
     font-feature-settings: 'rlig' 1, 'calt' 1;
-    direction: rtl;
-
+    direction: ltr;
+  
     /* Font smoothing for improved rendering across browsers */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -133,7 +126,6 @@ body {
   h5,
   h6 {
     @apply font-semibold leading-tight;
-    font-family: 'Estedad', sans-serif !important;
   }
 
   h1 {

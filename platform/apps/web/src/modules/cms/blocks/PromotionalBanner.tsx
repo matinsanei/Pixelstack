@@ -64,7 +64,7 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
           {/* Content container */}
           <div
             className="relative z-10 rounded-3xl border px-6 py-10 shadow-2xl md:px-12 md:py-14
-            bg-white/35 dark:bg-gray-900/35
+            bg-white/35 dark:bg-white/10
             border-white/30 dark:border-white/10"
             style={{
               backdropFilter: "blur(30px) saturate(160%)",
@@ -72,11 +72,11 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
               boxShadow: "0 12px 50px rgba(0,0,0,0.28)",
             }}
           >
-            <h2 className="animate-fade-in mb-4 text-3xl font-extrabold text-gray-900 dark:text-white opacity-0 md:text-5xl">
+            <h2 className="animate-fade-in mb-4 text-3xl font-extrabold text-gray-100 dark:text-white opacity-0 md:text-5xl">
               {title}
             </h2>
 
-            <p className="animate-fade-in animation-delay-100 mb-8 text-lg text-gray-700 dark:text-gray-200 opacity-0 md:text-xl">
+            <p className="animate-fade-in animation-delay-100 mb-8 text-lg text-gray-200 dark:text-gray-200 opacity-0 md:text-xl">
               {subtitle}
             </p>
 

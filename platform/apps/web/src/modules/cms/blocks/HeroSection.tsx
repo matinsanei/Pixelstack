@@ -227,7 +227,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
   const [emblaRef, emblaApi] = useEmblaCarousel(
     { 
       loop: true, 
-      direction: 'rtl',
+      direction: 'ltr',
       skipSnaps: false,
     },
     [Autoplay({ delay: 8000, stopOnInteraction: false })]
