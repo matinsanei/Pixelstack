@@ -40,7 +40,11 @@ class MockWorker {
 
 // Mock global Worker
 (globalThis as any).Worker = MockWorker;
-(globalThis as any).navigator = { hardwareConcurrency: 4 };
+Object.defineProperty(globalThis, 'navigator', {
+  value: { hardwareConcurrency: 4 },
+  writable: true,
+  configurable: true,
+});
 
 describe('WebWorkerManager', () => {
   let manager: WebWorkerManager;

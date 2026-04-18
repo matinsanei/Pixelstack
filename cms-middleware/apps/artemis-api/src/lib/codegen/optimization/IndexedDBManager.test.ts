@@ -252,15 +252,18 @@ class MockRequest {
 };
 
 // Mock navigator.storage
-(globalThis as any).navigator = {
-  ...(globalThis as any).navigator,
-  storage: {
-    estimate: async () => ({
-      usage: 1024 * 1024 * 50, // 50 MB
-      quota: 1024 * 1024 * 1024, // 1 GB
-    }),
+Object.defineProperty(globalThis, 'navigator', {
+  value: {
+    storage: {
+      estimate: async () => ({
+        usage: 1024 * 1024 * 50, // 50 MB
+        quota: 1024 * 1024 * 1024, // 1 GB
+      }),
+    },
   },
-};
+  writable: true,
+  configurable: true,
+});
 
 describe('IndexedDBManager', () => {
   let manager: IndexedDBManager;
