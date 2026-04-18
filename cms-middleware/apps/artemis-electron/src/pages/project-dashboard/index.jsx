@@ -101,7 +101,7 @@ const ProjectDashboard = () => {
                   </div>
                   <div>
                     <h1 className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight">
-                      PixelStack Enterprise
+                      PixelStack Enterprise Artemis
                     </h1>
                     <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
                       Plugin-Driven Development Environment • v3.2.1
