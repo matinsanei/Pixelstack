@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import PluginInstaller from '../index';
 import artemisAPI from '../../../services/api';
 
@@ -12,20 +12,8 @@ vi.mock('../../../services/api', () => ({
   },
 }));
 
-// Mock window.history and location
-const mockBack = vi.fn();
-Object.defineProperty(window, 'history', {
-  value: { back: mockBack },
-  writable: true,
-});
-
-Object.defineProperty(window, 'location', {
-  value: { href: '' },
-  writable: true,
-});
-
 const renderWithRouter = (component: React.ReactElement) => {
-  return render(<BrowserRouter>{component}</BrowserRouter>);
+  return render(<MemoryRouter>{component}</MemoryRouter>);
 };
 
 describe('PluginInstaller', () => {

@@ -8,6 +8,14 @@ import path from "path";
 export default defineConfig({
   // PixelStack SDUI - Web only (no Electron)
   base: '/',
+
+  // Test configuration (vitest)
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'src/**/__tests__/**/*.{ts,tsx}'],
+  },
   
   // Build configuration optimized for production
   build: {
