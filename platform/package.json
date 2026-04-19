@@ -1,11 +1,17 @@
 {
   "name": "ghaem-plastic-monorepo",
   "private": true,
+
+  "_comment_packageManager": "pnpm@10.20.0+sha512.cf9998222162dd85864d0a8102e7892e7ba4ceadebbf5a31f9c2fce48dfce317a9c53b9f6464d1ef9042cba2e02ae02a9f7c143a2b438cd93c91840f0192b9dd",
+
   "scripts": {
-    "dev": "node scripts/launch.js && concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\"  \"wait-on tcp:1337 && pnpm --filter api dev\" \"wait-on tcp:3000 && pnpm --filter web dev\" \"wait-on tcp:3000 && pnpm --filter admin-vip start\"",
-    "build": "pnpm --filter web build && pnpm --filter admin-vip build ",
-    "start": "concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\"  \"pnpm --filter api start\" \"pnpm --filter web start\" \"pnpm --filter admin-vip serve\""
+    "dev": "node scripts/launch.js && concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\" \"wait-on tcp:1337 && pnpm --filter api dev\" \"wait-on tcp:3000 && pnpm --filter web dev\" \"wait-on tcp:3000 && pnpm --filter admin-vip start\"",
+
+    "build": "pnpm --filter web build && pnpm --filter admin-vip build",
+
+    "start": "concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\" \"pnpm --filter api start\" \"pnpm --filter web start\" \"pnpm --filter admin-vip serve\""
   },
+
   "devDependencies": {
     "boxen": "^8.0.1",
     "chalk": "^5.5.0",
@@ -16,9 +22,15 @@
     "ora": "^8.2.0",
     "wait-on": "^8.0.4"
   },
-  "packageManager": "pnpm@10.20.0+sha512.cf9998222162dd85864d0a8102e7892e7ba4ceadebbf5a31f9c2fce48dfce317a9c53b9f6464d1ef9042cba2e02ae02a9f7c143a2b438cd93c91840f0192b9dd",
+
   "dependencies": {
     "drizzle-orm": "^0.44.7",
     "pg": "^8.16.3"
+  },
+
+  "pnpm": {
+    "overrides": {
+      "axios": "1.11.0"
+    }
   }
 }

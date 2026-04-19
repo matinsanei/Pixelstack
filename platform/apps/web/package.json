@@ -40,8 +40,11 @@
     "embla-carousel-autoplay": "^8.1.8",
     "embla-carousel-react": "^8.1.8",
     "html-react-parser": "^5.1.10",
+    "immer": "^11.1.4",
     "jose": "^6.0.12",
     "lucide-react": "^0.484.0",
+    "mermaid": "^10.9.5",
+    "nanoid": "^5.1.7",
     "next": "^16.0.0",
     "rc-slider": "^10.6.0",
     "react": "^19.2.0",
@@ -57,7 +60,8 @@
     "tailwindcss-elevation": "^2.0.0",
     "tailwindcss-fluid-type": "^2.0.7",
     "uuid": "^9.0.1",
-    "zod": "^4.0.15"
+    "zod": "^4.0.15",
+    "zustand": "^5.0.12"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
