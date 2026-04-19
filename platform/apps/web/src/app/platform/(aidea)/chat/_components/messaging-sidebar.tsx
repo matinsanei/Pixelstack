@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { SidebarSection, Conversation, UserStatus } from "./conversation-types";
 
+type ChannelConv = Extract<Conversation, { type: "channel" }>;
+
 // ─── Mock Data ────────────────────────────────────────────────
 const MOCK_SECTIONS: SidebarSection[] = [
   {
@@ -382,10 +384,9 @@ function Avatar({
     </div>
   );
 }
-
 // ─── Channel Icon ─────────────────────────────────────────────
-function ChannelIcon({ type }: { type: Conversation["channelType"] }) {
-  const color = "rgba(255,255,255,0.4)";
+function ChannelIcon({ type }: { type: ChannelConv["channelType"] }) {
+    const color = "rgba(255,255,255,0.4)";
   switch (type) {
     case "announcement":
       return (
@@ -633,8 +634,8 @@ function SidebarItem({
             )}
 
             {/* DM / Group / AI label */}
-            {(isDM || isAI || item.type === "group") && (
-              <>
+{["dm", "ai", "group"].includes(item.type) && (
+                <>
                 <span
                   style={{
                     fontSize: "13px",
@@ -669,8 +670,8 @@ function SidebarItem({
           </div>
 
           {/* Row 2: Last message preview */}
-          {(isDM || item.type === "group") && item.lastMessage && (
-            <span
+          {["dm", "group"].includes(item.type) && item.lastMessage && (
+               <span
               style={{
                 fontSize: "12px",
                 color: "rgba(255,255,255,0.35)",

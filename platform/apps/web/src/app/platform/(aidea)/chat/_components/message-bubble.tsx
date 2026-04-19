@@ -227,7 +227,7 @@ export default function MessageBubble({
                 gap: '2px',
                 height: '28px',
               }}>
-                {message.voiceMessage.waveform.slice(0, 30).map((amp, i) => {
+                {(message.voiceMessage.waveform ?? []).slice(0, 30).map((amp: number, i: number) => {
                   const progress = message.voiceMessage 
                     ? (voiceProgress / message.voiceMessage.duration) * 30 
                     : 0;
@@ -332,7 +332,7 @@ export default function MessageBubble({
             gap: '4px',
             marginTop: '4px',
           }}>
-            {message.edited && (
+            {message.editedAt && (
               <span style={{
                 fontSize: '10px',
                 color: isOwn ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.35)',
@@ -344,7 +344,7 @@ export default function MessageBubble({
               fontSize: '11px',
               color: isOwn ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.35)',
             }}>
-              {formatTime(message.timestamp)}
+{message.timestamp && formatTime(new Date(message.timestamp))}
             </span>
             
             {/* Send status icon (فقط برای پیام‌های خودمون) */}
@@ -372,7 +372,7 @@ export default function MessageBubble({
               <button
                 key={reaction.emoji}
                 onClick={() => onReact(message.id, reaction.emoji)}
-                title={reaction.users.join(', ')}
+                title={reaction.userIds.join(', ')}
                 style={{
                   background: reaction.userIds.includes('currentUser') 
                     ? 'rgba(99,102,241,0.25)' 
@@ -404,7 +404,7 @@ export default function MessageBubble({
 
         {/* Read Receipts (فقط برای پیام‌های خودمون) */}
         {isOwn && message.status === 'read' && (
-          <ReadReceipts receipts={message.readReceipts} />
+            <ReadReceipts receipts={message.readReceipts ?? []} />
         )}
       </div>
 

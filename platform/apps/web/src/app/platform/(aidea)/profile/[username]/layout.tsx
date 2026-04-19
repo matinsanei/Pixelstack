@@ -37,12 +37,12 @@ export default function ProfileLayout({
   params,
 }: {
   children: React.ReactNode;
-  params: { username: string };
+  params: any; // 🚨 فقط راه موقتی
 }) {
   const pathname = usePathname();
   const user = MOCK_PROFILE_USER;
   const base = `/profile/${params.username}`;
-
+  
   return (
     // Main background is dark gray (gray-950)
     <div className="min-h-screen bg-[#0c0c0e] text-white">

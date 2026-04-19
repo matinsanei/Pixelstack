@@ -5,6 +5,23 @@ export type MessageType = 'text' | 'image' | 'file' | 'voice' | 'code' | 'system
 export type ConversationType = 'dm' | 'channel' | 'ai' | 'group';
 export type UserStatus = 'online' | 'away' | 'busy' | 'offline';
 export type ChannelType = 'public' | 'private' | 'announcement';
+export interface DMMessage extends Omit<Message, "replyTo"> {
+  senderName: string;
+  senderAvatar?: string | null;
+  timestamp: string | Date;
+  deleted?: boolean;
+  isPinned?: boolean;
+  readReceipts?: ReadReceipt[];
+
+  // مدل جدید و صحیح که reply-preview.tsx انتظار دارد
+  replyTo?: {
+    id: string;
+    content: string;
+    senderName: string;
+    type: "text" | "voice" | "image" | "file";
+  };
+}
+
 
 export interface ReadReceipt {
   userId: string;
@@ -13,6 +30,12 @@ export interface ReadReceipt {
   readAt: Date;
 }
 
+export interface VoiceMessage {
+  id: string;
+  url: string;
+  duration: number;
+  waveform: number[];
+}
 
 
 export interface User {
@@ -57,7 +80,7 @@ export interface Message {
   editedAt?: string;
   createdAt: string;
   isAI?: boolean;
-  
+  voiceMessage?: VoiceMessage;
   codeLanguage?: string;
   metadata?: Record<string, unknown>;
 }

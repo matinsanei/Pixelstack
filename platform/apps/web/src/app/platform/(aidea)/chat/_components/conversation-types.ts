@@ -60,6 +60,25 @@ export interface LinkPreview {
 
 
 // ───────── Message ─────────
+function isDMConversation(c: Conversation): c is DMConversation {
+  return c.type === "dm";
+}
+
+function isAIConversation(c: Conversation): c is AIConversation {
+  return c.type === "ai";
+}
+
+function isGroupConversation(c: Conversation): c is GroupConversation {
+  return c.type === "group";
+}
+
+function isChannelConversation(c: Conversation): c is ChannelConversation {
+  return c.type === "channel";
+}
+
+function isDiscussionConversation(c: Conversation): c is DiscussionConversation {
+  return c.type === "discussion";
+}
 
 export interface Message {
   id: string;

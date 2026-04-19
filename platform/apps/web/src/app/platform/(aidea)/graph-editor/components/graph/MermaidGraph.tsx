@@ -5,9 +5,32 @@ import { GraphData } from '../../types/graph.types';
 interface MermaidGraphProps {
   data: GraphData;
 }
+// --- helper to convert GraphData to mermaid string ---
+function convertGraphDataToMermaid(data: GraphData): string {
+  if (!data.nodes || !data.edges) return '';
+
+  // basic directional flowchart
+  let mermaid = 'graph TD;\n';
+
+  for (const node of data.nodes) {
+    mermaid += `  ${node.id}["${node.label}"];\n`;
+  }
+
+  for (const edge of data.edges) {
+    mermaid += `  ${edge.from} --> ${edge.to};\n`;
+  }
+
+  return mermaid;
+}
 
 export const MermaidGraph: React.FC<MermaidGraphProps> = ({ data }) => {
-  const { containerRef, isRendering, error } = useMermaid(data);
+  const diagram = convertGraphDataToMermaid(data);
+
+const { svgContent, isRendering, error, rerender } = useMermaid({
+  diagram,
+  containerId: `graph-${data.id}`,
+});
+
 
   return (
     <div style={{ 
@@ -77,7 +100,6 @@ export const MermaidGraph: React.FC<MermaidGraphProps> = ({ data }) => {
       ) : null}
 
       <div
-        ref={containerRef}
         className="mermaid-container"
         style={{
           width: '100%',
@@ -89,6 +111,7 @@ export const MermaidGraph: React.FC<MermaidGraphProps> = ({ data }) => {
           opacity: isRendering ? 0 : 1,
           transition: 'opacity 0.3s ease',
         }}
+        dangerouslySetInnerHTML={{ __html: svgContent }}
       />
 
       {/* Vignette overlay */}

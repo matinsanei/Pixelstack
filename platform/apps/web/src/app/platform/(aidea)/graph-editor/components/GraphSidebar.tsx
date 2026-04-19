@@ -11,7 +11,17 @@ const NODE_TYPE_COLORS: Record<NodeType, { bg: string; border: string; text: str
   ai:        { bg: 'bg-emerald-950/40',border: 'border-emerald-500/30',text: 'text-emerald-300',dot: 'bg-emerald-400'},
   milestone: { bg: 'bg-sky-950/40',    border: 'border-sky-500/30',    text: 'text-sky-300',    dot: 'bg-sky-400'    },
   risk:      { bg: 'bg-red-950/40',    border: 'border-red-500/30',    text: 'text-red-300',    dot: 'bg-red-400'    },
+
+  // new ones (placeholder colors)
+  entry:     { bg: 'bg-gray-950/40',   border: 'border-gray-500/30',   text: 'text-gray-300',   dot: 'bg-gray-400'   },
+  delivery:  { bg: 'bg-indigo-950/40', border: 'border-indigo-500/30', text: 'text-indigo-300', dot: 'bg-indigo-400' },
+  app:       { bg: 'bg-cyan-950/40',   border: 'border-cyan-500/30',   text: 'text-cyan-300',   dot: 'bg-cyan-400'   },
+  core:      { bg: 'bg-teal-950/40',   border: 'border-teal-500/30',   text: 'text-teal-300',   dot: 'bg-teal-400'   },
+  data:      { bg: 'bg-fuchsia-950/40',border: 'border-fuchsia-500/30',text: 'text-fuchsia-300',dot: 'bg-fuchsia-400'},
+  obs:       { bg: 'bg-slate-950/40', border: 'border-slate-500/30',  text: 'text-slate-300',  dot: 'bg-slate-400'  },
+  rust:      { bg: 'bg-orange-950/40', border: 'border-orange-500/30', text: 'text-orange-300', dot: 'bg-orange-400' },
 };
+
 
 const STATUS_STYLES = {
   active:    'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',

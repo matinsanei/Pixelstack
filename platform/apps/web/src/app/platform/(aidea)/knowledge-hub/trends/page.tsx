@@ -16,10 +16,10 @@ import {
 import { mockTrends } from '../_components/types';
 import { TrendCard } from '../_components/trend-card';
 
-// Types
 type MomentumFilter = 'All' | 'Rising' | 'Stable' | 'Declining';
 type SortOption = 'momentum' | 'mentions' | 'recent' | 'alphabetical';
 
+// Categories for filter
 const CATEGORIES = [
   'All',
   'Technology',
@@ -31,7 +31,7 @@ const CATEGORIES = [
   'Education',
 ];
 
-// Filter Chip
+// FilterChip Component
 function FilterChip({
   label,
   active,
@@ -112,58 +112,80 @@ export default function TrendsPage() {
   const [sortBy, setSortBy] = useState<SortOption>('momentum');
   const [showFilters, setShowFilters] = useState(false);
 
+  // FILTER + SEARCH + SORT
   const filteredTrends = useMemo(() => {
     let result = [...mockTrends];
 
+    // SEARCH — Trend does not have title, so use name
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(
         (t) =>
-          t.title.toLowerCase().includes(q) ||
+          t.name.toLowerCase().includes(q) ||
           t.description.toLowerCase().includes(q) ||
           t.tags.some((tag) => tag.toLowerCase().includes(q)),
       );
     }
 
+    // CATEGORY FILTER
     if (selectedCategory !== 'All') {
       result = result.filter((t) => t.category === selectedCategory);
     }
 
+    // MOMENTUM FILTER
     if (selectedMomentum !== 'All') {
       result = result.filter((t) => t.momentum === selectedMomentum);
     }
 
+    // SORTING
     switch (sortBy) {
-      case 'momentum':
+      case 'momentum': {
         const momentumOrder = { Rising: 3, Stable: 2, Declining: 1 };
-        result.sort((a, b) => momentumOrder[b.momentum] - momentumOrder[a.momentum]);
+        result.sort(
+          (a, b) => momentumOrder[b.momentum] - momentumOrder[a.momentum],
+        );
         break;
+      }
+
       case 'mentions':
-        result.sort((a, b) => b.mentions - a.mentions);
+        result.sort(
+          (a, b) =>
+            ((b as any).mentions || 0) - ((a as any).mentions || 0),
+        );
         break;
+
       case 'recent':
         result.sort(
           (a, b) =>
-            new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime(),
+            new Date((b as any).lastUpdated || 0).getTime() -
+            new Date((a as any).lastUpdated || 0).getTime(),
         );
         break;
+
       case 'alphabetical':
-        result.sort((a, b) => a.title.localeCompare(b.title));
+        result.sort((a, b) => a.name.localeCompare(b.name));
         break;
     }
 
     return result;
   }, [searchQuery, selectedCategory, selectedMomentum, sortBy]);
 
+  // STATS BOXES
   const stats = useMemo(() => {
     const rising = mockTrends.filter((t) => t.momentum === 'Rising').length;
     const stable = mockTrends.filter((t) => t.momentum === 'Stable').length;
     const declining = mockTrends.filter((t) => t.momentum === 'Declining').length;
-    const totalMentions = mockTrends.reduce((sum, t) => sum + t.mentions, 0);
+
+    // mentions may not exist → safe cast
+    const totalMentions = mockTrends.reduce(
+      (sum, t) => sum + ((t as any).mentions || 0),
+      0,
+    );
 
     return { rising, stable, declining, totalMentions };
   }, []);
 
+  // ACTIVE FILTER COUNT
   const activeFiltersCount = [
     selectedCategory !== 'All',
     selectedMomentum !== 'All',
@@ -177,6 +199,7 @@ export default function TrendsPage() {
 
   return (
     <div className="space-y-6">
+      
       {/* HEADER */}
       <div className="flex items-center justify-between">
         <div>
@@ -189,7 +212,7 @@ export default function TrendsPage() {
           </p>
         </div>
 
-        {/* Sort */}
+        {/* SORT DROPDOWN */}
         <div className="relative">
           <select
             value={sortBy}
@@ -205,7 +228,7 @@ export default function TrendsPage() {
         </div>
       </div>
 
-      {/* STATS */}
+      {/* STAT CARDS */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard icon={TrendingUp} label="Rising" value={stats.rising} color="bg-green-500" />
         <StatCard icon={Minus} label="Stable" value={stats.stable} color="bg-blue-500" />
@@ -218,7 +241,7 @@ export default function TrendsPage() {
         />
       </div>
 
-      {/* SEARCH */}
+      {/* SEARCH INPUT */}
       <div className="relative">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
         <input
@@ -238,7 +261,7 @@ export default function TrendsPage() {
         )}
       </div>
 
-      {/* FILTERS TOGGLE */}
+      {/* FILTER TOGGLE */}
       <div className="flex items-center justify-between">
         <button
           onClick={() => setShowFilters(!showFilters)}
@@ -278,6 +301,8 @@ export default function TrendsPage() {
       {/* FILTERS PANEL */}
       {showFilters && (
         <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 space-y-6">
+          
+          {/* CATEGORY */}
           <div>
             <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
               <Filter className="w-4 h-4" />
@@ -285,11 +310,17 @@ export default function TrendsPage() {
             </h3>
             <div className="flex flex-wrap gap-2">
               {CATEGORIES.map((cat) => (
-                <FilterChip key={cat} label={cat} active={selectedCategory === cat} onClick={() => setSelectedCategory(cat)} />
+                <FilterChip
+                  key={cat}
+                  label={cat}
+                  active={selectedCategory === cat}
+                  onClick={() => setSelectedCategory(cat)}
+                />
               ))}
             </div>
           </div>
 
+          {/* MOMENTUM */}
           <div>
             <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">Momentum</h3>
             <div className="flex flex-wrap gap-2">
@@ -299,10 +330,11 @@ export default function TrendsPage() {
               <FilterChip label="Declining" active={selectedMomentum === 'Declining'} onClick={() => setSelectedMomentum('Declining')} icon={TrendingDown} />
             </div>
           </div>
+
         </div>
       )}
 
-      {/* TRENDS GRID */}
+      {/* RESULTS */}
       {filteredTrends.length === 0 ? (
         <div className="text-center py-16">
           <div className="w-16 h-16 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -310,7 +342,10 @@ export default function TrendsPage() {
           </div>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">No trends found</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Try adjusting your filters or search query</p>
-          <button onClick={clearAllFilters} className="bg-purple-600 text-white text-sm font-semibold px-6 py-2.5 rounded-xl hover:bg-purple-700 transition-colors">
+          <button
+            onClick={clearAllFilters}
+            className="bg-purple-600 text-white text-sm font-semibold px-6 py-2.5 rounded-xl hover:bg-purple-700 transition-colors"
+          >
             Clear Filters
           </button>
         </div>
@@ -322,6 +357,7 @@ export default function TrendsPage() {
         </div>
       )}
 
+      {/* LOAD MORE */}
       {filteredTrends.length > 0 && (
         <div className="text-center pt-8">
           <button className="bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-semibold px-8 py-3 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-purple-400 hover:text-purple-600 transition-all">

@@ -106,7 +106,8 @@ export default function ArticlesPage() {
       result = result.filter(
         (a) =>
           a.title.toLowerCase().includes(q) ||
-          a.excerpt.toLowerCase().includes(q) ||
+          a.summary.toLowerCase().includes(q) ||
+
           a.author.name.toLowerCase().includes(q) ||
           a.tags.some((t) => t.toLowerCase().includes(q))
       );
