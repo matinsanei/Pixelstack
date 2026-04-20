@@ -136,31 +136,31 @@ export function metricsMiddleware() {
     httpRequestsInProgress.inc({ method: req.method, route });
 
     // Override res.end to capture metrics
-    const originalEnd = res.end;
-    res.end = function (...args: any[]) {
-      const duration = (Date.now() - start) / 1000; // Convert to seconds
+const originalEnd = res.end.bind(res);
 
-      // Record metrics
-      httpRequestTotal.inc({
-        method: req.method,
-        route,
-        status: res.statusCode,
-      });
+res.end = ((chunk?: any, encoding?: any, callback?: any) => {
+  const duration = (Date.now() - start) / 1000;
 
-      httpRequestDuration.observe(
-        {
-          method: req.method,
-          route,
-          status: res.statusCode,
-        },
-        duration
-      );
+  httpRequestTotal.inc({
+    method: req.method,
+    route,
+    status: res.statusCode,
+  });
 
-      httpRequestsInProgress.dec({ method: req.method, route });
+  httpRequestDuration.observe(
+    {
+      method: req.method,
+      route,
+      status: res.statusCode,
+    },
+    duration
+  );
 
-      // Call original end
-      return originalEnd.apply(res, args);
-    } as any;
+  httpRequestsInProgress.dec({ method: req.method, route });
+
+  return originalEnd(chunk, encoding, callback);
+}) as any;
+
 
     next();
   };
@@ -170,7 +170,7 @@ export function metricsMiddleware() {
 // Metrics Endpoint Handler
 // ===============================================
 
-export async function metricsHandler(req: Request, res: Response) {
+export async function metricsHandler(_req: Request, res: Response) {
   try {
     res.set('Content-Type', client.register.contentType);
     const metrics = await client.register.metrics();

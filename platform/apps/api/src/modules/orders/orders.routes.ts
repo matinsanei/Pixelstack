@@ -11,7 +11,7 @@ const router = express.Router();
 const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
 
 // Health check (no auth required)
-router.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+router.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date() }));
 
 router.use(authMiddleware);
 router.use(limiter);

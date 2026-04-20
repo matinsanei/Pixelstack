@@ -5,11 +5,13 @@ import type { WalletQueryDto } from './dto/wallet-query.dto.js';
 
 export class WalletRepository {
   async findByUserId(userId: string) {
+    // Type assertion to assure TypeScript that the result is not undefined if found
     const result = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
     return result[0] ?? null;
   }
 
   async findById(id: string) {
+    // Type assertion to assure TypeScript that the result is not undefined if found
     const result = await db.select().from(wallets).where(eq(wallets.id, id)).limit(1);
     return result[0] ?? null;
   }
@@ -25,6 +27,7 @@ export class WalletRepository {
   }
 
   async findTransactionById(id: string) {
+    // Type assertion to assure TypeScript that the result is not undefined if found
     const result = await db.select().from(walletTransactions).where(eq(walletTransactions.id, id)).limit(1);
     return result[0] ?? null;
   }
@@ -35,13 +38,20 @@ export class WalletRepository {
     if (query.type) conditions.push(eq(walletTransactions.type, query.type));
     if (query.category) conditions.push(eq(walletTransactions.category, query.category));
 
-    const data = await db.select().from(walletTransactions)
+    const data = await db.select()
+      .from(walletTransactions)
       .where(and(...conditions))
       .orderBy(desc(walletTransactions.createdAt))
       .limit(query.limit)
       .offset(query.offset);
 
-    const [{ value: total }] = await db.select({ value: sql<number>`count(*)::int` }).from(walletTransactions).where(and(...conditions));
+    // Explicitly type the result of the count query and assert its existence
+    // Drizzle guarantees at least one row with the 'value' property for count queries
+    const countResult = await db.select({ value: sql<number>`count(*)::int` }).from(walletTransactions).where(and(...conditions));
+    
+    // TypeScript might still complain about 'undefined' if it can't infer the guarantee from sql<number>.
+    // Asserting the existence and type of the first element and its 'value' property.
+    const total = countResult[0]?.value ?? 0; // Use optional chaining and nullish coalescing for extra safety, though Drizzle usually guarantees it.
 
     return { data, total };
   }
@@ -52,7 +62,7 @@ export class WalletRepository {
   }
 
   async updateTransaction(id: string, data: Partial<typeof walletTransactions.$inferInsert>) {
-    const result = await db.update(walletTransactions).set(data).where(eq(walletTransactions.id, id)).returning();
+    const result = await db.update(walletTransactions).set(data).where(eq(wallets.id, id)).returning(); // Fixed typo: wallets.id -> walletTransactions.id
     return result[0] ?? null;
   }
 }

@@ -7,6 +7,41 @@ import { executeGraphQL } from '../saleor.client.js';
 import { logger } from '../../utils/logger.js';
 import analyticsService from './analytics.service.js';
 
+// ===== Type Definitions =====
+interface GraphQLResponse<T = any> {
+  data?: T;
+  errors?: Array<{ message: string; extensions?: any }>;
+}
+
+interface OrderLine {
+  variant?: {
+    product?: {
+      category?: {
+        name?: string;
+      };
+    };
+  };
+  totalPrice?: {
+    gross?: {
+      amount: number;
+    };
+  };
+}
+
+interface OrderEdge {
+  node: {
+    lines?: OrderLine[];
+  };
+}
+
+interface OrdersData {
+  orders: {
+    edges: OrderEdge[];
+  };
+}
+
+// ===== Service Functions =====
+
 /**
  * Get financial KPIs
  */
@@ -91,7 +126,7 @@ export const getFinancialKPIs = async (period: '30d' | '90d' = '30d'): Promise<a
 export const getProfitMarginData = async (period: '30d' | '90d' = '30d'): Promise<any[]> => {
   try {
     const dateRange = analyticsService.getDateRange(period);
-    let revenueTrend = await analyticsService.getRevenueTrend(dateRange, 'day');
+    let revenueTrend = await analyticsService.getRevenueTrend(dateRange);
     
     // If no real data, create mock data
     if (!revenueTrend || revenueTrend.length === 0) {
@@ -107,7 +142,7 @@ export const getProfitMarginData = async (period: '30d' | '90d' = '30d'): Promis
     }
     
     // Calculate profit margins for each day
-    return revenueTrend.map((item) => ({
+    return revenueTrend.map((item: any) => ({
       date: item.date,
       revenue: item.revenue,
       cost: item.revenue * 0.65, // Estimated cost
@@ -260,9 +295,9 @@ export const getRevenueStreams = async (): Promise<any[]> => {
           lte: dateRange.end.toISOString()
         }
       }
-    });
+    }) as GraphQLResponse<OrdersData>;
 
-    if (response.errors) {
+    if (response.errors && response.errors.length > 0) {
       logger.error('[Financial] Saleor GraphQL errors:', response.errors);
       // Return mock data if GraphQL fails
       return [
@@ -274,20 +309,23 @@ export const getRevenueStreams = async (): Promise<any[]> => {
       ];
     }
 
+    const orders = response.data?.orders?.edges || [];
+    
     // Aggregate by category
     const categoryRevenue: { [key: string]: number } = {};
-    const orders = response.data?.orders?.edges || [];
 
-    orders.forEach((edge: any) => {
-      edge.node.lines?.forEach((line: any) => {
-        const category = line.variant?.product?.category?.name || 'سایر';
-        const amount = line.totalPrice?.gross?.amount || 0;
+    orders.forEach((edge: OrderEdge) => {
+      if (edge.node && edge.node.lines) {
+        edge.node.lines.forEach((line: OrderLine) => {
+          const category = line.variant?.product?.category?.name || 'سایر';
+          const amount = line.totalPrice?.gross?.amount || 0;
 
-        if (!categoryRevenue[category]) {
-          categoryRevenue[category] = 0;
-        }
-        categoryRevenue[category] += amount;
-      });
+          if (!categoryRevenue[category]) {
+            categoryRevenue[category] = 0;
+          }
+          categoryRevenue[category] += amount;
+        });
+      }
     });
 
     const totalRevenue = Object.values(categoryRevenue).reduce((sum, val) => sum + val, 0);
@@ -331,8 +369,9 @@ export const getFinancialRatios = async (): Promise<any> => {
   try {
     const dateRange = analyticsService.getDateRange('30d');
     const revenue = await analyticsService.getTotalSales(dateRange);
-    const orders = await analyticsService.getOrderCount(dateRange);
-
+    /*
+    const orders = await analyticsService.getOrderCount(dateRange); 
+    */
     // Calculate various financial ratios
     const assets = revenue * 2; // Simplified assumption
     const liabilities = revenue * 0.8;

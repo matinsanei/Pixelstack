@@ -1,5 +1,5 @@
-import { Request, Response, NextFunction } from 'express';
-import { redisClient } from '../services/cache.service';
+import type { Request, Response, NextFunction, RequestHandler } from 'express';
+import { redisClient } from '../services/cache.service.js';
 
 // ===============================================
 // Advanced Rate Limiter with Redis Sentinel
@@ -55,7 +55,7 @@ export class RateLimiter {
     return `ratelimit:ip:${ip}`;
   }
 
-  private defaultHandler(req: Request, res: Response): void {
+  private defaultHandler(_req: Request, res: Response): void {
     res.status(429).json({
       error: 'Too Many Requests',
       message: this.config.message,
@@ -89,16 +89,27 @@ export class RateLimiter {
         
         // Set expiry
         multi.expire(key, Math.ceil(this.config.windowMs / 1000));
-        
+
         const results = await multi.exec();
-        
+
+        // Handle null responses
         if (!results) {
-          console.error('[RateLimit] Redis multi command failed');
-          return next(); // Fail open (allow request)
+           console.error('[RateLimit] Redis multi returned null');
+           return next(); // fail open
         }
 
-        // Get count (result of ZCARD)
-        const count = results[1][1] as number;
+        // ZCARD result → second item in multi command pipeline
+        // Validate structure
+          const zcardResult = results[1];
+
+        if (!zcardResult || zcardResult[0] !== null) {
+         console.error('[RateLimit] ZCARD failed:', zcardResult?.[0]);
+         return next(); // fail open
+        }
+
+        // Extract count
+        const count = Number(zcardResult[1] ?? 0);
+
 
         // Set rate limit headers
         res.setHeader('X-RateLimit-Limit', this.config.max);
@@ -269,17 +280,20 @@ export async function isIPBlocked(ip: string): Promise<boolean> {
 /**
  * Middleware to block requests from blocked IPs
  */
-export function blockMiddleware() {
+
+export function blockMiddleware(): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     const ip = req.ip || req.connection.remoteAddress;
-    
+
     if (ip && await isIPBlocked(ip)) {
-      return res.status(403).json({
+      res.status(403).json({
         error: 'Forbidden',
         message: 'Your IP has been temporarily blocked due to suspicious activity.',
       });
+
+      return; // <-- الان تمام مسیرها return دارن
     }
-    
-    next();
+
+    return next(); // <-- return اضافه شد تا TS ایراد نگیره
   };
 }

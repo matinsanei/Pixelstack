@@ -116,7 +116,7 @@ const createApp = (): Express => {
   // Metrics tracking middleware
   app.use(metricsMiddleware());
 
-  app.use((req, res, next) => {
+  app.use((req, _res, next) => {
     logger.info(`[HTTP] ${req.method} ${req.url}`);
     next();
   });
@@ -143,7 +143,7 @@ const createApp = (): Express => {
 
   // User Facing Routes
   apiRouter.use('/auth', authRoutes);
-  apiRouter.use('/auth/confirm', authConfirmRoutes); // نکته: مسیرش ممکنه تو فایل روت قبلی فرق داشته باشه
+  apiRouter.use('/auth/confirm', authConfirmRoutes);
   apiRouter.use('/sessions', sessionRoutes);
   apiRouter.use('/me', userRoutes);
   apiRouter.use('/layout', layoutRoutes);
@@ -152,14 +152,14 @@ const createApp = (): Express => {
   apiRouter.use('/search', searchRoutes);
   apiRouter.use('/reviews', reviewRoutes);
   apiRouter.use('/recommendations', recommendationRoutes);
-  apiRouter.use('/blog', blogRoutes); // معمولاً /blog در ریشه است ولی اینجا /api/blog میشه
+  apiRouter.use('/blog', blogRoutes);
   apiRouter.use('/cart', cartRoutes);
   apiRouter.use('/analytics', analyticsRoutes);
   apiRouter.use('/seo', seoRoutes);
   apiRouter.use('/suggestions', suggestionsRoutes);
   apiRouter.use('/product-metadata', productMetadataRoutes);
   apiRouter.use('/docker', adminAuthMiddleware, dockerRoutes);
-  apiRouter.use('/db', adminAuthMiddleware, dbMonitoringRoutes); // Database monitoring & health
+  apiRouter.use('/db', adminAuthMiddleware, dbMonitoringRoutes);
   apiRouter.use('/addresses', addressRoutes);
   apiRouter.use('/wallet', walletRoutes);
   apiRouter.use('/orders', orderRoutes);
@@ -185,7 +185,7 @@ const createApp = (): Express => {
   app.use('/', apiRouter);
 
   // 5. Error Handling
-  app.use((_, res) => {
+  app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint Not Found' });
   });
 
@@ -194,4 +194,9 @@ const createApp = (): Express => {
   return app;
 };
 
-export default createApp;
+// ✅ ایجاد یک نمونه از app برای استفاده در صورت نیاز
+const app = createApp();
+
+// ✅ Exportها را اصلاح کردیم
+export default app;  // برای استفاده در تست‌ها و فایل‌های دیگر
+export { createApp }; // برای استفاده در server.ts

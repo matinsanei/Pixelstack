@@ -9,7 +9,8 @@ import { users, sessions, events } from '../../db/schema.js';
 import { sql, desc, count, gte, lte, and, eq } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import analyticsService from './analytics.service.js';
-
+//TODO: import { users, sessions, events } from '../../db/schema.js';
+void users ,sessions ,lte ,and ,eq ,sql ,desc
 /**
  * Get operations KPIs
  */
@@ -34,7 +35,7 @@ export const getOperationsKPIs = async (): Promise<any[]> => {
       }
     `;
 
-    const ordersResponse = await executeGraphQL(ordersQuery, {
+    const ordersResponse : any = await executeGraphQL(ordersQuery, {
       filter: {
         created: {
           gte: dateRange.start.toISOString(),
@@ -57,6 +58,7 @@ export const getOperationsKPIs = async (): Promise<any[]> => {
 
     // Get active sessions
     const activeSessions = await analyticsService.getActiveSessionCount();
+    void activeSessions; // avoid TS6133 until real usage is implemented
 
     return [
       {
@@ -132,6 +134,8 @@ export const getPipelineData = async (): Promise<any[]> => {
  */
 export const getTeamActivity = async (limit: number = 20): Promise<any[]> => {
   try {
+    //TODO: declare real logic 
+    void limit
     // Always return mock data for development
     console.log('Returning mock team activity data');
     return [

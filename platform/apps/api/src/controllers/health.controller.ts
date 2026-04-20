@@ -1,9 +1,9 @@
 /**
  * Health Check Controller
- * Purpose: نمایش وضعیت سلامت سیستم و database
+ * Purpose: Show API, system, and database health state
  */
 
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import { checkDatabaseHealth } from '../config/drizzle.js';
 import { checkAllPoolsHealth } from '../config/database-pool.js';
 import { logger } from '../utils/logger.js';
@@ -11,19 +11,24 @@ import { logger } from '../utils/logger.js';
 /**
  * Basic health check
  */
-export async function healthCheck(req: Request, res: Response) {
+export async function healthCheck(
+  _req: Request,
+  res: Response,
+  _next: NextFunction
+): Promise<void> {
   try {
     const dbHealth = await checkDatabaseHealth();
-    
+
     if (!dbHealth.healthy) {
-      return res.status(503).json({
+      res.status(503).json({
         status: 'unhealthy',
         message: 'Database connection failed',
         database: dbHealth,
         timestamp: new Date().toISOString(),
       });
+      return;
     }
-    
+
     res.json({
       status: 'healthy',
       message: 'API is running',
@@ -31,97 +36,116 @@ export async function healthCheck(req: Request, res: Response) {
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('Health check failed:', error);
+
+    const err = error instanceof Error ? error : new Error('Unknown error');
+
     res.status(503).json({
       status: 'unhealthy',
-      message: error.message,
+      message: err.message,
       timestamp: new Date().toISOString(),
     });
   }
 }
 
 /**
- * Detailed health check (با اطلاعات بیشتر)
+ * Detailed health check (with additional system diagnostics)
  */
-export async function detailedHealthCheck(req: Request, res: Response) {
+export async function detailedHealthCheck(
+  _req: Request,
+  res: Response,
+  _next: NextFunction
+): Promise<void> {
   try {
     const [dbHealth, allPoolsHealth] = await Promise.all([
       checkDatabaseHealth(),
       checkAllPoolsHealth(),
     ]);
-    
-    const memoryUsage = process.memoryUsage();
-    const cpuUsage = process.cpuUsage();
-    
-    const overallHealthy = dbHealth.healthy && 
-                          allPoolsHealth.every(p => p.healthy);
-    
+
+    const memory = process.memoryUsage();
+    const cpu = process.cpuUsage();
+
+    const overallHealthy =
+      dbHealth.healthy && allPoolsHealth.every((p) => p.healthy);
+
     res.status(overallHealthy ? 200 : 503).json({
       status: overallHealthy ? 'healthy' : 'unhealthy',
       timestamp: new Date().toISOString(),
-      
-      // Database Health
+
       database: {
         primary: dbHealth,
         pools: allPoolsHealth,
       },
-      
-      // System Health
+
       system: {
         uptime: process.uptime(),
+
         memory: {
-          rss: `${Math.round(memoryUsage.rss / 1024 / 1024)}MB`,
-          heapUsed: `${Math.round(memoryUsage.heapUsed / 1024 / 1024)}MB`,
-          heapTotal: `${Math.round(memoryUsage.heapTotal / 1024 / 1024)}MB`,
-          external: `${Math.round(memoryUsage.external / 1024 / 1024)}MB`,
+          rss: `${Math.round(memory.rss / 1024 / 1024)}MB`,
+          heapUsed: `${Math.round(memory.heapUsed / 1024 / 1024)}MB`,
+          heapTotal: `${Math.round(memory.heapTotal / 1024 / 1024)}MB`,
+          external: `${Math.round(memory.external / 1024 / 1024)}MB`,
         },
+
         cpu: {
-          user: `${Math.round(cpuUsage.user / 1000)}ms`,
-          system: `${Math.round(cpuUsage.system / 1000)}ms`,
+          user: `${Math.round(cpu.user / 1000)}ms`,
+          system: `${Math.round(cpu.system / 1000)}ms`,
         },
+
         node: process.version,
         platform: process.platform,
         pid: process.pid,
       },
-      
-      // Environment
+
       environment: {
         nodeEnv: process.env.NODE_ENV,
         port: process.env.PORT,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('Detailed health check failed:', error);
+
+    const err = error instanceof Error ? error : new Error('Unknown error');
+
     res.status(503).json({
       status: 'unhealthy',
-      message: error.message,
+      message: err.message,
       timestamp: new Date().toISOString(),
     });
   }
 }
 
 /**
- * Readiness probe (برای Kubernetes)
+ * Readiness probe (for Kubernetes)
  */
-export async function readinessCheck(req: Request, res: Response) {
+export async function readinessCheck(
+  _req: Request,
+  res: Response,
+  _next: NextFunction
+): Promise<void> {
   try {
     const dbHealth = await checkDatabaseHealth();
-    
+
     if (dbHealth.healthy) {
       res.status(200).send('Ready');
-    } else {
-      res.status(503).send('Not Ready');
+      return;
     }
-  } catch (error) {
+
+    res.status(503).send('Not Ready');
+  } catch (_error) {
     res.status(503).send('Not Ready');
   }
 }
 
 /**
- * Liveness probe (برای Kubernetes)
+ * Liveness probe (for Kubernetes)
  */
-export async function livenessCheck(req: Request, res: Response) {
+export async function livenessCheck(
+  _req: Request,
+  res: Response,
+  _next: NextFunction
+): Promise<void> {
   res.status(200).send('Alive');
 }
 

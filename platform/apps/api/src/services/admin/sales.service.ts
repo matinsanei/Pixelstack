@@ -84,7 +84,7 @@ export const getSalesKPIs = async (period: '30d' | '90d' = '30d'): Promise<any[]
 export const getRevenueData = async (period: '30d' | '90d' = '30d'): Promise<any[]> => {
   try {
     const dateRange = analyticsService.getDateRange(period);
-    return await analyticsService.getRevenueTrend(dateRange, 'day');
+    return await analyticsService.getRevenueTrend(dateRange);
   } catch (error) {
     logger.error('[Sales] Error fetching revenue data:', error);
     return [];
@@ -188,14 +188,15 @@ export const getTopProducts = async (limit: number = 5): Promise<any[]> => {
       }
     `;
 
-    const response = await executeGraphQL(query, {
-      filter: {
-        created: {
-          gte: dateRange.start.toISOString(),
-          lte: dateRange.end.toISOString()
-        }
-      }
-    });
+const response: any = await executeGraphQL(query, {
+  filter: {
+    created: {
+      gte: dateRange.start.toISOString(),
+      lte: dateRange.end.toISOString(),
+    },
+  },
+});
+
 
     if (response.errors) {
       logger.error('[Sales] Saleor GraphQL errors:', response.errors);

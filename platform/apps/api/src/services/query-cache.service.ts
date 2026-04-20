@@ -85,9 +85,7 @@ export class QueryCache {
       if (meta) {
         const metadata: CacheMetadata = JSON.parse(meta);
         metadata.hits++;
-        await redisClient.set(metaKey, JSON.stringify(metadata), {
-          EX: Math.ceil((metadata.expiresAt - Date.now()) / 1000),
-        });
+        await redisClient.set(key, JSON.stringify(metadata), 'EX', Math.ceil((metadata.expiresAt - Date.now()) / 1000));  
       }
       
       logger.debug(`[QueryCache] HIT: ${namespace}`);
@@ -136,15 +134,15 @@ export class QueryCache {
       
       // Store data and metadata
       await Promise.all([
-        redisClient.set(key, compressed, { EX: ttl }),
-        redisClient.set(metaKey, JSON.stringify(metadata), { EX: ttl }),
+        redisClient.set(key, compressed, "EX", ttl),
+        redisClient.set(metaKey, JSON.stringify(metadata), "EX", ttl),
       ]);
       
       // Add to tag sets for bulk invalidation
       if (tags.length > 0) {
         const pipeline = redisClient.multi();
         for (const tag of tags) {
-          pipeline.sAdd(`qcache:tag:${tag}`, key);
+          pipeline.sadd(`qcache:tag:${tag}`, key);
           pipeline.expire(`qcache:tag:${tag}`, ttl);
         }
         await pipeline.exec();
@@ -216,14 +214,14 @@ export class QueryCache {
   async invalidateByTag(tag: string): Promise<void> {
     try {
       const tagKey = `qcache:tag:${tag}`;
-      const keys = await redisClient.sMembers(tagKey);
+      const keys = await redisClient.smembers(tagKey);
       
       if (keys.length > 0) {
         // Delete all keys with this tag
         await redisClient.del(...keys);
         
         // Delete metadata keys
-        const metaKeys = keys.map(k => `${k}:meta`);
+        const metaKeys = keys.map((k: string) => `${k}:meta`);
         await redisClient.del(...metaKeys);
         
         // Delete tag set
@@ -303,7 +301,7 @@ export class QueryCache {
       const tagKeys = keys.filter(k => k.startsWith('qcache:tag:'));
       for (const tagKey of tagKeys) {
         const tag = tagKey.replace('qcache:tag:', '');
-        const count = await redisClient.sCard(tagKey);
+        const count = await redisClient.scard(tagKey);
         stats.tags[tag] = count;
       }
       
@@ -341,7 +339,7 @@ export async function withQueryCache<T>(
  */
 export function CachedQuery(namespace: string, options: CacheOptions = {}) {
   return function (
-    target: any,
+    _target: any,
     propertyKey: string,
     descriptor: PropertyDescriptor
   ) {

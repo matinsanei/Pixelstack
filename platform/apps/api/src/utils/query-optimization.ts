@@ -2,10 +2,16 @@
  * Query Optimization Utilities
  * Purpose: کمک به نوشتن efficient queries و جلوگیری از N+1 problems
  */
-
-import { db } from '../config/drizzle.js';
-import { getDb } from '../config/database-pool.js';
-import { eq, and, or, inArray, sql } from 'drizzle-orm';
+/*
+import { drizzle } from 'drizzle-orm/node-postgres';
+*/
+import { db, } from '../config/drizzle.js'; // Assuming 'db' is your primary drizzle instance and has a type DrizzleDBSchema
+import { 
+  executeRead, // Import function for executing read queries with retry logic
+  executeWrite, // Import function for executing write queries with retry logic
+  executeTransaction // Import function for executing transactions
+} from '../config/database-pool.js'; // Correct import path
+import { eq, inArray, sql, } from 'drizzle-orm'; 
 import { users } from '../db/schema.js';
 import { logger } from '../utils/logger.js';
 
@@ -22,7 +28,7 @@ export async function getProductsWithCategoriesBad() {
     const category = await db
       .select()
       .from(categories)
-      .where(eq(categories.id, product.categoryId));
+      .where(eq(categories.id, product.categoryId)); // Assuming categories.id links to product.categoryId
     product.category = category;
   }
   
@@ -37,20 +43,23 @@ export async function getProductsWithCategoriesBad() {
 export async function getProductsWithCategoriesGood() {
   // این مثال فرضی است - باید با schema واقعی شما تطبیق داده شود
   /*
-  const result = await db
-    .select({
-      id: products.id,
-      name: products.name,
-      price: products.price,
-      categoryId: products.categoryId,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
-    })
-    .from(products)
-    .leftJoin(categories, eq(products.categoryId, categories.id))
-    .where(eq(products.isPublished, true))
-    .orderBy(desc(products.createdAt))
-    .limit(100);
+  // Use executeRead for select queries
+  const result = await executeRead(async (tx) => // tx is correctly typed by executeRead/executeTransaction
+    tx 
+      .select({
+        id: products.id,
+        name: products.name,
+        price: products.price,
+        categoryId: products.categoryId,
+        categoryName: categories.name,
+        categorySlug: categories.slug,
+      })
+      .from(products)
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(eq(products.isPublished, true))
+      .orderBy(desc(products.createdAt)) // Ensure desc is imported
+      .limit(100)
+  );
   
   return result;
   */
@@ -61,13 +70,10 @@ export async function getProductsWithCategoriesGood() {
  * به جای loop insert، از bulk insert استفاده کنید
  */
 export async function bulkInsertExample(newUsers: any[]) {
-  // ❌ BAD: Loop insert
-  // for (const user of newUsers) {
-  //   await db.insert(users).values(user);
-  // }
-  
-  // ✅ GOOD: Bulk insert
-  const result = await db.insert(users).values(newUsers).returning();
+  // ✅ GOOD: Bulk insert using executeWrite
+  const result = await executeWrite(async (tx) => 
+    tx.insert(users).values(newUsers).returning()
+  );
   logger.info(`✅ Inserted ${result.length} users in one query`);
   return result;
 }
@@ -76,11 +82,13 @@ export async function bulkInsertExample(newUsers: any[]) {
  * ✅ Batch Select با IN clause
  */
 export async function getUsersByIds(userIds: string[]) {
-  // ✅ استفاده از inArray به جای multiple queries
-  return await db
-    .select()
-    .from(users)
-    .where(inArray(users.id, userIds));
+  // ✅ Use executeRead for selecting data
+  return await executeRead(async (tx) => 
+    tx
+      .select()
+      .from(users)
+      .where(inArray(users.id, userIds))
+  );
 }
 
 /**
@@ -89,31 +97,36 @@ export async function getUsersByIds(userIds: string[]) {
 export async function getPaginatedUsers(page: number = 1, pageSize: number = 20) {
   const offset = (page - 1) * pageSize;
   
-  // استفاده از read replica برای select queries
-  const dbRead = getDb('read');
-  
+  // Use executeRead for select queries, it handles replica selection
   const [data, countResult] = await Promise.all([
-    dbRead
-      .select()
-      .from(users)
-      .where(eq(users.isActive, true))
-      .orderBy(users.createdAt)
-      .limit(pageSize)
-      .offset(offset),
+    executeRead(async (tx) => 
+      tx
+        .select()
+        .from(users)
+        .where(eq(users.isActive, true))
+        .orderBy(users.createdAt) // Ensure users.createdAt is a valid column
+        .limit(pageSize)
+        .offset(offset)
+    ),
     
-    dbRead
-      .select({ count: sql<number>`count(*)::int` })
-      .from(users)
-      .where(eq(users.isActive, true)),
+    executeRead(async (tx) => 
+      tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(users)
+        .where(eq(users.isActive, true))
+    ),
   ]);
   
+  // This check is correct TypeScript-wise, ensuring count is accessed safely
+          const totalCount = countResult[0]?.count ?? 0;
+
   return {
     data,
     pagination: {
       page,
       pageSize,
-      total: countResult[0].count,
-      totalPages: Math.ceil(countResult[0].count / pageSize),
+      total: totalCount,
+      totalPages: Math.ceil(totalCount / pageSize),
     },
   };
 }
@@ -122,70 +135,76 @@ export async function getPaginatedUsers(page: number = 1, pageSize: number = 20)
  * ✅ Full-text search با index
  */
 export async function searchUsers(searchTerm: string) {
-  // استفاده از PostgreSQL full-text search
-  const dbRead = getDb('read');
-  
-  return await dbRead
-    .select()
-    .from(users)
-    .where(
-      sql`to_tsvector('english', ${users.firstName} || ' ' || ${users.lastName} || ' ' || ${users.email}) @@ plainto_tsquery('english', ${searchTerm})`
-    )
-    .limit(50);
+  // Use executeRead for select queries
+  return await executeRead(async (tx) => 
+    tx
+      .select()
+      .from(users)
+      .where(
+        // Ensure the to_tsvector and plainto_tsquery functions are correctly used with parameters
+        sql`to_tsvector('english', ${users.firstName} || ' ' || ${users.lastName} || ' ' || ${users.email}) @@ plainto_tsquery('english', ${searchTerm})`
+      )
+      .limit(50)
+  );
 }
 
 /**
  * ✅ Efficient count query
  */
 export async function getActiveUsersCount() {
-  const dbRead = getDb('read');
+  // Use executeRead for select queries
+  const result = await executeRead(async (tx) => 
+    tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(users)
+      .where(eq(users.isActive, true))
+  );
   
-  // استفاده از COUNT(*) بهتر از length array است
-  const result = await dbRead
-    .select({ count: sql<number>`count(*)::int` })
-    .from(users)
-    .where(eq(users.isActive, true));
-  
-  return result[0].count;
+  // This check is correct TypeScript-wise, ensuring count is accessed safely
+  return result[0]?.count ?? 0;
 }
 
 /**
  * ✅ Upsert (Insert or Update)
  */
 export async function upsertUser(userData: any) {
-  const dbWrite = getDb('write');
-  
-  return await dbWrite
-    .insert(users)
-    .values(userData)
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        ...userData,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
+  // Use executeWrite for write operations
+  const result = await executeWrite(async (tx) => 
+    tx
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.email, // Ensure users.email is a unique constraint or primary key
+        set: {
+          // Use spread operator carefully, ensure it doesn't overwrite critical fields like id if needed
+          ...userData, 
+          updatedAt: new Date(),
+        },
+      })
+      .returning()
+  );
+  return result;
 }
 
 /**
  * ✅ Transaction Example
  */
-export async function createUserWithProfile(userData: any, profileData: any) {
-  const dbWrite = getDb('write');
-  
-  // استفاده از transaction برای atomic operations
-  return await dbWrite.transaction(async (tx) => {
-    // اگر یکی fail شود، همه rollback می‌شوند
+export async function createUserWithProfile(userData: any, _profileData: any) {
+  // Use executeTransaction to handle transactions
+  // schema type is now correctly imported and available
+  return await executeTransaction(async (tx) => { // Type inference should handle tx correctly now
+    // If one fails, all are rolled back
     const [user] = await tx.insert(users).values(userData).returning();
     
-    // Insert profile با userId
+    // Insert profile with userId
+    // Make sure 'profiles' table and schema exist and 'userId' is a foreign key
     // const [profile] = await tx.insert(profiles).values({
     //   ...profileData,
-    //   userId: user.id,
+    //   userId: user.id, 
     // }).returning();
     
-    return { user };
+    // Return the created user (and potentially profile)
+    return { user }; // Add 'profile' if created
   });
 }
 
@@ -193,20 +212,23 @@ export async function createUserWithProfile(userData: any, profileData: any) {
  * ✅ Explain Query (برای تحلیل performance)
  */
 export async function explainQuery() {
+  // Use db (primary instance) for EXPLAIN ANALYZE as it needs to execute the query
+  // Note: EXPLAIN ANALYZE executes the query, use with caution on production.
   const result = await db.execute(
     sql`EXPLAIN ANALYZE SELECT * FROM users WHERE is_active = true ORDER BY created_at DESC LIMIT 100`
   );
   
-  logger.info('Query Plan:', result);
-  return result;
+  logger.info('Query Plan:', result); // result should be an array of objects or similar structure
+  return result; // Adjust return type based on what db.execute returns for EXPLAIN ANALYZE
 }
 
 /**
  * ✅ Monitoring: Slow Query Detection
  */
 export async function getSlowQueries() {
-  // نیاز به فعال بودن pg_stat_statements extension
-  const result = await db.execute(sql`
+  // Use executeRead for selecting from pg_stat_statements
+  // Requires pg_stat_statements extension to be enabled in PostgreSQL
+  const result = await executeRead(async (tx) => tx.execute(sql`
     SELECT 
       query,
       calls,
@@ -216,18 +238,18 @@ export async function getSlowQueries() {
     FROM pg_stat_statements
     ORDER BY mean_exec_time DESC
     LIMIT 20
-  `);
+  `));
   
-  return result.rows;
+  // Assuming result.rows is the correct way to access rows from the result
+  return result.rows; 
 }
 
 /**
  * ✅ Database Statistics
  */
 export async function getDatabaseStats() {
-  const dbRead = getDb('read');
-  
-  const stats = await dbRead.execute(sql`
+  // Use executeRead for selecting from pg_stat_user_tables
+  const stats = await executeRead(async (tx) => tx.execute(sql`
     SELECT 
       schemaname,
       tablename,
@@ -241,8 +263,9 @@ export async function getDatabaseStats() {
       last_autoanalyze
     FROM pg_stat_user_tables
     ORDER BY n_live_tup DESC
-  `);
+  `));
   
+  // Assuming stats.rows is the correct way to access rows from the result
   return stats.rows;
 }
 
@@ -257,4 +280,6 @@ export default {
   explainQuery,
   getSlowQueries,
   getDatabaseStats,
+  // Ensure getProductsWithCategoriesGood is exported if needed elsewhere
+  getProductsWithCategoriesGood, 
 };

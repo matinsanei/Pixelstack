@@ -10,8 +10,15 @@ import { logger } from '../utils/logger.js';
 const SENTINEL_HOSTS = (process.env.REDIS_SENTINEL_HOSTS || 'localhost:26379,localhost:26380,localhost:26381')
   .split(',')
   .map(host => {
-    const [hostname, port] = host.trim().split(':');
-    return { host: hostname, port: parseInt(port) || 26379 };
+    const [hostname, portRaw] = host.trim().split(':');
+
+    // Safe & Enterprise parsing
+    const port = portRaw ? parseInt(portRaw, 10) : 26379;
+
+    return {
+      host: hostname,
+      port: Number.isFinite(port) ? port : 26379, // Final fallback
+    };
   });
 
 const REDIS_MASTER_NAME = process.env.REDIS_MASTER_NAME || 'ghaem_master';

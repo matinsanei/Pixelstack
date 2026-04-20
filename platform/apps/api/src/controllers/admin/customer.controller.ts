@@ -9,7 +9,7 @@ import { logger } from '../../utils/logger.js';
 /**
  * Get customer segments data
  */
-export const getCustomerSegments = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getCustomerSegments = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Customer segments data requested');
     
@@ -32,7 +32,7 @@ export const getCustomerSegments = async (req: Request, res: Response, next: Nex
 /**
  * Get cohort analysis data
  */
-export const getCohortAnalysis = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getCohortAnalysis = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Cohort analysis data requested');
     
@@ -55,7 +55,7 @@ export const getCohortAnalysis = async (req: Request, res: Response, next: NextF
 /**
  * Get behavior patterns data (placeholder)
  */
-export const getBehaviorPatterns = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getBehaviorPatterns = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Behavior patterns data requested');
     
@@ -76,7 +76,7 @@ export const getBehaviorPatterns = async (req: Request, res: Response, next: Nex
 /**
  * Get customer lifetime value data (placeholder)
  */
-export const getLifetimeValue = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getLifetimeValue = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Customer lifetime value data requested');
     
@@ -94,7 +94,7 @@ export const getLifetimeValue = async (req: Request, res: Response, next: NextFu
 /**
  * Get customer churn data (placeholder)
  */
-export const getChurnData = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getChurnData = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Customer churn data requested');
     
@@ -112,7 +112,7 @@ export const getChurnData = async (req: Request, res: Response, next: NextFuncti
 /**
  * Get customer engagement metrics (placeholder)
  */
-export const getEngagementMetrics = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getEngagementMetrics = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Customer engagement metrics requested');
     
@@ -130,7 +130,7 @@ export const getEngagementMetrics = async (req: Request, res: Response, next: Ne
 /**
  * Get complete customer intelligence dashboard
  */
-export const getCustomerDashboard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getCustomerDashboard = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Complete customer intelligence dashboard requested');
     

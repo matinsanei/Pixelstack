@@ -61,7 +61,7 @@ export const getProfitMargin = async (req: Request, res: Response, next: NextFun
 /**
  * Get cash flow data
  */
-export const getCashFlow = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getCashFlow = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Cash flow data requested');
     
@@ -80,7 +80,7 @@ export const getCashFlow = async (req: Request, res: Response, next: NextFunctio
 /**
  * Get expense breakdown
  */
-export const getExpenseBreakdown = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getExpenseBreakdown = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Expense breakdown requested');
     
@@ -103,7 +103,7 @@ export const getExpenseBreakdown = async (req: Request, res: Response, next: Nex
 /**
  * Get revenue streams
  */
-export const getRevenueStreams = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getRevenueStreams = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Revenue streams requested');
     
@@ -126,7 +126,7 @@ export const getRevenueStreams = async (req: Request, res: Response, next: NextF
 /**
  * Get financial ratios
  */
-export const getFinancialRatios = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getFinancialRatios = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Financial ratios requested');
     

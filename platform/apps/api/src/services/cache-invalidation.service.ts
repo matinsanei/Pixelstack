@@ -174,12 +174,16 @@ const ttlConfig: TTLConfig = {
 /**
  * Get smart TTL برای یک key
  */
+/**
+ * Get smart TTL برای یک key
+ */
 export function getSmartTTL(key: string, data?: any): number {
   // Extract type از key (مثلاً user:123 -> user)
-  const type = key.split(':')[0];
+  const parts = key.split(':');
+  const type = parts.length > 0 ? parts[0] : undefined;
   
-  // چک کردن type-specific TTL
-  if (ttlConfig.byType[type]) {
+  // چک کردن type-specific TTL با validation
+  if (type && typeof type === 'string' && ttlConfig.byType[type]) {
     return ttlConfig.byType[type];
   }
   

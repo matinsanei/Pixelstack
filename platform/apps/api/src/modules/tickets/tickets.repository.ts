@@ -21,8 +21,12 @@ export class TicketsRepository {
       .offset(query.offset);
 
     const countQuery = db.select({ value: sql<number>`count(*)::int` }).from(tickets);
-    const [{ value: total }] = whereClause ? await countQuery.where(whereClause) : await countQuery;
+    const countRows = whereClause
+       ? await countQuery.where(whereClause)
+       : await countQuery;
 
+        // Type-safe extraction: if no row returned → fallback to 0
+    const total = countRows[0]?.value ?? 0;
     return { data, total };
   }
 

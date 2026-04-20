@@ -85,12 +85,13 @@ export async function getCacheMetrics(): Promise<CacheMetrics> {
     const avgResponseTime = sorted.length > 0 
       ? sorted.reduce((a, b) => a + b, 0) / sorted.length 
       : 0;
-    const p95ResponseTime = sorted.length > 0 
-      ? sorted[Math.floor(sorted.length * 0.95)] 
-      : 0;
-    const p99ResponseTime = sorted.length > 0 
-      ? sorted[Math.floor(sorted.length * 0.99)] 
-      : 0;
+const p95ResponseTime = sorted.length > 0 
+  ? sorted[Math.floor(sorted.length * 0.95)] ?? 0 
+  : 0;
+
+const p99ResponseTime = sorted.length > 0 
+  ? sorted[Math.floor(sorted.length * 0.99)] ?? 0 
+  : 0;
 
     return {
       // Hit rates از cache stats
@@ -221,7 +222,7 @@ export async function getCacheHealth(): Promise<{
 /**
  * Get top cache keys (most accessed)
  */
-export async function getTopCacheKeys(limit: number = 10): Promise<Array<{
+export async function getTopCacheKeys(_limit: number = 10): Promise<Array<{
   key: string;
   hits: number;
   misses: number;

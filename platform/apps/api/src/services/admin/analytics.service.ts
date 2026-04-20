@@ -5,9 +5,65 @@
 
 import { db } from '../../config/drizzle.js';
 import { executeGraphQL } from '../saleor.client.js';
-import { users, sessions, events, clickEvents } from '../../db/schema.js';
-import { sql, desc, count, sum, avg, gte, lte, eq, and } from 'drizzle-orm';
+import { users, sessions, events } from '../../db/schema.js';
+import { sql, desc, count, gte, lte, and } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
+
+// Define a general type for GraphQL responses
+interface GraphQLResponse<T = any> {
+  errors?: Array<{ message: string; locations?: any[]; path?: any[] }>;
+  data?: T;
+}
+
+// Define specific types for Saleor responses
+interface SaleorOrder {
+  id: string;
+  created: string;
+  total: {
+    gross: {
+      amount: number;
+      currency: string;
+    };
+  };
+}
+
+interface SaleorOrderEdge {
+  node: SaleorOrder;
+}
+
+interface SaleorOrdersData {
+  orders: {
+    edges: SaleorOrderEdge[];
+    totalCount?: number;
+  };
+}
+
+interface SaleorProduct {
+  id: string;
+  name: string;
+  slug: string;
+  thumbnail?: { url: string };
+  defaultVariant?: {
+    pricing?: {
+      price?: {
+        gross?: {
+          amount: number;
+          currency: string;
+        };
+      };
+    };
+  };
+}
+
+interface SaleorProductEdge {
+  node: SaleorProduct;
+}
+
+interface SaleorProductsData {
+  products: {
+    edges: SaleorProductEdge[];
+  };
+}
 
 interface DateRange {
   start: Date;
@@ -37,6 +93,12 @@ export const getDateRange = (period: '7d' | '30d' | '90d' | 'ytd' | '1y'): DateR
     case '1y':
       start.setFullYear(end.getFullYear() - 1);
       break;
+  }
+
+  // Ensure start date is not after end date
+  if (start > end) {
+    logger.warn('[Analytics] Calculated start date is after end date, adjusting...');
+    start.setTime(end.getTime()); // Set start to end if calculation is wrong
   }
 
   return { start, end };
@@ -73,21 +135,22 @@ export const getTotalSales = async (dateRange: DateRange): Promise<number> => {
       }
     };
 
-    const response = await executeGraphQL(query, variables);
+    const response: GraphQLResponse<SaleorOrdersData> = await executeGraphQL(query, variables);
 
-    if (response.errors) {
-      logger.error('[Analytics] Saleor GraphQL errors:', response.errors);
+    if (response.errors && response.errors.length > 0) {
+      logger.error('[Analytics] Saleor GraphQL errors fetching total sales:', response.errors);
       return 0;
     }
 
     const orders = response.data?.orders?.edges || [];
-    const totalSales = orders.reduce((sum: number, edge: any) => {
+    const totalSales = orders.reduce((sum: number, edge: SaleorOrderEdge) => {
       return sum + (edge.node.total?.gross?.amount || 0);
     }, 0);
 
     return totalSales;
-  } catch (error) {
-    logger.error('[Analytics] Error fetching total sales:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching total sales:', message);
     return 0;
   }
 };
@@ -114,16 +177,17 @@ export const getOrderCount = async (dateRange: DateRange): Promise<number> => {
       }
     };
 
-    const response = await executeGraphQL(query, variables);
+    const response: GraphQLResponse<SaleorOrdersData> = await executeGraphQL(query, variables);
 
-    if (response.errors) {
-      logger.error('[Analytics] Saleor GraphQL errors:', response.errors);
+    if (response.errors && response.errors.length > 0) {
+      logger.error('[Analytics] Saleor GraphQL errors fetching order count:', response.errors);
       return 0;
     }
 
     return response.data?.orders?.totalCount || 0;
-  } catch (error) {
-    logger.error('[Analytics] Error fetching order count:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching order count:', message);
     return 0;
   }
 };
@@ -138,9 +202,11 @@ export const getAverageOrderValue = async (dateRange: DateRange): Promise<number
 
     if (orderCount === 0) return 0;
 
+    // Use floating point division
     return totalSales / orderCount;
-  } catch (error) {
-    logger.error('[Analytics] Error calculating average order value:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error calculating average order value:', message);
     return 0;
   }
 };
@@ -161,8 +227,9 @@ export const getNewCustomerCount = async (dateRange: DateRange): Promise<number>
       );
 
     return result[0]?.count || 0;
-  } catch (error) {
-    logger.error('[Analytics] Error fetching new customer count:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching new customer count:', message);
     return 0;
   }
 };
@@ -179,8 +246,9 @@ export const getActiveSessionCount = async (): Promise<number> => {
       .where(gte(sessions.expiresAt, now));
 
     return result[0]?.count || 0;
-  } catch (error) {
-    logger.error('[Analytics] Error fetching active sessions:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching active sessions:', message);
     return 0;
   }
 };
@@ -190,9 +258,12 @@ export const getActiveSessionCount = async (): Promise<number> => {
  */
 export const getTopProducts = async (limit: number = 5): Promise<any[]> => {
   try {
+    // Ensure limit is a positive integer
+    const effectiveLimit = Math.max(1, Math.min(limit, 100)); // Cap limit between 1 and 100
+
     const query = `
-      query GetTopProducts {
-        products(first: ${limit}, sortBy: { direction: DESC, field: RATING }) {
+      query GetTopProducts($limit: Int) {
+        products(first: $limit, sortBy: { direction: DESC, field: RATING }) {
           edges {
             node {
               id
@@ -217,26 +288,29 @@ export const getTopProducts = async (limit: number = 5): Promise<any[]> => {
       }
     `;
 
-    const response = await executeGraphQL(query, {});
+    const variables = { limit: effectiveLimit };
+    const response: GraphQLResponse<SaleorProductsData> = await executeGraphQL(query, variables);
 
-    if (response.errors) {
-      logger.error('[Analytics] Saleor GraphQL errors:', response.errors);
+    if (response.errors && response.errors.length > 0) {
+      logger.error('[Analytics] Saleor GraphQL errors fetching top products:', response.errors);
       return [];
     }
 
     const products = response.data?.products?.edges || [];
-    return products.map((edge: any) => ({
+    return products.map((edge: SaleorProductEdge) => ({
       id: edge.node.id,
       name: edge.node.name,
       slug: edge.node.slug,
       image: edge.node.thumbnail?.url,
       price: edge.node.defaultVariant?.pricing?.price?.gross?.amount || 0,
       currency: edge.node.defaultVariant?.pricing?.price?.gross?.currency || 'USD',
-      sales: 0, // TODO: Calculate from orders
-      revenue: 0, // TODO: Calculate from orders
+      // TODO: Calculate actual sales and revenue from orders data
+      sales: 0,
+      revenue: 0,
     }));
-  } catch (error) {
-    logger.error('[Analytics] Error fetching top products:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching top products:', message);
     return [];
   }
 };
@@ -244,18 +318,17 @@ export const getTopProducts = async (limit: number = 5): Promise<any[]> => {
 /**
  * Get revenue trend data from Saleor
  */
-export const getRevenueTrend = async (
-  dateRange: DateRange,
-  granularity: 'day' | 'week' | 'month' = 'day'
-): Promise<any[]> => {
+export const getRevenueTrend = async (dateRange: DateRange): Promise<any[]> => {
   try {
+    // NOTE: Saleor GraphQL API currently supports filtering by date, but not grouping by week/month directly.
+    // We fetch daily data and group it here if needed.
     const query = `
       query GetOrders($filter: OrderFilterInput) {
-        orders(first: 100, filter: $filter) {
+        orders(first: 1000, filter: $filter) { # Increased limit for better data aggregation
           edges {
             node {
               id
-              created
+              created # Use 'created' field for filtering and grouping
               total {
                 gross {
                   amount
@@ -276,38 +349,70 @@ export const getRevenueTrend = async (
       }
     };
 
-    const response = await executeGraphQL(query, variables);
+    const response: GraphQLResponse<SaleorOrdersData> = await executeGraphQL(query, variables);
 
-    if (response.errors) {
-      logger.error('[Analytics] Saleor GraphQL errors:', response.errors);
+    if (response.errors && response.errors.length > 0) {
+      logger.error('[Analytics] Saleor GraphQL errors fetching revenue trend:', response.errors);
       return [];
     }
 
     const orders = response.data?.orders?.edges || [];
 
-    // Group by date
+    // Group by date (daily aggregation)
     const revenueByDate: { [key: string]: number } = {};
 
-    orders.forEach((edge: any) => {
-      const date = new Date(edge.node.created);
-      const dateKey = date.toISOString().split('T')[0];
-      const amount = edge.node.total?.gross?.amount || 0;
-
-      if (!revenueByDate[dateKey]) {
-        revenueByDate[dateKey] = 0;
+    orders.forEach((edge: SaleorOrderEdge) => {
+      // Ensure edge.node and edge.node.created exist and are valid
+      if (!edge.node || !edge.node.created) {
+        logger.warn('[Analytics] Skipping order with missing data in revenue trend.');
+        return;
       }
-      revenueByDate[dateKey] += amount;
+
+      try {
+        const orderDate = new Date(edge.node.created);
+        // Validate date object
+        if (isNaN(orderDate.getTime())) {
+           logger.warn(`[Analytics] Invalid date format for order: ${edge.node.created}`);
+           return;
+        }
+
+        // Format date to YYYY-MM-DD for consistent grouping
+        const dateKey = orderDate.toISOString().split('T')[0];
+
+        // Ensure dateKey is a valid string before using it as an index
+        if (!dateKey) {
+            logger.warn(`[Analytics] Could not generate valid date key for order created at: ${edge.node.created}`);
+            return;
+        }
+
+        const amount = edge.node.total?.gross?.amount || 0;
+
+        if (!revenueByDate[dateKey]) {
+          revenueByDate[dateKey] = 0;
+        }
+        revenueByDate[dateKey] += amount;
+
+      } catch (parseError: unknown) {
+        const message = parseError instanceof Error ? parseError.message : String(parseError);
+        logger.error(`[Analytics] Error processing order date ${edge.node.created}: ${message}`);
+      }
     });
 
-    // Convert to array
-    return Object.entries(revenueByDate)
+    // Convert to array and sort by date
+    const sortedRevenue = Object.entries(revenueByDate)
       .map(([date, revenue]) => ({
         date,
         revenue,
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
-  } catch (error) {
-    logger.error('[Analytics] Error fetching revenue trend:', error);
+
+    // TODO: Implement grouping by week/month if Saleor API doesn't support it directly
+    // For now, we return daily data.
+
+    return sortedRevenue;
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching revenue trend:', message);
     return [];
   }
 };
@@ -317,6 +422,9 @@ export const getRevenueTrend = async (
  */
 export const getCustomerActivity = async (dateRange: DateRange, limit: number = 10): Promise<any[]> => {
   try {
+    // Ensure limit is a positive integer
+    const effectiveLimit = Math.max(1, Math.min(limit, 100));
+
     const result = await db
       .select({
         userId: events.userId,
@@ -332,11 +440,17 @@ export const getCustomerActivity = async (dateRange: DateRange, limit: number = 
       )
       .groupBy(events.userId)
       .orderBy(desc(sql`MAX(${events.timestamp})`))
-      .limit(limit);
+      .limit(effectiveLimit);
 
-    return result;
-  } catch (error) {
-    logger.error('[Analytics] Error fetching customer activity:', error);
+    // Map result to a more user-friendly format if needed
+    return result.map(row => ({
+        userId: row.userId,
+        eventCount: Number(row.eventCount), // Ensure count is a number
+        lastActivity: row.lastActivity
+    }));
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('[Analytics] Error fetching customer activity:', message);
     return [];
   }
 };

@@ -1,10 +1,14 @@
 /**
  * Stale-While-Revalidate (SWR) Cache Service
- * Purpose: بهبود user experience با نمایش stale data و update در background
+ * Purpose: Improve user experience by displaying stale data and updating in background
  */
 
-import { multiTierGet, multiTierSet } from './multi-tier-cache.service.js';
-import { redisClient } from '../config/redis-sentinel.js';
+import { 
+  multiTierGet, 
+  multiTierSet, 
+  multiTierDelete, 
+  multiTierInvalidate 
+} from './multi-tier-cache.service.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -28,15 +32,15 @@ interface CacheEntry<T> {
 }
 
 /**
- * In-flight requests map (برای جلوگیری از duplicate requests)
+ * In-flight requests map (to prevent duplicate requests)
  */
 const inflightRequests = new Map<string, Promise<any>>();
 
 /**
- * Get data با SWR pattern
+ * Get data with SWR pattern
  * 
  * @param key - Cache key
- * @param fetcher - Function برای fetch کردن fresh data
+ * @param fetcher - Function to fetch fresh data
  * @param options - SWR options
  */
 export async function swrGet<T>(
@@ -56,19 +60,26 @@ export async function swrGet<T>(
       return await inflight;
     }
 
-    // ✅ Try to get from cache
-    const cached = await redisClient.get(cacheKey);
-    const meta = await redisClient.get(metaKey);
+    // ✅ Try to get from cache using multi-tier
+    const cached = await multiTierGet<CacheEntry<T>>(
+      cacheKey,
+      async () => { throw new Error('Cache miss'); },
+      { skipL2: false }
+    ).catch(() => null);
+    
+    const metadata = await multiTierGet<{ timestamp: number }>(
+      metaKey,
+      async () => { throw new Error('Cache miss'); },
+      { skipL2: false }
+    ).catch(() => null);
 
-    if (cached && meta) {
-      const cacheEntry: CacheEntry<T> = JSON.parse(cached);
-      const metadata = JSON.parse(meta);
+    if (cached && metadata) {
       const age = Date.now() - metadata.timestamp;
 
       // ✅ Fresh data - return immediately
       if (age < ttl) {
         logger.debug(`✅ SWR Cache HIT (fresh): ${key}`);
-        return cacheEntry.data;
+        return cached.data;
       }
 
       // ✅ Stale but acceptable - return and revalidate in background
@@ -86,7 +97,7 @@ export async function swrGet<T>(
           }
         });
 
-        return cacheEntry.data;
+        return cached.data;
       }
 
       // ✅ Too stale - fetch fresh data but return stale as fallback if fetch fails
@@ -98,7 +109,7 @@ export async function swrGet<T>(
         return freshData;
       } catch (error) {
         logger.warn(`⚠️  Fetch failed, returning stale data for: ${key}`);
-        return cacheEntry.data; // Fallback to stale data
+        return cached.data; // Fallback to stale data
       }
     }
 
@@ -117,7 +128,7 @@ export async function swrGet<T>(
 }
 
 /**
- * Set data با SWR pattern
+ * Set data with SWR pattern using multi-tier cache
  */
 async function swrSet<T>(
   key: string,
@@ -138,16 +149,16 @@ async function swrSet<T>(
     timestamp: Date.now(),
   };
 
-  // Store data و metadata با staleTime TTL
+  // Store data and metadata using multi-tier cache with staleTime TTL
   await Promise.all([
-    redisClient.setex(cacheKey, Math.ceil(staleTime / 1000), JSON.stringify(cacheEntry)),
-    redisClient.setex(metaKey, Math.ceil(staleTime / 1000), JSON.stringify(metadata)),
+    multiTierSet(cacheKey, cacheEntry, { l2TTL: Math.ceil(staleTime / 1000) }),
+    multiTierSet(metaKey, metadata, { l2TTL: Math.ceil(staleTime / 1000) }),
   ]);
 }
 
 /**
- * Fetch با deduplication
- * جلوگیری از multiple concurrent requests برای یک key
+ * Fetch with deduplication
+ * Prevents multiple concurrent requests for the same key
  */
 async function fetchWithDeduping<T>(
   key: string,
@@ -187,8 +198,8 @@ export async function swrInvalidate(key: string): Promise<void> {
   const metaKey = `swr:meta:${key}`;
 
   await Promise.all([
-    redisClient.del(cacheKey),
-    redisClient.del(metaKey),
+    multiTierDelete(cacheKey),
+    multiTierDelete(metaKey),
   ]);
 
   // Also remove from in-flight
@@ -201,17 +212,9 @@ export async function swrInvalidate(key: string): Promise<void> {
  * Invalidate multiple keys by pattern
  */
 export async function swrInvalidatePattern(pattern: string): Promise<number> {
-  const keys = await redisClient.keys(`swr:${pattern}`);
-  const metaKeys = await redisClient.keys(`swr:meta:${pattern}`);
-  
-  const allKeys = [...keys, ...metaKeys];
-  
-  if (allKeys.length > 0) {
-    await redisClient.del(...allKeys);
-  }
-
-  logger.info(`✅ SWR invalidated ${allKeys.length} keys matching: ${pattern}`);
-  return allKeys.length;
+  const deletedCount = await multiTierInvalidate(`swr:${pattern}`);
+  logger.info(`✅ SWR invalidated ${deletedCount} keys matching: ${pattern}`);
+  return deletedCount;
 }
 
 /**
@@ -243,7 +246,7 @@ export async function swrMutate<T>(
     optimisticData?: T;
   } = {}
 ): Promise<void> {
-  const { revalidate = true, optimisticData } = options;
+  const { optimisticData } = options;
   const cacheKey = `swr:${key}`;
   const metaKey = `swr:meta:${key}`;
 
@@ -255,22 +258,28 @@ export async function swrMutate<T>(
         timestamp: Date.now(),
         isStale: false,
       };
-      await redisClient.setex(cacheKey, 300, JSON.stringify(cacheEntry));
+      await multiTierSet(cacheKey, cacheEntry, { l2TTL: 300 });
+      await multiTierSet(metaKey, { timestamp: Date.now() }, { l2TTL: 300 });
     }
 
     // If data is a function, apply it to current data
     if (typeof data === 'function') {
-      const current = await redisClient.get(cacheKey);
+      const current = await multiTierGet<CacheEntry<T>>(
+        cacheKey,
+        async () => { throw new Error('Cache miss'); },
+        { skipL2: false }
+      ).catch(() => null);
+      
       if (current) {
-        const currentEntry: CacheEntry<T> = JSON.parse(current);
-        const newData = (data as (current: T) => T)(currentEntry.data);
+        const newData = (data as (current: T) => T)(current.data);
         
         const cacheEntry: CacheEntry<T> = {
           data: newData,
           timestamp: Date.now(),
           isStale: false,
         };
-        await redisClient.setex(cacheKey, 300, JSON.stringify(cacheEntry));
+        await multiTierSet(cacheKey, cacheEntry, { l2TTL: 300 });
+        await multiTierSet(metaKey, { timestamp: Date.now() }, { l2TTL: 300 });
       }
     } else {
       // Direct update
@@ -279,7 +288,8 @@ export async function swrMutate<T>(
         timestamp: Date.now(),
         isStale: false,
       };
-      await redisClient.setex(cacheKey, 300, JSON.stringify(cacheEntry));
+      await multiTierSet(cacheKey, cacheEntry, { l2TTL: 300 });
+      await multiTierSet(metaKey, { timestamp: Date.now() }, { l2TTL: 300 });
     }
 
     logger.debug(`✅ SWR cache mutated: ${key}`);

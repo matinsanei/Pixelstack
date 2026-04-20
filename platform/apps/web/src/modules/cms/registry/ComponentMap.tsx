@@ -1,5 +1,10 @@
+// File: src/modules/cms/registry/ComponentMap.ts
+
 import React, { FC } from "react";
 
+// ------------------------------------------------------------
+// Import all CMS block components
+// ------------------------------------------------------------
 import HeroSection from "@/modules/cms/blocks/HeroSection";
 import FeaturedProducts from "@/modules/cms/blocks/FeaturedProducts";
 import CategoryGrid from "@/modules/cms/blocks/CategoryGrid";
@@ -12,27 +17,40 @@ import HotDeals from "@/modules/cms/blocks/HotDeals";
 import BlogSection from "@/modules/cms/blocks/BlogSection";
 import CategoryShowcase from "@/modules/cms/blocks/CategoryShowcase";
 import CardShowcase from "@/modules/cms/blocks/CardShowcase";
-import ArtemisBlockRenderer from "@/modules/cms/blocks/ArtemisBlockRenderer";
 import ImageFeaturesSection from "@/modules/cms/blocks/ImageFeaturesSection";
-import DailyDeals from "@/modules/cms/blocks/DailyDeals"
-/**
- * Fallback component rendered when a block type does not have
- * a registered renderer inside COMPONENT_MAP.
- */
+import DailyDeals from "@/modules/cms/blocks/DailyDeals";
+
+// ------------------------------------------------------------
+// ✔️ NEW: The new universal host for Artemis components
+// ------------------------------------------------------------
+import ArtemisComponentHost from "@/modules/artemis/components/ArtemisComponentHost";
+
+// ------------------------------------------------------------
+// Fallback component for unknown block types
+// ------------------------------------------------------------
 interface FallbackComponentProps {
   componentName: string;
 }
 
 export const FallbackComponent: FC<FallbackComponentProps> = ({ componentName }) => (
   <div className="text-center py-10 bg-red-100 text-red-700">
-    Component &quot;{componentName}&quot; was not found or has not been implemented yet.
+    Component "{componentName}" was not found or has not been implemented yet.
   </div>
 );
 
-/**
- * Maps CMS block identifiers to their corresponding React components.
- * This registry allows dynamic rendering of page sections coming from CMS layouts.
- */
+// ------------------------------------------------------------
+// CMS Component Registry
+// ------------------------------------------------------------
+// This registry maps block type identifiers to React components.
+// The CMS layout system reads a JSON layout from backend, and for
+// each block, it uses this map to determine which React component
+// must be rendered.
+//
+// IMPORTANT:
+//  - blocks.artemis-block MUST point to ArtemisComponentHost
+//  - All other CMS components stay unchanged
+// ------------------------------------------------------------
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.hero-carousel": HeroSection,
@@ -43,11 +61,15 @@ export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.promotional-banner": PromotionalBanner,
   "blocks.brand-slider": BrandSlider,
   "blocks.hot-deals": HotDeals,
-  "blocks.daily-deal": DailyDeals, 
+  "blocks.daily-deal": DailyDeals,
   "blocks.new-products": NewProducts,
   "blocks.card-showcase": CardShowcase,
   "blocks.blog-section": BlogSection,
   "blocks.category-showcase": CategoryShowcase,
-  "blocks.artemis-block": ArtemisBlockRenderer,
   "mock-blocks.image-features": ImageFeaturesSection,
+
+  // ------------------------------------------------------------
+  // ✔️ IMPORTANT:  // The Artemis runtime component renderer
+  // ------------------------------------------------------------
+  "blocks.artemis-block": ArtemisComponentHost,
 };

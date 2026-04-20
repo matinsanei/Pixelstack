@@ -1,7 +1,9 @@
 import { db } from '../../config/drizzle.js';
 import { addresses } from '../../db/schema.js';
 import { eq, and } from 'drizzle-orm';
+/*
 import { logger } from '../../utils/logger.js';
+*/
 import type { CreateAddressDto } from './dto/create-address.dto.js';
 import type { UpdateAddressDto } from './dto/update-address.dto.js';
 

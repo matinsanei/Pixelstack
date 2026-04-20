@@ -1,5 +1,5 @@
 import { pgTable, serial, text, timestamp, boolean, uuid, varchar, jsonb, inet, index, doublePrecision, integer, decimal, pgEnum } from 'drizzle-orm/pg-core';
-
+void serial
 // ========================================
 // 🔐 AUTHENTICATION & USERS
 // ========================================

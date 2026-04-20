@@ -3,7 +3,7 @@
  * Purpose: Middleware برای استفاده از caching در controllers
  */
 
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { multiTierGet, multiTierSet } from '../services/multi-tier-cache.service.js';
 import { swrGet } from '../services/swr-cache.service.js';
 import { trackResponseTime, trackCacheError } from '../services/cache-monitoring.service.js';
@@ -65,8 +65,8 @@ function generateCacheKey(
  * Cache Middleware
  * استفاده در routes: app.get('/api/users', cacheMiddleware(), handler)
  */
-export function cacheMiddleware(options: CacheOptions = {}) {
-  const {
+export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
+    const {
     ttl,
     staleTime = 60,
     keyPrefix = 'api',
@@ -240,7 +240,7 @@ export function rateLimitMiddleware(options: {
 }) {
   const { maxRequests, windowMs, keyGenerator } = options;
   
-  return async (req: Request, res: Response, next: NextFunction) => {
+  return async (req: any, res: any, next: any) => {
     try {
       const key = keyGenerator 
         ? keyGenerator(req) 

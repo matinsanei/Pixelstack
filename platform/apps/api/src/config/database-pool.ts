@@ -40,9 +40,7 @@ export const replicaPools: Pool[] = replicaHosts.map((host, index) => {
     keepAliveInitialDelayMillis: 10000,
   });
   
-  pool.on('error', (err) => {
-    logger.error(`❌ Replica ${index} error:`, err);
-  });
+  pool.on("error", (err) => logger.error(`Replica ${index}`, err));
   
   return pool;
 });
@@ -54,13 +52,14 @@ let replicaIndex = 0;
  * Get replica with least active connections (Enterprise Load Balancing)
  */
 function getReplicaByLeastConnections(): Pool {
-  if (replicaPools.length === 0) {
-    logger.warn('⚠️  No replicas available, using primary pool');
-    return primaryPool;
-  }
+if (replicaPools.length === 0) {
+  logger.warn("⚠️ No replicas available, using primary pool");
+  return primaryPool;
+}
 
-  let selectedPool = replicaPools[0];
-  let minActive = replicaPools[0].totalCount - replicaPools[0].idleCount;
+let selectedPool = replicaPools[0]!;
+let minActive = selectedPool.totalCount - selectedPool.idleCount;
+
 
   for (const pool of replicaPools) {
     const activeCount = pool.totalCount - pool.idleCount;
@@ -77,21 +76,22 @@ function getReplicaByLeastConnections(): Pool {
  * Get replica pool with a fallback mechanism
  */
 export function getReplicaPool(): Pool {
-  const strategy = process.env.REPLICA_STRATEGY || 'least-connections';
-  
-  if (strategy === 'round-robin') {
+  const strategy = process.env.REPLICA_STRATEGY || "least-connections";
+
+  if (strategy === "round-robin") {
     if (replicaPools.length === 0) {
-      logger.warn('⚠️  No replicas available, using primary pool');
+      logger.warn("⚠️ No replicas available, using primary pool");
       return primaryPool;
     }
-    
-    const pool = replicaPools[replicaIndex];
+
+    const pool = replicaPools[replicaIndex]!;
     replicaIndex = (replicaIndex + 1) % replicaPools.length;
     return pool;
-  } else {
-    return getReplicaByLeastConnections();
   }
+
+  return getReplicaByLeastConnections();
 }
+
 
 // ✅ Drizzle instances
 export const dbPrimary = drizzle(primaryPool, { schema, logger: false });
@@ -116,21 +116,30 @@ export async function executeRead<T>(
     return queryFn(dbPrimary);
   }
 
-  let lastError: any;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      const db = getDbReplica();
-      logger.debug(`Read query executed on REPLICA (attempt ${attempt + 1})`);
-      return await queryFn(db);
-    } catch (error) {
-      lastError = error;
-      logger.warn(`Read query failed (attempt ${attempt + 1}/${maxRetries + 1})`);
-      
-      if (attempt < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
-      }
+let lastError: unknown;
+
+for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  try {
+    const db = getDbReplica();
+    logger.debug(`Read query executed on REPLICA (attempt ${attempt + 1})`);
+    return await queryFn(db);
+  } catch (error) {
+    lastError = error;
+    logger.warn(
+      `Read query failed (attempt ${attempt + 1}/${maxRetries + 1})`
+    );
+
+    if (attempt < maxRetries) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 100 * (attempt + 1))
+      );
     }
   }
+}
+
+// ⬇️ این قسمت باعث میشه ارور رفع بشه و رفتار منطقی‌تر هم بشه
+throw lastError ?? new Error("Unknown error during replica read");
+
 
   // Fallback to primary
   logger.error('All read attempts failed, falling back to primary');
@@ -184,30 +193,36 @@ export async function checkAllPoolsHealth() {
       poolSize: primaryPool.totalCount,
       idleConnections: primaryPool.idleCount,
     });
-  } catch (error) {
-    checks.push({
-      type: 'primary',
-      healthy: false,
-      error: error.message,
-    });
-  }
+  }catch (error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+
+  checks.push({
+    type: "primary",
+    healthy: false,
+    error: message,
+  });
+}
+
   
   // Check replicas
   for (let i = 0; i < replicaPools.length; i++) {
     try {
-      const result = await replicaPools[i].query('SELECT NOW()');
-      checks.push({
-        type: `replica-${i}`,
-        healthy: true,
-        timestamp: result.rows[0].now,
-        poolSize: replicaPools[i].totalCount,
-        idleConnections: replicaPools[i].idleCount,
-      });
-    } catch (error) {
-      checks.push({
+      const pool = replicaPools[i]!;
+      const result = await pool.query("SELECT NOW()");
+checks.push({
+  type: `replica-${i}`,
+  healthy: true,
+  timestamp: result.rows[0].now,
+  poolSize: pool.totalCount,
+  idleConnections: pool.idleCount,
+});
+
+    } catch (error: unknown) {
+    const err = error instanceof Error ? error.message : String(error);
+    checks.push({
         type: `replica-${i}`,
         healthy: false,
-        error: error.message,
+        error: err,
       });
     }
   }
@@ -222,10 +237,12 @@ async function shutdownPools() {
   await primaryPool.end();
   logger.info('✅ Primary pool closed');
   
-  for (let i = 0; i < replicaPools.length; i++) {
-    await replicaPools[i].end();
-    logger.info(`✅ Replica ${i} pool closed`);
-  }
+for (let i = 0; i < replicaPools.length; i++) {
+  const pool = replicaPools[i]!;
+  await pool.end();
+  logger.info(`✅ Replica ${i} pool closed`);
+}
+
 }
 
 process.on('SIGINT', async () => {

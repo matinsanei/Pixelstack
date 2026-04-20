@@ -5,8 +5,10 @@
 
 import { db } from '../../config/drizzle.js';
 import { users, events, sessions } from '../../db/schema.js';
+/*
 import { executeGraphQL } from '../saleor.client.js';
-import { sql, desc, count, avg, gte, lte, eq, and } from 'drizzle-orm';
+*/
+import { sql, desc, count, gte, lte, eq, and } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import analyticsService from './analytics.service.js';
 
@@ -554,11 +556,11 @@ export const getRecentActivities = async (limit: number = 10): Promise<any[]> =>
             .where(eq(users.id, event.userId))
             .limit(1);
 
-          if (userResult.length > 0) {
-            const user = userResult[0];
-            userName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || userEmail;
-            userEmail = user.email || '';
-          }
+if (userResult[0]) {
+  const user = userResult[0];
+  userName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || userEmail;
+  userEmail = user.email || '';
+}
         }
 
         // Map event types to activities
@@ -685,16 +687,22 @@ export const getHeatmapData = async (): Promise<any> => {
     // If no real data, return mock data
     if (!result || result.length === 0) {
       // Mock data for demonstration (Stable values instead of Math.random)
-      const mockWeekData = Array(7).fill(null).map((_, day) =>
-        Array(24).fill(null).map((_, hour) => (10 + (day * 5) + (hour * 2)) % 50 + 1)
-      );
+const mockWeekData: number[][] = Array(7).fill(null).map((_, day) =>
+  Array(24).fill(null).map((_, hour) => (10 + (day * 5) + (hour * 2)) % 50 + 1)
+);
 
       // Make some hours more active (business hours)
-      for (let day = 0; day < 7; day++) {
-        for (let hour = 9; hour < 18; hour++) {
-          mockWeekData[day][hour] = (50 + (day * 10) + (hour * 5)) % 100 + 50;
-        }
+// Make some hours more active (business hours)
+for (let day = 0; day < 7; day++) {
+  const dayRow = mockWeekData[day];
+  if (dayRow) {
+    for (let hour = 9; hour < 18; hour++) {
+      if (dayRow[hour] !== undefined) {
+        dayRow[hour] = (50 + (day * 10) + (hour * 5)) % 100 + 50;
       }
+    }
+  }
+}
 
       return {
         week: {
@@ -719,16 +727,20 @@ export const getHeatmapData = async (): Promise<any> => {
     }
 
     // Initialize arrays
-    const weekData = Array(7).fill(null).map(() => Array(24).fill(0));
+    const weekData: number[][] = Array(7).fill(null).map(() => Array(24).fill(0));
+
 
     // Fill with actual data
-    result.forEach((row) => {
-      const day = row.day;
-      const hour = row.hour;
-      if (day >= 0 && day < 7 && hour >= 0 && hour < 24) {
-        weekData[day][hour] = row.count;
-      }
-    });
+result.forEach((row) => {
+  const day = row.day;
+  const hour = row.hour;
+  if (day !== null && hour !== null && day >= 0 && day < 7 && hour >= 0 && hour < 24) {
+    const dayArray = weekData[day];
+    if (dayArray) {
+      dayArray[hour] = row.count;
+    }
+  }
+});
 
     return {
       week: {
@@ -758,11 +770,17 @@ export const getHeatmapData = async (): Promise<any> => {
     );
 
     // Make some hours more active (business hours)
-    for (let day = 0; day < 7; day++) {
-      for (let hour = 9; hour < 18; hour++) {
-        mockWeekData[day][hour] = (50 + (day * 10) + (hour * 5)) % 100 + 50;
+// Make some hours more active (business hours)
+for (let day = 0; day < 7; day++) {
+  const dayRow = mockWeekData[day];
+  if (dayRow) {
+    for (let hour = 9; hour < 18; hour++) {
+      if (dayRow[hour] !== undefined) {
+        dayRow[hour] = (50 + (day * 10) + (hour * 5)) % 100 + 50;
       }
     }
+  }
+}
 
     return {
       week: {

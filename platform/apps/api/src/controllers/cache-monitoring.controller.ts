@@ -3,7 +3,7 @@
  * Purpose: Expose cache metrics via REST API
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express'; // Import NextFunction
 import {
   getCacheMetrics,
   getCacheHealth,
@@ -21,19 +21,22 @@ const router = Router();
  * GET /api/cache/metrics
  * دریافت metrics کامل cache
  */
-router.get('/metrics', async (req: Request, res: Response) => {
+router.get('/metrics', async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const metrics = await getCacheMetrics();
     res.json({
       success: true,
       data: metrics,
     });
-  } catch (error) {
+  } catch (error: unknown) { // Use unknown for error type
     logger.error('❌ Error getting cache metrics:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to get cache metrics',
-    });
+    // Ensure a response is always sent
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get cache metrics',
+      });
+    }
   }
 });
 
@@ -41,7 +44,7 @@ router.get('/metrics', async (req: Request, res: Response) => {
  * GET /api/cache/health
  * Health check برای cache system
  */
-router.get('/health', async (req: Request, res: Response) => {
+router.get('/health', async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const health = await getCacheHealth();
     const redisHealth = await checkRedisHealth();
@@ -49,7 +52,7 @@ router.get('/health', async (req: Request, res: Response) => {
     const status = health.healthy && redisHealth ? 200 : 503;
     
     res.status(status).json({
-      success: health.healthy,
+      success: health.healthy && redisHealth, // Reflect actual connection status
       redis: {
         healthy: redisHealth,
         status: redisHealth ? 'Connected' : 'Disconnected',
@@ -57,15 +60,17 @@ router.get('/health', async (req: Request, res: Response) => {
       cache: {
         healthy: health.healthy,
         issues: health.issues,
+        metrics: health.metrics, // Include metrics in health response if available
       },
-      metrics: health.metrics,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('❌ Error checking cache health:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Health check failed',
-    });
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Health check failed',
+      });
+    }
   }
 });
 
@@ -73,7 +78,7 @@ router.get('/health', async (req: Request, res: Response) => {
  * GET /api/cache/stats
  * دریافت آمار سریع cache
  */
-router.get('/stats', async (req: Request, res: Response) => {
+router.get('/stats', async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const cacheStats = getCacheStats();
     const redisStats = await getRedisStats();
@@ -85,12 +90,14 @@ router.get('/stats', async (req: Request, res: Response) => {
         redis: redisStats,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('❌ Error getting cache stats:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to get cache stats',
-    });
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get cache stats',
+      });
+    }
   }
 });
 
@@ -98,21 +105,29 @@ router.get('/stats', async (req: Request, res: Response) => {
  * GET /api/cache/top-keys
  * دریافت پرکاربردترین cache keys
  */
-router.get('/top-keys', async (req: Request, res: Response) => {
+router.get('/top-keys', async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
+    // Safely parse limit, defaulting to 10 if invalid or not provided
     const limit = parseInt(req.query.limit as string) || 10;
+    if (isNaN(limit) || limit <= 0) {
+      res.status(400).json({ success: false, error: 'Invalid limit parameter' });
+      return;
+    }
+
     const topKeys = await getTopCacheKeys(limit);
     
     res.json({
       success: true,
       data: topKeys,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('❌ Error getting top keys:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to get top keys',
-    });
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to get top keys',
+      });
+    }
   }
 });
 
@@ -120,14 +135,16 @@ router.get('/top-keys', async (req: Request, res: Response) => {
  * GET /api/cache/prometheus
  * Export metrics در فرمت Prometheus
  */
-router.get('/prometheus', async (req: Request, res: Response) => {
+router.get('/prometheus', async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const metrics = await getPrometheusMetrics();
     res.set('Content-Type', 'text/plain');
     res.send(metrics);
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('❌ Error exporting Prometheus metrics:', error);
-    res.status(500).send('# Error exporting metrics');
+    if (!res.headersSent) {
+      res.status(500).send('# Error exporting metrics');
+    }
   }
 });
 
@@ -135,28 +152,31 @@ router.get('/prometheus', async (req: Request, res: Response) => {
  * POST /api/cache/reset
  * Reset کردن metrics (فقط در dev mode)
  */
-router.post('/reset', async (req: Request, res: Response) => {
+router.post('/reset', async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
-    // چک کردن environment
+    // Check environment securely
     if (process.env.NODE_ENV === 'production') {
-      return res.status(403).json({
+      res.status(403).json({
         success: false,
         error: 'Metrics reset is not allowed in production',
       });
+      return; // Explicit return
     }
     
-    resetMetrics();
+    await resetMetrics(); // Ensure resetMetrics is awaited if it's async
     
     res.json({
       success: true,
       message: 'Metrics reset successfully',
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('❌ Error resetting metrics:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to reset metrics',
-    });
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to reset metrics',
+      });
+    }
   }
 });
 
@@ -164,12 +184,37 @@ router.post('/reset', async (req: Request, res: Response) => {
  * GET /api/cache/dashboard
  * HTML dashboard برای مشاهده metrics
  */
-router.get('/dashboard', async (req: Request, res: Response) => {
+router.get('/dashboard', async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
-    const metrics = await getCacheMetrics();
-    const health = await getCacheHealth();
-    const cacheStats = getCacheStats();
+    // Fetch all necessary data concurrently
+    const [metrics, health, cacheStats] = await Promise.all([
+      getCacheMetrics(),
+      getCacheHealth(),
+      getCacheStats(), // Assuming getCacheStats is synchronous or returns a Promise
+    ]);
     
+    // Safely access potentially undefined properties and provide defaults
+    const l1HitRate = metrics.l1HitRate ?? 0;
+    const l2HitRate = metrics.l2HitRate ?? 0;
+    const overallHitRate = metrics.overallHitRate ?? 0;
+    const totalRequests = metrics.totalRequests ?? 0;
+    const totalHits = metrics.totalHits ?? 0;
+    const totalMisses = metrics.totalMisses ?? 0;
+    const cacheErrors = metrics.cacheErrors ?? 0;
+    const avgResponseTime = metrics.avgResponseTime ?? 0;
+    const p95ResponseTime = metrics.p95ResponseTime ?? 0;
+    const p99ResponseTime = metrics.p99ResponseTime ?? 0;
+    const redisMemoryUsed = metrics.redisMemoryUsed ?? 'N/A';
+    const redisConnections = metrics.redisConnections ?? 'N/A';
+    const redisKeys = metrics.redisKeys ?? 0;
+    const redisEvictions = metrics.redisEvictions ?? 0;
+    const l1Size = cacheStats.l1Size ?? 0;
+    const l1Hits = cacheStats.l1Hits ?? 0;
+    const l1Misses = cacheStats.l1Misses ?? 0;
+    const l2Hits = cacheStats.l2Hits ?? 0;
+    const l2Misses = cacheStats.l2Misses ?? 0;
+
+
     const html = `
 <!DOCTYPE html>
 <html lang="en">
@@ -191,8 +236,8 @@ router.get('/dashboard', async (req: Request, res: Response) => {
         .metric-value { font-weight: bold; color: #333; }
         .progress-bar { height: 30px; background: #e0e0e0; border-radius: 15px; overflow: hidden; margin-top: 10px; }
         .progress-fill { height: 100%; background: linear-gradient(90deg, #4CAF50, #8BC34A); display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; transition: width 0.3s; }
-        .issues { background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 4px; margin-top: 10px; }
-        .issues li { margin-left: 20px; color: #856404; }
+        .issues { background: #fff3cd; border: 1px solid #ffecb5; padding: 15px; border-radius: 4px; margin-top: 10px; color: #856404;}
+        .issues ul { margin-left: 20px; }
         .refresh { position: fixed; bottom: 20px; right: 20px; background: #4CAF50; color: white; border: none; padding: 15px 30px; border-radius: 25px; cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
         .refresh:hover { background: #45a049; }
     </style>
@@ -207,7 +252,7 @@ router.get('/dashboard', async (req: Request, res: Response) => {
         
         <div class="status">
             <h2>${health.healthy ? '✅ All Systems Operational' : '⚠️ Issues Detected'}</h2>
-            ${!health.healthy ? `<div class="issues"><ul>${health.issues.map(i => `<li>${i}</li>`).join('')}</ul></div>` : ''}
+            ${health.issues && health.issues.length > 0 ? `<div class="issues"><ul>${health.issues.map((i: string) => `<li>${i}</li>`).join('')}</ul></div>` : ''}
         </div>
         
         <div class="grid">
@@ -215,26 +260,26 @@ router.get('/dashboard', async (req: Request, res: Response) => {
                 <h2>📊 Hit Rates</h2>
                 <div class="metric">
                     <span class="metric-label">L1 Cache (Memory)</span>
-                    <span class="metric-value">${metrics.l1HitRate.toFixed(2)}%</span>
+                    <span class="metric-value">${l1HitRate.toFixed(2)}%</span>
                 </div>
                 <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${metrics.l1HitRate}%">${metrics.l1HitRate.toFixed(1)}%</div>
+                    <div class="progress-fill" style="width: ${l1HitRate}%">${l1HitRate.toFixed(1)}%</div>
                 </div>
                 
                 <div class="metric" style="margin-top: 15px;">
                     <span class="metric-label">L2 Cache (Redis)</span>
-                    <span class="metric-value">${metrics.l2HitRate.toFixed(2)}%</span>
+                    <span class="metric-value">${l2HitRate.toFixed(2)}%</span>
                 </div>
                 <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${metrics.l2HitRate}%">${metrics.l2HitRate.toFixed(1)}%</div>
+                    <div class="progress-fill" style="width: ${l2HitRate}%">${l2HitRate.toFixed(1)}%</div>
                 </div>
                 
                 <div class="metric" style="margin-top: 15px;">
                     <span class="metric-label">Overall Hit Rate</span>
-                    <span class="metric-value">${metrics.overallHitRate.toFixed(2)}%</span>
+                    <span class="metric-value">${overallHitRate.toFixed(2)}%</span>
                 </div>
                 <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${metrics.overallHitRate}%">${metrics.overallHitRate.toFixed(1)}%</div>
+                    <div class="progress-fill" style="width: ${overallHitRate}%">${overallHitRate.toFixed(1)}%</div>
                 </div>
             </div>
             
@@ -242,19 +287,19 @@ router.get('/dashboard', async (req: Request, res: Response) => {
                 <h2>📈 Request Stats</h2>
                 <div class="metric">
                     <span class="metric-label">Total Requests</span>
-                    <span class="metric-value">${metrics.totalRequests.toLocaleString()}</span>
+                    <span class="metric-value">${totalRequests.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Total Hits</span>
-                    <span class="metric-value">${metrics.totalHits.toLocaleString()}</span>
+                    <span class="metric-value">${totalHits.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Total Misses</span>
-                    <span class="metric-value">${metrics.totalMisses.toLocaleString()}</span>
+                    <span class="metric-value">${totalMisses.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Cache Errors</span>
-                    <span class="metric-value">${metrics.cacheErrors}</span>
+                    <span class="metric-value">${cacheErrors}</span>
                 </div>
             </div>
             
@@ -262,15 +307,15 @@ router.get('/dashboard', async (req: Request, res: Response) => {
                 <h2>⚡ Performance</h2>
                 <div class="metric">
                     <span class="metric-label">Avg Response Time</span>
-                    <span class="metric-value">${metrics.avgResponseTime.toFixed(2)} ms</span>
+                    <span class="metric-value">${avgResponseTime.toFixed(2)} ms</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">P95 Response Time</span>
-                    <span class="metric-value">${metrics.p95ResponseTime.toFixed(2)} ms</span>
+                    <span class="metric-value">${p95ResponseTime.toFixed(2)} ms</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">P99 Response Time</span>
-                    <span class="metric-value">${metrics.p99ResponseTime.toFixed(2)} ms</span>
+                    <span class="metric-value">${p99ResponseTime.toFixed(2)} ms</span>
                 </div>
             </div>
             
@@ -278,19 +323,19 @@ router.get('/dashboard', async (req: Request, res: Response) => {
                 <h2>🔴 Redis Stats</h2>
                 <div class="metric">
                     <span class="metric-label">Memory Used</span>
-                    <span class="metric-value">${metrics.redisMemoryUsed}</span>
+                    <span class="metric-value">${redisMemoryUsed}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Connections</span>
-                    <span class="metric-value">${metrics.redisConnections}</span>
+                    <span class="metric-value">${redisConnections}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Total Keys</span>
-                    <span class="metric-value">${metrics.redisKeys.toLocaleString()}</span>
+                    <span class="metric-value">${redisKeys.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Evictions</span>
-                    <span class="metric-value">${metrics.redisEvictions}</span>
+                    <span class="metric-value">${redisEvictions}</span>
                 </div>
             </div>
             
@@ -298,15 +343,15 @@ router.get('/dashboard', async (req: Request, res: Response) => {
                 <h2>💾 L1 Cache (Memory)</h2>
                 <div class="metric">
                     <span class="metric-label">Items</span>
-                    <span class="metric-value">${cacheStats.l1Size}</span>
+                    <span class="metric-value">${l1Size.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Hits</span>
-                    <span class="metric-value">${cacheStats.l1Hits.toLocaleString()}</span>
+                    <span class="metric-value">${l1Hits.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Misses</span>
-                    <span class="metric-value">${cacheStats.l1Misses.toLocaleString()}</span>
+                    <span class="metric-value">${l1Misses.toLocaleString()}</span>
                 </div>
             </div>
             
@@ -314,11 +359,11 @@ router.get('/dashboard', async (req: Request, res: Response) => {
                 <h2>🔴 L2 Cache (Redis)</h2>
                 <div class="metric">
                     <span class="metric-label">Hits</span>
-                    <span class="metric-value">${cacheStats.l2Hits.toLocaleString()}</span>
+                    <span class="metric-value">${l2Hits.toLocaleString()}</span>
                 </div>
                 <div class="metric">
                     <span class="metric-label">Misses</span>
-                    <span class="metric-value">${cacheStats.l2Misses.toLocaleString()}</span>
+                    <span class="metric-value">${l2Misses.toLocaleString()}</span>
                 </div>
             </div>
         </div>
@@ -330,9 +375,11 @@ router.get('/dashboard', async (req: Request, res: Response) => {
     `;
     
     res.send(html);
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('❌ Error generating dashboard:', error);
-    res.status(500).send('<h1>Error generating dashboard</h1>');
+    if (!res.headersSent) {
+      res.status(500).send('<h1>Error generating dashboard</h1>');
+    }
   }
 });
 

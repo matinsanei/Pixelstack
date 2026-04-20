@@ -10,7 +10,7 @@ import { logger } from '../../utils/logger.js';
  * Get Operations KPIs
  * GET /api/admin/operations/kpis
  */
-export const getOperationsKPIs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getOperationsKPIs = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Operations KPIs requested');
     
@@ -59,7 +59,7 @@ export const getRealtimeOrders = async (req: Request, res: Response, next: NextF
  * Get Inventory Alerts
  * GET /api/admin/operations/inventory-alerts
  */
-export const getInventoryAlerts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getInventoryAlerts = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Inventory alerts requested');
     
@@ -84,7 +84,7 @@ export const getInventoryAlerts = async (req: Request, res: Response, next: Next
  * Get System Health
  * GET /api/admin/operations/system-health
  */
-export const getSystemHealth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getSystemHealth = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] System health requested');
     
@@ -104,7 +104,7 @@ export const getSystemHealth = async (req: Request, res: Response, next: NextFun
  * Get Performance Metrics
  * GET /api/admin/operations/performance
  */
-export const getPerformanceMetrics = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getPerformanceMetrics = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Performance metrics requested');
     
@@ -145,7 +145,7 @@ export const getTeamActivity = async (req: Request, res: Response, next: NextFun
  * Get Complete Operations Dashboard
  * GET /api/admin/operations/dashboard
  */
-export const getOperationsDashboard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getOperationsDashboard = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Complete operations dashboard data requested');
     
@@ -180,7 +180,7 @@ export const getOperationsDashboard = async (req: Request, res: Response, next: 
  * Hot Reload Test Endpoint
  * GET /api/admin/operations/test
  */
-export const getHotReloadTest = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getHotReloadTest = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Hot reload test endpoint called');
     

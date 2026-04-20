@@ -1,23 +1,27 @@
 "use client";
 
-import React, { useState, useCallback, useEffect, createContext, useMemo } from "react";
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  createContext,
+  useMemo,
+  FC,
+} from "react";
+
 import { logger } from "@/lib/logger";
 import { COMPONENT_MAP, FallbackComponent } from "@/modules/cms/registry/ComponentMap";
 
-// ============================================================================
-// 1. Types & Context Definitions
-// ============================================================================
+// Artemis enriched types
+import {
+  EnrichedCmsLayout,
+  EnrichedBlock,
+  EnrichedArtemisSlotBlock,
+} from "@/modules/artemis/types";
 
-interface BlockData {
-  __component: string;
-  id: string;
-  [key: string]: unknown;
-}
-
-interface DynamicPageClientProps {
-  initialLayout: BlockData[];
-}
-
+// ------------------------------------------------------------
+// Wishlist Context
+// ------------------------------------------------------------
 interface WishlistContextType {
   wishlistItems: string[];
   isInWishlist: (productId: string) => boolean;
@@ -30,17 +34,19 @@ const WishlistContext = createContext<WishlistContextType>({
   toggleWishlist: () => {},
 });
 
-// ============================================================================
-// 2. Helper Hooks
-// ============================================================================
+// ------------------------------------------------------------
+// Props
+// ------------------------------------------------------------
+interface DynamicPageClientProps {
+  initialLayout: EnrichedCmsLayout;
+}
 
+// ------------------------------------------------------------
+// Hooks
+// ------------------------------------------------------------
 const useIsClient = () => {
   const [isClient, setIsClient] = useState(false);
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
+  useEffect(() => setIsClient(true), []);
   return isClient;
 };
 
@@ -51,53 +57,51 @@ const useWishlist = () => {
   useEffect(() => {
     if (isClient) {
       try {
-        const savedWishlist = JSON.parse(localStorage.getItem("wishlistItems") || "[]");
+        const savedWishlist = JSON.parse(
+          localStorage.getItem("wishlistItems") || "[]"
+        );
         setWishlistItems(savedWishlist);
       } catch (error) {
-        console.error("Failed to parse wishlist from localStorage:", error);
+        console.error("Failed to parse wishlist:", error);
       }
     }
   }, [isClient]);
 
   const toggleWishlist = useCallback(
     (productId: string) => {
-      setWishlistItems((prevItems) => {
-        const newWishlist = prevItems.includes(productId)
-          ? prevItems.filter((id) => id !== productId)
-          : [...prevItems, productId];
+      setWishlistItems((prev) => {
+        const newList = prev.includes(productId)
+          ? prev.filter((id) => id !== productId)
+          : [...prev, productId];
 
         if (isClient) {
-          localStorage.setItem("wishlistItems", JSON.stringify(newWishlist));
+          localStorage.setItem("wishlistItems", JSON.stringify(newList));
         }
 
-        return newWishlist;
+        return newList;
       });
     },
     [isClient]
   );
 
   const isInWishlist = useCallback(
-    (productId: string) => {
-      return wishlistItems.includes(productId);
-    },
+    (productId: string) => wishlistItems.includes(productId),
     [wishlistItems]
   );
 
   return { wishlistItems, toggleWishlist, isInWishlist };
 };
 
-// ============================================================================
-// 3. Helper Components
-// ============================================================================
-
-const EmptyLayout = () => (
+// ------------------------------------------------------------
+// Empty Layout
+// ------------------------------------------------------------
+const EmptyLayout: FC = () => (
   <div className="flex flex-col items-center justify-center min-h-[50vh] text-center p-4">
     <svg
       className="w-16 h-16 text-red-400 mb-4"
       fill="none"
       stroke="currentColor"
       viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
     >
       <path
         strokeLinecap="round"
@@ -106,22 +110,19 @@ const EmptyLayout = () => (
         d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
       />
     </svg>
-
     <h2 className="text-xl font-semibold text-gray-700">
       Page Content Failed to Load
     </h2>
-
     <p className="text-gray-500 mt-2">
-      An unexpected error occurred while retrieving page data. Please try again.
+      An unexpected error occurred. Please try again.
     </p>
   </div>
 );
 
-// ============================================================================
-// 4. Main Component
-// ============================================================================
-
-const DynamicPageClient: React.FC<DynamicPageClientProps> = ({
+// ------------------------------------------------------------
+// Main Component
+// ------------------------------------------------------------
+const DynamicPageClient: FC<DynamicPageClientProps> = ({
   initialLayout: layout,
 }) => {
   const { wishlistItems, toggleWishlist, isInWishlist } = useWishlist();
@@ -135,75 +136,88 @@ const DynamicPageClient: React.FC<DynamicPageClientProps> = ({
     [wishlistItems, toggleWishlist, isInWishlist]
   );
 
-  const handleAddToCart = useCallback((productId: string, quantity: number = 1) => {
-    logger.log(`Product ${productId} with quantity ${quantity} added to cart.`);
+  const handleAddToCart = useCallback((productId: string, quantity = 1) => {
+    logger.log(`Product ${productId} added to cart (qty: ${quantity})`);
   }, []);
 
-  /**
-   * Normalize layout blocks.
-   *
-   * Converts legacy `daily-deal` blocks into the `hot-deals`
-   * structure expected by the UI components.
-   */
+  // ------------------------------------------------------------
+  // Transform legacy DailyDeal block if needed
+  // ------------------------------------------------------------
   const transformedLayout = useMemo(() => {
-  return layout.map((block) => {
-    if (block.__component === "blocks.daily-deal") {
+    return layout.map((block: EnrichedBlock) => {
+      if ("__component" in block && block.__component === "blocks.daily-deal") {
+        const legacy = block as any;
 
-      if (Array.isArray((block as any).deals)) {
-        return block;
+        if (Array.isArray(legacy.deals)) return block;
+
+        if (Array.isArray(legacy.product)) {
+          return {
+            ...block,
+            deals: legacy.product.map((p: any, index: number) => ({
+              id: `${block.id}-${index}`,
+              rank_text: `#${index + 1}`,
+              product: [p],
+              enrichedProduct: p.enrichedProduct || null,
+            })),
+          };
+        }
       }
 
-      if (Array.isArray((block as any).product)) {
-        return {
-          ...block,
-          deals: (block as any).product.map((p: any, index: number) => ({
-            id: `${block.id}-${index}`,
-            rank_text: `#${index + 1}`,
-            product: [p],
-            enrichedProduct: p.enrichedProduct || null,
-          })),
-        };
-      }
-    }
-
-     return block;
-   });
+      return block;
+    });
   }, [layout]);
 
+  if (!transformedLayout?.length) return <EmptyLayout />;
 
-  if (!transformedLayout || transformedLayout.length === 0) {
-    return <EmptyLayout />;
-  }
-
+  // ------------------------------------------------------------
+  // Final Render
+  // ------------------------------------------------------------
   return (
     <WishlistContext.Provider value={wishlistContextValue}>
-      {/* 
-        Layout container intentionally spans full width.
-
-        Removed:
-        - max-width constraints
-        - horizontal centering (mx-auto)
-        - horizontal paddings (px-*)
-
-        This allows layout blocks to fully control their own width behavior.
-      */}
       <div className="flex flex-col w-full">
         <main className="flex flex-col w-full">
-          {transformedLayout.map((block) => {
-            const { __component, id, ...rest } = block;
+          {transformedLayout.map((block: EnrichedBlock) => {
+            /**
+             * ------------------------------------------------------------
+             * ARTEMIS INTEGRATION – FINAL STEP
+             * ------------------------------------------------------------
+             * Correct Artemis identifier:
+             *    block.type === 'blocks.artemis-block'
+             *
+             * correct props:
+             *    (block as EnrichedArtemisSlotBlock).data
+             * ------------------------------------------------------------
+             */
 
-            const Component = COMPONENT_MAP[__component] || FallbackComponent;
+            const isArtemisBlock = block.type === "blocks.artemis-block";
 
-            const componentProps = {
-              ...rest,
-              onAddToCart: handleAddToCart,
-            };
+            const componentIdentifier = isArtemisBlock
+              ? "blocks.artemis-block"
+              : (block as any).__component;
+
+            const componentProps = isArtemisBlock
+              ? (block as EnrichedArtemisSlotBlock).data
+              : { ...block };
+
+            const Component =
+              COMPONENT_MAP[componentIdentifier] || FallbackComponent;
 
             if (Component === FallbackComponent) {
-              return <FallbackComponent key={id} componentName={__component} />;
+              return (
+                <FallbackComponent
+                  key={block.id}
+                  componentName={componentIdentifier}
+                />
+              );
             }
 
-            return <Component key={id} {...componentProps} />;
+            return (
+              <Component
+                key={block.id}
+                {...componentProps}
+                onAddToCart={handleAddToCart}
+              />
+            );
           })}
         </main>
       </div>

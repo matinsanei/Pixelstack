@@ -1,4 +1,4 @@
-import Redis from 'ioredis';
+import { Redis as RedisClient } from 'ioredis';
 import NodeCache from 'node-cache';
 
 // ===============================================
@@ -75,7 +75,7 @@ const sentinelConfig = {
 // ===============================================
 // Redis Sentinel Client
 // ===============================================
-export const redisClient = new Redis(sentinelConfig);
+export const redisClient = new RedisClient(sentinelConfig);
 
 // Event handlers
 redisClient.on('connect', () => {
@@ -86,7 +86,8 @@ redisClient.on('ready', () => {
   console.log('✅ [Redis] Redis Sentinel client ready');
 });
 
-redisClient.on('error', (err) => {
+// --- FIX: Added type annotation for 'err' ---
+redisClient.on('error', (err: Error) => {
   console.error('❌ [Redis] Redis Sentinel error:', err.message);
 });
 
@@ -105,14 +106,13 @@ redisClient.on('+switch-master', (master: any) => {
 // ===============================================
 // Read-Only Replica Client (for read-heavy operations)
 // ===============================================
-export const redisReplicaClient = new Redis({
-  ...sentinelConfig,
-  role: 'slave', // Connect to replicas for reads
-  preferredSlaves: [
-    { ip: 'redis-replica-1', port: 6379 },
-    { ip: 'redis-replica-2', port: 6379 },
-  ],
-});
+// --- FIX: Removed invalid options 'role' and 'preferredSlaves' from constructor ---
+// ioredis with Sentinel typically handles read/write splitting automatically.
+// If you need explicit control or specific replica selection, it might require
+// a different approach or direct configuration of the Sentinel itself.
+export const redisReplicaClient = new RedisClient(sentinelConfig);
+// Note: This uses the same sentinelConfig. If Sentinel is properly configured,
+// ioredis should be able to route read commands to replicas.
 
 // ===============================================
 // Cache Service Class

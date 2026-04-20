@@ -1,215 +1,111 @@
-/**
- * @fileoverview Artemis Dynamic Component Bridge
- * @module components/artemis
- * 
- * Slot-as-a-Service: Fetches and renders TSX components dynamically from ComponentVault
- * Usage: <ArtemisSlot id="hero-campaign-spring" />
- */
+// File: modules/artemis/components/ArtemisSlot.tsx
 
-'use client';
+'use client'; // This component must be a client component to use state and effects.
 
-import React, { useEffect, useState } from 'react';
-import { ArtemisHMRClient } from './ArtemisHMRClient';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 
 interface ArtemisSlotProps {
-  /** Component ID or snapshot_id from ComponentVault */
   id: string;
-  
-  /** Optional fallback content while loading */
-  fallback?: React.ReactNode;
-  
-  /** Additional props to pass to the loaded component */
-  componentProps?: Record<string, unknown>;
-  
-  /** Enable HMR in development mode */
-  enableHMR?: boolean;
-  
-  /** Custom API endpoint (defaults to /api/artemis/component) */
-  apiEndpoint?: string;
-  
-  /** Error boundary fallback */
-  onError?: (error: Error) => void;
+  componentProps: Record<string, any>;
+  initialCode?: string | null; // This is the new, crucial prop from the server.
 }
 
-interface ComponentMetadata {
-  componentName: string;
-  code: string;
-  versionHash: string;
-  timestamp: string;
-}
+// A simple loading component
+const LoadingComponent = () => <div>Loading Dynamic Component...</div>;
+// A simple error component
+const ErrorComponent = ({ error }: { error: string }) => <div style={{ color: 'red' }}>Error: {error}</div>;
+
 
 /**
- * Dynamic Component Bridge
- * Fetches TSX code from Artemis API and renders it dynamically
+ * ArtemisSlot is a gateway for rendering hyper-dynamic components.
+ *
+ * SSR/BFF Flow (Initial Render):
+ * 1. It receives `initialCode` as a prop, which was pre-fetched on the server.
+ * 2. It completely skips the initial client-side fetch, providing an instant render.
+ * 3. It uses this code to create a dynamic module and renders the component.
+ *
+ * CSR/HMR Flow (Updates):
+ * 1. If `initialCode` is not provided (e.g., client-side navigation) or for subsequent updates
+ *    triggered by the HMR client, it will fetch the code from the API.
+ * 2. The HMR client will call `router.refresh()` which might refetch data on server,
+ *    or it can directly trigger a re-fetch here if needed.
  */
-export function ArtemisSlot({
-  id,
-  fallback = <ArtemisSlotSkeleton />,
-  componentProps = {},
-  enableHMR = process.env.NODE_ENV === 'development',
-  apiEndpoint = '/api/artemis/component',
-  onError
-}: ArtemisSlotProps) {
-  const [Component, setComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
-  const [metadata, setMetadata] = useState<ComponentMetadata | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [loading, setLoading] = useState(true);
+export function ArtemisSlot({ id, componentProps, initialCode = null }: ArtemisSlotProps) {
+  const [componentData, setComponentData] = useState<{
+    code: string | null;
+    status: 'idle' | 'loading' | 'success' | 'error';
+    error: string | null;
+  }>({
+    code: initialCode, // Seed the state with server-provided code.
+    status: initialCode ? 'success' : 'idle',
+    error: null,
+  });
 
-  // Fetch component from Artemis API
-  const fetchComponent = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await fetch(`${apiEndpoint}/${id}`, {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        cache: 'no-store', // Always get latest version
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch component: ${response.statusText}`);
-      }
-
-      const data: ComponentMetadata = await response.json();
-      setMetadata(data);
-
-      // Dynamic import using eval (safe in controlled environment)
-      // In production, consider using a server-side compilation service
-      const componentCode = data.code.replace(/^'use client';?\n?/, '');
-      const blob = new Blob([componentCode], { type: 'text/javascript' });
-      const url = URL.createObjectURL(blob);
-      
-      // Import the component
-      const loadedModule = await import(/* @vite-ignore */ url) as { default?: React.ComponentType<Record<string, unknown>>; [key: string]: unknown };
-      const LoadedComponent = loadedModule.default || loadedModule[data.componentName];
-      
-      if (!LoadedComponent) {
-        throw new Error(`Component "${data.componentName}" not found in module`);
-      }
-
-      setComponent(() => LoadedComponent as React.ComponentType<Record<string, unknown>>);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Unknown error');
-      setError(error);
-      onError?.(error);
-      console.error(`[ArtemisSlot] Failed to load component "${id}":`, error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Initial load
+  // Effect to fetch code ONLY if it wasn't provided by the server.
   useEffect(() => {
-    fetchComponent();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  // HMR update handler
-  const handleHMRUpdate = (event: { payload?: { componentName?: string }; type: string }) => {
-    if (event.payload?.componentName === metadata?.componentName) {
-      console.log(`[ArtemisSlot] HMR update for "${id}"`);
-      fetchComponent();
+    // If we already have code from the server, do nothing.
+    if (initialCode) {
+      return;
     }
-  };
 
-  // Loading state
-  if (loading) {
-    return <>{fallback}</>;
+    // This block now only runs for client-side transitions or fallbacks.
+    const fetchComponentCode = async () => {
+      setComponentData({ code: null, status: 'loading', error: null });
+      try {
+        // NOTE: In a pure CSR approach, this fetch would be to the Artemis API.
+        // In a BFF architecture, it's better to fetch from our own Next.js API route
+        // which then securely calls the Artemis API. Example: `/api/artemis/component/${id}`
+        const response = await fetch(`/api/artemis-proxy/${id}`); // Example proxy route
+        if (!response.ok) {
+          throw new Error(`Component not found or server error.`);
+        }
+        const { sourceCode } = await response.json();
+        setComponentData({ code: sourceCode, status: 'success', error: null });
+      } catch (err: any) {
+        setComponentData({ code: null, status: 'error', error: err.message });
+      }
+    };
+
+    fetchComponentCode();
+
+  }, [id, initialCode]); // Depend on `initialCode` to prevent re-running.
+
+
+  // useMemo is crucial here. It ensures that we only create a new dynamic component
+  // when the source code string actually changes.
+  const DynamicComponent = useMemo(() => {
+    if (componentData.status !== 'success' || !componentData.code) {
+      return null;
+    }
+    try {
+      // The core magic: convert the string code into a usable module.
+      // We create a Blob, generate a temporary local URL for it, and then
+      // use dynamic import() to load it as a JavaScript module.
+      const blob = new Blob([componentData.code], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      const Component = lazy(() => import(/* @vite-ignore */ url));
+      // It's important to revoke the URL when the component unmounts to prevent memory leaks.
+      // This can be done in a cleanup effect.
+      return Component;
+    } catch (err: any) {
+      console.error("Error creating dynamic component:", err);
+      setComponentData({ code: null, status: 'error', error: "Failed to parse component code." });
+      return null;
+    }
+  }, [componentData.code, componentData.status]);
+
+
+  if (componentData.status === 'loading' || componentData.status === 'idle') {
+    return <LoadingComponent />;
   }
 
-  // Error state
-  if (error) {
-    return <ArtemisSlotError error={error} componentId={id} onRetry={fetchComponent} />;
-  }
-
-  // No component loaded
-  if (!Component) {
-    return <ArtemisSlotError error={new Error('Component not loaded')} componentId={id} onRetry={fetchComponent} />;
+  if (componentData.status === 'error' || !DynamicComponent) {
+    return <ErrorComponent error={componentData.error || 'Component could not be loaded.'} />;
   }
 
   return (
-    <div data-artemis-slot={id} data-version={metadata?.versionHash}>
-      {enableHMR && <ArtemisHMRClient onUpdate={handleHMRUpdate} />}
-      <Component {...componentProps} />
-    </div>
+    <Suspense fallback={<LoadingComponent />}>
+      <DynamicComponent {...componentProps} />
+    </Suspense>
   );
 }
-
-/**
- * Default loading skeleton
- */
-function ArtemisSlotSkeleton() {
-  return (
-    <div className="animate-pulse bg-gray-200 rounded-lg min-h-[200px] flex items-center justify-center">
-      <div className="text-gray-400 text-sm">Loading Artemis component...</div>
-    </div>
-  );
-}
-
-/**
- * Error boundary component
- */
-function ArtemisSlotError({ 
-  error, 
-  componentId, 
-  onRetry 
-}: { 
-  error: Error; 
-  componentId: string; 
-  onRetry: () => void;
-}) {
-  return (
-    <div className="border-2 border-red-300 bg-red-50 rounded-lg p-6 min-h-[200px]">
-      <div className="flex items-start gap-4">
-        <div className="flex-shrink-0">
-          <svg className="w-6 h-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-        </div>
-        <div className="flex-1">
-          <h3 className="text-lg font-semibold text-red-900 mb-2">
-            Failed to load component
-          </h3>
-          <p className="text-sm text-red-700 mb-1">
-            <strong>Component ID:</strong> {componentId}
-          </p>
-          <p className="text-sm text-red-700 mb-4">
-            <strong>Error:</strong> {error.message}
-          </p>
-          <button
-            onClick={onRetry}
-            className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors text-sm font-medium"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Prefetch component for performance optimization
- */
-export async function prefetchArtemisComponent(id: string, apiEndpoint = '/api/artemis/component') {
-  try {
-    const response = await fetch(`${apiEndpoint}/${id}`, {
-      method: 'HEAD',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-    return response.ok;
-  } catch (error) {
-    console.error(`[ArtemisSlot] Prefetch failed for "${id}":`, error);
-    return false;
-  }
-}
-
-/**
- * Export types for external use
- */
-export type { ArtemisSlotProps, ComponentMetadata };

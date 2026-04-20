@@ -5,7 +5,24 @@
 import { Request, Response, NextFunction } from 'express';
 import salesService from '../../services/admin/sales.service.js';
 import { logger } from '../../utils/logger.js';
+import { heatmapData } from '@/data/admin/customer.data.js';
+interface RecentActivity {
+  id: string;
+  type: string;
+  timestamp: string;
+  description: string;
+}
+interface HeatmapPeriod {
+  [key: string]: number;
+}
 
+interface HeatmapData {
+  week: HeatmapPeriod;
+  month: HeatmapPeriod;
+  quarter: HeatmapPeriod;
+}
+
+void heatmapData
 /**
  * Get Sales KPIs
  * GET /api/admin/sales/kpis
@@ -59,7 +76,7 @@ export const getRevenueData = async (req: Request, res: Response, next: NextFunc
  * Get Sales Funnel Data
  * GET /api/admin/sales/funnel
  */
-export const getSalesFunnelData = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getSalesFunnelData = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Sales funnel data requested');
     
@@ -100,7 +117,7 @@ export const getTopProducts = async (req: Request, res: Response, next: NextFunc
  * Get Regional Performance
  * GET /api/admin/sales/regional
  */
-export const getRegionalPerformance = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getRegionalPerformance = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Regional performance data requested');
     
@@ -130,7 +147,7 @@ export const getSalesDashboard = async (req: Request, res: Response, next: NextF
     logger.info(`[Admin] Complete sales dashboard data requested for period: ${period}`);
     
     // Fetch all data in parallel
-    const [kpis, revenue, funnel, topProducts, regional] = await Promise.all([
+    const [_kpis, _revenue, _funnel, topProducts, regional] = await Promise.all([
       salesService.getSalesKPIs(period as '30d' | '90d'),
       salesService.getRevenueData(period as '30d' | '90d'),
       salesService.getSalesFunnelData(),
@@ -227,12 +244,13 @@ export const getSalesDashboard = async (req: Request, res: Response, next: NextF
       edges: []
     };
 
-    const mockRecentActivities = [];
-    const mockHeatmapData = {
-      week: {},
-      month: {},
-      quarter: {}
-    };
+    const mockRecentActivities: RecentActivity[] = [];
+const mockHeatmapData: HeatmapData = {
+  week: {},
+  month: {},
+  quarter: {}
+};
+
 
     const mockSegmentData = [
       {

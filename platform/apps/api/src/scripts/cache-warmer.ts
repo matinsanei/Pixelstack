@@ -12,11 +12,17 @@
  * ===============================================
  */
 
-import { cacheService } from '../services/cache.service';
-import { db } from '../config/drizzle';
-import { products, categories, layoutConfigs } from '../db/schema';
-import { eq } from 'drizzle-orm';
-import { strapiClient, saleorClient } from '../services/http-client.service';
+import { cacheService } from '../services/cache.service.js';
+import { db } from '../config/drizzle.js';
+import { 
+  productMetadata, 
+  reviews,
+  users,
+  orders,
+
+} from '../db/schema.js';
+import { eq, sql } from 'drizzle-orm';
+import { strapiClient, saleorClient } from '../services/http-client.service.js';
 
 // ===============================================
 // Cache Warming Strategy
@@ -31,85 +37,118 @@ interface WarmingTask {
 
 const warmingTasks: WarmingTask[] = [
   // ==========================================
-  // Priority 1: Critical Pages
+  // Priority 1: Critical Product Metadata
   // ==========================================
   {
-    name: 'Homepage Layout',
+    name: 'Popular Products Metadata',
     priority: 1,
     ttl: 600, // 10 minutes
     fn: async () => {
       try {
-        console.log('🔥 Warming: Homepage Layout');
-        
-        const layout = await db
-          .select()
-          .from(layoutConfigs)
-          .where(eq(layoutConfigs.pageSlug, 'homepage'))
-          .limit(1);
-        
-        if (layout.length > 0) {
-          await cacheService.set('layout:final:homepage', layout[0], 600);
-          console.log('✅ Warmed: Homepage Layout');
-        }
-      } catch (error) {
-        console.error('❌ Failed to warm Homepage Layout:', error);
-      }
-    },
-  },
-
-  // ==========================================
-  // Priority 2: Popular Products
-  // ==========================================
-  {
-    name: 'Top 50 Products',
-    priority: 2,
-    ttl: 300, // 5 minutes
-    fn: async () => {
-      try {
-        console.log('🔥 Warming: Top 50 Products');
+        console.log('🔥 Warming: Popular Products Metadata');
         
         const topProducts = await db
           .select()
-          .from(products)
-          .where(eq(products.isPublished, true))
+          .from(productMetadata)
           .limit(50);
         
         for (const product of topProducts) {
-          const cacheKey = `product:${product.id}`;
-          await cacheService.set(cacheKey, product, 300);
+          const cacheKey = `product_metadata:${product.saleorId}`;
+          await cacheService.set(cacheKey, product, 600);
         }
         
-        console.log(`✅ Warmed: ${topProducts.length} products`);
+        console.log(`✅ Warmed: ${topProducts.length} product metadata records`);
       } catch (error) {
-        console.error('❌ Failed to warm Top Products:', error);
+        console.error('❌ Failed to warm Product Metadata:', error);
       }
     },
   },
 
   // ==========================================
-  // Priority 2: Categories
+  // Priority 1: Top Rated Products
   // ==========================================
   {
-    name: 'All Categories',
+    name: 'Top Rated Products',
+    priority: 1,
+    ttl: 900, // 15 minutes
+    fn: async () => {
+      try {
+        console.log('🔥 Warming: Top Rated Products');
+        
+        const topRated = await db
+          .select({
+            productId: reviews.productId,
+            averageRating: sql<number>`AVG(${reviews.rating})`,
+            reviewCount: sql<number>`COUNT(*)`
+          })
+          .from(reviews)
+          .where(eq(reviews.status, 'approved'))
+          .groupBy(reviews.productId)
+          .orderBy(sql`AVG(${reviews.rating}) DESC`)
+          .limit(20);
+        
+        await cacheService.set('products:top_rated', topRated, 900);
+        console.log(`✅ Warmed: ${topRated.length} top rated products`);
+      } catch (error) {
+        console.error('❌ Failed to warm Top Rated Products:', error);
+      }
+    },
+  },
+
+  // ==========================================
+  // Priority 2: Active Users Stats
+  // ==========================================
+  {
+    name: 'Active Users Statistics',
     priority: 2,
     ttl: 600, // 10 minutes
     fn: async () => {
       try {
-        console.log('🔥 Warming: Categories');
+        console.log('🔥 Warming: Active Users Stats');
         
-        const allCategories = await db.select().from(categories);
+        const activeUsers = await db
+          .select({
+            total: sql<number>`COUNT(*)`,
+            verified: sql<number>`SUM(CASE WHEN ${users.isVerified} THEN 1 ELSE 0 END)`,
+            active: sql<number>`SUM(CASE WHEN ${users.isActive} THEN 1 ELSE 0 END)`
+          })
+          .from(users);
         
-        // Cache all categories
-        await cacheService.set('categories:all', allCategories, 600);
-        
-        // Cache individual categories
-        for (const category of allCategories) {
-          await cacheService.set(`category:${category.id}`, category, 600);
-        }
-        
-        console.log(`✅ Warmed: ${allCategories.length} categories`);
+        await cacheService.set('stats:users', activeUsers[0], 600);
+        console.log('✅ Warmed: Active Users Statistics');
       } catch (error) {
-        console.error('❌ Failed to warm Categories:', error);
+        console.error('❌ Failed to warm Users Stats:', error);
+      }
+    },
+  },
+
+  // ==========================================
+  // Priority 2: Recent Orders Summary
+  // ==========================================
+  {
+    name: 'Recent Orders Summary',
+    priority: 2,
+    ttl: 300, // 5 minutes
+    fn: async () => {
+      try {
+        console.log('🔥 Warming: Recent Orders Summary');
+        
+        const recentOrders = await db
+          .select({
+            id: orders.id,
+            orderNumber: orders.orderNumber,
+            status: orders.status,
+            totalAmount: orders.totalAmount,
+            createdAt: orders.createdAt
+          })
+          .from(orders)
+          .orderBy(sql`${orders.createdAt} DESC`)
+          .limit(20);
+        
+        await cacheService.set('orders:recent', recentOrders, 300);
+        console.log(`✅ Warmed: ${recentOrders.length} recent orders`);
+      } catch (error) {
+        console.error('❌ Failed to warm Recent Orders:', error);
       }
     },
   },
@@ -125,8 +164,8 @@ const warmingTasks: WarmingTask[] = [
       try {
         console.log('🔥 Warming: Strapi Featured Content');
         
-        const featured = await strapiClient.get('/api/featured-content?populate=*');
-        await cacheService.set('strapi:featured', featured, 600);
+        const featured = await strapiClient.get('/api/featured-content?populate=*') as any;
+        await cacheService.set('strapi:featured', featured.data, 600);
         
         console.log('✅ Warmed: Strapi Featured Content');
       } catch (error) {
@@ -160,8 +199,8 @@ const warmingTasks: WarmingTask[] = [
           }
         `;
         
-        const response = await saleorClient.post('', { query });
-        await cacheService.set('saleor:collections', response, 600);
+        const response = await saleorClient.post('', { query }) as any;
+        await cacheService.set('saleor:collections', response.data, 600);
         
         console.log('✅ Warmed: Saleor Collections');
       } catch (error) {
@@ -171,34 +210,98 @@ const warmingTasks: WarmingTask[] = [
   },
 
   // ==========================================
-  // Priority 4: Aggregated Data
+  // Priority 3: Product Reviews Summary
   // ==========================================
   {
-    name: 'Product Count by Category',
-    priority: 4,
-    ttl: 900, // 15 minutes
+    name: 'Product Reviews Summary',
+    priority: 3,
+    ttl: 900,
     fn: async () => {
       try {
-        console.log('🔥 Warming: Product Counts');
+        console.log('🔥 Warming: Product Reviews Summary');
         
-        const allCategories = await db.select().from(categories);
+        // Get all unique product IDs from reviews
+        const productIds = await db
+          .select({ productId: reviews.productId })
+          .from(reviews)
+          .groupBy(reviews.productId);
         
-        for (const category of allCategories) {
-          const count = await db
-            .select()
-            .from(products)
-            .where(eq(products.categoryId, category.id));
+        for (const { productId } of productIds.slice(0, 30)) { // Limit to 30 products
+          const summary = await db
+            .select({
+              averageRating: sql<number>`AVG(${reviews.rating})`,
+              totalReviews: sql<number>`COUNT(*)`,
+              fiveStar: sql<number>`SUM(CASE WHEN ${reviews.rating} = 5 THEN 1 ELSE 0 END)`,
+              fourStar: sql<number>`SUM(CASE WHEN ${reviews.rating} = 4 THEN 1 ELSE 0 END)`,
+              threeStar: sql<number>`SUM(CASE WHEN ${reviews.rating} = 3 THEN 1 ELSE 0 END)`,
+              twoStar: sql<number>`SUM(CASE WHEN ${reviews.rating} = 2 THEN 1 ELSE 0 END)`,
+              oneStar: sql<number>`SUM(CASE WHEN ${reviews.rating} = 1 THEN 1 ELSE 0 END)`
+            })
+            .from(reviews)
+            .where(eq(reviews.productId, productId));
           
-          await cacheService.set(
-            `stats:category:${category.id}:products`,
-            { count: count.length },
-            900
-          );
+          await cacheService.set(`product:${productId}:reviews_summary`, summary[0], 900);
         }
         
-        console.log(`✅ Warmed: Product counts for ${allCategories.length} categories`);
+        console.log(`✅ Warmed: Reviews summary for ${Math.min(30, productIds.length)} products`);
       } catch (error) {
-        console.error('❌ Failed to warm Product Counts:', error);
+        console.error('❌ Failed to warm Reviews Summary:', error);
+      }
+    },
+  },
+
+  // ==========================================
+  // Priority 4: Order Status Distribution
+  // ==========================================
+  {
+    name: 'Order Status Distribution',
+    priority: 4,
+    ttl: 1800, // 30 minutes
+    fn: async () => {
+      try {
+        console.log('🔥 Warming: Order Status Distribution');
+        
+        const statusDistribution = await db
+          .select({
+            status: orders.status,
+            count: sql<number>`COUNT(*)`
+          })
+          .from(orders)
+          .groupBy(orders.status);
+        
+        await cacheService.set('stats:orders:by_status', statusDistribution, 1800);
+        console.log(`✅ Warmed: Order status distribution for ${statusDistribution.length} statuses`);
+      } catch (error) {
+        console.error('❌ Failed to warm Order Status Distribution:', error);
+      }
+    },
+  },
+
+  // ==========================================
+  // Priority 4: Open Tickets Count
+  // ==========================================
+  {
+    name: 'Open Tickets Statistics',
+    priority: 4,
+    ttl: 600,
+    fn: async () => {
+      try {
+        console.log('🔥 Warming: Open Tickets Stats');
+        
+        // Note: You need to import tickets table if needed
+        // This task is commented because tickets table exists but we need to import it
+        
+        console.log('⚠️ Tickets table available but not imported in this version');
+        
+        // Example of how it would work:
+        // const openTickets = await db
+        //   .select({ count: sql<number>`COUNT(*)` })
+        //   .from(tickets)
+        //   .where(eq(tickets.status, 'open'));
+        // await cacheService.set('stats:tickets:open', openTickets[0], 600);
+        
+      } catch (error) {
+        console.error('❌ Failed to warm Tickets Stats:', error);
       }
     },
   },

@@ -32,7 +32,6 @@
     "@tailwindcss/aspect-ratio": "^0.4.2",
     "@tailwindcss/container-queries": "^0.1.1",
     "@tailwindcss/forms": "^0.5.9",
-    "@tailwindcss/line-clamp": "^0.1.0",
     "@tailwindcss/typography": "^0.5.16",
     "axios": "^1.8.4",
     "clsx": "^2.1.1",
@@ -66,6 +65,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@next/bundle-analyzer": "^16.1.6",
+    "@tailwindcss/line-clamp": "^0.4.4",
     "@tailwindcss/nesting": "latest",
     "@types/node": "^20",
     "@types/react": "^19",

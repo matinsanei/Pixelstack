@@ -32,7 +32,7 @@ export const getExecutiveKPIs = async (req: Request, res: Response, next: NextFu
  * Get Comparative Metrics
  * GET /api/admin/executive/comparative
  */
-export const getComparativeMetrics = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const getComparativeMetrics = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     logger.info('[Admin] Comparative metrics requested');
     

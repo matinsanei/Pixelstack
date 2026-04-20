@@ -42,42 +42,55 @@ export class OrdersService {
     const totalAmount = subtotal + taxAmount + (dto.shippingCost ?? 0) - (dto.discountAmount ?? 0);
     const orderNumber = generateOrderNumber();
 
-    const order = await db.transaction(async (tx) => {
-      const [newOrder] = await tx.insert(orders).values({
-        userId,
-        orderNumber,
-        saleorOrderId: dto.saleorOrderId ?? null,
-        shippingAddressId: dto.shippingAddressId ?? null,
-        billingAddressId: dto.billingAddressId ?? null,
-        currency: dto.currency,
-        notes: dto.notes ?? null,
-        shippingCost: (dto.shippingCost ?? 0).toString(),
-        discountAmount: (dto.discountAmount ?? 0).toString(),
-        subtotal: subtotal.toString(),
-        taxAmount: taxAmount.toString(),
-        totalAmount: totalAmount.toString(),
-        metadata: dto.metadata ?? {},
-      }).returning();
+const order = await db.transaction(async (tx) => {
+  const inserted = await tx.insert(orders).values({
+    userId,
+    orderNumber,
+    saleorOrderId: dto.saleorOrderId ?? null,
+    shippingAddressId: dto.shippingAddressId ?? null,
+    billingAddressId: dto.billingAddressId ?? null,
+    currency: dto.currency,
+    notes: dto.notes ?? null,
+    shippingCost: (dto.shippingCost ?? 0).toString(),
+    discountAmount: (dto.discountAmount ?? 0).toString(),
+    subtotal: subtotal.toString(),
+    taxAmount: taxAmount.toString(),
+    totalAmount: totalAmount.toString(),
+    metadata: dto.metadata ?? {},
+  }).returning();
 
-      const itemRows = dto.items.map(item => ({
-        orderId: newOrder.id,
-        productId: item.productId ?? null,
-        variantId: item.variantId ?? null,
-        productName: item.productName ?? null,
-        variantName: item.variantName ?? null,
-        sku: item.sku ?? null,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice.toString(),
-        totalPrice: (item.unitPrice * item.quantity).toString(),
-        taxRate: (item.taxRate ?? 0).toString(),
-        discountAmount: (item.discountAmount ?? 0).toString(),
-        metadata: item.metadata ?? {},
-      }));
-      await tx.insert(orderItems).values(itemRows);
-      await tx.insert(orderStatusHistory).values({ orderId: newOrder.id, status: 'pending', changedBy: userId, comment: 'Order created' });
+  const newOrder = inserted[0];
+  if (!newOrder) {
+    throw new Error("Failed to insert order");
+  }
 
-      return newOrder;
-    });
+  const itemRows = dto.items.map(item => ({
+    orderId: newOrder.id,
+    productId: item.productId ?? null,
+    variantId: item.variantId ?? null,
+    productName: item.productName ?? null,
+    variantName: item.variantName ?? null,
+    sku: item.sku ?? null,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice.toString(),
+    totalPrice: (item.unitPrice * item.quantity).toString(),
+    taxRate: (item.taxRate ?? 0).toString(),
+    discountAmount: (item.discountAmount ?? 0).toString(),
+    metadata: item.metadata ?? {},
+  }));
+
+  await tx.insert(orderItems).values(itemRows);
+
+  await tx.insert(orderStatusHistory).values({
+    orderId: newOrder.id,
+    status: 'pending',
+    changedBy: userId,
+    comment: 'Order created'
+  });
+
+  return newOrder;
+});
+
 
     logger.info(`[Orders] Created order ${orderNumber} for user ${userId}`);
     return order;

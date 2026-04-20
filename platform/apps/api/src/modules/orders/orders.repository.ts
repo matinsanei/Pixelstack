@@ -17,8 +17,15 @@ export class OrdersRepository {
       .limit(query.limit)
       .offset(query.offset);
 
-    const [{ value: total }] = await db.select({ value: sql<number>`count(*)::int` }).from(orders).where(and(...conditions));
+    const countQuery = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(orders)
+      .where(and(...conditions));
+
+    const total = countQuery[0]?.count ?? 0;
+
     return { data, total };
+
   }
 
   async findById(id: string) {

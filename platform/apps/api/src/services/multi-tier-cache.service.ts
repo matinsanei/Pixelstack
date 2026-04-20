@@ -51,7 +51,10 @@ export async function multiTierGet<T>(
   cacheStats.totalRequests++;
   
   const {
+    /*
     l1TTL = 300,         // 5 minutes
+    //TODO: fix l1TTL
+    */
     l2TTL = 600,         // 10 minutes
     skipL1 = false,
     skipL2 = false,
@@ -127,7 +130,10 @@ export async function multiTierSet<T>(
   } = {}
 ): Promise<void> {
   const {
+    /*
     l1TTL = 300,
+    //TODO: fix l1TTL
+    */
     l2TTL = 600,
     skipL1 = false,
     skipL2 = false,

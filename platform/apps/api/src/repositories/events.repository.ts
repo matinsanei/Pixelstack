@@ -6,7 +6,7 @@
 
 import { executeRead, executeWrite } from '../config/database-pool.js';
 import { events, clickEvents } from '../db/schema.js';
-import { eq, and, gte, lte, desc, sql } from 'drizzle-orm';
+import { eq, and, lte, desc, sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 
 export class EventsRepository {

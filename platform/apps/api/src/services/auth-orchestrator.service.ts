@@ -8,7 +8,8 @@ import { users, sessions } from '../db/schema.js';
 import { logger } from '../utils/logger.js';
 
 const SALT_ROUNDS = 12;
-
+//TODO: Implament or
+void or
 // ===========================
 // Type Definitions
 // ===========================
@@ -76,32 +77,46 @@ function toLegacyUser(user: typeof users.$inferSelect): User {
   return {
     id: user.id,
     _id: user.id, // Legacy compatibility
-    email: user.email,
-    phone: user.phone,
-    passwordHash: user.passwordHash,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    isActive: user.isActive,
-    isVerified: user.isVerified,
-    role: user.role,
-    roles: [user.role], // Legacy compatibility
-    status: user.isActive ? 'active' : 'inactive',
-    metadata: user.metadata,
-    saleorId: user.saleorId,
-    strapiId: user.strapiId,
-    createdAt: user.createdAt!,
-    updatedAt: user.updatedAt!,
-    lastLogin: user.lastLogin,
-    // Legacy authMethods structure
+
+    email: user.email || undefined,
+    phone: user.phone || undefined,
+    passwordHash: user.passwordHash || undefined,
+
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+
+    isActive: user.isActive ?? false,
+    isVerified: user.isVerified ?? false,
+
+    // role can never be null in legacy format → fallback to "customer"
+    role: user.role ?? 'customer',
+
+    // roles must be always an array of strings
+    roles: [user.role ?? 'customer'],
+
+    status: (user.isActive ?? false) ? 'active' : 'inactive',
+
+    metadata: user.metadata || {},
+
+    saleorId: user.saleorId || undefined,
+    strapiId: user.strapiId || undefined,
+
+    createdAt: user.createdAt ?? new Date(),
+    updatedAt: user.updatedAt ?? new Date(),
+
+    lastLogin: user.lastLogin || undefined,
+
     authMethods: {
       email: user.email ? { email: user.email } : undefined,
       phone: user.phone || undefined,
     },
+
     external: {
-      saleorEmail: user.email,
+      saleorEmail: user.email || undefined,
     },
   };
 }
+
 
 /**
  * Convert DB session to legacy format
@@ -168,19 +183,26 @@ export async function registerWithEmailPassword(
     const passwordHash = await hashPassword(password);
 
     // Create new user
-    const [newUser] = await db
-      .insert(users)
-      .values({
-        email,
-        passwordHash,
-        isActive: true, // Auto-activate until SMTP is configured
-        isVerified: true, // Skip email verification until SMTP is configured
-        role: 'customer',
-        metadata: {},
-      })
-      .returning();
+const inserted = await db
+  .insert(users)
+  .values({
+    email,
+    passwordHash,
+    isActive: true, // Auto-activate until SMTP is configured
+    isVerified: true, // Skip email verification until SMTP is configured
+    role: 'customer',
+    metadata: {},
+  })
+  .returning();
 
-    logger.info(`[Auth] User registered successfully: ${newUser.id}`);
+const newUser = inserted[0];
+if (!newUser) {
+  const error = new Error('[Auth] Failed to create user.');
+  (error as any).statusCode = 500;
+  throw error;
+}
+
+logger.info(`[Auth] User registered successfully: ${newUser.id}`);
 
     // Sync with Saleor if available
     try {
@@ -216,7 +238,7 @@ export async function registerWithEmailPassword(
  */
 export async function registerWithPhone(
   data: { phone: string; password: string },
-  injectedServices: InjectedServices
+  _injectedServices: InjectedServices
 ): Promise<User> {
   try {
     logger.info(`[Auth] Registering new user with phone: ${data.phone}`);
@@ -237,18 +259,25 @@ export async function registerWithPhone(
     // Hash password
     const passwordHash = await hashPassword(data.password);
 
-    // Create new user
-    const [newUser] = await db
+    // Insert new user
+    const inserted = await db
       .insert(users)
       .values({
         phone: data.phone,
         passwordHash,
-        isActive: true, // Phone users are active after OTP verification
+        isActive: true, // Phone users become active after OTP verification
         isVerified: true,
         role: 'customer',
         metadata: {},
       })
       .returning();
+    // ✅ نوع newUser دیگر undefined نخواهد بود
+    const newUser = inserted[0];
+    if (!newUser) {
+      const error = new Error('[Auth] Failed to create user with phone.');
+      (error as any).statusCode = 500;
+      throw error;
+    }
 
     logger.info(`[Auth] User registered with phone successfully: ${newUser.id}`);
 
@@ -258,6 +287,7 @@ export async function registerWithPhone(
     throw error;
   }
 }
+
 
 // ===========================
 // User Login Functions
@@ -378,6 +408,9 @@ export async function loginWithPhonePassword(
 /**
  * Find or create user by Google profile
  */
+/**
+ * Find or create user by Google profile
+ */
 export async function findOrCreateUserByGoogle(
   googleUserInfo: any,
   injectedServices: InjectedServices
@@ -406,7 +439,7 @@ export async function findOrCreateUserByGoogle(
     }
 
     // Create new user
-    const [newUser] = await db
+    const inserted = await db
       .insert(users)
       .values({
         email: googleUserInfo.email,
@@ -422,6 +455,13 @@ export async function findOrCreateUserByGoogle(
         },
       })
       .returning();
+
+    const newUser = inserted[0];
+    if (!newUser) {
+      const error = new Error('[Auth] Failed to create new Google user.');
+      (error as any).statusCode = 500; // Internal Server Error
+      throw error;
+    }
 
     logger.info(`[Auth] New Google user created: ${newUser.id}`);
 
@@ -497,7 +537,7 @@ export async function createSession(
     }
 
     // Create new session
-    const [newSession] = await db
+    const inserted = await db
       .insert(sessions)
       .values({
         userId,
@@ -510,6 +550,13 @@ export async function createSession(
       })
       .returning();
 
+    const newSession = inserted[0];
+    if (!newSession) {
+      const err = new Error('[Auth] Failed to create session.');
+      (err as any).statusCode = 500;
+      throw err;
+    }
+
     logger.info(`[Auth] Session created: ${newSession.id}`);
 
     return {
@@ -521,6 +568,7 @@ export async function createSession(
     throw error;
   }
 }
+
 
 /**
  * Find user by valid session
@@ -818,7 +866,7 @@ export async function initiateAuthProcess(
       // Generate and store magic link code
       const code = injectedServices.codes.storeCode(identifier);
 
-      // Send email
+      // Send email verification code
       await injectedServices.email.sendVerificationCode(identifier, code);
 
       logger.info(`[Auth] Verification email sent to: ${identifier}`);
@@ -832,7 +880,7 @@ export async function initiateAuthProcess(
 
       if (!user) {
         // Create inactive user with phone
-        const [newUser] = await db
+        const inserted = await db
           .insert(users)
           .values({
             phone: identifier,
@@ -843,13 +891,21 @@ export async function initiateAuthProcess(
           })
           .returning();
 
+        // ✅ Type-safe check
+        const newUser = inserted[0];
+        if (!newUser) {
+          const error = new Error('[Auth] Failed to create user for phone verification.');
+          (error as any).statusCode = 500;
+          throw error;
+        }
+
         logger.info(`[Auth] New user created with phone: ${newUser.id}`);
       }
 
       // Generate and store OTP
       const code = injectedServices.codes.storeCode(identifier);
 
-      // Send SMS
+      // Send SMS verification code
       await injectedServices.sms.sendVerificationCode(identifier, code);
 
       logger.info(`[Auth] Verification SMS sent to: ${identifier}`);
@@ -859,6 +915,7 @@ export async function initiateAuthProcess(
     throw error;
   }
 }
+
 
 // ===========================
 // Export All Functions

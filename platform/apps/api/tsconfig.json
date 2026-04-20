@@ -1,26 +1,51 @@
 {
   "compilerOptions": {
-    /* 1. تنظیمات بیسیک */
-    "target": "ES2020",
+    "target": "ESNext",
     "module": "NodeNext",
-    "moduleResolution": "nodeNext",
-    "baseUrl": ".",
+    "moduleResolution": "NodeNext",
+    "lib": ["ESNext"],
     "outDir": "./dist",
     "rootDir": "./src",
+    "baseUrl": ".",
 
-    /* 2. بخش حیاتی برای مهاجرت تدریجی */
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "noImplicitThis": true,
+    "useUnknownInCatchVariables": true,
+    "alwaysStrict": true,
+
+    "types": ["node", "vitest"], 
+
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+
     "allowJs": true,
     "checkJs": false,
-    "noImplicitAny": false,
-    "strict": false,
-    "esModuleInterop": true,
-    "skipDefaultLibCheck": true,
+    "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
-    
-    "skipLibCheck": true,
+    "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true
+    "skipLibCheck": true,
+
+    "paths": {
+      "@/*": ["src/*"],
+      "@services/*": ["src/services/*"],
+      "@controllers/*": ["src/controllers/*"],
+      "@models/*": ["src/models/*"],
+      "@utils/*": ["src/utils/*"]
+    }
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "**/*.test.ts"]
+  "include": [
+    "src/**/*",
+    "types/**/*.d.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
 }

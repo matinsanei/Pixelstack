@@ -3,41 +3,54 @@
  * Endpoint: GET /api/db/pool-stats
  */
 
+import { Request, Response, NextFunction } from 'express';
 import { pool } from '../config/drizzle.js';
 import { logger } from '../utils/logger.js';
 
-export const getPoolStats = async (req, res, next) => {
+/**
+ * Get detailed statistics about PostgreSQL connection pool
+ */
+export const getPoolStats = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
   try {
     // Pool statistics from pg Pool
     const poolStats = {
-      // Client pool stats
-      totalCount: pool.totalCount,           // تعداد کل clients (فعال + idle)
-      idleCount: pool.idleCount,             // تعداد idle clients
-      waitingCount: pool.waitingCount,       // تعداد requests منتظر
+      // Connection pool stats
+      totalCount: pool.totalCount, // total clients (active + idle)
+      idleCount: pool.idleCount, // idle clients
+      waitingCount: pool.waitingCount, // waiting connection requests
 
-      // Configuration
+      // Pool configuration values
       config: {
-        max: pool.options.max,               // حداکثر connections
-        min: pool.options.min,               // حداقل connections
+        max: pool.options.max, // maximum connections
+        min: pool.options.min, // minimum connections
         idleTimeoutMillis: pool.options.idleTimeoutMillis,
         connectionTimeoutMillis: pool.options.connectionTimeoutMillis,
       },
 
-      // Calculated metrics
+      // Derived metrics
       activeConnections: pool.totalCount - pool.idleCount,
-      utilization: ((pool.totalCount - pool.idleCount) / pool.options.max * 100).toFixed(2) + '%',
-      
-      // Health status
+      utilization:
+        (
+          ((pool.totalCount - pool.idleCount) / pool.options.max) *
+          100
+        ).toFixed(2) + '%',
+
+      // Simple health indicator
       health: {
         status: pool.waitingCount > 0 ? 'warning' : 'healthy',
-        message: pool.waitingCount > 0 
-          ? `${pool.waitingCount} requests waiting for connection`
-          : 'All connections available'
-      }
+        message:
+          pool.waitingCount > 0
+            ? `${pool.waitingCount} requests waiting for connection`
+            : 'All connections are available',
+      },
     };
 
-    // Optional: Get PostgreSQL connection stats (requires connection)
-    let pgStats = null;
+    // Optional: Query PostgreSQL for live connection stats
+    let pgStats: any = null;
     try {
       const client = await pool.connect();
       try {
@@ -64,10 +77,10 @@ export const getPoolStats = async (req, res, next) => {
       pool: poolStats,
       postgresql: pgStats,
     });
-
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('Failed to get pool stats:', error);
-    next(error);
+    const err = error instanceof Error ? error : new Error('Unknown error');
+    next(err);
   }
 };
 
@@ -75,16 +88,21 @@ export const getPoolStats = async (req, res, next) => {
  * Database Health Check
  * Endpoint: GET /api/db/health
  */
-export const getDatabaseHealth = async (req, res, next) => {
+export const getDatabaseHealth = async (
+  _req: Request,
+  res: Response,
+  _next: NextFunction
+): Promise<void> => {
   try {
     const startTime = Date.now();
-    
-    // Test connection
+
+    // Test the connection
     const client = await pool.connect();
     let queryResult;
-    
     try {
-      queryResult = await client.query('SELECT NOW() as timestamp, version() as pg_version');
+      queryResult = await client.query(
+        'SELECT NOW() as timestamp, version() as pg_version'
+      );
     } finally {
       client.release();
     }
@@ -105,21 +123,21 @@ export const getDatabaseHealth = async (req, res, next) => {
         idle: pool.idleCount,
         waiting: pool.waitingCount,
         active: pool.totalCount - pool.idleCount,
-      }
+      },
     });
-
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error('Database health check failed:', error);
-    
+    const err = error instanceof Error ? error : new Error('Unknown error');
+
     res.status(503).json({
       success: false,
       status: 'unhealthy',
-      error: error.message,
+      error: err.message,
       pool: {
         total: pool.totalCount,
         idle: pool.idleCount,
         waiting: pool.waitingCount,
-      }
+      },
     });
   }
 };

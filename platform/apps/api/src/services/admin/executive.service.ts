@@ -4,7 +4,9 @@
  */
 
 import analyticsService from './analytics.service.js';
+/*
 import { executeGraphQL } from '../saleor.client.js';
+*/
 import { logger } from '../../utils/logger.js';
 
  interface KPICata {
@@ -23,6 +25,8 @@ import { logger } from '../../utils/logger.js';
  * Get Executive Dashboard KPIs
  */
 export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<KPICata[]> => {
+  void period; // TODO: use this when fetching real data
+
   try {
     // Mock data for development - replace with real Saleor data when auth is configured
     const mockKPIs: KPICata[] = [
@@ -87,7 +91,7 @@ export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<K
     ];
 
     return mockKPIs;
-
+/*
     const avgOrderValue = currentOrders > 0 ? currentSales / currentOrders : 0;
     const previousAvgOrderValue = previousOrders > 0 ? previousSales / previousOrders : 0;
     const avgOrderValueChange = previousAvgOrderValue > 0 
@@ -137,6 +141,7 @@ export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<K
         sparklineData: generateSparkline()
       },
     ];
+    */
   } catch (error) {
     logger.error('[Executive] Error fetching KPIs:', error);
     throw error;
@@ -147,6 +152,8 @@ export const getExecutiveKPIs = async (period: '30d' | '90d' = '30d'): Promise<K
  * Get revenue breakdown by category
  */
 export const getRevenueBreakdown = async (period: '30d' | '90d' = '30d'): Promise<any[]> => {
+  void period; // TODO: use this when fetching real data
+
   try {
     // Mock data for development - replace with real Saleor data when auth is configured
     const mockRevenueBreakdown = [
@@ -188,6 +195,8 @@ export const getRevenueBreakdown = async (period: '30d' | '90d' = '30d'): Promis
  * Get revenue trend data (time series)
  */
 export const getRevenueTrend = async (period: '30d' | '90d' = '30d'): Promise<any[]> => {
+  void period; // TODO: use this when fetching real data
+
   try {
     const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
     const now = new Date();
