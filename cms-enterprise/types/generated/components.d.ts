@@ -7,7 +7,7 @@ export interface BlocksArtemisBlock extends Struct.ComponentSchema {
     icon: 'apps';
   };
   attributes: {
-    project_id: Schema.Attribute.String & Schema.Attribute.Required;
+    componentId: Schema.Attribute.String & Schema.Attribute.Required;
   };
 }
 
