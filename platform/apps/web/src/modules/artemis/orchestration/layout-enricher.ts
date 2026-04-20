@@ -4,17 +4,18 @@ import { getArtemisComponentCode } from '../lib/api';
 import {
   AnyCmsBlock,
   ArtemisSlotBlock,
-  EnrichedBlock,
   EnrichedArtemisSlotBlock,
   EnrichedCmsLayout
 } from '../types';
 import { logger } from '@/lib/logger';
 
 // -------------------------
-// Type guard
+// Type guard اصلاح شده
 // -------------------------
 function isArtemisSlot(block: AnyCmsBlock): block is ArtemisSlotBlock {
-  return block.type === 'blocks.artemis-block';
+  // هم type و هم __component را چک کن
+  return block.type === 'blocks.artemis-block' || 
+         (block as any).__component === 'blocks.artemis-block';
 }
 
 /**
@@ -26,70 +27,89 @@ export async function enrichLayoutWithArtemisCode(
 ): Promise<EnrichedCmsLayout> {
 
   // --------------------------------------------------------------
-  // STEP 1 - Create real promises (do NOT wrap them into objects)
+  // STEP 1 - Find all Artemis blocks
   // --------------------------------------------------------------
   const artemisBlocks = layout.filter(isArtemisSlot);
 
   if (artemisBlocks.length === 0) {
-    return layout;
+    return layout as EnrichedCmsLayout;
   }
 
+  // --------------------------------------------------------------
+  // STEP 2 - Create promises for fetching each component
+  // --------------------------------------------------------------
   const fetchPromises = artemisBlocks.map(async (block) => {
-    // Real async operation
-    const code = await getArtemisComponentCode(block.data.componentId);
-    return {
-      componentId: block.data.componentId,
-      code,
-    };
+    // نرمالیزه: componentId ممکن است در block.data.componentId یا مستقیماً block.componentId باشد
+    const componentId = (block as any).data?.componentId || (block as any).componentId;
+    if (!componentId) {
+      logger.warn(`Artemis block missing componentId: ${JSON.stringify(block)}`);
+      return { componentId: 'unknown', code: '', success: false };
+    }
+    
+    try {
+      const code = await getArtemisComponentCode(componentId);
+      return { componentId, code, success: true };
+    } catch (error) {
+      logger.warn(`Failed fetching Artemis component '${componentId}': ${error}`);
+      return { componentId, code: '', success: false };
+    }
   });
 
   // --------------------------------------------------------------
-  // STEP 2 - allSettled: reliable, type-safe handling
+  // STEP 3 - Wait for all promises with allSettled
   // --------------------------------------------------------------
   const results = await Promise.allSettled(fetchPromises);
 
   // --------------------------------------------------------------
-  // STEP 3 - Build a map of componentId → code
+  // STEP 4 - Build a map of componentId → code
   // --------------------------------------------------------------
   const codeMap = new Map<string, string>();
 
-  results.forEach((result, index) => {
-    const block = artemisBlocks[index]; // original block reference for logging
-
-    if (result.status === 'fulfilled') {
+  results.forEach((result) => {
+    if (result.status === 'fulfilled' && result.value.success && result.value.code) {
       codeMap.set(result.value.componentId, result.value.code);
-    } else {
-      // Standardized safe error logging
-      logger.warn(
-        `Failed fetching Artemis component '${block.data.componentId}'. Reason: ${String(result.reason)}`
-      );
     }
   });
 
   // --------------------------------------------------------------
-  // STEP 4 - Produce the final enriched layout
+  // STEP 5 - Produce the final enriched layout
   // --------------------------------------------------------------
-  const enrichedLayout: EnrichedCmsLayout = layout.map((block) => {
+  const enrichedLayout = layout.map((block) => {
     if (isArtemisSlot(block)) {
-      const componentId = block.data.componentId;
+      // نرمالیزه کردن ساختار داده
+      const componentId = (block as any).data?.componentId || (block as any).componentId;
+      const props = (block as any).props || (block as any).data?.props || {};
       const fetchedCode = codeMap.get(componentId);
 
       if (fetchedCode) {
-        const enriched: EnrichedArtemisSlotBlock = {
-          ...block,
+        // ساختار استاندارد شده را برگردان
+        return {
+          id: (block as any).id,
+          type: 'blocks.artemis-block',
           data: {
-            ...block.data,
-            initialCode: fetchedCode, // must go inside data
+            componentId: componentId,
+            props: props,
+            initialCode: fetchedCode,
           },
-        };
-
-        return enriched;
+        } as EnrichedArtemisSlotBlock;
+      } else {
+        // اگر کد دریافت نشد، یک بلاک با خطا برگردان
+        return {
+          id: (block as any).id,
+          type: 'blocks.artemis-block',
+          data: {
+            componentId: componentId,
+            props: props,
+            initialCode: '',
+            error: `Failed to load component: ${componentId}`,
+          },
+        } as EnrichedArtemisSlotBlock;
       }
     }
-
-    // Return block as-is if not enriched
+    
+    // Return block as-is if not Artemis block
     return block;
   });
 
-  return enrichedLayout;
+  return enrichedLayout as EnrichedCmsLayout;
 }

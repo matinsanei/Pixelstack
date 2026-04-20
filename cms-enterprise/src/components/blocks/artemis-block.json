@@ -6,7 +6,7 @@
   },
   "options": {},
   "attributes": {
-    "project_id": {
+    "componentId": {
       "type": "string",
       "required": true
     }

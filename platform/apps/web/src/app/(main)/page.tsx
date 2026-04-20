@@ -41,7 +41,9 @@ async function getPageLayout(slug: string) {
       throw new Error(`Failed to fetch layout data for slug: ${slug}, status: ${response.status}`);
     }
     const data = await response.json();
+    /*
     logger.log("Layout payload received:", data);
+    */
     return data;
   } catch (error) {
     console.error("Layout fetch error:", error);

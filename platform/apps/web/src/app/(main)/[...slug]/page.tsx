@@ -31,9 +31,7 @@ async function getPageLayout(slug: string) {
 }
 
 interface DynamicSlugPageProps {
-  params: {
-    slug: string[]; // `...slug` comes as an array of strings
-  };
+  params: Promise<{ slug: string[] }>; // ✅ Changed to Promise for Next.js 15+
 }
 
 /**
@@ -41,10 +39,14 @@ interface DynamicSlugPageProps {
  * based on the URL slug (e.g., /about, /terms-of-service, etc.).
  */
 export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) {
-  // Convert the array slug into a single string path, e.g., ['about', 'team'] -> 'about/team'
-  const slug = params.slug.join('/');
+  // ✅ Step 1: Await params to unwrap the Promise
+  const { slug: slugArray } = await params;
+  
+  // ✅ Step 2: Convert the array slug into a single string path
+  // e.g., ['about', 'team'] -> 'about/team'
+  const slug = slugArray.join('/');
 
-  // --- STEP 1: Fetch the base layout from your CMS using the dynamic slug ---
+  // --- STEP 3: Fetch the base layout from your CMS using the dynamic slug ---
   const baseLayout = await getPageLayout(slug);
 
   // If the CMS returns no layout for this slug, show a 404 page.
@@ -52,10 +54,10 @@ export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) 
     notFound();
   }
 
-  // --- STEP 2: Pass the raw layout to the Artemis orchestrator for enrichment ---
+  // --- STEP 4: Pass the raw layout to the Artemis orchestrator for enrichment ---
   const enrichedLayout = await enrichLayoutWithArtemisCode(baseLayout);
 
-  // --- STEP 3: Pass the final, enriched layout to the client renderer ---
+  // --- STEP 5: Pass the final, enriched layout to the client renderer ---
   return (
     <main>
       <DynamicPageClient initialLayout={enrichedLayout} />
