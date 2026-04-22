@@ -199,7 +199,7 @@ const Marquee: React.FC<MarqueeProps> = ({
   return (
     <section
       className={clsx(
-        "relative w-full py-4 sm:py-6 overflow-hidden",
+        "relative w-full py-4 sm:py-2 overflow-hidden",
         "bg-gradient-to-b from-white via-white/90 to-white dark:from-[#0c0c0e] dark:via-[#101015] dark:to-[#0c0c0e]",
         className
       )}

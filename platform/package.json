@@ -7,9 +7,9 @@
     "platform/packages/*"
   ],
   "scripts": {
-    "dev": "node scripts/launch.js && concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\" \"wait-on tcp:1337 && pnpm --filter api dev\" \"wait-on tcp:3000 && pnpm --filter web dev\" \"wait-on tcp:3000 && pnpm --filter admin-vip start\"",
-    "build": "pnpm --filter web build && pnpm --filter admin-vip build",
-    "start": "concurrently -n API,WEB,ADMIN --prefix-colors \"bgBlue.bold,bgMagenta.bold,bgGreen.bold,bgRed.bold\" \"pnpm --filter api start\" \"pnpm --filter web start\" \"pnpm --filter admin-vip serve\""
+    "dev": "echo \"⚠️  Root-level dev command is disabled.\" && echo \"➡️  Please run 'pnpm dev' inside each app folder:\" && echo \"   - platform/apps/api\" && echo \"   - platform/apps/web\" && echo \"   - platform/apps/admin-vip\"",
+    "build": "echo \"⚠️  Root-level build is disabled.\" && echo \"➡️  Run builds per app:\" && echo \"   - pnpm --filter api build\" && echo \"   - pnpm --filter web build\" && echo \"   - pnpm --filter admin-vip build\"",
+    "start": "echo \"⚠️  Root-level start is disabled.\" && echo \"➡️  Use Docker Compose or per‑service start commands.\" && echo \"   - pnpm --filter api start\" && echo \"   - pnpm --filter web start\" && echo \"   - pnpm --filter admin-vip serve\""
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",

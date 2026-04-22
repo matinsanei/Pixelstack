@@ -63,7 +63,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
 
   return (
     <section
-      className="py-8"
+      className="py-4"
       aria-labelledby={title ? 'category-title' : undefined}
     >
       <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8 "> 

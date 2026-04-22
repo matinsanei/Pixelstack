@@ -168,7 +168,9 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
             {isDesktop ? (
               <div className="relative z-10 flex h-full w-full items-start justify-start text-white">
                 <div 
-                  className={`w-full lg:w-1/2 flex flex-col items-start text-right px-8 lg:px-16 xl:px-24 2xl:px-32 pt-12 transition-all duration-700 ${
+                //TODO: for later >>>>
+                //FIXME: i18 translation with rtl - ltr improvment reqire
+                  className={`w-full lg:w-1/2 flex flex-col items-start  px-8 lg:px-16 xl:px-24 2xl:px-32  pt-12 transition-all duration-700 ${
                     isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'
                   }`}
                 >
@@ -221,9 +223,10 @@ const SlideComponent: React.FC<{ slide: Slide; isVisible: boolean; isPriority: b
 SlideComponent.displayName = 'SlideComponent';
 
 // --- Main Hero Section Component (Optimized with Embla) ---
+// --- Main Hero Section Component (Optimized with Embla) ---
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
-  
+  const [showNavigation, setShowNavigation] = useState(false);
   const [emblaRef, emblaApi] = useEmblaCarousel(
     { 
       loop: true, 
@@ -232,6 +235,33 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     },
     [Autoplay({ delay: 8000, stopOnInteraction: false })]
   );
+
+  // استفاده از useRef و useCallback برای بهینه‌سازی
+  const hideTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
+  const containerRef = React.useRef<HTMLElement | null>(null);
+
+  const handleMouseEnter = useCallback(() => {
+    if (hideTimeoutRef.current) {
+      clearTimeout(hideTimeoutRef.current);
+      hideTimeoutRef.current = null;
+    }
+    setShowNavigation(true);
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    hideTimeoutRef.current = setTimeout(() => {
+      setShowNavigation(false);
+    }, 300); // تأخیر 300ms برای جلوگیری از فلکینگ
+  }, []);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (hideTimeoutRef.current) {
+        clearTimeout(hideTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const scrollPrev = useCallback(() => {
     if (emblaApi) emblaApi.scrollPrev();
@@ -263,7 +293,12 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
   if (!slides.length) return null;
 
   return (
-    <section className="relative w-full h-auto flex flex-col items-center pt-[56px] lg:pt-0">
+    <section 
+      ref={containerRef}
+      className="relative w-full h-auto flex flex-col items-center pt-[56px] lg:pt-0"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
         <div className="embla" ref={emblaRef}>
           <div className="embla__container flex">
@@ -283,27 +318,47 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
         </div>
       </div>
 
-      {/* --- Navigation Buttons - Desktop Only --- */}
-      <div className="hidden md:block">
-        <div className="absolute top-1/2 -translate-y-1/2 right-6 z-10">
-          <button
-            onClick={scrollPrev}
-            className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:border-white/30 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
-            aria-label="Previous slide"
-          >
-            <ArrowRightCircle className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
-          </button>
-        </div>
-        <div className="absolute top-1/2 -translate-y-1/2 left-6 z-10">
-          <button
-            onClick={scrollNext}
-            className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:border-white/30 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
-            aria-label="Next slide"
-          >
-            <ArrowLeftCircle className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
-          </button>
-        </div>
-      </div>
+{/* --- Navigation Buttons - Desktop Only (Show on Hover with Animation) --- */}
+<div className="hidden md:block">
+  <div 
+    className="absolute top-1/2 -translate-y-1/2 right-6 z-10 transition-all duration-500 ease-out"
+    style={{
+      opacity: showNavigation ? 1 : 0,
+      transform: `translateY(-50%) scale(${showNavigation ? 1 : 0.9})`,
+      pointerEvents: showNavigation ? 'auto' : 'none'
+    }}
+  >
+    <button
+      onClick={scrollPrev}
+      className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:border-white/30 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
+      style={{
+        transition: 'all 300ms cubic-bezier(0.2, 0.9, 0.4, 1.1)'
+      }}
+      aria-label="Previous slide"
+    >
+      <ArrowRightCircle className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
+    </button>
+  </div>
+  <div 
+    className="absolute top-1/2 -translate-y-1/2 left-6 z-10 transition-all duration-500 ease-out"
+    style={{
+      opacity: showNavigation ? 1 : 0,
+      transform: `translateY(-50%) scale(${showNavigation ? 1 : 0.9})`,
+      pointerEvents: showNavigation ? 'auto' : 'none'
+    }}
+  >
+    <button
+      onClick={scrollNext}
+      className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:border-white/30 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
+      style={{
+        transition: 'all 300ms cubic-bezier(0.2, 0.9, 0.4, 1.1)'
+      }}
+      aria-label="Next slide"
+    >
+      <ArrowLeftCircle className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
+    </button>
+  </div>
+</div>
 
       {/* --- Modern Pagination Dots - Mobile Only --- */}
       <div className="md:hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-4 py-2.5 bg-black/30 backdrop-blur-md border border-white/10">
@@ -323,5 +378,4 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     </section>
   );
 };
-
 export default HeroSection;

@@ -1,66 +1,83 @@
 // src/app/(main)/[...slug]/page.tsx
+// PixelStack Enterprise – Dynamic Page Renderer with Artemis Integration
+// Production-ready, type-safe, and optimized for performance
 
 import { notFound } from "next/navigation";
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 
-// This is the same function from your homepage, now used here as well.
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
   : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
-async function getPageLayout(slug: string) {
-  logger.log("Fetching layout for slug:", slug);
+// ------------------------------------------------------------------
+// Normalized layout fetching with robust error handling
+// ------------------------------------------------------------------
+async function fetchLayout(slug: string): Promise<any[] | null> {
+  const url = `${API_BASE_URL}/api/layout/${slug}`;
+
   try {
-    const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
+    const response = await fetch(url, {
       cache: "no-store",
+      headers: { Accept: "application/json" },
     });
-    if (response.status === 404) {
-      return null; // Handle 404 gracefully
-    }
+
+    if (response.status === 404) return null;
     if (!response.ok) {
-      throw new Error(`Failed to fetch layout data for slug: ${slug}, status: ${response.status}`);
+      throw new Error(`HTTP ${response.status} – ${response.statusText}`);
     }
-    return await response.json();
+
+    const data = await response.json();
+
+    // Normalize different API response shapes
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.data)) return data.data;
+    if (data && Array.isArray(data.layout)) return data.layout;
+    if (data && Array.isArray(data.blocks)) return data.blocks;
+
+    logger.warn(`Unexpected layout structure for slug: ${slug}`, {
+      type: typeof data,
+      keys: Object.keys(data ?? {}),
+    });
+    return [];
   } catch (error) {
-    console.error("Layout fetch error:", error);
-    return null; // Return null on error
+    logger.error(`Layout fetch failed for slug: ${slug}`, error);
+    return null;
   }
 }
 
+// ------------------------------------------------------------------
+// Page component with typed params (Next.js 15+ Promise convention)
+// ------------------------------------------------------------------
 interface DynamicSlugPageProps {
-  params: Promise<{ slug: string[] }>; // ✅ Changed to Promise for Next.js 15+
+  params: Promise<{ slug: string[] }>;
 }
 
-/**
- * This is the Server Component responsible for rendering all other dynamic pages
- * based on the URL slug (e.g., /about, /terms-of-service, etc.).
- */
 export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) {
-  // ✅ Step 1: Await params to unwrap the Promise
   const { slug: slugArray } = await params;
-  
-  // ✅ Step 2: Convert the array slug into a single string path
-  // e.g., ['about', 'team'] -> 'about/team'
-  const slug = slugArray.join('/');
+  const slug = slugArray.join("/");
 
-  // --- STEP 3: Fetch the base layout from your CMS using the dynamic slug ---
-  const baseLayout = await getPageLayout(slug);
-
-  // If the CMS returns no layout for this slug, show a 404 page.
-  if (!baseLayout) {
+  // 1. Fetch raw layout from CMS
+  const rawLayout = await fetchLayout(slug);
+  if (!rawLayout || rawLayout.length === 0) {
     notFound();
   }
 
-  // --- STEP 4: Pass the raw layout to the Artemis orchestrator for enrichment ---
-  const enrichedLayout = await enrichLayoutWithArtemisCode(baseLayout);
+  // 2. Enrich Artemis blocks (fetch component code + props)
+  let enrichedLayout = rawLayout;
+  try {
+    enrichedLayout = await enrichLayoutWithArtemisCode(rawLayout);
+  } catch (error) {
+    // Fallback: serve original layout without dynamic components
+    logger.error(`Artemis enrichment failed for slug: ${slug}`, error);
+  }
 
-  // --- STEP 5: Pass the final, enriched layout to the client renderer ---
-  return (
-    <main>
-      <DynamicPageClient initialLayout={enrichedLayout} />
-    </main>
-  );
+  // 3. Render client-side dynamic page
+return (
+  <main > 
+    <DynamicPageClient initialLayout={enrichedLayout} />
+  </main>
+);
 }

@@ -2184,6 +2184,7 @@ services:
           memory: ${NODE_EXPORTER_MEM_LIMIT:-256M}
           cpus: '${NODE_EXPORTER_CPU_LIMIT:-0.25}'
 
+#//FIXME: zram oom kill this part 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     container_name: pixelstack_cadvisor
@@ -2210,7 +2211,7 @@ services:
         limits:
           memory: ${CADVISOR_MEM_LIMIT:-512M}
           cpus: '${CADVISOR_CPU_LIMIT:-0.5}'
-
+#//FIXME: 
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
     container_name: pixelstack_blackbox_exporter
