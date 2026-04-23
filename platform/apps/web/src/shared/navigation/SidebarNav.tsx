@@ -27,7 +27,7 @@ const NAV_SECTIONS = [
       { label: "Dashboard", href: "/platform/dashboard", Icon: DashboardIcon },
       { label: "My Ideas", href: "/platform/ideas", Icon: IdeasIcon },
       { label: "Workspaces", href: "/platform/workspace", Icon: WorkspacesIcon },
-      { label: "Personal Lab", href: "/platform/personal-lab", Icon: PersonalLabIcon },
+
     ],
   },
   {

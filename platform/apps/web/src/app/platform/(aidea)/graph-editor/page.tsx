@@ -7,7 +7,7 @@ import { GraphExport } from './components/GraphExport';
 
 export default function GraphEditorPage() {
   return (
-    <div className="flex flex-col h-screen bg-[#0A0A0F] overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-4rem)] bg-[#0A0A0F] overflow-hidden">
       <GraphToolbar />
       
       <div className="flex flex-1 overflow-hidden">

@@ -9,7 +9,7 @@ const mockUsers = [
     id: 1,
     name: "Matin Sanei",
     role: "Innovator",
-    initials: "AJ",
+    initials: "MS",
     status: "online" as const,
     gradient: "from-indigo-500 to-purple-600",
   }

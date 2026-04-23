@@ -23,7 +23,7 @@ export default function AideaLayout({ children }: { children: ReactNode }) {
 
       <main
         className={`
-          pt-16 min-h-screen
+          pt-16 
           transition-[padding] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
           ${isMinimized ? "md:pl-[72px]" : "md:pl-64"}
         `}
