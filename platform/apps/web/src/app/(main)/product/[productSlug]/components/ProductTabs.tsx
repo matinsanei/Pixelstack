@@ -11,7 +11,7 @@ export interface Specification {
 
 export interface ProductTabsProductType {
   slug?: string;
-  fullDescription?: string;
+  fullDescription?: string | object; // may be JSON string or object
   specifications?: Specification[];
   shippingInfo?: string;
 }
@@ -20,6 +20,46 @@ interface ProductTabsProps {
   product?: ProductTabsProductType;
 }
 
+// Helper: Convert EditorJS JSON blocks to HTML
+const renderEditorJSContent = (raw: any): string => {
+  try {
+    const data =
+      typeof raw === "string" ? JSON.parse(raw) : raw;
+
+    if (!data?.blocks || !Array.isArray(data.blocks)) {
+      return '<p class="text-gray-400">Description is not available.</p>';
+    }
+
+    const html = data.blocks
+      .map((block: any) => {
+        switch (block.type) {
+          case "paragraph":
+            return `<p>${block.data.text}</p>`;
+          case "header":
+            return `<h${block.data.level || 2}>${block.data.text}</h${block.data.level || 2}>`;
+          case "list":
+            const tag = block.data.style === "ordered" ? "ol" : "ul";
+            const items = block.data.items
+              .map((item: string) => `<li>${item}</li>`)
+              .join("");
+            return `<${tag}>${items}</${tag}>`;
+          case "quote":
+            return `<blockquote>${block.data.text}</blockquote>`;
+          case "image":
+            return `<img src="${block.data.file?.url}" alt="${block.data.caption || ""}" class="rounded-md my-2"/>`;
+          default:
+            return "";
+        }
+      })
+      .join("");
+    return html;
+  } catch (err) {
+    console.error("Failed to parse EditorJS JSON:", err);
+    return '<p class="text-gray-400">Description format is invalid.</p>';
+  }
+};
+
+// Tabs configuration
 const tabs = [
   { id: "description", name: "Description", icon: "FileText" },
   { id: "specifications", name: "Specifications", icon: "List" },
@@ -32,17 +72,18 @@ const TabContent: React.FC<{ tabId: string; product: ProductTabsProductType }> =
   product,
 }) => {
   switch (tabId) {
-    case "description":
+    case "description": {
+      const html = product.fullDescription
+        ? renderEditorJSContent(product.fullDescription)
+        : '<p class="text-gray-400">Description is not available.</p>';
+
       return (
         <div
           className="prose prose-sm prose-gray max-w-none leading-relaxed"
-          dangerouslySetInnerHTML={{
-            __html:
-              product.fullDescription ||
-              '<p class="text-gray-400">Description is not available.</p>',
-          }}
+          dangerouslySetInnerHTML={{ __html: html }}
         />
       );
+    }
 
     case "specifications":
       if (!product.specifications || product.specifications.length === 0) {

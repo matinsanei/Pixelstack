@@ -1,4 +1,4 @@
-// Path: src/app/(main)/products/components/FilterSidebar.tsx
+// src/app/(main)/products/components/FilterSidebar.tsx
 
 "use client";
 
@@ -7,8 +7,7 @@ import FilterSection from "./FilterSection";
 import Button from "@/shared/ui/Button";
 import Icon from "@/shared/ui/AppIcon";
 import Slider from "rc-slider";
-/* NOTE: Import the slider stylesheet only if global styles do not already include it */
-/* import 'rc-slider/assets/index.css'; */
+// import 'rc-slider/assets/index.css';
 import api from "@/services/api";
 import { AxiosError } from "axios";
 import type {
@@ -20,8 +19,8 @@ import type {
 
 /**
  * =========================================================
- *  Filter Sidebar Component
- *  PixelStack Enterprise Commerce Platform
+ *  Filter Sidebar Component – Enterprise Edition
+ *  Dark theme + refined Light theme
  *  Developed & maintained by PixelStack
  * =========================================================
  */
@@ -72,13 +71,9 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
     <>
       <FilterSection title="Price Range" isLoading={isLoading}>
         <div className="flex flex-col gap-4 px-2">
-          <div className="flex justify-between items-center text-sm text-gray-800 dark:text-gray-200 font-medium">
-            <span>
-              {new Intl.NumberFormat("fa-IR").format(localMinPrice)} تومان
-            </span>
-            <span>
-              {new Intl.NumberFormat("fa-IR").format(localMaxPrice)} تومان
-            </span>
+          <div className="flex justify-between items-center text-sm font-medium text-gray-600 dark:text-[#BDBDBD]">
+            <span>{new Intl.NumberFormat("fa-IR").format(localMinPrice)} تومان</span>
+            <span>{new Intl.NumberFormat("fa-IR").format(localMaxPrice)} تومان</span>
           </div>
 
           <Slider
@@ -89,6 +84,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
             onChange={handleSliderChange}
             onAfterChange={handleSliderAfterChange}
             disabled={isLoading}
+            className="enterprise-slider"
           />
         </div>
       </FilterSection>
@@ -138,114 +134,72 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   const [localMinPrice, setLocalMinPrice] = useState<number>(
     filters.priceRange?.min ?? 0
   );
-
   const [localMaxPrice, setLocalMaxPrice] = useState<number>(
     filters.priceRange?.max ?? 10000000
   );
 
-  /**
-   * Fetch filter metadata from the API.
-   * The backend calculates available filters dynamically
-   * based on currently applied filters.
-   */
+  // Fetch filter metadata
   useEffect(() => {
     const fetchFilterData = async () => {
       setIsLoading(true);
       setError(null);
-
       try {
         const response = await api.post("/api/filters/metadata", {
           currentFilters: filters,
         });
-
         const metadata = response.data;
-
         if (metadata.success && metadata.data) {
           setFilterData({
             categories: metadata.data.categories || [],
             brands: metadata.data.brands || [],
             materials: metadata.data.materials || [],
-            priceRange: metadata.data.priceRange || {
-              min: 0,
-              max: 10000000,
-            },
+            priceRange: metadata.data.priceRange || { min: 0, max: 10000000 },
           });
-
-          // Synchronize local price range with API data
           setLocalMinPrice(
             filters.priceRange?.min ?? metadata.data.priceRange?.min ?? 0
           );
-
           setLocalMaxPrice(
-            filters.priceRange?.max ??
-              metadata.data.priceRange?.max ??
-              10000000
+            filters.priceRange?.max ?? metadata.data.priceRange?.max ?? 10000000
           );
         } else {
           throw new Error(metadata.message || "Invalid API response");
         }
       } catch (err: unknown) {
         const errorMessage =
-          err instanceof Error
-            ? err.message
-            : "Failed to load filter metadata";
-
+          err instanceof Error ? err.message : "Failed to load filter metadata";
         console.error("Filter metadata request failed:", {
           error: errorMessage,
           filtersSent: filters,
-          response:
-            (err as AxiosError).response
-              ? (err as AxiosError).response!.data
-              : null,
         });
-
         setError(errorMessage);
       } finally {
         setIsLoading(false);
       }
     };
-
     fetchFilterData();
   }, [filters]);
 
-  /**
-   * Keep local slider values synchronized
-   * when filters or API metadata change.
-   */
+  // Sync local slider when filters or metadata change
   useEffect(() => {
     setLocalMinPrice(
       filters.priceRange?.min ?? filterData?.priceRange?.min ?? 0
     );
-
     setLocalMaxPrice(
-      filters.priceRange?.max ??
-        filterData?.priceRange?.max ??
-        10000000
+      filters.priceRange?.max ?? filterData?.priceRange?.max ?? 10000000
     );
   }, [filters.priceRange, filterData]);
 
-  /**
-   * Toggle array-based filters such as:
-   * categories, brands, materials.
-   */
   const handleFilterToggle = useCallback(
     (filterType: ArrayFilterType, item: FilterItem) => {
       const currentValues = filters[filterType] || [];
-
-      const newValues = currentValues.some(
-        (f: FilterItem) => f.id === item.id
-      )
+      const newValues = currentValues.some((f: FilterItem) => f.id === item.id)
         ? currentValues.filter((f: FilterItem) => f.id !== item.id)
         : [...currentValues, item];
-
       onFilterChange(filterType, newValues);
     },
     [filters, onFilterChange]
   );
 
-  /**
-   * Update local slider state during drag.
-   */
   const handleSliderChange = useCallback((values: number | number[]) => {
     if (Array.isArray(values)) {
       const [min, max] = values;
@@ -254,9 +208,6 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     }
   }, []);
 
-  /**
-   * Commit price range after slider interaction ends.
-   */
   const handleSliderAfterChange = useCallback(
     (values: number | number[]) => {
       if (Array.isArray(values)) {
@@ -267,19 +218,20 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     [onPriceRangeChange]
   );
 
+  // Loading skeleton – supports both themes
   if (isLoading) {
     return (
-      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 animate-pulse">
-        <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3"></div>
-        <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded"></div>
-        <div className="h-32 bg-gray-200 dark:bg-gray-700 rounded"></div>
+      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl bg-gray-50 dark:bg-[#141419] border border-gray-200 dark:border-white/10 animate-pulse">
+        <div className="h-6 bg-gray-200 dark:bg-white/10 rounded w-1/3" />
+        <div className="h-24 bg-gray-200 dark:bg-white/10 rounded" />
+        <div className="h-32 bg-gray-200 dark:bg-white/10 rounded" />
       </div>
     );
   }
 
   if (error || !filterData) {
     return (
-      <div className="hidden lg:block w-72 p-4 text-red-500 dark:text-red-400 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700">
+      <div className="hidden lg:block w-72 p-4 text-red-600 dark:text-red-400 bg-gray-50 dark:bg-[#141419] rounded-2xl border border-gray-200 dark:border-white/10">
         Failed to load filters: {error || "No filter data available"}
       </div>
     );
@@ -287,10 +239,10 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm dark:shadow-gray-950/30 max-h-[calc(100vh-6rem)]">
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+      {/* DESKTOP SIDEBAR – Full light & dark support */}
+      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-[#141419] border border-gray-200 dark:border-white/10 rounded-2xl shadow-lg dark:shadow-2xl dark:shadow-black/50 max-h-[calc(100vh-6rem)]">
+        <div className="p-4 border-b border-gray-200 dark:border-white/10">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white bg-gradient-to-r dark:from-white dark:to-purple-300 dark:bg-clip-text dark:text-transparent">
             Filters
           </h2>
         </div>
@@ -308,31 +260,35 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
           />
         </div>
 
-        <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 sticky bottom-0 z-10">
-          <Button variant="ghost" className="w-full" onClick={onClearFilters}>
+        <div className="p-4 border-t border-gray-200 dark:border-white/10 bg-gray-50/80 dark:bg-[#141419]/90 backdrop-blur-sm sticky bottom-0 z-10">
+          <Button
+            variant="ghost"
+            className="w-full text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-500/10 border border-purple-200 dark:border-purple-400/30"
+            onClick={onClearFilters}
+          >
             Clear All Filters
           </Button>
         </div>
       </aside>
 
-      {/* Mobile Sidebar */}
+      {/* MOBILE SIDEBAR – Same dual‑theme */}
       {isOpen && (
         <>
           <div
-            className="fixed inset-0 bg-black/50 z-[1000] lg:hidden"
+            className="fixed inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm z-[1000] lg:hidden"
             onClick={onClose}
           />
-
-          <aside className="fixed top-0 right-0 h-full w-80 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 z-[1100] flex flex-col lg:hidden translate-x-0">
-            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Filters</h2>
-
+          <aside className="fixed top-0 right-0 h-full w-80 bg-white dark:bg-[#141419]/95 backdrop-blur-xl shadow-2xl transform transition-transform duration-300 z-[1100] flex flex-col lg:hidden translate-x-0 border-l border-gray-200 dark:border-white/10">
+            <div className="p-4 border-b border-gray-200 dark:border-white/10 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                Filters
+              </h2>
               <button
                 onClick={onClose}
-                className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700"
+                className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
                 aria-label="Close filters"
               >
-                <Icon name="X" size={20} />
+                <Icon name="X" size={20} className="text-gray-500 dark:text-gray-300" />
               </button>
             </div>
 
@@ -349,10 +305,10 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
               />
             </div>
 
-            <div className="p-4 border-t border-gray-200 dark:border-gray-700">
+            <div className="p-4 border-t border-gray-200 dark:border-white/10">
               <Button
                 variant="ghost"
-                className="w-full"
+                className="w-full text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-500/10 border border-purple-200 dark:border-purple-400/30"
                 onClick={onClearFilters}
               >
                 Clear All Filters

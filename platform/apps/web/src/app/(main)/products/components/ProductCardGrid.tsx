@@ -2,7 +2,7 @@
 
 "use client";
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
@@ -22,11 +22,30 @@ interface ProductCardGridProps {
 const SALEOR_URL =
   process.env.NEXT_PUBLIC_SALEOR_URL || "http://saleor-api:8000";
 
+/**
+ * Formats price as USD currency string.
+ * Uses Intl.NumberFormat for consistent, locale-aware formatting.
+ */
+const formatCurrency = (price?: number | null): string => {
+  if (price === null || typeof price === "undefined") {
+    return "N/A";
+  }
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(price);
+};
+
 const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   product,
   onToggleWishlist,
-  isInWishlist,
+  isInWishlist = false,
 }) => {
+  const [isHeartAnimating, setIsHeartAnimating] = useState(false);
+  const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
   /**
    * Determines whether the product should be treated as out of stock.
    * The product is considered unavailable if:
@@ -58,7 +77,7 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   }, [product.price, product.originalPrice]);
 
   /**
-   * Handles wishlist toggle action.
+   * Handles wishlist toggle action with micro-animation feedback.
    * Prevents navigation because the card itself is wrapped in a Link component.
    */
   const handleWishlistToggle = useCallback(
@@ -66,23 +85,21 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
       e.preventDefault();
       e.stopPropagation();
 
+      // Trigger heartbeat animation
+      if (animationTimeoutRef.current) {
+        clearTimeout(animationTimeoutRef.current);
+      }
+      setIsHeartAnimating(true);
+      animationTimeoutRef.current = setTimeout(() => {
+        setIsHeartAnimating(false);
+      }, 300);
+
       if (onToggleWishlist) {
         onToggleWishlist(product.id);
       }
     },
     [onToggleWishlist, product.id]
   );
-
-  /**
-   * Formats numeric prices using the US locale for consistent display.
-   * Returns "N/A" if the price value is undefined or null.
-   */
-  const formatPrice = useCallback((price?: number | null) => {
-    if (price === null || typeof price === "undefined") {
-      return "N/A";
-    }
-    return new Intl.NumberFormat("en-US").format(price);
-  }, []);
 
   /**
    * Resolves the product image URL.
@@ -108,15 +125,23 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
     return undefined;
   }, [product.image]);
 
+  // Cleanup animation timeout on unmount
+  React.useEffect(() => {
+    return () => {
+      if (animationTimeoutRef.current) {
+        clearTimeout(animationTimeoutRef.current);
+      }
+    };
+  }, []);
+
   return (
     <Link
       href={`/product/${product.slug || ""}`}
-      className="group relative flex flex-col h-full w-full bg-white rounded-xl overflow-hidden transition-all duration-300 hover:shadow-2xl hover:shadow-primary-500/10 dark:bg-gray-900 will-change-transform"
+      className="group relative flex flex-col h-full w-full bg-white rounded-xl overflow-hidden transition-all duration-300 hover:shadow-2xl hover:shadow-primary-500/10 dark:bg-gray-900 will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
       aria-label={`View details for ${product.name || "Unnamed Product"}`}
     >
-      {/* Product Image Container */}
-      <div className="relative w-full aspect-square min-h-[240px] max-h-[340px] overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-700">
-        <SmartImage
+      {/* Product Image Container - No gradient overlay, pure performance */}
+<div className="relative w-full aspect-square min-h-[240px] max-h-[340px] overflow-hidden bg-gray-100 dark:bg-[#18181f]">        <SmartImage
           src={imageUrl}
           alt={product.name || "Unnamed Product"}
           className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-110 will-change-transform"
@@ -128,9 +153,6 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           loading="lazy"
         />
-
-        {/* Hover gradient overlay for visual depth */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
         {/* Badge container (New / Discount) */}
         <div className="absolute top-3 left-3 right-3 flex items-start justify-between z-10">
@@ -150,15 +172,18 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
             )}
           </div>
 
-          {/* Wishlist toggle button (visible on hover) */}
+          {/* Enhanced Wishlist Button with Micro-Interactions */}
           {onToggleWishlist && (
             <button
               onClick={handleWishlistToggle}
-              className={`p-2.5 rounded-xl backdrop-blur-md transition-all duration-300 transform ${
+              className={`relative p-2.5 rounded-xl backdrop-blur-md transition-all duration-300 transform active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 ${
                 isInWishlist
                   ? "bg-rose-500 text-white shadow-lg shadow-rose-500/50 opacity-100 scale-100"
                   : "bg-white/90 text-gray-600 hover:bg-rose-500 hover:text-white hover:shadow-lg hover:shadow-rose-500/50 dark:bg-gray-800/90 dark:text-gray-300 opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100"
-              }`}
+              } ${isHeartAnimating ? "scale-110" : ""}`}
+              style={{
+                transition: "transform 0.15s cubic-bezier(0.34, 1.2, 0.64, 1)",
+              }}
               aria-label={
                 isInWishlist ? "Remove from wishlist" : "Add to wishlist"
               }
@@ -166,16 +191,18 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
               <Icon
                 name="Heart"
                 size={18}
-                className={isInWishlist ? "fill-current" : ""}
+                className={`${isInWishlist ? "fill-current" : ""} transition-transform duration-200 ${
+                  isHeartAnimating ? "scale-110" : ""
+                }`}
               />
             </button>
           )}
         </div>
 
-        {/* Out-of-stock overlay */}
+        {/* Out-of-stock overlay with better UX */}
         {outOfStock && (
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-20">
-            <div className="bg-white/95 dark:bg-gray-900/95 px-6 py-3 rounded-xl shadow-2xl">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-20 pointer-events-none">
+            <div className="bg-white/95 dark:bg-gray-900/95 px-6 py-3 rounded-xl shadow-2xl transform transition-transform duration-300 group-hover:scale-105">
               <span className="text-gray-900 dark:text-white font-bold text-sm">
                 Out of Stock
               </span>
@@ -185,26 +212,26 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
       </div>
 
       {/* Product content section */}
-      <div className="flex flex-col flex-grow p-4 bg-white dark:bg-gray-900">
+<div className="flex flex-col flex-grow p-4 bg-white dark:bg-[#18181f]">
         {/* Product name */}
-        <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white line-clamp-2 leading-snug mb-3 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+        <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white line-clamp-2 leading-snug mb-3 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors duration-200">
           {product.name || "Unnamed Product"}
         </h3>
 
         {/* Pricing and rating section */}
         <div className="mt-auto">
           <div className="flex items-end justify-between gap-3">
-            {/* Price display */}
+            {/* Price display - using centralized formatter */}
             <div className="flex flex-col">
               {discountPercentage > 0 && (
                 <span className="text-xs text-gray-400 dark:text-gray-500 line-through mb-1">
-                  ${formatPrice(product.originalPrice)}
+                  {formatCurrency(product.originalPrice)}
                 </span>
               )}
 
               <div className="flex items-baseline gap-1.5">
                 <span className="text-lg sm:text-xl font-black text-gray-900 dark:text-white">
-                  ${formatPrice(product.price)}
+                  {formatCurrency(product.price)}
                 </span>
               </div>
             </div>
@@ -224,9 +251,9 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
             )}
           </div>
 
-          {/* Quick view indicator (visible on hover) */}
-          <div className="mt-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-            <div className="w-full bg-gradient-to-r from-primary-600 to-primary-500 text-white text-center text-sm font-bold py-2.5 rounded-lg shadow-lg shadow-primary-500/30">
+          {/* Quick view indicator with smooth animation */}
+          <div className="mt-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 will-change-transform">
+            <div className="w-full bg-gradient-to-r from-primary-600 to-primary-500 text-white text-center text-sm font-bold py-2.5 rounded-lg shadow-lg shadow-primary-500/30 transform transition-transform duration-200 hover:scale-[1.02] active:scale-98">
               Quick View
             </div>
           </div>
@@ -236,4 +263,32 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   );
 };
 
-export default React.memo(ProductCardGrid);
+/**
+ * Custom comparison function for React.memo to prevent unnecessary re-renders
+ * Only re-renders when critical product data or wishlist state changes
+ */
+const arePropsEqual = (
+  prevProps: ProductCardGridProps,
+  nextProps: ProductCardGridProps
+): boolean => {
+  const prevProduct = prevProps.product;
+  const nextProduct = nextProps.product;
+
+  return (
+    prevProduct.id === nextProduct.id &&
+    prevProduct.price === nextProduct.price &&
+    prevProduct.originalPrice === nextProduct.originalPrice &&
+    prevProduct.isAvailable === nextProduct.isAvailable &&
+    prevProduct.stock === nextProduct.stock &&
+    prevProduct.name === nextProduct.name &&
+    prevProduct.image === nextProduct.image &&
+    prevProduct.slug === nextProduct.slug &&
+    prevProduct.isNew === nextProduct.isNew &&
+    prevProduct.rating === nextProduct.rating &&
+    prevProps.isInWishlist === nextProps.isInWishlist &&
+    prevProps.onToggleWishlist === nextProps.onToggleWishlist &&
+    prevProps.onAddToCart === nextProps.onAddToCart
+  );
+};
+
+export default React.memo(ProductCardGrid, arePropsEqual);

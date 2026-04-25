@@ -175,7 +175,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <div
       onClick={handleCardClick}
-      className="group flex flex-col h-full bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-primary-200 dark:hover:border-primary-500 overflow-hidden cursor-pointer transition-all duration-300"
+      className="group flex flex-col h-full bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-primary-200 dark:hover:border-primary-500 overflow-visible cursor-pointer transition-all duration-300"
       role="button"
       tabIndex={0}
       onKeyDown={(e: React.KeyboardEvent) => {

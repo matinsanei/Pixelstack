@@ -15,8 +15,6 @@ import SearchBar from './components/SearchBar';
 import Button from '@/shared/ui/Button';
 import Icon from '@/shared/ui/AppIcon';
 
-
-
 interface ProductListingClientProps {
   initialProducts: Product[];
   initialFilters: ActiveFilters;
@@ -26,6 +24,7 @@ interface ProductListingClientProps {
   initialViewMode: 'grid' | 'list';
 }
 
+// Fun facts for loading state
 const filterFacts = [
   "Intelligently filtering for the best results...",
   "Finding products that match your preferences!",
@@ -49,7 +48,6 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery);
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_endCursor, setEndCursor] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
@@ -58,12 +56,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const [wishlistItems, setWishlistItems] = useState<string[]>([]);
   const [isClient, setIsClient] = useState(false);
 
-  // Mark as client after hydration
   useEffect(() => {
     setIsClient(true);
   }, []);
 
-  // Refs to guard against race conditions
   const activeRequestIdRef = useRef<number>(0);
   const isAppendingRef = useRef<boolean>(false);
   const pageRef = useRef<number>(1);
@@ -73,7 +69,6 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Sync wishlistItems with localStorage
   useEffect(() => {
     if (isClient) {
       const savedWishlist = localStorage.getItem('wishlistItems');
@@ -87,21 +82,18 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     }
   }, [isClient]);
 
-  // Fetch products with debouncing
   const fetchProducts = useCallback(
     async (newFilters: ActiveFilters, newSort: SortValue, newSearchQuery: string, newPage: number, append = false) => {
       const setLoading = append ? setIsLoadingMore : setIsFetching;
       setLoading(true);
 
-      // Track request to avoid stale updates
       const requestId = ++activeRequestIdRef.current;
-      if (append) {
-        isAppendingRef.current = true;
-      }
+      if (append) isAppendingRef.current = true;
       pageRef.current = newPage;
 
       const filter: Record<string, unknown> = {};
-      if (newFilters.priceRange?.min || newFilters.priceRange?.max) filter.price = { gte: newFilters.priceRange.min || undefined, lte: newFilters.priceRange.max || undefined };
+      if (newFilters.priceRange?.min || newFilters.priceRange?.max)
+        filter.price = { gte: newFilters.priceRange.min || undefined, lte: newFilters.priceRange.max || undefined };
       if (newFilters.categories?.length) filter.categories = newFilters.categories.map(item => item.id);
       if (newFilters.brands?.length) filter.brands = newFilters.brands.map(item => item.id);
       if (newFilters.materials?.length) filter.materials = newFilters.materials.map(item => item.id);
@@ -109,24 +101,19 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       if (newSearchQuery) filter.search = newSearchQuery;
 
       const sortBy = { field: newSort === 'newest' ? 'CREATED_AT' : newSort || 'CREATED_AT', direction: 'DESC' };
-      // Use cursor-based pagination expected by backend (after: endCursor)
-      const afterCursor = append ? (endCursorRef.current || null) : null;
+      const afterCursor = append ? endCursorRef.current : null;
       const body = { first: 20, after: afterCursor, sortBy, filter };
 
       try {
         const response = await api.post('/api/products', body);
         const data = response.data.data;
 
-        // Validate API response
         if (!Array.isArray(data?.products)) {
           console.error('Invalid API response: products is not an array', data);
           throw new Error('Invalid API response structure');
         }
 
-        // Discard stale responses
-        if (requestId !== activeRequestIdRef.current) {
-          return;
-        }
+        if (requestId !== activeRequestIdRef.current) return;
 
         setProducts(prev => {
           const newProducts: Product[] = append ? [...prev, ...data.products] : data.products;
@@ -145,15 +132,12 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         console.error('Error fetching products:', error);
       } finally {
         setLoading(false);
-        if (append) {
-          isAppendingRef.current = false;
-        }
+        if (append) isAppendingRef.current = false;
       }
     },
     []
   );
 
-  // Sync state with searchParams
   useEffect(() => {
     const newFilters: ActiveFilters = {
       priceRange: {
@@ -176,16 +160,12 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     fetchProducts(newFilters, newSort, newSearchQuery, 1);
   }, [searchParams, fetchProducts]);
 
-  // Update query string
   const updateQueryString = useCallback((key: string, value: string | string[] | null) => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete(key);
     if (value) {
-      if (Array.isArray(value)) {
-        value.forEach(v => params.append(key, v));
-      } else {
-        params.set(key, value);
-      }
+      if (Array.isArray(value)) value.forEach(v => params.append(key, v));
+      else params.set(key, value);
     }
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
   }, [searchParams, pathname, router]);
@@ -203,22 +183,13 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
   }, [searchParams, pathname, router]);
 
-  const handleSortChange = useCallback((newSort: SortValue) => {
-    updateQueryString('sort', newSort);
-  }, [updateQueryString]);
-
-  const handleSearch = useCallback((query: string) => {
-    updateQueryString('search', query);
-  }, [updateQueryString]);
-
-  const handleClearFilters = useCallback(() => {
-    router.push(pathname, { scroll: false });
-  }, [pathname, router]);
+  const handleSortChange = useCallback((newSort: SortValue) => updateQueryString('sort', newSort), [updateQueryString]);
+  const handleSearch = useCallback((query: string) => updateQueryString('search', query), [updateQueryString]);
+  const handleClearFilters = useCallback(() => router.push(pathname, { scroll: false }), [pathname, router]);
 
   const handleRemoveFilter = useCallback((filterType: keyof ActiveFilters, valueToRemove: string | number | null) => {
-    if (filterType === 'priceRange') {
-      handlePriceRangeChange({ min: null, max: null });
-    } else if (valueToRemove != null) {
+    if (filterType === 'priceRange') handlePriceRangeChange({ min: null, max: null });
+    else if (valueToRemove != null) {
       const currentValues = searchParams.getAll(filterType);
       const newValues = currentValues.filter(id => id !== valueToRemove.toString());
       updateQueryString(filterType, newValues);
@@ -248,9 +219,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       ? wishlistItems.filter(id => id !== productId)
       : [...wishlistItems, productId];
     setWishlistItems(newWishlist);
-    if (isClient) {
-      localStorage.setItem('wishlistItems', JSON.stringify(newWishlist));
-    }
+    if (isClient) localStorage.setItem('wishlistItems', JSON.stringify(newWishlist));
   }, [wishlistItems, isClient]);
 
   const handleLoadMore = useCallback(() => {
@@ -264,9 +233,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     let count = 0;
     if (filters.priceRange?.min || filters.priceRange?.max) count += 1;
     ['categories', 'materials', 'brands', 'features'].forEach(filterType => {
-      if (filters[filterType as ArrayFilterType]?.length) {
-        count += filters[filterType as ArrayFilterType]!.length;
-      }
+      if (filters[filterType as ArrayFilterType]?.length) count += filters[filterType as ArrayFilterType]!.length;
     });
     return count;
   }, [filters]);
@@ -274,51 +241,82 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const currentFact = useMemo(() => filterFacts[Math.floor(Math.random() * filterFacts.length)], []);
 
   return (
-    <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative z-0">
-      {/* Search Section */}
-      <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-900 dark:to-gray-800 border-b border-gray-200 dark:border-gray-700 py-12 mb-6 rounded-2xl shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-6">
-            <h1 className="text-3xl font-black text-gray-900 dark:text-white mb-2">Discover Products</h1>
-            <p className="text-gray-600 dark:text-gray-400">Find exactly what you&apos;re looking for</p>
+    <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative z-0 mt-10">
+      {/* ========== ENTERPRISE HERO with Purple→Blue Gradient ========== */}
+      <div className="relative overflow-hidden rounded-2xl mb-8 bg-gradient-to-br from-purple-600 via-purple-700 to-blue-700 shadow-2xl">
+        {/* Animated gradient orbs for extra depth */}
+        <div className="absolute inset-0 opacity-30">
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-white/20 rounded-full blur-3xl animate-pulse" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-purple-300/20 rounded-full blur-3xl animate-pulse delay-1000" />
+        </div>
+
+        <div className="relative py-12 px-6 sm:py-16 sm:px-12 text-center">
+          <h1 className="text-4xl md:text-6xl font-black bg-gradient-to-r from-white via-purple-100 to-blue-100 bg-clip-text text-transparent drop-shadow-2xl mb-4">
+            Discover Products
+          </h1>
+          <p className="text-white/90 dark:text-white/90 light:text-white text-lg md:text-xl max-w-2xl mx-auto font-medium">
+            Find exactly what you&apos;re looking for
+          </p>
+          <div className="mt-10 max-w-3xl mx-auto">
+            <SearchBar initialQuery={searchQuery} onSearch={handleSearch} />
           </div>
-          <SearchBar initialQuery={searchQuery} onSearch={handleSearch} />
         </div>
       </div>
 
-      <FilterChips
-        activeFilters={filters}
-        onRemoveFilter={handleRemoveFilter}
-        onClearAll={handleClearFilters}
-      />
+      {/* Filter Chips */}
+      <div className="mb-6">
+        <FilterChips
+          activeFilters={filters}
+          onRemoveFilter={handleRemoveFilter}
+          onClearAll={handleClearFilters}
+        />
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[288px_1fr] lg:gap-6 items-start">
-        <FilterSidebar
-          isOpen={isSidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          onClearFilters={handleClearFilters}
-          onPriceRangeChange={handlePriceRangeChange}
-        />
+        {/* Desktop Sidebar */}
+        <div className="hidden lg:block sticky top-18">
+          <FilterSidebar
+            isOpen={isSidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            filters={filters}
+            onFilterChange={handleFilterChange}
+            onClearFilters={handleClearFilters}
+            onPriceRangeChange={handlePriceRangeChange}
+          />
+        </div>
+
+        {/* Mobile Sidebar Drawer */}
+        {isSidebarOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
+            <div className="absolute right-0 top-0 h-full w-80 max-w-full bg-[#141419] dark:bg-[#141419] light:bg-white shadow-2xl border-l border-white/10">
+              <FilterSidebar
+                isOpen={true}
+                onClose={() => setSidebarOpen(false)}
+                filters={filters}
+                onFilterChange={handleFilterChange}
+                onClearFilters={handleClearFilters}
+                onPriceRangeChange={handlePriceRangeChange}
+              />
+            </div>
+          </div>
+        )}
 
         <div className="relative min-w-0">
+          {/* Loading Overlay */}
           {isFetching && !products.length && (
-            <div
-              className="absolute inset-0 bg-white/90 dark:bg-gray-950/90 backdrop-blur-md flex flex-col items-center justify-center z-20 rounded-2xl opacity-0 animate-fade-in"
-              style={{ animationDuration: '300ms' }}
-            >
+            <div className="absolute inset-0 bg-black/60 dark:bg-black/60 light:bg-white/80 backdrop-blur-md flex flex-col items-center justify-center z-20 rounded-2xl animate-in fade-in duration-300">
               <div className="relative">
-                <div className="absolute inset-0 bg-primary-500/20 blur-3xl rounded-full"></div>
-                <Icon name="LoaderCircle" className="relative animate-spin text-primary-600 dark:text-primary-400 mb-6" size={56} />
+                <div className="absolute inset-0 bg-purple-500/30 blur-3xl rounded-full" />
+                <Icon name="LoaderCircle" className="relative animate-spin text-purple-400 mb-6" size={56} />
               </div>
-              <p className="text-gray-800 dark:text-gray-200 text-xl font-bold text-center px-4 mb-2">{currentFact}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">Applying filters...</p>
+              <p className="text-gray-100 dark:text-gray-100 light:text-gray-800 text-xl font-bold text-center px-4 mb-2">{currentFact}</p>
+              <p className="text-sm text-purple-300 dark:text-purple-300 light:text-purple-600 font-medium">Applying filters...</p>
             </div>
           )}
 
           {/* Toolbar */}
-          <div className="flex items-center justify-between mb-6 bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="relative z-30 flex flex-wrap items-center justify-between gap-4 mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-4 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg">
             <div className="flex items-center gap-4">
               <Button
                 variant="outline"
@@ -326,18 +324,18 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                 onClick={() => setSidebarOpen(true)}
                 iconName="Filter"
                 iconPosition="right"
-                className="lg:hidden font-bold"
+                className="lg:hidden font-bold border-white/15 bg-white/5 hover:bg-white/10 text-white"
                 aria-label="Open filters"
               >
                 Filters
                 {getActiveFiltersCount() > 0 && (
-                  <span className="ml-2 bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 text-xs font-bold px-2.5 py-1 rounded-full">
+                  <span className="ml-2 bg-purple-500/20 text-purple-300 text-xs font-bold px-2.5 py-1 rounded-full">
                     {getActiveFiltersCount()}
                   </span>
                 )}
               </Button>
 
-              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+              <div className="text-sm font-semibold text-gray-300 light:text-gray-700">
                 {isFetching && !products.length ? (
                   <span className="flex items-center gap-2">
                     <Icon name="LoaderCircle" className="animate-spin" size={16} />
@@ -345,10 +343,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                   </span>
                 ) : (
                   <span className="flex items-center gap-2">
-                    <span className="text-primary-600 dark:text-primary-400 text-lg font-black">
+                    <span className="text-purple-400 text-lg font-black">
                       {new Intl.NumberFormat('en-US').format(products.length)}
                     </span>
-                    <span className="text-gray-500 dark:text-gray-400">products found</span>
+                    <span className="text-gray-400 light:text-gray-500">products found</span>
                   </span>
                 )}
               </div>
@@ -356,16 +354,15 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
             <div className="flex items-center gap-4">
               <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
-              <div className="hidden md:flex items-center gap-2 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
+              <div className="hidden md:flex items-center gap-2 bg-white/5 dark:bg-white/5 light:bg-gray-100 p-1 rounded-xl">
                 <button
                   onClick={() => handleViewModeChange('grid')}
                   className={`p-2.5 rounded-lg transition-all duration-200 ${
                     viewMode === 'grid'
-                      ? 'bg-white dark:bg-gray-700 text-primary-600 dark:text-primary-400 shadow-sm'
-                      : 'text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400'
+                      ? 'bg-purple-500/20 text-purple-400 shadow-sm'
+                      : 'text-gray-400 hover:text-purple-400'
                   }`}
                   title="Grid View"
-                  aria-label="Grid View"
                 >
                   <Icon name="Grid3X3" size={20} />
                 </button>
@@ -373,11 +370,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
                   onClick={() => handleViewModeChange('list')}
                   className={`p-2.5 rounded-lg transition-all duration-200 ${
                     viewMode === 'list'
-                      ? 'bg-white dark:bg-gray-700 text-primary-600 dark:text-primary-400 shadow-sm'
-                      : 'text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400'
+                      ? 'bg-purple-500/20 text-purple-400 shadow-sm'
+                      : 'text-gray-400 hover:text-purple-400'
                   }`}
                   title="List View"
-                  aria-label="List View"
                 >
                   <Icon name="List" size={20} />
                 </button>
@@ -385,6 +381,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             </div>
           </div>
 
+          {/* Product Grid / List */}
           <ProductGrid
             products={products}
             isLoading={isFetching}
@@ -396,11 +393,12 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             viewMode={viewMode}
           />
 
+          {/* Load More Indicator */}
           {isLoadingMore && (
             <div className="flex justify-center py-8">
-              <div className="flex flex-col items-center gap-3">
-                <Icon name="LoaderCircle" className="animate-spin text-primary-600 dark:text-primary-400" size={40} />
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Loading more products...</p>
+              <div className="flex flex-col items-center gap-3 bg-white/5 backdrop-blur-sm px-6 py-4 rounded-2xl border border-white/10">
+                <Icon name="LoaderCircle" className="animate-spin text-purple-400" size={32} />
+                <p className="text-sm font-medium text-gray-300">Loading more products...</p>
               </div>
             </div>
           )}
@@ -410,4 +408,4 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   );
 };
 
-export default ProductListingClient;
+export default React.memo(ProductListingClient);

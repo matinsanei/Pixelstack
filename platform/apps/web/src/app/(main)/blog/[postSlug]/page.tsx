@@ -100,7 +100,7 @@ const SinglePostPage = async ({ params }: PostPageProps) => {
   const isFencedHtml = content.match(/^\s*```(?:html)?\s*\n(.*?)\n\s*```\s*$/s);
 
   return (
-    <div className="bg-white py-12 px-4 sm:px-6 lg:px-8">
+    <div className="bg-white py-12 px-4 sm:px-6 lg:px-8 mt-10">
       <div className="max-w-3xl mx-auto">
         <header>
           <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">

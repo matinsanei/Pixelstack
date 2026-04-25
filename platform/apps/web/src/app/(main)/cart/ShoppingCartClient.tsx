@@ -137,7 +137,7 @@ export default function ShoppingCartClient() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* HEADER - Navigation Bar Area */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 pt-20 sm:pt-24 pb-6 sm:pb-8">
+      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 pt-12 sm:pt-20 pb-4 sm:pb-3">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
           <div className="sm:hidden">

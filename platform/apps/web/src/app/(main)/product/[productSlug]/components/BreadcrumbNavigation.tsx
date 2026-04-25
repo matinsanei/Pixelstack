@@ -24,8 +24,8 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) 
   const router = useRouter();
 
   const breadcrumbs: BreadcrumbItem[] = [
-    { name: 'خانه', path: '/home-page' },
-    { name: 'محصولات', path: '/products' },
+    { name: 'Home', path: '/home-page' },
+    { name: 'Products', path: '/products' },
     { name: product.category, path: `/products?category=${product.categorySlug}` },
     { name: product.name, path: null, current: true },
   ];

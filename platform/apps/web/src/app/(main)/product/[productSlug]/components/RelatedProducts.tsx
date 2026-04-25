@@ -20,7 +20,7 @@ interface RelatedProductsProps {
  * in a horizontal carousel using Embla.
  *
  * Features:
- * - RTL optimized carousel behavior
+ * - ltr optimized carousel behavior
  * - Responsive slide sizing
  * - Skeleton loading state
  * - Smooth navigation controls
@@ -34,7 +34,7 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
 
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: 'start',
-    direction: 'rtl',
+    direction: 'ltr',
     slidesToScroll: 1,
   });
 
@@ -95,7 +95,7 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
         </div>
 
         {/* Products Carousel */}
-        <div className="embla overflow-hidden -mx-2 sm:-mx-3" ref={emblaRef}>
+        <div className="embla overflow-visible -mx-2 sm:-mx-3" ref={emblaRef}>
           <div className="embla__container flex gap-4 px-2 sm:px-3">
             {products.map((product: Product) => (
               <div
