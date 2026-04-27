@@ -56,60 +56,164 @@ The system operates within a secure internal network (`pixelstack-network`), iso
 
 ```mermaid
 flowchart TD
-    %% --- External Tier ---
-    Client["🌐 <b>Global Clients</b><br/>700k Concurrent / 50Gbps"] -->|HTTPS/443| Traefik["🚀 <b>Traefik Edge</b><br/>SSL & Service Discovery"]
+    %% ── External ──────────────────────────────────────────
+    Client["🌐 Global Clients"]
+
+    %% ── Edge / Auth ──────────────────────────────────────
+    subgraph EdgeAuth["⚡ Edge & Authentication"]
+        Traefik["🚀 Traefik Edge Router<br/>SSL & Service Discovery"]
+        Authelia["🔐 Authelia SSO<br/>Tier 1: TOTP · Tier 2: Password"]
+    end
+
+    Client -->|HTTPS/443| Traefik
+    Traefik -->|ForwardAuth| Authelia
+
+    %% ── Ops Center ───────────────────────────────────────
+    OpsCenter["🦀 Worpen / Ops Center<br/>Rust Core & Agent Interface"]
+    OpsCenter -.->|Monitor & Self-Heal| EdgeAuth
+
+    %% ── Performance Layer ────────────────────────────────
+    subgraph Perf["🚦 High‑Performance Delivery Stack"]
+        HAProxy["⚖️ HAProxy L7<br/>1M Conn / 8 Threads"]
+        Varnish["🛡️ Varnish Cache<br/>10GB RAM"]
+        NginxStatic["⚡ NGINX Static<br/>Brotli / Image Opt"]
+    end
+
+    Traefik --> HAProxy
+    HAProxy --> Varnish
+    Varnish --> NginxStatic
+
+    %% ── Presentation Layer ───────────────────────────────
+    subgraph Frontend["🖥️ Presentation Layer"]
+        NextJS["⭐ Next.js 16<br/>4× Standalone (SSR + Artemis)"]
+        AdminFE["🎨 Admin Panel<br/>React / Vite"]
+        ArtemisFrontend["🔲 Artemis Panel<br/>Component Builder & Management"]
+    end
+
+    Varnish --> NextJS
+    NginxStatic --> NextJS
+    Varnish --> AdminFE
+    Varnish --> ArtemisFrontend
+
+    %% ── API / Orchestration ──────────────────────────────
+    subgraph Orchestration["⚙️ API & Orchestration Layer"]
+        CustomAPI["⚙️ Custom API Gateway<br/>Node.js / TS · Cluster (4 workers)<br/>Layout Enricher (Artemis)"]
+        ArtemisAPI["🧩 Artemis Vault API<br/>Component Storage & Delivery<br/>Port :3100"]
+    end
+
+    NextJS --> CustomAPI
+    AdminFE --> CustomAPI
+    CustomAPI --> ArtemisAPI
     
-    %% --- The Nervous System ---
-    OpsCenter(["🦀 <b>Worpen / Ops Center</b><br/><i>Rust Core & Agent Interface</i>"]) -.->|Monitor & Self-Heal| Infra
-    OpsCenter -.->|Logic-as-Data| CustomAPI
+    NextJS -->|"Fetch component code (server side)"| ArtemisAPI
 
-    subgraph Infra ["🚦 High-Performance Delivery Stack"]
-        direction TB
-        Traefik --> HAProxy["⚖️ <b>HAProxy L7</b><br/>1M Conn / 8 Threads"]
-        HAProxy --> Varnish["🛡️ <b>Varnish Cache</b><br/>10GB RAM"]
-        Varnish --> NginxStatic["⚡ <b>NGINX Static</b><br/>Brotli / Image Opt"]
+    %% ── Core Domain Services ─────────────────────────────
+    subgraph Core["🧠 Domain Logic Services"]
+        Strapi["📝 Strapi v5 Enterprise CMS"]
+        SaleorAPI["🛒 Saleor Core API"]
+        SaleorWorker["👷 Saleor Worker"]
     end
 
-    subgraph AppLayer ["🧩 PixelStack Application Layer"]
-        direction TB
-        Varnish & NginxStatic --> NextJS["⭐ <b>Next.js Cluster</b><br/>4x Standalone"]
-        Varnish --> AdminFE["🎨 <b>Admin Panel</b><br/>React / Vite"]
-        Varnish --> CustomAPI["⚙️ <b>Custom API Gateway</b><br/>Node/TS + Artemis"]
-        CustomAPI <--> |UI State & Tokens| Strapi
+    CustomAPI <-->|Layout & Content| Strapi
+    CustomAPI -->|GraphQL Commerce| SaleorAPI
+    SaleorAPI --- SaleorWorker
+    
+    Strapi -->|"Artemis blocks (componentId + props)"| CustomAPI
+
+    %% ── Artemis Flow (detailed) ──────────────────────────
+    subgraph ArtemisFlow["🔁 Artemis Runtime Component Delivery"]
+        BlockInCMS["📋 CMS Block<br/>componentId + props"]
+        Enricher["🔍 Layout Enricher<br/>Fetches code & props"]
+        ArtemisComponentHost["🖥️ ArtemisComponentHost<br/>Executes new Function()<br/>in Browser"]
     end
 
-    subgraph CoreServices ["🧠 Domain Logic Services"]
-        direction TB
-        CustomAPI --> Strapi["📝 <b>Strapi v5</b><br/>Enterprise CMS"]
-        CustomAPI --> Saleor["🛒 <b>Saleor Core API</b><br/>Localized Commerce"]
-        Saleor --- SaleorWorker["👷 <b>Saleor Worker</b><br/>Background Jobs"]
+    BlockInCMS -.->|Strapi stores only ID| Strapi
+    Enricher <-->|GET /api/publish/component/:id| ArtemisAPI
+    Enricher -->|Inject initialCode| CustomAPI
+    CustomAPI -->|Enriched layout| NextJS
+    NextJS -->|Render dynamic block| ArtemisComponentHost
+    
+    ArtemisComponentHost -->|"Fetch if needed (client side)"| ArtemisAPI
+    Note1["🛑 Code is plain JS (React.createElement)<br/>No JSX, no imports. Pre-transpiled by Vault"]
+    ArtemisAPI --- Note1
+
+    %% ── Data Persistence ─────────────────────────────────
+    subgraph Data["💾 Persistence & HA Cluster"]
+        PgBouncer["🔗 PgBouncer<br/>Connection Pooler"]
+        PgMaster["🐘 PostgreSQL Master"]
+        PgSlaves["🐘 Read Replicas (×2)"]
+        RedisMaster["🛡️ Redis Master"]
+        RedisSlaves["🛡️ Redis Replicas (×2)"]
+        Sentinel["🛡️ Redis Sentinels (×3)"]
+        ClickHouse["📊 ClickHouse (2 Shards)"]
+        MinIO["📦 MinIO Cluster (4 Nodes)<br/>S3‑Compatible Object Storage"]
+        SaleorDB["🛒 Saleor PostgreSQL"]
+        SaleorRedis["🛒 Saleor Redis"]
+        MinioLB["⚖️ MinIO LB (nginx)"]
     end
 
-    subgraph DataPersistence ["💾 Persistence & HA Cluster"]
-        direction TB
-        Strapi & CustomAPI --> PgBouncer["🔗 PgBouncer"]
-        PgBouncer --> PgMaster["🐘 PostgreSQL Master"]
-        PgMaster -->|Replication| PgSlaves["🐘 Read Replicas x2"]
+    PgBouncer --> PgMaster
+    PgMaster -->|Streaming Replication| PgSlaves
+    RedisMaster -->|Replication| RedisSlaves
+    Sentinel -->|Monitor / Failover| RedisMaster
+    Sentinel -->|Monitor| RedisSlaves
 
-        Saleor & CustomAPI --> RedisSentinel["🛡️ Redis Sentinel<br/>M + 2R"]
-        Saleor & CustomAPI --> ClickHouse["📊 ClickHouse Analytics"]
-        Strapi & CustomAPI --> MinIO["📦 MinIO S3<br/>4 Nodes"]
+    CustomAPI -->|Writes| PgBouncer
+    CustomAPI -->|Reads| PgSlaves
+    Strapi -->|Reads/Writes| PgBouncer
+    ArtemisAPI -->|Metadata| PgBouncer
+    SaleorAPI -->|Commerce DB| SaleorDB
+    SaleorAPI -->|Cache / Queue| SaleorRedis
+    CustomAPI -->|Cache / Sessions| RedisMaster
+    SaleorAPI -->|Cache / Tasks| SaleorRedis
+
+    Strapi -->|Media Assets| MinIO
+    CustomAPI -->|Media Assets| MinIO
+    SaleorAPI -->|Media Assets| MinIO
+    MinIO --- MinioLB
+    CustomAPI -->|Analytics| ClickHouse
+    SaleorAPI -->|Analytics| ClickHouse
+
+    %% ── Observability ────────────────────────────────────
+    subgraph Obs["📡 Observability & Alerting"]
+        Prometheus["📈 Prometheus"]
+        Grafana["📊 Grafana"]
+        Jaeger["🔍 Jaeger"]
+        AlertManager["🔔 AlertManager"]
+        Exporters["📡 Exporters<br/>Node / Postgres / Redis / cAdvisor"]
     end
 
-    subgraph Monitoring ["📡 Observability & Alerting"]
-        direction LR
-        Exporters["📡 Exporters<br/>Node / cAdvisor"] --> Prometheus["📈 Prometheus"]
-        Prometheus --> AlertManager["🔔 AlertManager"]
-        AlertManager --> OpsCenter
-        Grafana["📊 Grafana"] --> Prometheus
-        Grafana --> ClickHouse
-        Jaeger["🔍 Jaeger Tracing"] --> CustomAPI & Saleor
+    Prometheus --> AlertManager
+    AlertManager --> OpsCenter
+    Grafana --> Prometheus
+    Grafana --> ClickHouse
+    Jaeger --> CustomAPI
+    Jaeger --> SaleorAPI
+    Exporters --> Prometheus
+    CustomAPI -.->|OTLP traces| Jaeger
+    SaleorAPI -.->|OTLP-traces| Jaeger
+    Traefik -.->|OTLP traces| Jaeger
+
+    %% ── Dev Tools ────────────────────────────────────────
+    subgraph DevTools["🔧 Development / Admin Tools"]
+        Verdaccio["📦 Verdaccio<br/>Private NPM Registry"]
+        Mailpit["📧 Mailpit<br/>Email Testing"]
+        PgAdmin["🐘 pgAdmin 4"]
+        RedisCommander["🛡️ Redis Commander"]
     end
 
-    %% =======================
-    %% 🎨 Dark-Mode Color System
-    %% =======================
+    Verdaccio -.->|Dependency Cache| NextJS
+    Verdaccio -.->|Dependency Cache| CustomAPI
+    
+    %% =================================================================
+    %% FINAL FIXES: Applying the quoting rule to all links
+    %% that contain parentheses to ensure correct parsing.
+    %% =================================================================
+    Mailpit -.->|"SMTP (dev)"| SaleorAPI
+    Mailpit -.->|"SMTP (dev)"| CustomAPI
+    Mailpit -.->|"SMTP (dev)"| Strapi
 
+    %% ── Styling ──────────────────────────────────────────
     classDef entry fill:#0b1c2d,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe
     classDef delivery fill:#1c1917,stroke:#facc15,stroke-width:3px,color:#fef9c3
     classDef app fill:#052e16,stroke:#22c55e,stroke-width:2px,color:#dcfce7
@@ -117,15 +221,21 @@ flowchart TD
     classDef data fill:#2a1600,stroke:#fb923c,stroke-width:2px,color:#ffedd5
     classDef rust fill:#2b1200,stroke:#f97316,stroke-width:3px,color:#ffedd5
     classDef obs fill:#240028,stroke:#c084fc,stroke-width:2px,color:#f3e8ff
-    classDef cluster fill:#020617,stroke:#64748b,stroke-dasharray:6 4,color:#e5e7eb
+    classDef tools fill:#1a2f1a,stroke:#6ee7b7,stroke-width:2px,color:#d1fae5
+    classDef artemis fill:#1e1b4b,stroke:#c084fc,stroke-width:2px,color:#ede9fe
+    classDef orchestration fill:#1e293b,stroke:#93c5fd,stroke-width:2px,color:#e0f2fe
 
     class Client entry
-    class Traefik,HAProxy,Varnish,NginxStatic delivery
-    class NextJS,AdminFE,CustomAPI app
-    class Strapi,Saleor,SaleorWorker core
-    class PgBouncer,PgMaster,PgSlaves,RedisSentinel,ClickHouse,MinIO data
+    class Traefik,Authelia,HAProxy,Varnish,NginxStatic delivery
+    class NextJS,AdminFE,ArtemisFrontend app
+    class CustomAPI,ArtemisAPI orchestration
+    class Strapi,SaleorAPI,SaleorWorker core
+    class PgBouncer,PgMaster,PgSlaves,RedisMaster,RedisSlaves,Sentinel,ClickHouse,MinIO,MinioLB,SaleorDB,SaleorRedis data
     class OpsCenter rust
     class Prometheus,Grafana,Jaeger,AlertManager,Exporters obs
+    class Verdaccio,Mailpit,PgAdmin,RedisCommander tools
+    class BlockInCMS,Enricher,ArtemisComponentHost,Note1 artemis
+
 ```
 
 ## ✨ Key Capabilities
