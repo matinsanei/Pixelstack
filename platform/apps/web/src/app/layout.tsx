@@ -6,7 +6,11 @@ import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import ConsoleArtInit from "@/shared/system/ConsoleArtInit";
-import { inter, estedad } from "./fonts"; 
+import { inter, estedad } from "./fonts";
+
+// ✅ Server-side session retrieval
+import { getServerSession } from "@/lib/auth";
+
 /**
  * ===============================================
  *   PixelStack Store — Enterprise E‑Commerce Core
@@ -17,7 +21,6 @@ import { inter, estedad } from "./fonts";
 export const metadata = {
   title: "PixelStack Store",
   description: "Wholesale and retail of plastic products",
-  // Viewport is defined separately below
 };
 
 export const viewport: Viewport = {
@@ -33,8 +36,9 @@ export default async function RootLayout({
   /**
    * ---------------------------------------------------------------
    * Enterprise Notes:
-   * - Server-side session fetching is removed to improve performance.
-   * - Protected routes implement `requireAuthentication()` individually.
+   * - Server-side session fetching is re‑enabled to keep
+   *   client‑side state in sync after refreshes.
+   * - Protected routes still use `requireAuthentication()` internally.
    * - Static defaults for language, theme, and reading direction.
    * ---------------------------------------------------------------
    */
@@ -42,6 +46,17 @@ export default async function RootLayout({
   const language = "fa";
   const theme = "light";
   const direction = "rtl";
+
+  // ✅ Retrieve the current session from the server (reads cookies)
+  const session = await getServerSession();
+
+  // ✅ Convert to the shape expected by AuthProvider
+  const initialSession = session
+    ? {
+        user: session.user,
+        accessToken: session.accessToken,
+      }
+    : null;
 
   return (
     <html
@@ -51,7 +66,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="font-body bg-background text-text-primary transition-colors duration-300">
-                {/* 
+        {/* 
           This inline script prevents theme flicker 
           during hydration by applying the saved theme 
           before React rendering occurs.
@@ -76,8 +91,8 @@ export default async function RootLayout({
         <CacheBuster />
         <ConsoleArtInit />
         <ErrorBoundary>
-          {/* AuthProvider supports both static and dynamic pages */}
-          <AuthProvider>
+          {/* ✅ initialSession prop keeps the Navbar and Auth state in sync */}
+          <AuthProvider initialSession={initialSession}>
             <CartProvider>
               <Toaster position="bottom-right" richColors duration={3000} />
               {children}

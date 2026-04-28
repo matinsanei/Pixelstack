@@ -1,12 +1,14 @@
-# Traefik Dynamic Middleware Configuration
-# Authelia SSO is active — SSL is enabled.
-# Protected routes use Authelia ForwardAuth (authelia-auth).
-# BasicAuth (monitoring-auth) is kept as a fallback for compatibility.
+# FILE: traefik/config/middlewares.yml
+# DESCRIPTION: Final dynamic middleware configuration for the PixelStack environment.
 
 http:
   middlewares:
 
-    # ── 1. Authelia ForwardAuth (active — SSL enabled) ────────────────────
+    # =========================================================================
+    #  Middleware: Authelia Forward Authentication
+    #  PURPOSE: Secures services by forwarding requests to Authelia for validation.
+    #  This is the primary security layer for all protected services.
+    # =========================================================================
     authelia-auth:
       forwardAuth:
         address: "http://authelia:9091/api/authz/forward-auth"
@@ -17,8 +19,43 @@ http:
           - "Remote-Name"
           - "Remote-Email"
 
-    # ── 2. BasicAuth (active fallback) ───────────────────────────────────────
-    # user: admin  |  pass: monitor_admin_2025
+    # =========================================================================
+    #  Middleware: Security Headers for Public-Facing Services
+    #  PURPOSE: Applies strict security headers to services exposed to the internet.
+    #  'frameDeny: true' prevents clickjacking attacks on these services.
+    # =========================================================================
+    secure-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: false # Set to true with STSSeconds if HSTS is fully configured
+        referrerPolicy: "strict-origin-when-cross-origin"
+        customResponseHeaders:
+          server: "" # Hides the server signature
+
+    # =========================================================================
+    #  Middleware: Relaxed Security Headers for Internal Tools (like pgAdmin)
+    #  PURPOSE: This is the KEY to fixing the pgAdmin UI issue.
+    #  It overrides the default 'DENY' policy to allow framing from the same domain.
+    # =========================================================================
+    monitoring-headers:
+      headers:
+        # Disable automatic frame denial to allow our custom header to take precedence
+        frameDeny: false
+        # Force overwrite any existing X-Frame-Options from the backend
+        customResponseHeaders:
+          X-Frame-Options: "SAMEORIGIN"
+          # Extra security but allowing the same origin to frame
+          Content-Security-Policy: "frame-ancestors 'self' https://db.pixelstack.cloud;"
+        # Standard security
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsSeconds: 31536000
+
+
+
     monitoring-auth:
       basicAuth:
         users:
@@ -26,31 +63,11 @@ http:
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
-    # ── 3. HTTPS Redirect (disabled until SSL ready) ──────────────────────────
     https-redirect:
       redirectScheme:
         scheme: https
         permanent: true
-
-    # ── 4. Security Headers (public-facing) ────────────────────────────────────
-    secure-headers:
-      headers:
-        frameDeny: true
-        browserXssFilter: true
-        contentTypeNosniff: true
-        forceSTSHeader: false
-        referrerPolicy: "strict-origin-when-cross-origin"
-        customResponseHeaders:
-          server: ""
-
-    # ── 5. Security Headers (monitoring/internal tools) ───────────────────────
-    monitoring-headers:
-      headers:
-        frameDeny: true
-        browserXssFilter: true
-        contentTypeNosniff: true
-
-    # ── 6. Rate Limiter for public API ─────────────────────────────────────────
+        
     api-ratelimit:
       rateLimit:
         average: 300

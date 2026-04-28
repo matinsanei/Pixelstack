@@ -57,15 +57,14 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
 
   return (
     <div className="space-y-8">
-      {/* Rating Summary */}
+      {/* Rating Summary - Enterprise Style */}
       {!isLoading && reviews.length > 0 && (
-        <div className="flex flex-col sm:flex-row gap-8 p-6 bg-gray-50 rounded-2xl">
+        <div className="flex flex-col sm:flex-row gap-8 p-6 rounded-2xl bg-white dark:bg-[#141419] border border-gray-100 dark:border-white/10 shadow-sm">
           {/* Average Score */}
           <div className="flex flex-col items-center justify-center min-w-[120px]">
-            <span className="text-5xl font-extrabold text-gray-900">
+            <span className="text-5xl font-extrabold text-gray-900 dark:text-[#E6E6E6]">
               {averageRating}
             </span>
-
             <div className="flex items-center gap-0.5 mt-2">
               {[...Array(5)].map((_, i) => (
                 <AppIcon
@@ -74,14 +73,13 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
                   size={16}
                   className={
                     i < Math.round(Number(averageRating))
-                      ? "text-amber-400"
-                      : "text-gray-200"
+                      ? "text-amber-400 dark:text-amber-300"
+                      : "text-gray-200 dark:text-white/20"
                   }
                 />
               ))}
             </div>
-
-            <span className="text-xs text-gray-500 mt-1.5">
+            <span className="text-xs text-gray-500 dark:text-[#9CA3AF] mt-1.5">
               Based on {reviews.length} reviews
             </span>
           </div>
@@ -90,20 +88,17 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
           <div className="flex-1 space-y-2">
             {ratingDistribution.map(({ star, count, percent }) => (
               <div key={star} className="flex items-center gap-3">
-                <span className="text-xs font-medium text-gray-500 w-4 text-center">
+                <span className="text-xs font-medium text-gray-500 dark:text-[#9CA3AF] w-4 text-center">
                   {star}
                 </span>
-
-                <AppIcon icon="Star" size={12} className="text-amber-400" />
-
-                <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+                <AppIcon icon="Star" size={12} className="text-amber-400 dark:text-amber-300" />
+                <div className="flex-1 h-2 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-amber-400 rounded-full transition-all duration-500"
+                    className="h-full bg-amber-400 dark:bg-amber-300 rounded-full transition-all duration-500"
                     style={{ width: `${percent}%` }}
                   />
                 </div>
-
-                <span className="text-xs text-gray-400 w-8 text-left">
+                <span className="text-xs text-gray-400 dark:text-[#6B7280] w-8 text-left">
                   {count}
                 </span>
               </div>
@@ -114,7 +109,7 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
 
       {/* Reviews List */}
       <div>
-        <h3 className="text-lg font-bold text-gray-900 mb-5">
+        <h3 className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6] mb-5">
           Customer Reviews
         </h3>
 
@@ -122,35 +117,32 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
           <div className="space-y-4">
             {[...Array(3)].map((_, i) => (
               <div key={i} className="animate-pulse flex gap-4 p-4">
-                <div className="w-10 h-10 bg-gray-100 rounded-full flex-shrink-0" />
-
+                <div className="w-10 h-10 bg-gray-100 dark:bg-[#1e1e27] rounded-full flex-shrink-0" />
                 <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-gray-100 rounded w-24" />
-                  <div className="h-3 bg-gray-100 rounded w-full" />
-                  <div className="h-3 bg-gray-100 rounded w-3/4" />
+                  <div className="h-4 bg-gray-100 dark:bg-[#1e1e27] rounded w-24" />
+                  <div className="h-3 bg-gray-100 dark:bg-[#1e1e27] rounded w-full" />
+                  <div className="h-3 bg-gray-100 dark:bg-[#1e1e27] rounded w-3/4" />
                 </div>
               </div>
             ))}
           </div>
         ) : reviews.length > 0 ? (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-gray-100 dark:divide-white/10">
             {reviews.map((review) => (
               <div key={review.id} className="py-5 first:pt-0">
                 <div className="flex items-start gap-3.5">
-                  {/* Avatar */}
-                  <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
-                    <span className="text-sm font-bold text-gray-500">
+                  {/* Avatar - Enterprise */}
+                  <div className="w-10 h-10 bg-gray-100 dark:bg-[#1e1e27] rounded-full flex items-center justify-center flex-shrink-0 border border-gray-200 dark:border-white/10">
+                    <span className="text-sm font-bold text-gray-500 dark:text-[#9CA3AF]">
                       {review.authorName?.charAt(0)?.toUpperCase() || "?"}
                     </span>
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    {/* Name & Rating */}
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-sm font-semibold text-gray-900">
+                    <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                      <span className="text-sm font-semibold text-gray-900 dark:text-[#E6E6E6]">
                         {review.authorName}
                       </span>
-
                       <div className="flex items-center gap-0.5">
                         {[...Array(5)].map((_, i) => (
                           <AppIcon
@@ -159,16 +151,14 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
                             size={13}
                             className={
                               i < review.rating
-                                ? "text-amber-400"
-                                : "text-gray-200"
+                                ? "text-amber-400 dark:text-amber-300"
+                                : "text-gray-200 dark:text-white/20"
                             }
                           />
                         ))}
                       </div>
                     </div>
-
-                    {/* Comment */}
-                    <p className="text-sm text-gray-600 leading-relaxed">
+                    <p className="text-sm text-gray-600 dark:text-[#BDBDBD] leading-relaxed">
                       {review.comment}
                     </p>
                   </div>
@@ -177,18 +167,16 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
             ))}
           </div>
         ) : (
-          <div className="text-center py-10 bg-gray-50 rounded-2xl">
+          <div className="text-center py-10 rounded-2xl bg-white dark:bg-[#141419] border border-gray-100 dark:border-white/10">
             <AppIcon
               icon="MessageSquare"
               size={32}
-              className="text-gray-300 mx-auto mb-3"
+              className="text-gray-300 dark:text-[#6B7280] mx-auto mb-3"
             />
-
-            <p className="text-sm text-gray-500 mb-1">
+            <p className="text-sm text-gray-500 dark:text-[#9CA3AF] mb-1">
               No reviews have been submitted yet
             </p>
-
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-gray-400 dark:text-[#6B7280]">
               Be the first to leave a review
             </p>
           </div>

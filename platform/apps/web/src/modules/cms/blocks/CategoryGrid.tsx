@@ -129,7 +129,8 @@ const IconCard = ({
     >
       <Link
         href={item.link || '#'}
-        className="block aspect-[3/4] overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800 shadow-md transition hover:shadow-xl"
+        //FIXME: a real aspect rato ! 
+        className="block aspect-[1/1] overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800 shadow-md transition hover:shadow-xl"
       >
         <div className="relative w-full h-full">
           <Image
@@ -140,7 +141,7 @@ const IconCard = ({
             sizes="(max-width:768px) 160px,(max-width:1200px) 200px,220px"
           />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+          <div className="absolute inset-0 " />
 
           <div className="absolute bottom-0 w-full p-3 text-white">
             <h3 className="font-bold text-sm sm:text-base">

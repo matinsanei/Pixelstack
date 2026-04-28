@@ -38,12 +38,12 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
 
   const validate = () => {
     const newErrors: Partial<AddressData> = {};
-    if (!address.firstName) newErrors.firstName = 'نام الزامی است';
-    if (!address.lastName) newErrors.lastName = 'نام خانوادگی الزامی است';
-    if (!address.city) newErrors.city = 'شهر الزامی است';
-    if (!address.phone || !/^\d{11}$/.test(address.phone)) newErrors.phone = 'شماره تماس معتبر وارد کنید (۱۱ رقم)';
-    if (!address.streetAddress1) newErrors.streetAddress1 = 'آدرس دقیق الزامی است';
-    if (!address.postalCode || !/^\d{10}$/.test(address.postalCode)) newErrors.postalCode = 'کد پستی معتبر وارد کنید (۱۰ رقم)';
+    if (!address.firstName) newErrors.firstName = 'First name is required';
+    if (!address.lastName) newErrors.lastName = 'Last name is required';
+    if (!address.city) newErrors.city = 'City is required';
+    if (!address.phone || !/^\d{11}$/.test(address.phone)) newErrors.phone = 'Enter a valid phone number (11 digits)';
+    if (!address.streetAddress1) newErrors.streetAddress1 = 'Exact address is required';
+    if (!address.postalCode || !/^\d{10}$/.test(address.postalCode)) newErrors.postalCode = 'Enter a valid postal code (10 digits)';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -68,12 +68,12 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
         <Icon name="MapPin" size={20} className="ml-2 text-primary-600" />
-        ۱. آدرس ارسال
+        1. Shipping Address
       </h2>
       <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-text-secondary">نام</label>
+            <label className="block text-sm font-medium text-text-secondary">First Name</label>
             <Input
               type="text"
               name="firstName"
@@ -85,7 +85,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
             {errors.firstName && <p className="text-error-500 text-xs mt-1">{errors.firstName}</p>}
           </div>
           <div>
-            <label className="block text-sm font-medium text-text-secondary">نام خانوادگی</label>
+            <label className="block text-sm font-medium text-text-secondary">Last Name</label>
             <Input
               type="text"
               name="lastName"
@@ -99,7 +99,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-text-secondary">شهر</label>
+            <label className="block text-sm font-medium text-text-secondary">City</label>
             <Input
               type="text"
               name="city"
@@ -111,8 +111,8 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
             {errors.city && <p className="text-error-500 text-xs mt-1">{errors.city}</p>}
           </div>
           <div>
-            <label className="block text-sm font-medium text-text-secondary">شماره تماس (برای هماهنگی)</label>
-            <Tooltip content="شماره تماس برای اطلاع‌رسانی سفارش استفاده می‌شود">
+            <label className="block text-sm font-medium text-text-secondary">Phone Number (for coordination)</label>
+            <Tooltip content="Phone number is used for order notifications">
               <Input
                 type="tel"
                 name="phone"
@@ -127,7 +127,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           </div>
         </div>
         <div>
-          <label className="block text-sm font-medium text-text-secondary">آدرس دقیق</label>
+          <label className="block text-sm font-medium text-text-secondary">Exact Address</label>
           <textarea
             name="streetAddress1"
             value={address.streetAddress1}
@@ -135,12 +135,12 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
             className="w-full mt-1 p-2 border border-border rounded-md transition-all duration-300 focus:ring-2 focus:ring-primary-500 resize-none"
             rows={3}
             required
-            placeholder="مثال: خیابان اصلی، کوچه فرعی، پلاک ۵، واحد ۲"
+            placeholder="Example: Main Street, alley, No. 5, Unit 2"
           ></textarea>
           {errors.streetAddress1 && <p className="text-error-500 text-xs mt-1">{errors.streetAddress1}</p>}
         </div>
         <div>
-          <label className="block text-sm font-medium text-text-secondary">کد پستی</label>
+          <label className="block text-sm font-medium text-text-secondary">Postal Code</label>
           <Input
             type="text"
             name="postalCode"
@@ -154,7 +154,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           {errors.postalCode && <p className="text-error-500 text-xs mt-1">{errors.postalCode}</p>}
         </div>
         <Button type="submit" variant="secondary" fullWidth disabled={loading} className="transition-transform duration-300 hover:scale-105">
-          {loading ? 'در حال ذخیره...' : 'تایید و ثبت آدرس'}
+          {loading ? 'Saving...' : 'Confirm and Save Address'}
         </Button>
       </div>
     </form>
@@ -184,7 +184,7 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
         className="bg-surface p-6 rounded-lg shadow-lg border border-border text-center opacity-0 animate-scale-in"
         style={{ animationDuration: '300ms' }}
       >
-        <p className="text-text-secondary">لطفاً ابتدا آدرس خود را وارد کنید تا روش‌های ارسال نمایش داده شوند.</p>
+        <p className="text-text-secondary">Please enter your address first to see delivery methods.</p>
       </div>
     );
   }
@@ -196,7 +196,7 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
         <Icon name="Truck" size={20} className="ml-2 text-primary-600" />
-        ۳. روش ارسال
+        3. Delivery Method
       </h2>
       <div className="space-y-3">
         {checkout.availableShippingMethods.map((method: DeliveryMethod) => (
@@ -217,7 +217,7 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
             />
             <label htmlFor={method.id} className="mr-3 flex justify-between w-full text-text-primary">
               <span>{method.name}</span>
-              <span className="font-semibold">{formatPrice(method.price)} تومان</span>
+              <span className="font-semibold">{formatPrice(method.price)} Toman</span>
             </label>
           </div>
         ))}
@@ -238,7 +238,7 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
   >
     <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
       <Icon name="CreditCard" size={20} className="ml-2 text-primary-600" />
-      ۴. روش پرداخت
+      4. Payment Method
     </h2>
     <div className="space-y-3">
       <div
@@ -254,7 +254,7 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           checked={selectedMethod === 'card'}
           onChange={() => setSelectedMethod('card')}
         />
-        <label htmlFor="credit-card" className="mr-3 text-text-primary">پرداخت آنلاین (درگاه امن)</label>
+        <label htmlFor="credit-card" className="mr-3 text-text-primary">Online Payment (Secure Gateway)</label>
       </div>
       <div
         className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
@@ -269,7 +269,7 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           checked={selectedMethod === 'cod'}
           onChange={() => setSelectedMethod('cod')}
         />
-        <label htmlFor="cash-on-delivery" className="mr-3 text-text-primary">پرداخت در محل (برای برخی مناطق)</label>
+        <label htmlFor="cash-on-delivery" className="mr-3 text-text-primary">Cash on Delivery (for some areas)</label>
       </div>
     </div>
   </div>
@@ -293,20 +293,20 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout }) => {
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
         <Icon name="ShoppingBag" size={20} className="ml-2 text-primary-600" />
-        خلاصه سفارش
+        Order Summary
       </h2>
       <div className="space-y-3 text-sm">
         <div className="flex justify-between">
-          <span className="text-text-secondary">جمع محصولات</span>
-          <span className="font-medium">{formatPrice(checkout.subtotalPrice.gross.amount)} تومان</span>
+          <span className="text-text-secondary">Subtotal</span>
+          <span className="font-medium">{formatPrice(checkout.subtotalPrice.gross.amount)} Toman</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-text-secondary">هزینه ارسال</span>
-          <span className="font-medium">{formatPrice(checkout.shippingPrice.gross.amount)} تومان</span>
+          <span className="text-text-secondary">Shipping Cost</span>
+          <span className="font-medium">{formatPrice(checkout.shippingPrice.gross.amount)} Toman</span>
         </div>
         <div className="flex justify-between text-base font-bold text-text-primary pt-3 border-t border-border">
-          <span>مبلغ نهایی</span>
-          <span>{formatPrice(checkout.totalPrice.gross.amount)} تومان</span>
+          <span>Total Amount</span>
+          <span>{formatPrice(checkout.totalPrice.gross.amount)} Toman</span>
         </div>
       </div>
     </div>
@@ -344,12 +344,12 @@ const CheckoutClient: React.FC = () => {
     if (!checkoutId) {
       setCart(null);
       setLoading(false);
-      setError('سبد خریدی یافت نشد.');
+      setError('No shopping cart found.');
       return;
     }
     setLoading(true);
     try {
-      // ✅ FIX: استفاده از آدرس عمومی در مرورگر (browser)
+      // ✅ FIX: Using public address in browser
       const API_BASE_URL = typeof window !== 'undefined' 
         ? 'http://api.pixelstack.cloud' 
         : (process.env.API_BASE_URL || 'http://custom-api:3000');
@@ -360,16 +360,16 @@ const CheckoutClient: React.FC = () => {
       });
       if (!response.ok) {
         if (response.status === 404) {
-          throw new Error('سبد خریدی یافت نشد. لطفاً ابتدا محصولی به سبد خرید اضافه کنید.');
+          throw new Error('No shopping cart found. Please add a product to your cart first.');
         }
-        throw new Error('خطا در دریافت سبد خرید');
+        throw new Error('Error retrieving shopping cart');
       }
       const data: CartData = await response.json();
       setCart(data);
       setLoading(false);
       setError(null);
     } catch (e: unknown) {
-      setError((e as Error).message || 'خطا در دریافت اطلاعات سبد خرید');
+      setError((e as Error).message || 'Error retrieving cart information');
       setLoading(false);
       setCart(null);
     }
@@ -401,7 +401,7 @@ const CheckoutClient: React.FC = () => {
           credentials: 'include',
         });
         if (!emailResponse.ok) {
-          throw new Error('خطا در به‌روزرسانی ایمیل');
+          throw new Error('Error updating email');
         }
         setEmailUpdating(false);
       }
@@ -412,14 +412,14 @@ const CheckoutClient: React.FC = () => {
         credentials: 'include',
       });
       if (!addressResponse.ok) {
-        throw new Error('خطا در ثبت آدرس');
+        throw new Error('Error saving address');
       }
       const data = await addressResponse.json();
       setCart(data);
       setIsAddressSubmitted(true);
       setCurrentStep(2); // Move to next step
     } catch (e: unknown) {
-      setPaymentError((e as Error).message || 'خطا در ثبت آدرس یا ایمیل');
+      setPaymentError((e as Error).message || 'Error saving address or email');
     } finally {
       setAddressUpdating(false);
       setEmailUpdating(false);
@@ -441,13 +441,13 @@ const CheckoutClient: React.FC = () => {
         credentials: 'include',
       });
       if (!response.ok) {
-        throw new Error('خطا در انتخاب روش ارسال');
+        throw new Error('Error selecting delivery method');
       }
       const data = await response.json();
       setCart(data);
       setCurrentStep(4); // Move to payment
     } catch (e: unknown) {
-      setPaymentError((e as Error).message || 'خطا در انتخاب روش ارسال');
+      setPaymentError((e as Error).message || 'Error selecting delivery method');
     } finally {
       setDeliveryUpdating(false);
     }
@@ -455,7 +455,7 @@ const CheckoutClient: React.FC = () => {
 
   const handleFinalizePayment = async () => {
     if (!cart?.email) {
-      setPaymentError('اطلاعات سبد خرید هنوز آماده نیست.');
+      setPaymentError('Cart information is not ready yet.');
       return;
     }
 
@@ -475,7 +475,7 @@ const CheckoutClient: React.FC = () => {
         credentials: 'include',
       });
       if (!response.ok) {
-        throw new Error('خطا در شروع تراکنش');
+        throw new Error('Error starting transaction');
       }
       const result = await response.json();
       if (result.errors?.length > 0) {
@@ -487,11 +487,11 @@ const CheckoutClient: React.FC = () => {
       }
       setShowConfetti(true);
       setTimeout(() => {
-        alert('سفارش شما با موفقیت ثبت شد! از خرید شما متشکریم.');
+        alert('Your order has been successfully placed! Thank you for your purchase.');
         router.push('/order-success');
       }, 2000);
     } catch (e: unknown) {
-      setPaymentError((e as Error).message || 'خطا در شروع تراکنش');
+      setPaymentError((e as Error).message || 'Error starting transaction');
     } finally {
       setIsSubmitting(false);
       setTransactionLoading(false);
@@ -523,9 +523,9 @@ const CheckoutClient: React.FC = () => {
       <div
         className="text-center py-20 opacity-0 animate-fade-in"
       >
-        <h2 className="text-xl font-bold text-error-600">{error || 'سبد خرید خالی است.'}</h2>
+        <h2 className="text-xl font-bold text-error-600">{error || 'Shopping cart is empty.'}</h2>
         <Button onClick={() => router.push('/products')} className="mt-4 transition-transform duration-300 hover:scale-105">
-          بازگشت به فروشگاه
+          Back to Shop
         </Button>
       </div>
     );
@@ -534,22 +534,22 @@ const CheckoutClient: React.FC = () => {
   return (
     <div className="bg-background relative">
       {showConfetti && <Confetti width={window.innerWidth} height={window.innerHeight} recycle={false} />}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 pt-1.5">
         <div className="text-center mb-10">
           <h1
             className="text-3xl font-bold text-text-primary opacity-0 animate-fade-in-up"
             style={{ animationDuration: '500ms' }}
           >
-            تکمیل فرآیند خرید
+            Complete Purchase Process
           </h1>
-          <p className="mt-2 text-text-secondary">فقط چند قدم تا نهایی کردن سفارش شما باقی مانده است.</p>
+          <p className="mt-2 text-text-secondary">Just a few steps left to finalize your order.</p>
         </div>
 
         <Stepper currentStep={currentStep} className="mb-8">
-          <StepperStep>آدرس</StepperStep>
-          <StepperStep>تأیید تلفن</StepperStep>
-          <StepperStep>روش ارسال</StepperStep>
-          <StepperStep>روش پرداخت</StepperStep>
+          <StepperStep>Address</StepperStep>
+          <StepperStep>Phone Verification</StepperStep>
+          <StepperStep>Delivery Method</StepperStep>
+          <StepperStep>Payment Method</StepperStep>
         </Stepper>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -594,12 +594,12 @@ const CheckoutClient: React.FC = () => {
               {(!isReadyForPayment || isSubmitting || transactionLoading) ? (
                 <>
                   <Icon name="Loader2" size={20} className="animate-spin mr-2" />
-                  {!isReadyForPayment ? 'در حال آماده‌سازی...' : 'در حال پردازش...'}
+                  {!isReadyForPayment ? 'Preparing...' : 'Processing...'}
                 </>
               ) : (
                 <>
                   <Icon name="ShieldCheck" size={20} className="mr-2" />
-                  پرداخت و تکمیل سفارش
+                  Pay and Complete Order
                 </>
               )}
             </Button>

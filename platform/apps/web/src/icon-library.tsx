@@ -117,6 +117,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Globe,
+  HelpCircleIcon,
 } from "lucide-react";
 
 interface IconMap {
@@ -159,7 +160,7 @@ export const ICONS: IconMap = {
   Moon, // ✅ Added Moon to ICONS map
   Package,
   Phone,
-  
+  HelpCircleIcon,
   Plus,
   Recycle,
   RefreshCw,

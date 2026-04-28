@@ -9,51 +9,8 @@ import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
 // NEXT.JS PERFORMANCE CONFIGURATION
 // ============================================================================
 
-// Enable ISR (Incremental Static Regeneration)
-export const revalidate = 300; // Revalidate every 5 minutes
-
-// Allow dynamic params for products not generated at build time.
-// These pages are rendered on the first request and cached afterward.
-export const dynamicParams = true;
-
-// Pre-render a subset of products at build time (popular or recently created)
-export async function generateStaticParams() {
-  // Skip during build phase — API is only reachable at runtime
-  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') {
-    return [];
-  }
-
-  try {
-    const API_BASE_URL = process.env.API_BASE_URL;
-
-    // Pre-render only a limited set of products (top 20)
-    const response = await fetch(`${API_BASE_URL}/api/products`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        first: 20,
-        sortBy: { field: 'CREATED_AT', direction: 'DESC' },
-        filter: {},
-      }),
-      next: { revalidate: 86400 }, // Refresh list daily
-    });
-
-    if (!response.ok) {
-      console.warn('Static generation: product fetch failed');
-      return [];
-    }
-
-    const data = await response.json();
-    const products = data?.data?.products?.edges || [];
-
-    return products.map((edge: { node: { slug: string } }) => ({
-      productSlug: edge.node.slug,
-    }));
-  } catch (error) {
-    console.error('generateStaticParams error:', error);
-    return [];
-  }
-}
+// Force dynamic rendering to avoid static/dynamic conflicts (headers issue)
+export const dynamic = 'force-dynamic';
 
 // ============================================================================
 // SEO METADATA GENERATION

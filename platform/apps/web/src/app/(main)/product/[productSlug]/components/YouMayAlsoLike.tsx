@@ -29,9 +29,6 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
 
   /**
    * Development diagnostics
-   *
-   * Logs recommendation payloads and adapter results for debugging
-   * during development. This effect does not affect production logic.
    */
   React.useEffect(() => {
     if (products && products.length > 0) {
@@ -43,10 +40,6 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
 
   /**
    * Embla carousel configuration
-   *
-   * - Align slides to the start
-   * - Scroll one slide on mobile
-   * - Scroll two slides on tablet and above
    */
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: 'start',
@@ -56,37 +49,28 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
     },
   });
 
-  /**
-   * Navigate to previous slide
-   */
   const scrollPrev = useCallback(() => {
     if (emblaApi) emblaApi.scrollPrev();
   }, [emblaApi]);
 
-  /**
-   * Navigate to next slide
-   */
   const scrollNext = useCallback(() => {
     if (emblaApi) emblaApi.scrollNext();
   }, [emblaApi]);
 
   /**
-   * Loading skeleton state
-   *
-   * Displays placeholder cards while recommendation
-   * data is being fetched.
+   * Loading skeleton state – themed for both light and dark
    */
   if (loading) {
     return (
       <section className="py-8 md:py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="animate-pulse">
-            <div className="h-6 md:h-7 bg-gray-100 dark:bg-gray-800 rounded-lg w-40 md:w-48 mb-4 md:mb-6" />
+            <div className="h-6 md:h-7 bg-gray-200 dark:bg-[#1e1e27] rounded-lg w-40 md:w-48 mb-4 md:mb-6" />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
               {[...Array(4)].map((_, i) => (
                 <div
                   key={i}
-                  className="bg-gray-50 dark:bg-gray-800 rounded-xl md:rounded-2xl h-64 md:h-72"
+                  className="bg-gray-100 dark:bg-[#141419] rounded-xl md:rounded-2xl h-64 md:h-72 border border-gray-200 dark:border-white/5"
                 />
               ))}
             </div>
@@ -96,56 +80,56 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
     );
   }
 
-  /**
-   * If there are no recommendations available,
-   * the component is not rendered.
-   */
   if (!products || products.length === 0) return null;
 
   return (
-    <section className="py-8 md:py-10 w-full overflow-hidden bg-white dark:bg-gray-900">
+    <section className="py-8 md:py-12 w-full overflow-hidden bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 md:gap-4 mb-4 md:mb-6">
-          <div className="flex items-center gap-2 md:gap-3">
-            <div className="w-1 h-6 md:h-7 bg-primary-500 rounded-full flex-shrink-0" />
-            <h2 className="text-lg md:text-xl font-black text-gray-900 dark:text-white">
+        {/* Section Header – Enterprise Style */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 md:gap-4 mb-6 md:mb-8">
+          <div className="flex items-center gap-3 md:gap-4">
+            {/* Accent bar */}
+            <div className="w-1 h-7 md:h-8 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
+            <h2 className="text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6]">
               You May Also Like
             </h2>
-            <span className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 md:py-1 rounded-lg whitespace-nowrap">
-              Smart Pick
+            {/* Enterprise badge */}
+            <span className="text-[11px] md:text-xs font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap">
+              AI Pick
             </span>
           </div>
 
-          {/* Carousel Controls */}
-          <div className="flex items-center gap-2">
+          {/* Carousel Controls – Glass/Subtle */}
+          <div className="flex items-center gap-3">
             <button
               onClick={scrollPrev}
-              className="w-8 h-8 md:w-9 md:h-9 rounded-lg md:rounded-xl border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600 transition-all active:scale-95"
-              aria-label="Previous"
+              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#141419] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-purple-300 dark:hover:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10 hover:text-purple-600 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 active:scale-95 shadow-sm"
+              aria-label="Previous recommendations"
             >
-              <AppIcon icon="ChevronLeft" size={16} />
+              <AppIcon icon="ChevronLeft" size={18} />
             </button>
-
             <button
               onClick={scrollNext}
-              className="w-8 h-8 md:w-9 md:h-9 rounded-lg md:rounded-xl border border-gray-200 dark:border-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600 transition-all active:scale-95"
-              aria-label="Next"
+              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#141419] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-purple-300 dark:hover:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10 hover:text-purple-600 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 active:scale-95 shadow-sm"
+              aria-label="Next recommendations"
             >
-              <AppIcon icon="ChevronRight" size={16} />
+              <AppIcon icon="ChevronRight" size={18} />
             </button>
           </div>
         </div>
 
         {/* Product Carousel */}
         <div className="embla overflow-visible -mx-2 sm:-mx-3" ref={emblaRef}>
-          <div className="embla__container flex gap-3 md:gap-4 px-2 sm:px-3">
+          <div className="embla__container flex gap-3 md:gap-5 px-2 sm:px-3">
             {products.map((product: Product) => (
               <div
                 key={product.id}
-                className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%]"
+                className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%] transition-transform duration-200 hover:scale-[1.02]"
               >
-                <ProductCard product={convertToProductCardProduct(product)} />
+                {/* ProductCard should inherit theme; we add consistent border-radius and background fallback */}
+                <div className="h-full rounded-2xl bg-white dark:bg-[#141419] border border-gray-100 dark:border-white/5 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300">
+                  <ProductCard product={convertToProductCardProduct(product)} />
+                </div>
               </div>
             ))}
           </div>
