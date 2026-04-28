@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "@/core/providers/AuthContext";
 
 interface Session {
-  id: string | number;
+  id?: string | number;        // ✅ id might be missing
   lastUsedAt: string | number | Date;
   ipAddress: string;
   userAgent: string;
@@ -34,11 +34,12 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
 
   const filteredActivities = sessions.filter(
     (act) =>
-      act.ipAddress.includes(search) ||
-      act.userAgent.toLowerCase().includes(search.toLowerCase())
+      act?.ipAddress?.includes(search) ||
+      act?.userAgent?.toLowerCase().includes(search.toLowerCase())
   );
 
   const handleRevokeSession = async (sessionId: string | number) => {
+    if (sessionId == null) return;   // ✅ guard against missing id
     setRevoking(sessionId.toString());
     try {
       const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
@@ -138,13 +139,13 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                     )}
                   </td>
                   <td className="p-4">
-                    {!act.isCurrent && (
+                    {!act.isCurrent && act.id != null && (   //  only if id exists
                       <button
-                        onClick={() => handleRevokeSession(act.id)}
-                        disabled={revoking === act.id.toString()}
+                        onClick={() => handleRevokeSession(act.id!)}
+                        disabled={revoking === act.id!.toString()}
                         className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 text-xs font-medium disabled:opacity-50"
                       >
-                        {revoking === act.id.toString() ? 'Revoking...' : 'Revoke'}
+                        {revoking === act.id!.toString() ? 'Revoking...' : 'Revoke'}
                       </button>
                     )}
                   </td>
@@ -187,14 +188,14 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
           <div className="space-y-3">
             {sessions.map((session) => (
               <div
-                key={session.id}
+                key={session.id ?? session.ipAddress}   // ✅ fallback key
                 className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <span className="font-medium text-gray-900 dark:text-white text-sm">
-                        {session.userAgent.includes('Mobile') ? 'Mobile Device' : 'Desktop'}
+                        {session.userAgent?.includes('Mobile') ? 'Mobile Device' : 'Desktop'}
                       </span>
                       {session.isCurrent && (
                         <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded text-xs font-medium">
@@ -209,13 +210,13 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                       Last active: {new Date(session.lastUsedAt).toLocaleString('en-US')}
                     </p>
                   </div>
-                  {!session.isCurrent && (
+                  {!session.isCurrent && session.id != null && (   //  guard
                     <button
-                      onClick={() => handleRevokeSession(session.id)}
-                      disabled={revoking === session.id.toString()}
+                      onClick={() => handleRevokeSession(session.id!)}
+                      disabled={revoking === session.id!.toString()}
                       className="px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg font-medium transition-colors disabled:opacity-50"
                     >
-                      {revoking === session.id.toString() ? 'Revoking...' : 'Revoke'}
+                      {revoking === session.id!.toString() ? 'Revoking...' : 'Revoke'}
                     </button>
                   )}
                 </div>

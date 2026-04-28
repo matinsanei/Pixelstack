@@ -48,7 +48,7 @@ export default function RegisterPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && accessToken) {
-      router.replace('/account');
+      router.replace('/dashboard');
     }
   }, [accessToken, authLoading, router]);
 
@@ -126,7 +126,7 @@ export default function RegisterPage() {
       }
 
       await login(token);
-      router.push('/account');
+      router.push('/dashboard');
     } catch (err: unknown) {
       const apiErr = err as ApiErr;
       setError(apiErr?.response?.data?.message || apiErr?.message || 'Something went wrong.');

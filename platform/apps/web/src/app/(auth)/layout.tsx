@@ -17,9 +17,10 @@ export default async function AuthLayout({
   // If a valid session exists, redirect authenticated users
   // away from auth pages (login/register) to their account dashboard
   if (session) {
-    redirect("/account");
+    redirect("/dashboard");
   }
 
+  
   // If no session exists, allow access to authentication pages
   return <>{children}</>;
 }

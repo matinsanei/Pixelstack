@@ -1972,23 +1972,40 @@ services:
       retries: 3
       start_period: 15s
 
+
+
+
+
+# =========================================================================
+#  PGAdmin Service: Simplified & Debug-Ready Configuration
+# =========================================================================
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: pixelstack_pgadmin
+    restart: unless-stopped
+    
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@pixelstack.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-pgadmin_secure_password}
       PGADMIN_CONFIG_SERVER_MODE: 'True'
-    ports:
-      - "5050:80"
+      
+      # ---------------------------------------------------------------------
+      # Try these specific formats for pgAdmin's internal config.
+      # Some versions of pgAdmin are very picky about quoting.
+      # ---------------------------------------------------------------------
+      PGADMIN_CONFIG_X_FRAME_OPTIONS: "'SAMEORIGIN'"
+      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: 'False'
+    
+    # Port 5050 is removed for security
+    
     volumes:
       - pgadmin_data:/var/lib/pgadmin
       - ./database-infrastructure/postgres/pgadmin/servers.json:/pgadmin4/servers.json
-    depends_on:
-      - postgres-primary
+    
     networks:
       - pixelstack-network
-    restart: unless-stopped
+    depends_on:
+      - postgres-primary
     deploy:
       resources:
         limits:
@@ -1996,20 +2013,35 @@ services:
           memory: ${PGADMIN_MEM_LIMIT:-256M}
         reservations:
           memory: ${PGADMIN_MEM_RESERVE:-64M}
+          
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:80/misc/ping"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 30s
+      
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=pixelstack-network"
       - "traefik.http.routers.pgadmin.rule=Host(`db.pixelstack.cloud`)"
       - "traefik.http.routers.pgadmin.entrypoints=websecure"
       - "traefik.http.routers.pgadmin.tls=true"
       - "traefik.http.routers.pgadmin.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.pgadmin.middlewares=authelia@docker,monitoring-headers@file"
-      - "traefik.http.services.pgadmin.loadbalancer.server.port=80"
+      
+      # -----------------------------------------------------------------
+      # THE KEY FIX: Order of Middlewares & Explicit Headers
+      # We define a dedicated middleware for pgadmin to ensure NO interference.
+      # -----------------------------------------------------------------
+      - "traefik.http.routers.pgadmin.middlewares=pgadmin-headers,authelia@docker"
+      
+      # Define pgadmin-headers inline to ensure it works regardless of the external file
+      - "traefik.http.middlewares.pgadmin-headers.headers.frameDeny=false"
+      - "traefik.http.middlewares.pgadmin-headers.headers.customResponseHeaders.X-Frame-Options=SAMEORIGIN"
+      
+      - "traefik.http.routers.pgadmin.service=pgadmin-svc"
+      - "traefik.http.services.pgadmin-svc.loadbalancer.server.port=80"
+
 
   # --- PostgreSQL Backup Service ---
   postgres-backup:

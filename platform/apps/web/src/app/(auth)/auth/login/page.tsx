@@ -27,7 +27,7 @@ function LoginForm() {
 
   useEffect(() => {
     if (!authLoading && accessToken) {
-      const redirect = searchParams.get('redirect') || '/account';
+      const redirect = searchParams.get('redirect') || '/dashboard';
       router.replace(redirect);
     }
   }, [accessToken, authLoading, router, searchParams]);
@@ -67,7 +67,7 @@ function LoginForm() {
       }
 
       await login(token);
-      const redirect = searchParams.get('redirect') || '/account';
+      const redirect = searchParams.get('redirect') || '/dashboard';
       router.push(redirect);
     } catch (err: unknown) {
       const apiErr = err as ApiErr;

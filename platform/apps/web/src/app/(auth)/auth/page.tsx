@@ -179,7 +179,7 @@ const UnifiedAuthPage: React.FC = () => {
 
             <div className="mt-6 text-center">
               <Link 
-                href="/auth/password-login" 
+                href="/auth/login" 
                 className="text-sm text-purple-400 hover:underline font-medium"
               >
                 Sign in with password

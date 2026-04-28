@@ -77,6 +77,7 @@ import {
   Minus,
   Trash2,
   Rocket,
+  LogOut,
   ShoppingBasket,
   Percent,
   ChevronsRight,
@@ -139,6 +140,7 @@ export const ICONS: IconMap = {
   Clock,
   Eye,
   EyeOff,
+  LogOut,
   FileText,
   Filter,
   Grid3X3,
@@ -157,6 +159,7 @@ export const ICONS: IconMap = {
   Moon, // ✅ Added Moon to ICONS map
   Package,
   Phone,
+  
   Plus,
   Recycle,
   RefreshCw,
