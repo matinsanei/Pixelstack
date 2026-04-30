@@ -525,6 +525,7 @@ export interface ApiPagePage extends Struct.CollectionTypeSchema {
         'blocks.brand-slider',
         'blocks.artemis-block',
         'mock-blocks.image-features',
+        'product-listing.searchbar',
       ]
     >;
     locale: Schema.Attribute.String & Schema.Attribute.Private;

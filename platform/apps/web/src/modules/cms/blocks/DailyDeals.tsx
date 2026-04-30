@@ -54,7 +54,7 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
 
   return (
     <Link
-      href={`/products/${p.slug}`}
+      href={`/product/${p.slug}`}
       className="
         block h-full rounded-2xl
         border border-gray-200 dark:border-gray-700

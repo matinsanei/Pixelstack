@@ -19,6 +19,7 @@ import CategoryShowcase from "@/modules/cms/blocks/CategoryShowcase";
 import CardShowcase from "@/modules/cms/blocks/CardShowcase";
 import ImageFeaturesSection from "@/modules/cms/blocks/ImageFeaturesSection";
 import DailyDeals from "@/modules/cms/blocks/DailyDeals";
+import SearchHeroBlock from "../blocks/SearchHeroBlock";
 
 // ------------------------------------------------------------
 // ✔️ NEW: The new universal host for Artemis components
@@ -67,6 +68,7 @@ export const COMPONENT_MAP: Record<string, FC<any>> = {
   "blocks.blog-section": BlogSection,
   "blocks.category-showcase": CategoryShowcase,
   "mock-blocks.image-features": ImageFeaturesSection,
+  "product-listing.searchbar": SearchHeroBlock,
 
   // ------------------------------------------------------------
   // ✔️ IMPORTANT:  // The Artemis runtime component renderer

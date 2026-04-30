@@ -428,8 +428,12 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 aria-label="PixelStack Home"
                 className="flex-shrink-0 opacity-0 animate-fade-in animation-delay-100"
               >
-                <div className="rounded-xl bg-gray-900 dark:bg-gray-100 flex items-center justify-center w-10 h-10 shadow-sm">
-                  <Icon name="Package" size={20} className="text-white dark:text-gray-900" />
+                <div className="rounded-lg bg-transparent flex items-center justify-center bg-white  shadow-lg w-10 h-10 transition-transform hover:scale-105 overflow-hidden">
+                  <img
+                    src="/images/logo.svg"  // آدرس فایل SVG جدید
+                    alt="PixelStack Logo"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
               </div>
 

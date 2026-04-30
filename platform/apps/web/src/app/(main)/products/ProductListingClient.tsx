@@ -11,9 +11,13 @@ import FilterSidebar from './components/FilterSidebar';
 import ProductGrid from './components/ProductGrid';
 import SortDropdown from './components/SortDropdown';
 import FilterChips from './components/FilterChips';
-import SearchBar from './components/SearchBar';
+
 import Button from '@/shared/ui/Button';
 import Icon from '@/shared/ui/AppIcon';
+
+// +++ IMPORTS FOR DYNAMIC PAGES +++
+import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
+import type { EnrichedCmsLayout } from "@/modules/artemis/types";
 
 interface ProductListingClientProps {
   initialProducts: Product[];
@@ -22,6 +26,8 @@ interface ProductListingClientProps {
   initialHasMore: boolean;
   initialSearchQuery?: string;
   initialViewMode: 'grid' | 'list';
+  // +++ Prop for dynamic hero/top content from CMS +++
+  heroLayout?: EnrichedCmsLayout;
 }
 
 // Fun facts for loading state
@@ -41,6 +47,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   initialHasMore,
   initialSearchQuery = '',
   initialViewMode = 'grid',
+  heroLayout,
 }) => {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [filters, setFilters] = useState<ActiveFilters>(initialFilters);
@@ -242,29 +249,14 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
   return (
     <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative z-0 mt-10">
-      {/* ========== ENTERPRISE HERO with Purple→Blue Gradient ========== */}
-      <div className="relative overflow-hidden rounded-2xl mb-8 bg-gradient-to-br from-purple-600 via-purple-700 to-blue-700 shadow-2xl">
-        {/* Animated gradient orbs for extra depth */}
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute -top-40 -right-40 w-80 h-80 bg-white/20 rounded-full blur-3xl animate-pulse" />
-          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-purple-300/20 rounded-full blur-3xl animate-pulse delay-1000" />
-        </div>
 
-        <div className="relative py-12 px-6 sm:py-16 sm:px-12 text-center">
-          <h1 className="text-4xl md:text-6xl font-black bg-gradient-to-r from-white via-purple-100 to-blue-100 bg-clip-text text-transparent drop-shadow-2xl mb-4">
-            Discover Products
-          </h1>
-          <p className="text-white/90 dark:text-white/90 light:text-white text-lg md:text-xl max-w-2xl mx-auto font-medium">
-            Find exactly what you&apos;re looking for
-          </p>
-          <div className="mt-10 max-w-3xl mx-auto">
-            <SearchBar initialQuery={searchQuery} onSearch={handleSearch} />
-          </div>
-        </div>
-      </div>
+      {/* ================================================================ */}
+      {/* +++ DYNAMIC CMS BLOCKS (HERO, SEARCH, BANNERS, ETC.) +++         */}
+      {/* ================================================================ */}
+      {heroLayout && <DynamicPageClient initialLayout={heroLayout} />}
 
       {/* Filter Chips */}
-      <div className="mb-6">
+      <div>
         <FilterChips
           activeFilters={filters}
           onRemoveFilter={handleRemoveFilter}
@@ -315,71 +307,79 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             </div>
           )}
 
-          {/* Toolbar */}
-          <div className="relative z-30 flex flex-wrap items-center justify-between gap-4 mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-4 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg">
-            <div className="flex items-center gap-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSidebarOpen(true)}
-                iconName="Filter"
-                iconPosition="right"
-                className="lg:hidden font-bold border-white/15 bg-white/5 hover:bg-white/10 text-white"
-                aria-label="Open filters"
-              >
-                Filters
-                {getActiveFiltersCount() > 0 && (
-                  <span className="ml-2 bg-purple-500/20 text-purple-300 text-xs font-bold px-2.5 py-1 rounded-full">
-                    {getActiveFiltersCount()}
-                  </span>
-                )}
-              </Button>
+{/* Toolbar */}
+<div className="relative z-30 flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg max-w-full overflow-hidden">
+  <div className="flex items-center gap-3 sm:gap-4">
+    {/* Filter Button - روی موبایل فقط آیکن + بج */}
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => setSidebarOpen(true)}
+      iconName="Filter"
+      iconPosition="right"
+      className="lg:hidden font-bold border-white/15 bg-white/5 hover:bg-white/10 text-white px-2.5 sm:px-3.5"
+      aria-label="Open filters"
+    >
+      {/* متن Filter فقط در sm به بالا نمایش داده بشه */}
+      <span className="hidden sm:inline">Filters</span>
+      {getActiveFiltersCount() > 0 && (
+        <span className="ml-2 bg-purple-500/20 text-purple-300 text-xs font-bold px-2.5 py-1 rounded-full">
+          {getActiveFiltersCount()}
+        </span>
+      )}
+    </Button>
 
-              <div className="text-sm font-semibold text-gray-300 light:text-gray-700">
-                {isFetching && !products.length ? (
-                  <span className="flex items-center gap-2">
-                    <Icon name="LoaderCircle" className="animate-spin" size={16} />
-                    Loading...
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <span className="text-purple-400 text-lg font-black">
-                      {new Intl.NumberFormat('en-US').format(products.length)}
-                    </span>
-                    <span className="text-gray-400 light:text-gray-500">products found</span>
-                  </span>
-                )}
-              </div>
-            </div>
+    {/* تعداد محصولات */}
+    <div className="text-xs sm:text-sm font-semibold text-gray-300 light:text-gray-700 whitespace-nowrap">
+      {isFetching && !products.length ? (
+        <span className="flex items-center gap-2">
+          <Icon name="LoaderCircle" className="animate-spin" size={14} />
+          <span className="hidden sm:inline">Loading...</span>
+          <span className="sm:hidden">...</span>
+        </span>
+      ) : (
+        <span className="flex items-center gap-1.5">
+          <span className="text-purple-400 text-base sm:text-lg font-black">
+            {new Intl.NumberFormat('en-US').format(products.length)}
+          </span>
+          <span className="text-gray-400 light:text-gray-500">
+            <span className="hidden sm:inline">products found</span>
+            <span className="sm:hidden">found</span>
+          </span>
+        </span>
+      )}
+    </div>
+  </div>
 
-            <div className="flex items-center gap-4">
-              <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
-              <div className="hidden md:flex items-center gap-2 bg-white/5 dark:bg-white/5 light:bg-gray-100 p-1 rounded-xl">
-                <button
-                  onClick={() => handleViewModeChange('grid')}
-                  className={`p-2.5 rounded-lg transition-all duration-200 ${
-                    viewMode === 'grid'
-                      ? 'bg-purple-500/20 text-purple-400 shadow-sm'
-                      : 'text-gray-400 hover:text-purple-400'
-                  }`}
-                  title="Grid View"
-                >
-                  <Icon name="Grid3X3" size={20} />
-                </button>
-                <button
-                  onClick={() => handleViewModeChange('list')}
-                  className={`p-2.5 rounded-lg transition-all duration-200 ${
-                    viewMode === 'list'
-                      ? 'bg-purple-500/20 text-purple-400 shadow-sm'
-                      : 'text-gray-400 hover:text-purple-400'
-                  }`}
-                  title="List View"
-                >
-                  <Icon name="List" size={20} />
-                </button>
-              </div>
-            </div>
-          </div>
+  <div className="flex items-center gap-3 sm:gap-4">
+    <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
+    {/* Grid/List Toggle - فقط در md به بالا */}
+    <div className="hidden md:flex items-center gap-2 bg-white/5 dark:bg-white/5 light:bg-gray-100 p-1 rounded-xl">
+      <button
+        onClick={() => handleViewModeChange('grid')}
+        className={`p-2.5 rounded-lg transition-all duration-200 ${
+          viewMode === 'grid'
+            ? 'bg-purple-500/20 text-purple-400 shadow-sm'
+            : 'text-gray-400 hover:text-purple-400'
+        }`}
+        title="Grid View"
+      >
+        <Icon name="Grid3X3" size={20} />
+      </button>
+      <button
+        onClick={() => handleViewModeChange('list')}
+        className={`p-2.5 rounded-lg transition-all duration-200 ${
+          viewMode === 'list'
+            ? 'bg-purple-500/20 text-purple-400 shadow-sm'
+            : 'text-gray-400 hover:text-purple-400'
+        }`}
+        title="List View"
+      >
+        <Icon name="List" size={20} />
+      </button>
+    </div>
+  </div>
+</div>
 
           {/* Product Grid / List */}
           <ProductGrid

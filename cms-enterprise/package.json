@@ -10,17 +10,17 @@
     "strapi": "strapi"
   },
   "dependencies": {
-    "@strapi/plugin-cloud": "5.36.0",
-    "@strapi/plugin-users-permissions": "5.36.0",
-    "@strapi/strapi": "5.36.0",
-    "@strapi/provider-upload-aws-s3": "5.36.0",
+    "@strapi/plugin-cloud": "5.44.0",
+    "@strapi/plugin-users-permissions": "5.44.0",
+    "@strapi/strapi": "5.44.0",
+    "@strapi/provider-upload-aws-s3": "5.44.0",
     "better-sqlite3": "9.4.3",
-    "pg": "8.11.3",
+    "pg": "8.20.0",
     "prom-client": "^15.1.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "6.23.1",
-    "styled-components": "6.1.11",
+    "styled-components": "6.4.1",
     "vite": "^5.4.0"
   },
   "engines": {

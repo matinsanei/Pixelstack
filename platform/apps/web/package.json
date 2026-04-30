@@ -27,8 +27,6 @@
   },
   "dependencies": {
     "@fingerprintjs/fingerprintjs": "^4.2.1",
-    "@headlessui/react": "^2.2.0",
-    "@heroicons/react": "^2.2.0",
     "@tailwindcss/aspect-ratio": "^0.4.2",
     "@tailwindcss/container-queries": "^0.1.1",
     "@tailwindcss/forms": "^0.5.9",
@@ -39,11 +37,8 @@
     "embla-carousel-autoplay": "^8.1.8",
     "embla-carousel-react": "^8.1.8",
     "html-react-parser": "^5.1.10",
-    "immer": "^11.1.4",
-    "jose": "^6.0.12",
     "lucide-react": "^0.484.0",
-    "mermaid": "^10.9.5",
-    "nanoid": "^5.1.7",
+    "mongoose": "^9.6.1",
     "next": "^16.0.0",
     "rc-slider": "^10.6.0",
     "react": "^19.2.0",
@@ -53,28 +48,25 @@
     "react-icons": "^5.3.0",
     "react-intersection-observer": "^9.14.0",
     "react-markdown": "^9.0.1",
+    "react-router-dom": "^6.30.3",
     "remark-gfm": "^3.0.1",
+    "server-only": "^0.0.1",
     "sonner": "^2.0.6",
-    "tailwindcss-animate": "^1.0.7",
-    "tailwindcss-elevation": "^2.0.0",
-    "tailwindcss-fluid-type": "^2.0.7",
     "uuid": "^9.0.1",
-    "zod": "^4.0.15",
-    "zustand": "^5.0.12"
+    "zod": "^4.0.15"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@next/bundle-analyzer": "^16.1.6",
-    "@tailwindcss/line-clamp": "^0.4.4",
-    "@tailwindcss/nesting": "latest",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "depcheck": "^1.4.7",
     "autoprefixer": "^10.4.2",
-    "eslint": "^9",
-    "eslint-config-next": "^16.0.0",
+
     "postcss": "^8.5.6",
+
     "tailwindcss": "^3.4.17",
-    "typescript": "^5"
+    "typescript": "^6.0.3"
   }
 }

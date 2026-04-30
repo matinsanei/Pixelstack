@@ -76,5 +76,10 @@
        }
      }
    }
-  }  
+  },
+  "product-listing.searchbar": {
+    "populate": {
+      "banner": true
+    }
+  }
 }

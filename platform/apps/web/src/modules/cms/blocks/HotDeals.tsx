@@ -98,7 +98,7 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
 
   return (
     <Link
-      href={`/products/${product.slug}`}
+      href={`/product/${product.slug}`}
       className="block h-full transition-transform duration-300 hover:-translate-y-2"
     >
       <div

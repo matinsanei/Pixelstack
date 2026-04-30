@@ -331,6 +331,25 @@ export interface MockBlocksImageFeatures extends Struct.ComponentSchema {
   };
 }
 
+export interface ProductListingSearchbar extends Struct.ComponentSchema {
+  collectionName: 'components_product_listing_searchbars';
+  info: {
+    displayName: 'searchbar';
+  };
+  attributes: {
+    backgroundClasses: Schema.Attribute.String;
+    banner: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios',
+      true
+    >;
+    initialQuery: Schema.Attribute.Text;
+    showSubtitle: Schema.Attribute.Boolean;
+    showTitle: Schema.Attribute.Boolean;
+    subtitle: Schema.Attribute.String;
+    title: Schema.Attribute.String;
+  };
+}
+
 declare module '@strapi/strapi' {
   export module Public {
     export interface ComponentSchemas {
@@ -358,6 +377,7 @@ declare module '@strapi/strapi' {
       'blocks.tag': BlocksTag;
       'mock-blocks.feature-item': MockBlocksFeatureItem;
       'mock-blocks.image-features': MockBlocksImageFeatures;
+      'product-listing.searchbar': ProductListingSearchbar;
     }
   }
 }

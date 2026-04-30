@@ -1,3 +1,5 @@
+// src/app/(main)/products/page.tsx
+
 import { Suspense } from "react";
 import { logger } from "@/lib/logger";
 import ProductListingClient from "./ProductListingClient";
@@ -11,12 +13,19 @@ import {
 } from "@/shared/types/filters";
 import { ErrorBoundary } from "@/shared/utils/ErrorBoundary";
 
+// =========================================================================
+// +++ ARTEMIS INTEGRATION +++
+import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+// =========================================================================
+
 /**
  * ============================================================================
  * Product Listing Page — Enterprise Product Catalog
  * Developed and maintained by PixelStack
  * ============================================================================
  */
+
+export const revalidate = 0;
 
 /**
  * Smart SSR/Client detection for selecting the correct API endpoint.
@@ -31,6 +40,30 @@ const API_BASE_URL = IS_SERVER
   : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud"; // Browser → public API gateway
 
 /**
+ * Fetch page layout definition from the backend layout service.
+ * (Same as homepage)
+ */
+async function getPageLayout(slug: string) {
+  logger.log("Fetching layout for slug:", slug);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
+      cache: "no-store",
+    });
+    logger.log("Response status:", response.status);
+    if (!response.ok) {
+      throw new Error(
+        `Failed to fetch layout data for slug: ${slug}, status: ${response.status}`
+      );
+    }
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error("Layout fetch error:", error);
+    return [];
+  }
+}
+
+/**
  * Validate sort parameter against allowed values.
  */
 const isValidSortValue = (sort: string): sort is SortValue => {
@@ -40,7 +73,9 @@ const isValidSortValue = (sort: string): sort is SortValue => {
 /**
  * Parse filter parameters from URL search params.
  */
-const parseFiltersFromParams = (searchParams: URLSearchParams): ActiveFilters => {
+const parseFiltersFromParams = (
+  searchParams: URLSearchParams
+): ActiveFilters => {
   logger.log("Parsing search parameters:", Object.fromEntries(searchParams));
 
   const filters: ActiveFilters = {};
@@ -85,6 +120,7 @@ const ErrorFallback = () => (
  * - parsing filters
  * - validating sorting
  * - querying the product API
+ * - fetching dynamic hero layout from CMS
  * - passing initial data to the client component
  */
 async function ProductListDataContainer({
@@ -131,6 +167,22 @@ async function ProductListDataContainer({
     urlSearchParams.set("sort", initialSort);
   }
 
+  // =========================================================================
+  // +++ FETCH DYNAMIC HERO LAYOUT (Same pattern as homepage) +++
+  // =========================================================================
+  let enrichedHeroLayout = undefined;
+
+  try {
+    const baseHeroLayout = await getPageLayout("products-hero");
+    if (baseHeroLayout && baseHeroLayout.length > 0) {
+      enrichedHeroLayout = await enrichLayoutWithArtemisCode(baseHeroLayout);
+    }
+  } catch (error) {
+    console.error("Failed to fetch hero layout for products:", error);
+    // Continue without hero layout if it fails
+  }
+  // =========================================================================
+
   try {
     const url = `${API_BASE_URL}/api/products`;
 
@@ -148,7 +200,8 @@ async function ProductListDataContainer({
     };
 
     const sortBy = {
-      field: initialSort === "newest" ? "CREATED_AT" : initialSort || "CREATED_AT",
+      field:
+        initialSort === "newest" ? "CREATED_AT" : initialSort || "CREATED_AT",
       direction: "DESC",
     };
 
@@ -213,10 +266,13 @@ async function ProductListDataContainer({
         initialHasMore={data.data.pageInfo.hasNextPage}
         initialSearchQuery={initialSearchQuery}
         initialViewMode={initialViewMode}
+        // +++ Pass enriched hero layout to client +++
+        heroLayout={enrichedHeroLayout}
       />
     );
   } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown error";
     const errorStack = error instanceof Error ? error.stack : "No stack trace";
 
     console.error("ProductListDataContainer error:", {
