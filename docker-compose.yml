@@ -985,10 +985,10 @@ services:
         # Since the main domain is set to 80, no need for port.
         
         # 1. Your dedicated backend address (Custom API)
-        - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
+        - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
         
         # 2. Public Strapi address (for loading images in browser)
-        - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
+        - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
   
         # ================== Server Side Settings (Server Side / Docker) ==================
         # Addresses that Next.js itself uses from inside the container.
@@ -998,15 +998,15 @@ services:
         - API_BASE_URL=http://custom-api:3000
         
         # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
-        - SALEOR_API_URL=http://saleor-api:8000/graphql/
+        - SALEOR_API_URL=https://saleor-api:8000/graphql/
   
         # 5. Internal connection to Strapi (very important for SSR)
         # Direct reference to the Strapi container name
-        - STRAPI_API_URL=http://strapi-enterprise:1337
+        - STRAPI_API_URL=https://strapi-enterprise:1337
         
         # 6. MinIO Media Server URLs
         # Public URL (for client-side image requests)
-        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-http://media.pixelstack.cloud}
+        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.pixelstack.cloud}
         # Internal URL (for server-side image optimization - CRITICAL FIX)
         - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
   
@@ -1411,6 +1411,7 @@ services:
       - ./saleor-core/templates:/app/templates
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
+      - PUBLIC_URL=https://api.pixelstack.cloud/
       - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
       - RSA_PRIVATE_KEY=/app/private_key.pem
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
@@ -1476,7 +1477,7 @@ services:
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,https://pixelstack.cloud,http://admin.pixelstack.cloud,https://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,https://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,https://pixelstack.cloud,http://admin.pixelstack.cloud,https://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,https://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000,http://localhost:9001,http://127.0.0.1:9001"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
@@ -1602,7 +1603,10 @@ services:
       - ./saleor-core/saleor:/app/saleor
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
+      - PUBLIC_URL=https://api.pixelstack.cloud/
       - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
+      - MEDIA_URL=https://media.pixelstack.cloud/
+      - THUMBNAIL_URL=https://media.pixelstack.cloud/saleor-media/thumbnails/
       - RSA_PRIVATE_KEY=/app/private_key.pem
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
@@ -1610,7 +1614,7 @@ services:
       - EMAIL_URL=smtp://mailpit:1025
       - DEFAULT_FROM_EMAIL=noreply@pixelstack.cloud
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-      - DASHBOARD_URL=http://dashboard.pixelstack.cloud
+      - DASHBOARD_URL=https://dashboard.pixelstack.cloud
       - ALLOWED_HOSTS=api.pixelstack.cloud,api-saleor.pixelstack.cloud,localhost,127.0.0.1,saleor-api
       - SITE_SETTINGS_DOMAIN=api.pixelstack.cloud
       - ALLOWED_CLIENT_HOSTS=dashboard.pixelstack.cloud,pixelstack.cloud,127.0.0.1:3000,127.0.0.1:9000
@@ -1621,7 +1625,7 @@ services:
       - AWS_MEDIA_CUSTOM_DOMAIN=media.pixelstack.cloud/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
-      - "AWS_S3_URL_PROTOCOL=http:"
+      - "AWS_S3_URL_PROTOCOL=https:"
       - AWS_QUERYSTRING_AUTH=False
       # ✅ OpenTelemetry → Jaeger
       - OTEL_SERVICE_NAME=saleor-worker
@@ -2086,12 +2090,12 @@ services:
       - NEXT_PUBLIC_MEDIA_URL=http://media.pixelstack.cloud
       - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
       - SALEOR_DB_PASSWORD=strongSaleorPassword123
-      - VITE_ADMIN_API_URL=http://api.pixelstack.cloud/api
+      - VITE_ADMIN_API_URL=https://api.pixelstack.cloud/api
       - SERVER_API_URL=http://custom-api:3000
       - PORT=3000
       - STRAPI_ADMIN_JWT_SECRET=your-admin-jwt-secret-key-here
       - JWT_ACCESS_SECRET=super_secret_access_key
-      - VITE_API_URL=http://api.pixelstack.cloud/graphql/
+      - VITE_API_URL=https://api.pixelstack.cloud/graphql/
       - API_BASE_URL=http://custom-api:3000
       - STRAPI_DB_PASSWORD=pixelstack_secure_password_2025
       - JWT_REFRESH_SECRET=super_secret_refresh_key
@@ -2100,9 +2104,9 @@ services:
       # MongoDB removed - all services migrated to PostgreSQL
       - REDIS_HOST=redis-master
       - DOMAIN_NAME=pixelstack.cloud
-      - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
-      - NEXT_PUBLIC_SALEOR_URL=http://api-saleor.pixelstack.cloud/graphql/
-      - VITE_SALEOR_API_URL=http://api.pixelstack.cloud/graphql/
+      - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
+      - NEXT_PUBLIC_SALEOR_URL=https://api-saleor.pixelstack.cloud/graphql/
+      - VITE_SALEOR_API_URL=https://api.pixelstack.cloud/graphql/
       - REDIS_PORT=6379
       # MongoDB credentials removed - migrated to PostgreSQL
       - SMS_API_KEY=VY6r5DtiDTe6JAHRn0jpNgwS5bLvH0kxEeaSBINkGJwMRpTg
