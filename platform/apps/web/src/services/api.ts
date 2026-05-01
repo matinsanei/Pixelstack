@@ -19,7 +19,7 @@ const IS_SERVER = typeof window === 'undefined';
  * Public API domain routed through the edge proxy (Traefik).
  * Browser requests must NEVER hit the internal Docker network.
  */
-const PUBLIC_DOMAIN_API = 'http://api.pixelstack.cloud';
+const PUBLIC_DOMAIN_API = 'https://api.pixelstack.cloud';
 
 let resolvedBaseUrl = '';
 

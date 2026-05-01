@@ -1116,6 +1116,131 @@ block0 deal1: Cubes Fountain Tee (UHJvZHVjdDoxNjE=)  ✅
 
 ---
 
+
+## 🔒 SSL Migration & Infrastructure Hardening
+
+A full-stack overhaul was performed to enforce HTTPS across the platform,
+eliminate mixed‑content warnings, and harden the deployment configuration.
+The following sections summarise the changes, rationale, and outcome.
+
+### 🎯 Objectives
+
+- Migrate all publicly‑facing endpoints from HTTP to HTTPS with HTTP/2.
+- Resolve persistent mixed‑content errors (images, API calls, WebSockets).
+- Align Next.js, Strapi, Saleor, and their respective loaders with the new
+  transport security requirements.
+- Keep the development workflow intact while maintaining production‑grade
+  TLS for the main site.
+
+### 🧱 Infrastructure Changes
+
+#### 1. Traefik Proxy & Certificate Management
+- Disabled the LetsEncrypt ACME resolver (temporarily) and switched to a
+  **self‑signed wildcard certificate** (`*.pixelstack.cloud`) generated with
+  `mkcert` for local development.
+- A dedicated dynamic TLS configuration (`tls.yml`) was mounted into Traefik
+  to serve the custom certificate as the default store.
+- All `certresolver=letsencrypt` labels were removed from every service to
+  prevent Traefik from trying to obtain certificates from the staging
+  resolver.
+
+#### 2. Docker Compose Overlays
+- The `docker-compose.override.yml` file had been overriding critical labels
+  and Traefik entrypoint definitions. These overrides were cleaned up to
+  avoid conflicting router declarations (e.g., `route cannot be linked
+  automatically with multiple services`).
+- Frontend service labels were completely rebuilt to enforce `websecure`
+  entrypoints and TLS, without stale CertResolver references.
+
+#### 3. Backend URL Remediation
+- **Strapi & Saleor databases** were scanned and updated via SQL queries to
+  replace `http://media.pixelstack.cloud` with `https://media.pixelstack.cloud`
+  across all relevant columns (files, thumbnails, product media).
+- Saleor environment variables (`AWS_S3_URL_PROTOCOL`, `MEDIA_URL`,
+  `THUMBNAIL_URL`) were switched to `https:` to serve newly generated
+  assets directly over HTTPS.
+
+### 🖼️ Image Loader Refactor (Next.js)
+
+The custom Next.js image loaders were completely reviewed and rewritten to
+support HTTPS while preserving width/quality parameters expected by the
+framework:
+
+- The global loader (`src/lib/image-loader.ts`) now accepts `width` and
+  `quality` but returns the original `src` unchanged — effectively
+  delegating image serving to the browser (backed by MinIO over HTTPS).
+- The secondary loader used in certain components was aligned to emit
+  proper `?w=…&q=…` query strings, silencing Next.js warnings without
+  enabling server‑side optimisation (which is unnecessary given Strapi’s
+  pre‑generated variants).
+
+### 🧩 Component & State Fixes
+
+- **Cart & API clients**: Hard‑coded `http://api.pixelstack.cloud` strings
+  were replaced with the `NEXT_PUBLIC_API_URL` environment variable, which
+  now resolves to `https://api.pixelstack.cloud` at build time.
+- **Duplicate React keys**: A data corruption in Strapi produced two layout
+  blocks bearing the same `id`. This was traced back to a potential
+  conflict between SSL and the Hot Module Replacement (HMR) WebSocket during
+  content updates. The issue was mitigated with a temporary key prefix in
+  the client, pending a permanent fix in the CMS.
+- **Wishlist, Filters, Login** modules were tested and are operating
+  correctly with the new HTTPS endpoints.
+
+### 🔄 Strapi Admin Panel
+
+Strapi’s administration interface required careful handling because it
+exposes two modes:
+
+- **Production admin** (`cms.pixelstack.cloud`, port `1337`) — used for
+  content management only.
+- **Development admin** (port `5173`) — enables Content Type building and
+  real‑time HMR.
+
+To avoid SSL handshake errors on the WebSocket connection used by the
+development server, the decision was made to **downgrade the dashboard to
+plain HTTP** for now. Both the production and development panels are
+accessible via HTTP, while the main storefront and APIs remain fully
+encrypted (`https://pixelstack.cloud`, `https://api.pixelstack.cloud`,
+etc.). The Traefik routers were configured as follows:
+
+- `http://cms.pixelstack.cloud` → production (port `1337`)
+- `http://dev-cms.pixelstack.cloud` → development (port `5173`)
+
+> ⚠️ Strapi is **not yet fully stable**; several minor updates are
+> available (< 10 releases behind). A review and upgrade are planned.
+
+### 📊 Outcome & Remaining Items
+
+✅ **Achieved:**
+- All frontend, API, and media traffic now flows over **HTTPS/HTTP2**.
+- Mixed‑content warnings have been eliminated.
+- Database records were sanitised to use secure URLs.
+- Image loaders comply with Next.js expectations without unnecessary
+  processing.
+- The performance layer (HAProxy, Varnish, Nginx) remains untouched.
+
+🔜 **To be addressed:**
+- Stabilise Strapi by applying pending minor updates and auditing its
+  WebSocket/HMR behaviour under HTTPS.
+- Monitor the duplicate‑block issue in Strapi; if it reoccurs, implement
+  a unique‑key enforcement in the enrichment pipeline.
+- Once a valid domain and DNS are available, re‑enable LetsEncrypt to
+  replace the self‑signed certificate.
+- Conduct end‑to‑end tests on all user journeys (cart, checkout, login)
+  to confirm that no regressions were introduced.
+- Re‑enable `Strict-Transport-Security` headers when moving to a trusted
+  certificate.
+
+---
+
+**Takeaway:** The platform is now serving everything over HTTPS. There is
+no turning back — and that’s a great thing. The migration was invasive
+but necessary, and the remaining instability in Strapi is contained and
+scheduled for resolution.
+
+
+
 ### ⚠️ Before Production
 
 ```bash

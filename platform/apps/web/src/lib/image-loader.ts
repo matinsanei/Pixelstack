@@ -17,12 +17,14 @@
 
 import type { ImageLoaderProps } from 'next/image';
 
-export default function imageLoader({ src }: ImageLoaderProps): string {
-  // Return URL unchanged — browser fetches directly, bypassing Next.js server fetch
-  return src;
+export default function imageLoader({ src, width, quality }: ImageLoaderProps): string {
+  // برای ارضای الزام Next.js، پارامتر width را به URL اضافه می‌کنیم
+  // MinIO query string را نادیده می‌گیرد و تصویر اصلی (یا variant موجود) را برمی‌گرداند
+  const params = new URLSearchParams({
+    w: width.toString(),
+    q: (quality || 75).toString(),
+  });
+  return `${src}?${params.toString()}`;
 }
 
-/**
- * Alias for backwards compatibility
- */
 export const directImageLoader = imageLoader;

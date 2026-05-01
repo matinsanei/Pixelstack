@@ -28,9 +28,9 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https: http: media.pixelstack.cloud api-saleor.pixelstack.cloud;
+  img-src 'self' data: blob: https: http: https://media.pixelstack.cloud https://api-saleor.pixelstack.cloud;
   font-src 'self' data:;
-  connect-src 'self' http://api.pixelstack.cloud http://media.pixelstack.cloud;
+  connect-src 'self' https://api.pixelstack.cloud https://media.pixelstack.cloud http://api.pixelstack.cloud http://media.pixelstack.cloud;
   frame-ancestors 'self';
 `.replace(/\s{2,}/g, ' ').trim();
 
@@ -88,6 +88,8 @@ const nextConfig: NextConfig = {
     // which breaks the !process.env.API_BASE_URL checks in generateStaticParams/sitemap.
     // Server-side code reads it directly from process.env at runtime (standalone mode).
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud',
+    NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud',
+    NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || 'https://cms.pixelstack.cloud',
   },
   
   // ===========================================================================
@@ -331,7 +333,12 @@ const nextConfig: NextConfig = {
         protocol: 'https', 
         hostname: 'images.unsplash.com',
         pathname: '/**'
-      }
+      },
+      { 
+      protocol: 'https',              
+      hostname: 'media.pixelstack.cloud',
+      pathname: '/**'
+    },
     ],
     
     // Device Sizes برای Responsive Images
@@ -339,7 +346,7 @@ const nextConfig: NextConfig = {
     
     // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
     imageSizes: [32, 48, 64, 96, 128, 256, 384],
-    
+    qualities: [30 ,75, 85],
     // فرمت‌های بهینه (WebP و AVIF)
     formats: ['image/webp', 'image/avif'],
     

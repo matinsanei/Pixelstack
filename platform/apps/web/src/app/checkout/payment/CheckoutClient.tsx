@@ -350,8 +350,8 @@ const CheckoutClient: React.FC = () => {
     setLoading(true);
     try {
       // ✅ FIX: Using public address in browser
-      const API_BASE_URL = typeof window !== 'undefined' 
-        ? 'http://api.pixelstack.cloud' 
+      const API_BASE_URL = typeof window !== 'undefined'
+        ? (process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud')
         : (process.env.API_BASE_URL || 'http://custom-api:3000');
       const response = await fetch(`${API_BASE_URL}/api/cart?checkoutId=${checkoutId}`, {
         method: 'GET',
