@@ -2,6 +2,7 @@
 
 Production-grade RESTful API for the Artemis SDUI Engine. Built for **100k+ req/day** with AST-based code generation, Redis caching, PostgreSQL persistence, and comprehensive security.
 
+
 ## 🚀 Quick Start
 
 ```bash
@@ -413,3 +414,116 @@ MIT License - See LICENSE file for details
 - Documentation: `/docs`
 - Issues: GitHub Issues
 - Email: support@pixelstack.io
+
+
+
+## 🧩 Artemis Plugin System (MVP)
+
+Artemis به شما اجازه می‌دهد پلاگین‌های React (و حتی با Backend Hono) را بدون نیاز به rebuild برنامه، نصب و اجرا کنید.
+
+### معماری سریع
+
+- **Component Vault** (`/api/publish/component/:componentId`): کد باندل شده کامپوننت را تحویل می‌دهد.
+- **Sidecar Backend** (`/api/plugins/:pluginId/*`): بک‌اند اختصاصی هر پلاگین (Hono) را بدون ری‌استارت سرور mount می‌کند.
+- **Hot-Watcher**: پوشه `plugins/` را مانیتور کرده و پلاگین‌های جدید را خودکار ثبت می‌کند.
+
+### نصب یک پلاگین محلی (سریع‌ترین روش)
+
+```bash
+# ساختار پوشه پلاگین:
+plugins/my-plugin/
+  ├── plugin.json       (manifest)
+  ├── Component.tsx     (کامپوننت اصلی)
+  └── server/index.ts   (اختیاری – backend Hono)
+
+# بارگذاری و نصب خودکار
+curl -X POST http://localhost:3100/api/plugins/load/local \
+  -H "Content-Type: application/json" \
+  -d '{"manifestPath": "plugins/my-plugin/plugin.json"}'
+```
+
+### APIهای اصلی
+
+| Endpoint | روش | توضیح |
+|----------|-----|-------|
+| `/api/publish/component/:componentId` | GET | دریافت کد باندل شده کامپوننت (همراه props داینامیک اگر `referenceId` داده شود) |
+| `/api/plugins/load/local` | POST | بارگذاری پلاگین از فایل سیستم (معادل install + register) |
+| `/api/plugins/install` | POST | نصب یک نمونه از پلاگین در یک پروژه (AB-test-ready) |
+| `/api/plugins/instances/:projectId` | GET | لیست نمونه‌های نصب شده با انتخاب واریانت خودکار (FNV-1a) |
+
+### مثال پلاگین با Backend Hono
+
+فایل `server/index.ts`:
+
+```ts
+import { Hono } from 'hono';
+const app = new Hono();
+app.get('/hello', (c) => c.json({ message: 'Hi!' }));
+export default app;
+```
+
+سپس درخواست به `http://localhost:3100/api/plugins/my-plugin/hello` پاسخ می‌دهد.
+
+### فایل‌های مهم
+
+- `src/features/installation/transformation-pipeline.ts` – باندل کردن کد با esbuild
+- `src/features/delivery/delivery.router.ts` – endpoint تحویل کد
+- `src/features/backend-sidecar/` – مدیریت sidecar Hono
+- `src/services/plugin-registry.service.ts` – رجیستری اصلی
+- `.artemis/` – داده‌های runtime (vault, registry, plugins local)
+```
+
+---
+
+## 🔌 ۲. اتصال به Next.js – قدم‌های عملی
+
+فرض می‌کنم پروژه Next.js شما در مسیر `../web` یا مشابه است. فایل هدف:  
+`src/modules/artemis/orchestration/layout-enricher.ts`
+
+### قدم ۱ – تغییر endpoint در `layout-enricher.ts`
+
+جایی که کد کامپوننت را از Artemis می‌خواند، به جای endpoint قدیمی (مثلاً `/api/artemis/vault/...`) از آدرس جدید استفاده کنید:
+
+```typescript
+// قبل (اگر بوده)
+// const response = await fetch(`http://localhost:3100/api/artemis/vault/component/${componentId}`);
+
+// بعد
+const response = await fetch(`http://localhost:3100/api/publish/component/${componentId}`);
+const { code, props } = await response.json();
+
+// حالا code و props را در بلاک ذخیره کنید (مثلاً data.initialCode = code)
+```
+
+اگر `referenceId` هم دارید (مثلاً از CMS آمده باشد):
+
+```typescript
+const url = `http://localhost:3100/api/publish/component/${componentId}${referenceId ? `?referenceId=${referenceId}` : ''}`;
+```
+
+### قدم ۲ – بررسی `ArtemisComponentHost`
+
+در فایل `src/modules/artemis/components/ArtemisComponentHost.tsx` مطمئن شوید که کد را به درستی اجرا می‌کند:
+
+```tsx
+useEffect(() => {
+  if (!initialCode) return;
+  try {
+    // فرض می‌کنیم initialCode یک رشته جاوااسکریپت است که defaultExport را تعریف می‌کند
+    const func = new Function('React', initialCode);
+    const Component = func(React);
+    setResolvedComponent(() => Component);
+  } catch (err) {
+    console.error('Failed to execute component code', err);
+  }
+}, [initialCode]);
+```
+
+### قدم ۳ – تست با یک پلاگین واقعی
+
+1. پلاگین `test-plugin` را در سرور Artemis نصب کنید (احتمالاً قبلاً هست).
+2. در CMS یک صفحه بسازید و یک Artemis Block اضافه کنید با `componentId: "test-plugin"`.
+3. صفحه را در Next.js درخواست کنید. در لاگ سرور Next.js باید ببینید که درخواست به `http://localhost:3100/api/publish/component/test-plugin` رفته و کد برگشته است.
+4. اگر کامپوننت رندر شد، یعنی زنجیره کامل کار می‌کند.
+
+---

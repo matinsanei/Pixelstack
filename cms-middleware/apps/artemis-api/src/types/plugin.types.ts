@@ -261,6 +261,7 @@ export interface PluginManifest {
 
   /** Plugin display name (UI friendly) */
   displayName?: string;
+  dataEndpoint?: string;
 
   /** Plugin category */
   category?: string;
@@ -393,6 +394,14 @@ export interface PluginManifest {
 
   /** Plugin rating (0-5) */
   rating?: number;
+
+
+
+  backend?: {
+    enabled: boolean;
+    entrypoint?: string;    // relative path to backend entry file, default 'server/index.ts'
+    runtime?: 'node' | 'edge' | 'container';
+  };
 }
 
 // ==================
@@ -403,45 +412,19 @@ export interface PluginManifest {
  * Plugin Instance - Installed and configured plugin
  */
 export interface PluginInstance {
-  /** Instance unique identifier */
   id: string;
-
-  /** Reference to plugin manifest */
   pluginId: string;
-
-  /** Plugin manifest */
   manifest: PluginManifest;
-
-  /** Instance configuration */
   config: Record<string, any>;
-
-  /** Environment variables (encrypted) */
   env: Record<string, string>;
-
-  /** Is this plugin enabled? */
   enabled: boolean;
-
-  /** Plugin installation status */
   status: 'installing' | 'installed' | 'failed' | 'updating' | 'uninstalling';
-
-  /** Installation error (if failed) */
   error?: string;
-
-  /** Installed version */
   installedVersion: string;
-
-  /** Installation timestamp */
   installedAt: string;
-
-  /** Last updated timestamp */
   updatedAt: string;
-
-  /** Project/workspace ID */
   projectId: string;
-
-  /** A/B Test Variant (e.g. 'A' or 'B', optional) */
   variant?: string;
-
   /** Usage statistics */
   stats?: {
     actionCalls: number;
@@ -722,6 +705,7 @@ export const PluginConfigSchemaSchema = z.object({
 export const PluginManifestSchema = z.object({
   id: z.string(),
   displayName: z.string().optional(),
+  dataEndpoint: z.string().optional(),
   category: z.string().optional(),
   name: z.string(),
   version: z.string(),
@@ -762,6 +746,7 @@ export const PluginManifestSchema = z.object({
   verified: z.boolean().optional(),
   downloads: z.number().optional(),
   rating: z.number().optional()
+  
 });
 
 export const ActionBindingSchema = z.object({

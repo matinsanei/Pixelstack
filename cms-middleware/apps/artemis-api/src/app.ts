@@ -19,7 +19,9 @@ import { getCacheService } from './services/cache.service.js';
 import { publisher } from './services/publisher.service.js';
 import { initializeDatabaseWithRetry } from './scripts/init-db.js';
 import { websocketService } from './services/websocket.service.js';
-import { hotWatcherService } from './services/hot-watcher.service.js';
+import { hotWatcherService } from './services/hot-watcher/index.js';
+import { pluginRegistry } from './services/plugin-registry.service.js';
+import { pluginLoader } from './services/plugin-loader.service.js';
 
 // Create a dedicated router for dynamic plugin backends (sidecars)
 export const pluginSidecarRouter: Router = express.Router();
@@ -35,12 +37,15 @@ import diffRoutes from './routes/diff.routes.js';
 import { publisherRouter } from './routes/publisher.routes.js';
 import { statusRouter } from './routes/status.routes.js';
 import { draftRouter } from './routes/draft.routes.js';
-import { pluginRouter } from './routes/plugin.routes.js';
+import { pluginRouter } from './routes/plugins/index.js';
 import proxyRoutes from './routes/proxy.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import { systemMetricsService } from './services/system-metrics.service.js';
 import { devModeIndicator } from './middleware/dev-mode.js';
-
+import { sidecarProxyMiddleware } from './features/backend-sidecar/sidecar-proxy.js';
+import { deliveryRouter } from './features/delivery/delivery.router.js';
+import { sidecarManager } from './features/backend-sidecar/sidecar-manager.js';
+import { abTestingRouter } from './routes/ab-testing.routes.js';
 // Setup uncaught exception handlers
 setupUncaughtExceptionHandlers();
 
@@ -51,7 +56,6 @@ const PORT = process.env.PORT || 3100;
 // ==================
 // Security Middleware
 // ==================
-// Phase 27: Relaxed CSP for WebSocket & Dev Tools
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -72,9 +76,8 @@ app.use(helmet({
 // ==================
 // CORS Configuration
 // ==================
-// Phase 27: Universal CORS for Local Dev
 app.use(cors({
-  origin: true, // Reflects the request origin, allowing all
+  origin: true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-request-id'],
@@ -112,19 +115,33 @@ app.use(globalRateLimiter);
 // API Routes
 // ==================
 app.use('/health', healthRoutes);
+app.use('/api/publish', deliveryRouter);
 app.use('/api/codegen', codegenRoutes);
 app.use('/api/codegen', draftRouter);
-app.use('/api/plugins', pluginRouter);
-app.use('/api/plugins-backend', pluginSidecarRouter); // Dynamic mounts
+app.use('/api/plugins-backend', pluginSidecarRouter);
 app.use('/api/canvas/preview', previewRoutes);
 app.use('/api/transform', transformRoutes);
 app.use('/api/constraints', constraintsRoutes);
 app.use('/api/diff', diffRoutes);
 app.use('/api/publish', publisherRouter);
 app.use('/api/status', statusRouter);
+app.use('/api/plugins', sidecarProxyMiddleware);
+app.use('/api/plugins', pluginRouter);
 app.use('/api/dev', devRoutes);
 app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/ab-tests', abTestingRouter);
+
+// Mock data endpoint for dynamic props (Phase 2)
+app.get('/api/mock/test-plugin', (req, res) => {
+  const referenceId = req.query.referenceId as string || 'unknown';
+  res.json({
+    props: {
+      dynamicTitle: `Dynamic title for ref: ${referenceId}`,
+      timestamp: new Date().toISOString()
+    }
+  });
+});
 
 // ==================
 // Error Handling
@@ -147,28 +164,28 @@ async function startServer(): Promise<void> {
       logger.error('Failed to connect to database - starting anyway');
     }
 
-    // Initialize database schema (Phase 6.5: Auto-provisioning)
+    // Initialize database schema
     if (dbConnected) {
       try {
         await initializeDatabaseWithRetry();
       } catch (error) {
-        logger.error({ error }, '⚠️  Failed to initialize database schema - continuing anyway');
+        logger.error({ error }, '⚠️ Failed to initialize database schema - continuing anyway');
       }
     }
 
-    // Connect to cache (Redis or Mock)
+    // Connect to cache
     try {
       await getCacheService();
       logger.info('✅ Cache service initialized');
     } catch (error) {
-      logger.warn('⚠️  Failed to initialize cache - continuing without cache');
+      logger.warn('⚠️ Failed to initialize cache - continuing without cache');
     }
 
-    // Initialize publisher (Phase 6: Disk manager & registry)
+    // Initialize publisher
     try {
       await publisher.initialize();
     } catch (error) {
-      logger.error({ error }, '⚠️  Failed to initialize publisher - file operations may fail');
+      logger.error({ error }, '⚠️ Failed to initialize publisher - file operations may fail');
     }
 
     // Start listening
@@ -179,35 +196,71 @@ async function startServer(): Promise<void> {
 ║   🚀 Artemis API Server                                   ║
 ║                                                           ║
 ║   Server:    http://localhost:${PORT}                        ║
-║   Health:    http://localhost:${PORT}/health                ║
-║   WebSocket: ws://localhost:${PORT}/ws/hmr                  ║
+║   Health:    http://localhost:${PORT}/health                 ║
+║   WebSocket: ws://localhost:${PORT}/ws/hmr                   ║
 ║   Status:    ✅ Running                                   ║
-║   Env:       ${process.env.NODE_ENV?.padEnd(14) || 'development'.padEnd(14)}║
+║   Env:       ${process.env.NODE_ENV?.padEnd(14) || 'development'.padEnd(14)}                               ║
 ║                                                           ║
 ╚═══════════════════════════════════════════════════════════╝
       `);
     });
 
-    // Initialize WebSocket HMR (Phase 6.5: Real-time updates)
+    // Initialize WebSocket HMR
     try {
       websocketService.initialize(server);
     } catch (error) {
-      logger.error({ error }, '⚠️  Failed to initialize WebSocket HMR');
+      logger.error({ error }, '⚠️ Failed to initialize WebSocket HMR');
     }
 
-    // Initialize Hot-Watcher (Phase 26: Reverse-Plugin Engine)
+    // Initialize Hot-Watcher
     try {
       await hotWatcherService.start();
       logger.info('✅ Hot-Watcher initialized - monitoring plugins directory');
     } catch (error) {
-      logger.error({ error }, '⚠️  Failed to initialize Hot-Watcher');
+      logger.error({ error }, '⚠️ Failed to initialize Hot-Watcher');
+    }
+
+    // ============================================================
+    // 🔄 CRITICAL: Restore sidecars after hot-watcher is ready
+    // ============================================================
+    try {
+      // Method 1: Using sidecarManager.restoreAllSidecars (if available)
+      if (typeof sidecarManager.restoreAllSidecars === 'function') {
+        const restoredCount = await sidecarManager.restoreAllSidecars(pluginRegistry, pluginLoader);
+        logger.info({ restoredCount }, '✅ Sidecar restoration completed');
+      } else {
+        // Method 2: Using pluginRegistry.restoreSidecarsForAllInstances (Enterprise version)
+        if (typeof pluginRegistry.restoreSidecarsForAllInstances === 'function') {
+          const restoredCount = await pluginRegistry.restoreSidecarsForAllInstances();
+          logger.info({ restoredCount }, '✅ Sidecar restoration via pluginRegistry completed');
+        } else {
+          logger.warn('⚠️ No sidecar restoration method available - sidecars may need manual reload');
+        }
+      }
+    } catch (error) {
+      logger.error({ error }, '⚠️ Failed to restore sidecars on startup');
+    }
+
+    // ============================================================
+    // 📦 Optional: Log instance statistics
+    // ============================================================
+    try {
+      if (typeof pluginRegistry.getFullStats === 'function') {
+        const stats = pluginRegistry.getFullStats();
+        logger.info({ 
+          totalPlugins: stats.registry.totalPlugins,
+          totalInstances: stats.instances.total,
+          projectsWithPlugins: Object.keys(stats.instances.byProject).length
+        }, '📊 Plugin system statistics');
+      }
+    } catch (error) {
+      logger.debug('Could not fetch plugin stats (non-critical)');
     }
 
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       logger.info(`${signal} received, shutting down gracefully...`);
 
-      // Shutdown Hot-Watcher service
       try {
         await hotWatcherService.stop();
       } catch (error) {
@@ -217,17 +270,13 @@ async function startServer(): Promise<void> {
       server.close(async () => {
         logger.info('HTTP server closed');
 
-        // Shutdown WebSocket service
         try {
           await websocketService.shutdown();
         } catch (error) {
           logger.error({ error }, 'Error shutting down WebSocket service');
         }
 
-        // Close database connection
         await closeDbConnection();
-
-        // Close cache connection
         const cache = await getCacheService();
         await cache.disconnect();
 
@@ -235,7 +284,6 @@ async function startServer(): Promise<void> {
         process.exit(0);
       });
 
-      // Force close after 30 seconds
       setTimeout(() => {
         logger.error('Forced shutdown after timeout');
         process.exit(1);

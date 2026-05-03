@@ -1,0 +1,54 @@
+import { componentVaultService } from '../installation/component-vault.service.js';
+import { pluginRegistry } from '../../services/plugin-registry.service.js';
+import { logger } from '../../config/logger.js';
+
+export interface ComponentPayload {
+  code: string;
+  props?: Record<string, any>;
+}
+
+export async function getComponentPayload(
+  componentId: string,
+  referenceId?: string
+): Promise<ComponentPayload | null> {
+  logger.info({ componentId, referenceId }, '🔍 Getting component payload (full)');
+
+  // 1. دریافت کد از vault
+  const code = await componentVaultService.retrieve(componentId);
+  if (!code) {
+    logger.warn({ componentId }, '❌ Component code not found in vault');
+    return null;
+  }
+
+  let props: Record<string, any> = {};
+
+  if (referenceId) {
+    try {
+      const pluginEntry = await pluginRegistry.getPlugin(componentId);
+      const dataEndpoint = pluginEntry?.manifest?.dataEndpoint;
+      
+      if (dataEndpoint) {
+        const baseUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
+        const endpoint = dataEndpoint.startsWith('http') ? dataEndpoint : `${baseUrl}${dataEndpoint}`;
+        const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}referenceId=${encodeURIComponent(referenceId)}`;
+        
+        logger.debug({ url }, 'Fetching dynamic props');
+        const response = await fetch(url);
+        
+        if (response.ok) {
+          const data = await response.json();
+          props = data.props || data;
+          logger.info({ componentId, referenceId, propsKeys: Object.keys(props) }, '✅ Dynamic props fetched');
+        } else {
+          logger.warn({ componentId, referenceId, status: response.status }, '⚠️ Failed to fetch dynamic props');
+        }
+      } else {
+        logger.debug({ componentId }, 'ℹ️ No dataEndpoint defined, returning empty props');
+      }
+    } catch (error: any) {
+      logger.error({ error, componentId, referenceId }, '❌ Error fetching dynamic props');
+    }
+  }
+
+  return { code, props };
+}

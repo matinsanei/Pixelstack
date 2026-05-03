@@ -1,535 +1,239 @@
-import React, { useState } from 'react';
-import { 
-  Package, 
-  Github, 
-  Upload, 
-  Download,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ArrowLeft,
-  Code,
-  FileCode,
-  Settings
-} from 'lucide-react';
-import artemisAPI from '../../services/api';
+// src/pages/plugin-installer/index.jsx
+import React, { useState, useEffect } from 'react';
+import { loadFromNPM, loadFromGitHub, loadFromLocal, uploadComponent } from '../../services/pluginApi';
 
-type InstallSource = 'npm' | 'github' | 'local' | null;
+const INSTALL_TABS = {
+  NPM: 'npm',
+  GITHUB: 'github',
+  UPLOAD: 'upload',
+  LOCAL: 'local',
+} as const;
 
-interface InstallState {
-  loading: boolean;
-  success: boolean;
-  error: string | null;
-  manifest: any | null;
+type InstallTab = typeof INSTALL_TABS[keyof typeof INSTALL_TABS];
+
+interface UploadMeta {
+  version: string;
+  author: string;
+  license: string;
 }
 
-/**
- * Plugin Installer - Phase 26 Final Component
- * 
- * Allows users to install plugins from:
- * - NPM packages
- * - GitHub repositories
- * - Local filesystem
- * 
- * Features:
- * - Real-time manifest preview
- * - Installation progress tracking
- * - Validation before install
- */
-const PluginInstaller: React.FC = () => {
-  const [source, setSource] = useState<InstallSource>(null);
-  const [installState, setInstallState] = useState<InstallState>({
-    loading: false,
-    success: false,
-    error: null,
-    manifest: null
+interface LoadResponse {
+  plugin?: {
+    name?: string;
+    id?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export default function PluginInstaller(): React.ReactElement {
+  const [activeTab, setActiveTab] = useState<InstallTab>(INSTALL_TABS.NPM);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [npmPackage, setNpmPackage] = useState<string>('');
+  const [npmVersion, setNpmVersion] = useState<string>('');
+  const [githubRepo, setGithubRepo] = useState<string>('');
+  const [githubRef, setGithubRef] = useState<string>('main');
+  const [localPath, setLocalPath] = useState<string>('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadMeta, setUploadMeta] = useState<UploadMeta>({ 
+    version: '1.0.0', 
+    author: '', 
+    license: 'MIT' 
   });
+  const [result, setResult] = useState<LoadResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // NPM form state
-  const [npmPackage, setNpmPackage] = useState('');
-  const [npmVersion, setNpmVersion] = useState('latest');
+  // Read pluginId from URL query (if coming from Plugin Hub)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pluginId = params.get('pluginId');
+    if (pluginId) {
+      setActiveTab(INSTALL_TABS.NPM);
+      setNpmPackage(pluginId);
+    }
+  }, []);
 
-  // GitHub form state
-  const [githubRepo, setGithubRepo] = useState('');
-  const [githubRef, setGithubRef] = useState('main');
-
-  // Local file state
-  const [localFile, setLocalFile] = useState<File | null>(null);
-
-  const resetState = () => {
-    setInstallState({
-      loading: false,
-      success: false,
-      error: null,
-      manifest: null
-    });
+const handleInstall = async (): Promise<void> => {
+  setLoading(true);
+  setError(null);
+  setResult(null);
+  
+  try {
+    let response: LoadResponse;
+    
+    switch (activeTab) {
+      case INSTALL_TABS.NPM:
+        const versionParam = npmVersion || undefined;
+        response = await loadFromNPM(npmPackage, versionParam);
+        break;
+        
+      case INSTALL_TABS.GITHUB:
+        response = await loadFromGitHub(githubRepo, githubRef);
+        break;
+        
+      case INSTALL_TABS.LOCAL:
+        response = await loadFromLocal(localPath);
+        break;
+        
+      case INSTALL_TABS.UPLOAD:
+        if (!uploadFile) throw new Error('Please select a file');
+        response = await uploadComponent(uploadFile, uploadMeta);
+        break;
+        
+      default:
+        throw new Error('Invalid tab');
+    }
+    
+    setResult(response);
+    alert('Plugin installed successfully!');
+    setTimeout(() => {
+      window.location.href = '/plugins';
+    }, 1500);
+  } catch (err: unknown) {
+    console.error(err);
+    const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
+    setError(errorMessage);
+  } finally {
+    setLoading(false);
+  }
+};
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const file = e.target.files?.[0] || null;
+    setUploadFile(file);
   };
 
-  const handleInstallFromNPM = async () => {
-    if (!npmPackage.trim()) {
-      setInstallState(prev => ({ ...prev, error: 'Package name is required' }));
-      return;
-    }
-
-    resetState();
-    setInstallState(prev => ({ ...prev, loading: true }));
-
-    try {
-      const result: any = await artemisAPI.request('/api/plugins/load/npm', {
-        method: 'POST',
-        body: JSON.stringify({
-          packageName: npmPackage,
-          version: npmVersion
-        })
-      });
-
-      setInstallState({
-        loading: false,
-        success: true,
-        error: null,
-        manifest: result.plugin
-      });
-    } catch (error: any) {
-      setInstallState({
-        loading: false,
-        success: false,
-        error: error.message || 'Failed to install from NPM',
-        manifest: null
-      });
-    }
+  const handleUploadMetaChange = (field: keyof UploadMeta, value: string): void => {
+    setUploadMeta(prev => ({ ...prev, [field]: value }));
   };
 
-  const handleInstallFromGitHub = async () => {
-    if (!githubRepo.trim()) {
-      setInstallState(prev => ({ ...prev, error: 'Repository is required' }));
-      return;
-    }
-
-    resetState();
-    setInstallState(prev => ({ ...prev, loading: true }));
-
-    try {
-      const result: any = await artemisAPI.request('/api/plugins/load/github', {
-        method: 'POST',
-        body: JSON.stringify({
-          repo: githubRepo,
-          ref: githubRef
-        })
-      });
-
-      setInstallState({
-        loading: false,
-        success: true,
-        error: null,
-        manifest: result.plugin
-      });
-    } catch (error: any) {
-      setInstallState({
-        loading: false,
-        success: false,
-        error: error.message || 'Failed to install from GitHub',
-        manifest: null
-      });
-    }
-  };
-
-  const handleInstallFromLocal = async () => {
-    if (!localFile) {
-      setInstallState(prev => ({ ...prev, error: 'Please select a file' }));
-      return;
-    }
-
-    resetState();
-    setInstallState(prev => ({ ...prev, loading: true }));
-
-    try {
-      const formData = new FormData();
-      formData.append('component', localFile);
-
-      const result: any = await artemisAPI.uploadComponent(localFile);
-
-      setInstallState({
-        loading: false,
-        success: true,
-        error: null,
-        manifest: result.plugin || result
-      });
-    } catch (error: any) {
-      setInstallState({
-        loading: false,
-        success: false,
-        error: error.message || 'Failed to upload component',
-        manifest: null
-      });
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setLocalFile(file);
-      resetState();
-    }
+  const getPluginName = (): string => {
+    if (!result?.plugin?.name) return '';
+    return result.plugin.name;
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      {/* Header */}
-      <div className="border-b border-border bg-card px-6 py-4 sticky top-0 z-10">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-3">
-              <Download size={28} className="text-primary" />
-              Plugin Installer
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Install plugins from NPM, GitHub, or local files
-            </p>
-          </div>
+    <div className="p-6 max-w-3xl mx-auto">
+      <h1 className="text-2xl font-bold mb-6">Install New Plugin</h1>
+
+      {/* Tabs */}
+      <div className="flex border-b mb-6">
+        {(Object.values(INSTALL_TABS) as InstallTab[]).map((tab) => (
           <button
-            onClick={() => window.history.back()}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground transition-colors"
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-4 py-2 font-medium ${
+              activeTab === tab
+                ? 'border-b-2 border-blue-600 text-blue-600'
+                : 'text-gray-500 hover:text-gray-700'
+            }`}
           >
-            <ArrowLeft size={16} />
-            Back to Dashboard
+            {tab.toUpperCase()}
           </button>
-        </div>
+        ))}
       </div>
 
-      <div className="flex-1 p-6">
-        <div className="max-w-4xl mx-auto">
-          {/* Source Selection */}
-          {!source && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <button
-                onClick={() => setSource('npm')}
-                className="group p-8 rounded-xl border-2 border-border hover:border-primary bg-card hover:bg-card/80 transition-all duration-300 hover:shadow-lg"
-              >
-                <div className="flex flex-col items-center text-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <Package size={32} />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-foreground mb-2">NPM Package</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Install from npm registry using package name
-                    </p>
-                  </div>
-                </div>
-              </button>
+      {/* Tab Content */}
+      <div className="space-y-4">
+        {activeTab === INSTALL_TABS.NPM && (
+          <>
+            <input
+              type="text"
+              placeholder="Package name (e.g., @acme/my-plugin)"
+              value={npmPackage}
+              onChange={(e) => setNpmPackage(e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+            <input
+              type="text"
+              placeholder="Version (optional)"
+              value={npmVersion}
+              onChange={(e) => setNpmVersion(e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+          </>
+        )}
 
-              <button
-                onClick={() => setSource('github')}
-                className="group p-8 rounded-xl border-2 border-border hover:border-primary bg-card hover:bg-card/80 transition-all duration-300 hover:shadow-lg"
-              >
-                <div className="flex flex-col items-center text-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <Github size={32} />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-foreground mb-2">GitHub Repository</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Install from a GitHub repository
-                    </p>
-                  </div>
-                </div>
-              </button>
+        {activeTab === INSTALL_TABS.GITHUB && (
+          <>
+            <input
+              type="text"
+              placeholder="GitHub repo (e.g., owner/repo)"
+              value={githubRepo}
+              onChange={(e) => setGithubRepo(e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+            <input
+              type="text"
+              placeholder="Branch/tag (default: main)"
+              value={githubRef}
+              onChange={(e) => setGithubRef(e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+          </>
+        )}
 
-              <button
-                onClick={() => setSource('local')}
-                className="group p-8 rounded-xl border-2 border-border hover:border-primary bg-card hover:bg-card/80 transition-all duration-300 hover:shadow-lg"
-              >
-                <div className="flex flex-col items-center text-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <Upload size={32} />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-foreground mb-2">Local File</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Upload a React component from your computer
-                    </p>
-                  </div>
-                </div>
-              </button>
-            </div>
-          )}
+        {activeTab === INSTALL_TABS.LOCAL && (
+          <input
+            type="text"
+            placeholder="Absolute path to plugin.json (e.g., /home/user/plugins/my-plugin/plugin.json)"
+            value={localPath}
+            onChange={(e) => setLocalPath(e.target.value)}
+            className="w-full border rounded-md px-3 py-2"
+          />
+        )}
 
-          {/* NPM Installation Form */}
-          {source === 'npm' && (
-            <div className="bg-card rounded-xl border border-border p-8">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <Package size={24} className="text-primary" />
-                  <h2 className="text-xl font-bold text-foreground">Install from NPM</h2>
-                </div>
-                <button
-                  onClick={() => { setSource(null); resetState(); }}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Package Name
-                  </label>
-                  <input
-                    type="text"
-                    value={npmPackage}
-                    onChange={(e) => setNpmPackage(e.target.value)}
-                    placeholder="@acme/my-plugin"
-                    className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Enter the npm package name (e.g., @acme/hero-banner)
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Version
-                  </label>
-                  <input
-                    type="text"
-                    value={npmVersion}
-                    onChange={(e) => setNpmVersion(e.target.value)}
-                    placeholder="latest"
-                    className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Specify version or use "latest"
-                  </p>
-                </div>
-
-                <button
-                  onClick={handleInstallFromNPM}
-                  disabled={installState.loading}
-                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {installState.loading ? (
-                    <>
-                      <Loader2 size={20} className="animate-spin" />
-                      Installing...
-                    </>
-                  ) : (
-                    <>
-                      <Download size={20} />
-                      Install Plugin
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* GitHub Installation Form */}
-          {source === 'github' && (
-            <div className="bg-card rounded-xl border border-border p-8">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <Github size={24} className="text-primary" />
-                  <h2 className="text-xl font-bold text-foreground">Install from GitHub</h2>
-                </div>
-                <button
-                  onClick={() => { setSource(null); resetState(); }}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Repository
-                  </label>
-                  <input
-                    type="text"
-                    value={githubRepo}
-                    onChange={(e) => setGithubRepo(e.target.value)}
-                    placeholder="username/repo"
-                    className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Enter GitHub repository (e.g., acme/hero-banner-plugin)
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Branch/Tag/Commit
-                  </label>
-                  <input
-                    type="text"
-                    value={githubRef}
-                    onChange={(e) => setGithubRef(e.target.value)}
-                    placeholder="main"
-                    className="w-full px-4 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Specify branch, tag, or commit SHA
-                  </p>
-                </div>
-
-                <button
-                  onClick={handleInstallFromGitHub}
-                  disabled={installState.loading}
-                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {installState.loading ? (
-                    <>
-                      <Loader2 size={20} className="animate-spin" />
-                      Installing...
-                    </>
-                  ) : (
-                    <>
-                      <Download size={20} />
-                      Install Plugin
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Local File Upload Form */}
-          {source === 'local' && (
-            <div className="bg-card rounded-xl border border-border p-8">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <Upload size={24} className="text-primary" />
-                  <h2 className="text-xl font-bold text-foreground">Upload Component</h2>
-                </div>
-                <button
-                  onClick={() => { setSource(null); resetState(); setLocalFile(null); }}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    React Component File
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="file"
-                      accept=".tsx,.jsx,.ts,.js"
-                      onChange={handleFileChange}
-                      className="hidden"
-                      id="file-upload"
-                    />
-                    <label
-                      htmlFor="file-upload"
-                      className="flex items-center justify-center gap-3 w-full px-6 py-8 rounded-lg border-2 border-dashed border-border hover:border-primary bg-background hover:bg-muted cursor-pointer transition-all"
-                    >
-                      <FileCode size={32} className="text-muted-foreground" />
-                      <div className="text-center">
-                        <p className="text-foreground font-medium">
-                          {localFile ? localFile.name : 'Click to select a file'}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Supports .tsx, .jsx, .ts, .js files
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                {localFile && (
-                  <div className="p-4 rounded-lg bg-muted border border-border">
-                    <div className="flex items-center gap-3">
-                      <FileCode size={20} className="text-primary" />
-                      <div className="flex-1">
-                        <p className="text-sm font-medium text-foreground">{localFile.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {(localFile.size / 1024).toFixed(2)} KB
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  onClick={handleInstallFromLocal}
-                  disabled={installState.loading || !localFile}
-                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {installState.loading ? (
-                    <>
-                      <Loader2 size={20} className="animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    <>
-                      <Upload size={20} />
-                      Upload & Convert
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Status Messages */}
-          {installState.error && (
-            <div className="mt-6 p-4 rounded-lg bg-destructive/10 border border-destructive/20 flex items-start gap-3">
-              <AlertCircle size={20} className="text-destructive flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-medium text-destructive">Installation Failed</p>
-                <p className="text-sm text-destructive/80 mt-1">{installState.error}</p>
-              </div>
-            </div>
-          )}
-
-          {installState.success && installState.manifest && (
-            <div className="mt-6 space-y-4">
-              <div className="p-4 rounded-lg bg-success/10 border border-success/20 flex items-center gap-3">
-                <CheckCircle2 size={20} className="text-success" />
-                <div>
-                  <p className="font-medium text-success">Plugin Installed Successfully!</p>
-                  <p className="text-sm text-success/80 mt-1">
-                    {installState.manifest.displayName || installState.manifest.name} is now available
-                  </p>
-                </div>
-              </div>
-
-              {/* Manifest Preview */}
-              <div className="bg-card rounded-xl border border-border p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <Code size={20} className="text-primary" />
-                  <h3 className="text-lg font-bold text-foreground">Plugin Manifest</h3>
-                </div>
-                <pre className="p-4 rounded-lg bg-muted text-xs text-foreground overflow-auto max-h-96 font-mono">
-                  {JSON.stringify(installState.manifest, null, 2)}
-                </pre>
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  onClick={() => window.location.href = '/plugins'}
-                  className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-colors"
-                >
-                  <Settings size={20} />
-                  Go to Plugin Hub
-                </button>
-                <button
-                  onClick={() => { setSource(null); resetState(); setLocalFile(null); }}
-                  className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-border bg-background hover:bg-muted text-foreground font-medium transition-colors"
-                >
-                  Install Another Plugin
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        {activeTab === INSTALL_TABS.UPLOAD && (
+          <div className="space-y-3">
+            <input
+              type="file"
+              accept=".tsx,.jsx,.ts,.js"
+              onChange={handleFileChange}
+              className="w-full"
+            />
+            <input
+              type="text"
+              placeholder="Version (default 1.0.0)"
+              value={uploadMeta.version}
+              onChange={(e) => handleUploadMetaChange('version', e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+            <input
+              type="text"
+              placeholder="Author"
+              value={uploadMeta.author}
+              onChange={(e) => handleUploadMetaChange('author', e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+            <input
+              type="text"
+              placeholder="License (default MIT)"
+              value={uploadMeta.license}
+              onChange={(e) => handleUploadMetaChange('license', e.target.value)}
+              className="w-full border rounded-md px-3 py-2"
+            />
+          </div>
+        )}
       </div>
+
+      {error && (
+        <div className="mt-4 p-3 bg-red-100 text-red-700 rounded">
+          {error}
+        </div>
+      )}
+      
+      {result && (
+        <div className="mt-4 p-3 bg-green-100 text-green-700 rounded">
+          Plugin {getPluginName()} installed successfully!
+        </div>
+      )}
+
+      <button
+        onClick={handleInstall}
+        disabled={loading}
+        className="mt-6 w-full bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700 disabled:bg-gray-400"
+      >
+        {loading ? 'Installing...' : 'Install Plugin'}
+      </button>
     </div>
   );
-};
-
-export default PluginInstaller;
+}

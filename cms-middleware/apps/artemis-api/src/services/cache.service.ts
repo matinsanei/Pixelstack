@@ -210,6 +210,17 @@ class CacheService {
       logger.error({ error, pattern }, 'Cache pattern delete failed');
     }
   }
+  /**
+ * Invalidate cache key(s) by pattern or exact key
+ * @param keyPattern - exact key or pattern with '*' (e.g., 'plugin:registry:*')
+ */
+async invalidate(keyPattern: string): Promise<void> {
+  if (keyPattern.includes('*')) {
+    await this.deletePattern(keyPattern);
+  } else {
+    await this.delete(keyPattern);
+  }
+}
 
   /**
    * Check if key exists

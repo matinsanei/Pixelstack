@@ -35,10 +35,10 @@ class MockCacheService {
   }
 
   /**
-   * Get value from cache
-   * Returns string (like Redis) - caller must parse if needed
+   * Get value from cache, automatically parse JSON if possible
+   * Behaves like Redis CacheService (returns parsed object)
    */
-  async get<T = string>(key: string): Promise<T | null> {
+  async get<T = any>(key: string): Promise<T | null> {
     const entry = this.cache.get(key);
     
     if (!entry) {
@@ -51,12 +51,20 @@ class MockCacheService {
       return null;
     }
 
-    // Always return as string (Redis behavior)
-    return entry.value as T;
+    let value = entry.value;
+    // Try to parse if it's a string (to mimic Redis behavior)
+    if (typeof value === 'string') {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        // Not JSON, keep as string
+      }
+    }
+    return value as T;
   }
 
   /**
-   * Set value in cache
+   * Set value in cache (automatically stringify objects)
    */
   async set(key: string, value: any, ttlSeconds: number = 3600): Promise<void> {
     const serialized = typeof value === 'string' ? value : JSON.stringify(value);
@@ -134,6 +142,22 @@ class MockCacheService {
   generateCodeCacheKey(elements: any[], framework: string, typescript: boolean): string {
     const hash = JSON.stringify({ elements, framework, typescript });
     return `codegen:${Buffer.from(hash).toString('base64').substring(0, 32)}`;
+  }
+
+  /**
+   * Invalidate cache by pattern or exact key
+   */
+  async invalidate(keyPattern: string): Promise<void> {
+    if (keyPattern.includes('*')) {
+      const regex = new RegExp('^' + keyPattern.replace(/\*/g, '.*') + '$');
+      for (const key of this.cache.keys()) {
+        if (regex.test(key)) {
+          this.cache.delete(key);
+        }
+      }
+    } else {
+      this.cache.delete(keyPattern);
+    }
   }
 
   /**
