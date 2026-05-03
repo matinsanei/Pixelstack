@@ -27,6 +27,7 @@ import { pluginLoader } from './services/plugin-loader.service.js';
 export const pluginSidecarRouter: Router = express.Router();
 
 // Import routes
+import { e2eRouter } from './routes/e2e.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import codegenRoutes from './routes/codegen.routes.js';
 import previewRoutes from './routes/preview.routes.js';
@@ -131,7 +132,7 @@ app.use('/api/dev', devRoutes);
 app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ab-tests', abTestingRouter);
-
+app.use('/e2e', e2eRouter);
 // Mock data endpoint for dynamic props (Phase 2)
 app.get('/api/mock/test-plugin', (req, res) => {
   const referenceId = req.query.referenceId as string || 'unknown';

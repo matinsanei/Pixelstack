@@ -329,7 +329,7 @@ case 'select':
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-h-screen">
         {/* Sidebar */}
         <div className="w-64 border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 flex-shrink-0 overflow-y-auto">
           <nav className="p-4 space-y-1">

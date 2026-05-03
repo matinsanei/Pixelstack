@@ -185,6 +185,14 @@ export async function getABTestStatus(pluginId) {
 }
 
 
+// Mock function for E2E page (not used in real plugin management)
+export async function getCacheService() {
+  return {
+    healthCheck: async () => ({ status: 'healthy' }),
+    get: async () => null,
+    set: async () => {},
+  };
+}
 
 export async function deletePlugin(pluginId) {
   const res = await fetch(`${API_BASE}/plugins/${pluginId}`, {

@@ -362,6 +362,17 @@ export class WebSocketService {
       isRunning: this.wss !== null
     };
   }
+  
+  /**
+ * Get service status for readiness check
+ */
+getStatus() {
+  return {
+    initialized: this.io !== null,
+    connections: this.io ? this.io.sockets.sockets.size : 0,
+    wsConnections: this.clients.size,
+  };
+}
 
   /**
    * Close all connections and shutdown
