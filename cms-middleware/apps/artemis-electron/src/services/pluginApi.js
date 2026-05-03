@@ -183,3 +183,29 @@ export async function getABTestStatus(pluginId) {
   const data = await res.json();
   return data;
 }
+
+
+
+export async function deletePlugin(pluginId) {
+  const res = await fetch(`${API_BASE}/plugins/${pluginId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return true;
+}
+
+export async function refreshRegistry() {
+  const res = await fetch(`${API_BASE}/plugins/refresh-registry`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(await res.text());
+  const data = await res.json();
+  return data;
+}
+
+export async function getRegistryStats() {
+  const res = await fetch(`${API_BASE}/plugins/registry/stats`);
+  if (!res.ok) throw new Error('Failed to fetch stats');
+  const data = await res.json();
+  return data.stats;
+}

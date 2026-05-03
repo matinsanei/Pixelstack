@@ -2,41 +2,58 @@ import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { logger } from '../config/logger.js';
-import type { ABTest, ABTestStats, ABTestVariant } from '../types/ab-testing.types.js';
+import type { ABTest, ABTestStats } from '../types/ab-testing.types.js';
 
 class ABTestingService {
   private testsFilePath: string;
-  private testsCache: ABTest[] = []; // cache در حافظه برای دسترسی sync
-  private stats: Map<string, ABTestStats> = new Map();
+  private testsCache: ABTest[] = [];
+  private statsMap: Map<string, ABTestStats> = new Map();
 
   constructor() {
     this.testsFilePath = path.join(process.cwd(), '.artemis', 'ab-tests.json');
     this.init();
+    // لاگ برای بررسی instance
+    logger.info(`ABTestingService instance created with file path: ${this.testsFilePath}`);
   }
 
   private async init() {
     await fs.mkdir(path.dirname(this.testsFilePath), { recursive: true });
     await this.loadTests();
+    logger.info('ABTestingService initialized');
   }
 
   private async loadTests() {
     try {
       const data = await fs.readFile(this.testsFilePath, 'utf-8');
       this.testsCache = JSON.parse(data) as ABTest[];
-      logger.info({ count: this.testsCache.length }, 'AB tests loaded');
+      logger.info({ count: this.testsCache.length, ids: this.testsCache.map(t => t.id) }, 'AB tests loaded from file');
+      // بازسازی stats Map از روی تست‌های موجود
+      for (const test of this.testsCache) {
+        if (!this.statsMap.has(test.id)) {
+          this.statsMap.set(test.id, {
+            testId: test.id,
+            totalImpressions: 0,
+            totalConversions: 0,
+            variantStats: Object.fromEntries(
+              test.variants.map(v => [v.id, { impressions: 0, conversions: 0, rate: 0 }])
+            ),
+            lastUpdated: test.updatedAt,
+          });
+          logger.debug({ testId: test.id }, 'Stats initialized for test');
+        }
+      }
     } catch (err: any) {
       if (err.code !== 'ENOENT') {
         logger.error({ err }, 'Failed to load AB tests');
+      } else {
+        logger.info('No AB tests file found, starting fresh');
       }
     }
   }
 
   private async persistTests() {
     await fs.writeFile(this.testsFilePath, JSON.stringify(this.testsCache, null, 2));
-  }
-
-  private refreshCache(tests: ABTest[]) {
-    this.testsCache = tests;
+    logger.debug({ count: this.testsCache.length }, 'Tests persisted to file');
   }
 
   async createTest(data: Omit<ABTest, 'id' | 'createdAt' | 'updatedAt'>): Promise<ABTest> {
@@ -47,10 +64,13 @@ class ABTestingService {
       createdAt: now,
       updatedAt: now,
     };
+    logger.info({ newTestId: newTest.id, name: newTest.name }, 'Creating new AB test');
     this.testsCache.push(newTest);
     await this.persistTests();
-    // initialize stats
-    this.stats.set(newTest.id, {
+    // Force reload cache to ensure consistency
+    await this.loadTests();
+    // Initialize stats for this test
+    this.statsMap.set(newTest.id, {
       testId: newTest.id,
       totalImpressions: 0,
       totalConversions: 0,
@@ -59,11 +79,23 @@ class ABTestingService {
       ),
       lastUpdated: now,
     });
+    logger.info({ testId: newTest.id, cacheSize: this.testsCache.length }, 'Test created and cache reloaded');
     return newTest;
   }
 
   async getTest(id: string): Promise<ABTest | null> {
-    return this.testsCache.find(t => t.id === id) || null;
+    logger.debug({ testId: id, cacheSize: this.testsCache.length, cacheIds: this.testsCache.map(t => t.id) }, 'getTest called');
+    let test = this.testsCache.find(t => t.id === id);
+    if (test) return test;
+    logger.warn({ testId: id }, 'Test not in cache, reloading from file');
+    await this.loadTests();
+    test = this.testsCache.find(t => t.id === id);
+    if (test) {
+      logger.info({ testId: id }, 'Test found after reload');
+      return test;
+    }
+    logger.error({ testId: id }, 'Test not found even after reload');
+    return null;
   }
 
   async updateTest(id: string, updates: Partial<ABTest>): Promise<ABTest | null> {
@@ -80,7 +112,7 @@ class ABTestingService {
     if (index === -1) return false;
     this.testsCache.splice(index, 1);
     await this.persistTests();
-    this.stats.delete(id);
+    this.statsMap.delete(id);
     return true;
   }
 
@@ -92,17 +124,27 @@ class ABTestingService {
     return tests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
-  /**
-   * Resolve variant for a user in a specific test (sync - uses cache)
-   */
-  resolveVariant(testId: string, userId: string): string | null {
-    const test = this.testsCache.find(t => t.id === testId);
-    if (!test || test.status !== 'running') return null;
+  async resolveVariant(testId: string, userId: string): Promise<string | null> {
+    logger.info({ testId, userId, cacheSize: this.testsCache.length }, 'resolveVariant called');
+    let test = this.testsCache.find(t => t.id === testId);
+    if (!test) {
+      logger.warn({ testId, userId }, 'Test not in cache, forcing reload');
+      await this.loadTests();
+      test = this.testsCache.find(t => t.id === testId);
+      if (test) {
+        logger.info({ testId, userId }, 'Test found after reload, proceeding');
+      } else {
+        logger.error({ testId, userId }, 'Test still not found after reload');
+        return null;
+      }
+    }
+    if (test.status !== 'running') {
+      logger.warn({ testId, status: test.status }, 'Test not running');
+      return null;
+    }
     if (test.variants.length === 1) return test.variants[0].id;
 
-    // FNV-1a hash
     const hash = this.fnv1a(`${testId}:${userId}`);
-    // آیا کاربر در ترافیک آزمایش قرار می‌گیرد؟
     const inTraffic = (hash % 100) < test.trafficAllocation;
     if (!inTraffic) return null;
 
@@ -124,21 +166,14 @@ class ABTestingService {
     return hash;
   }
 
-  /**
-   * Async version (just calls sync)
-   */
-  async resolveVariantAsync(testId: string, userId: string): Promise<string | null> {
-    return this.resolveVariant(testId, userId);
-  }
-
-  /**
-   * Track impression or conversion
-   */
   async track(testId: string, variantId: string, conversion: boolean = false): Promise<void> {
-    let stats = this.stats.get(testId);
+    let stats = this.statsMap.get(testId);
     if (!stats) {
       const test = await this.getTest(testId);
-      if (!test) return;
+      if (!test) {
+        logger.warn({ testId }, 'track: Test not found');
+        return;
+      }
       stats = {
         testId,
         totalImpressions: 0,
@@ -146,7 +181,7 @@ class ABTestingService {
         variantStats: Object.fromEntries(test.variants.map(v => [v.id, { impressions: 0, conversions: 0, rate: 0 }])),
         lastUpdated: new Date().toISOString(),
       };
-      this.stats.set(testId, stats);
+      this.statsMap.set(testId, stats);
     }
     const variantStat = stats.variantStats[variantId];
     if (!variantStat) return;
@@ -158,15 +193,16 @@ class ABTestingService {
     }
     variantStat.rate = variantStat.impressions > 0 ? (variantStat.conversions / variantStat.impressions) * 100 : 0;
     stats.lastUpdated = new Date().toISOString();
-    this.stats.set(testId, stats);
+    this.statsMap.set(testId, stats);
+    logger.debug({ testId, variantId, conversion, impressions: variantStat.impressions }, 'Tracked');
   }
 
   async getStats(testId: string): Promise<ABTestStats | null> {
-    return this.stats.get(testId) || null;
+    return this.statsMap.get(testId) || null;
   }
 
   async getAllStats(): Promise<ABTestStats[]> {
-    return Array.from(this.stats.values());
+    return Array.from(this.statsMap.values());
   }
 }
 

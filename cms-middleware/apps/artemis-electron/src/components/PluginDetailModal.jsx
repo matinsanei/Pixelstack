@@ -8,8 +8,9 @@ import {
   getHealthStatus,
   getABTestStatus,
 } from '../services/pluginApi';
+import { Trash2, X } from 'lucide-react';
 
-export default function PluginDetailModal({ plugin, onClose, onInstall }) {
+export default function PluginDetailModal({ plugin, onClose, onInstall, onDelete }) {
   const [instance, setInstance] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -65,7 +66,7 @@ export default function PluginDetailModal({ plugin, onClose, onInstall }) {
     try {
       await uninstallInstance(instance.id);
       setInstance(null);
-      onClose();
+      loadInstance();
     } catch (err) {
       alert(err.message);
     } finally {
@@ -87,6 +88,14 @@ export default function PluginDetailModal({ plugin, onClose, onInstall }) {
   const openConfigEditor = () => {
     setConfigJson(JSON.stringify(instance?.config || {}, null, 2));
     setShowConfigEditor(true);
+  };
+
+  const handleDeleteFromRegistry = () => {
+    if (!confirm(`⚠️ WARNING: This will permanently delete "${plugin.displayName}" from the registry.\n\nAll instances of this plugin will also be removed. This action cannot be undone.`)) {
+      return;
+    }
+    onDelete?.(plugin.id);
+    onClose();
   };
 
   const handlePrimaryAction = () => {
@@ -178,7 +187,7 @@ export default function PluginDetailModal({ plugin, onClose, onInstall }) {
               disabled={actionLoading}
               className="inline-flex items-center px-4 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-all focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-50"
             >
-              Uninstall
+              Uninstall from Project
             </button>
           </div>
         </div>
@@ -202,14 +211,21 @@ export default function PluginDetailModal({ plugin, onClose, onInstall }) {
                 <span className="text-sm text-gray-500">by {plugin.author}</span>
               </div>
             </div>
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 transition-colors p-1 rounded-full hover:bg-gray-100"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleDeleteFromRegistry}
+                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                title="Delete plugin from registry"
+              >
+                <Trash2 className="w-5 h-5" />
+              </button>
+              <button
+                onClick={onClose}
+                className="text-gray-400 hover:text-gray-600 transition-colors p-1 rounded-full hover:bg-gray-100"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
           </div>
         </div>
 

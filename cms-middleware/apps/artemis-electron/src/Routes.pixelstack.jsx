@@ -3,7 +3,7 @@ import { Routes as RouterRoutes, Route } from "react-router-dom";
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import NotFound from "./pages/NotFound";
- import DesktopEnvironment from './pages/desktop-environment';
+
 // All Pages (PixelStack SDUI - Keep all functionality)
 // import ComponentLibraryPanel from './pages/component-library-panel';
 import NodeLogicEditor from './pages/node-logic-editor';
@@ -59,7 +59,7 @@ const Routes = () => {
         <Route path="/effect-editor" element={<EffectEditor />} />
         <Route path="/shader-editor" element={<ShaderEditor />} />
         <Route path="/node-editor" element={<NodeLogicEditor />} />
-        <Route path="/desktop" element={<DesktopEnvironment />} />
+
 
         {/* Panels */}
         {/* Removed: Components, Project Structure, and Files pages */}
