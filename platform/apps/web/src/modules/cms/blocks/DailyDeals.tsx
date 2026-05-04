@@ -169,3 +169,4 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
 };
 
 export default React.memo(DailyDeals);
+//FIXME: ux bug when hover 1st item
