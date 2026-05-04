@@ -248,9 +248,14 @@ export class PluginLoaderService {
           throw new Error(`Unsupported source type: ${sourceType}`);
       }
 
+      const mainFilePath = await this.findMainComponentFile(pluginDir);
+      const entryFileName = mainFilePath ? path.basename(mainFilePath) : 'Component.tsx';
+
       const bundledCode = await transformComponent({
         componentId: pluginId,
         code: rawCode,
+        pluginDir,
+        entryFile: entryFileName,
         externalPackages: [],
       });
 

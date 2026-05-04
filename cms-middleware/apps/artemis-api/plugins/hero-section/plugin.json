@@ -1,73 +1,57 @@
 {
+  "id": "hero-section",
   "name": "hero-section",
   "displayName": "Hero Banner",
   "version": "1.0.0",
   "description": "A classic hero section with title, subtitle and CTA area.",
   "author": "Matinsanei",
-  "icon": "Layout",
   "license": "MIT",
-  "category": "layout",
+  "type": "custom",
   "tags": ["layout", "hero"],
   "context": "client",
-  "entry": "Component.tsx",
-  "props": [
+  "actions": [],
+  "stateHooks": [],
+  "events": [],
+  "dependencies": [],
+  "envVariables": [],
+  "configSchema": [
     {
       "name": "title",
-      "type": "text",
-      "label": "Head line",
+      "type": "string",
+      "required": true,
       "defaultValue": "Welcome to Artemis",
-      "required": true
+      "description": "Head line"
     },
     {
       "name": "subtitle",
-      "type": "text",
-      "label": "Sub Headline",
+      "type": "string",
+      "required": true,
       "defaultValue": "Build faster with plugins.",
-      "required": true
+      "description": "Sub Headline"
     },
     {
       "name": "theme",
-      "type": "select",
-      "label": "Color Theme",
-      "defaultValue": "light",
+      "type": "string",
       "required": true,
-      "options": [
-        { "value": "light", "label": "Light Clean" },
-        { "value": "dark", "label": "Dark Mode" },
-        { "value": "brand", "label": "Brand Color" }
-      ]
+      "defaultValue": "light",
+      "description": "Color Theme",
+      "options": ["light", "dark", "brand"]
     },
     {
       "name": "align",
-      "type": "select",
-      "label": "Text Alignment",
-      "defaultValue": "center",
+      "type": "string",
       "required": true,
-      "options": [
-        { "value": "left", "label": "Left Aligned" },
-        { "value": "center", "label": "Centered" }
-      ]
+      "defaultValue": "center",
+      "description": "Text Alignment",
+      "options": ["left", "center"]
     }
   ],
-  "actions": [
-    {
-      "id": "render",
-      "name": "Render",
-      "description": "Renders the component",
-      "async": false,
-      "requiresAuth": false,
-      "context": "client",
-      "inputs": [
-        { "name": "title", "type": "string", "required": true, "defaultValue": "Welcome" },
-        { "name": "subtitle", "type": "string", "required": true, "defaultValue": "Build faster..." },
-        { "name": "theme", "type": "string", "required": true, "defaultValue": "light" },
-        { "name": "align", "type": "string", "required": true, "defaultValue": "center" }
-      ],
-      "output": { "name": "component", "type": "object", "required": true }
-    }
-  ],
-  "events": [],
-  "stateHooks": [],
-  "dependencies": [],
-  "envVariables": []
+  "hookExport": "useHeroSection",
+  "artemisVersion": "0.1.0",
+  "props": {
+    "title": "Welcome to Artemis",
+    "subtitle": "Build faster with plugins.",
+    "theme": "light",
+    "align": "center"
+  }
 }

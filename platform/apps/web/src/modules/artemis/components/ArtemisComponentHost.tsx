@@ -27,24 +27,48 @@ const ErrorBoundary: FC<{ message: string }> = ({ message }) => (
  * Extracts the component from the transpiled code
  */
 function extractComponentFromCode(code: string, React: any): any {
-  // Method 1: Try to find a function declaration and return it
+  // 🚀 مسیر سریع برای کدهای چلنجر
+  if (code.indexOf('__modules__') !== -1) {
+    try {
+      // چون خروجی چلنجر دیگر بک‌تیک یا ${ ندارد، نیاز به escape نیست
+      const wrapper = new Function('React', `
+        var module = { exports: {} };
+        var exports = {};
+        var defaultExport;
+        ${code}
+        return defaultExport || (module.exports && module.exports.default) || module.exports;
+      `);
+      const component = wrapper(React);
+      if (typeof component === 'function') {
+        console.log('[Artemis Host] Challenger fast path succeeded');
+        return component;
+      }
+    } catch (e) {
+      console.warn('[Artemis Host] Challenger fast path failed:', e);
+    }
+  }
+
+  // Method 1: پیدا کردن اولین function declaration
   const functionMatch = code.match(/function\s+(\w+)\s*\([^)]*\)\s*\{/);
   if (functionMatch) {
     const functionName = functionMatch[1];
-    // Create a wrapper that captures the function
-    const wrapper = new Function('React', `
-      ${code}
-      return ${functionName};
-    `);
     try {
+      // بدون escape – کد خروجی هر دو خط لوله امن است
+      const wrapper = new Function('React', `
+        ${code}
+        return ${functionName};
+      `);
       const result = wrapper(React);
-      if (typeof result === 'function') return result;
+      if (typeof result === 'function') {
+        console.log('[Artemis Host] Method 1 succeeded');
+        return result;
+      }
     } catch (e) {
       console.warn('Method 1 failed:', e);
     }
   }
 
-  // Method 2: Execute the code and look for anything that looks like a component
+  // Method 2: sandbox با module/exports/defaultExport
   const sandbox = {
     React,
     exports: {},
@@ -75,17 +99,19 @@ function extractComponentFromCode(code: string, React: any): any {
 
   try {
     const result = new Function(wrappedCode)();
-    if (typeof result === 'function') return result;
+    if (typeof result === 'function') {
+      console.log('[Artemis Host] Method 2 succeeded');
+      return result;
+    }
   } catch (e) {
     console.warn('Method 2 failed:', e);
   }
 
-  // Method 3: Eval the code and capture the last function
+  // Method 3: Proxy createElement برای گرفتن کامپوننت
   const tempFunctions: any[] = [];
   const originalCreateElement = React.createElement;
   
   try {
-    // Create a proxy to capture component creation
     (React as any).createElement = function(...args: any[]) {
       if (typeof args[0] === 'function') {
         tempFunctions.push(args[0]);
@@ -95,7 +121,6 @@ function extractComponentFromCode(code: string, React: any): any {
     
     const testWrapper = new Function('React', `
       ${code}
-      // Try to render a dummy to capture component
       try {
         if (typeof ConfigurableAlert === 'function') return ConfigurableAlert;
         if (typeof defaultExport === 'function') return defaultExport;
@@ -104,7 +129,10 @@ function extractComponentFromCode(code: string, React: any): any {
     `);
     
     const result = testWrapper(React);
-    if (typeof result === 'function') return result;
+    if (typeof result === 'function') {
+      console.log('[Artemis Host] Method 3 succeeded');
+      return result;
+    }
     if (tempFunctions.length > 0) return tempFunctions[0];
   } catch (e) {
     console.warn('Method 3 failed:', e);
@@ -134,25 +162,21 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
     }
 
     console.log(`[Artemis Host] Loading ${componentId}, code length: ${initialCode.length}`);
-    console.log(`[Artemis Host] Code preview: ${initialCode.substring(0, 200)}...`);
 
     try {
-      // Decode if base64
       let decodedJs = initialCode;
       if (!initialCode.includes('function') && !initialCode.includes('export') && !initialCode.includes('React')) {
         try {
           decodedJs = atob(initialCode);
-          console.log(`[Artemis Host] Decoded from base64, new length: ${decodedJs.length}`);
         } catch {
           // not base64
         }
       }
 
-      // Extract the component using our smart extractor
       const component = extractComponentFromCode(decodedJs, React);
 
       if (!component) {
-        // Last resort: try to eval and hope it works
+        // Last resort (بدون escape)
         try {
           const factory = new Function('React', `
             "use strict";
@@ -171,11 +195,10 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         throw new Error(`Could not extract any component from the code`);
       }
 
-      console.log(`[Artemis Host] Successfully extracted component for ${componentId}`);
+      console.log(`[Artemis Host] Successfully extracted ${componentId}`);
       setDynamicComponent(() => component);
     } catch (err: any) {
       console.error(`Failed to load ${componentId}:`, err.message);
-      console.error(`Full error:`, err);
       setError(err.message || "Component failed to compile.");
     }
   }, [initialCode, componentId]);
@@ -185,7 +208,6 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   if (error) return <ErrorBoundary message={error} />;
   if (!DynamicComponent) return <LoadingSpinner />;
   
-  console.log(`[Artemis Host] Rendering ${componentId}`);
   return <DynamicComponent {...componentProps} />;
 };
 
