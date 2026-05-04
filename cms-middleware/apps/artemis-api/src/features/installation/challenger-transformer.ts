@@ -8,11 +8,38 @@ import { externalGlobals } from '../../config/challenger-globals';
 import { logger } from '../../config/logger';
 
 /**
+ * Helper: transform JSX children (used by both JSXElement and JSXFragment)
+ */
+function transformChildren(children: any[]): t.Expression[] {
+  return children
+    .map(child => {
+      if (t.isJSXText(child)) {
+        const text = child.value.replace(/\s+/g, ' ').trim();
+        return text ? t.stringLiteral(text) : t.nullLiteral();
+      }
+      if (t.isJSXExpressionContainer(child)) {
+        const expr = child.expression;
+        if (t.isJSXEmptyExpression(expr)) return t.nullLiteral();
+        return expr as t.Expression;
+      }
+      if (t.isJSXElement(child) || t.isJSXFragment(child)) {
+        return child as unknown as t.Expression;
+      }
+      if (t.isJSXSpreadChild(child)) return t.nullLiteral();
+      // Catch already-transformed expressions (e.g. CallExpression from previous passes)
+      if (t.isExpression(child)) return child;
+      return t.nullLiteral();
+    })
+    .filter(e => !t.isNullLiteral(e)) as t.Expression[];
+}
+
+/**
  * یک AST را درجا تغییر می‌دهد:
  * - importهای خارجی را حذف و متغیرهای global را تزریق می‌کند
  * - importهای محلی را به __artemis_require__ تبدیل می‌کند
  * - TypeScript type annotations را پاک می‌کند
  * - JSX را به React.createElement تبدیل می‌کند
+ * - JSX Fragments را به React.createElement(React.Fragment, ...) تبدیل می‌کند
  * - Template Literalها را به string concatenation تبدیل می‌کند
  * - Named exports را حذف می‌کند
  */
@@ -23,7 +50,7 @@ export function transformModule(
 ): t.File {
   logger.debug(`[Transformer] Transforming module: ${moduleId}`);
 
-  // پاس ۱: importهای خارجی
+  // ─── پاس ۱: importهای خارجی ─────────────────────────────────────────────
   traverse(ast, {
     ImportDeclaration(path) {
       const source = path.node.source.value;
@@ -84,7 +111,7 @@ export function transformModule(
     },
   });
 
-  // پاس ۲: importهای محلی → __artemis_require__
+  // ─── پاس ۲: importهای محلی → __artemis_require__ ────────────────────────
   traverse(ast, {
     ImportDeclaration(path) {
       const source = path.node.source.value;
@@ -130,7 +157,7 @@ export function transformModule(
     },
   });
 
-  // پاس ۳: حذف type annotations
+  // ─── پاس ۳: حذف type annotations ────────────────────────────────────────
   traverse(ast, {
     TSTypeAnnotation(path) { path.remove(); },
     TSPropertySignature(path) { path.remove(); },
@@ -152,12 +179,11 @@ export function transformModule(
   });
   logger.debug(`[Transformer] Stripped TypeScript types from module: ${moduleId}`);
 
-  // پاس ۴: تبدیل JSX
+  // ─── پاس ۴: تبدیل JSXElement ─────────────────────────────────────────────
   traverse(ast, {
     JSXElement(path) {
       const opening = path.node.openingElement;
       const tagName = opening.name;
-      const children = path.node.children;
 
       let tagExpr: t.Expression;
       if (t.isJSXIdentifier(tagName)) {
@@ -187,12 +213,14 @@ export function transformModule(
           } else if (t.isJSXExpressionContainer(attr.value)) {
             value = attr.value.expression as t.Expression;
           } else if (t.isStringLiteral(attr.value)) {
-            value = attr.value;
+            // Collapse whitespace to prevent multiline syntax errors
+            const rawText = attr.value.value;
+            const cleaned = rawText.replace(/\s+/g, ' ').trim();
+            value = t.stringLiteral(cleaned);
           } else {
             value = t.nullLiteral();
           }
-
-          // ✅ بررسی معتبر بودن نام به عنوان شناسهٔ جاوااسکریپت
+          // معتبر بودن نام به عنوان شناسهٔ جاوااسکریپت
           const isValidIdentifier = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name);
           const key = isValidIdentifier ? t.identifier(name) : t.stringLiteral(name);
           props.push(t.objectProperty(key, value));
@@ -201,29 +229,7 @@ export function transformModule(
         }
       });
 
-      // 🔄 تبدیل children (نسخه اصلاح‌شده)
-      const childElements: t.Expression[] = children
-        .map(child => {
-          if (t.isJSXText(child)) {
-            const text = child.value.replace(/\s+/g, ' ').trim();
-            if (!text) return t.nullLiteral();
-            return t.stringLiteral(text);
-          } else if (t.isJSXExpressionContainer(child)) {
-            const expr = child.expression;
-            if (t.isJSXEmptyExpression(expr)) {
-              return t.nullLiteral();
-            }
-            return expr as t.Expression;
-          } else if (t.isJSXElement(child)) {
-            return child as unknown as t.Expression;
-          } else if (t.isJSXFragment(child)) {
-            return t.nullLiteral();
-          } else if (t.isJSXSpreadChild(child)) {
-            return t.nullLiteral();
-          }
-          return t.nullLiteral();
-        })
-        .filter(e => !t.isNullLiteral(e)) as t.Expression[];
+      const childElements = transformChildren(path.node.children);
 
       const callArgs: t.Expression[] = [tagExpr, t.objectExpression(props)];
       if (childElements.length > 0) {
@@ -238,9 +244,28 @@ export function transformModule(
       );
     },
   });
+
+  // ─── پاس ۴-ب: تبدیل JSXFragment ────────────────────────────────────────
+  traverse(ast, {
+    JSXFragment(path) {
+      const childElements = transformChildren(path.node.children);
+      path.replaceWith(
+        t.callExpression(
+          t.memberExpression(t.identifier('React'), t.identifier('createElement')),
+          [
+            t.memberExpression(t.identifier('React'), t.identifier('Fragment')),
+            t.nullLiteral(),
+            ...childElements,
+          ]
+        )
+      );
+      logger.debug('[Transformer] Transformed JSX Fragment');
+    },
+  });
+
   logger.debug(`[Transformer] JSX transformed in module: ${moduleId}`);
 
-  // پاس ۵: تبدیل export default به module.exports
+  // ─── پاس ۵: تبدیل export default به module.exports ─────────────────────
   traverse(ast, {
     ExportDefaultDeclaration(path) {
       const decl = path.node.declaration;
@@ -265,7 +290,7 @@ export function transformModule(
     },
   });
 
-  // پاس ۶: حذف export از named exports (تا در new Function خطا ندهد)
+  // ─── پاس ۶: حذف export از named exports ─────────────────────────────────
   traverse(ast, {
     ExportNamedDeclaration(path) {
       if (path.node.declaration) {
@@ -276,7 +301,7 @@ export function transformModule(
     },
   });
 
-  // پاس ۷: تبدیل Template Literalها به String Concatenation
+  // ─── پاس ۷: تبدیل Template Literalها به String Concatenation ─────────────
   traverse(ast, {
     TemplateLiteral(path) {
       const quasis = path.node.quasis;
@@ -298,13 +323,12 @@ export function transformModule(
       path.replaceWith(result);
     },
   });
-    // پاس ۸: تبدیل defaultExport = X به module.exports = { default: X }
-  // (برای سازگاری با پلاگین‌های قدیمی که فقط defaultExport داشتند)
+
+  // ─── پاس ۸: تبدیل defaultExport = X به module.exports = { default: X } ──
   let hasModuleExports = false;
   traverse(ast, {
     ExpressionStatement(path) {
       const expr = path.node.expression;
-      // بررسی اینکه آیا module.exports = ... وجود دارد؟
       if (
         t.isAssignmentExpression(expr) &&
         t.isMemberExpression(expr.left) &&
@@ -328,7 +352,6 @@ export function transformModule(
           t.isIdentifier(expr.left) &&
           expr.left.name === 'defaultExport'
         ) {
-          // تبدیل به module.exports = { default: originalValue }
           const value = expr.right;
           path.replaceWith(
             t.expressionStatement(
