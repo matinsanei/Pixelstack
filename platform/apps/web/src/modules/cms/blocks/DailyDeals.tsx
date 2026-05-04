@@ -86,7 +86,6 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
       </div>
 
       <div className="flex items-center gap-4 mt-6">
-
         {/* Product image box – exact same style as HotDeals */}
         <div
           className="
@@ -131,9 +130,8 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
   const restDeals = useMemo(() => deals.slice(1), [deals]);
 
   return (
-    <section className="w-full py-8 my-6">
-      <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
-
+    <section className="w-full py-8 my-6 overflow-visible">
+      <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 overflow-visible">
         {/* Header (same border style as HotDeals) */}
         <div className="flex items-center justify-between mb-8 border-r-4 border-rose-500 pr-3">
           <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
@@ -148,20 +146,20 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
           )}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 lg:gap-6 auto-rows-fr">
-
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 lg:gap-6 auto-rows-fr overflow-visible pt-2 pb-4">
           {/* Main Deal (big) */}
           {mainDeal && (
-            <div className="col-span-2 md:col-span-3 lg:col-span-2">
+            <div className="col-span-2 md:col-span-3 lg:col-span-2 relative z-20 hover:z-30 overflow-visible pt-2">
               <DealCard deal={mainDeal} />
             </div>
           )}
 
           {/* Other Deals */}
           {restDeals.map((d) => (
-            <DealCard key={d.id} deal={d} />
+            <div key={d.id} className="relative z-10 hover:z-20 overflow-visible pt-2">
+              <DealCard deal={d} />
+            </div>
           ))}
-
         </div>
       </div>
     </section>
