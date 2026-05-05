@@ -1,5 +1,8 @@
 // src/pages/plugin-dashboard/index.jsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import toast, { Toaster } from 'react-hot-toast';
 import { 
   fetchPlugins, 
   searchPlugins, 
@@ -12,8 +15,10 @@ import PluginDetailModal from '../../components/PluginDetailModal';
 import { Package, Database, Settings, RefreshCw, Trash2, AlertCircle } from 'lucide-react';
 
 export default function PluginDashboard() {
+  const navigate = useNavigate();
   const [plugins, setPlugins] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPlugin, setSelectedPlugin] = useState(null);
   const [filter, setFilter] = useState({ type: '', context: '' });
@@ -27,7 +32,12 @@ export default function PluginDashboard() {
   }, [searchTerm, filter]);
 
   async function loadPlugins() {
-    setLoading(true);
+    if (initialLoading) {
+      setInitialLoading(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
       let result;
       if (searchTerm) {
@@ -38,8 +48,9 @@ export default function PluginDashboard() {
       setPlugins(result);
     } catch (err) {
       console.error(err);
-      alert('Failed to load plugins');
+      toast.error('Failed to load plugins. Please try again.');
     } finally {
+      setInitialLoading(false);
       setLoading(false);
     }
   }
@@ -50,6 +61,7 @@ export default function PluginDashboard() {
       setStats(statsData);
     } catch (err) {
       console.error('Failed to load stats', err);
+      toast.error('Could not retrieve registry stats.');
     }
   }
 
@@ -59,9 +71,9 @@ export default function PluginDashboard() {
       await refreshRegistry();
       await loadPlugins();
       await loadStats();
-      alert('Registry refreshed successfully');
+      toast.success('Registry refreshed successfully.');
     } catch (err) {
-      alert('Failed to refresh registry: ' + err.message);
+      toast.error(`Refresh failed: ${err.message}`);
     } finally {
       setRefreshing(false);
     }
@@ -73,26 +85,32 @@ export default function PluginDashboard() {
       await loadPlugins();
       await loadStats();
       setShowDeleteConfirm(null);
-      alert('Plugin deleted from registry');
+      toast.success('Plugin deleted from registry.');
     } catch (err) {
-      alert('Failed to delete plugin: ' + err.message);
+      toast.error(`Delete failed: ${err.message}`);
     }
   };
 
   const handleInstallFromModal = (pluginId) => {
-    window.location.href = `/plugin-installer?pluginId=${pluginId}`;
+    navigate(`/plugin-installer?pluginId=${pluginId}`);
   };
 
-  const handleViewComponentVault = () => {
-    window.location.href = '/component-vault';
-  };
+  const handleViewComponentVault = () => navigate('/component-vault');
+  const handleViewSettings = () => navigate('/settings');
 
-  const handleViewSettings = () => {
-    window.location.href = '/settings';
-  };
+  const backendCount = useMemo(
+    () => plugins.filter(p => p.backend?.enabled).length,
+    [plugins]
+  );
+  const customCount = useMemo(
+    () => plugins.filter(p => p.type === 'custom').length,
+    [plugins]
+  );
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
+      <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
+
       {/* Header with Actions */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div className="flex items-center gap-3">
@@ -137,7 +155,7 @@ export default function PluginDashboard() {
           </button>
           
           <button
-            onClick={() => window.location.href = '/plugin-installer'}
+            onClick={() => navigate('/plugin-installer')}
             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
           >
             + Install New Plugin
@@ -156,15 +174,11 @@ export default function PluginDashboard() {
           <div className="text-sm text-gray-500 dark:text-gray-400">Verified</div>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
-          <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">
-            {plugins.filter(p => p.backend?.enabled).length}
-          </div>
+          <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">{backendCount}</div>
           <div className="text-sm text-gray-500 dark:text-gray-400">With Backend</div>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
-          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
-            {plugins.filter(p => p.type === 'custom').length}
-          </div>
+          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{customCount}</div>
           <div className="text-sm text-gray-500 dark:text-gray-400">Custom Plugins</div>
         </div>
       </div>
@@ -201,43 +215,62 @@ export default function PluginDashboard() {
         </select>
       </div>
 
-      {/* Plugin Grid */}
-      {loading ? (
-        <div className="flex justify-center items-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-        </div>
-      ) : plugins.length === 0 ? (
-        <div className="text-center py-20 text-gray-500 dark:text-gray-400">
-          <Package className="w-12 h-12 mx-auto mb-3 opacity-50" />
-          <p>No plugins found.</p>
-          <button
-            onClick={() => window.location.href = '/plugin-installer'}
-            className="mt-3 text-blue-600 hover:text-blue-700 text-sm"
-          >
-            Install your first plugin →
-          </button>
-        </div>
-      ) : (
+      {/* Loading indicator نازک (فقط هنگام بروزرسانی‌های بعدی) */}
+      {loading && plugins.length > 0 && (
+        <div className="w-full h-1 bg-blue-600 rounded-full mb-4 animate-pulse" />
+      )}
+
+      {/* Plugin Grid with motion animation for initial load */}
+      {initialLoading ? (
+        // Skeleton for first load – same heights as cards to prevent layout shift
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {plugins.map((plugin) => (
-            <PluginCard
-              key={plugin.id}
-              plugin={plugin}
-              onViewDetails={() => setSelectedPlugin(plugin)}
-              onDelete={(id) => setShowDeleteConfirm(id)}
-              
-            />
+          {[...Array(6)].map((_, i) => (
+            <div key={i} className="bg-gray-200 dark:bg-gray-700 rounded-xl h-48 animate-pulse" />
           ))}
         </div>
+      ) : (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+        >
+          {plugins.length === 0 ? (
+            <div className="text-center py-20 text-gray-500 dark:text-gray-400">
+              <Package className="w-12 h-12 mx-auto mb-3 opacity-50" />
+              <p>No plugins found.</p>
+              <button
+                onClick={() => navigate('/plugin-installer')}
+                className="mt-3 text-blue-600 hover:text-blue-700 text-sm"
+              >
+                Install your first plugin →
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {plugins.map((plugin) => (
+                <PluginCard
+                  key={plugin.id}
+                  plugin={plugin}
+                  onViewDetails={() => setSelectedPlugin(plugin)}
+                  onDelete={(id) => setShowDeleteConfirm(id)}
+                />
+              ))}
+            </div>
+          )}
+        </motion.div>
       )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4"
+          >
             <div className="flex items-center gap-3 text-red-600 mb-4">
               <AlertCircle className="w-6 h-6" />
-              <h3 className="text-lg font-semibold">Delete Plugin</h3>
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Delete Plugin</h3>
             </div>
             <p className="text-gray-600 dark:text-gray-300 mb-6">
               Are you sure you want to delete this plugin from the registry?<br />
@@ -246,7 +279,7 @@ export default function PluginDashboard() {
             <div className="flex justify-end gap-3">
               <button
                 onClick={() => setShowDeleteConfirm(null)}
-                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors text-gray-900 dark:text-white"
               >
                 Cancel
               </button>
@@ -258,7 +291,7 @@ export default function PluginDashboard() {
                 Delete Plugin
               </button>
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
 

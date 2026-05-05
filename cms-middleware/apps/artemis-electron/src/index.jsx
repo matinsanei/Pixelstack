@@ -1,7 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-// PixelStack SDUI version
-import App from "./App.pixelstack";
+import App from "./App"; // تغییر از App.pixelstack به App
 import "./styles/tailwind.css";
 import "./styles/index.css";
 

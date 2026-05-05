@@ -39,7 +39,10 @@
       "@artemis/core": ["../../packages/artemis-core"],
       "@artemis/canvas": ["../../packages/artemis-canvas"],
       "@artemis/codegen": ["../../packages/artemis-codegen"]
-    }
+    },
+
+    /* Vite types for import.meta.glob support */
+    "types": ["vite/client", "vitest/globals"]
   },
   "include": ["src/**/*", "electron/**/*"],
   "exclude": ["node_modules", "dist", "build"]
