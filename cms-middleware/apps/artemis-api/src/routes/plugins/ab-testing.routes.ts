@@ -25,10 +25,10 @@ abTestingRouter.get('/resolve', async (req: Request, res: Response) => {
     if (variantId === null) {
       return res.status(404).json({ error: 'Test not found or user not in traffic' });
     }
-    res.json({ success: true, variantId });
+    return res.json({ success: true, variantId });
   } catch (err: any) {
     logger.error({ err }, 'Failed to resolve A/B variant');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -44,10 +44,10 @@ abTestingRouter.get('/', async (req: Request, res: Response) => {
       pluginId as string,
       status as string
     );
-    res.json({ success: true, tests });
+    return res.json({ success: true, tests });
   } catch (err: any) {
     logger.error({ err }, 'Failed to fetch AB tests');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -72,10 +72,10 @@ abTestingRouter.post('/', async (req: Request, res: Response) => {
       startDate,
       endDate,
     });
-    res.status(201).json({ success: true, test: newTest });
+    return res.status(201).json({ success: true, test: newTest });
   } catch (err: any) {
     logger.error({ err }, 'Failed to create AB test');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -89,10 +89,10 @@ abTestingRouter.post('/:id/track', async (req: Request, res: Response) => {
     const { variantId, conversion } = req.body;
     if (!variantId) return res.status(400).json({ error: 'Missing variantId' });
     await abTestingService.track(id, variantId, conversion === true);
-    res.json({ success: true });
+    return res.json({ success: true });
   } catch (err: any) {
     logger.error({ err }, 'Failed to track');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -105,10 +105,10 @@ abTestingRouter.get('/:id/stats', async (req: Request, res: Response) => {
     const { id } = req.params;
     const stats = await abTestingService.getStats(id);
     if (!stats) return res.status(404).json({ error: 'Stats not found for this test' });
-    res.json({ success: true, stats });
+    return res.json({ success: true, stats });
   } catch (err: any) {
     logger.error({ err }, 'Failed to get stats');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -124,10 +124,10 @@ abTestingRouter.patch('/:id/status', async (req: Request, res: Response) => {
     const test = await abTestingService.getTest(id);
     if (!test) return res.status(404).json({ error: 'Test not found' });
     const updated = await abTestingService.updateTest(id, { status });
-    res.json({ success: true, test: updated });
+    return res.json({ success: true, test: updated });
   } catch (err: any) {
     logger.error({ err }, 'Failed to update test status');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -143,10 +143,10 @@ abTestingRouter.get('/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
     const { id } = req.params;
     const test = await abTestingService.getTest(id);
     if (!test) return res.status(404).json({ error: 'Test not found' });
-    res.json({ success: true, test });
+    return res.json({ success: true, test });
   } catch (err: any) {
     logger.error({ err }, 'Failed to get test');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -168,10 +168,10 @@ abTestingRouter.put('/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
       endDate,
     });
     if (!updated) return res.status(404).json({ error: 'Test not found' });
-    res.json({ success: true, test: updated });
+    return res.json({ success: true, test: updated });
   } catch (err: any) {
     logger.error({ err }, 'Failed to update test');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -184,10 +184,10 @@ abTestingRouter.delete('/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
     const { id } = req.params;
     const deleted = await abTestingService.deleteTest(id);
     if (!deleted) return res.status(404).json({ error: 'Test not found' });
-    res.json({ success: true });
+    return res.json({ success: true });
   } catch (err: any) {
     logger.error({ err }, 'Failed to delete test');
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 

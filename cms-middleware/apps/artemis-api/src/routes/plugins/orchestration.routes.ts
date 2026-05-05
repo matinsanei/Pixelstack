@@ -13,10 +13,10 @@ orchestrationRouter.post('/generate', async (req, res) => {
       return res.status(400).json({ error: 'Missing required fields: canvasState, projectId' });
     }
     const code = await logicInjector.generateComponentWithLogic(canvasState, projectId);
-    res.json({ success: true, code });
+    return res.json({ success: true, code });
   } catch (error: any) {
     logger.error({ error }, 'Failed to generate component');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -44,9 +44,9 @@ orchestrationRouter.post('/orchestration/analyze', async (req, res) => {
       projectId, componentId, pluginInstances, actionBindings, stateBindings
     );
     const report = orchestrationEngine.generateOrchestrationReport(context);
-    res.json({ success: true, context, report });
+    return res.json({ success: true, context, report });
   } catch (error: any) {
     logger.error({ error }, 'Failed to analyze orchestration');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });

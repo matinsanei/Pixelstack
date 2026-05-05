@@ -62,7 +62,7 @@ installationRouter.post('/install', async (req, res) => {
     const instance = await pluginRegistry.installPlugin(pluginId, projectId, config || {}, env || {}, variant);
     // Invalidate cache for this project
     await invalidateInstancesCache(projectId);
-    res.json({ success: true, instance });
+    return res.json({ success: true, instance });
   } catch (error: any) {
     logger.error({ 
       message: error?.message || String(error),
@@ -70,7 +70,7 @@ installationRouter.post('/install', async (req, res) => {
       pluginId: req.body.pluginId,
       projectId: req.body.projectId
     }, 'Failed to install plugin');
-    res.status(500).json({ error: error?.message || 'Internal server error' });
+    return res.status(500).json({ error: error?.message || 'Internal server error' });
   }
 });
 
@@ -85,14 +85,14 @@ installationRouter.delete('/install/:instanceId', async (req, res) => {
     await pluginRegistry.uninstallPlugin(instanceId);
     // Invalidate cache for the project
     await invalidateInstancesCache(instance.projectId);
-    res.json({ success: true, message: 'Plugin uninstalled successfully' });
+    return res.json({ success: true, message: 'Plugin uninstalled successfully' });
   } catch (error: any) {
     logger.error({ 
       message: error?.message || String(error),
       stack: error?.stack,
       instanceId: req.params.instanceId
     }, 'Failed to uninstall plugin');
-    res.status(500).json({ error: error?.message || 'Internal server error' });
+    return res.status(500).json({ error: error?.message || 'Internal server error' });
   }
 });
 
@@ -110,10 +110,10 @@ installationRouter.patch('/instances/:instanceId/toggle', async (req, res) => {
     instance.updatedAt = new Date().toISOString();
     // اگر persistence می‌خواهی، اینجا ذخیره کن
     await invalidateInstancesCache(instance.projectId);
-    res.json({ success: true, instance });
+    return res.json({ success: true, instance });
   } catch (error: any) {
     logger.error({ error, instanceId: req.params.instanceId }, 'Failed to toggle instance');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -144,14 +144,14 @@ installationRouter.get('/instances/:projectId', async (req, res) => {
 
     const instances = pluginRegistry.listPluginInstances(projectId, variant, undefined, true);
     await cacheService.set(cacheKey, instances, 300);
-    res.json({ success: true, instances, total: instances.length, variant, cached: false });
+    return res.json({ success: true, instances, total: instances.length, variant, cached: false });
   } catch (error: any) {
     logger.error({ 
       message: error?.message || String(error),
       stack: error?.stack,
       projectId: req.params.projectId
     }, 'Failed to list plugin instances');
-    res.status(500).json({ error: 'Failed to list plugin instances' });
+    return res.status(500).json({ error: 'Failed to list plugin instances' });
   }
 });
 
@@ -161,14 +161,14 @@ installationRouter.get('/instance/:instanceId', async (req, res) => {
     const { instanceId } = req.params;
     const instance = pluginRegistry.getPluginInstance(instanceId);
     if (!instance) return res.status(404).json({ error: 'Plugin instance not found' });
-    res.json({ success: true, instance });
+    return res.json({ success: true, instance });
   } catch (error: any) {
     logger.error({ 
       message: error?.message || String(error),
       stack: error?.stack,
       instanceId: req.params.instanceId
     }, 'Failed to get plugin instance');
-    res.status(500).json({ error: 'Failed to get plugin instance' });
+    return res.status(500).json({ error: 'Failed to get plugin instance' });
   }
 });
 
@@ -181,13 +181,13 @@ installationRouter.put('/instance/:instanceId/config', async (req, res) => {
     const instance = await pluginRegistry.updatePluginConfig(instanceId, config);
     // Invalidate cache for the project
     await invalidateInstancesCache(instance.projectId);
-    res.json({ success: true, instance });
+    return res.json({ success: true, instance });
   } catch (error: any) {
     logger.error({ 
       message: error?.message || String(error),
       stack: error?.stack,
       instanceId: req.params.instanceId
     }, 'Failed to update plugin config');
-    res.status(500).json({ error: error?.message || 'Internal server error' });
+    return res.status(500).json({ error: error?.message || 'Internal server error' });
   }
 });

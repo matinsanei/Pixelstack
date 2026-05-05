@@ -17,10 +17,10 @@ registryRouter.get('/', async (req, res) => {
     if (search) filters.search = search as string;
 
     const plugins = await pluginRegistry.listPlugins(filters);
-    res.json({ success: true, plugins, total: plugins.length });
+    return res.json({ success: true, plugins, total: plugins.length });
   } catch (error: any) {
     logger.error({ error }, 'Failed to list plugins');
-    res.status(500).json({ error: 'Failed to list plugins' });
+    return res.status(500).json({ error: 'Failed to list plugins' });
   }
 });
 
@@ -50,10 +50,10 @@ registryRouter.get('/:pluginId', async (req, res) => {
       }
     }
     if (!plugin) return res.status(404).json({ error: 'Plugin not found' });
-    res.json({ success: true, plugin });
+    return res.json({ success: true, plugin });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get plugin');
-    res.status(500).json({ error: 'Failed to get plugin' });
+    return res.status(500).json({ error: 'Failed to get plugin' });
   }
 });
 
@@ -65,10 +65,10 @@ registryRouter.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Missing required fields: manifest, sourceType, sourceUrl' });
     }
     const entry = await pluginRegistry.registerPlugin(manifest, sourceType, sourceUrl);
-    res.json({ success: true, plugin: entry });
+    return res.json({ success: true, plugin: entry });
   } catch (error: any) {
     logger.error({ error }, 'Failed to register plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -77,10 +77,10 @@ registryRouter.delete('/:pluginId', async (req, res) => {
   try {
     const { pluginId } = req.params;
     await pluginRegistry.unregisterPlugin(pluginId);
-    res.json({ success: true, message: 'Plugin unregistered successfully' });
+    return res.json({ success: true, message: 'Plugin unregistered successfully' });
   } catch (error: any) {
     logger.error({ error }, 'Failed to unregister plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -89,10 +89,10 @@ registryRouter.get('/search/:query', async (req, res) => {
   try {
     const { query } = req.params;
     const plugins = await pluginRegistry.searchPlugins(query);
-    res.json({ success: true, plugins, total: plugins.length });
+    return res.json({ success: true, plugins, total: plugins.length });
   } catch (error: any) {
     logger.error({ error }, 'Failed to search plugins');
-    res.status(500).json({ error: 'Failed to search plugins' });
+    return res.status(500).json({ error: 'Failed to search plugins' });
   }
 });
 
@@ -101,10 +101,10 @@ registryRouter.get('/:pluginId/versions', async (req, res) => {
   try {
     const { pluginId } = req.params;
     const versions = await pluginRegistry.getPluginVersions(pluginId);
-    res.json({ success: true, versions });
+    return res.json({ success: true, versions });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get plugin versions');
-    res.status(500).json({ error: 'Failed to get plugin versions' });
+    return res.status(500).json({ error: 'Failed to get plugin versions' });
   }
 });
 
@@ -112,10 +112,10 @@ registryRouter.get('/:pluginId/versions', async (req, res) => {
 registryRouter.get('/registry/stats', async (_req, res) => {
   try {
     const stats = pluginRegistry.getRegistryStats();
-    res.json({ success: true, stats });
+    return res.json({ success: true, stats });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get registry stats');
-    res.status(500).json({ error: 'Failed to get registry stats' });
+    return res.status(500).json({ error: 'Failed to get registry stats' });
   }
 });
 
@@ -124,10 +124,10 @@ registryRouter.post('/:pluginId/verify', async (req, res) => {
   try {
     const { pluginId } = req.params;
     await pluginRegistry.verifyPlugin(pluginId);
-    res.json({ success: true, message: 'Plugin verified successfully' });
+    return res.json({ success: true, message: 'Plugin verified successfully' });
   } catch (error: any) {
     logger.error({ error }, 'Failed to verify plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -138,9 +138,9 @@ registryRouter.post('/:pluginId/deprecate', async (req, res) => {
     const { message } = req.body;
     if (!message) return res.status(400).json({ error: 'Missing deprecation message' });
     await pluginRegistry.deprecatePlugin(pluginId, message);
-    res.json({ success: true, message: 'Plugin deprecated successfully' });
+    return res.json({ success: true, message: 'Plugin deprecated successfully' });
   } catch (error: any) {
     logger.error({ error }, 'Failed to deprecate plugin');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });

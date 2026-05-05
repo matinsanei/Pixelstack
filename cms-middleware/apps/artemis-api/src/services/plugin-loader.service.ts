@@ -255,6 +255,7 @@ export class PluginLoaderService {
         componentId: pluginId,
         code: rawCode,
         pluginDir,
+        componentCode: rawCode,
         entryFile: entryFileName,
         externalPackages: [],
       });

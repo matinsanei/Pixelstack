@@ -36,10 +36,10 @@ miscRouter.get('/live-registry', async (req, res) => {
       config: entry.manifest.config,
       icon: entry.manifest.icon || '🔌'
     }));
-    res.json({ success: true, plugins, count: plugins.length, timestamp: new Date().toISOString() });
+    return res.json({ success: true, plugins, count: plugins.length, timestamp: new Date().toISOString() });
   } catch (error: any) {
     logger.error({ error }, 'Failed to fetch live registry');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -51,7 +51,7 @@ miscRouter.post('/upload', upload.single('component'), async (req, res) => {
     const fileName = req.file.originalname;
     const fileContent = req.file.buffer.toString('utf-8');
     const result = await reversePluginService.processUploadedComponent(fileContent, fileName, { version, author, license });
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Component converted to plugin successfully',
       plugin: result.manifest,
@@ -59,7 +59,7 @@ miscRouter.post('/upload', upload.single('component'), async (req, res) => {
     });
   } catch (error: any) {
     logger.error({ error }, 'Failed to upload and process component');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -70,10 +70,10 @@ miscRouter.post('/parse', async (req, res) => {
     if (!componentCode) return res.status(400).json({ error: 'componentCode is required' });
     const metadata = await reversePluginService.parseComponentFromString(componentCode, 'Component.tsx');
     const manifest = reversePluginService.generatePluginManifest(metadata);
-    res.json({ success: true, message: 'Component parsed successfully', metadata, manifest });
+    return res.json({ success: true, message: 'Component parsed successfully', metadata, manifest });
   } catch (error: any) {
     logger.error({ error }, 'Failed to parse component');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -87,10 +87,10 @@ miscRouter.get('/categories', async (req, res) => {
       acc[cat].push({ id: plugin.id, name: plugin.manifest.displayName, version: plugin.manifest.version });
       return acc;
     }, {} as Record<string, any[]>);
-    res.json({ success: true, categories, totalCategories: Object.keys(categories).length, totalPlugins: plugins.length });
+    return res.json({ success: true, categories, totalCategories: Object.keys(categories).length, totalPlugins: plugins.length });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get categories');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -109,9 +109,9 @@ miscRouter.get('/search-live', async (req, res) => {
     }
     if (category && typeof category === 'string') plugins = plugins.filter(p => p.manifest.category === category);
     if (tag && typeof tag === 'string') plugins = plugins.filter(p => p.manifest.tags?.includes(tag));
-    res.json({ success: true, plugins, count: plugins.length, filters: { q, category, tag } });
+    return res.json({ success: true, plugins, count: plugins.length, filters: { q, category, tag } });
   } catch (error: any) {
     logger.error({ error }, 'Failed to search plugins');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });

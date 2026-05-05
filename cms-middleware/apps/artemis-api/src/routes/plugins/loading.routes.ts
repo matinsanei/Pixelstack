@@ -11,10 +11,10 @@ loadingRouter.post('/load/npm', async (req, res) => {
     const { packageName, version } = req.body;
     if (!packageName) return res.status(400).json({ error: 'Missing packageName' });
     const manifest = await pluginLoader.loadFromNPM(packageName, version);
-    res.json({ success: true, plugin: manifest });
+    return res.json({ success: true, plugin: manifest });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from NPM');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -24,10 +24,10 @@ loadingRouter.post('/load/github', async (req, res) => {
     const { repo, ref } = req.body;
     if (!repo) return res.status(400).json({ error: 'Missing repo' });
     const manifest = await pluginLoader.loadFromGitHub(repo, ref);
-    res.json({ success: true, plugin: manifest });
+    return res.json({ success: true, plugin: manifest });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from GitHub');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -37,10 +37,10 @@ loadingRouter.post('/load/strapi', async (req, res) => {
     const { pluginId } = req.body;
     if (!pluginId) return res.status(400).json({ error: 'Missing pluginId' });
     const manifest = await pluginLoader.loadFromStrapi(pluginId);
-    res.json({ success: true, plugin: manifest });
+    return res.json({ success: true, plugin: manifest });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from Strapi');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -50,10 +50,10 @@ loadingRouter.post('/load/local', async (req, res) => {
     const { manifestPath } = req.body;
     if (!manifestPath) return res.status(400).json({ error: 'Missing manifestPath' });
     const manifest = await pluginLoader.loadFromLocal(manifestPath);
-    res.json({ success: true, plugin: manifest });
+    return res.json({ success: true, plugin: manifest });
   } catch (error: any) {
     logger.error({ error }, 'Failed to load plugin from local filesystem');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -62,10 +62,10 @@ loadingRouter.post('/refresh-registry', async (req, res) => {
   try {
     await hotWatcherService.refreshRegistry();
     const plugins = await hotWatcherService.getAllPluginsFromCache();
-    res.json({ success: true, message: 'Plugin registry refreshed', count: plugins.length });
+    return res.json({ success: true, message: 'Plugin registry refreshed', count: plugins.length });
   } catch (error: any) {
     logger.error({ error }, 'Failed to refresh registry');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -73,9 +73,9 @@ loadingRouter.post('/refresh-registry', async (req, res) => {
 loadingRouter.get('/watcher/status', async (req, res) => {
   try {
     const status = hotWatcherService.getStatus();
-    res.json({ success: true, ...status, timestamp: new Date().toISOString() });
+    return res.json({ success: true, ...status, timestamp: new Date().toISOString() });
   } catch (error: any) {
     logger.error({ error }, 'Failed to get hot-watcher status');
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });

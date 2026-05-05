@@ -9,6 +9,7 @@ export interface TransformOptions {
   entryFile?: string;    // اسم فایل اصلی (مثلاً 'Component.tsx')
   pluginDir: string;     // مسیر پوشهٔ پلاگین (جایی که plugin.json هست)
   externalPackages?: string[]; // نادیده گرفته میشه (توی موتور جدید لازم نیست)
+  componentCode: string; 
 }
 
 export async function transformComponent(options: TransformOptions): Promise<string> {
