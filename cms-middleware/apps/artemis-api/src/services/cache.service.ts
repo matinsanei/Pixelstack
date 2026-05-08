@@ -162,20 +162,23 @@ class CacheService {
   /**
    * Set value in cache
    */
-  async set(key: string, value: any, ttlSeconds: number = 3600): Promise<void> {
-    if (!this.isConnected) {
-      logger.warn({ key }, 'Redis not connected, skipping cache set');
-      return;
-    }
-
-    try {
-      const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-      await this.client.setex(key, ttlSeconds, serialized);
-    } catch (error) {
-      logger.error({ error, key }, 'Cache set failed');
-      // Fail gracefully - don't throw
-    }
+ async set(key: string, value: any, ttlSeconds: number = 3600): Promise<void> {
+  if (!this.isConnected) {
+    logger.warn({ key }, 'Redis not connected, skipping cache set');
+    return;
   }
+
+  try {
+    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    if (ttlSeconds > 0) {
+      await this.client.setex(key, ttlSeconds, serialized);
+    } else {
+      await this.client.set(key, serialized);
+    }
+  } catch (error) {
+    logger.error({ error, key }, 'Cache set failed');
+  }
+}
 
   /**
    * Delete key from cache

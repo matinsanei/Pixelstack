@@ -1305,7 +1305,7 @@ services:
           cpus: '${ARTEMIS_API_CPU_RESERVE:-0.25}'
           memory: ${ARTEMIS_API_MEM_RESERVE:-128M}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3100/api/plugins/live-registry"]
+      test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -1315,8 +1315,6 @@ services:
       - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.pixelstack.cloud`)"
       - "traefik.http.routers.artemis-api.entrypoints=websecure"
       - "traefik.http.routers.artemis-api.tls=true"
-      
-
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
 
   artemis-frontend:

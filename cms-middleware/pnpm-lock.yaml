@@ -547,7 +547,7 @@ importers:
         version: 3.6.0(vite@5.0.0(@types/node@22.19.0)(terser@5.46.2))
       vitest:
         specifier: ^4.0.18
-        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@28.1.0)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8(vitest@4.0.8))(jiti@1.21.7)(jsdom@28.1.0)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
       wait-on:
         specifier: ^9.0.1
         version: 9.0.3
@@ -669,7 +669,7 @@ importers:
         version: 19.2.2(@types/react@19.2.4)
       '@vitest/ui':
         specifier: ^4.0.8
-        version: 4.0.8(vitest@4.0.8)
+        version: 4.0.8(vitest@4.0.18)
       jsdom:
         specifier: ^25.0.1
         version: 25.0.1
@@ -678,7 +678,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.0.8
-        version: 4.0.8(@types/debug@4.1.12)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@25.0.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@25.0.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
 
   packages/artemis-sdk:
     dependencies:
@@ -719,7 +719,7 @@ importers:
         version: 19.2.2(@types/react@19.2.4)
       '@vitest/ui':
         specifier: ^4.0.8
-        version: 4.0.8(vitest@4.0.8)
+        version: 4.0.8(vitest@4.0.18)
       jsdom:
         specifier: ^25.0.1
         version: 25.0.1
@@ -728,7 +728,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^4.0.8
-        version: 4.0.8(@types/debug@4.1.12)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@25.0.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
+        version: 4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@25.0.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
 
 packages:
 
@@ -973,6 +973,10 @@ packages:
 
   '@babel/runtime@7.28.4':
     resolution: {integrity: sha512-Q/N6JNWvIvPnLDvjlE1OUBLPQHH6l3CltCEsHIujp45zQUSSh8K+gHnaEX45yAT1nyngnINhvWtzN+Nb9D8RAQ==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/template@7.27.2':
+    resolution: {integrity: sha512-LPDZ85aEJyYSd18/DkjNh4/y1ntkE5KwUHWTiqgRxruuZL2F1yuHligVHLvcHY2vMHXttKFpJn6LwfI7cw7ODw==}
     engines: {node: '>=6.9.0'}
 
   '@babel/template@7.28.6':
@@ -7171,7 +7175,7 @@ snapshots:
       '@babel/helper-module-transforms': 7.28.3(@babel/core@7.28.5)
       '@babel/helpers': 7.28.4
       '@babel/parser': 7.29.0
-      '@babel/template': 7.28.6
+      '@babel/template': 7.27.2
       '@babel/traverse': 7.29.0
       '@babel/types': 7.29.0
       '@jridgewell/remapping': 2.3.5
@@ -7333,7 +7337,7 @@ snapshots:
 
   '@babel/helpers@7.28.4':
     dependencies:
-      '@babel/template': 7.28.6
+      '@babel/template': 7.27.2
       '@babel/types': 7.29.0
 
   '@babel/helpers@7.28.6':
@@ -7437,6 +7441,12 @@ snapshots:
       - supports-color
 
   '@babel/runtime@7.28.4': {}
+
+  '@babel/template@7.27.2':
+    dependencies:
+      '@babel/code-frame': 7.27.1
+      '@babel/parser': 7.29.0
+      '@babel/types': 7.29.0
 
   '@babel/template@7.28.6':
     dependencies:
@@ -13557,7 +13567,7 @@ snapshots:
       - tsx
       - yaml
 
-  vitest@4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@28.1.0)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1):
+  vitest@4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8(vitest@4.0.8))(jiti@1.21.7)(jsdom@28.1.0)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1):
     dependencies:
       '@vitest/expect': 4.0.18
       '@vitest/mocker': 4.0.18(vite@7.2.2(@types/node@22.19.0)(jiti@1.21.7)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1))
@@ -13597,32 +13607,32 @@ snapshots:
       - tsx
       - yaml
 
-  vitest@4.0.8(@types/debug@4.1.12)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@25.0.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1):
+  vitest@4.0.18(@opentelemetry/api@1.9.0)(@types/node@22.19.0)(@vitest/ui@4.0.8)(jiti@1.21.7)(jsdom@25.0.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1):
     dependencies:
-      '@vitest/expect': 4.0.8
-      '@vitest/mocker': 4.0.8(vite@7.2.2(@types/node@22.19.0)(jiti@1.21.7)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1))
-      '@vitest/pretty-format': 4.0.8
-      '@vitest/runner': 4.0.8
-      '@vitest/snapshot': 4.0.8
-      '@vitest/spy': 4.0.8
-      '@vitest/utils': 4.0.8
-      debug: 4.4.3(supports-color@5.5.0)
+      '@vitest/expect': 4.0.18
+      '@vitest/mocker': 4.0.18(vite@7.2.2(@types/node@22.19.0)(jiti@1.21.7)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1))
+      '@vitest/pretty-format': 4.0.18
+      '@vitest/runner': 4.0.18
+      '@vitest/snapshot': 4.0.18
+      '@vitest/spy': 4.0.18
+      '@vitest/utils': 4.0.18
       es-module-lexer: 1.7.0
       expect-type: 1.2.2
       magic-string: 0.30.21
+      obug: 2.1.1
       pathe: 2.0.3
       picomatch: 4.0.3
       std-env: 3.10.0
       tinybench: 2.9.0
-      tinyexec: 0.3.2
+      tinyexec: 1.0.2
       tinyglobby: 0.2.15
       tinyrainbow: 3.0.3
       vite: 7.2.2(@types/node@22.19.0)(jiti@1.21.7)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/debug': 4.1.12
+      '@opentelemetry/api': 1.9.0
       '@types/node': 22.19.0
-      '@vitest/ui': 4.0.8(vitest@4.0.8)
+      '@vitest/ui': 4.0.8(vitest@4.0.18)
       jsdom: 25.0.1
     transitivePeerDependencies:
       - jiti
@@ -13633,7 +13643,6 @@ snapshots:
       - sass-embedded
       - stylus
       - sugarss
-      - supports-color
       - terser
       - tsx
       - yaml
