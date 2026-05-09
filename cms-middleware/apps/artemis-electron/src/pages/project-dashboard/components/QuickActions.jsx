@@ -1,67 +1,54 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, FolderPlus, Upload, Download, Settings, FileCode2 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
 
-const QuickActions = ({ onCreate }) => {
-  const navigate = useNavigate();
-  
-  const actions = [
-    { 
-      id: 'new', 
-      icon: Plus, 
-      label: 'New Project', 
-      color: 'bg-blue-500',
-      onClick: onCreate
-    },
-    { 
-      id: 'import', 
-      icon: Upload, 
-      label: 'Import Project', 
-      color: 'bg-green-500',
-      onClick: () => console.log('Import project')
-    },
-    { 
-      id: 'template', 
-      icon: FileCode2, 
-      label: 'Browse Templates', 
-      color: 'bg-amber-500',
-      onClick: () => navigate('/template-gallery')
-    },
-    { 
-      id: 'settings', 
-      icon: Settings, 
-      label: 'Settings', 
-      color: 'bg-cyan-500',
-      onClick: () => navigate('/settings')
-    }
-  ];
+const projects = [
+  { id: 1, name: 'E-Commerce', components: 156, lastDeploy: '2 hours ago', status: 'healthy' },
+  { id: 2, name: 'Admin Panel', components: 89, lastDeploy: '1 day ago', status: 'healthy' },
+  { id: 3, name: 'Marketing Site', components: 42, lastDeploy: '3 hours ago', status: 'warning' },
+];
 
+export default function ActiveProjects() {
   return (
-    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
-      <h3 className="text-xs font-semibold text-slate-900 dark:text-white mb-2">
-        Quick Actions
-      </h3>
-      <div className="space-y-1.5">
-        {actions.map((action) => {
-          const Icon = action.icon;
-          return (
-            <button
-              key={action.id}
-              onClick={action.onClick}
-              className="group w-full flex items-center gap-2 p-2 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-900 rounded transition-all"
-            >
-              <div className={`w-6 h-6 ${action.color} rounded flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform`}>
-                <Icon className="w-3.5 h-3.5 text-white" />
-              </div>
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                {action.label}
-              </span>
-            </button>
-          );
-        })}
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-6 shadow-xl"
+    >
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-xl font-bold text-[var(--color-foreground)]">Active Projects</h2>
+        <button className="text-sm text-blue-400 font-semibold hover:underline">View All →</button>
       </div>
-    </div>
+      <div className="space-y-4">
+        {projects.map(project => (
+          <motion.div
+            key={project.id}
+            whileHover={{ scale: 1.01 }}
+            className="flex items-center justify-between p-5 bg-[var(--color-muted)]/50 rounded-xl border border-[var(--color-border)] hover:shadow-lg transition-all"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                {project.name[0]}
+              </div>
+              <div>
+                <div className="font-bold text-[var(--color-foreground)]">{project.name}</div>
+                <div className="text-sm text-[var(--color-muted-foreground)]">
+                  {project.components} components · Last deploy: {project.lastDeploy}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className={`px-3 py-1.5 rounded-full text-xs font-bold ${
+                project.status === 'healthy'
+                  ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+                  : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300'
+              }`}>
+                {project.status}
+              </span>
+              <ArrowUpRight className="w-5 h-5 text-[var(--color-muted-foreground)] group-hover:text-blue-400 transition-colors" />
+            </div>
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
   );
-};
-
-export default QuickActions;
+}

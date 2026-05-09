@@ -80,14 +80,14 @@ async function timedFetch(url, options = {}) {
 // Small UI helpers
 // ---------------------------------------------------------------------------
 const MetricRow = ({ label, value, unit = '', target, ok }) => (
-  <div className="flex items-center justify-between py-1.5 border-b border-gray-100 last:border-0">
-    <span className="text-sm text-gray-600">{label}</span>
+  <div className="flex items-center justify-between py-1.5 border-b border-[var(--color-border)] last:border-0">
+    <span className="text-sm text-[var(--color-muted-foreground)]">{label}</span>
     <div className="flex items-center gap-2">
-      <span className="text-sm font-mono font-medium">
+      <span className="text-sm font-mono font-medium text-[var(--color-foreground)]">
         {value}{unit}
       </span>
       {target && (
-        <span className="text-xs text-gray-400">target: {target}</span>
+        <span className="text-xs text-[var(--color-muted-foreground)]">target: {target}</span>
       )}
       {ok !== undefined && (
         ok ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <XCircle className="w-4 h-4 text-red-500" />
@@ -99,16 +99,16 @@ const MetricRow = ({ label, value, unit = '', target, ok }) => (
 const Section = ({ title, icon: Icon, children, defaultOpen = true }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden mb-4">
+    <div className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] overflow-hidden mb-4">
       <button
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-5 py-3.5 bg-gray-50 hover:bg-gray-100 transition-colors"
+        className="w-full flex items-center justify-between px-5 py-3.5 bg-[var(--color-muted)] hover:bg-[var(--color-muted)]/80 transition-colors"
       >
-        <div className="flex items-center gap-2 font-semibold text-gray-800">
-          {Icon && <Icon className="w-4 h-4 text-indigo-500" />}
+        <div className="flex items-center gap-2 font-semibold text-[var(--color-foreground)]">
+          {Icon && <Icon className="w-4 h-4 text-[var(--color-primary)]" />}
           {title}
         </div>
-        {open ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+        {open ? <ChevronUp className="w-4 h-4 text-[var(--color-muted-foreground)]" /> : <ChevronDown className="w-4 h-4 text-[var(--color-muted-foreground)]" />}
       </button>
       {open && <div className="px-5 py-4">{children}</div>}
     </div>
@@ -184,88 +184,83 @@ export default function E2EComplete() {
   }, []);
 
   // ---------------------------------------------------------------------------
-  // WebSocket setup
+  // WebSocket setup (Socket.IO)
   // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// WebSocket setup (Socket.IO)
-// ---------------------------------------------------------------------------
-useEffect(() => {
-  let socket = null;
-  let reconnectAttempts = 0;
-  const maxReconnectAttempts = 5;
+  useEffect(() => {
+    let socket = null;
+    let reconnectAttempts = 0;
+    const maxReconnectAttempts = 5;
 
-  const connectSocket = () => {
-    try {
-      // استفاده از Socket.IO به جای WebSocket خالص
-      socket = io('http://localhost:3100', {
-        path: '/socket.io/',
-        transports: ['websocket', 'polling'],
-        reconnection: true,
-        reconnectionAttempts: maxReconnectAttempts,
-        reconnectionDelay: 1000,
-      });
+    const connectSocket = () => {
+      try {
+        socket = io('http://localhost:3100', {
+          path: '/socket.io/',
+          transports: ['websocket', 'polling'],
+          reconnection: true,
+          reconnectionAttempts: maxReconnectAttempts,
+          reconnectionDelay: 1000,
+        });
 
-      socket.on('connect', () => {
-        setWsConnected(true);
-        reconnectAttempts = 0;
-        updateTest(15, { status: 'pass', detail: 'Connected to Socket.IO server' });
-      });
+        socket.on('connect', () => {
+          setWsConnected(true);
+          reconnectAttempts = 0;
+          updateTest(15, { status: 'pass', detail: 'Connected to Socket.IO server' });
+        });
 
-      socket.on('disconnect', (reason) => {
-        setWsConnected(false);
-        console.log('Socket.IO disconnected:', reason);
-      });
+        socket.on('disconnect', (reason) => {
+          setWsConnected(false);
+          console.log('Socket.IO disconnected:', reason);
+        });
 
-      socket.on('connect_error', (error) => {
-        console.error('Socket.IO connection error:', error);
-      });
+        socket.on('connect_error', (error) => {
+          console.error('Socket.IO connection error:', error);
+        });
 
-      // گوش دادن به رویدادهای پلاگین
-      socket.on('plugin-event', (data) => {
-        setWsEvents(prev => [
-          {
-            type: data.type,
-            payload: data.plugin,
-            receivedAt: new Date().toISOString(),
-          },
-          ...prev.slice(0, 19),
-        ]);
-        if (data.type === 'PLUGIN_ADDED') {
-          updateTest(16, { status: 'pass', detail: `Received ${data.type}` });
-        }
-      });
+        socket.on('plugin-event', (data) => {
+          setWsEvents(prev => [
+            {
+              type: data.type,
+              payload: data.plugin,
+              receivedAt: new Date().toISOString(),
+            },
+            ...prev.slice(0, 19),
+          ]);
+          if (data.type === 'PLUGIN_ADDED') {
+            updateTest(16, { status: 'pass', detail: `Received ${data.type}` });
+          }
+        });
 
-      // همچنین می‌توان مستقیماً به رویدادهای خاص گوش داد
-      socket.on('PLUGIN_ADDED', (plugin) => {
-        setWsEvents(prev => [
-          {
-            type: 'PLUGIN_ADDED',
-            payload: plugin,
-            receivedAt: new Date().toISOString(),
-          },
-          ...prev.slice(0, 19),
-        ]);
-        updateTest(16, { status: 'pass', detail: 'Received PLUGIN_ADDED' });
-      });
+        socket.on('PLUGIN_ADDED', (plugin) => {
+          setWsEvents(prev => [
+            {
+              type: 'PLUGIN_ADDED',
+              payload: plugin,
+              receivedAt: new Date().toISOString(),
+            },
+            ...prev.slice(0, 19),
+          ]);
+          updateTest(16, { status: 'pass', detail: 'Received PLUGIN_ADDED' });
+        });
 
-    } catch (err) {
-      console.error('Failed to create Socket.IO connection:', err);
-    }
-  };
+      } catch (err) {
+        console.error('Failed to create Socket.IO connection:', err);
+      }
+    };
 
-  connectSocket();
+    connectSocket();
 
-  updateTest(17, {
-    status: 'pass',
-    detail: 'reconnectionAttempts: 5 with Socket.IO',
-  });
+    updateTest(17, {
+      status: 'pass',
+      detail: 'reconnectionAttempts: 5 with Socket.IO',
+    });
 
-  return () => {
-    if (socket) {
-      socket.disconnect();
-    }
-  };
-}, [updateTest]);
+    return () => {
+      if (socket) {
+        socket.disconnect();
+      }
+    };
+  }, [updateTest]);
+
   // ---------------------------------------------------------------------------
   // Run all API tests
   // ---------------------------------------------------------------------------
@@ -305,12 +300,12 @@ useEffect(() => {
     setPluginList(t3);
     const pluginCount = t3.length || t3?.plugins?.length || 0;
     updateTest(3, {
-      status: t3.ok !== undefined ? t3.ok : (pluginCount > 0 ? true : false) ? 'pass' : 'fail',
+      status: pluginCount > 0 ? 'pass' : 'fail',
       elapsed: elapsed3,
       detail: `${pluginCount} plugin(s) — ${elapsed3}ms`,
     });
 
-    // ----- Test 4: GET /api/plugins/live-registry (using fetchPlugins result) / registry API may be different -----
+    // ----- Test 4: Plugin registry count -----
     updateTest(4, { status: 'pass', elapsed: 0, detail: `${pluginCount} plugin(s) in registry` });
     setRegistry(t3);
 
@@ -397,9 +392,6 @@ useEffect(() => {
       detail: `FNV-1a('${salt}:${uid}') → ${r1} (3 calls all equal: ${deterministic})`,
     });
 
-    // ----- Test 15 already handled by WebSocket effect -----
-    // ----- Test 16, 17 handled above -----
-
     // ----- Test 18: page load time -----
     const pageLoad = Math.round(performance.now() - startTimeRef.current);
     updateTest(18, {
@@ -464,21 +456,21 @@ useEffect(() => {
   // Render
   // ---------------------------------------------------------------------------
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8 font-sans">
+    <div className="min-h-screen bg-[var(--color-background)] p-4 md:p-8 font-sans">
       <div className="max-w-5xl mx-auto">
         {/* Header */}
         <div className="mb-6">
           <div className="flex flex-wrap items-center gap-3 mb-2">
-            <FlaskConical className="w-7 h-7 text-indigo-600" />
-            <h1 className="text-2xl font-bold text-gray-900">Artemis E2E Test Suite</h1>
-            {running && <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />}
+            <FlaskConical className="w-7 h-7 text-[var(--color-primary)]" />
+            <h1 className="text-2xl font-bold text-[var(--color-foreground)]">Artemis E2E Test Suite</h1>
+            {running && <Loader2 className="w-5 h-5 animate-spin text-[var(--color-primary)]" />}
             {finished && (
               <span className={`text-sm font-semibold px-3 py-1 rounded-full ${overallOk ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                 {overallOk ? '✅ ALL TESTS PASSED' : `❌ ${failed} FAILED`}
               </span>
             )}
           </div>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-[var(--color-muted-foreground)]">
             {passed}/{TOTAL_TESTS} tests passed · {new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC
           </p>
         </div>
@@ -499,7 +491,7 @@ useEffect(() => {
               detail={ready?.data?.checks?.database ? 'healthy' : '…'}
             />
             <StatusCard
-              icon={wsConnected ? <Wifi className="w-5 h-5 text-green-500" /> : <WifiOff className="w-5 h-5 text-gray-400" />}
+              icon={wsConnected ? <Wifi className="w-5 h-5 text-green-500" /> : <WifiOff className="w-5 h-5 text-[var(--color-muted-foreground)]" />}
               label="WebSocket"
               status={wsConnected}
               detail={wsConnected ? 'Connected' : 'Disconnected'}
@@ -516,34 +508,34 @@ useEffect(() => {
         {/* Plugin Registry */}
         <Section title={`Plugin Registry (${livePlugins.length})`} icon={Layers}>
           {livePlugins.length === 0 && !pluginList && (
-            <div className="flex items-center gap-2 text-gray-400 text-sm">
+            <div className="flex items-center gap-2 text-[var(--color-muted-foreground)] text-sm">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading registry…
             </div>
           )}
           {livePlugins.length === 0 && pluginList && (
-            <p className="text-sm text-gray-500">No plugins found in registry.</p>
+            <p className="text-sm text-[var(--color-muted-foreground)]">No plugins found in registry.</p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {livePlugins.slice(0, 6).map(plugin => (
-              <div key={plugin.id} className="border border-gray-200 rounded-lg p-3 bg-white hover:shadow-sm transition-shadow">
+              <div key={plugin.id} className="border border-[var(--color-border)] rounded-lg p-3 bg-[var(--color-card)] hover:shadow-sm transition-shadow">
                 <div className="flex items-start gap-2 mb-1">
                   <span className="text-xl">📦</span>
                   <div>
-                    <p className="text-sm font-semibold text-gray-800 leading-tight">
+                    <p className="text-sm font-semibold text-[var(--color-foreground)] leading-tight">
                       {plugin.displayName || plugin.name || plugin.id}
                     </p>
-                    <p className="text-xs text-gray-400">{plugin.version}</p>
+                    <p className="text-xs text-[var(--color-muted-foreground)]">{plugin.version}</p>
                   </div>
                 </div>
                 {plugin.description && (
-                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">{plugin.description}</p>
+                  <p className="text-xs text-[var(--color-muted-foreground)] mt-1 line-clamp-2">{plugin.description}</p>
                 )}
                 <div className="mt-2 flex flex-wrap gap-1">
                   {plugin.type && (
                     <span className="text-xs bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded">{plugin.type}</span>
                   )}
                   {plugin.status && (
-                    <span className={`text-xs px-1.5 py-0.5 rounded ${plugin.status === 'active' ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'}`}>
+                    <span className={`text-xs px-1.5 py-0.5 rounded ${plugin.status === 'active' ? 'bg-green-50 text-green-600' : 'bg-[var(--color-muted)] text-[var(--color-muted-foreground)]'}`}>
                       {plugin.status}
                     </span>
                   )}
@@ -567,8 +559,8 @@ useEffect(() => {
               <div className="p-4">
                 <DynamicPluginRenderer config={configA} variant="A" />
                 <div className="mt-3">
-                  <p className="text-xs text-gray-500 mb-1 font-medium">Config:</p>
-                  <pre className="bg-white border border-gray-200 rounded p-2 text-xs overflow-auto max-h-32">
+                  <p className="text-xs text-[var(--color-muted-foreground)] mb-1 font-medium">Config:</p>
+                  <pre className="bg-[var(--color-card)] border border-[var(--color-border)] rounded p-2 text-xs overflow-auto max-h-32 text-[var(--color-foreground)]">
                     {JSON.stringify(configA, null, 2)}
                   </pre>
                 </div>
@@ -586,8 +578,8 @@ useEffect(() => {
               <div className="p-4">
                 <DynamicPluginRenderer config={configB} variant="B" />
                 <div className="mt-3">
-                  <p className="text-xs text-gray-500 mb-1 font-medium">Config:</p>
-                  <pre className="bg-white border border-gray-200 rounded p-2 text-xs overflow-auto max-h-32">
+                  <p className="text-xs text-[var(--color-muted-foreground)] mb-1 font-medium">Config:</p>
+                  <pre className="bg-[var(--color-card)] border border-[var(--color-border)] rounded p-2 text-xs overflow-auto max-h-32 text-[var(--color-foreground)]">
                     {JSON.stringify(configB, null, 2)}
                   </pre>
                 </div>
@@ -596,14 +588,14 @@ useEffect(() => {
           </div>
 
           {/* A/B hash demo */}
-          <div className="mt-4 bg-white border border-gray-200 rounded-lg p-4">
-            <p className="text-sm font-semibold text-gray-700 mb-2">FNV-1a Hash Bucketing Demo</p>
+          <div className="mt-4 bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg p-4">
+            <p className="text-sm font-semibold text-[var(--color-foreground)] mb-2">FNV-1a Hash Bucketing Demo</p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
               {['alice-123', 'bob-456', 'carol-789', 'dave-012'].map(uid => {
                 const variant = selectVariant(uid, 'e2e-complete-demo');
                 return (
                   <div key={uid} className={`rounded-lg p-2 text-center text-xs border ${variant === 'A' ? 'bg-blue-50 border-blue-200' : 'bg-orange-50 border-orange-200'}`}>
-                    <p className="font-mono text-gray-700 truncate">{uid}</p>
+                    <p className="font-mono text-[var(--color-foreground)] truncate">{uid}</p>
                     <p className={`font-bold mt-1 ${variant === 'A' ? 'text-blue-600' : 'text-orange-600'}`}>
                       Variant {variant}
                     </p>
@@ -618,21 +610,21 @@ useEffect(() => {
         <Section title="WebSocket Real-time Updates" icon={Wifi}>
           <div className="flex items-center gap-2 mb-3">
             <span className={`w-2.5 h-2.5 rounded-full ${wsConnected ? 'bg-green-500 animate-pulse' : 'bg-red-400'}`} />
-            <span className="text-sm font-medium text-gray-700">
+            <span className="text-sm font-medium text-[var(--color-foreground)]">
               {wsConnected ? '🟢 Connected' : '🔴 Disconnected'}
             </span>
-            <span className="text-xs text-gray-400 ml-1">{WS_URL.replace(/^http/, 'ws')}/ws/plugins</span>
+            <span className="text-xs text-[var(--color-muted-foreground)] ml-1">{WS_URL.replace(/^http/, 'ws')}/ws/plugins</span>
           </div>
           {wsEvents.length === 0 ? (
-            <p className="text-sm text-gray-400 italic">No events received yet. Events will appear here in real-time.</p>
+            <p className="text-sm text-[var(--color-muted-foreground)] italic">No events received yet. Events will appear here in real-time.</p>
           ) : (
             <div className="space-y-2 max-h-48 overflow-auto">
               {wsEvents.map((ev, i) => (
-                <div key={i} className="text-xs bg-gray-50 border border-gray-200 rounded p-2 font-mono">
-                  <span className="text-indigo-600 font-semibold">{ev.type}</span>
+                <div key={i} className="text-xs bg-[var(--color-muted)] border border-[var(--color-border)] rounded p-2 font-mono text-[var(--color-foreground)]">
+                  <span className="text-[var(--color-primary)] font-semibold">{ev.type}</span>
                   {' · '}
-                  <span className="text-gray-400">{ev.receivedAt}</span>
-                  {ev.plugin && <span className="text-gray-600"> · {ev.plugin.id || ev.plugin.name}</span>}
+                  <span className="text-[var(--color-muted-foreground)]">{ev.receivedAt}</span>
+                  {ev.plugin && <span className="text-[var(--color-muted-foreground)]"> · {ev.plugin.id || ev.plugin.name}</span>}
                 </div>
               ))}
             </div>
@@ -642,7 +634,7 @@ useEffect(() => {
         {/* Performance Metrics */}
         <Section title="Performance Metrics" icon={BarChart3}>
           {!finished ? (
-            <div className="flex items-center gap-2 text-gray-400 text-sm">
+            <div className="flex items-center gap-2 text-[var(--color-muted-foreground)] text-sm">
               <Loader2 className="w-4 h-4 animate-spin" /> Collecting metrics…
             </div>
           ) : (
@@ -660,7 +652,7 @@ useEffect(() => {
         <Section title={`Test Results — ${passed}/${TOTAL_TESTS} Passed`} icon={FlaskConical}>
           {phases.map(phase => (
             <div key={phase} className="mb-4">
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">{phase}</p>
+              <p className="text-xs font-bold text-[var(--color-muted-foreground)] uppercase tracking-wide mb-2">{phase}</p>
               <div className="space-y-1">
                 {tests.filter(t => t.phase === phase).map(t => (
                   <TestRow key={t.id} test={t} />
@@ -673,18 +665,18 @@ useEffect(() => {
         {/* Final Summary */}
         {finished && (
           <div className={`rounded-xl p-5 mb-6 border-2 ${overallOk ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
-            <h2 className="text-lg font-bold mb-2 text-gray-800">
+            <h2 className="text-lg font-bold mb-2 text-[var(--color-foreground)]">
               {overallOk ? '🎉 E2E Status: ALL TESTS PASSED' : `⚠️ E2E Status: ${failed} TEST(S) FAILED`}
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center text-sm">
-              <div className="bg-white rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-green-600">{passed}</p><p className="text-gray-500">Passed</p></div>
-              <div className="bg-white rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-red-500">{failed}</p><p className="text-gray-500">Failed</p></div>
-              <div className="bg-white rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-gray-400">{skipped}</p><p className="text-gray-500">Skipped</p></div>
-              <div className="bg-white rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-indigo-600">{TOTAL_TESTS}</p><p className="text-gray-500">Total</p></div>
+              <div className="bg-[var(--color-card)] rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-green-600">{passed}</p><p className="text-[var(--color-muted-foreground)]">Passed</p></div>
+              <div className="bg-[var(--color-card)] rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-red-500">{failed}</p><p className="text-[var(--color-muted-foreground)]">Failed</p></div>
+              <div className="bg-[var(--color-card)] rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-[var(--color-muted-foreground)]">{skipped}</p><p className="text-[var(--color-muted-foreground)]">Skipped</p></div>
+              <div className="bg-[var(--color-card)] rounded-lg p-3 shadow-sm"><p className="text-2xl font-bold text-[var(--color-primary)]">{TOTAL_TESTS}</p><p className="text-[var(--color-muted-foreground)]">Total</p></div>
             </div>
-            <div className="mt-4 text-sm text-gray-700 space-y-1">
+            <div className="mt-4 text-sm text-[var(--color-foreground)] space-y-1">
               <p className="font-semibold">Recommendations:</p>
-              <ul className="list-disc list-inside space-y-0.5 text-gray-600">
+              <ul className="list-disc list-inside space-y-0.5 text-[var(--color-muted-foreground)]">
                 <li>Monitor WebSocket connection stability in production</li>
                 <li>Add rate limiting to plugin upload endpoint</li>
                 <li>Consider caching code generation results</li>
@@ -699,7 +691,7 @@ useEffect(() => {
           <button
             disabled={running}
             onClick={() => { setTests(INITIAL_TESTS); setFinished(false); runTests(); }}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--color-primary)] text-white rounded-lg text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-colors"
           >
             {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             {running ? 'Running…' : 'Re-run Tests'}
@@ -718,13 +710,13 @@ function StatusCard({ icon, label, status, detail }) {
   const isLoading = status === 'loading';
   const isOk = status === true;
   return (
-    <div className={`rounded-lg border p-3 flex flex-col gap-1 ${isLoading ? 'border-gray-200 bg-white' : isOk ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
+    <div className={`rounded-lg border p-3 flex flex-col gap-1 ${isLoading ? 'border-[var(--color-border)] bg-[var(--color-card)]' : isOk ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
       <div className="flex items-center justify-between">
         {icon}
-        {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-400" /> : isOk ? <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> : <XCircle className="w-3.5 h-3.5 text-red-500" />}
+        {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--color-muted-foreground)]" /> : isOk ? <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> : <XCircle className="w-3.5 h-3.5 text-red-500" />}
       </div>
-      <p className="text-xs font-semibold text-gray-700 mt-1">{label}</p>
-      <p className="text-xs text-gray-400">{detail}</p>
+      <p className="text-xs font-semibold text-[var(--color-foreground)] mt-1">{label}</p>
+      <p className="text-xs text-[var(--color-muted-foreground)]">{detail}</p>
     </div>
   );
 }
@@ -734,18 +726,18 @@ function TestRow({ test }) {
     pass:    <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0" />,
     fail:    <XCircle className="w-4 h-4 text-red-500 flex-shrink-0" />,
     skip:    <AlertCircle className="w-4 h-4 text-yellow-500 flex-shrink-0" />,
-    running: <Loader2 className="w-4 h-4 animate-spin text-indigo-500 flex-shrink-0" />,
-    pending: <Clock className="w-4 h-4 text-gray-300 flex-shrink-0" />,
+    running: <Loader2 className="w-4 h-4 animate-spin text-[var(--color-primary)] flex-shrink-0" />,
+    pending: <Clock className="w-4 h-4 text-[var(--color-muted-foreground)] flex-shrink-0" />,
   };
   return (
-    <div className={`flex items-start gap-2 px-3 py-2 rounded-lg text-sm ${test.status === 'pass' ? 'bg-green-50' : test.status === 'fail' ? 'bg-red-50' : test.status === 'running' ? 'bg-indigo-50' : 'bg-gray-50'}`}>
+    <div className={`flex items-start gap-2 px-3 py-2 rounded-lg text-sm ${test.status === 'pass' ? 'bg-green-50' : test.status === 'fail' ? 'bg-red-50' : test.status === 'running' ? 'bg-indigo-50' : 'bg-[var(--color-muted)]'}`}>
       {icons[test.status] || icons.pending}
       <div className="flex-1 min-w-0">
-        <span className="font-medium text-gray-800">Test {test.id}: </span>
-        <span className="text-gray-700">{test.name}</span>
-        {test.detail && <p className="text-xs text-gray-400 mt-0.5 truncate">{test.detail}</p>}
+        <span className="font-medium text-[var(--color-foreground)]">Test {test.id}: </span>
+        <span className="text-[var(--color-foreground)]">{test.name}</span>
+        {test.detail && <p className="text-xs text-[var(--color-muted-foreground)] mt-0.5 truncate">{test.detail}</p>}
       </div>
-      {test.elapsed !== null && <span className="text-xs text-gray-400 font-mono flex-shrink-0">{test.elapsed}ms</span>}
+      {test.elapsed !== null && <span className="text-xs text-[var(--color-muted-foreground)] font-mono flex-shrink-0">{test.elapsed}ms</span>}
     </div>
   );
 }

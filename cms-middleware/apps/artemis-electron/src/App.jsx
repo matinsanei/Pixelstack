@@ -1,6 +1,7 @@
+// src/App.jsx
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { useDarkMode } from './hooks/useDarkMode';
+import { useTheme } from './hooks/useTheme'; // ✅ جایگزین useDarkMode
 import MainLayout from './layouts/MainLayout';
 import ErrorBoundary from './components/ErrorBoundary';
 import ScrollToTop from './components/ScrollToTop';
@@ -11,7 +12,7 @@ import Instructions from './pages/instructions';
 import QuickStart from './pages/quick-start';
 import ComponentPlayground from './pages/component-playground';
 import TemplateGallery from './pages/template-gallery';
-import Settings from './pages/settings'; // اصلاح شد
+import Settings from './pages/settings';
 import PluginDashboard from './pages/plugin-dashboard';
 import PluginInstaller from './pages/plugin-installer';
 import ComponentVault from './pages/component-vault';
@@ -27,7 +28,8 @@ import PreviewMode from './pages/preview-mode';
 import NotFound from './pages/NotFound';
 
 function App() {
-  const { isDarkMode, toggleDarkMode } = useDarkMode();
+  // ✅ استفاده از useTheme به جای useDarkMode
+  const { isDarkMode, toggleDarkMode } = useTheme();
 
   return (
     <Router>

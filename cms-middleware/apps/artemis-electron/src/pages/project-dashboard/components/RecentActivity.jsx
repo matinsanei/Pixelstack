@@ -1,46 +1,33 @@
-import React from 'react';
-import { Clock } from 'lucide-react';
+import { motion } from 'framer-motion';
 
-const RecentActivity = ({ activities }) => {
+const activities = [
+  { id: 1, title: 'Production deployment completed', time: '2 min ago', status: 'success' },
+  { id: 2, title: 'A/B Test "Homepage Hero" winning', time: '15 min ago', status: 'info' },
+  { id: 3, title: '3 new errors detected in API', time: '1 hour ago', status: 'warning' },
+];
+
+export default function RecentActivity() {
   return (
-    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
-      <div className="flex items-center gap-1.5 mb-2">
-        <Clock className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
-        <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
-          Recent Activity
-        </h3>
-      </div>
+    <div className="mt-4 pt-4 border-t border-[var(--color-border)]">
+      <h3 className="text-sm font-semibold text-[var(--color-foreground)] mb-3">Recent Activity</h3>
       <div className="space-y-2">
-        {activities.length === 0 ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-3">
-            No recent activity
-          </p>
-        ) : (
-          activities.map((activity) => {
-            const Icon = activity.icon;
-            return (
-              <div key={activity.id} className="flex gap-2">
-                <div className={`w-6 h-6 rounded flex items-center justify-center shrink-0 bg-slate-100 dark:bg-slate-900`}>
-                  <Icon className={`w-3 h-3 ${activity.color}`} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs text-slate-900 dark:text-white font-medium truncate">
-                    {activity.project}
-                  </p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-400 truncate">
-                    {activity.action}
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-500">
-                    {activity.time}
-                  </p>
-                </div>
-              </div>
-            );
-          })
-        )}
+        {activities.map(activity => (
+          <motion.div
+            key={activity.id}
+            whileHover={{ scale: 1.01 }}
+            className="flex items-start gap-2 p-2 bg-[var(--color-muted)]/50 rounded-lg hover:bg-[var(--color-muted)] transition-all"
+          >
+            <div className={`w-1.5 h-1.5 rounded-full mt-1.5 ${
+              activity.status === 'success' ? 'bg-green-400' :
+              activity.status === 'warning' ? 'bg-yellow-400' : 'bg-blue-400'
+            }`} />
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-medium text-[var(--color-foreground)] truncate">{activity.title}</div>
+              <div className="text-xs text-[var(--color-muted-foreground)]">{activity.time}</div>
+            </div>
+          </motion.div>
+        ))}
       </div>
     </div>
   );
-};
-
-export default RecentActivity;
+}
