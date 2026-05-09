@@ -1,10 +1,11 @@
 // src/App.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { useTheme } from './hooks/useTheme'; // ✅ جایگزین useDarkMode
+import { useTheme } from './hooks/useTheme';
 import MainLayout from './layouts/MainLayout';
 import ErrorBoundary from './components/ErrorBoundary';
 import ScrollToTop from './components/ScrollToTop';
+import SplashScreen from './components/SplashScreen'; // ← splash جدید
 
 // تمام صفحات
 import ProjectDashboard from './pages/project-dashboard';
@@ -28,8 +29,12 @@ import PreviewMode from './pages/preview-mode';
 import NotFound from './pages/NotFound';
 
 function App() {
-  // ✅ استفاده از useTheme به جای useDarkMode
   const { isDarkMode, toggleDarkMode } = useTheme();
+  const [showSplash, setShowSplash] = useState(true);
+
+  if (showSplash) {
+    return <SplashScreen onComplete={() => setShowSplash(false)} />;
+  }
 
   return (
     <Router>
@@ -37,11 +42,8 @@ function App() {
         <ScrollToTop />
         <MainLayout toggleDarkMode={toggleDarkMode} isDarkMode={isDarkMode}>
           <Routes>
-            {/* Home */}
             <Route path="/" element={<ProjectDashboard />} />
             <Route path="/dashboard" element={<ProjectDashboard />} />
-
-            {/* Main pages */}
             <Route path="/instructions" element={<Instructions />} />
             <Route path="/quick-start" element={<QuickStart />} />
             <Route path="/playground" element={<ComponentPlayground />} />
@@ -52,8 +54,6 @@ function App() {
             <Route path="/component-vault" element={<ComponentVault />} />
             <Route path="/ab-testing" element={<ABTesting />} />
             <Route path="/e2e-complete" element={<E2EComplete />} />
-
-            {/* Editors */}
             <Route path="/visual-editor" element={<MainVisualEditor />} />
             <Route path="/visual-editor-live" element={<VisualEditorLive />} />
             <Route path="/main-visual-editor" element={<MainVisualEditor />} />
@@ -61,11 +61,7 @@ function App() {
             <Route path="/effect-editor" element={<EffectEditor />} />
             <Route path="/shader-editor" element={<ShaderEditor />} />
             <Route path="/node-editor" element={<NodeLogicEditor />} />
-
-            {/* Panels */}
             <Route path="/preview" element={<PreviewMode />} />
-
-            {/* Fallback */}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </MainLayout>
