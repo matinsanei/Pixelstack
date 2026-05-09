@@ -120,45 +120,53 @@ export default function ShoppingCartClient() {
   return (
     <div className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
       {/* HEADER */}
-      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-12 sm:pt-20 pb-4 sm:pb-3">
+      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-20 pb-4 sm:pb-3">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
           <div className="sm:hidden">
-            <div className="flex items-center justify-center mb-4">
-              <div className="p-2.5 bg-purple-100 dark:bg-purple-500/10 rounded-xl">
-                <Icon name="ShoppingCart" size={28} className="text-purple-600 dark:text-[#C084FC]" />
+            {/* کارت شیشه‌ای مینیمال برای عمق و انسجام */}
+            <div className="relative bg-white/70 dark:bg-[#141419]/70 backdrop-blur-md rounded-2xl border border-gray-200/80 dark:border-white/5 p-4 shadow-sm">
+              {/* ردیف اول: آیکون + تیتر */}
+              <div className="flex items-center gap-3 ">
+                <div className="p-2 bg-purple-100 dark:bg-purple-500/10 rounded-lg flex-shrink-0">
+                  <Icon name="ShoppingCart" size={24} className="text-purple-600 dark:text-[#C084FC]" />
+                </div>
+                <h1 className="text-xl font-extrabold tracking-tight text-gray-900 dark:text-[#E6E6E6] leading-tight">
+                  Shopping Cart
+                </h1>
               </div>
-            </div>
-            <h1 className="text-2xl font-black text-gray-900 dark:text-[#E6E6E6] text-center mb-3">
-              Shopping Cart
-            </h1>
-            {!isCartEmpty && (
-              <>
-                <div className="flex items-center justify-center gap-2 mb-4">
-                  <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-3 py-1.5 rounded-full border border-purple-200 dark:border-white/5">
-                    <Icon name="Package" size={14} className="text-purple-600 dark:text-[#C084FC]" />
-                    <span className="text-sm font-bold text-purple-700 dark:text-[#C084FC]">
-                      {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
-                    </span>
-                  </div>
-                  {savings > 0 && (
-                    <div className="flex items-center gap-1.5 bg-green-50 dark:bg-green-500/10 px-3 py-1.5 rounded-full border border-green-200 dark:border-green-500/20">
-                      <Icon name="Tag" size={14} className="text-green-600 dark:text-green-400" />
-                      <span className="text-sm font-bold text-green-700 dark:text-green-400">
-                        Save {formatPrice(savings)}
+
+              {!isCartEmpty && (
+                <>
+                  {/* نشان‌ها در یک سطر جمع‌وجور */}
+                  <div className="flex items-center justify-start gap-2 flex-wrap mb-3">
+                    <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-3 py-1.5 rounded-full border border-purple-200 dark:border-white/5">
+                      <Icon name="Package" size={14} className="text-purple-600 dark:text-[#C084FC]" />
+                      <span className="text-xs font-bold text-purple-700 dark:text-[#C084FC]">
+                        {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
                       </span>
                     </div>
-                  )}
-                </div>
-                <button
-                  onClick={handleClearCart}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20"
-                >
-                  <Icon name="Trash2" size={16} />
-                  Clear Cart
-                </button>
-              </>
-            )}
+                    {savings > 0 && (
+                      <div className="flex items-center gap-1.5 bg-green-50 dark:bg-green-500/10 px-3 py-1.5 rounded-full border border-green-200 dark:border-green-500/20">
+                        <Icon name="Tag" size={14} className="text-green-600 dark:text-green-400" />
+                        <span className="text-xs font-bold text-green-700 dark:text-green-400">
+                          Save {formatPrice(savings)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* دکمه Clear Cart با عرض کم و جایگذاری مناسب */}
+                  <button
+                    onClick={handleClearCart}
+                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20"
+                  >
+                    <Icon name="Trash2" size={16} />
+                    Clear Cart
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Desktop Layout */}
