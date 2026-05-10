@@ -1,5 +1,5 @@
 // src/features/installation/challenger-transformer.ts
-
+/*
 import _traverse from '@babel/traverse';
 const traverse = (typeof _traverse === 'function' ? _traverse : (_traverse as any).default) as typeof _traverse;
 
@@ -10,6 +10,7 @@ import { logger } from '../../config/logger';
 /**
  * Helper: transform JSX children (used by both JSXElement and JSXFragment)
  */
+/*
 function transformChildren(children: any[]): t.Expression[] {
   return children
     .map(child => {
@@ -43,6 +44,7 @@ function transformChildren(children: any[]): t.Expression[] {
  * - Template Literalها را به string concatenation تبدیل می‌کند
  * - Named exports را حذف می‌کند
  */
+/*
 export function transformModule(
   ast: t.File,
   moduleId: string,
@@ -369,4 +371,8 @@ export function transformModule(
   }
 
   return ast;
-}
+}*/
+// src/features/installation/challenger-transformer.ts
+// This file is now a thin re-export of the modular transform pipeline.
+// It exists solely for backward compatibility with existing imports.
+export { transformModule } from './transform/transform-pipeline';
