@@ -65,7 +65,7 @@ set_env_value() {
   local env_file="$PIXELSTACK_ROOT/.env"
   local key_escaped
   local value_escaped
-  key_escaped=$(printf '%s' "$key" | sed -e 's/[][\\/.*^$|]/\\&/g')
+  key_escaped=$(printf '%s' "$key" | sed -e 's/[][\\/.*^$]/\\&/g')
   value_escaped=$(printf '%s' "$value" | sed -e 's/[&\\/|]/\\&/g')
   if [ -f "$env_file" ]; then
     if grep -q "^${key_escaped}=" "$env_file"; then

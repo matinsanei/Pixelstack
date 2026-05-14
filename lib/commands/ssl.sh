@@ -4,6 +4,7 @@ ACME_TLS_REGEX='--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true'
 ACME_EMAIL_REGEX='--certificatesresolvers\.letsencrypt\.acme\.email='
 ACME_STORAGE_REGEX='--certificatesresolvers\.letsencrypt\.acme\.storage=/letsencrypt/acme.json'
 ACME_VOLUME_REGEX='\./traefik/letsencrypt:/letsencrypt'
+# این الگوها برای grep/sed استفاده می‌شوند و نقطه‌ها escape شده‌اند تا با مسیرهای واقعی match شوند.
 
 ssl_help() {
   echo -e "${WHITE}دستورات SSL:${NC}"
@@ -94,8 +95,8 @@ try:
     for cert in certs:
         domain = cert.get("domain", {}).get("main", "unknown")
         print(f"  دامنه: {domain}")
-except Exception:
-    print("  acme.json قابل خواندن نیست یا هنوز خالی است.")
+except Exception as exc:
+    print(f"  خطا در خواندن acme.json: {exc}")
 PY
   else
     log_warn "acme.json یافت نشد. Let's Encrypt هنوز فعال نشده است."

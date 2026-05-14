@@ -26,7 +26,7 @@ db_list_services() {
   if [ -f "$extra_file" ]; then
     while read -r service; do
       services+=("$service")
-    done < <(grep -E '^[[:space:]]*postgres-replica-[0-9]+:' "$extra_file" | awk -F: '{gsub(/ /, "", $1); print $1}' || true)
+    done < <(awk -F: '/^[[:space:]]*postgres-replica-[0-9]+:/ {gsub(/ /, "", $1); print $1}' "$extra_file")
   fi
   printf "%s\n" "${services[@]}" | awk '!seen[$0]++'
 }
@@ -153,7 +153,7 @@ database_replica_add() {
     slot="replica_slot"
   fi
 
-  python3 - <<PY
+  if ! python3 - <<PY
 from pathlib import Path
 
 path = Path("${replica_file}")
@@ -219,6 +219,10 @@ if volume_key not in new_content:
 
 path.write_text("\n".join(new_content) + "\n")
 PY
+  then
+    log_error "به‌روزرسانی فایل docker-compose.replicas.yml ناموفق بود."
+    return 1
+  fi
 
   log_success "سرویس replica به فایل docker-compose.replicas.yml اضافه شد."
   log_info "در حال راه‌اندازی ${service}..."

@@ -21,7 +21,7 @@ security_regen_auth() {
   local new_hash
   new_hash=$(openssl passwd -apr1 "$new_pass")
   local safe_hash
-  safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&|\\/]/\\&/g')
+  safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&\\/]/\\&/g')
   local middleware_file="$PIXELSTACK_ROOT/traefik/middlewares.yml"
   require_file "$middleware_file"
   sed -i "s|\"admin:\\\$apr1\\\$[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
@@ -49,7 +49,7 @@ security_change_password() {
   fi
   local user_file="$PIXELSTACK_ROOT/authelia/users_database.yml"
   require_file "$user_file"
-  python3 - <<PY
+  if ! python3 - <<PY
 import re
 from pathlib import Path
 
@@ -62,6 +62,10 @@ replacement = rf"\\1\"{new_hash}\""
 new_content = re.sub(pattern, replacement, content, flags=re.MULTILINE)
 path.write_text(new_content)
 PY
+  then
+    log_error "به‌روزرسانی فایل کاربران Authelia ناموفق بود."
+    return 1
+  fi
   log_success "رمز کاربر ${username} تغییر کرد."
 }
 
