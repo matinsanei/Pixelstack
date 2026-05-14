@@ -36,7 +36,7 @@ db_query() {
   local query="$2"
   db_env_defaults
   docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" \
-    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$query" 2>/dev/null | tr -d '\r\n'
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$query" 2>/dev/null | head -n 1 | tr -d '\r\n'
 }
 
 database_failover_status() {
@@ -94,6 +94,9 @@ database_failover_simulate() {
   log_success "Replica-1 ارتقا یافت."
 
   log_info "به‌روزرسانی DNS داخلی شبکه برای postgres-primary..."
+  if docker_container_exists "$primary_container"; then
+    docker network disconnect pixelstack-network "$primary_container" >/dev/null 2>&1 || true
+  fi
   docker network disconnect pixelstack-network "$replica_container" >/dev/null 2>&1 || true
   docker network connect --alias postgres-primary pixelstack-network "$replica_container"
 
@@ -157,7 +160,10 @@ database_replica_add() {
 from pathlib import Path
 
 path = Path("${replica_file}")
-content = path.read_text().splitlines()
+try:
+    content = path.read_text().splitlines()
+except Exception as exc:
+    raise SystemExit(f"خواندن فایل ناموفق بود: {exc}")
 
 service_block = [
     "",
@@ -217,7 +223,10 @@ volume_key = f"  postgres_replica_{index}_data:"
 if volume_key not in new_content:
     new_content.append(volume_key)
 
-path.write_text("\n".join(new_content) + "\n")
+try:
+    path.write_text("\n".join(new_content) + "\n")
+except Exception as exc:
+    raise SystemExit(f"نوشتن فایل ناموفق بود: {exc}")
 PY
   then
     log_error "به‌روزرسانی فایل docker-compose.replicas.yml ناموفق بود."

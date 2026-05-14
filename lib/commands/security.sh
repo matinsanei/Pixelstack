@@ -24,7 +24,7 @@ security_regen_auth() {
   safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&\\/]/\\&/g')
   local middleware_file="$PIXELSTACK_ROOT/traefik/middlewares.yml"
   require_file "$middleware_file"
-  sed -i "s|\"admin:\\\$apr1\\\$[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
+  sed -i "s|\"admin:[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
   set_env_value "MONITOR_ADMIN_PASS" "$new_pass"
   log_success "رمز BasicAuth به‌روزرسانی شد."
   log_info "کاربر: admin"
@@ -60,6 +60,8 @@ new_hash = "${new_hash}"
 pattern = rf"(^[ \t]*{re.escape(username)}:\n(?:.*\n)*?^[ \t]*password: )\"[^\"]+\""
 replacement = rf"\\1\"{new_hash}\""
 new_content = re.sub(pattern, replacement, content, flags=re.MULTILINE)
+if new_content == content:
+    raise SystemExit("الگوی کاربر پیدا نشد.")
 path.write_text(new_content)
 PY
   then
