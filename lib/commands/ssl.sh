@@ -28,10 +28,10 @@ ssl_enable_acme_lines() {
 
 ssl_disable_acme_lines() {
   local compose="$PIXELSTACK_ROOT/docker-compose.yml"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true"|#      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"|' "$compose"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.email=.*"|#      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@pixelstack.cloud}"|' "$compose"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.storage=.*"|#      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"|' "$compose"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"\./traefik/letsencrypt:/letsencrypt"|# - "./traefik/letsencrypt:/letsencrypt"|' "$compose"
+  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true"|# &|' "$compose"
+  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.email=.*"|# &|' "$compose"
+  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.storage=.*"|# &|' "$compose"
+  sed -i 's|^[[:space:]]*-[[:space:]]*"\./traefik/letsencrypt:/letsencrypt"|# &|' "$compose"
   sed -i '/entrypoints.websecure.http.tls.certresolver=letsencrypt/d' "$compose"
 }
 
@@ -69,6 +69,10 @@ ssl_check_certs() {
   local acme_file="$PIXELSTACK_ROOT/traefik/letsencrypt/acme.json"
   if [ -f "$acme_file" ]; then
     log_success "فایل acme.json وجود دارد."
+    if ! command -v python3 >/dev/null 2>&1; then
+      log_warn "python3 نصب نیست؛ امکان خواندن جزئیات گواهی وجود ندارد."
+      return 0
+    fi
     python3 - <<'PY'
 import json
 import os

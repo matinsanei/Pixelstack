@@ -16,7 +16,8 @@ db_env_defaults() {
 
 db_service_to_container() {
   local service="$1"
-  echo "pixelstack_${service//-/_}"
+  local prefix="${PIXELSTACK_CONTAINER_PREFIX:-pixelstack_}"
+  echo "${prefix}${service//-/_}"
 }
 
 db_list_services() {
@@ -35,7 +36,7 @@ db_query() {
   local query="$2"
   db_env_defaults
   docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" \
-    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$query" 2>/dev/null | tr -d '[:space:]'
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$query" 2>/dev/null | tr -d '\r\n'
 }
 
 database_failover_status() {
@@ -211,7 +212,7 @@ else:
 if "volumes:" not in new_content:
     new_content.append("volumes:")
 
-volume_key = f"  postgres_replica_${index}_data:"
+volume_key = f"  postgres_replica_{index}_data:"
 if volume_key not in new_content:
     new_content.append(volume_key)
 

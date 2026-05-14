@@ -20,9 +20,11 @@ security_regen_auth() {
   fi
   local new_hash
   new_hash=$(openssl passwd -apr1 "$new_pass")
+  local safe_hash
+  safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&|\\/]/\\&/g')
   local middleware_file="$PIXELSTACK_ROOT/traefik/middlewares.yml"
   require_file "$middleware_file"
-  sed -i "s|\"admin:\\\$apr1\\\$[^\"]*\"|\"admin:$new_hash\"|g" "$middleware_file"
+  sed -i "s|\"admin:\\\$apr1\\\$[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
   set_env_value "MONITOR_ADMIN_PASS" "$new_pass"
   log_success "رمز BasicAuth به‌روزرسانی شد."
   log_info "کاربر: admin"
@@ -53,8 +55,10 @@ from pathlib import Path
 
 path = Path("${user_file}")
 content = path.read_text()
-pattern = r"(  ${username}:\n(?:.*\n)*?    password: )\"[^\"]+\""
-replacement = r"\\1\"${new_hash}\""
+username = "${username}"
+new_hash = "${new_hash}"
+pattern = rf"(  {re.escape(username)}:\n(?:.*\n)*?    password: )\"[^\"]+\""
+replacement = rf"\\1\"{new_hash}\""
 new_content = re.sub(pattern, replacement, content, flags=re.MULTILINE)
 path.write_text(new_content)
 PY
