@@ -26,7 +26,7 @@ db_list_services() {
   if [ -f "$extra_file" ]; then
     while read -r service; do
       services+=("$service")
-    done < <(grep -E '^[[:space:]]+postgres-replica-[0-9]+:' "$extra_file" | awk -F: '{gsub(/ /, "", $1); print $1}' || true)
+    done < <(grep -E '^[[:space:]]*postgres-replica-[0-9]+:' "$extra_file" | awk -F: '{gsub(/ /, "", $1); print $1}' || true)
   fi
   printf "%s\n" "${services[@]}" | awk '!seen[$0]++'
 }
@@ -119,7 +119,7 @@ database_replica_add() {
     local max_index=2
     while read -r service; do
       local current="${service##*-}"
-      if [ "$current" -gt "$max_index" ]; then
+      if [[ "$current" =~ ^[0-9]+$ ]] && [ "$current" -gt "$max_index" ]; then
         max_index="$current"
       fi
     done < <(db_list_services | grep -E 'postgres-replica-[0-9]+' || true)
@@ -203,13 +203,14 @@ service_block = [
     "      start_period: 60s",
 ]
 
-if "volumes:" in content:
-    idx = content.index("volumes:")
+volume_indices = [i for i, line in enumerate(content) if line.strip() == "volumes:"]
+if volume_indices:
+    idx = volume_indices[0]
     new_content = content[:idx] + service_block + [""] + content[idx:]
 else:
     new_content = content + service_block
 
-if "volumes:" not in new_content:
+if not any(line.strip() == "volumes:" for line in new_content):
     new_content.append("volumes:")
 
 volume_key = f"  postgres_replica_{index}_data:"

@@ -57,7 +57,7 @@ path = Path("${user_file}")
 content = path.read_text()
 username = "${username}"
 new_hash = "${new_hash}"
-pattern = rf"(  {re.escape(username)}:\n(?:.*\n)*?    password: )\"[^\"]+\""
+pattern = rf"(^[ \t]*{re.escape(username)}:\n(?:.*\n)*?^[ \t]*password: )\"[^\"]+\""
 replacement = rf"\\1\"{new_hash}\""
 new_content = re.sub(pattern, replacement, content, flags=re.MULTILINE)
 path.write_text(new_content)

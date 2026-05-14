@@ -1,5 +1,10 @@
 #!/bin/bash
 
+ACME_TLS_REGEX='--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true'
+ACME_EMAIL_REGEX='--certificatesresolvers\.letsencrypt\.acme\.email='
+ACME_STORAGE_REGEX='--certificatesresolvers\.letsencrypt\.acme\.storage=/letsencrypt/acme.json'
+ACME_VOLUME_REGEX='\./traefik/letsencrypt:/letsencrypt'
+
 ssl_help() {
   echo -e "${WHITE}دستورات SSL:${NC}"
   echo -e "  ${GREEN}pixelstack ssl status${NC}                  - بررسی وضعیت SSL"
@@ -11,16 +16,16 @@ ssl_help() {
 }
 
 ssl_acme_enabled() {
-  grep -q '^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true"' \
+  grep -q "^[[:space:]]*-[[:space:]]*\"${ACME_TLS_REGEX}\"" \
     "$PIXELSTACK_ROOT/docker-compose.yml"
 }
 
 ssl_enable_acme_lines() {
   local compose="$PIXELSTACK_ROOT/docker-compose.yml"
-  sed -i 's|^[[:space:]]*#\([[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true"\)|\1|' "$compose"
-  sed -i 's|^[[:space:]]*#\([[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.email=.*"\)|\1|' "$compose"
-  sed -i 's|^[[:space:]]*#\([[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.storage=.*"\)|\1|' "$compose"
-  sed -i 's|^[[:space:]]*#\([[:space:]]*-[[:space:]]*"\./traefik/letsencrypt:/letsencrypt"\)|\1|' "$compose"
+  sed -i "s|^[[:space:]]*#\\([[:space:]]*-[[:space:]]*\"${ACME_TLS_REGEX}\"\\)|\\1|" "$compose"
+  sed -i "s|^[[:space:]]*#\\([[:space:]]*-[[:space:]]*\"${ACME_EMAIL_REGEX}.*\"\\)|\\1|" "$compose"
+  sed -i "s|^[[:space:]]*#\\([[:space:]]*-[[:space:]]*\"${ACME_STORAGE_REGEX}\"\\)|\\1|" "$compose"
+  sed -i "s|^[[:space:]]*#\\([[:space:]]*-[[:space:]]*\"${ACME_VOLUME_REGEX}\"\\)|\\1|" "$compose"
   if ! grep -q 'entrypoints.websecure.http.tls.certresolver=letsencrypt' "$compose"; then
     sed -i '/--entrypoints.websecure.address=:443/a\      - "--entrypoints.websecure.http.tls.certresolver=letsencrypt"' "$compose"
   fi
@@ -28,10 +33,10 @@ ssl_enable_acme_lines() {
 
 ssl_disable_acme_lines() {
   local compose="$PIXELSTACK_ROOT/docker-compose.yml"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true"|# &|' "$compose"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.email=.*"|# &|' "$compose"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"--certificatesresolvers\.letsencrypt\.acme\.storage=.*"|# &|' "$compose"
-  sed -i 's|^[[:space:]]*-[[:space:]]*"\./traefik/letsencrypt:/letsencrypt"|# &|' "$compose"
+  sed -i "s|^[[:space:]]*-[[:space:]]*\"${ACME_TLS_REGEX}\"|# &|" "$compose"
+  sed -i "s|^[[:space:]]*-[[:space:]]*\"${ACME_EMAIL_REGEX}.*\"|# &|" "$compose"
+  sed -i "s|^[[:space:]]*-[[:space:]]*\"${ACME_STORAGE_REGEX}\"|# &|" "$compose"
+  sed -i "s|^[[:space:]]*-[[:space:]]*\"${ACME_VOLUME_REGEX}\"|# &|" "$compose"
   sed -i '/entrypoints.websecure.http.tls.certresolver=letsencrypt/d' "$compose"
 }
 
