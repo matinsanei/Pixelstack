@@ -26,7 +26,7 @@ db_list_services() {
   if [ -f "$extra_file" ]; then
     while read -r service; do
       services+=("$service")
-    done < <(awk -F: '/^[[:space:]]*postgres-replica-[0-9]+:/ {gsub(/ /, "", $1); print $1}' "$extra_file")
+    done < <(awk -F: '/^[[:space:]]*postgres-replica-[0-9]+:/ {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); print $1}' "$extra_file")
   fi
   printf "%s\n" "${services[@]}" | awk '!seen[$0]++'
 }
@@ -36,7 +36,7 @@ db_query() {
   local query="$2"
   db_env_defaults
   docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" \
-    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$query" 2>/dev/null | head -n 1 | tr -d '\r\n'
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$query" 2>/dev/null | head -n 1 | tr -d '\r' | tr -d '\n'
 }
 
 database_failover_status() {
@@ -220,7 +220,7 @@ if not any(line.strip() == "volumes:" for line in new_content):
     new_content.append("volumes:")
 
 volume_key = f"  postgres_replica_{index}_data:"
-if volume_key not in new_content:
+if not any(line.strip() == volume_key.strip() for line in new_content):
     new_content.append(volume_key)
 
 try:

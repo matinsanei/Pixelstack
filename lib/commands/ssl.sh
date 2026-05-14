@@ -4,7 +4,7 @@ ACME_TLS_REGEX='--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true'
 ACME_EMAIL_REGEX='--certificatesresolvers\.letsencrypt\.acme\.email='
 ACME_STORAGE_REGEX='--certificatesresolvers\.letsencrypt\.acme\.storage=/letsencrypt/acme.json'
 ACME_VOLUME_REGEX='\./traefik/letsencrypt:/letsencrypt'
-# این الگوها برای grep/sed استفاده می‌شوند و نقطه‌ها escape شده‌اند تا با مسیرهای واقعی match شوند.
+# این الگوها برای grep/sed استفاده می‌شوند و \. برای match نقطه‌های واقعی در docker-compose است.
 
 ssl_help() {
   echo -e "${WHITE}دستورات SSL:${NC}"
