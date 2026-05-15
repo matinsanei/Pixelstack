@@ -1,0 +1,60 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# Traefik WAF Plugin Configuration (Coraza)
+# Web Application Firewall with OWASP Core Rule Set
+# ═══════════════════════════════════════════════════════════════════════════════
+# Add to traefik/middlewares.yml
+# ═══════════════════════════════════════════════════════════════════════════════
+
+http:
+  middlewares:
+    # WAF Middleware
+    waf:
+      plugin:
+        coraza:
+          directives:
+            - "SecRuleEngine On"
+            - "SecRequestBodyAccess On"
+            - "SecResponseBodyAccess Off"
+            - "SecRequestBodyLimit 13107200"
+            - "SecRequestBodyNoFilesLimit 131072"
+            - "SecDebugLog /var/log/coraza/debug.log"
+            - "SecDebugLogLevel 3"
+            - "SecAuditEngine RelevantOnly"
+            - "SecAuditLog /var/log/coraza/audit.log"
+            - "SecAuditLogParts ABIJDEFHZ"
+            - "SecAuditLogType Serial"
+            
+            # OWASP Core Rule Set
+            - "Include @owasp_crs/*.conf"
+            - "Include @owasp_crs/rules/*.conf"
+            
+            # Custom Rules
+            - "SecRule REQUEST_HEADERS:User-Agent \"@contains sqlmap\" \"id:1001,phase:1,deny,status:403,msg:'SQL Injection Tool Detected'\""
+            - "SecRule REQUEST_HEADERS:User-Agent \"@contains nikto\" \"id:1002,phase:1,deny,status:403,msg:'Security Scanner Detected'\""
+            - "SecRule REQUEST_URI \"@contains /\.env\" \"id:1003,phase:1,deny,status:403,msg:'Sensitive File Access Attempt'\""
+            - "SecRule REQUEST_URI \"@contains /\.git\" \"id:1004,phase:1,deny,status:403,msg:'Git Repository Access Attempt'\""
+            - "SecRule REQUEST_URI \"@contains wp-admin\" \"id:1005,phase:1,deny,status:403,msg:'WordPress Admin Access Attempt'\""
+            - "SecRule REQUEST_URI \"@contains phpmyadmin\" \"id:1006,phase:1,deny,status:403,msg:'phpMyAdmin Access Attempt'\""
+            
+            # Rate Limiting per IP
+            - "SecAction \"id:1100,phase:1,nolog,pass,initcol:ip=%{REMOTE_ADDR}\""
+            - "SecRule IP:REQUEST_COUNT \"@gt 100\" \"id:1101,phase:1,deny,status:429,msg:'Rate Limit Exceeded',setvar:ip.request_count=+1\""
+            
+            # Block Common Attack Patterns
+            - "SecRule ARGS \"@rx (?i:(?:union.*select|select.*from|insert.*into|delete.*from|drop.*table))\" \"id:2001,phase:2,deny,status:403,msg:'SQL Injection Attempt'\""
+            - "SecRule ARGS \"@rx (?i:<script|javascript:|onerror=|onload=)\" \"id:2002,phase:2,deny,status:403,msg:'XSS Attempt'\""
+            - "SecRule ARGS \"@rx (?i:\\.\\./|\\.\\.\\\\)\" \"id:2003,phase:2,deny,status:403,msg:'Path Traversal Attempt'\""
+
+    # Apply WAF to sensitive endpoints
+    api-waf:
+      chain:
+        middlewares:
+          - waf
+          - api-ratelimit
+
+    admin-waf:
+      chain:
+        middlewares:
+          - waf
+          - authelia
+          - monitoring-headers

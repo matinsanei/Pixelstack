@@ -1,0 +1,138 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PixelStack Security Monitoring Rules
+# Prometheus alerting rules for security events
+# ═══════════════════════════════════════════════════════════════════════════════
+
+groups:
+  - name: security_alerts
+    interval: 30s
+    rules:
+      # ─────────────────────────────────────────────────────────────────────────
+      # High Rate of 401 Unauthorized
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: HighUnauthorizedRate
+        expr: rate(traefik_service_requests_total{code="401"}[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "High rate of 401 errors detected"
+          description: "Service {{ $labels.service }} is experiencing {{ $value }} 401 errors per second"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Potential DDoS Attack
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: PotentialDDoS
+        expr: rate(traefik_entrypoint_requests_total[1m]) > 1000
+        for: 1m
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Potential DDoS attack detected"
+          description: "Entrypoint {{ $labels.entrypoint }} is receiving {{ $value }} requests per second"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # High Rate of 5xx Errors (Potential Attack)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: HighServerErrorRate
+        expr: rate(traefik_service_requests_total{code=~"5.."}[5m]) > 5
+        for: 3m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "High rate of server errors"
+          description: "Service {{ $labels.service }} has {{ $value }} 5xx errors per second"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Container Restart Loop (Potential Compromise)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: ContainerRestartLoop
+        expr: rate(container_last_seen{name=~"pixelstack_.*"}[10m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Container restart loop detected"
+          description: "Container {{ $labels.name }} is restarting frequently"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Unusual Database Connection Spike
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: DatabaseConnectionSpike
+        expr: pg_stat_database_numbackends > 150
+        for: 5m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Unusual database connection spike"
+          description: "Database {{ $labels.datname }} has {{ $value }} active connections"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Redis Memory Usage Spike (Potential Cache Poisoning)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: RedisMemorySpike
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Redis memory usage critical"
+          description: "Redis instance {{ $labels.instance }} is using {{ $value | humanizePercentage }} of available memory"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Failed SSH Attempts (from Fail2Ban)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: FailedSSHAttempts
+        expr: increase(node_textfile_scrape_error{file="fail2ban.prom"}[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Multiple failed SSH attempts detected"
+          description: "{{ $value }} failed SSH attempts in the last 5 minutes"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Disk Space Critical (Potential Log Flooding Attack)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: DiskSpaceCritical
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) < 0.1
+        for: 5m
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Disk space critically low"
+          description: "Filesystem {{ $labels.mountpoint }} has only {{ $value | humanizePercentage }} space remaining"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Unusual Outbound Traffic (Potential Data Exfiltration)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: UnusualOutboundTraffic
+        expr: rate(node_network_transmit_bytes_total[5m]) > 100000000
+        for: 10m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Unusual outbound network traffic"
+          description: "Interface {{ $labels.device }} is transmitting {{ $value | humanize }}B/s"
+
+      # ─────────────────────────────────────────────────────────────────────────
+      # Service Down (Potential Attack)
+      # ─────────────────────────────────────────────────────────────────────────
+      - alert: CriticalServiceDown
+        expr: up{job=~"traefik|postgres|redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Critical service is down"
+          description: "Service {{ $labels.job }} on {{ $labels.instance }} is down"

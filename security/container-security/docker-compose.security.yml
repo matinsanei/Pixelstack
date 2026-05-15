@@ -1,0 +1,392 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# PixelStack Container Security Hardening
+# Apply security profiles, capabilities, and read-only filesystems
+# ═══════════════════════════════════════════════════════════════════════════════
+# Usage: docker compose -f docker-compose.yml -f security/container-security/docker-compose.security.yml up -d
+# ═══════════════════════════════════════════════════════════════════════════════
+
+services:
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Traefik - Reverse Proxy (Stateless, Read-Only)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  traefik:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+      - seccomp=/etc/docker/seccomp-profiles/traefik.json
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=100m
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Authelia - SSO
+  # ═══════════════════════════════════════════════════════════════════════════════
+  authelia:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    user: "1000:1000"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # PostgreSQL Cluster
+  # ═══════════════════════════════════════════════════════════════════════════════
+  postgres-primary:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    user: "postgres"
+
+  postgres-replica-1:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    user: "postgres"
+
+  postgres-replica-2:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    user: "postgres"
+
+  pgbouncer:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    user: "999:999"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Redis Cluster
+  # ═══════════════════════════════════════════════════════════════════════════════
+  redis-master:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    user: "redis"
+
+  redis-replica-1:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    user: "redis"
+
+  redis-replica-2:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    user: "redis"
+
+  redis-sentinel-1:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "redis"
+
+  redis-sentinel-2:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "redis"
+
+  redis-sentinel-3:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "redis"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # MinIO Cluster
+  # ═══════════════════════════════════════════════════════════════════════════════
+  minio-1:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+  minio-2:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+  minio-3:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+  minio-4:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+  minio-lb:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:noexec,nosuid,nodev,size=100m
+      - /var/run:noexec,nosuid,nodev,size=10m
+      - /tmp:noexec,nosuid,nodev,size=50m
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Application Services
+  # ═══════════════════════════════════════════════════════════════════════════════
+  custom-api:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    user: "node"
+
+  web-frontend:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    user: "node"
+
+  admin-frontend:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "node"
+
+  saleor-api:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+
+  saleor-worker:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+
+  saleor-dashboard:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=50m
+      - /var/cache/nginx:noexec,nosuid,nodev,size=50m
+
+  strapi-enterprise:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+      - CHOWN
+
+  artemis-api:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "node"
+
+  artemis-frontend:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=50m
+      - /var/cache/nginx:noexec,nosuid,nodev,size=50m
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Monitoring Stack
+  # ═══════════════════════════════════════════════════════════════════════════════
+  prometheus:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "nobody"
+
+  grafana:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+  jaeger:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+
+  alertmanager:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    user: "nobody"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Performance Layer
+  # ═══════════════════════════════════════════════════════════════════════════════
+  nginx-static:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:noexec,nosuid,nodev,size=500m
+      - /var/run:noexec,nosuid,nodev,size=10m
+      - /tmp:noexec,nosuid,nodev,size=100m
+
+  varnish-cache:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+
+  haproxy-lb:
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=docker-default
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only: true
+    tmpfs:
+      - /var/lib/haproxy:noexec,nosuid,nodev,size=50m
+      - /tmp:noexec,nosuid,nodev,size=50m

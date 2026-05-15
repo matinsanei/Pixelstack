@@ -88,6 +88,7 @@ MANIFEST
 # =======================
 # VSCode
 .vscode/
+.kiro/
 *.code-workspace
 
 # JetBrains
@@ -238,7 +239,7 @@ temp/
 *.crt
 *.p12
 *.pfx
-secrets/
+
 private/
 
 # JWT secrets

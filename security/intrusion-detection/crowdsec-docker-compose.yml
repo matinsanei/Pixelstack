@@ -1,0 +1,47 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# CrowdSec Integration (Alternative to Fail2Ban)
+# Community-powered threat intelligence
+# ═══════════════════════════════════════════════════════════════════════════════
+# Usage: docker compose -f docker-compose.yml -f security/intrusion-detection/crowdsec-docker-compose.yml up -d
+# ═══════════════════════════════════════════════════════════════════════════════
+
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:latest
+    container_name: pixelstack_crowdsec
+    environment:
+      - COLLECTIONS=crowdsecurity/traefik crowdsecurity/http-cve crowdsecurity/whitelist-good-actors
+      - GID=1000
+    volumes:
+      - ./traefik/logs:/var/log/traefik:ro
+      - crowdsec_db:/var/lib/crowdsec/data/
+      - crowdsec_config:/etc/crowdsec/
+    networks:
+      - pixelstack-monitoring
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  crowdsec-traefik-bouncer:
+    image: fbonarek/traefik-crowdsec-bouncer:latest
+    container_name: pixelstack_crowdsec_bouncer
+    environment:
+      - CROWDSEC_BOUNCER_API_KEY=${CROWDSEC_BOUNCER_KEY:-generate_with_cscli}
+      - CROWDSEC_AGENT_HOST=crowdsec:8080
+    networks:
+      - pixelstack-dmz
+      - pixelstack-monitoring
+    depends_on:
+      - crowdsec
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  crowdsec_db:
+  crowdsec_config:

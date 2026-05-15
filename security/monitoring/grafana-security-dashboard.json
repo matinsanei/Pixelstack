@@ -1,0 +1,71 @@
+{
+  "dashboard": {
+    "title": "PixelStack Security Dashboard",
+    "tags": ["security", "pixelstack"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "title": "Failed Authentication Attempts",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(traefik_service_requests_total{code=\"401\"}[5m])",
+            "legendFormat": "{{service}}"
+          }
+        ]
+      },
+      {
+        "title": "Request Rate by Status Code",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "sum(rate(traefik_service_requests_total[5m])) by (code)",
+            "legendFormat": "{{code}}"
+          }
+        ]
+      },
+      {
+        "title": "Active Fail2Ban Bans",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "fail2ban_banned_ips"
+          }
+        ]
+      },
+      {
+        "title": "Database Connections",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "pg_stat_database_numbackends",
+            "legendFormat": "{{datname}}"
+          }
+        ]
+      },
+      {
+        "title": "Container Restarts (Last Hour)",
+        "type": "table",
+        "targets": [
+          {
+            "expr": "changes(container_last_seen{name=~\"pixelstack_.*\"}[1h])"
+          }
+        ]
+      },
+      {
+        "title": "Network Traffic",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(node_network_receive_bytes_total[5m])",
+            "legendFormat": "RX {{device}}"
+          },
+          {
+            "expr": "rate(node_network_transmit_bytes_total[5m])",
+            "legendFormat": "TX {{device}}"
+          }
+        ]
+      }
+    ]
+  }
+}
