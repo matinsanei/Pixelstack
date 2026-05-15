@@ -1,0 +1,94 @@
+#!/bin/bash
+
+set -euo pipefail
+
+PIXELSTACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PIXELSTACK_ROOT
+
+if [ ! -d "$PIXELSTACK_ROOT/lib/commands" ]; then
+  echo "خطا: پوشه lib/commands یافت نشد."
+  exit 1
+fi
+
+# shellcheck source=/dev/null
+source "$PIXELSTACK_ROOT/lib/helpers.sh"
+
+for module in "$PIXELSTACK_ROOT/lib/commands/"*.sh; do
+  # shellcheck source=/dev/null
+  source "$module"
+done
+
+print_help() {
+  print_header
+  echo -e "${WHITE}راهنمای CLI پیکسل‌استک${NC}"
+  echo -e "${CYAN}استفاده:${NC} ${GREEN}pixelstack <دسته> <دستور>${NC}"
+  echo ""
+  core_help
+  ssl_help
+  database_help
+  backup_help
+  security_help
+  utils_help
+  strapi_help
+  echo ""
+  echo -e "${WHITE}نمونه‌ها:${NC}"
+  echo -e "  ${GREEN}pixelstack up${NC}"
+  echo -e "  ${GREEN}pixelstack logs custom-api${NC}"
+  echo -e "  ${GREEN}pixelstack database failover status${NC}"
+  echo -e "  ${GREEN}pixelstack ssl letsencrypt enable${NC}"
+}
+
+if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
+  print_help
+  exit 0
+fi
+
+command="${1:-}"
+shift || true
+
+case "$command" in
+  up|start)
+    core_up "$@"
+    ;;
+  down|stop)
+    core_down "$@"
+    ;;
+  restart)
+    core_restart "$@"
+    ;;
+  status)
+    core_status "$@"
+    ;;
+  logs)
+    core_logs "$@"
+    ;;
+  resources)
+    utils_resources "$@"
+    ;;
+  core)
+    cmd_core "$@"
+    ;;
+  ssl)
+    cmd_ssl "$@"
+    ;;
+  security)
+    cmd_security "$@"
+    ;;
+  database|db)
+    cmd_database "$@"
+    ;;
+  backup)
+    cmd_backup "$@"
+    ;;
+  utils)
+    cmd_utils "$@"
+    ;;
+  strapi)
+    cmd_strapi "$@"
+    ;;
+  *)
+    log_error "دستور ناشناخته: $command"
+    print_help
+    exit 1
+    ;;
+esac
