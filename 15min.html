@@ -1,0 +1,1091 @@
+2<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PixelStack Enterprise — The End of the Developer Bottleneck</title>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #111119;
+            --surface-2: #161622;
+            --gold: #d4a853;
+            --gold-bright: #f0cc6e;
+            --cyan: #4ec9b0;
+            --cyan-dim: #2a7d6a;
+            --red-accent: #e0556a;
+            --text: #d0d0d8;
+            --text-bright: #f0f0f5;
+            --text-dim: #8888a0;
+            --border: #1e1e2e;
+            --glow-gold: rgba(212, 168, 83, 0.25);
+            --glow-cyan: rgba(78, 201, 176, 0.2);
+            --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+            --font-heading: 'Georgia', 'Times New Roman', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
+            --font-mono: 'SF Mono', 'Cascadia Code', 'Consolas', 'Monaco', 'Courier New', monospace;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            scrollbar-width: thin;
+            scrollbar-color: #2a2a3a #0a0a0f;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0a0a0f;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a2a3a;
+            border-radius: 3px;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-body);
+            line-height: 1.85;
+            font-size: 1.05rem;
+            letter-spacing: -0.01em;
+            font-weight: 400;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            text-rendering: optimizeLegibility;
+        }
+
+        /* ─── CANVAS PARTICLES ─── */
+        #particles-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.55;
+        }
+
+        /* ─── MAIN CONTAINER ─── */
+        .main-container {
+            position: relative;
+            z-index: 1;
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 3rem 2rem 6rem;
+        }
+
+        /* ─── HERO SECTION ─── */
+        .hero {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 2rem 0;
+            position: relative;
+        }
+        .hero-badge {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            color: var(--gold);
+            border: 1px solid rgba(212, 168, 83, 0.35);
+            padding: 0.4em 1.2em;
+            border-radius: 999px;
+            margin-bottom: 2.5rem;
+            animation: fadeInUp 0.9s ease forwards;
+            backdrop-filter: blur(4px);
+            background: rgba(212, 168, 83, 0.04);
+            font-weight: 600;
+        }
+        .hero-title {
+            font-family: var(--font-heading);
+            font-size: clamp(2.2rem, 5vw, 3.6rem);
+            font-weight: 900;
+            color: var(--text-bright);
+            line-height: 1.25;
+            letter-spacing: -0.03em;
+            margin-bottom: 1.8rem;
+            animation: fadeInUp 0.9s 0.15s ease forwards;
+            opacity: 0;
+            animation-fill-mode: forwards;
+        }
+        .hero-title .highlight-gold {
+            color: var(--gold-bright);
+            position: relative;
+            white-space: nowrap;
+        }
+        .hero-title .highlight-gold::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: var(--gold);
+            border-radius: 2px;
+            opacity: 0.5;
+        }
+        .hero-subtitle {
+            font-family: var(--font-body);
+            font-weight: 300;
+            font-size: 1.3rem;
+            color: var(--text-dim);
+            max-width: 600px;
+            animation: fadeInUp 0.9s 0.3s ease forwards;
+            opacity: 0;
+            animation-fill-mode: forwards;
+            font-style: italic;
+        }
+        .hero-meta {
+            margin-top: 3rem;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--cyan);
+            letter-spacing: 0.08em;
+            font-weight: 600;
+            animation: fadeInUp 0.9s 0.45s ease forwards;
+            opacity: 0;
+            animation-fill-mode: forwards;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(28px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ─── SECTION DIVIDERS ─── */
+        .section-divider {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin: 3.5rem 0 2rem;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.7s ease;
+        }
+        .section-divider.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .section-divider .line {
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(to right, transparent, var(--border), transparent);
+        }
+        .section-divider .diamond {
+            width: 8px;
+            height: 8px;
+            background: var(--gold);
+            transform: rotate(45deg);
+            border-radius: 1px;
+            flex-shrink: 0;
+            box-shadow: 0 0 16px var(--glow-gold);
+        }
+        .section-label {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+
+        /* ─── PARAGRAPHS ─── */
+        p {
+            margin-bottom: 1.5rem;
+            opacity: 0;
+            transform: translateY(18px);
+            transition: all 0.65s ease;
+        }
+        p.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        p strong {
+            color: var(--text-bright);
+            font-weight: 700;
+        }
+
+        /* ─── EMPHASIS BLOCK ─── */
+        .emphasis-block {
+            background: var(--surface);
+            border-left: 3px solid var(--gold);
+            padding: 1.5rem 2rem;
+            margin: 2.5rem 0;
+            border-radius: 0 8px 8px 0;
+            color: var(--text-bright);
+            font-size: 1.05rem;
+            position: relative;
+            overflow: hidden;
+            opacity: 0;
+            transform: translateX(-20px);
+            transition: all 0.7s ease;
+        }
+        .emphasis-block.visible {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        .emphasis-block::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at left center, var(--glow-gold), transparent 70%);
+            pointer-events: none;
+            z-index: 0;
+        }
+        .emphasis-block>* {
+            position: relative;
+            z-index: 1;
+        }
+        .emphasis-block p {
+            font-family: var(--font-heading);
+            font-weight: 500;
+            font-style: italic;
+        }
+        .emphasis-block strong {
+            font-family: var(--font-body);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            font-style: normal;
+        }
+        .emphasis-block.cyan {
+            border-left-color: var(--cyan);
+        }
+        .emphasis-block.cyan::before {
+            background: radial-gradient(ellipse at left center, var(--glow-cyan), transparent 70%);
+        }
+
+        /* ─── TECH TERM INLINE ─── */
+        .tech-term {
+            font-family: var(--font-mono);
+            font-size: 0.85em;
+            font-weight: 500;
+            color: var(--cyan);
+            background: rgba(78, 201, 176, 0.08);
+            padding: 0.15em 0.45em;
+            border-radius: 4px;
+            letter-spacing: 0.03em;
+            white-space: nowrap;
+        }
+        .tech-term.gold {
+            color: var(--gold-bright);
+            background: rgba(212, 168, 83, 0.1);
+        }
+
+        /* ─── STAT BLOCK ─── */
+        .stat-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            margin: 2.5rem 0;
+            justify-content: center;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.7s ease;
+        }
+        .stat-row.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .stat-item {
+            text-align: center;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem 2rem;
+            min-width: 150px;
+            flex: 1;
+            transition: border-color 0.4s, box-shadow 0.4s;
+        }
+        .stat-item:hover {
+            border-color: rgba(212, 168, 83, 0.5);
+            box-shadow: 0 0 30px var(--glow-gold);
+        }
+        .stat-number {
+            font-family: var(--font-heading);
+            font-size: 2.4rem;
+            font-weight: 900;
+            color: var(--gold-bright);
+            line-height: 1;
+        }
+        .stat-label {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-dim);
+            margin-top: 0.4rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        /* ─── CLOSING SECTION ─── */
+        .closing-block {
+            text-align: center;
+            margin: 4rem 0 2rem;
+            padding: 3rem 2rem;
+            background: var(--surface-2);
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.7s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .closing-block.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .closing-block::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at center, rgba(212, 168, 83, 0.06), transparent 60%);
+            pointer-events: none;
+        }
+        .closing-divider {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            margin-bottom: 2rem;
+            position: relative;
+            z-index: 1;
+        }
+        .closing-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--gold);
+            border-radius: 50%;
+            animation: dotPulse 1.8s ease-in-out infinite;
+        }
+        .closing-dot:nth-child(2) {
+            animation-delay: 0.3s;
+        }
+        .closing-dot:nth-child(3) {
+            animation-delay: 0.6s;
+        }
+
+        @keyframes dotPulse {
+            0%,
+            100% {
+                opacity: 0.3;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.5);
+            }
+        }
+
+        .closing-text {
+            font-family: var(--font-body);
+            font-size: 1.1rem;
+            color: var(--text-dim);
+            margin-bottom: 0.3rem;
+            letter-spacing: 0.02em;
+            position: relative;
+            z-index: 1;
+        }
+        .closing-name {
+            font-family: var(--font-heading);
+            font-size: 2rem;
+            font-weight: 900;
+            color: var(--text-bright);
+            display: inline-block;
+            background: linear-gradient(135deg, var(--gold-bright), #e2c97e, var(--gold-bright));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 0.02em;
+        }
+        .closing-subtitle {
+            font-family: var(--font-body);
+            font-size: 1rem;
+            color: var(--text-dim);
+            margin-bottom: 1.8rem;
+            letter-spacing: 0.04em;
+            position: relative;
+            z-index: 1;
+        }
+        .signature-line {
+            width: 60px;
+            height: 2px;
+            background: linear-gradient(to right, transparent, var(--gold), transparent);
+            margin: 0 auto 1rem;
+            position: relative;
+            z-index: 1;
+        }
+        .signature {
+            font-family: 'Brush Script MT', 'Great Vibes', 'Pacifico', 'Dancing Script', cursive;
+            font-size: 2.2rem;
+            color: var(--gold-bright);
+            opacity: 0.85;
+            letter-spacing: 0.04em;
+            text-shadow: 0 0 30px var(--glow-gold);
+            transition: all 0.4s ease;
+            position: relative;
+            z-index: 1;
+        }
+        .signature:hover {
+            opacity: 1;
+            text-shadow: 0 0 50px var(--glow-gold), 0 0 80px rgba(212, 168, 83, 0.3);
+        }
+
+        /* ─── CALL TO ACTION BOX ─── */
+        .cta-box {
+            background: var(--surface);
+            border: 1px solid rgba(212, 168, 83, 0.3);
+            border-radius: 12px;
+            padding: 2rem;
+            text-align: center;
+            margin: 3rem 0;
+            position: relative;
+            overflow: hidden;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.7s ease;
+        }
+        .cta-box.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .cta-box::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at center, rgba(240, 204, 110, 0.08), transparent 70%);
+            pointer-events: none;
+        }
+        .cta-text {
+            font-family: var(--font-heading);
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--gold-bright);
+            position: relative;
+            z-index: 1;
+            letter-spacing: 0.02em;
+        }
+
+        /* ─── PULSE GLOW KEYFRAME ─── */
+        @keyframes subtlePulse {
+            0%,
+            100% {
+                box-shadow: 0 0 8px var(--glow-gold);
+            }
+            50% {
+                box-shadow: 0 0 22px var(--glow-gold), 0 0 40px rgba(212, 168, 83, 0.15);
+            }
+        }
+        .pulse-glow {
+            animation: subtlePulse 3s ease-in-out infinite;
+        }
+
+        /* ─── FLOATING ORB DECORATION ─── */
+        .orb {
+            position: fixed;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 0;
+            filter: blur(80px);
+            opacity: 0.12;
+            animation: floatOrb 20s ease-in-out infinite;
+        }
+        .orb-1 {
+            width: 350px;
+            height: 350px;
+            background: #d4a853;
+            top: 10%;
+            left: -10%;
+            animation-delay: 0s;
+        }
+        .orb-2 {
+            width: 280px;
+            height: 280px;
+            background: #4ec9b0;
+            bottom: 15%;
+            right: -8%;
+            animation-delay: -7s;
+            animation-duration: 24s;
+        }
+        .orb-3 {
+            width: 200px;
+            height: 200px;
+            background: #e0556a;
+            top: 50%;
+            left: 50%;
+            animation-delay: -14s;
+            animation-duration: 28s;
+            opacity: 0.06;
+        }
+        @keyframes floatOrb {
+            0%,
+            100% {
+                transform: translate(0, 0) scale(1);
+            }
+            25% {
+                transform: translate(40px, -30px) scale(1.1);
+            }
+            50% {
+                transform: translate(-20px, 25px) scale(0.9);
+            }
+            75% {
+                transform: translate(-35px, -15px) scale(1.05);
+            }
+        }
+
+        /* ─── RESPONSIVE ─── */
+        @media (max-width: 600px) {
+            .main-container {
+                padding: 2rem 1.2rem 4rem;
+            }
+            .hero-title {
+                font-size: 1.8rem;
+            }
+            .emphasis-block {
+                padding: 1.2rem 1.4rem;
+            }
+            .stat-row {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            .stat-item {
+                padding: 1.2rem 1.5rem;
+            }
+            .closing-name {
+                font-size: 1.5rem;
+            }
+            .signature {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Floating orbs for ambient glow -->
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <!-- Particle canvas -->
+    <canvas id="particles-canvas"></canvas>
+
+    <!-- Main Content -->
+    <div class="main-container">
+
+        <!-- HERO -->
+        <section class="hero">
+            <div class="hero-badge">PixelStack Enterprise</div>
+            <h1 class="hero-title">
+                Remove the<br><span class="highlight-gold">Developer Bottleneck</span>
+            </h1>
+            <p class="hero-subtitle">
+                A system built from first principles. Forged in constraint. Ready for scale.
+            </p>
+            <div class="hero-meta">~15 MINUTES &nbsp;|&nbsp; CONFIDENT &nbsp;|&nbsp; VISIONARY</div>
+        </section>
+
+        <!-- OPENING -->
+        <div class="section-divider" data-animate>
+            <span class="line"></span><span class="section-label">Opening</span><span class="line"></span>
+        </div>
+
+        <p data-animate>
+            <strong>Imagine waking up one morning, and the internet is just… gone.</strong><br>
+            Not for an hour. Not for a day. For months.
+        </p>
+
+        <p data-animate>
+            In that silence, there's no Google. No GitHub. No Stack Overflow.<br>
+            You're stranded on a digital island, and nobody is coming to help.
+        </p>
+
+        <p data-animate>
+            That wasn't a thought experiment for me.<br>
+            For a long stretch during the past year, while I was building what I'm about to show you, that was my reality.
+        </p>
+
+        <div class="emphasis-block" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                But here's what I discovered:<br>
+                <strong>When you can't Google an answer, you start thinking from first principles.</strong><br>
+                And when you think from first principles, you don't accept the way things are — because the usual solutions aren't available to you.
+            </p>
+        </div>
+
+        <p data-animate>
+            So I started asking a question that had bothered me for years:
+        </p>
+
+        <p data-animate>
+            <strong>Why, in 2026, does a marketer still have to beg a developer just to change a button color?</strong><br>
+            Why does a simple campaign update take 48 hours — when the change itself takes two seconds?
+        </p>
+
+        <p data-animate>
+            I realized this wasn't just bad process. It's a structural flaw in how we build for the web.<br>
+            I call it the <strong>developer bottleneck</strong>. And it's the single greatest speed-killer in digital commerce.
+        </p>
+
+        <p data-animate>
+            Today, I want to show you the system I built to remove that bottleneck completely.
+        </p>
+
+        <p data-animate>
+            Its name is <span class="tech-term gold">PixelStack</span>.
+        </p>
+
+        <!-- PART 1: THE MAGIC -->
+        <div class="section-divider" data-animate>
+            <span class="line"></span><span class="section-label">Part 1 — The Magic</span><span class="line"></span>
+        </div>
+
+        <p data-animate>
+            What you see on my screen is a live online store.<br>
+            Behind it is a headless CMS — <span class="tech-term">Strapi</span> — that gives the marketing team direct control over the page layout.
+        </p>
+
+        <p data-animate>
+            Let me walk you through a real scenario.
+        </p>
+
+        <p data-animate>
+            It's Black Friday morning. The team wants to change this promotional banner from "20% off" to "50% off".<br>
+            In a traditional setup, that means a ticket, a pull request, a build, a deploy — and a lot of waiting.
+        </p>
+
+        <p data-animate>
+            Here? I just edit the text in the CMS and save.
+        </p>
+
+        <p data-animate>
+            Now I'll refresh the storefront. Look: <strong>the new banner is live.</strong><br>
+            No build. No deploy. No downtime.<br>
+            A two-second change didn't need a 48-hour process.
+        </p>
+
+        <p data-animate>
+            But that's just content tweaking. Let me show you something more radical.
+        </p>
+
+        <p data-animate>
+            In the same CMS, I can add a <strong>completely new component</strong> to the page.<br>
+            Say, a countdown timer for a flash sale. This component didn't exist on the site before.
+        </p>
+
+        <p data-animate>
+            I pick it from a component library, configure its settings, and save. Refresh the storefront again.<br>
+            There it is. A live, ticking countdown timer. I wrote exactly <strong>zero lines of code</strong> to make that happen.
+        </p>
+
+        <p data-animate>
+            Now let me show you one of the most powerful features we baked directly into the platform:<br>
+            <strong>Built-in A/B testing.</strong>
+        </p>
+
+        <p data-animate>
+            From the same admin panel, I can create two variants of this timer — one with a blue background, one with red.<br>
+            The system automatically splits traffic between them using a deterministic hash.<br>
+            No Optimizely. No Google Optimize. No external scripts. It's all native.
+        </p>
+
+        <div class="emphasis-block" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                Under the hood, all of this is powered by a plugin runtime we call <strong>Artemis</strong>.<br>
+                Components live in a secure vault. When needed, a custom transformation engine converts them into a safe, self-contained format.<br>
+                Then they're executed right in the user's browser — at runtime.<br>
+                <strong>No compilation. No deployment pipeline. Just install and run.</strong>
+            </p>
+        </div>
+
+        <p data-animate>
+            And the remarkable part?<br>
+            The core of this runtime wasn't built by a 50-person team with unlimited resources.<br>
+            I built it alone, during a period when the internet was often unavailable and constraints forced me to design something simpler, faster, and more resilient than what I'd have built with a perfect connection.
+        </p>
+
+        <!-- PART 2: THE TRUST -->
+        <div class="section-divider" data-animate>
+            <span class="line"></span><span class="section-label">Part 2 — The Trust</span><span class="line"></span>
+        </div>
+
+        <p data-animate>
+            Now, you've seen the demo. But the real question is:<br>
+            <strong>Can this system operate at scale, in a real enterprise environment?</strong>
+        </p>
+
+        <p data-animate>
+            Yes. Because it was designed from the start for resilience.
+        </p>
+
+        <p data-animate>
+            Behind this storefront, there's an entire orchestrated infrastructure — <strong>47 services</strong>, all running in Docker.
+        </p>
+
+        <p data-animate>
+            At the outer edge, an intelligent router handles all incoming traffic and enforces security before any request reaches the application.<br>
+            Behind it, a centralized authentication layer with two-factor authentication and role-based access control. Critical infrastructure is locked behind encrypted channels.
+        </p>
+
+        <div class="emphasis-block cyan" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                Then comes a multi-layer caching architecture:<br>
+                a high-throughput load balancer, an in-memory page cache that serves dynamic content from RAM, and a static asset server that uses Brotli compression.<br>
+                <strong>Result: pages load in under two seconds, even with 40 megabytes of media.</strong>
+            </p>
+        </div>
+
+        <p data-animate>
+            The compute layer is built on a distributed Node.js architecture, connected to a GraphQL commerce engine.
+        </p>
+
+        <p data-animate>
+            And the data layer? It's a self-healing database cluster with automatic failover.<br>
+            If one node fails, another takes over without a single dropped request.<br>
+            Beside it, a dedicated caching layer with its own high-availability mechanism.<br>
+            For file storage, a distributed object storage cluster with its own internal load balancer.
+        </p>
+
+        <p data-animate>
+            <strong>Zero single points of failure.</strong>
+        </p>
+
+        <p data-animate>
+            On the security side, we didn't stack a few rules. We built layered defenses:<br>
+            from kernel-level firewall and container isolation, up to a web application firewall that blocks sophisticated attacks.<br>
+            An intrusion detection system automatically identifies and blocks threats.
+        </p>
+
+        <p data-animate>
+            And scalability? I tested this system on a single server under heavy load.<br>
+            Even with partial caching enabled, it handled peak traffic without downtime.<br>
+            When all optimization layers are active, it can scale far beyond what a single business would ever need.
+        </p>
+
+        <div class="stat-row" data-animate>
+            <div class="stat-item pulse-glow">
+                <div class="stat-number">47</div>
+                <div class="stat-label">Docker Services</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-number">1</div>
+                <div class="stat-label">Solo Builder</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-number">&lt;2s</div>
+                <div class="stat-label">Page Load Time</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-number">0</div>
+                <div class="stat-label">Single Points of Failure</div>
+            </div>
+        </div>
+
+        <p data-animate>
+            All of this — the infrastructure, the runtime, the security model — was built by one person.<br>
+            Not in a perfect lab with gigabit internet.<br>
+            But during a year where connectivity was, at times, a luxury.<br>
+            Those constraints forced discipline. And that discipline is now baked into the platform.
+        </p>
+
+        <!-- PART 3: THE VISION -->
+        <div class="section-divider" data-animate>
+            <span class="line"></span><span class="section-label">Part 3 — The Vision</span><span class="line"></span>
+        </div>
+
+        <p data-animate>
+            Now, a bigger question: <strong>What is this platform actually for? Just online stores?</strong>
+        </p>
+
+        <p data-animate>
+            No. PixelStack is an operating system for digital experiences.
+        </p>
+
+        <p data-animate>
+            The same architecture you just saw can power:
+        </p>
+
+        <p data-animate>
+            A <strong>trading platform</strong> with thousands of dynamic widgets updating in real time.
+        </p>
+
+        <p data-animate>
+            A <strong>content hub</strong> where writers compose interactive pages without technical help.
+        </p>
+
+        <p data-animate>
+            A <strong>banking application</strong> where complex forms change instantly, with zero redeploy.
+        </p>
+
+        <p data-animate>
+            And this is where the model gets interesting:
+        </p>
+
+        <p data-animate>
+            When you remove the deploy bottleneck, roles change.<br>
+            Developers stop being firefighters and become <strong>plugin producers</strong>.<br>
+            They build functional blocks that hundreds of businesses can install and use.<br>
+            Marketers, designers, and content teams finally get the freedom to run campaigns in real time.
+        </p>
+
+        <p data-animate>
+            This creates a <strong>plugin economy</strong>.<br>
+            Think of it like an App Store for the web.<br>
+            Anyone can build a plugin, register it in the Artemis Vault, and sell it to dozens or thousands of stores.<br>
+            No server downtime required.
+        </p>
+
+        <div class="emphasis-block" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                There's also a longer-term direction — an idea I've archived for now.<br>
+                A deterministic code engine that could one day generate plugins from pure logic, not AI hallucination.<br>
+                But that story is for another day. Right now, the runtime is solid, and it's ready.
+            </p>
+        </div>
+
+        <p data-animate>
+            PixelStack today can handle massive traffic on a single machine.<br>
+            It has multiple security layers. Intelligent caching. Built-in A/B testing.<br>
+            And it's built around one simple principle:
+        </p>
+
+        <div class="emphasis-block" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                <strong>"The system shouldn't need to understand everything. It just needs to do its job — and do it reliably."</strong>
+            </p>
+        </div>
+
+        <!-- CLOSING -->
+        <div class="section-divider" data-animate>
+            <span class="line"></span><span class="section-label">Closing</span><span class="line"></span>
+        </div>
+
+        <p data-animate>
+            So, what have we seen today?
+        </p>
+
+        <p data-animate>
+            <strong>First, a problem.</strong><br>
+            The web has a bottleneck: every creative change still depends on a developer.<br>
+            That makes businesses slow and fragile.
+        </p>
+
+        <div class="emphasis-block" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                <strong>Second, a solution.</strong><br>
+                PixelStack. A system where components run at runtime — no build, no deploy, no downtime.<br>
+                A self-healing database. Layered caching. Built-in A/B testing.
+            </p>
+        </div>
+
+        <p data-animate>
+            <strong>And third, a truth.</strong><br>
+            This was forged in constraint, not in comfort.<br>
+            When the internet was gone, I couldn't rely on external answers.<br>
+            I had to build new ones. And that mindset is now part of the product.
+        </p>
+
+        <p data-animate>
+            I'm here today not just to show a demo, but to ask:
+        </p>
+
+        <p data-animate>
+            <strong>Who will define the next digital world?</strong><br>
+            Will it be the old, slow systems — where innovation suffocates under bureaucracy and deploy cycles?
+        </p>
+
+        <div class="emphasis-block" data-animate>
+            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
+                Or will it be a system where a marketer can add a live component in 60 seconds?<br>
+                Where a developer can build a plugin and sell it to thousands?<br>
+                Where A/B testing is a basic right, not a premium feature?
+            </p>
+        </div>
+
+        <p data-animate>
+            PixelStack is my answer.
+        </p>
+
+        <p data-animate>
+            I started this alone. But I can't continue alone.
+        </p>
+
+        <p data-animate>
+            The foundation is ready.<br>
+            Now I'm looking for people who see what I see — a faster, fairer, more creative web.
+        </p>
+
+        <p data-animate>
+            If you're an investor. A developer. A company that wants to be first on this platform.<br>
+            <strong>Let's talk.</strong>
+        </p>
+
+        <!-- CALL TO ACTION -->
+        <div class="visible  gold" data-animate style="opacity: 1; transform: none;">
+            <p class="cta-text gold">Not next month. Not next week. <strong>Today.</strong></p>
+        </div>
+
+        <!-- CLOSING BLOCK -->
+        <div class="closing-block visible" data-animate style="opacity: 1; transform: none;">
+            <div class="closing-divider">
+                <span class="closing-dot"></span>
+                <span class="closing-dot"></span>
+                <span class="closing-dot"></span>
+            </div>
+            <p class="closing-text" style="opacity: 1; transform: none;">
+                My name is <strong class="closing-name">Matin</strong>
+            </p>
+            <p class="closing-subtitle" style="opacity: 1; transform: none;">
+                This was <span class="tech-term gold">PixelStack</span>
+            </p>
+            <div class="signature-line"></div>
+            <div class="signature">Matin</div>
+        </div>
+
+    </div>
+
+    <script>
+        // ─── PARTICLES ───
+        (function() {
+            const canvas = document.getElementById('particles-canvas');
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            const maxParticles = 70;
+            let animationId;
+
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = document.documentElement.scrollHeight;
+            }
+            resize();
+            window.addEventListener('resize', () => {
+                resize();
+                initParticles();
+            });
+
+            function initParticles() {
+                particles = [];
+                const count = Math.min(maxParticles, Math.floor((canvas.width * canvas.height) / 18000));
+                for (let i = 0; i < count; i++) {
+                    particles.push({
+                        x: Math.random() * canvas.width,
+                        y: Math.random() * canvas.height,
+                        vx: (Math.random() - 0.5) * 0.35,
+                        vy: (Math.random() - 0.5) * 0.35,
+                        r: Math.random() * 1.6 + 0.4,
+                        alpha: Math.random() * 0.5 + 0.2,
+                        pulse: Math.random() * Math.PI * 2,
+                        pulseSpeed: Math.random() * 0.015 + 0.005,
+                    });
+                }
+            }
+            initParticles();
+
+            function animate() {
+                canvas.height = document.documentElement.scrollHeight;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.pulse += p.pulseSpeed;
+
+                    if (p.x < -20) p.x = canvas.width + 20;
+                    if (p.x > canvas.width + 20) p.x = -20;
+                    if (p.y < -20) p.y = canvas.height + 20;
+                    if (p.y > canvas.height + 20) p.y = -20;
+
+                    const alphaMod = 0.5 + 0.5 * Math.sin(p.pulse);
+                    const currentAlpha = p.alpha * alphaMod;
+
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(212,168,83,${currentAlpha})`;
+                    ctx.fill();
+
+                    if (Math.random() < 0.003) {
+                        ctx.fillStyle = `rgba(78,201,176,${currentAlpha * 0.7})`;
+                        ctx.fill();
+                    }
+                });
+
+                for (let i = 0; i < particles.length; i++) {
+                    for (let j = i + 1; j < particles.length; j++) {
+                        const dx = particles[i].x - particles[j].x;
+                        const dy = particles[i].y - particles[j].y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < 120) {
+                            ctx.beginPath();
+                            ctx.moveTo(particles[i].x, particles[i].y);
+                            ctx.lineTo(particles[j].x, particles[j].y);
+                            ctx.strokeStyle = `rgba(212,168,83,${0.04 * (1 - dist / 120)})`;
+                            ctx.lineWidth = 0.5;
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                animationId = requestAnimationFrame(animate);
+            }
+            animate();
+
+            let scrollTimeout;
+            window.addEventListener('scroll', () => {
+                clearTimeout(scrollTimeout);
+                scrollTimeout = setTimeout(() => {
+                    canvas.height = document.documentElement.scrollHeight;
+                }, 200);
+            });
+        })();
+
+        // ─── SCROLL REVEAL ───
+        (function() {
+            const animatedElements = document.querySelectorAll('[data-animate]');
+
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('visible');
+                    }
+                });
+            }, {
+                threshold: 0.12,
+                rootMargin: '0px 0px -40px 0px'
+            });
+
+            animatedElements.forEach(el => observer.observe(el));
+
+            setTimeout(() => {
+                animatedElements.forEach(el => {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.top < window.innerHeight * 0.85) {
+                        el.classList.add('visible');
+                    }
+                });
+            }, 300);
+        })();
+    </script>
+</body>
+</html>
