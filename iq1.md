@@ -165,7 +165,7 @@ A self-healing database. Layered caching. Built-in A/B testing.
 **And third, a truth.**  
 This was forged in constraint, not in comfort.  
 When the internet was gone, I couldn’t rely on external answers.  
-I had to build new ones. And that mindset is now part of the product.
+I had to build new ones. And that mindset is now part of the product. 
 
 I’m here today not just to show a demo, but to ask:
 

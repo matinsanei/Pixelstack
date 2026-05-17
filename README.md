@@ -338,6 +338,12 @@ Update your hosts file (`/etc/hosts` or `C:\Windows\System32\drivers\etc\hosts`)
 <YOUR_SERVER_IP>  haproxy.pixelstack.cloud/stats
 ```
 
+---
+for admin.pixelstack.cloud/admin-panel/
+default user : admin@pixelstack.cloud
+pass : Admin@2026
+
+
 ### 3. Launching the Infrastructure
 
 > **DEV MODE (Default):** `docker-compose.override.yml` is auto-loaded — HTTP only, no SSL, no Authelia.

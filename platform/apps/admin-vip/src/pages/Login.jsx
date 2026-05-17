@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Footer from '../components/ui/Footer';
+import { Eye, EyeOff, Lock, Mail, ArrowRight, Hexagon } from 'lucide-react';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -20,124 +20,85 @@ const Login = () => {
       const res = await fetch(`${url}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          deviceId: navigator.userAgent
-        })
+        body: JSON.stringify({ email, password, deviceId: navigator.userAgent })
       });
 
       const json = await res.json();
 
       if (json.success && json.accessToken) {
-        if (json.user?.role !== 'admin') {
-          setError('دسترسی رد شد. این پنل فقط برای مدیران است.');
+        if (json.user && json.user.role !== 'admin') {
+          setError('Access denied. Administrator privileges required.');
           return;
         }
         localStorage.setItem('pixelstack_admin_token', json.accessToken);
         window.location.replace('/admin-panel/');
       } else {
-        setError(json.message || 'ورود ناموفق بود. ایمیل یا رمز عبور اشتباه است.');
+        setError(json.message || 'Authentication failed. Please check your credentials.');
       }
     } catch (err) {
-      setError('خطا در ارتباط با سرور.');
+      setError('Unable to connect to server. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      {/* Header */}
-      <div className="bg-surface border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center h-16">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">PS</span>
+    <div className="min-h-screen bg-black flex items-center justify-center p-4 relative overflow-hidden">
+      {/* Ambient background */}
+      <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
+
+      <div className="relative z-10 w-full max-w-md">
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white/5 border border-white/10 mb-6 backdrop-blur-sm">
+            <Hexagon className="w-6 h-6 text-indigo-400" />
+          </div>
+          <h1 className="text-2xl font-semibold text-white tracking-tight">PixelStack</h1>
+          <p className="text-sm text-neutral-500 mt-2">Enterprise Administration Console</p>
+        </div>
+
+        <div className="bg-white/[0.03] border border-white/10 rounded-2xl backdrop-blur-xl shadow-2xl">
+          <form onSubmit={handleSubmit} className="p-8 space-y-6">
+            {error && (
+              <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl">
+                <p className="text-sm text-red-400">{error}</p>
               </div>
-              <div>
-                <h1 className="text-lg font-semibold text-text-primary">PixelStack</h1>
-                <p className="text-xs text-text-secondary">Enterprise Dashboard</p>
+            )}
+
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-neutral-400 uppercase tracking-wider">Email</label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+                <input type="email" className="w-full pl-10 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all" value={email} onChange={e => setEmail(e.target.value)} required autoFocus placeholder="admin@company.com" />
               </div>
             </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center px-4 py-12 pb-8">
-        <div className="w-full max-w-sm">
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-text-primary mb-2 persian-font">ورود به پنل مدیریت</h1>
-            <p className="text-sm text-text-secondary persian-font">اطلاعات خود را وارد کنید</p>
-          </div>
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-neutral-400 uppercase tracking-wider">Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+                <input type={showPassword ? "text" : "password"} className="w-full pl-10 pr-12 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all" value={password} onChange={e => setPassword(e.target.value)} required placeholder="••••••••••••" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-600 hover:text-neutral-400 transition-colors">
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
 
-          <div className="bg-surface rounded-lg border border-border shadow-sm">
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
-              {error && (
-                <div className="p-3 bg-error-light border border-error rounded-md">
-                  <p className="text-sm text-error">{error}</p>
-                </div>
+            <button type="submit" className="w-full py-3 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-500/20" disabled={loading}>
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+                  Authenticating...
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">Sign In <ArrowRight className="w-4 h-4" /></span>
               )}
-
-              <div>
-                <label className="block text-sm font-medium text-text-primary mb-1.5 persian-font">
-                  ایمیل
-                </label>
-                <input
-                  type="email"
-                  className="w-full px-3 py-2 border border-border rounded-md text-sm text-text-primary placeholder:text-text-muted bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow persian-font"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  required
-                  autoFocus
-                  placeholder="name@company.com"
-                  dir="ltr"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-text-primary mb-1.5 persian-font">
-                  رمز عبور
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    className="w-full pl-3 pr-10 py-2 border border-border rounded-md text-sm text-text-primary placeholder:text-text-muted bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow persian-font"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    required
-                    placeholder="رمز عبور"
-                    dir="ltr"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-0 inset-y-0 px-3 flex items-center text-text-secondary hover:text-text-primary transition-colors"
-                  >
-                    {showPassword ? (
-                      <span>🙈</span>
-                    ) : (
-                      <span>👁️</span>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-primary hover:bg-primary-hover text-white text-sm font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed persian-font"
-                disabled={loading}
-              >
-                {loading ? 'در حال ورود...' : 'ورود'}
-              </button>
-            </form>
-          </div>
+            </button>
+          </form>
         </div>
-      </main>
 
-      <Footer />
+        <p className="text-center text-xs text-neutral-700 mt-6">© PixelStack Enterprise. Authorized personnel only.</p>
+      </div>
     </div>
   );
 };
