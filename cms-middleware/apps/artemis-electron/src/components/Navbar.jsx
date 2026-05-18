@@ -10,7 +10,7 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
           {/* Logo & Brand */}
           <NavLink to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <img
-              src="/pixelstack-logo.png"
+              src="/logo.png"
               alt="PixelStack Logo"
               className="w-8 h-8 object-contain rounded-lg"
             />

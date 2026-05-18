@@ -172,7 +172,7 @@ const CustomTitleBar = ({
         {/* Logo */}
         <div className="flex items-center space-x-2" style={{ WebkitAppRegion: 'no-drag' }}>
           <img
-            src="/pixelstack-logo.png"
+            src="/logo.png"
             alt="PixelStack Logo"
             className="w-8 h-8 object-cover"
             style={{ imageRendering: '-webkit-optimize-contrast' }}
