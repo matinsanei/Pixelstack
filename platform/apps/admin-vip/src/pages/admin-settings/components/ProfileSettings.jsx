@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import Button from '../../../components/ui/Button';
-import Icon from '../../../components/AppIcon';
+import { Camera, Upload, Trash2, User, Mail, MapPin, Link, Briefcase, FileText, Info, Save } from 'lucide-react';
 
 const ProfileSettings = () => {
   const [formData, setFormData] = useState({
@@ -10,24 +9,19 @@ const ProfileSettings = () => {
     location: 'Tehran, Iran',
     website: 'https://pixelstack.cloud',
     company: 'PixelStack',
-    avatar: null
+    avatar: null,
   });
 
   const [saving, setSaving] = useState(false);
 
   const handleInputChange = (field, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSave = async () => {
     setSaving(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
     setSaving(false);
-    // Show success message
   };
 
   const handleAvatarChange = (event) => {
@@ -35,217 +29,190 @@ const ProfileSettings = () => {
     if (file) {
       const reader = new FileReader();
       reader.onload = (e) => {
-        setFormData(prev => ({
-          ...prev,
-          avatar: e.target.result
-        }));
+        setFormData((prev) => ({ ...prev, avatar: e.target.result }));
       };
       reader.readAsDataURL(file);
     }
   };
 
+  const initials = formData.name
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .toUpperCase();
+
   return (
-    <div className="p-6">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-text-primary mb-2">Public profile</h2>
-        <p className="text-text-secondary">Update your profile information visible to others</p>
+    <div className="space-y-8">
+      {/* Header */}
+      <div>
+        <h2 className="text-2xl font-semibold text-white tracking-tight">Public Profile</h2>
+        <p className="text-neutral-500 text-sm mt-1">Update your profile information visible to others.</p>
       </div>
 
-      <div className="space-y-8">
-        {/* Avatar Section */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-start space-x-6">
-            <div className="flex-shrink-0">
-              <div className="relative group">
-                <div className="w-24 h-24 bg-gradient-to-br from-primary to-accent rounded-full flex items-center justify-center shadow-lg ring-4 ring-background">
-                  {formData.avatar ? (
-                    <img
-                      src={formData.avatar}
-                      alt="Profile"
-                      className="w-24 h-24 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-white text-2xl font-bold">
-                      {formData.name.split(' ').map(n => n[0]).join('')}
-                    </span>
-                  )}
-                </div>
-                <div className="absolute inset-0 bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
-                  <Icon name="Camera" size={20} className="text-white" />
-                </div>
-              </div>
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center space-x-3 mb-2">
-                <div className="p-2 bg-primary/10 rounded-lg">
-                  <Icon name="Camera" size={20} className="text-primary" />
-                </div>
-                <h3 className="text-lg font-semibold text-text-primary">Profile picture</h3>
-              </div>
-              <p className="text-text-secondary text-sm mb-4">
-                Upload a profile picture to make your account more recognizable. Recommended size: 400x400px.
-              </p>
-              <div className="flex space-x-3">
-                <label className="cursor-pointer">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarChange}
-                    className="hidden"
-                  />
-                  <Button variant="outline" as="span" className="hover:bg-primary/5 hover:border-primary/50">
-                    <Icon name="Upload" size={16} />
-                    Upload new picture
-                  </Button>
-                </label>
-                {formData.avatar && (
-                  <Button variant="ghost" className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                    <Icon name="Trash2" size={16} />
-                    Remove
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Profile Information */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-accent/10 rounded-lg">
-              <Icon name="User" size={20} className="text-accent" />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-text-primary">Profile information</h3>
-              <p className="text-sm text-text-secondary">Update your public profile details</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="flex items-center space-x-2 text-sm font-medium text-text-primary">
-                <Icon name="User" size={16} className="text-text-muted" />
-                <span>Name *</span>
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => handleInputChange('name', e.target.value)}
-                className="w-full px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-                placeholder="Enter your full name"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="flex items-center space-x-2 text-sm font-medium text-text-primary">
-                <Icon name="Mail" size={16} className="text-text-muted" />
-                <span>Email *</span>
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => handleInputChange('email', e.target.value)}
-                className="w-full px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-                placeholder="Enter your email address"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="flex items-center space-x-2 text-sm font-medium text-text-primary">
-                <Icon name="MapPin" size={16} className="text-text-muted" />
-                <span>Location</span>
-              </label>
-              <input
-                type="text"
-                value={formData.location}
-                onChange={(e) => handleInputChange('location', e.target.value)}
-                className="w-full px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-                placeholder="City, Country"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="flex items-center space-x-2 text-sm font-medium text-text-primary">
-                <Icon name="Link" size={16} className="text-text-muted" />
-                <span>Website</span>
-              </label>
-              <input
-                type="url"
-                value={formData.website}
-                onChange={(e) => handleInputChange('website', e.target.value)}
-                className="w-full px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-                placeholder="https://yourwebsite.com"
-              />
-            </div>
-
-            <div className="space-y-2 md:col-span-2">
-              <label className="flex items-center space-x-2 text-sm font-medium text-text-primary">
-                <Icon name="Briefcase" size={16} className="text-text-muted" />
-                <span>Company</span>
-              </label>
-              <input
-                type="text"
-                value={formData.company}
-                onChange={(e) => handleInputChange('company', e.target.value)}
-                className="w-full px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-                placeholder="Your company or organization"
-              />
-            </div>
-
-            <div className="space-y-2 md:col-span-2">
-              <label className="flex items-center space-x-2 text-sm font-medium text-text-primary">
-                <Icon name="FileText" size={16} className="text-text-muted" />
-                <span>Bio</span>
-              </label>
-              <textarea
-                value={formData.bio}
-                onChange={(e) => handleInputChange('bio', e.target.value)}
-                rows={4}
-                className="w-full px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200 resize-none"
-                placeholder="Tell us about yourself, your interests, and what you do..."
-              />
-              <p className="text-xs text-text-muted flex items-center space-x-1">
-                <Icon name="Info" size={12} />
-                <span>Brief description for your profile. Max 160 characters.</span>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Save Button */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="p-2 bg-primary/10 rounded-lg">
-                <Icon name="Save" size={20} className="text-primary" />
-              </div>
-              <div>
-                <h4 className="font-medium text-text-primary">Save changes</h4>
-                <p className="text-sm text-text-secondary">
-                  Your profile changes will be visible to others immediately.
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="primary"
-              onClick={handleSave}
-              disabled={saving}
-              className="px-8 py-3 hover:shadow-lg transition-all duration-200"
-            >
-              {saving ? (
-                <div className="flex items-center space-x-2">
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>Saving...</span>
-                </div>
+      {/* Avatar Section */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-6">
+        <div className="flex flex-col sm:flex-row items-start gap-6">
+          {/* Avatar preview */}
+          <div className="relative group flex-shrink-0">
+            <div className="w-24 h-24 bg-indigo-500/20 border border-white/10 rounded-full flex items-center justify-center overflow-hidden ring-2 ring-black">
+              {formData.avatar ? (
+                <img src={formData.avatar} alt="Profile" className="w-full h-full object-cover" />
               ) : (
-                <div className="flex items-center space-x-2">
-                  <Icon name="Save" size={16} />
-                  <span>Save changes</span>
-                </div>
+                <span className="text-white text-2xl font-bold">{initials}</span>
               )}
-            </Button>
+            </div>
+            <div className="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <Camera className="w-5 h-5 text-white" />
+            </div>
+          </div>
+
+          <div className="flex-1">
+            <h3 className="text-lg font-semibold text-white mb-1">Profile picture</h3>
+            <p className="text-neutral-500 text-sm mb-4">
+              Upload a profile picture to make your account more recognizable. Recommended size: 400x400px.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <label className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer">
+                <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
+                <Upload className="w-4 h-4" />
+                Upload new picture
+              </label>
+              {formData.avatar && (
+                <button
+                  onClick={() => setFormData((prev) => ({ ...prev, avatar: null }))}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm hover:bg-red-500/20 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Remove
+                </button>
+              )}
+            </div>
           </div>
         </div>
+      </div>
+
+      {/* Profile Information */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-6">
+        <h3 className="text-lg font-semibold text-white mb-1">Profile information</h3>
+        <p className="text-neutral-500 text-sm mb-6">Update your public profile details.</p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-300">
+              <User className="w-4 h-4 text-neutral-500" />
+              Name *
+            </label>
+            <input
+              type="text"
+              value={formData.name}
+              onChange={(e) => handleInputChange('name', e.target.value)}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
+              placeholder="Your full name"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-300">
+              <Mail className="w-4 h-4 text-neutral-500" />
+              Email *
+            </label>
+            <input
+              type="email"
+              value={formData.email}
+              onChange={(e) => handleInputChange('email', e.target.value)}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
+              placeholder="you@example.com"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-300">
+              <MapPin className="w-4 h-4 text-neutral-500" />
+              Location
+            </label>
+            <input
+              type="text"
+              value={formData.location}
+              onChange={(e) => handleInputChange('location', e.target.value)}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
+              placeholder="City, Country"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-300">
+              <Link className="w-4 h-4 text-neutral-500" />
+              Website
+            </label>
+            <input
+              type="url"
+              value={formData.website}
+              onChange={(e) => handleInputChange('website', e.target.value)}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
+              placeholder="https://yourwebsite.com"
+            />
+          </div>
+
+          <div className="md:col-span-2 space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-300">
+              <Briefcase className="w-4 h-4 text-neutral-500" />
+              Company
+            </label>
+            <input
+              type="text"
+              value={formData.company}
+              onChange={(e) => handleInputChange('company', e.target.value)}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
+              placeholder="Your company or organization"
+            />
+          </div>
+
+          <div className="md:col-span-2 space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-neutral-300">
+              <FileText className="w-4 h-4 text-neutral-500" />
+              Bio
+            </label>
+            <textarea
+              value={formData.bio}
+              onChange={(e) => handleInputChange('bio', e.target.value)}
+              rows={4}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all resize-none"
+              placeholder="Tell us about yourself, your interests, and what you do..."
+            />
+            <p className="text-xs text-neutral-600 flex items-center gap-1">
+              <Info className="w-3 h-3" />
+              Brief description for your profile. Max 160 characters.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Save Section */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h4 className="font-medium text-white">Save changes</h4>
+          <p className="text-sm text-neutral-500">Your profile changes will be visible to others immediately.</p>
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-500/20"
+        >
+          {saving ? (
+            <>
+              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Saving…
+            </>
+          ) : (
+            <>
+              <Save className="w-4 h-4" />
+              Save changes
+            </>
+          )}
+        </button>
       </div>
     </div>
   );
