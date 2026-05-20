@@ -4,77 +4,93 @@ import { Zap, Eye, MousePointerClick } from 'lucide-react';
 
 export default function VariantCard({ variant, winner, isRunning, onImpression, onConversion }) {
   const [progress, setProgress] = useState(0);
-  const rate = Math.min(variant.rate ?? 0, 100); // اطمینان از اینکه نرخ بین ۰ تا ۱۰۰ باشد
+  const rate = Math.min(variant.rate ?? 0, 100);
 
   useEffect(() => {
-    // کمی تأخیر برای انیمیشن پر شدن نوار
     const timer = setTimeout(() => setProgress(rate), 150);
     return () => clearTimeout(timer);
   }, [rate]);
 
-  // رنگ پویا بر اساس نرخ تبدیل: از قرمز (۰٪) تا سبز (۱۰۰٪)
   const barColor = `hsl(${rate}, 70%, 50%)`;
 
   return (
     <motion.div
       whileHover={{ y: -2 }}
-      className={`relative border-2 rounded-xl p-5 transition-all ${
-        winner ? 'border-green-500 bg-green-500/5 shadow-lg shadow-green-500/10' : 'border-[var(--color-border)] bg-[var(--color-muted)]'
+      className={`relative border rounded-xl p-4 sm:p-5 transition-all backdrop-blur-xl ${
+        winner
+          ? 'border-green-400/30 bg-green-500/5 shadow-[0_0_20px_rgba(74,222,128,0.15)]'
+          : 'border-purple-500/20 bg-white/[0.02] hover:bg-white/[0.04]'
       }`}
     >
+      {/* Winner Badge */}
       {winner && (
         <motion.div
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="absolute -top-3 left-4 px-3 py-1 bg-green-500 text-white text-xs font-bold rounded-full flex items-center gap-1 shadow-lg"
+          className="absolute -top-3 left-4 px-3 py-1 bg-green-500/20 backdrop-blur-md border border-green-400/30 text-green-300 text-[10px] font-bold rounded-full flex items-center gap-1 shadow-lg shadow-green-500/10"
         >
           <Zap className="w-3 h-3" /> WINNER
         </motion.div>
       )}
 
-      <div className="flex items-center justify-between mb-4">
+      {/* Header: Variant name + rate */}
+      <div className="flex items-center justify-between mb-3">
         <div>
-          <div className="text-xs text-[var(--color-muted-foreground)] font-medium mb-1">Variant {variant.id}</div>
-          <div className="text-sm font-semibold text-[var(--color-foreground)]">{variant.name}</div>
+          <div className="text-[10px] text-white/40 font-medium uppercase tracking-wide mb-1">Variant {variant.id}</div>
+          <div className="text-sm font-semibold text-white">{variant.name}</div>
         </div>
         <div className="text-right">
-          <div className={`text-2xl font-bold ${winner ? 'text-green-400' : 'text-[var(--color-foreground)]'}`}>
+          <div className={`text-2xl font-bold ${winner ? 'text-green-400' : 'text-white'}`}>
             {rate.toFixed(2)}%
           </div>
-          <div className="text-xs text-[var(--color-muted-foreground)]">Conversion</div>
+          <div className="text-[10px] text-white/40">Conversion</div>
         </div>
       </div>
 
+      {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 mb-3">
-        <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg p-3">
-          <div className="text-xs text-[var(--color-muted-foreground)] mb-1">Visitors</div>
-          <div className="text-lg font-bold text-[var(--color-foreground)]">{variant.visitors.toLocaleString()}</div>
+        <div className="bg-white/[0.03] border border-purple-500/20 rounded-lg p-3">
+          <div className="text-[10px] text-white/40 mb-1">Visitors</div>
+          <div className="text-lg font-bold text-white">{variant.visitors.toLocaleString()}</div>
         </div>
-        <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg p-3">
-          <div className="text-xs text-[var(--color-muted-foreground)] mb-1">Conversions</div>
-          <div className="text-lg font-bold text-[var(--color-foreground)]">{variant.conversions.toLocaleString()}</div>
+        <div className="bg-white/[0.03] border border-purple-500/20 rounded-lg p-3">
+          <div className="text-[10px] text-white/40 mb-1">Conversions</div>
+          <div className="text-lg font-bold text-white">{variant.conversions.toLocaleString()}</div>
         </div>
       </div>
 
-      {/* نوار پیشرفت با رنگ کاملاً داینامیک و بدون مرز */}
-      <div className="h-2.5 bg-[var(--color-muted)] rounded-full overflow-hidden">
+      {/* Progress Bar */}
+      <div className="h-2 bg-white/5 rounded-full overflow-hidden">
         <motion.div
           className="h-full rounded-full"
-          style={{ backgroundColor: barColor }}
+          style={{ backgroundColor: barColor, boxShadow: `0 0 8px ${barColor}` }}
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
           transition={{ duration: 0.8, ease: 'easeOut' }}
         />
       </div>
 
+      {/* Action Buttons */}
       {isRunning && (
-        <motion.div className="mt-4 flex gap-2 justify-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <button onClick={onImpression} className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 flex items-center gap-1 transition-colors">
+        <motion.div
+          className="mt-4 flex gap-2 justify-end"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+        >
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={onImpression}
+            className="text-xs px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-400/20 text-blue-300 hover:bg-blue-500/20 transition-colors flex items-center gap-1"
+          >
             <Eye className="w-3 h-3" /> Impression
-          </button>
-          <button onClick={onConversion} className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded-md hover:bg-green-200 flex items-center gap-1 transition-colors">
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={onConversion}
+            className="text-xs px-3 py-1.5 rounded-lg bg-green-500/10 border border-green-400/20 text-green-300 hover:bg-green-500/20 transition-colors flex items-center gap-1"
+          >
             <MousePointerClick className="w-3 h-3" /> Conversion
-          </button>
+          </motion.button>
         </motion.div>
       )}
     </motion.div>

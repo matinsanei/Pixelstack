@@ -1,7 +1,13 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { navItems } from '../services/navItems';
 import { ChevronRight } from 'lucide-react';
+
+const spring = { type: 'spring', stiffness: 100, damping: 20 };
+
+// پرچم خارج از کامپوننت (در سطح ماژول) – فقط یک بار در طول عمر برنامه
+let hasAnimated = false;
 
 export default function Breadcrumb({ currentPath }) {
   const segments = currentPath.split('/').filter(Boolean);
@@ -19,22 +25,40 @@ export default function Breadcrumb({ currentPath }) {
     });
   }
 
+  // یک بار که کامپوننت mount شد، پرچم را true می‌کنیم
+  useEffect(() => {
+    hasAnimated = true;
+  }, []);
+
+  // اگر دفعهٔ اول است، با انیمیشن; در غیر این صورت بدون حرکت اولیه
+  const isFirstTime = !hasAnimated;
+
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-2 border-b border-gray-100 dark:border-gray-800 bg-white/50 dark:bg-gray-900/50 text-sm">
-      <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
+    <motion.div
+      initial={isFirstTime ? { opacity: 0, y: -8 } : false}
+      animate={isFirstTime ? { opacity: 1, y: 0 } : {}}
+      transition={isFirstTime ? spring : {}}
+      className="px-4 sm:px-6 lg:px-8 py-2 bg-[#050505]/70 backdrop-blur-2xl border-b border-purple-500/20"
+    >
+      <div className="flex items-center gap-1.5 text-sm">
         {breadcrumbs.map((crumb, idx) => (
           <React.Fragment key={crumb.path}>
-            {idx > 0 && <ChevronRight className="w-3 h-3" />}
+            {idx > 0 && (
+              <ChevronRight className="w-3 h-3 text-purple-400/60" />
+            )}
             {idx === breadcrumbs.length - 1 ? (
-              <span className="text-gray-700 dark:text-gray-300 font-medium">{crumb.label}</span>
+              <span className="text-white font-medium">{crumb.label}</span>
             ) : (
-              <NavLink to={crumb.path} className="hover:text-gray-900 dark:hover:text-white transition">
+              <Link
+                to={crumb.path}
+                className="text-white/60 hover:text-purple-300 transition-colors"
+              >
                 {crumb.label}
-              </NavLink>
+              </Link>
             )}
           </React.Fragment>
         ))}
       </div>
-    </div>
+    </motion.div>
   );
 }

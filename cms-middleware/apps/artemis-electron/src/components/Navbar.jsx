@@ -1,52 +1,115 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useRef, useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { navItems } from '../services/navItems';
+import { Sparkles } from 'lucide-react';
+
+const spring = { type: 'spring', stiffness: 100, damping: 20 };
 
 export default function Navbar({ toggleDarkMode, isDarkMode }) {
-  return (
-    <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 sticky top-0 z-40">
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14">
-          {/* Logo & Brand */}
-          <NavLink to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-            <img
-              src="/logo.png"
-              alt="PixelStack Logo"
-              className="w-8 h-8 object-contain rounded-lg"
-            />
-            <span className="text-lg font-semibold text-gray-900 dark:text-white tracking-tight">
-              PixelStack
-            </span>
-            <span className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 rounded">
-              Core
-            </span>
-          </NavLink>
+  const location = useLocation();
+  const navRef = useRef(null);
+  const activeRef = useRef(null);
+  const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
+  const [dotStyle, setDotStyle] = useState({ left: 0 });
 
-          {/* Navigation Links - Centered */}
-          <nav className="hidden lg:flex items-center gap-1 bg-gray-50 dark:bg-gray-800/50 rounded-lg p-1">
-            {navItems.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                className={({ isActive }) =>
-                  `px-3 py-1.5 text-sm font-medium rounded-md transition-all flex items-center gap-2 ${
-                    isActive
-                      ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
-                      : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-white/50 dark:hover:bg-gray-800'
-                  }`
-                }
+  // Update indicator & dot positions when active item changes
+  useEffect(() => {
+    const updatePositions = () => {
+      if (activeRef.current) {
+        const { offsetLeft, offsetWidth } = activeRef.current;
+        setIndicatorStyle({ left: offsetLeft, width: offsetWidth });
+        // Dot: centered under the link (dot width = 4px = w-1)
+        const dotWidth = 4;
+        setDotStyle({ left: offsetLeft + offsetWidth / 2 - dotWidth / 2 });
+      }
+    };
+    updatePositions();
+    window.addEventListener('resize', updatePositions);
+    return () => window.removeEventListener('resize', updatePositions);
+  }, [location.pathname]);
+
+  return (
+    <motion.header
+      initial={{ y: -20, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={spring}
+      className="sticky top-0 z-50 bg-[#050505]/70 backdrop-blur-2xl border-b border-purple-500/20 shadow-[0_4px_30px_rgba(168,85,247,0.1)]"
+    >
+      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent" />
+
+      <div className="px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center h-16">
+          {/* Logo & Brand */}
+          <div className="flex-1 flex">
+            <Link to="/" className="flex items-center gap-2 group">
+              <motion.div
+                whileHover={{ rotate: 10, scale: 1.05 }}
+                className="relative w-10 h-10 rounded-xl overflow-hidden border border-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.3)]"
               >
-                <item.icon className="w-4 h-4" />
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
+                <img
+                  src="/logo.png"
+                  alt="PixelStack Logo"
+                  className="w-full h-full object-contain bg-white/5 backdrop-blur-sm p-1"
+                />
+              </motion.div>
+              <span className="text-lg font-bold text-white tracking-tight">PixelStack</span>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-full">
+                <Sparkles className="w-3 h-3 mr-1" />
+                Enterprise
+              </span>
+            </Link>
+          </div>
+
+          {/* Navigation Links – Centered */}
+          <nav
+            ref={navRef}
+            className="hidden lg:flex items-center gap-1 bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 rounded-xl p-1.5 relative"
+          >
+            {/* Fixed moving active indicator (background) */}
+            <motion.div
+              className="absolute top-0 bottom-0 my-1.5 bg-gradient-to-r from-purple-600/40 to-blue-600/30 border border-purple-400/30 rounded-lg shadow-[0_0_15px_rgba(168,85,247,0.4)] pointer-events-none"
+              animate={{
+                left: indicatorStyle.left,
+                width: indicatorStyle.width,
+              }}
+              transition={spring}
+            />
+
+            {/* Fixed moving dot (below active link) */}
+            <motion.div
+              className="absolute bottom-0 w-1 h-1 bg-purple-400 rounded-full shadow-[0_0_8px_rgba(168,85,247,0.8)] pointer-events-none"
+              animate={{ left: dotStyle.left }}
+              transition={spring}
+            />
+
+            {navItems.map((item) => {
+              const isActive = location.pathname === item.path || 
+                (item.path === '/' && location.pathname === '/');
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  ref={isActive ? activeRef : null}
+                  className={`relative px-3 py-2 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 z-10 ${
+                    isActive ? 'text-white' : 'text-white/60 hover:text-white/90'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="hidden xl:inline">{item.label}</span>
+                </Link>
+              );
+            })}
           </nav>
 
-          {/* Right Actions (Light/Dark toggle, etc.) */}
-          <div className="flex items-center gap-2">
-            <button
+          {/* Right Actions */}
+          <div className="flex-1 flex justify-end items-center gap-2">
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
               onClick={toggleDarkMode}
-              className="p-1.5 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-800 transition-colors"
+              className="relative p-2 rounded-xl bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 text-white/70 hover:text-white hover:bg-white/[0.06] hover:border-purple-400/40 transition-all group"
               title={`Switch to ${isDarkMode ? 'light' : 'dark'} mode`}
             >
               {isDarkMode ? (
@@ -58,17 +121,22 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
                 </svg>
               )}
-            </button>
+              <div className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-gradient-to-br from-purple-500/10 to-blue-500/10 pointer-events-none" />
+            </motion.button>
 
             {/* Mobile menu button */}
-            <button className="lg:hidden p-1.5 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-800">
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              className="lg:hidden p-2 rounded-xl bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 text-white/70 hover:text-white hover:bg-white/[0.06]"
+            >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
-            </button>
+            </motion.button>
           </div>
         </div>
       </div>
-    </header>
+    </motion.header>
   );
 }

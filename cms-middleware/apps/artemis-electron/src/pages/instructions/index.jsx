@@ -217,8 +217,8 @@ const Instructions = () => {
         نکته مهم: sticky فقط توی کانتینری کار میکنه که overflow visible باشه
         و parent مستقیمش اسکرول داشته باشه
       */}
-      <div className="h-full w-full overflow-y-auto relative z-10 mt-10 " ref={mainContentRef}>
-        <div className="w-full max-w-[1800px] mx-auto p-6 sm:p-8 min-h-full">
+      <div className="h-full w-full overflow-y-auto relative z-10  " ref={mainContentRef}>
+        <div className="w-full max-w-[1800px] mx-auto p-6 sm:p-8 min-h-full mt-18">
           {/* Header */}
           <motion.div
             initial={{ opacity: 0, y: -16 }}
@@ -293,7 +293,7 @@ const Instructions = () => {
                       {quickActions.map((action, i) => {
                         const Icon = action.icon;
                         const layoutClasses = action.isLarge
-                          ? 'col-span-3 row-span-2'
+                          ? 'col-span-3 row-span-3'
                           : 'col-span-3';
                         
                         return (
