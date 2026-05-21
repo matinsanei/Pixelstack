@@ -79,7 +79,7 @@ function LoginForm() {
 
   return (
     <main className="min-h-screen flex" dir="ltr">
-      {/* Left Side - Decorative */}
+      {/* Left decorative panel – hidden on mobile, unchanged on desktop */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
         <Image
           src="/auth-bg.jpg"
@@ -88,10 +88,7 @@ function LoginForm() {
           className="object-cover opacity-80"
           priority
         />
-
-        {/* gradient مطابق پالت جدید */}
         <div className="absolute inset-0 bg-gradient-to-br from-purple-500/20 to-purple-700/20" />
-
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
           <Link
             href="/"
@@ -100,23 +97,21 @@ function LoginForm() {
             <FiArrowLeft size={20} />
             <span className="font-semibold">Back to home</span>
           </Link>
-
           <div className="max-w-md">
             <h1 className="text-5xl font-bold mb-6 leading-tight text-white">Welcome back</h1>
             <p className="text-xl text-gray-300 leading-relaxed">
               Sign in to your account to continue shopping
             </p>
           </div>
-
           <p className="text-sm text-gray-500">© {new Date().getFullYear()} PixelStack. All rights reserved.</p>
         </div>
       </div>
 
-      {/* Right Side */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#101015]">
+      {/* Right side – form container */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-[#101015]">
         <div className="w-full max-w-md">
-          {/* Mobile */}
-          <div className="lg:hidden mb-6">
+          {/* Mobile back link */}
+          <div className="lg:hidden mb-4 sm:mb-6">
             <Link
               href="/"
               className="inline-flex items-center gap-2 text-gray-400 hover:text-purple-300 transition-colors text-sm"
@@ -126,30 +121,29 @@ function LoginForm() {
             </Link>
           </div>
 
-          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-8">
-            <div className="text-center mb-8">
-              <h2 className="text-3xl font-bold text-white mb-2">Sign In</h2>
-              <p className="text-gray-400">
+          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-8">
+            <div className="text-center mb-6 sm:mb-8">
+              <h2 className="text-2xl sm:text-3xl font-bold text-white mb-2">Sign In</h2>
+              <p className="text-sm sm:text-base text-gray-400">
                 Enter your credentials to access your account
               </p>
             </div>
 
             {error && (
-              <div className="mb-5 p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300">
+              <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300">
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
               {/* EMAIL */}
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-sm font-medium text-gray-300 mb-2"
+                  className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2"
                 >
                   Email
                 </label>
-
                 <input
                   id="email"
                   type="email"
@@ -158,7 +152,7 @@ function LoginForm() {
                   required
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="your@email.com"
-                  className="w-full px-4 py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
                 />
               </div>
 
@@ -166,11 +160,10 @@ function LoginForm() {
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-sm font-medium text-gray-300 mb-2"
+                  className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2"
                 >
                   Password
                 </label>
-
                 <div className="relative">
                   <input
                     id="password"
@@ -180,9 +173,8 @@ function LoginForm() {
                     required
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full px-4 py-3 pr-12 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                    className="w-full px-4 py-2.5 sm:py-3 pr-12 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
                   />
-
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
@@ -197,7 +189,7 @@ function LoginForm() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full rounded-xl py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full rounded-xl py-2.5 sm:py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -225,7 +217,7 @@ function LoginForm() {
               </button>
             </form>
 
-            <div className="mt-6 text-center">
+            <div className="mt-5 sm:mt-6 text-center">
               <Link
                 href="/auth"
                 className="text-sm text-purple-400 hover:underline font-medium"
@@ -235,7 +227,7 @@ function LoginForm() {
             </div>
           </div>
 
-          <div className="mt-6 text-center text-sm text-gray-500">
+          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500">
             Don&apos;t have an account?{' '}
             <Link
               href="/auth/register"

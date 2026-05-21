@@ -13,9 +13,9 @@ const Logo: React.FC = () => {
       aria-label="PixelStack Home"
     >
       {/* حالا از SVG استفاده می‌کنیم */}
-      <div className="rounded-lg bg-transparent flex items-center justify-center bg-white  shadow-lg w-10 h-10 transition-transform hover:scale-105 overflow-hidden">
+      <div className="rounded-lg bg-transparent flex items-center justify-center  w-12 h-12 transition-transform hover:scale-105 overflow-hidden">
         <img
-          src="/images/logo.svg"  // آدرس فایل SVG جدید
+          src="/images/1logo.svg"  // آدرس فایل SVG جدید
           alt="PixelStack Logo"
           className="w-full h-full object-contain"
         />

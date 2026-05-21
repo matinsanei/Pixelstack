@@ -5,7 +5,7 @@ import { useInView } from "react-intersection-observer";
 import { getStrapiMediaUrl } from "@/lib/strapi";
 
 // ================================
-// ProgressiveImage (unchanged)
+// ProgressiveImage (unchanged API, refined output)
 // ================================
 const ProgressiveImage: FC<{
   media?: { url: string; formats?: any };
@@ -19,7 +19,6 @@ const ProgressiveImage: FC<{
     if (!media) return;
     const src = getStrapiMediaUrl(media.url);
     if (!src) return;
-
     const img = new window.Image();
     img.src = src;
     img.onload = () => {
@@ -43,199 +42,186 @@ const ProgressiveImage: FC<{
 // ================================
 // Types
 // ================================
+
+type FeatureItemType = {
+  id: number;
+  title: string;
+  description: string;
+  icon?: {
+    url: string;
+    formats?: any;
+  };
+};
+
 interface ImageFeaturesProps {
   main_image?: {
     url: string;
     formats?: any;
   };
-  items?: {
-    id: number;
-    title: string;
-    description: string;
-    icon?: {
-      url: string;
-      formats?: any;
-    };
-  }[];
+  items?: FeatureItemType[];
 }
 
-// –––––––––––––– no defaults ––––––––––––––
+// ================================
+// Enterprise Feature Item
+// ================================
 
-// ================================
-// Floating 3D Icon Wrapper
-// ================================
-const FloatingIcon: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div
-    className="flex-shrink-0 w-24 h-24 md:w-28 md:h-28 rounded-2xl bg-gradient-to-br from-blue-600/20 to-purple-600/20 p-2.5 flex items-center justify-center border border-gray-200 dark:border-gray-700 shadow-lg dark:shadow-purple-900/20"
-    style={{
-      perspective: "600px",
-      transformStyle: "preserve-3d",
-      animation: "floatIcon 5s ease-in-out infinite",
-    }}
-  >
+const FeatureItem: FC<{
+  item: FeatureItemType;
+  index: number;
+  inView: boolean;
+}> = ({ item, index, inView }) => {
+  return (
     <div
+      className={`group relative flex items-start gap-4 sm:gap-5 p-4 sm:p-5 rounded-2xl
+        transition-all duration-500
+        hover:bg-gray-50 dark:hover:bg-white/[0.04]
+        ${inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}
+      `}
       style={{
-        transform: "translateZ(20px) rotateY(-6deg) rotateX(3deg)",
-        transformStyle: "preserve-3d",
+        transitionDelay: inView ? `${index * 100 + 150}ms` : "0ms",
+        willChange: "transform, opacity",
       }}
     >
-      {children}
+      {/* Icon container */}
+      <div
+        className="flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-xl
+        bg-indigo-50 dark:bg-indigo-500/10
+        border border-indigo-100 dark:border-indigo-500/20
+        flex items-center justify-center
+        group-hover:border-indigo-300 dark:group-hover:border-indigo-500/40
+        transition-colors duration-300"
+      >
+        {item.icon ? (
+          <ProgressiveImage
+            media={item.icon}
+            alt={item.title}
+            className="w-6 h-6 sm:w-7 sm:h-7 object-contain"
+          />
+        ) : (
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded bg-indigo-200 dark:bg-indigo-500/20" />
+        )}
+      </div>
+
+      {/* Text */}
+      <div className="flex-1 min-w-0 pt-0.5">
+        <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white leading-snug">
+          {item.title}
+        </h3>
+        <p className="mt-1 text-sm sm:text-base text-gray-500 dark:text-neutral-400 leading-relaxed max-w-md">
+          {item.description}
+        </p>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 // ================================
 // Main Section
 // ================================
+
 const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => {
   const { ref: sectionRef, inView } = useInView({
     triggerOnce: true,
     threshold: 0.1,
-    rootMargin: "0px 0px -50px 0px",
+    rootMargin: "0px 0px -40px 0px",
   });
 
-  // اگر نه عکس داریم نه آیتمی – چیزی نمایش نده
   if (!main_image && (!items || items.length === 0)) return null;
 
   return (
-    <section className="w-full py-16 px-4 md:px-10 overflow-hidden">
+    <section className="w-full py-16 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-8 overflow-hidden">
       <div className="max-w-[1400px] mx-auto">
-        {/* ============================================
-           Animated conic‑gradient border card
-        ============================================ */}
+        {/* Outer container with subtle elevation */}
         <div
           ref={sectionRef}
-          className={`relative rounded-2xl p-[2px] transition-all duration-1000 ease-out
-            ${inView ? "opacity-100 blur-0" : "opacity-0 blur-[100px]"}
+          className={`
+            relative rounded-3xl
+            bg-white dark:bg-neutral-950
+            ring-1 ring-gray-200 dark:ring-neutral-800
+            shadow-sm
+            transition-all duration-1000 ease-out
+            ${inView ? "opacity-100" : "opacity-0"}
           `}
-          style={{
-            willChange: "filter, opacity",
-            background: `
-              conic-gradient(
-                from 0deg,
-                #6366f1,
-                #a855f7,
-                #ec4899,
-                #6366f1
-              )
-            `,
-            backgroundSize: "200% 200%",
-            animation: "spinGradient 4s linear infinite",
-          }}
         >
-          {/* Inner card */}
-          <div className="relative bg-[#f5f5ff] dark:bg-[#121215] rounded-2xl p-6 md:p-10 lg:p-14 overflow-hidden shadow-2xl">
-            {/* Checkerboard pattern */}
+          {/* Subtle dot-grid background (Linear/Vercel style) */}
+          <div
+            className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none opacity-[0.03] dark:opacity-[0.06]"
+            aria-hidden="true"
+          >
             <div
-              className="absolute inset-0 opacity-[0.02] dark:opacity-[0.05] pointer-events-none"
+              className="absolute inset-0"
               style={{
-                backgroundImage: `radial-gradient(circle, #000 1px, transparent 1px)`,
-                backgroundSize: "20px 20px",
+                backgroundImage:
+                  "radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)",
+                backgroundSize: "24px 24px",
               }}
             />
+          </div>
 
-            <div className="relative z-10 flex flex-col md:flex-row items-center gap-12 md:gap-16">
-              {/* LEFT – Main image (only if exists) */}
-              {main_image && (
-                <div className="flex-shrink-0 w-full md:w-1/2 flex justify-center">
-                  <div className="relative w-full max-w-[500px] aspect-square md:aspect-video rounded-xl overflow-hidden shadow-2xl border border-gray-200 dark:border-gray-800">
-                    <ProgressiveImage
-                      media={main_image}
-                      alt="Platform Mockup"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
+          {/* Inner content */}
+          <div className="relative z-10 flex flex-col lg:flex-row items-stretch gap-0">
+            {/* ── LEFT: Image panel ── */}
+            {main_image && (
+              <div className="flex-shrink-0 lg:w-1/2 p-6 sm:p-8 lg:p-10 flex items-center justify-center">
+                <div
+                  className="relative w-full max-w-[520px] aspect-[4/3] lg:aspect-square
+                  rounded-2xl overflow-hidden
+                  ring-1 ring-gray-200 dark:ring-neutral-800
+                  shadow-lg dark:shadow-none
+                  bg-gray-50 dark:bg-neutral-900"
+                >
+                  <ProgressiveImage
+                    media={main_image}
+                    alt="Platform Screenshot"
+                    className="w-full h-full object-cover"
+                  />
+
+                  {/* Subtle inner glow */}
+                  <div
+                    className="absolute inset-0 rounded-2xl ring-2 ring-transparent
+                    transition-all duration-500 pointer-events-none"
+                    aria-hidden="true"
+                  />
                 </div>
-              )}
+              </div>
+            )}
 
-              {/* RIGHT – Feature items */}
-              {items && items.length > 0 && (
-                <div className={`w-full ${main_image ? "md:w-1/2" : "md:w-full"} flex flex-col gap-8 md:gap-10`}>
+            {/* ── RIGHT: Feature items ── */}
+            {items && items.length > 0 && (
+              <div
+                className={`flex flex-col justify-center p-6 sm:p-8 lg:p-10
+                ${main_image ? "lg:w-1/2 lg:border-l border-gray-100 dark:border-neutral-800" : "w-full"}
+                ${!main_image ? "lg:grid lg:grid-cols-2 lg:gap-2" : ""}`}
+              >
+                {/* Section label */}
+                <div className="mb-6 sm:mb-8">
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full
+                    bg-indigo-50 dark:bg-indigo-500/10
+                    border border-indigo-100 dark:border-indigo-500/20
+                    text-indigo-600 dark:text-indigo-400
+                    text-xs sm:text-sm font-medium"
+                  >
+                    Capabilities
+                  </span>
+                </div>
+
+                {/* Feature list */}
+                <div className={`space-y-1 sm:space-y-2 ${!main_image ? "lg:col-span-2" : ""}`}>
                   {items.map((item, index) => (
-                    <div
+                    <FeatureItem
                       key={item.id}
-                      className={`flex items-start gap-5 md:gap-6 p-5 rounded-xl hover:bg-gray-50 dark:hover:bg-white/5 transition-colors
-                        ${inView ? "animate-fadeInUp" : "opacity-0 translate-y-5"}
-                      `}
-                      style={{
-                        animationDelay: inView ? `${index * 0.1 + 0.2}s` : "0s",
-                        animationFillMode: "backwards",
-                      }}
-                    >
-                      <FloatingIcon>
-                        {item.icon ? (
-                          <ProgressiveImage
-                            media={item.icon}
-                            alt={item.title}
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 bg-gray-200 dark:bg-gray-800 rounded-full" />
-                        )}
-                      </FloatingIcon>
-
-                      <div>
-                        <h3 className="text-lg md:text-xl font-bold text-gray-900 dark:text-white">
-                          {item.title}
-                        </h3>
-                        <p className="text-sm md:text-base text-gray-600 dark:text-gray-300 leading-relaxed mt-1 max-w-sm">
-                          {item.description}
-                        </p>
-                      </div>
-                    </div>
+                      item={item}
+                      index={index}
+                      inView={inView}
+                    />
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
-
-      {/* ===============================
-         Global keyframes
-      =============================== */}
-      <style jsx>{`
-        @keyframes fadeInUp {
-          from {
-            opacity: 0;
-            transform: translateY(20px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-fadeInUp {
-          animation: fadeInUp 0.6s ease-out forwards;
-        }
-
-        @keyframes spinGradient {
-          0% {
-            background-position: 0% 50%;
-          }
-          50% {
-            background-position: 100% 50%;
-          }
-          100% {
-            background-position: 0% 50%;
-          }
-        }
-
-        @keyframes floatIcon {
-          0%, 100% {
-            transform: translateY(0px);
-          }
-          25% {
-            transform: translateY(-6px);
-          }
-          50% {
-            transform: translateY(-3px);
-          }
-          75% {
-            transform: translateY(-12px);
-          }
-        }
-      `}</style>
     </section>
   );
 };

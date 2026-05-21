@@ -1,7 +1,9 @@
+"use client";
+
 import React, { memo, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { FiArrowLeft, FiGrid } from "react-icons/fi";
+import { FiArrowRight, FiGrid } from "react-icons/fi";
 import clsx from "clsx";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
@@ -25,7 +27,7 @@ interface CategoryItem {
   productCount?: number;
 }
 
-interface CategoryShowcaseProps {
+interface CategoryGridProps {
   title: string;
   subtitle?: string;
   IconItem?: CategoryItem[];
@@ -33,7 +35,6 @@ interface CategoryShowcaseProps {
   isLoading?: boolean;
   layout?: "carousel" | "grid";
   viewAllLink?: string;
-  /** Autoplay speed in ms (0 = disabled) */
   autoplaySpeed?: number;
 }
 
@@ -42,12 +43,11 @@ interface CategoryShowcaseProps {
    =============================== */
 
 const useStrapiMedia = (mediaObject: CategoryItem["icon"] | undefined) => {
-  const fallback = "/fallback-category-image.svg";
   return useMemo(() => {
     const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
-    if (!image?.url) return fallback;
-    return getStrapiMediaUrl(image.url) || fallback;
-  }, [mediaObject, fallback]);
+    if (!image?.url) return "/fallback-category-image.svg";
+    return getStrapiMediaUrl(image.url) || "/fallback-category-image.svg";
+  }, [mediaObject]);
 };
 
 /* ===============================
@@ -59,17 +59,21 @@ const SkeletonCard = memo(({ layout }: { layout: "carousel" | "grid" }) => (
     className={clsx(
       "flex-shrink-0 animate-pulse",
       layout === "carousel"
-        ? "w-[150px] sm:w-[170px] md:w-[220px]"
-        : "w-full max-w-[180px] mx-auto"
+        ? "w-[160px] sm:w-[180px] md:w-[240px]"
+        : "w-full"
     )}
   >
-    <div className="aspect-[1/1] w-full rounded-2xl bg-gray-200 dark:bg-gray-700 ring-1 ring-gray-300 dark:ring-gray-600" />
+    <div className="aspect-[4/3] w-full rounded-2xl bg-gray-200 dark:bg-neutral-800 ring-3 ring-gray-300 dark:ring-neutral-700" />
+    <div className="mt-3 space-y-2 px-1">
+      <div className="h-4 w-3/4 rounded bg-gray-200 dark:bg-neutral-800" />
+      <div className="h-3 w-1/2 rounded bg-gray-200 dark:bg-neutral-800" />
+    </div>
   </div>
 ));
 SkeletonCard.displayName = "SkeletonCard";
 
 /* ===============================
-   Category Card (single-line title + tooltip)
+   Category Card – Enterprise, Text‑Below, Indigo Accent
    =============================== */
 
 const CategoryCard = memo(
@@ -79,62 +83,60 @@ const CategoryCard = memo(
     return (
       <div
         className={clsx(
-          "group relative flex-shrink-0",
+          "group flex-shrink-0",
           layout === "carousel"
-            ? "w-[150px] sm:w-[170px] md:w-[220px] pt-2"
-            : "w-full max-w-[180px] mx-auto"
+            ? "w-[160px] sm:w-[180px] md:w-[240px]"
+            : "w-full"
         )}
       >
         <Link
           href={item.link || "#"}
-          className="block aspect-[1/1] overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800 
-                     ring-1 ring-gray-200 dark:ring-gray-800 
-                     group-hover:ring-purple-500/50 dark:group-hover:ring-purple-400/60
-                     shadow-md group-hover:shadow-lg transition-all duration-300"
+          className="block focus:outline-none"
         >
-          <div className="relative w-full h-full">
+          {/* Image container */}
+          <div
+            className="relative aspect-[4/3] overflow-hidden rounded-2xl 
+                       ring-1 ring-gray-200 dark:ring-neutral-800 
+                       group-hover:ring-2 group-hover:ring-indigo-500/60 dark:group-hover:ring-indigo-400/60
+                       shadow-sm group-hover:shadow-xl transition-all duration-300
+                       bg-gray-100 dark:bg-neutral-900"
+          >
             <Image
               src={src}
               alt={item.label}
               fill
-              className="object-cover"
-              sizes="(max-width:768px) 160px,(max-width:1200px) 200px,220px"
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              sizes="(max-width:640px) 160px, (max-width:768px) 180px, 240px"
               draggable={false}
+              loading="lazy"
             />
 
-            {/* Gradient: bottom‑heavy */}
+            {/* Hover glow ring – no gradient overlay */}
             <div
-              className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 via-[30%] to-transparent to-[70%]"
-              aria-hidden="true"
+              className="absolute inset-0 rounded-2xl ring-2 ring-transparent 
+                         group-hover:ring-indigo-500/40 dark:group-hover:ring-indigo-400/50 
+                         transition-all duration-300 pointer-events-none"
             />
+          </div>
 
-            {/* Bottom info bar */}
-            <div className="absolute bottom-0 left-0 right-0 p-2 backdrop-blur-[2px]">
-              <div className="flex items-center justify-between gap-2 min-w-0">
-                {/* Title – single line, truncate with tooltip */}
-                <div className="relative flex-1 min-w-0 group/tip">
-                  <h3 className="text-sm font-semibold text-white drop-shadow-md truncate">
-                    {item.label}
-                  </h3>
-                  {/* Tooltip on hover */}
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover/tip:block z-20 pointer-events-none">
-                    <div className="bg-gray-900 text-white text-xs rounded-md px-3 py-1.5 shadow-lg max-w-[12rem] break-words whitespace-normal">
-                      {item.label}
-                      <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-900" />
-                    </div>
-                  </div>
-                </div>
+          {/* Text area below image – with indigo underline */}
+          <div className="mt-2.5 sm:mt-3 px-1 space-y-1.5">
+            <div className="h-0.5 w-full border-b-2 border-gray-300/70 dark:border-purple-500 bg-gray-50/70 dark:bg-white/5 backdrop-blur-md rounded-full mb-2" />
+                            
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-sm sm:text-[15px] font-semibold text-gray-900 dark:text-white leading-tight line-clamp-2 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                {item.label}
+              </h3>
 
-                {item.productCount != null && item.productCount > 0 && (
-                  <span className="flex-shrink-0 bg-black/40 backdrop-blur-md text-white/90 text-xs px-2 py-0.5 rounded-full">
-                    {item.productCount}
-                  </span>
-                )}
-                <span className="flex-shrink-0 flex items-center gap-0.5 text-[#BFDBFE] text-xs opacity-0 group-hover:opacity-100 transition-opacity duration-200 ml-1">
-                  View <FiArrowLeft className="w-3 h-3" />
+              {item.productCount != null && item.productCount > 0 && (
+                <span className="flex-shrink-0 mt-0.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-[11px] px-1.5 py-0.5 rounded-full font-medium leading-none">
+                  {item.productCount}
                 </span>
-              </div>
+              )}
             </div>
+
+            {/* Light purple line underneath the title – ties into the brand */}
+            
           </div>
         </Link>
       </div>
@@ -147,7 +149,7 @@ CategoryCard.displayName = "CategoryCard";
    Main Showcase Component
    =============================== */
 
-const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
+const CategoryGrid: React.FC<CategoryGridProps> = ({
   title,
   subtitle = "Discover trending collections curated just for you.",
   IconItem,
@@ -160,7 +162,6 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   const items = categories ?? IconItem ?? [];
   const hasContent = items.length > 0;
 
-  // Embla carousel setup – no custom drag hook needed
   const [emblaRef] = useEmblaCarousel(
     {
       loop: true,
@@ -183,25 +184,37 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   if (!hasContent && !isLoading) return null;
 
   return (
-    <section className="w-full py-3 lg:py-4">
-      <div className="mx-auto max-w-[1600px] w-full px-4 lg:px-6">
+    <section className="w-full pb-3 lg:pb-5">
+      <div className="mx-auto max-w-[1600px] w-full px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <header className="text-center mb-8 lg:mb-10">
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white">
-            {title}
-          </h2>
-          <div className="mt-4 w-16 h-1 bg-gradient-to-r from-purple-500 to-blue-500 mx-auto rounded-full" />
-          {subtitle && (
-            <p className="mt-4 text-gray-600 dark:text-gray-400 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
-              {subtitle}
-            </p>
+        <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 lg:mb-8">
+          <div className="text-center sm:text-left m-5">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white">
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="mt-2 text-gray-500 dark:text-neutral-400 max-w-xl text-sm sm:text-base leading-relaxed">
+                {subtitle}
+              </p>
+            )}
+          </div>
+
+          {hasContent && viewAllLink && (
+            <Link
+              href={viewAllLink}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 
+                         hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors group self-center sm:self-end flex-shrink-0"
+            >
+              View All
+              <FiArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+            </Link>
           )}
         </header>
 
         {/* Content */}
         {layout === "carousel" ? (
           <div className="overflow-hidden" ref={emblaRef}>
-            <div className="flex gap-4 touch-pan-y select-none pb-4">
+            <div className="flex gap-4 sm:gap-5 touch-pan-y select-none p-2">
               {isLoading
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <SkeletonCard key={i} layout="carousel" />
@@ -215,7 +228,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           <div
             role="list"
             aria-label={title}
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-6"
           >
             {isLoading
               ? Array.from({ length: 8 }).map((_, i) => (
@@ -227,17 +240,16 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           </div>
         )}
 
-        {/* View All CTA */}
+        {/* View All CTA – mobile only */}
         {hasContent && viewAllLink && (
-          <div className="text-center mt-6">
+          <div className="sm:hidden text-center mt-5">
             <Link
               href={viewAllLink}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-medium text-white bg-gray-900 hover:bg-gray-800 
-                         dark:bg-[#1e1e27] dark:hover:bg-[#2a2a36] border border-purple-500/30 dark:border-purple-400/50 
-                         transition-all duration-200 hover:scale-[1.02] shadow-lg hover:shadow-xl"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 
+                         transition-all duration-200 shadow-lg shadow-indigo-500/20 active:scale-95"
             >
               <FiGrid className="w-4 h-4" />
-              View All
+              View All Categories
             </Link>
           </div>
         )}
@@ -246,4 +258,4 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   );
 };
 
-export default memo(CategoryShowcase);
+export default memo(CategoryGrid);

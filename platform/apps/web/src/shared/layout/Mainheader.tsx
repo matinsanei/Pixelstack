@@ -10,8 +10,8 @@ import CartButton from "./navbarcomponents/CartButton";
 import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
 import UserMenu from "./navbarcomponents/UserMenu";
 import useIsMobile from "@/shared/hooks/useIsMobile";
-import ThemeSwitcher from '@/shared/ui/ThemeSwitcher';
-import Image from 'next/image';
+import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
+import Image from "next/image";
 
 interface MenuItem {
   title: string;
@@ -27,7 +27,8 @@ const SCROLL_CONFIG = {
 };
 
 const prefersReducedMotion = () =>
-  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  typeof window !== "undefined" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Suggestion {
   type: "product" | "category";
@@ -37,9 +38,19 @@ interface Suggestion {
 }
 
 const demoSuggestions: Suggestion[] = [
-  { type: "product", label: "Large Storage Container", icon: "Package", image: "/demo/box1.jpg" },
+  {
+    type: "product",
+    label: "Large Storage Container",
+    icon: "Package",
+    image: "/demo/box1.jpg",
+  },
   { type: "category", label: "Plastic Containers", icon: "Box", image: "" },
-  { type: "product", label: "Large Strainer", icon: "Package", image: "/demo/abkesh.jpg" },
+  {
+    type: "product",
+    label: "Large Strainer",
+    icon: "Package",
+    image: "/demo/abkesh.jpg",
+  },
   { type: "category", label: "Freezer Bags", icon: "Bag", image: "" },
 ];
 
@@ -83,10 +94,19 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   const [scrollY, setScrollY] = useState(0);
   const [isHidden, setIsHidden] = useState(false);
   const lastScrollY = useRef(0);
-  const HIDE_THRESHOLD = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION + SCROLL_CONFIG.STICKY_DURATION;
+  const HIDE_THRESHOLD =
+    SCROLL_CONFIG.TRANSFORM_THRESHOLD +
+    SCROLL_CONFIG.TRANSFORM_DURATION +
+    SCROLL_CONFIG.STICKY_DURATION;
 
   // Calculate transform values based on scroll
-  const calculateTransform = (scroll: number, start: number, end: number, fromValue: number, toValue: number) => {
+  const calculateTransform = (
+    scroll: number,
+    start: number,
+    end: number,
+    fromValue: number,
+    toValue: number,
+  ) => {
     if (scroll <= start) return fromValue;
     if (scroll >= end) return toValue;
     const progress = (scroll - start) / (end - start);
@@ -94,13 +114,38 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   };
 
   const transformStart = SCROLL_CONFIG.TRANSFORM_THRESHOLD;
-  const transformEnd = SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION;
+  const transformEnd =
+    SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION;
 
   const top = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
-  const leftRight = calculateTransform(scrollY, transformStart, transformEnd, 16, 0);
-  const height = calculateTransform(scrollY, transformStart, transformEnd, 64, 56);
-  const borderRadius = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
-  const innerPadding = calculateTransform(scrollY, transformStart, transformEnd, 6, 2);
+  const leftRight = calculateTransform(
+    scrollY,
+    transformStart,
+    transformEnd,
+    16,
+    0,
+  );
+  const height = calculateTransform(
+    scrollY,
+    transformStart,
+    transformEnd,
+    64,
+    56,
+  );
+  const borderRadius = calculateTransform(
+    scrollY,
+    transformStart,
+    transformEnd,
+    8,
+    0,
+  );
+  const innerPadding = calculateTransform(
+    scrollY,
+    transformStart,
+    transformEnd,
+    6,
+    2,
+  );
 
   // Handle scroll events
   useEffect(() => {
@@ -109,7 +154,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
       setScrollY(currentScrollY);
 
       if (effectiveVariant === "dynamic") {
-        if (currentScrollY > lastScrollY.current && currentScrollY > HIDE_THRESHOLD) {
+        if (
+          currentScrollY > lastScrollY.current &&
+          currentScrollY > HIDE_THRESHOLD
+        ) {
           setIsHidden(true);
         } else {
           setIsHidden(false);
@@ -135,17 +183,18 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
         router.push(`/products?cat=${encodeURIComponent(sugg.label)}`);
       }
     },
-    [router]
+    [router],
   );
 
   const handleSearchSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
       if (suggestions.length === 1) handleSuggestionClick(suggestions[0]);
-      else if (searchValue.trim()) router.push(`/search?q=${encodeURIComponent(searchValue)}`);
+      else if (searchValue.trim())
+        router.push(`/search?q=${encodeURIComponent(searchValue)}`);
       setSearchOpen(false);
     },
-    [suggestions, searchValue, router, handleSuggestionClick]
+    [suggestions, searchValue, router, handleSuggestionClick],
   );
 
   const handleMobileSearchKeyDown = useCallback(
@@ -165,34 +214,39 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
             return newIndex;
           });
         }
-      } else if (e.key === "Enter" && selectedIndex > -1 && suggestions[selectedIndex]) {
+      } else if (
+        e.key === "Enter" &&
+        selectedIndex > -1 &&
+        suggestions[selectedIndex]
+      ) {
         e.preventDefault();
         handleSuggestionClick(suggestions[selectedIndex]);
       }
     },
-    [suggestions, selectedIndex, handleSuggestionClick, isMobile]
+    [suggestions, selectedIndex, handleSuggestionClick, isMobile],
   );
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSearchOpen(false);
-        setMenuOpen(false);
-      }
-    },
-    []
-  );
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setSearchOpen(false);
+      setMenuOpen(false);
+    }
+  }, []);
 
   const handleClickOutside = useCallback(
     (e: MouseEvent) => {
-      if (!isMobile && searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+      if (
+        !isMobile &&
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
         setSearchOpen(false);
       }
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
     },
-    [isMobile]
+    [isMobile],
   );
 
   useEffect(() => {
@@ -209,7 +263,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   useEffect(() => {
     if (!isMobile && searchValue.length > 1) {
       const timer = setTimeout(() => {
-        const filtered = demoSuggestions.filter((sugg) => sugg.label.includes(searchValue));
+        const filtered = demoSuggestions.filter((sugg) =>
+          sugg.label.includes(searchValue),
+        );
         setSuggestions(filtered);
         setSelectedIndex(-1);
       }, 200);
@@ -240,8 +296,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   ];
 
   // Improved: Check for user existence and information
-  const userName = user 
-    ? (user.authMethods?.email?.email?.split('@')[0] || user.username || "User")
+  const userName = user
+    ? user.authMethods?.email?.email?.split("@")[0] || user.username || "User"
     : null;
 
   let headerStyle: React.CSSProperties = {
@@ -250,10 +306,24 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
   switch (effectiveVariant) {
     case "sticky":
-      headerStyle = { ...headerStyle, top: 0, left: 0, right: 0, height: 56, borderRadius: 0 };
+      headerStyle = {
+        ...headerStyle,
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 56,
+        borderRadius: 0,
+      };
       break;
     case "floating":
-      headerStyle = { ...headerStyle, top: 8, left: 16, right: 16, height: 64, borderRadius: 8 };
+      headerStyle = {
+        ...headerStyle,
+        top: 8,
+        left: 16,
+        right: 16,
+        height: 64,
+        borderRadius: 8,
+      };
       break;
     case "dynamic":
     default:
@@ -269,14 +339,31 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
           ...headerStyle,
           borderWidth: 0,
           top: effectiveVariant === "dynamic" ? `${top}px` : headerStyle.top,
-          left: effectiveVariant === "dynamic" ? `${leftRight}px` : headerStyle.left,
-          right: effectiveVariant === "dynamic" ? `${leftRight}px` : headerStyle.right,
-          height: effectiveVariant === "dynamic" ? `${height}px` : headerStyle.height,
-          borderRadius: effectiveVariant === "dynamic" ? `${borderRadius}px` : headerStyle.borderRadius,
-          paddingTop: effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
-          paddingBottom: effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
-          transform: effectiveVariant === "dynamic" && isHidden ? "translateY(-110%)" : "translateY(0)",
-          transition: prefersReducedMotion() ? "all 0.05s ease" : "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
+          left:
+            effectiveVariant === "dynamic"
+              ? `${leftRight}px`
+              : headerStyle.left,
+          right:
+            effectiveVariant === "dynamic"
+              ? `${leftRight}px`
+              : headerStyle.right,
+          height:
+            effectiveVariant === "dynamic" ? `${height}px` : headerStyle.height,
+          borderRadius:
+            effectiveVariant === "dynamic"
+              ? `${borderRadius}px`
+              : headerStyle.borderRadius,
+          paddingTop:
+            effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
+          paddingBottom:
+            effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
+          transform:
+            effectiveVariant === "dynamic" && isHidden
+              ? "translateY(-110%)"
+              : "translateY(0)",
+          transition: prefersReducedMotion()
+            ? "all 0.05s ease"
+            : "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
         }}
         role="banner"
       >
@@ -297,7 +384,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
               <div className="flex items-center gap-2.5 flex-shrink-0">
                 {/* Search Bar */}
                 <div className="relative" ref={searchContainerRef}>
-                  <div className={`relative transition-all duration-300 ${searchOpen ? 'w-[380px]' : 'w-[240px]'}`}>
+                  <div
+                    className={`relative transition-all duration-300 ${searchOpen ? "w-[380px]" : "w-[240px]"}`}
+                  >
                     <input
                       ref={inputRef}
                       type="text"
@@ -318,13 +407,21 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                                focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
                     />
                     <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                      <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
+                      <Icon
+                        name="Search"
+                        size={17}
+                        className="text-gray-500 dark:text-gray-400"
+                      />
                       {searchValue && (
                         <button
                           onClick={() => setSearchValue("")}
                           className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors"
                         >
-                          <Icon name="X" size={13} className="text-gray-500 dark:text-gray-400" />
+                          <Icon
+                            name="X"
+                            size={13}
+                            className="text-gray-500 dark:text-gray-400"
+                          />
                         </button>
                       )}
                     </div>
@@ -332,26 +429,36 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
                   {/* Suggestions Dropdown */}
                   {searchOpen && suggestions.length > 0 && (
-                    <div className="absolute top-full left-0 right-0 mt-2 py-2 
+                    <div
+                      className="absolute top-full left-0 right-0 mt-2 py-2 
                                   bg-white dark:bg-gray-900 
                                   rounded-xl border border-gray-200 dark:border-gray-700 
-                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50">
+                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50"
+                    >
                       {suggestions.map((sugg, idx) => (
                         <div
                           key={`${sugg.type}-${sugg.label}-${idx}`}
                           onClick={() => handleSuggestionClick(sugg)}
                           className={`flex items-center gap-3 px-4 py-3 cursor-pointer transition-colors
-                                    ${selectedIndex === idx 
-                                      ? 'bg-blue-50 dark:bg-blue-900/20' 
-                                      : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'}`}
+                                    ${
+                                      selectedIndex === idx
+                                        ? "bg-blue-50 dark:bg-blue-900/20"
+                                        : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                                    }`}
                         >
                           <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
-                            <Icon name={sugg.icon} size={18} className="text-gray-600 dark:text-gray-300" />
+                            <Icon
+                              name={sugg.icon}
+                              size={18}
+                              className="text-gray-600 dark:text-gray-300"
+                            />
                           </div>
                           <div className="flex-grow">
-                            <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.label}</div>
+                            <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                              {sugg.label}
+                            </div>
                             <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {sugg.type === 'product' ? 'Product' : 'Category'}
+                              {sugg.type === "product" ? "Product" : "Category"}
                             </div>
                           </div>
                           {sugg.image && (
@@ -371,7 +478,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 </div>
 
                 {/* Cart Button - Always Visible */}
-                <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+                <CartButton
+                  cartBump={cartBump}
+                  cartItemsCount={cartItemsCount}
+                />
 
                 {/* Theme Switcher */}
                 <ThemeSwitcher />
@@ -393,7 +503,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                       aria-controls="user-menu"
                     >
                       <Icon name="User" size={16} />
-                      <span className="whitespace-nowrap max-w-[120px] truncate">{userName}</span>
+                      <span className="whitespace-nowrap max-w-[120px] truncate">
+                        {userName}
+                      </span>
                     </button>
                     <UserMenu
                       menuOpen={menuOpen}
@@ -428,9 +540,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                 aria-label="PixelStack Home"
                 className="flex-shrink-0 opacity-0 animate-fade-in animation-delay-100"
               >
-                <div className="rounded-lg bg-transparent flex items-center justify-center bg-white  shadow-lg w-10 h-10 transition-transform hover:scale-105 overflow-hidden">
+                <div className="rounded-lg bg-transparent flex items-center justify-center w-12 h-12 transition-transform hover:scale-105 overflow-hidden">
                   <img
-                    src="/images/logo.svg"  // آدرس فایل SVG جدید
+                    src="/images/1logo.svg" // آدرس فایل SVG جدید
                     alt="PixelStack Logo"
                     className="w-full h-full object-contain"
                   />
@@ -438,7 +550,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
               </div>
 
               {/* Search Bar */}
-              <form onSubmit={handleSearchSubmit} className="flex-grow relative">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex-grow relative"
+              >
                 <input
                   ref={inputRef}
                   type="text"
@@ -476,7 +591,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
               {/* Cart Button */}
               <div className="flex-shrink-0">
-                <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+                <CartButton
+                  cartBump={cartBump}
+                  cartItemsCount={cartItemsCount}
+                />
               </div>
             </div>
           )}

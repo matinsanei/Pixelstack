@@ -361,7 +361,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
 </div>
 
       {/* --- Modern Pagination Dots - Mobile Only --- */}
-      <div className="md:hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-4 py-2.5 bg-black/30 backdrop-blur-md border border-white/10">
+      <div className="md:hidden absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1.5 bg-black/30 backdrop-blur-md border border-white/10">
         {slides.map((_, index) => (
           <button
             key={index}

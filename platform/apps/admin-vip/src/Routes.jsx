@@ -17,11 +17,11 @@ import NotFound from "pages/NotFound";
 // Admin Dashboard – Launcher for the real tools
 // ----------------------------------------------------------------------
 const AdminDashboard = () => {
-  const [logoSrc, setLogoSrc] = useState("http://localhost:5175/logo.png");
+  const [logoSrc, setLogoSrc] = useState("https://artemis.pixelstack.cloud/logo.png");
 
   const handleLogoError = () => {
     // If the local file fails (likely in dev), fallback to Artemis hosted logo
-    setLogoSrc("https://artemis.pixelstack.cloud/pixelstack-logo.png");
+    setLogoSrc("https://artemis.pixelstack.cloud/logo.png");
   };
 
   return (

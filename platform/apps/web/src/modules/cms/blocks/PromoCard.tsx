@@ -50,7 +50,7 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
 
   return (
     <div className="group relative bg-white/80 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl overflow-hidden h-full transition-all duration-300 hover:-translate-y-1 hover:scale-[1.02]">
-      <Link href={card.link || '#'} className="block h-full flex flex-col rounded-2xl">
+      <Link href={card.link || '#'} className=" h-full flex flex-col rounded-2xl">
         <div className="relative flex-grow rounded-2xl overflow-hidden">
           <Image
             src={getStrapiMedia(card.image)}

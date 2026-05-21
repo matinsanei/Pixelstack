@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -14,16 +14,17 @@ const API_URL =
 
 type ApiErr = { response?: { data?: { message?: string } }; message?: string };
 
-function PasswordRule({ met, label }: { met: boolean; label: string }) {
+// Memoised password rule indicator
+const PasswordRule = memo(function PasswordRule({ met, label }: { met: boolean; label: string }) {
   return (
     <li className={`flex items-center gap-1.5 text-xs ${met ? 'text-purple-400' : 'text-gray-500'}`}>
       {met ? <FiCheck size={12} /> : <FiX size={12} />}
       {label}
     </li>
   );
-}
+});
 
-export default function RegisterPage() {
+function RegisterPage() {
   const router = useRouter();
   const { accessToken, login, isLoading: authLoading } = useAuth();
 
@@ -137,7 +138,7 @@ export default function RegisterPage() {
 
   return (
     <main className="min-h-screen flex" dir="ltr">
-      {/* Left Side - Decorative */}
+      {/* Left decorative panel – unchanged, hidden on mobile */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
         <Image
           src="/auth-bg.jpg"
@@ -156,20 +157,24 @@ export default function RegisterPage() {
             <span className="font-semibold">Back to home</span>
           </Link>
           <div className="max-w-md">
-            <h1 className="text-5xl font-bold mb-6 leading-tight text-white">Create your account</h1>
+            <h1 className="text-5xl font-bold mb-6 leading-tight text-white">
+              Create your account
+            </h1>
             <p className="text-xl text-gray-300 leading-relaxed">
               Join PixelStack and start your shopping journey today
             </p>
           </div>
-          <p className="text-sm text-gray-500">© {new Date().getFullYear()} PixelStack. All rights reserved.</p>
+          <p className="text-sm text-gray-500">
+            © {new Date().getFullYear()} PixelStack. All rights reserved.
+          </p>
         </div>
       </div>
 
-      {/* Right Side - Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#101015]">
+      {/* Right side – form, now responsive */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-[#101015]">
         <div className="w-full max-w-md">
           {/* Mobile back link */}
-          <div className="lg:hidden mb-6">
+          <div className="lg:hidden mb-4 sm:mb-6">
             <Link
               href="/"
               className="inline-flex items-center gap-2 text-gray-400 hover:text-purple-300 transition-colors text-sm"
@@ -179,21 +184,25 @@ export default function RegisterPage() {
             </Link>
           </div>
 
-          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-8">
-            <div className="text-center mb-8">
-              <h2 className="text-3xl font-bold text-white mb-2">Create Account</h2>
-              <p className="text-gray-400">Fill in the details below to get started</p>
+          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-8">
+            <div className="text-center mb-6 sm:mb-8">
+              <h2 className="text-2xl sm:text-3xl font-bold text-white mb-1 sm:mb-2">
+                Create Account
+              </h2>
+              <p className="text-sm sm:text-base text-gray-400">
+                Fill in the details below to get started
+              </p>
             </div>
 
             {error && (
-              <div className="mb-5 p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300">
+              <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300">
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
               <div>
-                <label htmlFor="full_name" className="block text-sm font-medium text-gray-300 mb-1.5">
+                <label htmlFor="full_name" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
                   Full Name
                 </label>
                 <input
@@ -205,12 +214,12 @@ export default function RegisterPage() {
                   placeholder="John Doe"
                   autoComplete="name"
                   required
-                  className="w-full px-4 py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
                 />
               </div>
 
               <div>
-                <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-1.5">
+                <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
                   Username
                 </label>
                 <input
@@ -222,12 +231,12 @@ export default function RegisterPage() {
                   placeholder="johndoe"
                   autoComplete="username"
                   required
-                  className="w-full px-4 py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
                 />
               </div>
 
               <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-1.5">
+                <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
                   Email
                 </label>
                 <input
@@ -239,12 +248,12 @@ export default function RegisterPage() {
                   placeholder="your@email.com"
                   autoComplete="email"
                   required
-                  className="w-full px-4 py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
                 />
               </div>
 
               <div>
-                <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-1.5">
+                <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
                   Password
                 </label>
                 <div className="relative">
@@ -257,7 +266,7 @@ export default function RegisterPage() {
                     placeholder="Create a strong password"
                     autoComplete="new-password"
                     required
-                    className="w-full px-4 py-3 pr-12 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                    className="w-full px-4 py-2.5 sm:py-3 pr-12 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
                   />
                   <button
                     type="button"
@@ -278,7 +287,7 @@ export default function RegisterPage() {
               </div>
 
               <div>
-                <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-300 mb-1.5">
+                <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
                   Confirm Password
                 </label>
                 <div className="relative">
@@ -291,7 +300,7 @@ export default function RegisterPage() {
                     placeholder="Repeat your password"
                     autoComplete="new-password"
                     required
-                    className={`w-full px-4 py-3 pr-12 rounded-xl bg-[#18181f] border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all ${
+                    className={`w-full px-4 py-2.5 sm:py-3 pr-12 rounded-xl bg-[#18181f] border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all text-sm sm:text-base ${
                       form.confirmPassword && form.password !== form.confirmPassword
                         ? 'border-red-400 focus:ring-red-500'
                         : 'border-white/10 focus:ring-purple-500'
@@ -314,7 +323,7 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full rounded-xl py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                className="w-full rounded-xl py-2.5 sm:py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm sm:text-base"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -343,7 +352,7 @@ export default function RegisterPage() {
             </form>
           </div>
 
-          <div className="mt-6 text-center text-sm text-gray-500">
+          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500">
             Already have an account?{' '}
             <Link
               href="/auth/login"
@@ -357,3 +366,5 @@ export default function RegisterPage() {
     </main>
   );
 }
+
+export default memo(RegisterPage);

@@ -1,23 +1,11 @@
 // src/app/(main)/page.tsx
 
+import React, { memo } from 'react';
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
-
-// =========================================================================
-// +++ ARTEMIS INTEGRATION +++
-// Import the orchestrator function we created. This is the heart of the BFF logic.
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
-// =========================================================================
-
-
-/**
- * =========================================================
- *  PixelStack Dynamic Page System
- *  Enterprise-grade runtime page rendering
- *  Developed & maintained by PixelStack
- * =========================================================
- */
+import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 
 export const revalidate = 0;
 
@@ -26,55 +14,80 @@ const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
   : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
-/**
- * Fetch page layout definition from the backend layout service.
- * This function remains UNCHANGED. It only fetches the raw layout.
- */
+// ------------------------------------------------------------------
+// Fallback component – Server-Compatible (no event handlers)
+// ------------------------------------------------------------------
+const LayoutErrorFallback = memo(function LayoutErrorFallback() {
+  return (
+    <div className="min-h-screen bg-black flex items-center justify-center relative overflow-hidden">
+      <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
+
+      <div className="relative z-10 text-center px-4 max-w-md">
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/5 border border-white/10 mb-8 backdrop-blur-sm">
+          <FiAlertTriangle className="w-8 h-8 text-red-400" />
+        </div>
+
+        <h1 className="text-2xl sm:text-3xl font-semibold text-white mb-3 tracking-tight">
+          Unable to Load Page
+        </h1>
+        <p className="text-sm sm:text-base text-neutral-400 mb-8 leading-relaxed">
+          We couldn&apos;t fetch the layout for this page. Please check your connection
+          or try again in a moment.
+        </p>
+
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          {/* Homepage link */}
+          <a
+            href="/"
+            className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20"
+          >
+            Go to Homepage
+          </a>
+          {/* Retry link – reloads the same page (server refresh) */}
+          <a
+            href="/"
+            className="px-6 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-300 rounded-xl text-sm font-medium transition-colors inline-flex items-center gap-2"
+          >
+            <FiRefreshCw className="w-4 h-4" />
+            Retry
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+// ------------------------------------------------------------------
+// Data fetching (unchanged)
+// ------------------------------------------------------------------
 async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
     const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
       cache: "no-store",
     });
-    logger.log("Response status:", response.status);
     if (!response.ok) {
       throw new Error(`Failed to fetch layout data for slug: ${slug}, status: ${response.status}`);
     }
-    const data = await response.json();
-    /*
-    logger.log("Layout payload received:", data);
-    */
-    return data;
+    return await response.json();
   } catch (error) {
     console.error("Layout fetch error:", error);
     return [];
   }
 }
 
-/**
- * Root homepage renderer
- *
- * The page structure is resolved dynamically and now enriched with Artemis components
- * on the server before being passed to the client renderer.
- */
+// ------------------------------------------------------------------
+// Main Page
+// ------------------------------------------------------------------
 export default async function HomePage() {
-  // --- STEP 1: Fetch the base layout from your CMS (Your existing code) ---
   const baseLayout = await getPageLayout("homepage");
 
-  // If the layout is empty or couldn't be fetched, we can handle it here.
   if (!baseLayout || baseLayout.length === 0) {
-    // Optionally render a fallback or an error message
-    return <div>Could not load page layout.</div>;
+    return <LayoutErrorFallback />;
   }
 
-  // =========================================================================
-  // +++ ARTEMIS INTEGRATION STEP +++
-  // --- STEP 2: Pass the raw layout to the Artemis orchestrator. ---
-  // This server-side function will find any 'slots.artemis' blocks,
-  // securely fetch their source code, and inject it into the layout.
   const enrichedLayout = await enrichLayoutWithArtemisCode(baseLayout);
-  // =========================================================================
-
 
   return (
     <>
@@ -88,10 +101,6 @@ export default async function HomePage() {
           "https://twitter.com/ghaemplastic",
         ]}
       />
-
-      {/* --- STEP 3: Pass the FINAL, enriched layout to the client component --- */}
-      {/* DynamicPageClient now receives a layout that includes the source code */}
-      {/* for dynamic components, enabling instant rendering on the client. */}
       <DynamicPageClient initialLayout={enrichedLayout} />
     </>
   );

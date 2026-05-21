@@ -1,6 +1,9 @@
-import React, { useState, useEffect, memo, useRef, useCallback } from 'react';
+"use client";
+
+import React, { memo, useRef, useState, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import useEmblaCarousel from 'embla-carousel-react';
 import { getStrapiMediaUrl } from '@/lib/strapi';
 
 // ============================================================================
@@ -25,39 +28,60 @@ interface CategoryShowcaseProps {
   title?: string;
   categories: CategoryItem[];
   fallbackImage?: string;
-  /** Controls initial loading state (skeleton). Omit or set to false once data is ready. */
   isLoading?: boolean;
 }
 
 // ============================================================================
-// Helper: custom hook to detect text overflow
+// Shared ResizeObserver for overflow detection
 // ============================================================================
 
-function useOverflow(ref: React.RefObject<HTMLElement | null>) {
-  const [isOverflowing, setIsOverflowing] = useState(false);
+const overflowCallbacks = new Map<Element, (overflow: boolean) => void>();
+let resizeObserver: ResizeObserver | null = null;
 
-  const checkOverflow = useCallback(() => {
-    const el = ref.current;
-    if (el) {
-      setIsOverflowing(el.scrollWidth > el.clientWidth);
-    }
-  }, [ref]);
+function getResizeObserver() {
+  if (!resizeObserver && typeof window !== 'undefined') {
+    resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const el = entry.target;
+        const cb = overflowCallbacks.get(el);
+        if (cb) {
+          const isOverflow = el.scrollWidth > el.clientWidth;
+          cb(isOverflow);
+        }
+      }
+    });
+  }
+  return resizeObserver;
+}
+
+/** Ultra‑lightweight hook: observes overflow using a single shared observer */
+function useOverflowDetector(ref: React.RefObject<HTMLElement | null>) {
+  const [overflow, setOverflow] = useState(false);
+  const observerRef = useRef(getResizeObserver());
 
   useEffect(() => {
-    checkOverflow();
-    window.addEventListener('resize', checkOverflow);
-    return () => window.removeEventListener('resize', checkOverflow);
-  }, [checkOverflow]);
+    const el = ref.current;
+    if (!el || !observerRef.current) return;
+    const cb = (val: boolean) => setOverflow(val);
+    overflowCallbacks.set(el, cb);
+    observerRef.current.observe(el);
+    // initial check
+    setOverflow(el.scrollWidth > el.clientWidth);
+    return () => {
+      overflowCallbacks.delete(el);
+      observerRef.current?.unobserve(el);
+    };
+  }, [ref]);
 
-  return isOverflowing;
+  return overflow;
 }
 
 // ============================================================================
 // Skeleton Loader
 // ============================================================================
 
-const SkeletonLoader: React.FC = memo(() => (
-  <div className="flex-shrink-0 w-32">
+const SkeletonLoader = memo(() => (
+  <div className="flex-shrink-0 w-32 mr-6 last:mr-0">
     <div className="animate-pulse">
       <div className="w-32 h-32 rounded-lg bg-gray-200 dark:bg-gray-800" />
       <div className="mt-2 h-4 w-24 mx-auto rounded bg-gray-200 dark:bg-gray-800" />
@@ -67,20 +91,20 @@ const SkeletonLoader: React.FC = memo(() => (
 SkeletonLoader.displayName = 'SkeletonLoader';
 
 // ============================================================================
-// Marquee Text (with overflow detection and tooltip)
+// Marquee Text – smooth GPU‑accelerated animation
 // ============================================================================
 
 interface MarqueeTextProps {
   text: string;
 }
 
-const MarqueeText: React.FC<MarqueeTextProps> = memo(({ text }) => {
+const MarqueeText = memo(({ text }: MarqueeTextProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const isOverflowing = useOverflow(containerRef);
+  const isOverflowing = useOverflowDetector(containerRef);
 
   return (
     <div className="relative group/tooltip w-full">
-      {/* Tooltip – shows full text on hover, regardless of overflow */}
+      {/* Tooltip – pure CSS, no re‑renders */}
       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover/tooltip:block z-10">
         <div className="bg-gray-900 text-white text-xs rounded-md px-3 py-1.5 shadow-lg max-w-[12rem] break-words whitespace-normal">
           {text}
@@ -100,12 +124,11 @@ const MarqueeText: React.FC<MarqueeTextProps> = memo(({ text }) => {
               : 'inline-block w-full text-center'
           }
         >
-          <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+          <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 will-change-transform backface-hidden">
             {text}
           </span>
-          {/* Duplicate text for seamless looping */}
           {isOverflowing && (
-            <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 ml-4">
+            <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 ml-4 will-change-transform backface-hidden">
               {text}
             </span>
           )}
@@ -117,7 +140,7 @@ const MarqueeText: React.FC<MarqueeTextProps> = memo(({ text }) => {
 MarqueeText.displayName = 'MarqueeText';
 
 // ============================================================================
-// Main Component
+// Main Component – Embla for smooth mouse & touch scrolling
 // ============================================================================
 
 const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
@@ -126,15 +149,19 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   fallbackImage,
   isLoading = false,
 }) => {
-  if (!categories?.length) {
-    return null;
-  }
+  if (!categories?.length) return null;
+
+  const [emblaRef] = useEmblaCarousel({
+    loop: false,
+    align: 'start',
+    dragFree: true,
+    direction: 'ltr',
+    containScroll: 'trimSnaps',
+    skipSnaps: false,
+  });
 
   return (
-    <section
-      className="py-4"
-      aria-labelledby={title ? 'category-title' : undefined}
-    >
+    <section className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
       <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
         {title && (
           <header className="mb-6">
@@ -147,61 +174,57 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           </header>
         )}
 
-        <div className="relative">
-          <div className="overflow-x-auto scrollbar-hide -mx-2 px-2">
-            <div className="flex gap-6 py-2">
-              {isLoading
-                ? Array.from({ length: Math.min(categories.length, 8) }).map(
-                    (_, index) => <SkeletonLoader key={index} />
-                  )
-                : categories.map((category) => {
-                    let imageObj: StrapiImage | null = null;
+        {/* Embla viewport – replaces overflow-x-auto */}
+        <div className="overflow-hidden" ref={emblaRef}>
+          <div className="flex py-2">
+            {isLoading
+              ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
+                  <SkeletonLoader key={i} />
+                ))
+              : categories.map((category) => {
+                  let imageObj: StrapiImage | null = null;
+                  if (Array.isArray(category.image) && category.image.length > 0) {
+                    imageObj = category.image[0];
+                  } else if (category.image && !Array.isArray(category.image)) {
+                    imageObj = category.image as StrapiImage;
+                  }
 
-                    if (Array.isArray(category.image) && category.image.length > 0) {
-                      imageObj = category.image[0];
-                    } else if (category.image && !Array.isArray(category.image)) {
-                      imageObj = category.image as StrapiImage;
-                    }
+                  const rawUrl = imageObj?.url || fallbackImage;
+                  if (!rawUrl) return null;
 
-                    const rawUrl = imageObj?.url || fallbackImage;
-                    if (!rawUrl) return null;
+                  const finalSrc = getStrapiMediaUrl(rawUrl);
+                  const altText = imageObj?.alternativeText || category.title;
 
-                    const finalSrc = getStrapiMediaUrl(rawUrl);
-                    const altText = imageObj?.alternativeText || category.title;
-
-                    return (
-                      <Link
-                        key={category.id}
-                        href={category.link || '/'}
-                        aria-label={category.title ? `View ${category.title}` : 'View category'}
-                        className="group flex-shrink-0 w-32 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-purple-400 rounded-lg"
-                      >
-                        <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 dark:group-hover:border-purple-400 transition-all duration-200 group-hover:shadow-lg">
-                          <Image
-                            src={finalSrc}
-                            alt={altText}
-                            fill
-                            sizes="128px"
-                            className="object-cover group-hover:scale-110 transition-transform duration-300"
-                            loading="lazy"
-                          />
+                  return (
+                    <Link
+                      key={category.id}
+                      href={category.link || '/'}
+                      aria-label={category.title ? `View ${category.title}` : 'View category'}
+                      className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-purple-400 rounded-lg"
+                    >
+                      <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 dark:group-hover:border-purple-400 transition-all duration-200 group-hover:shadow-lg">
+                        <Image
+                          src={finalSrc}
+                          alt={altText}
+                          fill
+                          sizes="128px"
+                          className="object-cover group-hover:scale-110 transition-transform duration-300"
+                          loading="lazy"
+                        />
+                      </div>
+                      {category.title && (
+                        <div className="mt-2">
+                          <MarqueeText text={category.title} />
                         </div>
-
-                        {/* Show text block only when title exists */}
-                        {category.title && (
-                          <div className="mt-2">
-                            <MarqueeText text={category.title} />
-                          </div>
-                        )}
-                      </Link>
-                    );
-                  })}
-            </div>
+                      )}
+                    </Link>
+                  );
+                })}
           </div>
         </div>
       </div>
 
-      {/* Tailwind extension for hiding scrollbar */}
+      {/* Hide scrollbar (Embla doesn't show one, but kept for safety) */}
       <style jsx>{`
         .scrollbar-hide::-webkit-scrollbar {
           display: none;
@@ -210,20 +233,8 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           -ms-overflow-style: none;
           scrollbar-width: none;
         }
-      `}</style>
-
-      {/* Global keyframes for marquee – can also be placed in global CSS */}
-      <style jsx global>{`
-        @keyframes marquee {
-          0% {
-            transform: translateX(0%);
-          }
-          100% {
-            transform: translateX(-50%);
-          }
-        }
-        .animate-marquee {
-          animation: marquee 8s linear infinite;
+        .backface-hidden {
+          backface-visibility: hidden;
         }
       `}</style>
     </section>

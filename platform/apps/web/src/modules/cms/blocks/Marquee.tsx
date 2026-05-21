@@ -1,6 +1,6 @@
 /** ============================================================================
  * Premium Hover-Expanding Marquee (Enterprise Edition)
- * All comments in English – improved hover physics, scalable wrapper container
+ * Responsive – optimized for mobile & tablet
  * ========================================================================== */
 
 import React, { memo } from "react";
@@ -59,7 +59,7 @@ const normalizeTags = (input: unknown): TagData[] => {
 };
 
 /* ============================================================================
- * Premium Tag (Hover-expanded container)
+ * Premium Tag (Hover-expanded container) – now with responsive sizing
  * ========================================================================== */
 
 const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
@@ -87,15 +87,14 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
     <Link href={tag.link || "#"} className="inline-block group">
       <div
         className="
-          /* Scalable container */
           relative overflow-hidden rounded-xl
           border border-black/10 dark:border-white/10
           bg-white/40 dark:bg-white/5
           shadow-sm
 
-          /* Hover scaling applied on full wrapper */
+          /* Responsive hover scaling */
           transform transition-all duration-300
-          group-hover:scale-[1.07] group-hover:shadow-xl
+          group-hover:scale-[1.05] group-hover:shadow-xl
           group-hover:border-purple-500/40 dark:group-hover:border-purple-400/40
         "
       >
@@ -126,11 +125,11 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
           />
         </div>
 
-        {/* Content */}
-        <div className="relative flex items-center gap-2.5 px-5 py-2.5 sm:px-6 sm:py-3">
+        {/* Content – responsive padding & typography */}
+        <div className="relative flex items-center gap-1.5 sm:gap-2 lg:gap-2.5 px-3 py-1.5 sm:px-4 sm:py-2 lg:px-5 lg:py-2.5">
           <Icon
             className="
-              w-4 h-4 sm:w-5 sm:h-5
+              w-3 h-3 sm:w-4 sm:h-4 lg:w-5 lg:h-5
               text-gray-600 dark:text-gray-400
               transition-colors
               group-hover:text-purple-500 dark:group-hover:text-purple-300
@@ -141,7 +140,7 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
             className="
               relative text-gray-700 dark:text-gray-200
               group-hover:text-black dark:group-hover:text-white
-              font-medium text-sm sm:text-base tracking-wide
+              font-medium text-xs sm:text-sm lg:text-base tracking-wide
               transition-colors
             "
           >
@@ -199,7 +198,7 @@ const Marquee: React.FC<MarqueeProps> = ({
   return (
     <section
       className={clsx(
-        "relative w-full py-4 sm:py-2 overflow-hidden",
+        "relative w-full py-2 sm:py-3 lg:py-4 overflow-hidden",
         "bg-gradient-to-b from-white via-white/90 to-white dark:from-[#0c0c0e] dark:via-[#101015] dark:to-[#0c0c0e]",
         className
       )}
@@ -217,9 +216,9 @@ const Marquee: React.FC<MarqueeProps> = ({
       </div>
 
       {/* Ambient glows */}
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-purple-400/20 dark:bg-purple-500/5 rounded-full blur-3xl animate-pulse" />
+      <div className="absolute top-0 left-1/4 w-64 sm:w-80 lg:w-96 h-64 sm:h-80 lg:h-96 bg-purple-400/20 dark:bg-purple-500/5 rounded-full blur-3xl animate-pulse" />
       <div
-        className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-300/20 dark:bg-purple-400/5 rounded-full blur-3xl animate-pulse"
+        className="absolute bottom-0 right-1/4 w-64 sm:w-80 lg:w-96 h-64 sm:h-80 lg:h-96 bg-purple-300/20 dark:bg-purple-400/5 rounded-full blur-3xl animate-pulse"
         style={{ animationDelay: "1s" }}
       />
 
@@ -227,16 +226,19 @@ const Marquee: React.FC<MarqueeProps> = ({
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent" />
       <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent" />
 
-      {/* Fade edges */}
-      <div className="absolute inset-y-0 left-0 w-32 sm:w-48 bg-gradient-to-r from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
-      <div className="absolute inset-y-0 right-0 w-32 sm:w-48 bg-gradient-to-l from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
+      {/* Fade edges – thinner on mobile */}
+      <div className="absolute inset-y-0 left-0 w-12 sm:w-24 md:w-32 lg:w-48 bg-gradient-to-r from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
+      <div className="absolute inset-y-0 right-0 w-12 sm:w-24 md:w-32 lg:w-48 bg-gradient-to-l from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
 
       {/* Carousel */}
       <div className="relative z-10 max-w-[1920px] mx-auto">
-        <div className="embla overflow-hidden" ref={emblaRef}>
+        <div className="overflow-hidden" ref={emblaRef}>
           <div className="flex touch-pan-y py-1">
             {duplicated.map((tag, i) => (
-              <div key={`${tag.id}-${i}`} className="flex-[0_0_auto] mr-5">
+              <div
+                key={`${tag.id}-${i}`}
+                className="flex-[0_0_auto] mr-2 sm:mr-3 lg:mr-5"
+              >
                 <PremiumTag tag={tag} index={i} />
               </div>
             ))}
