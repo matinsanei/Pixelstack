@@ -1,17 +1,10 @@
-// File: src/api/filters.controller.js
-
-import * as filterService from '../services/filters.service.js'; // Make sure the service path is correct
+import { fetchFiltersFromView } from '../services/filters.service.js';
 
 export const getFiltersMetadata = async (req, res, next) => {
   try {
-    const metadata = await filterService.fetchFiltersMetadata(req.body?.currentFilters || {});
-    // Even if `dynamicAttributes` is empty, return a consistent metadata shape
-    res.status(200).json({ 
-      success: true, 
-      data: metadata || { categories: [], priceRange: { min: 0, max: 0 }, dynamicAttributes: {} }
-    });
+    const result = await fetchFiltersFromView();
+    res.status(200).json(result);
   } catch (error) {
-    // Forward the error to the global error handler
     next(error);
   }
 };

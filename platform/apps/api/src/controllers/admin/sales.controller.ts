@@ -5,7 +5,7 @@
 import { Request, Response, NextFunction } from 'express';
 import salesService from '../../services/admin/sales.service.js';
 import { logger } from '../../utils/logger.js';
-import { heatmapData } from '@/data/admin/customer.data.js';
+import { heatmapData } from '../../data/admin/customer.data.js';
 interface RecentActivity {
   id: string;
   type: string;

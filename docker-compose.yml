@@ -886,6 +886,15 @@ services:
       - OTEL_ENABLED=true
       # ✅ Artemis API URL (docker service name, not localhost)
       - ARTEMIS_API_URL=http://artemis-api:3100
+
+
+
+            # ✅ اتصال Read-Only به دیتابیس Saleor
+      - SALEOR_DB_HOST=saleor-db
+      - SALEOR_DB_PORT=5432
+      - SALEOR_DB_USER=saleor
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
+      - SALEOR_DB_NAME=saleor
     volumes:
       - ./component-populate-config.json:/app/component-populate-config.json:ro
       - ./platform/apps/api/src:/app/src:rw

@@ -6,10 +6,9 @@ import { executeGraphQL } from './saleor.client.js';
 import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
 
 // ============================================================================
-//  GraphQL Queries
+// 1. GraphQL Queries
 // ============================================================================
 
-// 1. کوئری لیست محصولات (قدیمی - برای لیست و فیلتر)
 const PRODUCTS_QUERY = `
   query GetProducts(
     $first: Int!
@@ -41,6 +40,10 @@ const PRODUCTS_QUERY = `
             url
             alt
           }
+          thumbnail {
+            url
+            alt
+          }
           variants {
             quantityAvailable
           }
@@ -50,7 +53,6 @@ const PRODUCTS_QUERY = `
   }
 `;
 
-// 2. کوئری جزئیات محصول تکی (جدید - برای صفحه محصول) 👇
 const PRODUCT_DETAILS_QUERY = `
   query GetProductBySlug($slug: String!, $channel: String!) {
     product(slug: $slug, channel: $channel) {
@@ -108,23 +110,69 @@ const PRODUCT_DETAILS_QUERY = `
 `;
 
 // ============================================================================
-//  Data Transformers
+// 2. Data Transformers (Enterprise-Safe)
 // ============================================================================
 
-// تبدیل کننده دیتای لیست محصولات
+// آدرس عکس پیش‌فرض در صورت نبود هیچ تصویری
+const PLACEHOLDER_IMAGE_URL = 'https://media.pixelstack.cloud/static/placeholder-product.jpg';
+
+/**
+ * استخراج امن URL تصویر اصلی
+ * راهبرد: همیشه از Thumbnail پروکسی Saleor استفاده کن (امن و پایدار)
+ * اگر Thumbnail نبود، از اولین تصویر images استفاده کن
+ * اگر هیچکدام نبود، placeholder برگردون
+ */
+const extractSafeImageUrl = (productNode) => {
+  // اولویت ۱: Thumbnail پروکسی Saleor (همیشه معتبر و Lazy-generation)
+  if (productNode?.thumbnail?.url) {
+    return productNode.thumbnail.url;
+  }
+
+  // اولویت ۲: اولین تصویر از آرایه images (امکان دارد مستقیم از MinIO باشد)
+  if (productNode?.images?.[0]?.url) {
+    logger.warn(`[IMAGE FALLBACK] Product ${productNode.id} missing thumbnail, using first image.`);
+    return productNode.images[0].url;
+  }
+
+  // اولویت ۳: هیچ تصویری موجود نیست
+  logger.error(`[IMAGE MISSING] Product ${productNode.id} has no thumbnail or images.`);
+  return PLACEHOLDER_IMAGE_URL;
+};
+
+/**
+ * استخراج امن آبجکت Thumbnail (برای پاسخ‌های API)
+ */
+const extractSafeThumbnailObject = (productNode) => {
+  if (productNode?.thumbnail?.url) {
+    return {
+      url: productNode.thumbnail.url,
+      alt: productNode.thumbnail.alt || productNode.name || 'Product thumbnail',
+    };
+  }
+  if (productNode?.images?.[0]) {
+    return {
+      url: productNode.images[0].url,
+      alt: productNode.images[0].alt || productNode.name || 'Product image',
+    };
+  }
+  return null;
+};
+
+/**
+ * تبدیل‌کننده محصول برای لیست
+ */
 const transformProduct = (productNode, cursor) => {
   if (!productNode) return null;
-  const totalStock = productNode.variants?.reduce((total, v) => total + (v.quantityAvailable ?? 0), 0) ?? 0;
+
+  const totalStock = productNode.variants?.reduce(
+    (total, v) => total + (v.quantityAvailable ?? 0),
+    0,
+  ) ?? 0;
+
   const isActuallyAvailable = productNode.isAvailable && totalStock > 0;
 
-  // استفاده از تصویر اصلی با کیفیت بالا (بجای thumbnail_256)
-  const firstImage = productNode.images?.[0];
-  let imageUrl = firstImage?.url || null;
-
-  // تبدیل thumbnail_256 به تصویر اصلی برای کیفیت بالاتر
-  if (imageUrl && imageUrl.includes('thumbnail_256')) {
-    imageUrl = imageUrl.replace('/thumbnails/products/', '/products/').replace(/_thumbnail_256/, '');
-  }
+  const imageUrl = extractSafeImageUrl(productNode);
+  const thumbnail = extractSafeThumbnailObject(productNode);
 
   return {
     id: productNode.id,
@@ -134,14 +182,16 @@ const transformProduct = (productNode, cursor) => {
     price: productNode.pricing?.priceRange?.start?.gross?.amount ?? 0,
     originalPrice: productNode.pricing?.priceRange?.stop?.gross?.amount ?? 0,
     image: imageUrl,
-    thumbnail: firstImage ? { url: imageUrl, alt: firstImage.alt || productNode.name } : null,
+    thumbnail,
     stock: totalStock,
     isAvailable: isActuallyAvailable,
     cursor,
   };
 };
 
-// تبدیل کننده دیتای محصول تکی (برای صفحه محصول) 👇
+/**
+ * تبدیل‌کننده محصول برای صفحه جزئیات
+ */
 const transformProductDetails = (product) => {
   if (!product) return null;
 
@@ -151,49 +201,54 @@ const transformProductDetails = (product) => {
     id: product.id,
     name: product.name,
     slug: product.slug,
-    description: product.description, // این معمولا جیسون رشته‌ایه
+    description: product.description,
     seoTitle: product.seoTitle,
     seoDescription: product.seoDescription,
     rating: product.rating,
     isAvailable: product.isAvailable,
 
-    // قیمت
     price: priceObj?.amount ?? 0,
     currency: priceObj?.currency || 'IRR',
 
-    // تصاویر - از Saleor به صورت مستقیم
     thumbnail: product.thumbnail || { url: product.media?.[0]?.url },
     media: product.media || [],
 
-    // ویژگی‌ها و متغیرها
-    attributes: product.attributes?.map(a => ({
+    attributes: product.attributes?.map((a) => ({
       name: a.attribute.name,
-      value: a.values.map(v => v.name).join(', ')
+      value: a.values.map((v) => v.name).join(', '),
     })) || [],
-    variants: product.variants?.map(v => ({
+
+    variants: product.variants?.map((v) => ({
       id: v.id,
       name: v.name,
       stock: v.quantityAvailable,
-      price: v.pricing?.price?.gross?.amount
+      price: v.pricing?.price?.gross?.amount,
     })) || [],
 
-    category: product.category ? {
-      id: product.category.id,
-      name: product.category.name,
-      slug: product.category.slug
-    } : null
+    category: product.category
+      ? {
+          id: product.category.id,
+          name: product.category.name,
+          slug: product.category.slug,
+        }
+      : null,
   };
 };
 
 // ============================================================================
-//  Services
+// 3. Services (Cache-Aware, Enterprise-Ready)
 // ============================================================================
 
 /**
- * سرویس دریافت لیست محصولات با استراتژی ترکیبی (MangoDB Filter + Saleor)
+ * سرویس دریافت لیست محصولات با استراتژی ترکیبی
  */
 export const fetchProducts = async (params) => {
-  const { filter = {}, sortBy = { field: 'CREATED_AT', direction: 'DESC' }, first = 20, after = null } = params;
+  const {
+    filter = {},
+    sortBy = { field: 'CREATED_AT', direction: 'DESC' },
+    first = 20,
+    after = null,
+  } = params;
   const cacheKey = `products_v2_${JSON.stringify(params)}`;
 
   const cachedResult = await cacheService.get(cacheKey);
@@ -218,26 +273,32 @@ export const fetchProducts = async (params) => {
   if (Object.keys(postgresQuery).length > 0) {
     logger.info(`[POSTGRES FILTER] Querying metadata...`);
 
-    // دریافت تمام metadata و فیلتر کردن
     const allMetadata = await productMetadataRepository.findAll();
-    const matchingMetadata = allMetadata.filter(item => {
+    const matchingMetadata = allMetadata.filter((item) => {
       if (!item.attributes) return false;
-
-      // بررسی تطابق همه فیلترها
       return Object.entries(postgresQuery).every(([key, value]) => {
         return item.attributes[key] === value;
       });
     });
 
     if (matchingMetadata.length === 0) {
-      return { success: true, data: { products: [], pageInfo: { hasNextPage: false, endCursor: null } } };
+      return {
+        success: true,
+        data: { products: [], pageInfo: { hasNextPage: false, endCursor: null } },
+      };
     }
-    saleorFilter.ids = matchingMetadata.map(meta => meta.saleorId);
+    saleorFilter.ids = matchingMetadata.map((meta) => meta.saleorId);
   }
 
-  // --- دریافت از سالوور ---
+  // --- دریافت از Saleor ---
   try {
-    const variables = { first, after, sortBy, filter: saleorFilter, channel: 'default-channel' };
+    const variables = {
+      first,
+      after,
+      sortBy,
+      filter: saleorFilter,
+      channel: 'default-channel',
+    };
     const response = await executeGraphQL(PRODUCTS_QUERY, variables);
 
     if (response.errors) {
@@ -246,24 +307,23 @@ export const fetchProducts = async (params) => {
     }
 
     const pageInfo = response.data.products.pageInfo;
-    const products = response.data.products.edges.map(edge => transformProduct(edge.node, edge.cursor));
+    const products = response.data.products.edges.map((edge) =>
+      transformProduct(edge.node, edge.cursor),
+    );
 
     const result = { success: true, data: { products, pageInfo } };
     await cacheService.set(cacheKey, result, 300); // 5 minutes TTL
     return result;
-
   } catch (error) {
     logger.error(`[ERROR] fetchProducts service:`, error);
     throw new Error('Internal server error while fetching products.');
   }
 };
 
-
 /**
- * ✅ سرویس جدید: دریافت جزئیات یک محصول خاص بر اساس Slug
+ * سرویس دریافت جزئیات یک محصول خاص بر اساس Slug
  */
 export const fetchProductDetails = async (slug, channel = 'default-channel') => {
-  // کش جداگانه برای هر محصول
   const cacheKey = `product_single_${slug}_${channel}`;
   const cached = await cacheService.get(cacheKey);
 
@@ -275,20 +335,19 @@ export const fetchProductDetails = async (slug, channel = 'default-channel') => 
   logger.info(`[FETCH] Fetching product details for: ${slug}`);
 
   try {
-    const response = await executeGraphQL(PRODUCT_DETAILS_QUERY, { slug, channel });
+    const response = await executeGraphQL(PRODUCT_DETAILS_QUERY, {
+      slug,
+      channel,
+    });
 
-    // بررسی اینکه محصول پیدا شده یا نه
     if (response.errors || !response.data || !response.data.product) {
       logger.warn(`[FETCH] Product not found in Saleor: ${slug}`);
       return null;
     }
 
     const product = transformProductDetails(response.data.product);
-
-    // ذخیره در کش
     await cacheService.set(cacheKey, product, 300); // 5 minutes TTL
     return product;
-
   } catch (error) {
     logger.error(`[ERROR] fetchProductDetails for ${slug}:`, error);
     throw error;
