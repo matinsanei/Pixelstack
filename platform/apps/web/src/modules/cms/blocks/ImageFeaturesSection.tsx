@@ -129,7 +129,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
   if (!main_image && (!items || items.length === 0)) return null;
 
   return (
-    <section className="w-full py-16 sm:py-20 lg:py-24 px-4 sm:px-6 lg:px-8 overflow-hidden">
+    <section className="w-full py-4 sm:py-6 lg:py-8 px-4 sm:px-6 lg:px-8 overflow-hidden">
       <div className="max-w-[1400px] mx-auto">
         {/* Outer container with subtle elevation */}
         <div

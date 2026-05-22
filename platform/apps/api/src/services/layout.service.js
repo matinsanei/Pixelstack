@@ -1,3 +1,9 @@
+// File: services/layout.service.ts
+// NOTE: This version is corrected based on architectural principles.
+// The responsibility of fetching and enriching Artemis blocks has been moved
+// to a higher-level enricher service, keeping this service focused on
+// fetching the base layout from Strapi and enriching it with Saleor data.
+
 import { createClient } from 'redis';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
@@ -235,43 +241,8 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
 // =================================================================================
 // DATA ENRICHMENT
 // =================================================================================
-async function loadArtemisBlocks(layout, visitorId) {
-  const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
-
-  const artemisPromises = layout.map(async (block, index) => {
-    if (block.__component === 'blocks.artemis-block' && block.project_id) {
-      try {
-        const urlOptions = visitorId ? `?visitorId=${visitorId}` : '';
-        const response = await axios.get(`${artemisApiUrl}/api/plugins/instances/${block.project_id}${urlOptions}`, {
-          timeout: 500
-        });
-
-        if (response.data?.success) {
-          return { index, plugins: response.data.instances || [] };
-        }
-      } catch (error) {
-        logger.warn(`Failed to fetch Artemis block (project: ${block.project_id})`, { error: error.message });
-      }
-      return { index, plugins: [] };
-    }
-    return null;
-  });
-
-  const results = await Promise.allSettled(artemisPromises);
-  const enrichedLayout = [...layout];
-
-  results.forEach(result => {
-    if (result.status === 'fulfilled' && result.value !== null) {
-      const { index, plugins } = result.value;
-      enrichedLayout[index] = {
-        ...enrichedLayout[index],
-        artemisPlugins: plugins
-      };
-    }
-  });
-
-  return enrichedLayout;
-}
+// DELETED: The loadArtemisBlocks function has been completely removed from this file.
+// Its logic belongs in the higher-level service that consumes the output of this service.
 
 function collectProductIds(layout) {
   const productIds = new Set();
@@ -297,8 +268,26 @@ function enrichLayout(layout, productsMap) {
 // =================================================================================
 // MAIN EXPORT
 // =================================================================================
-export async function fetchPageLayout(pageSlug, visitorId) {
-  const context = { pageSlug, visitorId };
+/**
+ * Fetches and enriches the base page layout.
+ * This function is responsible for:
+ * 1. Fetching the page structure from Strapi.
+ * 2. Identifying all Saleor product IDs within the structure.
+ * 3. Fetching product data from Saleor in a single batch call.
+ * 4. Enriching the layout with the fetched product data.
+ * 5. Caching the final, enriched base layout in Redis.
+ * 
+ * NOTE: This function deliberately does NOT handle Artemis blocks.
+ * It returns a layout where Artemis blocks are still simple pointers (`{ __component: 'blocks.artemis-block', ... }`).
+ * A higher-level service is responsible for consuming this base layout and
+ * performing visitor-specific enrichment (like A/B testing).
+ * 
+ * @param {string} pageSlug The slug of the page to fetch.
+ * @returns {Promise<Array<object>>} A promise that resolves to the enriched base layout.
+ */
+export async function fetchPageLayout(pageSlug) {
+  // MODIFIED: The visitorId parameter has been removed. This function is now visitor-agnostic.
+  const context = { pageSlug };
 
   if (typeof pageSlug !== 'string' || !pageSlug.trim()) {
     throw new Error('Invalid page slug provided');
@@ -311,38 +300,110 @@ export async function fetchPageLayout(pageSlug, visitorId) {
   try {
     const cachedLayout = await redisClient.get(baseCacheKey);
     if (cachedLayout) {
-      baseLayout = JSON.parse(cachedLayout);
+      logger.info(`[CACHE HIT] Found base layout for slug: ${pageSlug}`);
+      return JSON.parse(cachedLayout);
     }
   } catch (error) {
     logger.warn('Redis cache check failed', { ...context, error: error.message });
   }
+  
+  logger.info(`[CACHE MISS] Fetching fresh base layout for slug: ${pageSlug}`);
+
 
   try {
-    // Fetch and enrich if not cached
-    if (!baseLayout) {
-      const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
+    const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
 
-      if (!strapiLayout || strapiLayout.length === 0) {
-        return [];
-      }
-
-      const productIds = collectProductIds(strapiLayout);
-      const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
-      baseLayout = enrichLayout(strapiLayout, productsMap);
-
-      // Cache result
-      await redisClient.setEx(baseCacheKey, CACHE_TTL, JSON.stringify(baseLayout));
+    if (!strapiLayout || strapiLayout.length === 0) {
+      return [];
     }
 
-    // Add Artemis blocks (not cached - visitor-specific)
-    const finalLayout = await loadArtemisBlocks(baseLayout, visitorId);
-    return finalLayout;
+    const productIds = collectProductIds(strapiLayout);
+    const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
+    baseLayout = enrichLayout(strapiLayout, productsMap);
+
+      // Cache result
+    await redisClient.setEx(baseCacheKey, CACHE_TTL, JSON.stringify(baseLayout));
+
+    // MODIFIED: The final step of loading Artemis blocks is removed.
+    // We now return the pure, enriched base layout.
+    return baseLayout;
 
   } catch (error) {
     logger.error('Failed to fetch page layout', { error: error.message, stack: error.stack, ...context });
     throw new Error('Failed to fetch page layout');
   }
 }
+
+
+/**
+ * Fetches and enriches the product page layout.
+ * This is similar to fetchPageLayout but reads from the 'product-pages' collection.
+ * If no custom layout is found, returns an empty array.
+ */
+export async function fetchProductLayout(productSlug) {
+  const context = { productSlug };
+
+  if (typeof productSlug !== 'string' || !productSlug.trim()) {
+    throw new Error('Invalid product slug provided');
+  }
+
+  const cacheKey = `layout:product:${productSlug}`;
+
+  // Check cache
+  try {
+    const cachedLayout = await redisClient.get(cacheKey);
+    if (cachedLayout) {
+      logger.info(`[CACHE HIT] Found product layout for slug: ${productSlug}`);
+      return JSON.parse(cachedLayout);
+    }
+  } catch (error) {
+    logger.warn('Redis cache check failed for product layout', { ...context, error: error.message });
+  }
+
+  logger.info(`[CACHE MISS] Fetching fresh product layout for slug: ${productSlug}`);
+
+  try {
+    // Fetch from Strapi – collection type "product-page" → API plural "product-pages"
+    const dynamicPopulate = {
+      layout: {
+        on: { ...COMPONENT_POPULATE_CONFIG }
+      }
+    };
+
+    const response = await withRetry(
+      () => strapiClient.get('/api/product-pages', {
+        params: {
+          'filters[slug][$eq]': productSlug,
+          'populate': dynamicPopulate,
+        }
+      }),
+      3,
+      1000,
+      { function: 'fetchProductLayout', productSlug }
+    );
+
+    const strapiLayout = response.data?.data?.[0]?.layout || [];
+
+    if (strapiLayout.length === 0) {
+      logger.warn(`No custom layout for product ${productSlug}, returning empty array`);
+      return [];
+    }
+
+    // Enrich with Saleor products (reuses same logic)
+    const productIds = collectProductIds(strapiLayout);
+    const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
+    const enrichedLayout = enrichLayout(strapiLayout, productsMap);
+
+    // Cache result
+    await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(enrichedLayout));
+
+    return enrichedLayout;
+  } catch (error) {
+    logger.error('Failed to fetch product layout', { error: error.message, stack: error.stack, ...context });
+    throw new Error('Failed to fetch product layout');
+  }
+}
+
 
 process.on('SIGTERM', async () => {
   if (redisClient.isOpen) {

@@ -182,7 +182,7 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
         <div className="md:hidden w-full overflow-x-auto overflow-y-visible pb-4 scrollbar-hide">
           <div className="grid grid-rows-2 grid-flow-col gap-3 w-max px-1 overflow-visible">
             {deals.map((deal) => (
-              <div key={deal.id} className="w-[85vw] sm:w-[300px]">
+              <div key={deal.id} className="w-[85vw] sm:w-[300px] p-2">
                 <HotDealItem deal={deal} />
               </div>
             ))}

@@ -21,7 +21,7 @@ const SENTINEL_HOSTS = (process.env.REDIS_SENTINEL_HOSTS || 'localhost:26379,loc
     };
   });
 
-const REDIS_MASTER_NAME = process.env.REDIS_MASTER_NAME || 'ghaem_master';
+const REDIS_MASTER_NAME = process.env.REDIS_MASTER_NAME || 'mymaster';
 const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
 const REDIS_DB = parseInt(process.env.REDIS_DB || '0');
 

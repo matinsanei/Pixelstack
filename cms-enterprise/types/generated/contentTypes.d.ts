@@ -574,6 +574,56 @@ export interface ApiPostPost extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiProductPageProductPage extends Struct.CollectionTypeSchema {
+  collectionName: 'product_pages';
+  info: {
+    displayName: 'Product Page';
+    pluralName: 'product-pages';
+    singularName: 'product-page';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    layout: Schema.Attribute.DynamicZone<
+      [
+        'blocks.promotional-banner',
+        'blocks.new-products',
+        'blocks.marquee',
+        'blocks.icon-grid',
+        'blocks.hot-deals',
+        'blocks.hero-grid',
+        'blocks.hero-carousel',
+        'blocks.daily-deal',
+        'blocks.featured-products',
+        'blocks.artemis-block',
+        'blocks.brand-slider',
+        'blocks.card-showcase',
+        'mock-blocks.image-features',
+        'product-listing.searchbar',
+        'blocks.category-showcase',
+        'blocks.categories',
+        'blocks.card',
+      ]
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::product-page.product-page'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    slug: Schema.Attribute.UID<'title'>;
+    title: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface PluginContentReleasesRelease
   extends Struct.CollectionTypeSchema {
   collectionName: 'strapi_releases';
@@ -1089,6 +1139,7 @@ declare module '@strapi/strapi' {
       'api::information-page.information-page': ApiInformationPageInformationPage;
       'api::page.page': ApiPagePage;
       'api::post.post': ApiPostPost;
+      'api::product-page.product-page': ApiProductPageProductPage;
       'plugin::content-releases.release': PluginContentReleasesRelease;
       'plugin::content-releases.release-action': PluginContentReleasesReleaseAction;
       'plugin::i18n.locale': PluginI18NLocale;

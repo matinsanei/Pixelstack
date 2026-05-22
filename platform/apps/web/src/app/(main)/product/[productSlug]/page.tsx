@@ -1,9 +1,13 @@
+// src/app/(main)/product/[productSlug]/page.tsx
+
 import { notFound } from 'next/navigation';
 import ProductDetailClient from './ProductDetailClient';
 import { fetchProductBySlug } from '@/features/products/services/product.api.service';
 import type { Metadata } from 'next';
 import { ProductSchema } from '@/shared/seo/schemas/ProductSchema';
 import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
+import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+import { logger } from "@/lib/logger";
 
 // ============================================================================
 // NEXT.JS PERFORMANCE CONFIGURATION
@@ -11,6 +15,14 @@ import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
 
 // Force dynamic rendering to avoid static/dynamic conflicts (headers issue)
 export const dynamic = 'force-dynamic';
+
+// ============================================================================
+// API BASE URL (server/client aware)
+// ============================================================================
+const IS_SERVER = typeof window === "undefined";
+const API_BASE_URL = IS_SERVER
+  ? process.env.API_BASE_URL || "http://custom-api:3000"
+  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
 // ============================================================================
 // SEO METADATA GENERATION
@@ -68,6 +80,19 @@ export default async function ProductDetailPage({
     notFound();
   }
 
+  // ⭐ NEW: Fetch CMS dynamic blocks for this product
+  let additionalBlocks: any[] = [];
+  try {
+    const layoutUrl = `${API_BASE_URL}/api/layout/product/${productSlug}`;
+    const res = await fetch(layoutUrl, { cache: 'no-store' });
+    if (res.ok) {
+      const baseLayout = await res.json();
+      additionalBlocks = await enrichLayoutWithArtemisCode(baseLayout);
+    }
+  } catch (error) {
+    logger.error('Failed to fetch product layout', error);
+  }
+
   // SEO breadcrumb structure
   const breadcrumbs = [
     { name: 'Home', url: 'https://pixelstack.cloud' },
@@ -93,7 +118,11 @@ export default async function ProductDetailPage({
       <BreadcrumbSchema items={breadcrumbs} />
 
       {/* Main product view */}
-      <ProductDetailClient initialProduct={product} channelSlug={channelSlug} />
+      <ProductDetailClient
+        initialProduct={product}
+        channelSlug={channelSlug}
+        additionalBlocks={additionalBlocks}
+      />
     </>
   );
 }
