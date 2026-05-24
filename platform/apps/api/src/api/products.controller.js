@@ -1,6 +1,6 @@
 // src/api/products.controller.js
 import { searchProducts } from '../services/productsSearch.service.js';
-import { fetchProductDetails } from '../services/products.service.js'; // سرویس قدیمی برای جزئیات
+import { fetchProductDetails } from '../services/productDetails.service.js'; // 👈 جدید
 
 export const getProducts = async (req, res, next) => {
   try {

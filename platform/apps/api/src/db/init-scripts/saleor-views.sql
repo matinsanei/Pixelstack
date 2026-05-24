@@ -1,0 +1,13519 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict uJc0mWRPRokWSqrrGlVt1y6bKXtjfFu8rPc2ytGtYFqZTOL6QxklsTXnhXehZUg
+
+-- Dumped from database version 15.15
+-- Dumped by pg_dump version 15.15
+
+-- Started on 2026-05-24 22:25:02 UTC
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- TOC entry 4 (class 3079 OID 16948)
+-- Name: btree_gin; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS btree_gin WITH SCHEMA public;
+
+
+--
+-- TOC entry 5864 (class 0 OID 0)
+-- Dependencies: 4
+-- Name: EXTENSION btree_gin; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION btree_gin IS 'support for indexing common datatypes in GIN';
+
+
+--
+-- TOC entry 2 (class 3079 OID 16723)
+-- Name: hstore; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA public;
+
+
+--
+-- TOC entry 5865 (class 0 OID 0)
+-- Dependencies: 2
+-- Name: EXTENSION hstore; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION hstore IS 'data type for storing sets of (key, value) pairs';
+
+
+--
+-- TOC entry 3 (class 3079 OID 16867)
+-- Name: pg_trgm; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+
+
+--
+-- TOC entry 5866 (class 0 OID 0)
+-- Dependencies: 3
+-- Name: EXTENSION pg_trgm; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement and index searching based on trigrams';
+
+
+--
+-- TOC entry 5 (class 3079 OID 20659)
+-- Name: pgcrypto; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
+
+
+--
+-- TOC entry 5867 (class 0 OID 0)
+-- Dependencies: 5
+-- Name: EXTENSION pgcrypto; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
+
+
+--
+-- TOC entry 719 (class 1255 OID 48110)
+-- Name: category_search_vector_update(); Type: FUNCTION; Schema: public; Owner: saleor
+--
+
+CREATE FUNCTION public.category_search_vector_update() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  NEW.search_vector := setweight(to_tsvector('english', COALESCE(NEW.name, '')), 'A') ||
+                       setweight(to_tsvector('english', COALESCE(NEW.slug, '')), 'B');
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.category_search_vector_update() OWNER TO saleor;
+
+--
+-- TOC entry 682 (class 1255 OID 19255)
+-- Name: messages_trigger(); Type: FUNCTION; Schema: public; Owner: saleor
+--
+
+CREATE FUNCTION public.messages_trigger() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+            begin
+              new.search_vector :=
+                 setweight(
+                 to_tsvector('pg_catalog.english', coalesce(new.name,'')), 'A'
+                 ) ||
+                 setweight(
+                 to_tsvector(
+                 'pg_catalog.english', coalesce(new.description_plaintext,'')),
+                 'B'
+                 );
+              return new;
+            end
+            $$;
+
+
+ALTER FUNCTION public.messages_trigger() OWNER TO saleor;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- TOC entry 261 (class 1259 OID 17643)
+-- Name: account_address; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_address (
+    id integer NOT NULL,
+    first_name character varying(256) NOT NULL,
+    last_name character varying(256) NOT NULL,
+    company_name character varying(256) NOT NULL,
+    street_address_1 character varying(256) NOT NULL,
+    street_address_2 character varying(256) NOT NULL,
+    city character varying(256) NOT NULL,
+    postal_code character varying(20) NOT NULL,
+    country character varying(2) NOT NULL,
+    country_area character varying(128) NOT NULL,
+    phone character varying(128) NOT NULL,
+    city_area character varying(128) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    validation_skipped boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.account_address OWNER TO saleor;
+
+--
+-- TOC entry 299 (class 1259 OID 18335)
+-- Name: account_customerevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_customerevent (
+    id integer NOT NULL,
+    date timestamp with time zone NOT NULL,
+    type character varying(255) NOT NULL,
+    parameters jsonb NOT NULL,
+    user_id integer,
+    app_id integer,
+    order_id uuid
+);
+
+
+ALTER TABLE public.account_customerevent OWNER TO saleor;
+
+--
+-- TOC entry 298 (class 1259 OID 18334)
+-- Name: account_customerevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_customerevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_customerevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 293 (class 1259 OID 18240)
+-- Name: account_customernote; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_customernote (
+    id integer NOT NULL,
+    date timestamp with time zone NOT NULL,
+    content text NOT NULL,
+    is_public boolean NOT NULL,
+    customer_id integer NOT NULL,
+    user_id integer
+);
+
+
+ALTER TABLE public.account_customernote OWNER TO saleor;
+
+--
+-- TOC entry 292 (class 1259 OID 18239)
+-- Name: account_customernote_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_customernote ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_customernote_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 255 (class 1259 OID 17598)
+-- Name: account_group; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_group (
+    id integer NOT NULL,
+    name character varying(150) NOT NULL,
+    restricted_access_to_channels boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.account_group OWNER TO saleor;
+
+--
+-- TOC entry 396 (class 1259 OID 20319)
+-- Name: account_group_channels; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_group_channels (
+    id integer NOT NULL,
+    group_id integer NOT NULL,
+    channel_id integer NOT NULL
+);
+
+
+ALTER TABLE public.account_group_channels OWNER TO saleor;
+
+--
+-- TOC entry 395 (class 1259 OID 20318)
+-- Name: account_group_channels_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_group_channels ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_group_channels_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 257 (class 1259 OID 17606)
+-- Name: account_group_permissions; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_group_permissions (
+    id integer NOT NULL,
+    group_id integer NOT NULL,
+    permission_id integer NOT NULL
+);
+
+
+ALTER TABLE public.account_group_permissions OWNER TO saleor;
+
+--
+-- TOC entry 315 (class 1259 OID 18730)
+-- Name: app_app; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_app (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    name character varying(60) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    is_active boolean NOT NULL,
+    about_app text,
+    app_url character varying(200),
+    configuration_url character varying(200),
+    data_privacy text,
+    data_privacy_url character varying(200),
+    homepage_url character varying(200),
+    identifier character varying(256) NOT NULL,
+    support_url character varying(200),
+    type character varying(60) NOT NULL,
+    version character varying(60),
+    manifest_url character varying(200),
+    audience character varying(256),
+    is_installed boolean DEFAULT true NOT NULL,
+    author character varying(60),
+    uuid uuid NOT NULL,
+    brand_logo_default character varying(100),
+    removed_at timestamp with time zone
+);
+
+
+ALTER TABLE public.app_app OWNER TO saleor;
+
+--
+-- TOC entry 314 (class 1259 OID 18729)
+-- Name: account_serviceaccount_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_app ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_serviceaccount_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 317 (class 1259 OID 18740)
+-- Name: app_app_permissions; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_app_permissions (
+    id integer NOT NULL,
+    app_id integer NOT NULL,
+    permission_id integer NOT NULL
+);
+
+
+ALTER TABLE public.app_app_permissions OWNER TO saleor;
+
+--
+-- TOC entry 316 (class 1259 OID 18739)
+-- Name: account_serviceaccount_permissions_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_app_permissions ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_serviceaccount_permissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 319 (class 1259 OID 18761)
+-- Name: app_apptoken; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_apptoken (
+    id integer NOT NULL,
+    name character varying(128) NOT NULL,
+    auth_token character varying(128) NOT NULL,
+    app_id integer NOT NULL,
+    token_last_4 character varying(4) NOT NULL
+);
+
+
+ALTER TABLE public.app_apptoken OWNER TO saleor;
+
+--
+-- TOC entry 318 (class 1259 OID 18760)
+-- Name: account_serviceaccounttoken_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_apptoken ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_serviceaccounttoken_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 321 (class 1259 OID 18776)
+-- Name: account_staffnotificationrecipient; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_staffnotificationrecipient (
+    id integer NOT NULL,
+    staff_email character varying(254),
+    active boolean NOT NULL,
+    user_id integer
+);
+
+
+ALTER TABLE public.account_staffnotificationrecipient OWNER TO saleor;
+
+--
+-- TOC entry 320 (class 1259 OID 18775)
+-- Name: account_staffnotificationrecipient_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_staffnotificationrecipient ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.account_staffnotificationrecipient_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 259 (class 1259 OID 17635)
+-- Name: account_user; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_user (
+    id integer NOT NULL,
+    is_superuser boolean NOT NULL,
+    email character varying(254) NOT NULL,
+    is_staff boolean NOT NULL,
+    is_active boolean NOT NULL,
+    password character varying(128) NOT NULL,
+    date_joined timestamp with time zone NOT NULL,
+    last_login timestamp with time zone,
+    default_billing_address_id integer,
+    default_shipping_address_id integer,
+    note text,
+    first_name character varying(256) NOT NULL,
+    last_name character varying(256) NOT NULL,
+    avatar character varying(100),
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    jwt_token_key character varying(12) NOT NULL,
+    language_code character varying(35) NOT NULL,
+    search_document text NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    uuid uuid NOT NULL,
+    external_reference character varying(250),
+    last_password_reset_request timestamp with time zone,
+    is_confirmed boolean DEFAULT true NOT NULL,
+    last_confirm_email_request timestamp with time zone,
+    number_of_orders integer DEFAULT 0 NOT NULL,
+    CONSTRAINT account_user_number_of_orders_check CHECK ((number_of_orders >= 0))
+);
+
+
+ALTER TABLE public.account_user OWNER TO saleor;
+
+--
+-- TOC entry 263 (class 1259 OID 17651)
+-- Name: account_user_addresses; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_user_addresses (
+    id integer NOT NULL,
+    user_id integer NOT NULL,
+    address_id integer NOT NULL
+);
+
+
+ALTER TABLE public.account_user_addresses OWNER TO saleor;
+
+--
+-- TOC entry 265 (class 1259 OID 17667)
+-- Name: account_user_groups; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_user_groups (
+    id integer NOT NULL,
+    user_id integer NOT NULL,
+    group_id integer NOT NULL
+);
+
+
+ALTER TABLE public.account_user_groups OWNER TO saleor;
+
+--
+-- TOC entry 267 (class 1259 OID 17673)
+-- Name: account_user_user_permissions; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.account_user_user_permissions (
+    id integer NOT NULL,
+    user_id integer NOT NULL,
+    permission_id integer NOT NULL
+);
+
+
+ALTER TABLE public.account_user_user_permissions OWNER TO saleor;
+
+--
+-- TOC entry 372 (class 1259 OID 19501)
+-- Name: app_appextension; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_appextension (
+    id integer NOT NULL,
+    label character varying(256) NOT NULL,
+    url character varying(200) NOT NULL,
+    app_id integer NOT NULL,
+    mount character varying(256) NOT NULL,
+    target character varying(128) NOT NULL,
+    http_target_method character varying,
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL
+);
+
+
+ALTER TABLE public.app_appextension OWNER TO saleor;
+
+--
+-- TOC entry 371 (class 1259 OID 19500)
+-- Name: app_appextension_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_appextension ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.app_appextension_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 374 (class 1259 OID 19509)
+-- Name: app_appextension_permissions; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_appextension_permissions (
+    id integer NOT NULL,
+    appextension_id integer NOT NULL,
+    permission_id integer NOT NULL
+);
+
+
+ALTER TABLE public.app_appextension_permissions OWNER TO saleor;
+
+--
+-- TOC entry 373 (class 1259 OID 19508)
+-- Name: app_appextension_permissions_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_appextension_permissions ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.app_appextension_permissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 368 (class 1259 OID 19471)
+-- Name: app_appinstallation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_appinstallation (
+    id integer NOT NULL,
+    status character varying(50) NOT NULL,
+    message character varying(255),
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    app_name character varying(60) NOT NULL,
+    manifest_url character varying(200) NOT NULL,
+    uuid uuid NOT NULL,
+    brand_logo_default character varying(100)
+);
+
+
+ALTER TABLE public.app_appinstallation OWNER TO saleor;
+
+--
+-- TOC entry 367 (class 1259 OID 19470)
+-- Name: app_appinstallation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_appinstallation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.app_appinstallation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 370 (class 1259 OID 19479)
+-- Name: app_appinstallation_permissions; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.app_appinstallation_permissions (
+    id integer NOT NULL,
+    appinstallation_id integer NOT NULL,
+    permission_id integer NOT NULL
+);
+
+
+ALTER TABLE public.app_appinstallation_permissions OWNER TO saleor;
+
+--
+-- TOC entry 369 (class 1259 OID 19478)
+-- Name: app_appinstallation_permissions_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.app_appinstallation_permissions ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.app_appinstallation_permissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 442 (class 1259 OID 21362)
+-- Name: attribute_assignedpageattributevalue; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_assignedpageattributevalue (
+    id integer NOT NULL,
+    sort_order integer,
+    value_id integer NOT NULL,
+    page_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_assignedpageattributevalue OWNER TO saleor;
+
+--
+-- TOC entry 441 (class 1259 OID 21361)
+-- Name: attribute_assignedpageattributevalue_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_assignedpageattributevalue ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.attribute_assignedpageattributevalue_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 438 (class 1259 OID 21350)
+-- Name: attribute_assignedproductattributevalue; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_assignedproductattributevalue (
+    id integer NOT NULL,
+    sort_order integer,
+    value_id integer NOT NULL,
+    product_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_assignedproductattributevalue OWNER TO saleor;
+
+--
+-- TOC entry 437 (class 1259 OID 21349)
+-- Name: attribute_assignedproductattributevalue_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_assignedproductattributevalue ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.attribute_assignedproductattributevalue_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 313 (class 1259 OID 18647)
+-- Name: attribute_assignedvariantattribute; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_assignedvariantattribute (
+    id integer NOT NULL,
+    variant_id integer NOT NULL,
+    assignment_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_assignedvariantattribute OWNER TO saleor;
+
+--
+-- TOC entry 440 (class 1259 OID 21356)
+-- Name: attribute_assignedvariantattributevalue; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_assignedvariantattributevalue (
+    id integer NOT NULL,
+    sort_order integer,
+    assignment_id integer NOT NULL,
+    value_id integer NOT NULL,
+    variant_id integer
+);
+
+
+ALTER TABLE public.attribute_assignedvariantattributevalue OWNER TO saleor;
+
+--
+-- TOC entry 439 (class 1259 OID 21355)
+-- Name: attribute_assignedvariantattributevalue_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_assignedvariantattributevalue ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.attribute_assignedvariantattributevalue_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 231 (class 1259 OID 16475)
+-- Name: attribute_attribute; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attribute (
+    id integer NOT NULL,
+    slug character varying(250) NOT NULL,
+    name character varying(255) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    input_type character varying(50) NOT NULL,
+    available_in_grid boolean NOT NULL,
+    visible_in_storefront boolean NOT NULL,
+    filterable_in_dashboard boolean NOT NULL,
+    filterable_in_storefront boolean NOT NULL,
+    value_required boolean NOT NULL,
+    storefront_search_position integer NOT NULL,
+    is_variant_only boolean NOT NULL,
+    type character varying(50) NOT NULL,
+    entity_type character varying(50),
+    unit character varying(100),
+    external_reference character varying(250),
+    max_sort_order integer
+);
+
+
+ALTER TABLE public.attribute_attribute OWNER TO saleor;
+
+--
+-- TOC entry 444 (class 1259 OID 21516)
+-- Name: attribute_attribute_reference_page_types; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attribute_reference_page_types (
+    id integer NOT NULL,
+    attribute_id integer NOT NULL,
+    pagetype_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_attribute_reference_page_types OWNER TO saleor;
+
+--
+-- TOC entry 443 (class 1259 OID 21515)
+-- Name: attribute_attribute_reference_page_types_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attribute_reference_page_types ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.attribute_attribute_reference_page_types_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 446 (class 1259 OID 21522)
+-- Name: attribute_attribute_reference_product_types; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attribute_reference_product_types (
+    id integer NOT NULL,
+    attribute_id integer NOT NULL,
+    producttype_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_attribute_reference_product_types OWNER TO saleor;
+
+--
+-- TOC entry 445 (class 1259 OID 21521)
+-- Name: attribute_attribute_reference_product_types_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attribute_reference_product_types ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.attribute_attribute_reference_product_types_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 380 (class 1259 OID 19648)
+-- Name: attribute_attributepage; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attributepage (
+    id integer NOT NULL,
+    sort_order integer,
+    attribute_id integer NOT NULL,
+    page_type_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_attributepage OWNER TO saleor;
+
+--
+-- TOC entry 309 (class 1259 OID 18589)
+-- Name: attribute_attributeproduct; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attributeproduct (
+    id integer NOT NULL,
+    attribute_id integer NOT NULL,
+    product_type_id integer NOT NULL,
+    sort_order integer
+);
+
+
+ALTER TABLE public.attribute_attributeproduct OWNER TO saleor;
+
+--
+-- TOC entry 283 (class 1259 OID 18062)
+-- Name: attribute_attributetranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attributetranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(255) NOT NULL,
+    attribute_id integer NOT NULL
+);
+
+
+ALTER TABLE public.attribute_attributetranslation OWNER TO saleor;
+
+--
+-- TOC entry 225 (class 1259 OID 16443)
+-- Name: attribute_attributevalue; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attributevalue (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    attribute_id integer NOT NULL,
+    slug character varying(255) NOT NULL,
+    sort_order integer,
+    value character varying(255) NOT NULL,
+    content_type character varying(50),
+    file_url character varying(200),
+    rich_text jsonb,
+    "boolean" boolean,
+    date_time timestamp with time zone,
+    reference_page_id integer,
+    reference_product_id integer,
+    plain_text text,
+    reference_variant_id integer,
+    external_reference character varying(250),
+    reference_category_id integer,
+    reference_collection_id integer,
+    "numeric" double precision
+);
+
+
+ALTER TABLE public.attribute_attributevalue OWNER TO saleor;
+
+--
+-- TOC entry 277 (class 1259 OID 18040)
+-- Name: attribute_attributevaluetranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attributevaluetranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(250) NOT NULL,
+    attribute_value_id integer NOT NULL,
+    rich_text jsonb,
+    plain_text text
+);
+
+
+ALTER TABLE public.attribute_attributevaluetranslation OWNER TO saleor;
+
+--
+-- TOC entry 311 (class 1259 OID 18595)
+-- Name: attribute_attributevariant; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.attribute_attributevariant (
+    id integer NOT NULL,
+    attribute_id integer NOT NULL,
+    product_type_id integer NOT NULL,
+    sort_order integer,
+    variant_selection boolean NOT NULL
+);
+
+
+ALTER TABLE public.attribute_attributevariant OWNER TO saleor;
+
+--
+-- TOC entry 254 (class 1259 OID 17597)
+-- Name: auth_group_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_group ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.auth_group_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 256 (class 1259 OID 17605)
+-- Name: auth_group_permissions_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_group_permissions ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.auth_group_permissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 253 (class 1259 OID 17592)
+-- Name: permission_permission; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.permission_permission (
+    id integer NOT NULL,
+    name character varying(255) NOT NULL,
+    content_type_id integer NOT NULL,
+    codename character varying(100) NOT NULL
+);
+
+
+ALTER TABLE public.permission_permission OWNER TO saleor;
+
+--
+-- TOC entry 252 (class 1259 OID 17591)
+-- Name: auth_permission_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.permission_permission ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.auth_permission_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 346 (class 1259 OID 19183)
+-- Name: channel_channel; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.channel_channel (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    slug character varying(255) NOT NULL,
+    is_active boolean NOT NULL,
+    currency_code character varying(3) NOT NULL,
+    default_country character varying(2) NOT NULL,
+    allocation_strategy character varying(255) NOT NULL,
+    automatically_confirm_all_new_orders boolean,
+    automatically_fulfill_non_shippable_gift_card boolean,
+    order_mark_as_paid_strategy character varying(255) DEFAULT 'payment_flow'::character varying NOT NULL,
+    default_transaction_flow_strategy character varying(255) DEFAULT 'charge'::character varying NOT NULL,
+    expire_orders_after integer,
+    delete_expired_orders_after interval DEFAULT '60 days'::interval NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    allow_unpaid_orders boolean DEFAULT false NOT NULL,
+    use_legacy_error_flow_for_checkout boolean DEFAULT true NOT NULL,
+    include_draft_order_in_voucher_usage boolean DEFAULT false NOT NULL,
+    automatically_complete_fully_paid_checkouts boolean DEFAULT false NOT NULL,
+    draft_order_line_price_freeze_period integer DEFAULT 24,
+    use_legacy_line_discount_propagation_for_order boolean DEFAULT true NOT NULL,
+    checkout_release_funds_cut_off_date timestamp with time zone,
+    checkout_ttl_before_releasing_funds interval DEFAULT '06:00:00'::interval NOT NULL,
+    release_funds_for_expired_checkouts boolean DEFAULT false NOT NULL,
+    automatic_completion_delay integer,
+    automatic_completion_cut_off_date timestamp with time zone,
+    CONSTRAINT channel_channel_draft_order_line_price_freeze_period_check CHECK ((draft_order_line_price_freeze_period >= 0))
+);
+
+
+ALTER TABLE public.channel_channel OWNER TO saleor;
+
+--
+-- TOC entry 345 (class 1259 OID 19182)
+-- Name: channel_channel_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.channel_channel ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.channel_channel_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 290 (class 1259 OID 18171)
+-- Name: checkout_checkout; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.checkout_checkout (
+    created_at timestamp with time zone NOT NULL,
+    last_change timestamp with time zone NOT NULL,
+    email character varying(254),
+    token uuid NOT NULL,
+    user_id integer,
+    billing_address_id integer,
+    discount_amount numeric(20,3) NOT NULL,
+    discount_name character varying(255),
+    note text NOT NULL,
+    shipping_address_id integer,
+    shipping_method_id integer,
+    voucher_code character varying(255),
+    translated_discount_name character varying(255),
+    metadata jsonb,
+    private_metadata jsonb,
+    currency character varying(3) NOT NULL,
+    country character varying(2) NOT NULL,
+    redirect_url character varying(200),
+    tracking_code character varying(255),
+    channel_id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    collection_point_id uuid,
+    price_expiration timestamp with time zone NOT NULL,
+    shipping_price_gross_amount numeric(20,3) NOT NULL,
+    shipping_price_net_amount numeric(20,3) NOT NULL,
+    shipping_tax_rate numeric(5,4) NOT NULL,
+    subtotal_gross_amount numeric(20,3) NOT NULL,
+    subtotal_net_amount numeric(20,3) NOT NULL,
+    total_gross_amount numeric(20,3) NOT NULL,
+    total_net_amount numeric(20,3) NOT NULL,
+    tax_exemption boolean DEFAULT false NOT NULL,
+    authorize_status character varying(32) DEFAULT 'none'::character varying NOT NULL,
+    charge_status character varying(32) DEFAULT 'none'::character varying NOT NULL,
+    last_transaction_modified_at timestamp with time zone,
+    automatically_refundable boolean DEFAULT false NOT NULL,
+    base_subtotal_amount numeric(20,3) DEFAULT 0 NOT NULL,
+    base_total_amount numeric(20,3) DEFAULT 0 NOT NULL,
+    tax_error character varying(255),
+    is_voucher_usage_increased boolean DEFAULT false NOT NULL,
+    completing_started_at timestamp with time zone,
+    external_shipping_method_id character varying(1024),
+    shipping_method_name character varying(255),
+    undiscounted_base_shipping_price_amount numeric(20,3) DEFAULT 0 NOT NULL,
+    save_billing_address boolean DEFAULT true NOT NULL,
+    save_shipping_address boolean DEFAULT true NOT NULL,
+    discount_expiration timestamp with time zone DEFAULT now() NOT NULL,
+    last_automatic_completion_attempt timestamp with time zone,
+    delivery_methods_stale_at timestamp with time zone,
+    assigned_delivery_id uuid
+);
+
+
+ALTER TABLE public.checkout_checkout OWNER TO saleor;
+
+--
+-- TOC entry 344 (class 1259 OID 19159)
+-- Name: checkout_checkout_gift_cards; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.checkout_checkout_gift_cards (
+    id integer NOT NULL,
+    checkout_id uuid NOT NULL,
+    giftcard_id integer NOT NULL
+);
+
+
+ALTER TABLE public.checkout_checkout_gift_cards OWNER TO saleor;
+
+--
+-- TOC entry 343 (class 1259 OID 19158)
+-- Name: checkout_checkout_gift_cards_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.checkout_checkout_gift_cards ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.checkout_checkout_gift_cards_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 453 (class 1259 OID 21768)
+-- Name: checkout_checkoutdelivery; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.checkout_checkoutdelivery (
+    id uuid NOT NULL,
+    external_shipping_method_id character varying(1024),
+    built_in_shipping_method_id integer,
+    name character varying(255) NOT NULL,
+    description text,
+    price_amount numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    maximum_delivery_days integer,
+    minimum_delivery_days integer,
+    metadata jsonb NOT NULL,
+    private_metadata jsonb NOT NULL,
+    active boolean NOT NULL,
+    message text,
+    is_external boolean NOT NULL,
+    is_valid boolean NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    tax_class_id integer,
+    tax_class_name character varying(255),
+    tax_class_private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    tax_class_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    checkout_id uuid NOT NULL,
+    CONSTRAINT checkout_checkoutdelivery_maximum_delivery_days_check CHECK ((maximum_delivery_days >= 0)),
+    CONSTRAINT checkout_checkoutdelivery_minimum_delivery_days_check CHECK ((minimum_delivery_days >= 0))
+);
+
+
+ALTER TABLE public.checkout_checkoutdelivery OWNER TO saleor;
+
+--
+-- TOC entry 291 (class 1259 OID 18180)
+-- Name: checkout_checkoutline; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.checkout_checkoutline (
+    quantity integer NOT NULL,
+    checkout_id uuid NOT NULL,
+    variant_id integer NOT NULL,
+    price_override numeric(20,3),
+    created_at timestamp with time zone NOT NULL,
+    old_id integer,
+    id uuid NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    currency character varying(3) NOT NULL,
+    tax_rate numeric(5,4) NOT NULL,
+    total_price_gross_amount numeric(20,3) NOT NULL,
+    total_price_net_amount numeric(20,3) NOT NULL,
+    is_gift boolean DEFAULT false NOT NULL,
+    undiscounted_unit_price_amount numeric(20,3) NOT NULL,
+    prior_unit_price_amount numeric(20,3),
+    CONSTRAINT cart_cartline_quantity_check CHECK ((quantity >= 0)),
+    CONSTRAINT checkout_checkoutline_old_id_check CHECK ((old_id >= 0))
+);
+
+
+ALTER TABLE public.checkout_checkoutline OWNER TO saleor;
+
+--
+-- TOC entry 424 (class 1259 OID 21061)
+-- Name: checkout_checkoutmetadata; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.checkout_checkoutmetadata (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    checkout_id uuid NOT NULL
+);
+
+
+ALTER TABLE public.checkout_checkoutmetadata OWNER TO saleor;
+
+--
+-- TOC entry 423 (class 1259 OID 21060)
+-- Name: checkout_checkoutmetadata_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.checkout_checkoutmetadata ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.checkout_checkoutmetadata_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 455 (class 1259 OID 21798)
+-- Name: core_eventdelivery; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.core_eventdelivery (
+    id integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    status character varying(255) NOT NULL,
+    event_type character varying(255) NOT NULL,
+    payload_id integer,
+    webhook_id integer NOT NULL
+);
+
+
+ALTER TABLE public.core_eventdelivery OWNER TO saleor;
+
+--
+-- TOC entry 454 (class 1259 OID 21797)
+-- Name: core_eventdelivery_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.core_eventdelivery ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.core_eventdelivery_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 459 (class 1259 OID 21814)
+-- Name: core_eventdeliveryattempt; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.core_eventdeliveryattempt (
+    id integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    task_id character varying(255),
+    duration double precision,
+    response text,
+    response_headers text,
+    request_headers text,
+    status character varying(255) NOT NULL,
+    delivery_id integer,
+    response_status_code smallint,
+    CONSTRAINT core_eventdeliveryattempt_response_status_code_check CHECK ((response_status_code >= 0))
+);
+
+
+ALTER TABLE public.core_eventdeliveryattempt OWNER TO saleor;
+
+--
+-- TOC entry 458 (class 1259 OID 21813)
+-- Name: core_eventdeliveryattempt_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.core_eventdeliveryattempt ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.core_eventdeliveryattempt_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 457 (class 1259 OID 21806)
+-- Name: core_eventpayload; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.core_eventpayload (
+    id integer NOT NULL,
+    payload text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    payload_file character varying(100)
+);
+
+
+ALTER TABLE public.core_eventpayload OWNER TO saleor;
+
+--
+-- TOC entry 456 (class 1259 OID 21805)
+-- Name: core_eventpayload_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.core_eventpayload ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.core_eventpayload_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 463 (class 1259 OID 21882)
+-- Name: csv_exportevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.csv_exportevent (
+    id integer NOT NULL,
+    date timestamp with time zone NOT NULL,
+    type character varying(255) NOT NULL,
+    parameters jsonb NOT NULL,
+    app_id integer,
+    export_file_id integer NOT NULL,
+    user_id integer
+);
+
+
+ALTER TABLE public.csv_exportevent OWNER TO saleor;
+
+--
+-- TOC entry 462 (class 1259 OID 21881)
+-- Name: csv_exportevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.csv_exportevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.csv_exportevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 461 (class 1259 OID 21876)
+-- Name: csv_exportfile; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.csv_exportfile (
+    id integer NOT NULL,
+    status character varying(50) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    content_file character varying(100),
+    app_id integer,
+    user_id integer,
+    message character varying(255)
+);
+
+
+ALTER TABLE public.csv_exportfile OWNER TO saleor;
+
+--
+-- TOC entry 460 (class 1259 OID 21875)
+-- Name: csv_exportfile_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.csv_exportfile ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.csv_exportfile_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 472 (class 1259 OID 22040)
+-- Name: discount_checkoutdiscount; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_checkoutdiscount (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    type character varying(64) NOT NULL,
+    value_type character varying(10) NOT NULL,
+    value numeric(20,3) NOT NULL,
+    amount_value numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    name character varying(255),
+    translated_name character varying(255),
+    reason text,
+    voucher_code character varying(255),
+    checkout_id uuid,
+    promotion_rule_id uuid,
+    voucher_id integer
+);
+
+
+ALTER TABLE public.discount_checkoutdiscount OWNER TO saleor;
+
+--
+-- TOC entry 425 (class 1259 OID 21097)
+-- Name: discount_checkoutlinediscount; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_checkoutlinediscount (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    type character varying(64) NOT NULL,
+    value_type character varying(10) NOT NULL,
+    value numeric(20,3) NOT NULL,
+    amount_value numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    name character varying(255),
+    translated_name character varying(255),
+    reason text,
+    line_id uuid,
+    sale_id integer,
+    voucher_id integer,
+    promotion_rule_id uuid,
+    voucher_code character varying(255),
+    unique_type character varying(64)
+);
+
+
+ALTER TABLE public.discount_checkoutlinediscount OWNER TO saleor;
+
+--
+-- TOC entry 387 (class 1259 OID 19975)
+-- Name: discount_orderdiscount; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_orderdiscount (
+    type character varying(64) NOT NULL,
+    value_type character varying(10) NOT NULL,
+    value numeric(20,3) NOT NULL,
+    amount_value numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    name character varying(255),
+    translated_name character varying(255),
+    reason text,
+    order_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    old_id integer,
+    id uuid NOT NULL,
+    sale_id integer,
+    voucher_id integer,
+    promotion_rule_id uuid,
+    voucher_code character varying(255),
+    CONSTRAINT discount_orderdiscount_old_id_check CHECK ((old_id >= 0))
+);
+
+
+ALTER TABLE public.discount_orderdiscount OWNER TO saleor;
+
+--
+-- TOC entry 430 (class 1259 OID 21165)
+-- Name: discount_orderlinediscount; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_orderlinediscount (
+    id uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    type character varying(64) NOT NULL,
+    value_type character varying(10) NOT NULL,
+    value numeric(20,3) NOT NULL,
+    amount_value numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    name character varying(255),
+    translated_name character varying(255),
+    reason text,
+    line_id uuid,
+    promotion_rule_id uuid,
+    sale_id integer,
+    voucher_id integer,
+    voucher_code character varying(255),
+    unique_type character varying(64)
+);
+
+
+ALTER TABLE public.discount_orderlinediscount OWNER TO saleor;
+
+--
+-- TOC entry 426 (class 1259 OID 21131)
+-- Name: discount_promotion; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotion (
+    id uuid NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    name character varying(255) NOT NULL,
+    description jsonb,
+    old_sale_id integer,
+    start_date timestamp with time zone NOT NULL,
+    end_date timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    last_notification_scheduled_at timestamp with time zone,
+    type character varying(255) DEFAULT 'catalogue'::character varying NOT NULL
+);
+
+
+ALTER TABLE public.discount_promotion OWNER TO saleor;
+
+--
+-- TOC entry 466 (class 1259 OID 21948)
+-- Name: discount_promotion_old_sale_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+CREATE SEQUENCE public.discount_promotion_old_sale_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.discount_promotion_old_sale_id_seq OWNER TO saleor;
+
+--
+-- TOC entry 5868 (class 0 OID 0)
+-- Dependencies: 466
+-- Name: discount_promotion_old_sale_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: saleor
+--
+
+ALTER SEQUENCE public.discount_promotion_old_sale_id_seq OWNED BY public.discount_promotion.old_sale_id;
+
+
+--
+-- TOC entry 468 (class 1259 OID 21950)
+-- Name: discount_promotionevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotionevent (
+    id uuid NOT NULL,
+    date timestamp with time zone NOT NULL,
+    type character varying(255) NOT NULL,
+    parameters jsonb NOT NULL,
+    app_id integer,
+    promotion_id uuid NOT NULL,
+    user_id integer
+);
+
+
+ALTER TABLE public.discount_promotionevent OWNER TO saleor;
+
+--
+-- TOC entry 427 (class 1259 OID 21140)
+-- Name: discount_promotionrule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotionrule (
+    id uuid NOT NULL,
+    name character varying(255),
+    description jsonb,
+    catalogue_predicate jsonb NOT NULL,
+    reward_value_type character varying(255),
+    reward_value numeric(20,3),
+    promotion_id uuid NOT NULL,
+    old_channel_listing_id integer,
+    order_predicate jsonb DEFAULT '{}'::jsonb NOT NULL,
+    reward_type character varying(255),
+    variants_dirty boolean DEFAULT false
+);
+
+
+ALTER TABLE public.discount_promotionrule OWNER TO saleor;
+
+--
+-- TOC entry 429 (class 1259 OID 21150)
+-- Name: discount_promotionrule_channels; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotionrule_channels (
+    id integer NOT NULL,
+    promotionrule_id uuid NOT NULL,
+    channel_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_promotionrule_channels OWNER TO saleor;
+
+--
+-- TOC entry 428 (class 1259 OID 21149)
+-- Name: discount_promotionrule_channels_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_promotionrule_channels ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_promotionrule_channels_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 474 (class 1259 OID 22073)
+-- Name: discount_promotionrule_gifts; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotionrule_gifts (
+    id integer NOT NULL,
+    promotionrule_id uuid NOT NULL,
+    productvariant_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_promotionrule_gifts OWNER TO saleor;
+
+--
+-- TOC entry 473 (class 1259 OID 22072)
+-- Name: discount_promotionrule_gifts_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_promotionrule_gifts ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_promotionrule_gifts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 467 (class 1259 OID 21949)
+-- Name: discount_promotionrule_old_channel_listing_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+CREATE SEQUENCE public.discount_promotionrule_old_channel_listing_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.discount_promotionrule_old_channel_listing_id_seq OWNER TO saleor;
+
+--
+-- TOC entry 5869 (class 0 OID 0)
+-- Dependencies: 467
+-- Name: discount_promotionrule_old_channel_listing_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: saleor
+--
+
+ALTER SEQUENCE public.discount_promotionrule_old_channel_listing_id_seq OWNED BY public.discount_promotionrule.old_channel_listing_id;
+
+
+--
+-- TOC entry 471 (class 1259 OID 22017)
+-- Name: discount_promotionrule_variants; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotionrule_variants (
+    id bigint NOT NULL,
+    promotionrule_id uuid NOT NULL,
+    productvariant_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_promotionrule_variants OWNER TO saleor;
+
+--
+-- TOC entry 470 (class 1259 OID 22016)
+-- Name: discount_promotionrule_variants_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_promotionrule_variants ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_promotionrule_variants_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 434 (class 1259 OID 21181)
+-- Name: discount_promotionruletranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotionruletranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(255),
+    description jsonb,
+    promotion_rule_id uuid NOT NULL
+);
+
+
+ALTER TABLE public.discount_promotionruletranslation OWNER TO saleor;
+
+--
+-- TOC entry 433 (class 1259 OID 21180)
+-- Name: discount_promotionruletranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_promotionruletranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_promotionruletranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 432 (class 1259 OID 21173)
+-- Name: discount_promotiontranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_promotiontranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(255),
+    description jsonb,
+    promotion_id uuid NOT NULL
+);
+
+
+ALTER TABLE public.discount_promotiontranslation OWNER TO saleor;
+
+--
+-- TOC entry 431 (class 1259 OID 21172)
+-- Name: discount_promotiontranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_promotiontranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_promotiontranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 271 (class 1259 OID 17893)
+-- Name: discount_voucher; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_voucher (
+    id integer NOT NULL,
+    type character varying(20) NOT NULL,
+    name character varying(255),
+    usage_limit integer,
+    start_date timestamp with time zone NOT NULL,
+    end_date timestamp with time zone,
+    discount_value_type character varying(10) NOT NULL,
+    apply_once_per_order boolean NOT NULL,
+    countries character varying(752) NOT NULL,
+    min_checkout_items_quantity integer,
+    apply_once_per_customer boolean NOT NULL,
+    only_for_staff boolean NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    single_use boolean DEFAULT false NOT NULL,
+    CONSTRAINT discount_voucher_min_checkout_items_quantity_check CHECK ((min_checkout_items_quantity >= 0)),
+    CONSTRAINT discount_voucher_usage_limit_check CHECK ((usage_limit >= 0))
+);
+
+
+ALTER TABLE public.discount_voucher OWNER TO saleor;
+
+--
+-- TOC entry 334 (class 1259 OID 19000)
+-- Name: discount_voucher_categories; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_voucher_categories (
+    id integer NOT NULL,
+    voucher_id integer NOT NULL,
+    category_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_voucher_categories OWNER TO saleor;
+
+--
+-- TOC entry 333 (class 1259 OID 18999)
+-- Name: discount_voucher_categories_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_voucher_categories ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_voucher_categories_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 336 (class 1259 OID 19006)
+-- Name: discount_voucher_collections; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_voucher_collections (
+    id integer NOT NULL,
+    voucher_id integer NOT NULL,
+    collection_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_voucher_collections OWNER TO saleor;
+
+--
+-- TOC entry 335 (class 1259 OID 19005)
+-- Name: discount_voucher_collections_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_voucher_collections ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_voucher_collections_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 270 (class 1259 OID 17892)
+-- Name: discount_voucher_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_voucher ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_voucher_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 338 (class 1259 OID 19015)
+-- Name: discount_voucher_products; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_voucher_products (
+    id integer NOT NULL,
+    voucher_id integer NOT NULL,
+    product_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_voucher_products OWNER TO saleor;
+
+--
+-- TOC entry 337 (class 1259 OID 19014)
+-- Name: discount_voucher_products_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_voucher_products ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_voucher_products_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 394 (class 1259 OID 20169)
+-- Name: discount_voucher_variants; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_voucher_variants (
+    id integer NOT NULL,
+    voucher_id integer NOT NULL,
+    productvariant_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_voucher_variants OWNER TO saleor;
+
+--
+-- TOC entry 393 (class 1259 OID 20168)
+-- Name: discount_voucher_variants_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_voucher_variants ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_voucher_variants_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 386 (class 1259 OID 19955)
+-- Name: discount_voucherchannellisting; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_voucherchannellisting (
+    id integer NOT NULL,
+    discount_value numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    min_spent_amount numeric(20,3),
+    channel_id integer NOT NULL,
+    voucher_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_voucherchannellisting OWNER TO saleor;
+
+--
+-- TOC entry 385 (class 1259 OID 19954)
+-- Name: discount_voucherchannellisting_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_voucherchannellisting ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_voucherchannellisting_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 469 (class 1259 OID 21976)
+-- Name: discount_vouchercode; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_vouchercode (
+    id uuid NOT NULL,
+    code character varying(255) NOT NULL,
+    used integer NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    voucher_id integer NOT NULL,
+    CONSTRAINT discount_vouchercode_used_check CHECK ((used >= 0))
+);
+
+
+ALTER TABLE public.discount_vouchercode OWNER TO saleor;
+
+--
+-- TOC entry 342 (class 1259 OID 19119)
+-- Name: discount_vouchercustomer; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_vouchercustomer (
+    id integer NOT NULL,
+    customer_email character varying(254) NOT NULL,
+    voucher_code_id uuid NOT NULL
+);
+
+
+ALTER TABLE public.discount_vouchercustomer OWNER TO saleor;
+
+--
+-- TOC entry 341 (class 1259 OID 19118)
+-- Name: discount_vouchercustomer_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_vouchercustomer ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_vouchercustomer_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 340 (class 1259 OID 19063)
+-- Name: discount_vouchertranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.discount_vouchertranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(255),
+    voucher_id integer NOT NULL
+);
+
+
+ALTER TABLE public.discount_vouchertranslation OWNER TO saleor;
+
+--
+-- TOC entry 339 (class 1259 OID 19062)
+-- Name: discount_vouchertranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.discount_vouchertranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.discount_vouchertranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 485 (class 1259 OID 22174)
+-- Name: django_celery_beat_clockedschedule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_celery_beat_clockedschedule (
+    id integer NOT NULL,
+    clocked_time timestamp with time zone NOT NULL
+);
+
+
+ALTER TABLE public.django_celery_beat_clockedschedule OWNER TO saleor;
+
+--
+-- TOC entry 484 (class 1259 OID 22173)
+-- Name: django_celery_beat_clockedschedule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_celery_beat_clockedschedule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_celery_beat_clockedschedule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 476 (class 1259 OID 22113)
+-- Name: django_celery_beat_crontabschedule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_celery_beat_crontabschedule (
+    id integer NOT NULL,
+    minute character varying(240) NOT NULL,
+    hour character varying(96) NOT NULL,
+    day_of_week character varying(64) NOT NULL,
+    day_of_month character varying(124) NOT NULL,
+    month_of_year character varying(64) NOT NULL,
+    timezone character varying(63) NOT NULL
+);
+
+
+ALTER TABLE public.django_celery_beat_crontabschedule OWNER TO saleor;
+
+--
+-- TOC entry 475 (class 1259 OID 22112)
+-- Name: django_celery_beat_crontabschedule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_celery_beat_crontabschedule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_celery_beat_crontabschedule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 478 (class 1259 OID 22119)
+-- Name: django_celery_beat_intervalschedule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_celery_beat_intervalschedule (
+    id integer NOT NULL,
+    every integer NOT NULL,
+    period character varying(24) NOT NULL
+);
+
+
+ALTER TABLE public.django_celery_beat_intervalschedule OWNER TO saleor;
+
+--
+-- TOC entry 477 (class 1259 OID 22118)
+-- Name: django_celery_beat_intervalschedule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_celery_beat_intervalschedule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_celery_beat_intervalschedule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 480 (class 1259 OID 22125)
+-- Name: django_celery_beat_periodictask; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_celery_beat_periodictask (
+    id integer NOT NULL,
+    name character varying(200) NOT NULL,
+    task character varying(200) NOT NULL,
+    args text NOT NULL,
+    kwargs text NOT NULL,
+    queue character varying(200),
+    exchange character varying(200),
+    routing_key character varying(200),
+    expires timestamp with time zone,
+    enabled boolean NOT NULL,
+    last_run_at timestamp with time zone,
+    total_run_count integer NOT NULL,
+    date_changed timestamp with time zone NOT NULL,
+    description text NOT NULL,
+    crontab_id integer,
+    interval_id integer,
+    solar_id integer,
+    one_off boolean NOT NULL,
+    start_time timestamp with time zone,
+    priority integer,
+    headers text NOT NULL,
+    clocked_id integer,
+    expire_seconds integer,
+    CONSTRAINT django_celery_beat_periodictask_expire_seconds_check CHECK ((expire_seconds >= 0)),
+    CONSTRAINT django_celery_beat_periodictask_priority_check CHECK ((priority >= 0)),
+    CONSTRAINT django_celery_beat_periodictask_total_run_count_check CHECK ((total_run_count >= 0))
+);
+
+
+ALTER TABLE public.django_celery_beat_periodictask OWNER TO saleor;
+
+--
+-- TOC entry 479 (class 1259 OID 22124)
+-- Name: django_celery_beat_periodictask_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_celery_beat_periodictask ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_celery_beat_periodictask_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 481 (class 1259 OID 22135)
+-- Name: django_celery_beat_periodictasks; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_celery_beat_periodictasks (
+    ident smallint NOT NULL,
+    last_update timestamp with time zone NOT NULL
+);
+
+
+ALTER TABLE public.django_celery_beat_periodictasks OWNER TO saleor;
+
+--
+-- TOC entry 483 (class 1259 OID 22154)
+-- Name: django_celery_beat_solarschedule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_celery_beat_solarschedule (
+    id integer NOT NULL,
+    event character varying(24) NOT NULL,
+    latitude numeric(9,6) NOT NULL,
+    longitude numeric(9,6) NOT NULL
+);
+
+
+ALTER TABLE public.django_celery_beat_solarschedule OWNER TO saleor;
+
+--
+-- TOC entry 482 (class 1259 OID 22153)
+-- Name: django_celery_beat_solarschedule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_celery_beat_solarschedule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_celery_beat_solarschedule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 251 (class 1259 OID 17584)
+-- Name: django_content_type; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_content_type (
+    id integer NOT NULL,
+    app_label character varying(100) NOT NULL,
+    model character varying(100) NOT NULL
+);
+
+
+ALTER TABLE public.django_content_type OWNER TO saleor;
+
+--
+-- TOC entry 250 (class 1259 OID 17583)
+-- Name: django_content_type_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_content_type ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_content_type_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 219 (class 1259 OID 16386)
+-- Name: django_migrations; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_migrations (
+    id integer NOT NULL,
+    app character varying(255) NOT NULL,
+    name character varying(255) NOT NULL,
+    applied timestamp with time zone NOT NULL
+);
+
+
+ALTER TABLE public.django_migrations OWNER TO saleor;
+
+--
+-- TOC entry 218 (class 1259 OID 16385)
+-- Name: django_migrations_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_migrations ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_migrations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 221 (class 1259 OID 16394)
+-- Name: django_site; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.django_site (
+    id integer NOT NULL,
+    domain character varying(100) NOT NULL,
+    name character varying(50) NOT NULL
+);
+
+
+ALTER TABLE public.django_site OWNER TO saleor;
+
+--
+-- TOC entry 220 (class 1259 OID 16393)
+-- Name: django_site_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.django_site ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.django_site_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 328 (class 1259 OID 18892)
+-- Name: giftcard_giftcard; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.giftcard_giftcard (
+    id integer NOT NULL,
+    code character varying(16) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    last_used_on timestamp with time zone,
+    is_active boolean NOT NULL,
+    initial_balance_amount numeric(20,3) NOT NULL,
+    current_balance_amount numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    app_id integer,
+    created_by_id integer,
+    created_by_email character varying(254),
+    expiry_date date,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    product_id integer,
+    used_by_id integer,
+    used_by_email character varying(254),
+    fulfillment_line_id integer,
+    search_index_dirty boolean DEFAULT true NOT NULL,
+    search_vector tsvector
+);
+
+
+ALTER TABLE public.giftcard_giftcard OWNER TO saleor;
+
+--
+-- TOC entry 327 (class 1259 OID 18891)
+-- Name: giftcard_giftcard_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.giftcard_giftcard ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.giftcard_giftcard_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 452 (class 1259 OID 21700)
+-- Name: giftcard_giftcard_tags; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.giftcard_giftcard_tags (
+    id integer NOT NULL,
+    giftcard_id integer NOT NULL,
+    giftcardtag_id integer NOT NULL
+);
+
+
+ALTER TABLE public.giftcard_giftcard_tags OWNER TO saleor;
+
+--
+-- TOC entry 451 (class 1259 OID 21699)
+-- Name: giftcard_giftcard_tags_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.giftcard_giftcard_tags ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.giftcard_giftcard_tags_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 448 (class 1259 OID 21656)
+-- Name: giftcard_giftcardevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.giftcard_giftcardevent (
+    id integer NOT NULL,
+    date timestamp with time zone NOT NULL,
+    type character varying(255) NOT NULL,
+    parameters jsonb NOT NULL,
+    app_id integer,
+    gift_card_id integer NOT NULL,
+    user_id integer,
+    order_id uuid
+);
+
+
+ALTER TABLE public.giftcard_giftcardevent OWNER TO saleor;
+
+--
+-- TOC entry 447 (class 1259 OID 21655)
+-- Name: giftcard_giftcardevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.giftcard_giftcardevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.giftcard_giftcardevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 450 (class 1259 OID 21692)
+-- Name: giftcard_giftcardtag; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.giftcard_giftcardtag (
+    id integer NOT NULL,
+    name character varying(255) NOT NULL
+);
+
+
+ALTER TABLE public.giftcard_giftcardtag OWNER TO saleor;
+
+--
+-- TOC entry 449 (class 1259 OID 21691)
+-- Name: giftcard_giftcardtag_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.giftcard_giftcardtag ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.giftcard_giftcardtag_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 390 (class 1259 OID 20089)
+-- Name: invoice_invoice; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.invoice_invoice (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    status character varying(50) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    number character varying(255),
+    created timestamp with time zone,
+    external_url character varying(2048),
+    invoice_file character varying(100) NOT NULL,
+    message character varying(255),
+    order_id uuid
+);
+
+
+ALTER TABLE public.invoice_invoice OWNER TO saleor;
+
+--
+-- TOC entry 389 (class 1259 OID 20088)
+-- Name: invoice_invoice_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.invoice_invoice ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.invoice_invoice_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 392 (class 1259 OID 20097)
+-- Name: invoice_invoiceevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.invoice_invoiceevent (
+    id integer NOT NULL,
+    date timestamp with time zone NOT NULL,
+    type character varying(255) NOT NULL,
+    parameters jsonb NOT NULL,
+    invoice_id integer,
+    user_id integer,
+    app_id integer,
+    order_id uuid
+);
+
+
+ALTER TABLE public.invoice_invoiceevent OWNER TO saleor;
+
+--
+-- TOC entry 391 (class 1259 OID 20096)
+-- Name: invoice_invoiceevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.invoice_invoiceevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.invoice_invoiceevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 243 (class 1259 OID 17473)
+-- Name: menu_menu; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.menu_menu (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    slug character varying(255) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL
+);
+
+
+ALTER TABLE public.menu_menu OWNER TO saleor;
+
+--
+-- TOC entry 242 (class 1259 OID 17472)
+-- Name: menu_menu_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.menu_menu ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.menu_menu_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 245 (class 1259 OID 17481)
+-- Name: menu_menuitem; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.menu_menuitem (
+    id integer NOT NULL,
+    name character varying(128) NOT NULL,
+    sort_order integer,
+    url character varying(256),
+    lft integer NOT NULL,
+    rght integer NOT NULL,
+    tree_id integer NOT NULL,
+    level integer NOT NULL,
+    category_id integer,
+    collection_id integer,
+    menu_id integer NOT NULL,
+    page_id integer,
+    parent_id integer,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT menu_menuitem_level_check CHECK ((level >= 0)),
+    CONSTRAINT menu_menuitem_lft_check CHECK ((lft >= 0)),
+    CONSTRAINT menu_menuitem_rght_check CHECK ((rght >= 0)),
+    CONSTRAINT menu_menuitem_tree_id_check CHECK ((tree_id >= 0))
+);
+
+
+ALTER TABLE public.menu_menuitem OWNER TO saleor;
+
+--
+-- TOC entry 244 (class 1259 OID 17480)
+-- Name: menu_menuitem_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.menu_menuitem ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.menu_menuitem_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 487 (class 1259 OID 22248)
+-- Name: menu_menuitemtranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.menu_menuitemtranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(128) NOT NULL,
+    menu_item_id integer NOT NULL
+);
+
+
+ALTER TABLE public.menu_menuitemtranslation OWNER TO saleor;
+
+--
+-- TOC entry 486 (class 1259 OID 22247)
+-- Name: menu_menuitemtranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.menu_menuitemtranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.menu_menuitemtranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 273 (class 1259 OID 17953)
+-- Name: order_fulfillment; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_fulfillment (
+    id integer NOT NULL,
+    tracking_number character varying(255) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    fulfillment_order integer NOT NULL,
+    status character varying(32) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    shipping_refund_amount numeric(20,3),
+    total_refund_amount numeric(20,3),
+    order_id uuid NOT NULL,
+    CONSTRAINT order_fulfillment_fulfillment_order_check CHECK ((fulfillment_order >= 0))
+);
+
+
+ALTER TABLE public.order_fulfillment OWNER TO saleor;
+
+--
+-- TOC entry 272 (class 1259 OID 17952)
+-- Name: order_fulfillment_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.order_fulfillment ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_fulfillment_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 275 (class 1259 OID 17960)
+-- Name: order_fulfillmentline; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_fulfillmentline (
+    id integer NOT NULL,
+    quantity integer NOT NULL,
+    fulfillment_id integer NOT NULL,
+    stock_id integer,
+    order_line_id uuid NOT NULL,
+    CONSTRAINT order_fulfillmentline_quantity_81b787d3_check CHECK ((quantity >= 0))
+);
+
+
+ALTER TABLE public.order_fulfillmentline OWNER TO saleor;
+
+--
+-- TOC entry 274 (class 1259 OID 17959)
+-- Name: order_fulfillmentline_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.order_fulfillmentline ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_fulfillmentline_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 268 (class 1259 OID 17730)
+-- Name: order_order; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_order (
+    created_at timestamp with time zone NOT NULL,
+    tracking_client_id character varying(36) NOT NULL,
+    user_email character varying(254) NOT NULL,
+    id uuid NOT NULL,
+    billing_address_id integer,
+    shipping_address_id integer,
+    user_id integer,
+    total_net_amount numeric(20,3) NOT NULL,
+    voucher_id integer,
+    language_code character varying(35) NOT NULL,
+    shipping_price_gross_amount numeric(20,3) NOT NULL,
+    total_gross_amount numeric(20,3) NOT NULL,
+    shipping_price_net_amount numeric(20,3) NOT NULL,
+    status character varying(32) NOT NULL,
+    shipping_method_name character varying(255),
+    shipping_method_id integer,
+    display_gross_prices boolean NOT NULL,
+    customer_note text NOT NULL,
+    weight double precision NOT NULL,
+    checkout_token character varying(36) NOT NULL,
+    currency character varying(3) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    channel_id integer NOT NULL,
+    redirect_url character varying(200),
+    shipping_tax_rate numeric(5,4),
+    undiscounted_total_gross_amount numeric(20,3) NOT NULL,
+    undiscounted_total_net_amount numeric(20,3) NOT NULL,
+    total_charged_amount numeric(20,3) NOT NULL,
+    origin character varying(32) NOT NULL,
+    collection_point_id uuid,
+    collection_point_name character varying(255),
+    search_document text NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    use_old_id boolean NOT NULL,
+    number integer NOT NULL,
+    original_id uuid,
+    total_authorized_amount numeric(20,3) NOT NULL,
+    authorize_status character varying(32) NOT NULL,
+    charge_status character varying(32) NOT NULL,
+    search_vector tsvector,
+    should_refresh_prices boolean NOT NULL,
+    tax_exemption boolean DEFAULT false NOT NULL,
+    base_shipping_price_amount numeric(20,3) NOT NULL,
+    shipping_tax_class_id integer,
+    shipping_tax_class_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    shipping_tax_class_name character varying(255),
+    shipping_tax_class_private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    external_reference character varying(250),
+    expired_at timestamp with time zone,
+    voucher_code character varying(255),
+    subtotal_gross_amount numeric(20,3) DEFAULT 0 NOT NULL,
+    subtotal_net_amount numeric(20,3) DEFAULT 0 NOT NULL,
+    tax_error character varying(255),
+    undiscounted_base_shipping_price_amount numeric(20,3) NOT NULL,
+    draft_save_billing_address boolean,
+    draft_save_shipping_address boolean,
+    lines_count integer NOT NULL,
+    shipping_method_metadata jsonb DEFAULT '{}'::jsonb,
+    shipping_method_private_metadata jsonb DEFAULT '{}'::jsonb,
+    CONSTRAINT order_order_lines_count_check CHECK ((lines_count >= 0))
+);
+
+
+ALTER TABLE public.order_order OWNER TO saleor;
+
+--
+-- TOC entry 330 (class 1259 OID 18907)
+-- Name: order_order_gift_cards; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_order_gift_cards (
+    id integer NOT NULL,
+    giftcard_id integer NOT NULL,
+    order_id uuid NOT NULL
+);
+
+
+ALTER TABLE public.order_order_gift_cards OWNER TO saleor;
+
+--
+-- TOC entry 329 (class 1259 OID 18906)
+-- Name: order_order_gift_cards_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.order_order_gift_cards ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_order_gift_cards_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 388 (class 1259 OID 20057)
+-- Name: order_order_number_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+CREATE SEQUENCE public.order_order_number_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.order_order_number_seq OWNER TO saleor;
+
+--
+-- TOC entry 5870 (class 0 OID 0)
+-- Dependencies: 388
+-- Name: order_order_number_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: saleor
+--
+
+ALTER SEQUENCE public.order_order_number_seq OWNED BY public.order_order.number;
+
+
+--
+-- TOC entry 289 (class 1259 OID 18151)
+-- Name: order_orderevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_orderevent (
+    id integer NOT NULL,
+    date timestamp with time zone NOT NULL,
+    type character varying(255) NOT NULL,
+    user_id integer,
+    parameters jsonb NOT NULL,
+    app_id integer,
+    order_id uuid NOT NULL,
+    related_id integer
+);
+
+
+ALTER TABLE public.order_orderevent OWNER TO saleor;
+
+--
+-- TOC entry 288 (class 1259 OID 18150)
+-- Name: order_orderevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.order_orderevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_orderevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 422 (class 1259 OID 20991)
+-- Name: order_ordergrantedrefund; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_ordergrantedrefund (
+    id integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    amount_value numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    reason text NOT NULL,
+    app_id integer,
+    order_id uuid NOT NULL,
+    user_id integer,
+    shipping_costs_included boolean DEFAULT false NOT NULL,
+    transaction_item_id integer,
+    status character varying(128) DEFAULT 'none'::character varying NOT NULL,
+    reason_reference_id integer
+);
+
+
+ALTER TABLE public.order_ordergrantedrefund OWNER TO saleor;
+
+--
+-- TOC entry 421 (class 1259 OID 20990)
+-- Name: order_ordergrantedrefund_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.order_ordergrantedrefund ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_ordergrantedrefund_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 465 (class 1259 OID 21922)
+-- Name: order_ordergrantedrefundline; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_ordergrantedrefundline (
+    id integer NOT NULL,
+    quantity integer NOT NULL,
+    granted_refund_id integer NOT NULL,
+    order_line_id uuid NOT NULL,
+    reason text,
+    CONSTRAINT order_ordergrantedrefundline_quantity_check CHECK ((quantity >= 0))
+);
+
+
+ALTER TABLE public.order_ordergrantedrefundline OWNER TO saleor;
+
+--
+-- TOC entry 464 (class 1259 OID 21921)
+-- Name: order_ordergrantedrefundline_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.order_ordergrantedrefundline ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.order_ordergrantedrefundline_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 269 (class 1259 OID 17740)
+-- Name: order_orderline; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.order_orderline (
+    product_name character varying(386) NOT NULL,
+    product_sku character varying(255),
+    quantity integer NOT NULL,
+    unit_price_net_amount numeric(20,3) NOT NULL,
+    unit_price_gross_amount numeric(20,3) NOT NULL,
+    is_shipping_required boolean NOT NULL,
+    quantity_fulfilled integer NOT NULL,
+    variant_id integer,
+    tax_rate numeric(5,4),
+    translated_product_name character varying(386) NOT NULL,
+    currency character varying(3) NOT NULL,
+    translated_variant_name character varying(255) NOT NULL,
+    variant_name character varying(255) NOT NULL,
+    total_price_gross_amount numeric(20,3) NOT NULL,
+    total_price_net_amount numeric(20,3) NOT NULL,
+    unit_discount_amount numeric(20,3) NOT NULL,
+    unit_discount_value numeric(20,3) NOT NULL,
+    unit_discount_reason text,
+    unit_discount_type character varying(10) DEFAULT NULL::character varying,
+    undiscounted_total_price_gross_amount numeric(20,3) NOT NULL,
+    undiscounted_total_price_net_amount numeric(20,3) NOT NULL,
+    undiscounted_unit_price_gross_amount numeric(20,3) NOT NULL,
+    undiscounted_unit_price_net_amount numeric(20,3) NOT NULL,
+    is_gift_card boolean NOT NULL,
+    product_variant_id character varying(255),
+    sale_id character varying(255),
+    voucher_code character varying(255),
+    order_id uuid NOT NULL,
+    id uuid NOT NULL,
+    old_id integer,
+    created_at timestamp with time zone NOT NULL,
+    base_unit_price_amount numeric(20,3) NOT NULL,
+    undiscounted_base_unit_price_amount numeric(20,3) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    tax_class_id integer,
+    tax_class_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    tax_class_name character varying(255),
+    tax_class_private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    is_gift boolean DEFAULT false NOT NULL,
+    is_price_overridden boolean,
+    draft_base_price_expire_at timestamp with time zone,
+    product_type_id integer,
+    CONSTRAINT order_orderline_old_id_check CHECK ((old_id >= 0))
+);
+
+
+ALTER TABLE public.order_orderline OWNER TO saleor;
+
+--
+-- TOC entry 241 (class 1259 OID 17462)
+-- Name: page_page; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.page_page (
+    id integer NOT NULL,
+    slug character varying(255) NOT NULL,
+    title character varying(250) NOT NULL,
+    content jsonb,
+    created_at timestamp with time zone NOT NULL,
+    is_published boolean NOT NULL,
+    published_at timestamp with time zone,
+    seo_description character varying(300),
+    seo_title character varying(70),
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    page_type_id integer NOT NULL
+);
+
+
+ALTER TABLE public.page_page OWNER TO saleor;
+
+--
+-- TOC entry 240 (class 1259 OID 17461)
+-- Name: page_page_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.page_page ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.page_page_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 376 (class 1259 OID 19597)
+-- Name: page_pagetranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.page_pagetranslation (
+    id integer NOT NULL,
+    seo_title character varying(70),
+    seo_description character varying(300),
+    language_code character varying(35) NOT NULL,
+    title character varying(255),
+    content jsonb,
+    page_id integer NOT NULL,
+    slug character varying(255)
+);
+
+
+ALTER TABLE public.page_pagetranslation OWNER TO saleor;
+
+--
+-- TOC entry 375 (class 1259 OID 19596)
+-- Name: page_pagetranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.page_pagetranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.page_pagetranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 378 (class 1259 OID 19620)
+-- Name: page_pagetype; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.page_pagetype (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    name character varying(250) NOT NULL,
+    slug character varying(255) NOT NULL
+);
+
+
+ALTER TABLE public.page_pagetype OWNER TO saleor;
+
+--
+-- TOC entry 377 (class 1259 OID 19619)
+-- Name: page_pagetype_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.page_pagetype ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.page_pagetype_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 295 (class 1259 OID 18292)
+-- Name: payment_payment; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.payment_payment (
+    id integer NOT NULL,
+    gateway character varying(255) NOT NULL,
+    is_active boolean NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    modified_at timestamp with time zone NOT NULL,
+    charge_status character varying(20) NOT NULL,
+    billing_first_name character varying(256) NOT NULL,
+    billing_last_name character varying(256) NOT NULL,
+    billing_company_name character varying(256) NOT NULL,
+    billing_address_1 character varying(256) NOT NULL,
+    billing_address_2 character varying(256) NOT NULL,
+    billing_city character varying(256) NOT NULL,
+    billing_city_area character varying(128) NOT NULL,
+    billing_postal_code character varying(256) NOT NULL,
+    billing_country_code character varying(2) NOT NULL,
+    billing_country_area character varying(256) NOT NULL,
+    billing_email character varying(254) NOT NULL,
+    customer_ip_address inet,
+    cc_brand character varying(40) NOT NULL,
+    cc_exp_month integer,
+    cc_exp_year integer,
+    cc_first_digits character varying(6) NOT NULL,
+    cc_last_digits character varying(4) NOT NULL,
+    extra_data text NOT NULL,
+    token character varying(512) NOT NULL,
+    currency character varying(3) NOT NULL,
+    total numeric(20,3) NOT NULL,
+    captured_amount numeric(20,3) NOT NULL,
+    checkout_id uuid,
+    to_confirm boolean NOT NULL,
+    payment_method_type character varying(256) NOT NULL,
+    return_url character varying(200),
+    psp_reference character varying(512),
+    partial boolean NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    store_payment_method character varying(11) NOT NULL,
+    order_id uuid,
+    CONSTRAINT payment_paymentmethod_cc_exp_month_check CHECK ((cc_exp_month >= 0)),
+    CONSTRAINT payment_paymentmethod_cc_exp_year_check CHECK ((cc_exp_year >= 0))
+);
+
+
+ALTER TABLE public.payment_payment OWNER TO saleor;
+
+--
+-- TOC entry 294 (class 1259 OID 18291)
+-- Name: payment_paymentmethod_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.payment_payment ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.payment_paymentmethod_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 297 (class 1259 OID 18302)
+-- Name: payment_transaction; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.payment_transaction (
+    id integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    token character varying(512) NOT NULL,
+    kind character varying(25) NOT NULL,
+    is_success boolean NOT NULL,
+    error text,
+    currency character varying(3) NOT NULL,
+    amount numeric(20,3) NOT NULL,
+    gateway_response jsonb NOT NULL,
+    payment_id integer NOT NULL,
+    customer_id character varying(256),
+    action_required boolean NOT NULL,
+    action_required_data jsonb NOT NULL,
+    already_processed boolean NOT NULL,
+    legacy_adyen_plugin_payment_method text,
+    legacy_adyen_plugin_result_code text
+);
+
+
+ALTER TABLE public.payment_transaction OWNER TO saleor;
+
+--
+-- TOC entry 296 (class 1259 OID 18301)
+-- Name: payment_transaction_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.payment_transaction ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.payment_transaction_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 400 (class 1259 OID 20444)
+-- Name: payment_transactionevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.payment_transactionevent (
+    id integer NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    status character varying(128),
+    transaction_id integer NOT NULL,
+    amount_value numeric(20,3) DEFAULT 0 NOT NULL,
+    app_id integer,
+    app_identifier character varying(256),
+    currency character varying(3) NOT NULL,
+    external_url character varying(200),
+    include_in_calculations boolean DEFAULT false NOT NULL,
+    message character varying(512),
+    psp_reference character varying(512),
+    type character varying(128) DEFAULT 'info'::character varying NOT NULL,
+    user_id integer,
+    idempotency_key character varying(512),
+    related_granted_refund_id integer,
+    reason_reference_id integer
+);
+
+
+ALTER TABLE public.payment_transactionevent OWNER TO saleor;
+
+--
+-- TOC entry 399 (class 1259 OID 20443)
+-- Name: payment_transactionevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.payment_transactionevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.payment_transactionevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 398 (class 1259 OID 20436)
+-- Name: payment_transactionitem; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.payment_transactionitem (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    modified_at timestamp with time zone NOT NULL,
+    status character varying(512),
+    available_actions character varying(128)[] NOT NULL,
+    currency character varying(3) NOT NULL,
+    charged_value numeric(20,3) NOT NULL,
+    authorized_value numeric(20,3) NOT NULL,
+    refunded_value numeric(20,3) NOT NULL,
+    checkout_id uuid,
+    order_id uuid,
+    app_id integer,
+    app_identifier character varying(256),
+    authorize_pending_value numeric(20,3) DEFAULT 0 NOT NULL,
+    cancel_pending_value numeric(20,3) DEFAULT 0 NOT NULL,
+    canceled_value numeric(20,3) DEFAULT 0 NOT NULL,
+    charge_pending_value numeric(20,3) DEFAULT 0 NOT NULL,
+    external_url character varying(200),
+    message character varying(512),
+    name character varying(512),
+    psp_reference character varying(512),
+    refund_pending_value numeric(20,3) DEFAULT 0 NOT NULL,
+    user_id integer,
+    token uuid NOT NULL,
+    use_old_id boolean DEFAULT false NOT NULL,
+    last_refund_success boolean DEFAULT true NOT NULL,
+    idempotency_key character varying(512),
+    cc_brand character varying(40),
+    cc_exp_month integer,
+    cc_exp_year integer,
+    cc_first_digits character varying(4),
+    cc_last_digits character varying(4),
+    payment_method_name character varying(256),
+    payment_method_type character varying(32),
+    CONSTRAINT payment_transactionitem_cc_exp_month_check CHECK ((cc_exp_month >= 0)),
+    CONSTRAINT payment_transactionitem_cc_exp_year_check CHECK ((cc_exp_year >= 0))
+);
+
+
+ALTER TABLE public.payment_transactionitem OWNER TO saleor;
+
+--
+-- TOC entry 397 (class 1259 OID 20435)
+-- Name: payment_transactionitem_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.payment_transactionitem ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.payment_transactionitem_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 410 (class 1259 OID 20605)
+-- Name: plugins_emailtemplate; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.plugins_emailtemplate (
+    id integer NOT NULL,
+    name character varying(255) NOT NULL,
+    value text NOT NULL,
+    plugin_configuration_id integer NOT NULL
+);
+
+
+ALTER TABLE public.plugins_emailtemplate OWNER TO saleor;
+
+--
+-- TOC entry 409 (class 1259 OID 20604)
+-- Name: plugins_emailtemplate_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.plugins_emailtemplate ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.plugins_emailtemplate_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 366 (class 1259 OID 19434)
+-- Name: plugins_pluginconfiguration; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.plugins_pluginconfiguration (
+    id integer NOT NULL,
+    name character varying(128) NOT NULL,
+    description text NOT NULL,
+    active boolean NOT NULL,
+    configuration jsonb DEFAULT '{}'::jsonb NOT NULL,
+    identifier character varying(128) NOT NULL,
+    channel_id integer
+);
+
+
+ALTER TABLE public.plugins_pluginconfiguration OWNER TO saleor;
+
+--
+-- TOC entry 365 (class 1259 OID 19433)
+-- Name: plugins_pluginconfiguration_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.plugins_pluginconfiguration ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.plugins_pluginconfiguration_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 312 (class 1259 OID 18646)
+-- Name: product_assignedvariantattribute_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_assignedvariantattribute ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_assignedvariantattribute_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 224 (class 1259 OID 16442)
+-- Name: product_attributechoicevalue_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attributevalue ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_attributechoicevalue_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 276 (class 1259 OID 18039)
+-- Name: product_attributechoicevaluetranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attributevaluetranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_attributechoicevaluetranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 379 (class 1259 OID 19647)
+-- Name: product_attributepage_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attributepage ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_attributepage_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 308 (class 1259 OID 18588)
+-- Name: product_attributeproduct_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attributeproduct ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_attributeproduct_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 310 (class 1259 OID 18594)
+-- Name: product_attributevariant_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attributevariant ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_attributevariant_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 227 (class 1259 OID 16449)
+-- Name: product_category; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_category (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    slug character varying(255) NOT NULL,
+    description jsonb,
+    lft integer NOT NULL,
+    rght integer NOT NULL,
+    tree_id integer NOT NULL,
+    level integer NOT NULL,
+    parent_id integer,
+    background_image character varying(100),
+    seo_description character varying(300),
+    seo_title character varying(70),
+    background_image_alt character varying(128) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    description_plaintext text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now(),
+    search_vector tsvector,
+    CONSTRAINT product_category_level_check CHECK ((level >= 0)),
+    CONSTRAINT product_category_lft_check CHECK ((lft >= 0)),
+    CONSTRAINT product_category_rght_check CHECK ((rght >= 0)),
+    CONSTRAINT product_category_tree_id_check CHECK ((tree_id >= 0))
+);
+
+
+ALTER TABLE public.product_category OWNER TO saleor;
+
+--
+-- TOC entry 226 (class 1259 OID 16448)
+-- Name: product_category_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_category ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_category_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 279 (class 1259 OID 18046)
+-- Name: product_categorytranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_categorytranslation (
+    id integer NOT NULL,
+    seo_title character varying(70),
+    seo_description character varying(300),
+    language_code character varying(35) NOT NULL,
+    name character varying(128),
+    description jsonb,
+    category_id integer NOT NULL,
+    slug character varying(255)
+);
+
+
+ALTER TABLE public.product_categorytranslation OWNER TO saleor;
+
+--
+-- TOC entry 278 (class 1259 OID 18045)
+-- Name: product_categorytranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_categorytranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_categorytranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 239 (class 1259 OID 17423)
+-- Name: product_collection; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_collection (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    slug character varying(255) NOT NULL,
+    background_image character varying(100),
+    seo_description character varying(300),
+    seo_title character varying(70),
+    description jsonb,
+    background_image_alt character varying(128) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL
+);
+
+
+ALTER TABLE public.product_collection OWNER TO saleor;
+
+--
+-- TOC entry 238 (class 1259 OID 17422)
+-- Name: product_collection_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_collection ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_collection_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 237 (class 1259 OID 17417)
+-- Name: product_collectionproduct; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_collectionproduct (
+    id integer NOT NULL,
+    collection_id integer NOT NULL,
+    product_id integer NOT NULL,
+    sort_order integer
+);
+
+
+ALTER TABLE public.product_collectionproduct OWNER TO saleor;
+
+--
+-- TOC entry 236 (class 1259 OID 17416)
+-- Name: product_collection_products_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_collectionproduct ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_collection_products_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 354 (class 1259 OID 19319)
+-- Name: product_collectionchannellisting; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_collectionchannellisting (
+    id integer NOT NULL,
+    published_at timestamp with time zone,
+    is_published boolean NOT NULL,
+    channel_id integer NOT NULL,
+    collection_id integer NOT NULL
+);
+
+
+ALTER TABLE public.product_collectionchannellisting OWNER TO saleor;
+
+--
+-- TOC entry 353 (class 1259 OID 19318)
+-- Name: product_collectionchannellisting_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_collectionchannellisting ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_collectionchannellisting_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 281 (class 1259 OID 18054)
+-- Name: product_collectiontranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_collectiontranslation (
+    id integer NOT NULL,
+    seo_title character varying(70),
+    seo_description character varying(300),
+    language_code character varying(35) NOT NULL,
+    name character varying(128),
+    collection_id integer NOT NULL,
+    description jsonb,
+    slug character varying(255)
+);
+
+
+ALTER TABLE public.product_collectiontranslation OWNER TO saleor;
+
+--
+-- TOC entry 280 (class 1259 OID 18053)
+-- Name: product_collectiontranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_collectiontranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_collectiontranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 229 (class 1259 OID 16467)
+-- Name: product_product; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_product (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    description jsonb,
+    updated_at timestamp with time zone NOT NULL,
+    product_type_id integer NOT NULL,
+    category_id integer,
+    seo_description character varying(300),
+    seo_title character varying(70),
+    weight double precision,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    slug character varying(255) NOT NULL,
+    default_variant_id integer,
+    description_plaintext text NOT NULL,
+    rating double precision,
+    search_document text NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    search_vector tsvector,
+    search_index_dirty boolean NOT NULL,
+    tax_class_id integer,
+    external_reference character varying(250)
+);
+
+
+ALTER TABLE public.product_product OWNER TO saleor;
+
+--
+-- TOC entry 352 (class 1259 OID 19299)
+-- Name: product_productchannellisting; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_productchannellisting (
+    id integer NOT NULL,
+    published_at timestamp with time zone,
+    is_published boolean NOT NULL,
+    channel_id integer NOT NULL,
+    product_id integer NOT NULL,
+    discounted_price_amount numeric(20,3),
+    currency character varying(3) NOT NULL,
+    visible_in_listings boolean NOT NULL,
+    available_for_purchase_at timestamp with time zone,
+    discounted_price_dirty boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.product_productchannellisting OWNER TO saleor;
+
+--
+-- TOC entry 382 (class 1259 OID 19769)
+-- Name: product_productmedia; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_productmedia (
+    id integer NOT NULL,
+    sort_order integer,
+    image character varying(100),
+    alt character varying(250) NOT NULL,
+    type character varying(32) NOT NULL,
+    external_url character varying(256),
+    oembed_data jsonb NOT NULL,
+    product_id integer,
+    to_remove boolean NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL
+);
+
+
+ALTER TABLE public.product_productmedia OWNER TO saleor;
+
+--
+-- TOC entry 233 (class 1259 OID 16490)
+-- Name: product_productvariant; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_productvariant (
+    id integer NOT NULL,
+    sku character varying(255),
+    name character varying(255) NOT NULL,
+    product_id integer NOT NULL,
+    track_inventory boolean NOT NULL,
+    weight double precision,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    sort_order integer,
+    is_preorder boolean NOT NULL,
+    preorder_end_date timestamp with time zone,
+    preorder_global_threshold integer,
+    quantity_limit_per_customer integer,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    external_reference character varying(250)
+);
+
+
+ALTER TABLE public.product_productvariant OWNER TO saleor;
+
+--
+-- TOC entry 350 (class 1259 OID 19279)
+-- Name: product_productvariantchannellisting; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_productvariantchannellisting (
+    id integer NOT NULL,
+    currency character varying(3) NOT NULL,
+    price_amount numeric(20,3),
+    channel_id integer NOT NULL,
+    variant_id integer NOT NULL,
+    cost_price_amount numeric(20,3),
+    preorder_quantity_threshold integer,
+    discounted_price_amount numeric(20,3),
+    prior_price_amount numeric(20,3)
+);
+
+
+ALTER TABLE public.product_productvariantchannellisting OWNER TO saleor;
+
+--
+-- TOC entry 326 (class 1259 OID 18805)
+-- Name: warehouse_stock; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_stock (
+    id integer NOT NULL,
+    quantity integer NOT NULL,
+    product_variant_id integer NOT NULL,
+    warehouse_id uuid NOT NULL,
+    quantity_allocated integer NOT NULL
+);
+
+
+ALTER TABLE public.warehouse_stock OWNER TO saleor;
+
+--
+-- TOC entry 492 (class 1259 OID 48130)
+-- Name: product_details_view; Type: MATERIALIZED VIEW; Schema: public; Owner: saleor
+--
+
+CREATE MATERIALIZED VIEW public.product_details_view AS
+ SELECT p.id,
+    p.name,
+    p.slug,
+    p.description_plaintext AS description,
+    p.seo_title,
+    p.seo_description,
+    p.rating,
+    p.created_at,
+    p.updated_at,
+    cat.id AS category_id,
+    cat.name AS category_name,
+    cat.slug AS category_slug,
+    pc.is_published,
+    COALESCE(stock.total_stock, (0)::bigint) AS total_stock,
+    (pc.is_published AND (COALESCE(stock.total_stock, (0)::bigint) > 0)) AS is_available,
+    price.min_price,
+    price.max_price,
+    price.currency,
+    ( SELECT pm.image
+           FROM public.product_productmedia pm
+          WHERE ((pm.product_id = p.id) AND ((pm.type)::text = 'IMAGE'::text))
+          ORDER BY pm.sort_order
+         LIMIT 1) AS thumbnail_url,
+    media.media_json,
+    variants.variants_json,
+    attrs.attributes_json
+   FROM (((((((public.product_product p
+     JOIN public.product_productchannellisting pc ON (((p.id = pc.product_id) AND (pc.channel_id = ( SELECT channel_channel.id
+           FROM public.channel_channel
+          WHERE ((channel_channel.slug)::text = 'default-channel'::text))))))
+     LEFT JOIN public.product_category cat ON ((p.category_id = cat.id)))
+     LEFT JOIN LATERAL ( SELECT sum((ws.quantity - ws.quantity_allocated)) AS total_stock
+           FROM (public.product_productvariant pv
+             JOIN public.warehouse_stock ws ON ((pv.id = ws.product_variant_id)))
+          WHERE (pv.product_id = p.id)) stock ON (true))
+     LEFT JOIN LATERAL ( SELECT min(pvc.price_amount) AS min_price,
+            max(pvc.price_amount) AS max_price,
+            ( SELECT product_productvariantchannellisting.currency
+                   FROM public.product_productvariantchannellisting
+                  WHERE ((product_productvariantchannellisting.channel_id = pc.channel_id) AND (product_productvariantchannellisting.variant_id IN ( SELECT product_productvariant.id
+                           FROM public.product_productvariant
+                          WHERE (product_productvariant.product_id = p.id))))
+                 LIMIT 1) AS currency
+           FROM (public.product_productvariant pv
+             JOIN public.product_productvariantchannellisting pvc ON (((pv.id = pvc.variant_id) AND (pvc.channel_id = pc.channel_id))))
+          WHERE (pv.product_id = p.id)) price ON (true))
+     LEFT JOIN LATERAL ( SELECT jsonb_agg(jsonb_build_object('url', pm.image, 'alt', pm.alt, 'type', pm.type, 'sort_order', pm.sort_order) ORDER BY pm.sort_order) AS media_json
+           FROM public.product_productmedia pm
+          WHERE (pm.product_id = p.id)) media ON (true))
+     LEFT JOIN LATERAL ( SELECT jsonb_agg(jsonb_build_object('id', pv.id, 'name', pv.name, 'sku', pv.sku, 'quantity_available', COALESCE(( SELECT sum((ws2.quantity - ws2.quantity_allocated)) AS sum
+                   FROM public.warehouse_stock ws2
+                  WHERE (ws2.product_variant_id = pv.id)), (0)::bigint), 'price', ( SELECT pvc2.price_amount
+                   FROM public.product_productvariantchannellisting pvc2
+                  WHERE ((pvc2.variant_id = pv.id) AND (pvc2.channel_id = pc.channel_id))
+                 LIMIT 1), 'currency', ( SELECT pvc2.currency
+                   FROM public.product_productvariantchannellisting pvc2
+                  WHERE ((pvc2.variant_id = pv.id) AND (pvc2.channel_id = pc.channel_id))
+                 LIMIT 1)) ORDER BY pv.sort_order) AS variants_json
+           FROM public.product_productvariant pv
+          WHERE (pv.product_id = p.id)) variants ON (true))
+     LEFT JOIN LATERAL ( SELECT jsonb_object_agg(aa.slug, av.name) AS attributes_json
+           FROM ((public.attribute_assignedproductattributevalue apa
+             JOIN public.attribute_attributevalue av ON ((apa.value_id = av.id)))
+             JOIN public.attribute_attribute aa ON ((av.attribute_id = aa.id)))
+          WHERE (apa.product_id = p.id)) attrs ON (true))
+  WHERE (pc.is_published = true)
+  WITH NO DATA;
+
+
+ALTER TABLE public.product_details_view OWNER TO saleor;
+
+--
+-- TOC entry 305 (class 1259 OID 18492)
+-- Name: product_digitalcontent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_digitalcontent (
+    id integer NOT NULL,
+    use_default_settings boolean NOT NULL,
+    automatic_fulfillment boolean NOT NULL,
+    content_type character varying(128) NOT NULL,
+    content_file character varying(100) NOT NULL,
+    max_downloads integer,
+    url_valid_days integer,
+    product_variant_id integer NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL
+);
+
+
+ALTER TABLE public.product_digitalcontent OWNER TO saleor;
+
+--
+-- TOC entry 304 (class 1259 OID 18491)
+-- Name: product_digitalcontent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_digitalcontent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_digitalcontent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 307 (class 1259 OID 18500)
+-- Name: product_digitalcontenturl; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_digitalcontenturl (
+    id integer NOT NULL,
+    token uuid NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    download_num integer NOT NULL,
+    content_id integer NOT NULL,
+    line_id uuid
+);
+
+
+ALTER TABLE public.product_digitalcontenturl OWNER TO saleor;
+
+--
+-- TOC entry 306 (class 1259 OID 18499)
+-- Name: product_digitalcontenturl_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_digitalcontenturl ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_digitalcontenturl_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 228 (class 1259 OID 16466)
+-- Name: product_product_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_product ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_product_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 230 (class 1259 OID 16474)
+-- Name: product_productattribute_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attribute ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productattribute_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 282 (class 1259 OID 18061)
+-- Name: product_productattributetranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.attribute_attributetranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productattributetranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 351 (class 1259 OID 19298)
+-- Name: product_productchannellisting_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_productchannellisting ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productchannellisting_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 235 (class 1259 OID 16672)
+-- Name: product_producttype; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_producttype (
+    id integer NOT NULL,
+    name character varying(250) NOT NULL,
+    has_variants boolean NOT NULL,
+    is_shipping_required boolean NOT NULL,
+    weight double precision NOT NULL,
+    is_digital boolean NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    slug character varying(255) NOT NULL,
+    kind character varying(32) NOT NULL,
+    tax_class_id integer
+);
+
+
+ALTER TABLE public.product_producttype OWNER TO saleor;
+
+--
+-- TOC entry 234 (class 1259 OID 16671)
+-- Name: product_productclass_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_producttype ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productclass_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 381 (class 1259 OID 19768)
+-- Name: product_productmedia_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_productmedia ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productmedia_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 285 (class 1259 OID 18068)
+-- Name: product_producttranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_producttranslation (
+    id integer NOT NULL,
+    seo_title character varying(70),
+    seo_description character varying(300),
+    language_code character varying(35) NOT NULL,
+    name character varying(250),
+    description jsonb,
+    product_id integer NOT NULL,
+    slug character varying(255)
+);
+
+
+ALTER TABLE public.product_producttranslation OWNER TO saleor;
+
+--
+-- TOC entry 284 (class 1259 OID 18067)
+-- Name: product_producttranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_producttranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_producttranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 232 (class 1259 OID 16489)
+-- Name: product_productvariant_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_productvariant ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productvariant_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 349 (class 1259 OID 19278)
+-- Name: product_productvariantchannellisting_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_productvariantchannellisting ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productvariantchannellisting_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 287 (class 1259 OID 18076)
+-- Name: product_productvarianttranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_productvarianttranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(255) NOT NULL,
+    product_variant_id integer NOT NULL
+);
+
+
+ALTER TABLE public.product_productvarianttranslation OWNER TO saleor;
+
+--
+-- TOC entry 286 (class 1259 OID 18075)
+-- Name: product_productvarianttranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_productvarianttranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_productvarianttranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 436 (class 1259 OID 21251)
+-- Name: product_variantchannellistingpromotionrule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_variantchannellistingpromotionrule (
+    id integer NOT NULL,
+    discount_amount numeric(20,3) NOT NULL,
+    currency character varying(3) NOT NULL,
+    promotion_rule_id uuid NOT NULL,
+    variant_channel_listing_id integer NOT NULL
+);
+
+
+ALTER TABLE public.product_variantchannellistingpromotionrule OWNER TO saleor;
+
+--
+-- TOC entry 435 (class 1259 OID 21250)
+-- Name: product_variantchannellistingpromotionrule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_variantchannellistingpromotionrule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_variantchannellistingpromotionrule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 384 (class 1259 OID 19777)
+-- Name: product_variantmedia; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.product_variantmedia (
+    id integer NOT NULL,
+    media_id integer NOT NULL,
+    variant_id integer NOT NULL
+);
+
+
+ALTER TABLE public.product_variantmedia OWNER TO saleor;
+
+--
+-- TOC entry 383 (class 1259 OID 19776)
+-- Name: product_variantmedia_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.product_variantmedia ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.product_variantmedia_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 491 (class 1259 OID 48091)
+-- Name: products_search_view; Type: MATERIALIZED VIEW; Schema: public; Owner: saleor
+--
+
+CREATE MATERIALIZED VIEW public.products_search_view AS
+ SELECT p.id,
+    p.name,
+    p.slug,
+    p.rating,
+    p.created_at,
+    p.category_id,
+    cat.name AS category_name,
+    cat.slug AS category_slug,
+    pc.is_published,
+    COALESCE(stock.total_stock, (0)::bigint) AS total_stock,
+    (pc.is_published AND (COALESCE(stock.total_stock, (0)::bigint) > 0)) AS is_available,
+    price.min_price,
+    price.max_price,
+    price.currency,
+    media.thumbnail_url,
+    media.thumbnail_alt,
+    (setweight(to_tsvector('english'::regconfig, (COALESCE(p.name, ''::character varying))::text), 'A'::"char") || setweight(to_tsvector('english'::regconfig, COALESCE(p.description_plaintext, ''::text)), 'B'::"char")) AS search_vector,
+    attrs.attrs AS dynamic_attributes
+   FROM ((((((public.product_product p
+     JOIN public.product_productchannellisting pc ON (((p.id = pc.product_id) AND (pc.channel_id = ( SELECT channel_channel.id
+           FROM public.channel_channel
+          WHERE ((channel_channel.slug)::text = 'default-channel'::text))))))
+     LEFT JOIN public.product_category cat ON ((p.category_id = cat.id)))
+     LEFT JOIN LATERAL ( SELECT sum((ws.quantity - ws.quantity_allocated)) AS total_stock
+           FROM (public.product_productvariant pv
+             JOIN public.warehouse_stock ws ON ((pv.id = ws.product_variant_id)))
+          WHERE (pv.product_id = p.id)) stock ON (true))
+     LEFT JOIN LATERAL ( SELECT min(pvc.price_amount) AS min_price,
+            max(pvc.price_amount) AS max_price,
+            ( SELECT product_productvariantchannellisting.currency
+                   FROM public.product_productvariantchannellisting
+                  WHERE ((product_productvariantchannellisting.channel_id = pc.channel_id) AND (product_productvariantchannellisting.variant_id IN ( SELECT product_productvariant.id
+                           FROM public.product_productvariant
+                          WHERE (product_productvariant.product_id = p.id))))
+                 LIMIT 1) AS currency
+           FROM (public.product_productvariant pv
+             JOIN public.product_productvariantchannellisting pvc ON (((pv.id = pvc.variant_id) AND (pvc.channel_id = pc.channel_id))))
+          WHERE (pv.product_id = p.id)) price ON (true))
+     LEFT JOIN LATERAL ( SELECT pm.image AS thumbnail_url,
+            pm.alt AS thumbnail_alt
+           FROM public.product_productmedia pm
+          WHERE ((pm.product_id = p.id) AND ((pm.type)::text = 'IMAGE'::text))
+          ORDER BY pm.sort_order
+         LIMIT 1) media ON (true))
+     LEFT JOIN LATERAL ( SELECT jsonb_object_agg(aa.slug, av.name) AS attrs
+           FROM ((public.attribute_assignedproductattributevalue apa
+             JOIN public.attribute_attributevalue av ON ((apa.value_id = av.id)))
+             JOIN public.attribute_attribute aa ON ((av.attribute_id = aa.id)))
+          WHERE (apa.product_id = p.id)) attrs ON (true))
+  WHERE (pc.is_published = true)
+  WITH NO DATA;
+
+
+ALTER TABLE public.products_search_view OWNER TO saleor;
+
+--
+-- TOC entry 490 (class 1259 OID 22347)
+-- Name: schedulers_customperiodictask; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.schedulers_customperiodictask (
+    periodictask_ptr_id integer NOT NULL,
+    custom_id integer
+);
+
+
+ALTER TABLE public.schedulers_customperiodictask OWNER TO saleor;
+
+--
+-- TOC entry 489 (class 1259 OID 22340)
+-- Name: schedulers_customschedule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.schedulers_customschedule (
+    id integer NOT NULL,
+    schedule_import_path character varying(255) NOT NULL
+);
+
+
+ALTER TABLE public.schedulers_customschedule OWNER TO saleor;
+
+--
+-- TOC entry 488 (class 1259 OID 22339)
+-- Name: schedulers_customschedule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.schedulers_customschedule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.schedulers_customschedule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 249 (class 1259 OID 17562)
+-- Name: shipping_shippingmethod; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingmethod (
+    id integer NOT NULL,
+    name character varying(100) NOT NULL,
+    maximum_order_weight double precision,
+    minimum_order_weight double precision,
+    type character varying(30) NOT NULL,
+    shipping_zone_id integer NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    maximum_delivery_days integer,
+    minimum_delivery_days integer,
+    description jsonb,
+    tax_class_id integer,
+    CONSTRAINT shipping_shippingmethod_maximum_delivery_days_check CHECK ((maximum_delivery_days >= 0)),
+    CONSTRAINT shipping_shippingmethod_minimum_delivery_days_check CHECK ((minimum_delivery_days >= 0))
+);
+
+
+ALTER TABLE public.shipping_shippingmethod OWNER TO saleor;
+
+--
+-- TOC entry 356 (class 1259 OID 19339)
+-- Name: shipping_shippingmethod_excluded_products; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingmethod_excluded_products (
+    id integer NOT NULL,
+    shippingmethod_id integer NOT NULL,
+    product_id integer NOT NULL
+);
+
+
+ALTER TABLE public.shipping_shippingmethod_excluded_products OWNER TO saleor;
+
+--
+-- TOC entry 355 (class 1259 OID 19338)
+-- Name: shipping_shippingmethod_excluded_products_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingmethod_excluded_products ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingmethod_excluded_products_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 248 (class 1259 OID 17561)
+-- Name: shipping_shippingmethod_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingmethod ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingmethod_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 348 (class 1259 OID 19194)
+-- Name: shipping_shippingmethodchannellisting; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingmethodchannellisting (
+    id integer NOT NULL,
+    minimum_order_price_amount numeric(20,3),
+    currency character varying(3) NOT NULL,
+    maximum_order_price_amount numeric(20,3),
+    price_amount numeric(20,3) NOT NULL,
+    channel_id integer NOT NULL,
+    shipping_method_id integer NOT NULL
+);
+
+
+ALTER TABLE public.shipping_shippingmethodchannellisting OWNER TO saleor;
+
+--
+-- TOC entry 347 (class 1259 OID 19193)
+-- Name: shipping_shippingmethodchannellisting_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingmethodchannellisting ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingmethodchannellisting_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 358 (class 1259 OID 19359)
+-- Name: shipping_shippingmethodpostalcoderule; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingmethodpostalcoderule (
+    id integer NOT NULL,
+    start character varying(32) NOT NULL,
+    "end" character varying(32),
+    shipping_method_id integer NOT NULL,
+    inclusion_type character varying(32) NOT NULL
+);
+
+
+ALTER TABLE public.shipping_shippingmethodpostalcoderule OWNER TO saleor;
+
+--
+-- TOC entry 301 (class 1259 OID 18371)
+-- Name: shipping_shippingmethodtranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingmethodtranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    name character varying(255),
+    shipping_method_id integer NOT NULL,
+    description jsonb
+);
+
+
+ALTER TABLE public.shipping_shippingmethodtranslation OWNER TO saleor;
+
+--
+-- TOC entry 300 (class 1259 OID 18370)
+-- Name: shipping_shippingmethodtranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingmethodtranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingmethodtranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 357 (class 1259 OID 19358)
+-- Name: shipping_shippingmethodzipcoderule_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingmethodpostalcoderule ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingmethodzipcoderule_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 303 (class 1259 OID 18377)
+-- Name: shipping_shippingzone; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingzone (
+    id integer NOT NULL,
+    name character varying(100) NOT NULL,
+    countries character varying(752) NOT NULL,
+    "default" boolean NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    description text NOT NULL
+);
+
+
+ALTER TABLE public.shipping_shippingzone OWNER TO saleor;
+
+--
+-- TOC entry 360 (class 1259 OID 19381)
+-- Name: shipping_shippingzone_channels; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.shipping_shippingzone_channels (
+    id integer NOT NULL,
+    shippingzone_id integer NOT NULL,
+    channel_id integer NOT NULL
+);
+
+
+ALTER TABLE public.shipping_shippingzone_channels OWNER TO saleor;
+
+--
+-- TOC entry 359 (class 1259 OID 19380)
+-- Name: shipping_shippingzone_channels_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingzone_channels ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingzone_channels_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 302 (class 1259 OID 18376)
+-- Name: shipping_shippingzone_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.shipping_shippingzone ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.shipping_shippingzone_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 223 (class 1259 OID 16403)
+-- Name: site_sitesettings; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.site_sitesettings (
+    id integer NOT NULL,
+    header_text character varying(200) NOT NULL,
+    description character varying(500) NOT NULL,
+    site_id integer NOT NULL,
+    bottom_menu_id integer,
+    top_menu_id integer,
+    display_gross_prices boolean NOT NULL,
+    include_taxes_in_prices boolean NOT NULL,
+    charge_taxes_on_shipping boolean NOT NULL,
+    track_inventory_by_default boolean NOT NULL,
+    default_weight_unit character varying(30) NOT NULL,
+    automatic_fulfillment_digital_products boolean NOT NULL,
+    default_digital_max_downloads integer,
+    default_digital_url_valid_days integer,
+    company_address_id integer,
+    default_mail_sender_address character varying(254),
+    default_mail_sender_name character varying(78) NOT NULL,
+    customer_set_password_url character varying(255),
+    fulfillment_allow_unpaid boolean NOT NULL,
+    fulfillment_auto_approve boolean NOT NULL,
+    gift_card_expiry_period integer,
+    gift_card_expiry_period_type character varying(32),
+    gift_card_expiry_type character varying(32) NOT NULL,
+    reserve_stock_duration_anonymous_user integer,
+    reserve_stock_duration_authenticated_user integer,
+    limit_quantity_per_checkout integer,
+    enable_account_confirmation_by_email boolean DEFAULT true NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    allow_login_without_confirmation boolean DEFAULT false NOT NULL,
+    refund_reason_reference_type_id integer,
+    use_legacy_update_webhook_emission boolean DEFAULT true NOT NULL,
+    CONSTRAINT site_sitesettings_gift_card_expiry_period_check CHECK ((gift_card_expiry_period >= 0))
+);
+
+
+ALTER TABLE public.site_sitesettings OWNER TO saleor;
+
+--
+-- TOC entry 222 (class 1259 OID 16402)
+-- Name: site_sitesettings_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.site_sitesettings ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.site_sitesettings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 247 (class 1259 OID 17544)
+-- Name: site_sitesettingstranslation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.site_sitesettingstranslation (
+    id integer NOT NULL,
+    language_code character varying(35) NOT NULL,
+    header_text character varying(200) NOT NULL,
+    description character varying(500) NOT NULL,
+    site_settings_id integer NOT NULL
+);
+
+
+ALTER TABLE public.site_sitesettingstranslation OWNER TO saleor;
+
+--
+-- TOC entry 246 (class 1259 OID 17543)
+-- Name: site_sitesettingstranslation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.site_sitesettingstranslation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.site_sitesettingstranslation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 402 (class 1259 OID 20545)
+-- Name: tax_taxclass; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.tax_taxclass (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    name character varying(255) NOT NULL
+);
+
+
+ALTER TABLE public.tax_taxclass OWNER TO saleor;
+
+--
+-- TOC entry 401 (class 1259 OID 20544)
+-- Name: tax_taxclass_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.tax_taxclass ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.tax_taxclass_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 406 (class 1259 OID 20563)
+-- Name: tax_taxclasscountryrate; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.tax_taxclasscountryrate (
+    id integer NOT NULL,
+    country character varying(2) NOT NULL,
+    rate numeric(20,3) NOT NULL,
+    tax_class_id integer
+);
+
+
+ALTER TABLE public.tax_taxclasscountryrate OWNER TO saleor;
+
+--
+-- TOC entry 405 (class 1259 OID 20562)
+-- Name: tax_taxclasscountryrate_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.tax_taxclasscountryrate ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.tax_taxclasscountryrate_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 404 (class 1259 OID 20553)
+-- Name: tax_taxconfiguration; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.tax_taxconfiguration (
+    id integer NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    charge_taxes boolean NOT NULL,
+    tax_calculation_strategy character varying(20),
+    display_gross_prices boolean NOT NULL,
+    prices_entered_with_tax boolean NOT NULL,
+    channel_id integer NOT NULL,
+    tax_app_id character varying(256),
+    use_weighted_tax_for_shipping boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.tax_taxconfiguration OWNER TO saleor;
+
+--
+-- TOC entry 403 (class 1259 OID 20552)
+-- Name: tax_taxconfiguration_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.tax_taxconfiguration ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.tax_taxconfiguration_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 408 (class 1259 OID 20569)
+-- Name: tax_taxconfigurationpercountry; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.tax_taxconfigurationpercountry (
+    id integer NOT NULL,
+    country character varying(2) NOT NULL,
+    charge_taxes boolean NOT NULL,
+    tax_calculation_strategy character varying(20),
+    display_gross_prices boolean NOT NULL,
+    tax_configuration_id integer NOT NULL,
+    tax_app_id character varying(256),
+    use_weighted_tax_for_shipping boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.tax_taxconfigurationpercountry OWNER TO saleor;
+
+--
+-- TOC entry 407 (class 1259 OID 20568)
+-- Name: tax_taxconfigurationpercountry_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.tax_taxconfigurationpercountry ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.tax_taxconfigurationpercountry_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 418 (class 1259 OID 20801)
+-- Name: thumbnail_thumbnail; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.thumbnail_thumbnail (
+    id integer NOT NULL,
+    image character varying(100) NOT NULL,
+    size integer NOT NULL,
+    format character varying(32),
+    category_id integer,
+    collection_id integer,
+    product_media_id integer,
+    user_id integer,
+    app_id integer,
+    app_installation_id integer,
+    CONSTRAINT thumbnail_thumbnail_size_check CHECK ((size >= 0))
+);
+
+
+ALTER TABLE public.thumbnail_thumbnail OWNER TO saleor;
+
+--
+-- TOC entry 417 (class 1259 OID 20800)
+-- Name: thumbnail_thumbnail_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.thumbnail_thumbnail ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.thumbnail_thumbnail_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 260 (class 1259 OID 17642)
+-- Name: userprofile_address_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_address ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.userprofile_address_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 262 (class 1259 OID 17650)
+-- Name: userprofile_user_addresses_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_user_addresses ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.userprofile_user_addresses_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 264 (class 1259 OID 17666)
+-- Name: userprofile_user_groups_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_user_groups ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.userprofile_user_groups_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 258 (class 1259 OID 17634)
+-- Name: userprofile_user_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_user ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.userprofile_user_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 266 (class 1259 OID 17672)
+-- Name: userprofile_user_user_permissions_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.account_user_user_permissions ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.userprofile_user_user_permissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 332 (class 1259 OID 18951)
+-- Name: warehouse_allocation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_allocation (
+    id integer NOT NULL,
+    quantity_allocated integer NOT NULL,
+    stock_id integer NOT NULL,
+    order_line_id uuid NOT NULL,
+    CONSTRAINT warehouse_allocation_quantity_allocated_check CHECK ((quantity_allocated >= 0))
+);
+
+
+ALTER TABLE public.warehouse_allocation OWNER TO saleor;
+
+--
+-- TOC entry 331 (class 1259 OID 18950)
+-- Name: warehouse_allocation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_allocation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_allocation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 420 (class 1259 OID 20895)
+-- Name: warehouse_channelwarehouse; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_channelwarehouse (
+    id integer NOT NULL,
+    warehouse_id uuid NOT NULL,
+    channel_id integer NOT NULL,
+    sort_order integer
+);
+
+
+ALTER TABLE public.warehouse_channelwarehouse OWNER TO saleor;
+
+--
+-- TOC entry 412 (class 1259 OID 20705)
+-- Name: warehouse_preorderallocation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_preorderallocation (
+    id integer NOT NULL,
+    quantity integer NOT NULL,
+    product_variant_channel_listing_id integer NOT NULL,
+    order_line_id uuid NOT NULL,
+    CONSTRAINT warehouse_preorderallocation_quantity_check CHECK ((quantity >= 0))
+);
+
+
+ALTER TABLE public.warehouse_preorderallocation OWNER TO saleor;
+
+--
+-- TOC entry 411 (class 1259 OID 20704)
+-- Name: warehouse_preorderallocation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_preorderallocation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_preorderallocation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 416 (class 1259 OID 20748)
+-- Name: warehouse_preorderreservation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_preorderreservation (
+    id integer NOT NULL,
+    quantity_reserved integer NOT NULL,
+    reserved_until timestamp with time zone NOT NULL,
+    product_variant_channel_listing_id integer NOT NULL,
+    checkout_line_id uuid NOT NULL,
+    CONSTRAINT warehouse_preorderreservation_quantity_reserved_check CHECK ((quantity_reserved >= 0))
+);
+
+
+ALTER TABLE public.warehouse_preorderreservation OWNER TO saleor;
+
+--
+-- TOC entry 415 (class 1259 OID 20747)
+-- Name: warehouse_preorderreservation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_preorderreservation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_preorderreservation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 414 (class 1259 OID 20726)
+-- Name: warehouse_reservation; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_reservation (
+    id integer NOT NULL,
+    quantity_reserved integer NOT NULL,
+    reserved_until timestamp with time zone NOT NULL,
+    stock_id integer NOT NULL,
+    checkout_line_id uuid NOT NULL,
+    CONSTRAINT warehouse_reservation_quantity_reserved_check CHECK ((quantity_reserved >= 0))
+);
+
+
+ALTER TABLE public.warehouse_reservation OWNER TO saleor;
+
+--
+-- TOC entry 413 (class 1259 OID 20725)
+-- Name: warehouse_reservation_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_reservation ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_reservation_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 325 (class 1259 OID 18804)
+-- Name: warehouse_stock_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_stock ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_stock_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 322 (class 1259 OID 18791)
+-- Name: warehouse_warehouse; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_warehouse (
+    id uuid NOT NULL,
+    name character varying(250) NOT NULL,
+    email character varying(254) NOT NULL,
+    address_id integer NOT NULL,
+    slug character varying(255) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    private_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    click_and_collect_option character varying(30) NOT NULL,
+    is_private boolean NOT NULL,
+    external_reference character varying(250)
+);
+
+
+ALTER TABLE public.warehouse_warehouse OWNER TO saleor;
+
+--
+-- TOC entry 419 (class 1259 OID 20894)
+-- Name: warehouse_warehouse_channels_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_channelwarehouse ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_warehouse_channels_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 324 (class 1259 OID 18799)
+-- Name: warehouse_warehouse_shipping_zones; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.warehouse_warehouse_shipping_zones (
+    id integer NOT NULL,
+    warehouse_id uuid NOT NULL,
+    shippingzone_id integer NOT NULL
+);
+
+
+ALTER TABLE public.warehouse_warehouse_shipping_zones OWNER TO saleor;
+
+--
+-- TOC entry 323 (class 1259 OID 18798)
+-- Name: warehouse_warehouse_shipping_zones_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.warehouse_warehouse_shipping_zones ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.warehouse_warehouse_shipping_zones_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 362 (class 1259 OID 19406)
+-- Name: webhook_webhook; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.webhook_webhook (
+    id integer NOT NULL,
+    target_url character varying(255) NOT NULL,
+    is_active boolean NOT NULL,
+    secret_key character varying(255),
+    app_id integer NOT NULL,
+    name character varying(255),
+    subscription_query text,
+    custom_headers jsonb,
+    filterable_channel_slugs character varying(255)[] DEFAULT ARRAY[]::character varying[] NOT NULL
+);
+
+
+ALTER TABLE public.webhook_webhook OWNER TO saleor;
+
+--
+-- TOC entry 361 (class 1259 OID 19405)
+-- Name: webhook_webhook_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.webhook_webhook ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.webhook_webhook_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 364 (class 1259 OID 19414)
+-- Name: webhook_webhookevent; Type: TABLE; Schema: public; Owner: saleor
+--
+
+CREATE TABLE public.webhook_webhookevent (
+    id integer NOT NULL,
+    event_type character varying(128) NOT NULL,
+    webhook_id integer NOT NULL
+);
+
+
+ALTER TABLE public.webhook_webhookevent OWNER TO saleor;
+
+--
+-- TOC entry 363 (class 1259 OID 19413)
+-- Name: webhook_webhookevent_id_seq; Type: SEQUENCE; Schema: public; Owner: saleor
+--
+
+ALTER TABLE public.webhook_webhookevent ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.webhook_webhookevent_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 4855 (class 2606 OID 18341)
+-- Name: account_customerevent account_customerevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customerevent
+    ADD CONSTRAINT account_customerevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4838 (class 2606 OID 18246)
+-- Name: account_customernote account_customernote_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customernote
+    ADD CONSTRAINT account_customernote_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5161 (class 2606 OID 20327)
+-- Name: account_group_channels account_group_channels_group_id_channel_id_b6d749af_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_channels
+    ADD CONSTRAINT account_group_channels_group_id_channel_id_b6d749af_uniq UNIQUE (group_id, channel_id);
+
+
+--
+-- TOC entry 5163 (class 2606 OID 20323)
+-- Name: account_group_channels account_group_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_channels
+    ADD CONSTRAINT account_group_channels_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4641 (class 2606 OID 18725)
+-- Name: account_group account_group_name_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group
+    ADD CONSTRAINT account_group_name_key UNIQUE (name);
+
+
+--
+-- TOC entry 4646 (class 2606 OID 20292)
+-- Name: account_group_permissions account_group_permissions_group_id_permission_id_745742e5_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_permissions
+    ADD CONSTRAINT account_group_permissions_group_id_permission_id_745742e5_uniq UNIQUE (group_id, permission_id);
+
+
+--
+-- TOC entry 4649 (class 2606 OID 17610)
+-- Name: account_group_permissions account_group_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_permissions
+    ADD CONSTRAINT account_group_permissions_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4643 (class 2606 OID 17602)
+-- Name: account_group account_group_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group
+    ADD CONSTRAINT account_group_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4901 (class 2606 OID 18736)
+-- Name: app_app account_serviceaccount_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_app
+    ADD CONSTRAINT account_serviceaccount_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4914 (class 2606 OID 19536)
+-- Name: app_apptoken account_serviceaccounttoken_auth_token_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_apptoken
+    ADD CONSTRAINT account_serviceaccounttoken_auth_token_key UNIQUE (auth_token);
+
+
+--
+-- TOC entry 4916 (class 2606 OID 18765)
+-- Name: app_apptoken account_serviceaccounttoken_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_apptoken
+    ADD CONSTRAINT account_serviceaccounttoken_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4919 (class 2606 OID 18780)
+-- Name: account_staffnotificationrecipient account_staffnotificationrecipient_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_staffnotificationrecipient
+    ADD CONSTRAINT account_staffnotificationrecipient_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4922 (class 2606 OID 18782)
+-- Name: account_staffnotificationrecipient account_staffnotificationrecipient_staff_email_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_staffnotificationrecipient
+    ADD CONSTRAINT account_staffnotificationrecipient_staff_email_key UNIQUE (staff_email);
+
+
+--
+-- TOC entry 4924 (class 2606 OID 18784)
+-- Name: account_staffnotificationrecipient account_staffnotificationrecipient_user_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_staffnotificationrecipient
+    ADD CONSTRAINT account_staffnotificationrecipient_user_id_key UNIQUE (user_id);
+
+
+--
+-- TOC entry 4652 (class 2606 OID 20267)
+-- Name: account_user account_user_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user
+    ADD CONSTRAINT account_user_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 4655 (class 2606 OID 20265)
+-- Name: account_user account_user_uuid_b4063ea1_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user
+    ADD CONSTRAINT account_user_uuid_b4063ea1_uniq UNIQUE (uuid);
+
+
+--
+-- TOC entry 4909 (class 2606 OID 18747)
+-- Name: app_app_permissions app_app_permissions_app_id_permission_id_0e940a82_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_app_permissions
+    ADD CONSTRAINT app_app_permissions_app_id_permission_id_0e940a82_uniq UNIQUE (app_id, permission_id);
+
+
+--
+-- TOC entry 4911 (class 2606 OID 18744)
+-- Name: app_app_permissions app_app_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_app_permissions
+    ADD CONSTRAINT app_app_permissions_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4903 (class 2606 OID 20535)
+-- Name: app_app app_app_uuid_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_app
+    ADD CONSTRAINT app_app_uuid_key UNIQUE (uuid);
+
+
+--
+-- TOC entry 5083 (class 2606 OID 19521)
+-- Name: app_appextension_permissions app_appextension_permiss_appextension_id_permissi_04ce63c6_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appextension_permissions
+    ADD CONSTRAINT app_appextension_permiss_appextension_id_permissi_04ce63c6_uniq UNIQUE (appextension_id, permission_id);
+
+
+--
+-- TOC entry 5087 (class 2606 OID 19513)
+-- Name: app_appextension_permissions app_appextension_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appextension_permissions
+    ADD CONSTRAINT app_appextension_permissions_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5081 (class 2606 OID 19507)
+-- Name: app_appextension app_appextension_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appextension
+    ADD CONSTRAINT app_appextension_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5074 (class 2606 OID 19485)
+-- Name: app_appinstallation_permissions app_appinstallation_perm_appinstallation_id_permi_7b7e0448_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appinstallation_permissions
+    ADD CONSTRAINT app_appinstallation_perm_appinstallation_id_permi_7b7e0448_uniq UNIQUE (appinstallation_id, permission_id);
+
+
+--
+-- TOC entry 5078 (class 2606 OID 19483)
+-- Name: app_appinstallation_permissions app_appinstallation_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appinstallation_permissions
+    ADD CONSTRAINT app_appinstallation_permissions_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5070 (class 2606 OID 19477)
+-- Name: app_appinstallation app_appinstallation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appinstallation
+    ADD CONSTRAINT app_appinstallation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5072 (class 2606 OID 20537)
+-- Name: app_appinstallation app_appinstallation_uuid_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appinstallation
+    ADD CONSTRAINT app_appinstallation_uuid_key UNIQUE (uuid);
+
+
+--
+-- TOC entry 5320 (class 2606 OID 21497)
+-- Name: attribute_assignedpageattributevalue attribute_assignedpageat_value_id_page_id_851cd501_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedpageattributevalue
+    ADD CONSTRAINT attribute_assignedpageat_value_id_page_id_851cd501_uniq UNIQUE (value_id, page_id);
+
+
+--
+-- TOC entry 5322 (class 2606 OID 21366)
+-- Name: attribute_assignedpageattributevalue attribute_assignedpageattributevalue_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedpageattributevalue
+    ADD CONSTRAINT attribute_assignedpageattributevalue_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5305 (class 2606 OID 21499)
+-- Name: attribute_assignedproductattributevalue attribute_assignedproduc_value_id_product_id_6f6deb31_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedproductattributevalue
+    ADD CONSTRAINT attribute_assignedproduc_value_id_product_id_6f6deb31_uniq UNIQUE (value_id, product_id);
+
+
+--
+-- TOC entry 5307 (class 2606 OID 21354)
+-- Name: attribute_assignedproductattributevalue attribute_assignedproductattributevalue_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedproductattributevalue
+    ADD CONSTRAINT attribute_assignedproductattributevalue_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5311 (class 2606 OID 21383)
+-- Name: attribute_assignedvariantattributevalue attribute_assignedvarian_value_id_assignment_id_6f7e4e27_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattributevalue
+    ADD CONSTRAINT attribute_assignedvarian_value_id_assignment_id_6f7e4e27_uniq UNIQUE (value_id, assignment_id);
+
+
+--
+-- TOC entry 5314 (class 2606 OID 21360)
+-- Name: attribute_assignedvariantattributevalue attribute_assignedvariantattributevalue_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattributevalue
+    ADD CONSTRAINT attribute_assignedvariantattributevalue_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4542 (class 2606 OID 21444)
+-- Name: attribute_attribute attribute_attribute_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute
+    ADD CONSTRAINT attribute_attribute_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 5326 (class 2606 OID 21528)
+-- Name: attribute_attribute_reference_page_types attribute_attribute_refe_attribute_id_pagetype_id_71dd4a83_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_page_types
+    ADD CONSTRAINT attribute_attribute_refe_attribute_id_pagetype_id_71dd4a83_uniq UNIQUE (attribute_id, pagetype_id);
+
+
+--
+-- TOC entry 5332 (class 2606 OID 21542)
+-- Name: attribute_attribute_reference_product_types attribute_attribute_refe_attribute_id_producttype_4b3dee6f_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_product_types
+    ADD CONSTRAINT attribute_attribute_refe_attribute_id_producttype_4b3dee6f_uniq UNIQUE (attribute_id, producttype_id);
+
+
+--
+-- TOC entry 5330 (class 2606 OID 21520)
+-- Name: attribute_attribute_reference_page_types attribute_attribute_reference_page_types_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_page_types
+    ADD CONSTRAINT attribute_attribute_reference_page_types_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5336 (class 2606 OID 21526)
+-- Name: attribute_attribute_reference_product_types attribute_attribute_reference_product_types_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_product_types
+    ADD CONSTRAINT attribute_attribute_reference_product_types_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4490 (class 2606 OID 21446)
+-- Name: attribute_attributevalue attribute_attributevalue_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT attribute_attributevalue_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 4812 (class 2606 OID 18178)
+-- Name: checkout_checkout cart_cart_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT cart_cart_pkey PRIMARY KEY (token);
+
+
+--
+-- TOC entry 5005 (class 2606 OID 19189)
+-- Name: channel_channel channel_channel_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.channel_channel
+    ADD CONSTRAINT channel_channel_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5008 (class 2606 OID 19191)
+-- Name: channel_channel channel_channel_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.channel_channel
+    ADD CONSTRAINT channel_channel_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 4999 (class 2606 OID 19165)
+-- Name: checkout_checkout_gift_cards checkout_checkout_gift_c_checkout_id_giftcard_id_401ba79e_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout_gift_cards
+    ADD CONSTRAINT checkout_checkout_gift_c_checkout_id_giftcard_id_401ba79e_uniq UNIQUE (checkout_id, giftcard_id);
+
+
+--
+-- TOC entry 5003 (class 2606 OID 19163)
+-- Name: checkout_checkout_gift_cards checkout_checkout_gift_cards_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout_gift_cards
+    ADD CONSTRAINT checkout_checkout_gift_cards_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5360 (class 2606 OID 21778)
+-- Name: checkout_checkoutdelivery checkout_checkoutdelivery_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutdelivery
+    ADD CONSTRAINT checkout_checkoutdelivery_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4830 (class 2606 OID 20854)
+-- Name: checkout_checkoutline checkout_checkoutline_old_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutline
+    ADD CONSTRAINT checkout_checkoutline_old_id_key UNIQUE (old_id);
+
+
+--
+-- TOC entry 4832 (class 2606 OID 20871)
+-- Name: checkout_checkoutline checkout_checkoutline_token_bc62c7b0_pk; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutline
+    ADD CONSTRAINT checkout_checkoutline_token_bc62c7b0_pk PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5245 (class 2606 OID 21069)
+-- Name: checkout_checkoutmetadata checkout_checkoutmetadata_checkout_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutmetadata
+    ADD CONSTRAINT checkout_checkoutmetadata_checkout_id_key UNIQUE (checkout_id);
+
+
+--
+-- TOC entry 5247 (class 2606 OID 21067)
+-- Name: checkout_checkoutmetadata checkout_checkoutmetadata_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutmetadata
+    ADD CONSTRAINT checkout_checkoutmetadata_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5365 (class 2606 OID 21804)
+-- Name: core_eventdelivery core_eventdelivery_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.core_eventdelivery
+    ADD CONSTRAINT core_eventdelivery_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5371 (class 2606 OID 21820)
+-- Name: core_eventdeliveryattempt core_eventdeliveryattempt_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.core_eventdeliveryattempt
+    ADD CONSTRAINT core_eventdeliveryattempt_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5368 (class 2606 OID 21812)
+-- Name: core_eventpayload core_eventpayload_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.core_eventpayload
+    ADD CONSTRAINT core_eventpayload_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5379 (class 2606 OID 21888)
+-- Name: csv_exportevent csv_exportevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportevent
+    ADD CONSTRAINT csv_exportevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5374 (class 2606 OID 21880)
+-- Name: csv_exportfile csv_exportfile_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportfile
+    ADD CONSTRAINT csv_exportfile_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5407 (class 2606 OID 22051)
+-- Name: discount_checkoutdiscount discount_checkoutdiscoun_checkout_id_promotion_ru_d2e697fb_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutdiscount
+    ADD CONSTRAINT discount_checkoutdiscoun_checkout_id_promotion_ru_d2e697fb_uniq UNIQUE (checkout_id, promotion_rule_id);
+
+
+--
+-- TOC entry 5411 (class 2606 OID 22046)
+-- Name: discount_checkoutdiscount discount_checkoutdiscount_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutdiscount
+    ADD CONSTRAINT discount_checkoutdiscount_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5255 (class 2606 OID 21103)
+-- Name: discount_checkoutlinediscount discount_checkoutlinediscount_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutlinediscount
+    ADD CONSTRAINT discount_checkoutlinediscount_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5133 (class 2606 OID 21034)
+-- Name: discount_orderdiscount discount_orderdiscount_old_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderdiscount
+    ADD CONSTRAINT discount_orderdiscount_old_id_key UNIQUE (old_id);
+
+
+--
+-- TOC entry 5136 (class 2606 OID 21041)
+-- Name: discount_orderdiscount discount_orderdiscount_token_e629a3e0_pk; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderdiscount
+    ADD CONSTRAINT discount_orderdiscount_token_e629a3e0_pk PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5281 (class 2606 OID 21171)
+-- Name: discount_orderlinediscount discount_orderlinediscount_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderlinediscount
+    ADD CONSTRAINT discount_orderlinediscount_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5261 (class 2606 OID 21139)
+-- Name: discount_promotion discount_promotion_old_sale_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotion
+    ADD CONSTRAINT discount_promotion_old_sale_id_key UNIQUE (old_sale_id);
+
+
+--
+-- TOC entry 5263 (class 2606 OID 21137)
+-- Name: discount_promotion discount_promotion_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotion
+    ADD CONSTRAINT discount_promotion_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5388 (class 2606 OID 21956)
+-- Name: discount_promotionevent discount_promotionevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionevent
+    ADD CONSTRAINT discount_promotionevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5273 (class 2606 OID 21197)
+-- Name: discount_promotionrule_channels discount_promotionrule_c_promotionrule_id_channel_561c4e6e_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_channels
+    ADD CONSTRAINT discount_promotionrule_c_promotionrule_id_channel_561c4e6e_uniq UNIQUE (promotionrule_id, channel_id);
+
+
+--
+-- TOC entry 5276 (class 2606 OID 21154)
+-- Name: discount_promotionrule_channels discount_promotionrule_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_channels
+    ADD CONSTRAINT discount_promotionrule_channels_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5414 (class 2606 OID 22079)
+-- Name: discount_promotionrule_gifts discount_promotionrule_g_promotionrule_id_product_d7f5da3b_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_gifts
+    ADD CONSTRAINT discount_promotionrule_g_promotionrule_id_product_d7f5da3b_uniq UNIQUE (promotionrule_id, productvariant_id);
+
+
+--
+-- TOC entry 5416 (class 2606 OID 22077)
+-- Name: discount_promotionrule_gifts discount_promotionrule_gifts_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_gifts
+    ADD CONSTRAINT discount_promotionrule_gifts_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5268 (class 2606 OID 21148)
+-- Name: discount_promotionrule discount_promotionrule_old_channel_listing_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule
+    ADD CONSTRAINT discount_promotionrule_old_channel_listing_id_key UNIQUE (old_channel_listing_id);
+
+
+--
+-- TOC entry 5270 (class 2606 OID 21146)
+-- Name: discount_promotionrule discount_promotionrule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule
+    ADD CONSTRAINT discount_promotionrule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5398 (class 2606 OID 22023)
+-- Name: discount_promotionrule_variants discount_promotionrule_v_promotionrule_id_product_017c4f65_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_variants
+    ADD CONSTRAINT discount_promotionrule_v_promotionrule_id_product_017c4f65_uniq UNIQUE (promotionrule_id, productvariant_id);
+
+
+--
+-- TOC entry 5400 (class 2606 OID 22094)
+-- Name: discount_promotionrule_variants discount_promotionrule_variants_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_variants
+    ADD CONSTRAINT discount_promotionrule_variants_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5293 (class 2606 OID 21243)
+-- Name: discount_promotionruletranslation discount_promotionruletr_language_code_promotion__1b8b92f9_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionruletranslation
+    ADD CONSTRAINT discount_promotionruletr_language_code_promotion__1b8b92f9_uniq UNIQUE (language_code, promotion_rule_id);
+
+
+--
+-- TOC entry 5295 (class 2606 OID 21187)
+-- Name: discount_promotionruletranslation discount_promotionruletranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionruletranslation
+    ADD CONSTRAINT discount_promotionruletranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5288 (class 2606 OID 21235)
+-- Name: discount_promotiontranslation discount_promotiontransl_language_code_promotion__a7ac2f7b_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotiontranslation
+    ADD CONSTRAINT discount_promotiontransl_language_code_promotion__a7ac2f7b_uniq UNIQUE (language_code, promotion_id);
+
+
+--
+-- TOC entry 5290 (class 2606 OID 21179)
+-- Name: discount_promotiontranslation discount_promotiontranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotiontranslation
+    ADD CONSTRAINT discount_promotiontranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4971 (class 2606 OID 19021)
+-- Name: discount_voucher_categories discount_voucher_categor_voucher_id_category_id_bb5f8954_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_categories
+    ADD CONSTRAINT discount_voucher_categor_voucher_id_category_id_bb5f8954_uniq UNIQUE (voucher_id, category_id);
+
+
+--
+-- TOC entry 4974 (class 2606 OID 19004)
+-- Name: discount_voucher_categories discount_voucher_categories_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_categories
+    ADD CONSTRAINT discount_voucher_categories_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4977 (class 2606 OID 19035)
+-- Name: discount_voucher_collections discount_voucher_collect_voucher_id_collection_id_736b8f24_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_collections
+    ADD CONSTRAINT discount_voucher_collect_voucher_id_collection_id_736b8f24_uniq UNIQUE (voucher_id, collection_id);
+
+
+--
+-- TOC entry 4980 (class 2606 OID 19010)
+-- Name: discount_voucher_collections discount_voucher_collections_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_collections
+    ADD CONSTRAINT discount_voucher_collections_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4747 (class 2606 OID 17899)
+-- Name: discount_voucher discount_voucher_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher
+    ADD CONSTRAINT discount_voucher_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4983 (class 2606 OID 19019)
+-- Name: discount_voucher_products discount_voucher_products_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_products
+    ADD CONSTRAINT discount_voucher_products_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4987 (class 2606 OID 19049)
+-- Name: discount_voucher_products discount_voucher_products_voucher_id_product_id_2b092ec4_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_products
+    ADD CONSTRAINT discount_voucher_products_voucher_id_product_id_2b092ec4_uniq UNIQUE (voucher_id, product_id);
+
+
+--
+-- TOC entry 5153 (class 2606 OID 20189)
+-- Name: discount_voucher_variants discount_voucher_variant_voucher_id_productvarian_64886a32_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_variants
+    ADD CONSTRAINT discount_voucher_variant_voucher_id_productvarian_64886a32_uniq UNIQUE (voucher_id, productvariant_id);
+
+
+--
+-- TOC entry 5155 (class 2606 OID 20173)
+-- Name: discount_voucher_variants discount_voucher_variants_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_variants
+    ADD CONSTRAINT discount_voucher_variants_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5125 (class 2606 OID 19961)
+-- Name: discount_voucherchannellisting discount_voucherchannell_voucher_id_channel_id_ef4fd653_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucherchannellisting
+    ADD CONSTRAINT discount_voucherchannell_voucher_id_channel_id_ef4fd653_uniq UNIQUE (voucher_id, channel_id);
+
+
+--
+-- TOC entry 5128 (class 2606 OID 19959)
+-- Name: discount_voucherchannellisting discount_voucherchannellisting_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucherchannellisting
+    ADD CONSTRAINT discount_voucherchannellisting_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5393 (class 2606 OID 21983)
+-- Name: discount_vouchercode discount_vouchercode_code_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchercode
+    ADD CONSTRAINT discount_vouchercode_code_key UNIQUE (code);
+
+
+--
+-- TOC entry 5395 (class 2606 OID 21981)
+-- Name: discount_vouchercode discount_vouchercode_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchercode
+    ADD CONSTRAINT discount_vouchercode_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4994 (class 2606 OID 19123)
+-- Name: discount_vouchercustomer discount_vouchercustomer_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchercustomer
+    ADD CONSTRAINT discount_vouchercustomer_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4996 (class 2606 OID 22008)
+-- Name: discount_vouchercustomer discount_vouchercustomer_voucher_code_id_customer_4411499e_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchercustomer
+    ADD CONSTRAINT discount_vouchercustomer_voucher_code_id_customer_4411499e_uniq UNIQUE (voucher_code_id, customer_email);
+
+
+--
+-- TOC entry 4989 (class 2606 OID 20161)
+-- Name: discount_vouchertranslation discount_vouchertranslat_language_code_voucher_id_af4428b5_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchertranslation
+    ADD CONSTRAINT discount_vouchertranslat_language_code_voucher_id_af4428b5_uniq UNIQUE (language_code, voucher_id);
+
+
+--
+-- TOC entry 4991 (class 2606 OID 19067)
+-- Name: discount_vouchertranslation discount_vouchertranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchertranslation
+    ADD CONSTRAINT discount_vouchertranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5439 (class 2606 OID 22178)
+-- Name: django_celery_beat_clockedschedule django_celery_beat_clockedschedule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_clockedschedule
+    ADD CONSTRAINT django_celery_beat_clockedschedule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5420 (class 2606 OID 22117)
+-- Name: django_celery_beat_crontabschedule django_celery_beat_crontabschedule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_crontabschedule
+    ADD CONSTRAINT django_celery_beat_crontabschedule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5422 (class 2606 OID 22123)
+-- Name: django_celery_beat_intervalschedule django_celery_beat_intervalschedule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_intervalschedule
+    ADD CONSTRAINT django_celery_beat_intervalschedule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5428 (class 2606 OID 22134)
+-- Name: django_celery_beat_periodictask django_celery_beat_periodictask_name_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictask
+    ADD CONSTRAINT django_celery_beat_periodictask_name_key UNIQUE (name);
+
+
+--
+-- TOC entry 5430 (class 2606 OID 22132)
+-- Name: django_celery_beat_periodictask django_celery_beat_periodictask_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictask
+    ADD CONSTRAINT django_celery_beat_periodictask_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5433 (class 2606 OID 22139)
+-- Name: django_celery_beat_periodictasks django_celery_beat_periodictasks_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictasks
+    ADD CONSTRAINT django_celery_beat_periodictasks_pkey PRIMARY KEY (ident);
+
+
+--
+-- TOC entry 5435 (class 2606 OID 22166)
+-- Name: django_celery_beat_solarschedule django_celery_beat_solar_event_latitude_longitude_ba64999a_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_solarschedule
+    ADD CONSTRAINT django_celery_beat_solar_event_latitude_longitude_ba64999a_uniq UNIQUE (event, latitude, longitude);
+
+
+--
+-- TOC entry 5437 (class 2606 OID 22158)
+-- Name: django_celery_beat_solarschedule django_celery_beat_solarschedule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_solarschedule
+    ADD CONSTRAINT django_celery_beat_solarschedule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4631 (class 2606 OID 17590)
+-- Name: django_content_type django_content_type_app_label_model_76bd3d3b_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_content_type
+    ADD CONSTRAINT django_content_type_app_label_model_76bd3d3b_uniq UNIQUE (app_label, model);
+
+
+--
+-- TOC entry 4633 (class 2606 OID 17588)
+-- Name: django_content_type django_content_type_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_content_type
+    ADD CONSTRAINT django_content_type_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4474 (class 2606 OID 16392)
+-- Name: django_migrations django_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_migrations
+    ADD CONSTRAINT django_migrations_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4477 (class 2606 OID 16400)
+-- Name: django_site django_site_domain_a2e37b91_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_site
+    ADD CONSTRAINT django_site_domain_a2e37b91_uniq UNIQUE (domain);
+
+
+--
+-- TOC entry 4479 (class 2606 OID 16398)
+-- Name: django_site django_site_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_site
+    ADD CONSTRAINT django_site_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4952 (class 2606 OID 18898)
+-- Name: giftcard_giftcard giftcard_giftcard_code_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_code_key UNIQUE (code);
+
+
+--
+-- TOC entry 4957 (class 2606 OID 18896)
+-- Name: giftcard_giftcard giftcard_giftcard_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5351 (class 2606 OID 21708)
+-- Name: giftcard_giftcard_tags giftcard_giftcard_tags_giftcard_id_giftcardtag_id_c8db8a75_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard_tags
+    ADD CONSTRAINT giftcard_giftcard_tags_giftcard_id_giftcardtag_id_c8db8a75_uniq UNIQUE (giftcard_id, giftcardtag_id);
+
+
+--
+-- TOC entry 5354 (class 2606 OID 21704)
+-- Name: giftcard_giftcard_tags giftcard_giftcard_tags_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard_tags
+    ADD CONSTRAINT giftcard_giftcard_tags_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5341 (class 2606 OID 21662)
+-- Name: giftcard_giftcardevent giftcard_giftcardevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardevent
+    ADD CONSTRAINT giftcard_giftcardevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5346 (class 2606 OID 21698)
+-- Name: giftcard_giftcardtag giftcard_giftcardtag_name_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardtag
+    ADD CONSTRAINT giftcard_giftcardtag_name_key UNIQUE (name);
+
+
+--
+-- TOC entry 5348 (class 2606 OID 21696)
+-- Name: giftcard_giftcardtag giftcard_giftcardtag_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardtag
+    ADD CONSTRAINT giftcard_giftcardtag_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5143 (class 2606 OID 20095)
+-- Name: invoice_invoice invoice_invoice_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoice
+    ADD CONSTRAINT invoice_invoice_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5150 (class 2606 OID 20103)
+-- Name: invoice_invoiceevent invoice_invoiceevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoiceevent
+    ADD CONSTRAINT invoice_invoiceevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4601 (class 2606 OID 17477)
+-- Name: menu_menu menu_menu_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menu
+    ADD CONSTRAINT menu_menu_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4604 (class 2606 OID 22266)
+-- Name: menu_menu menu_menu_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menu
+    ADD CONSTRAINT menu_menu_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 4613 (class 2606 OID 17490)
+-- Name: menu_menuitem menu_menuitem_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitem
+    ADD CONSTRAINT menu_menuitem_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5441 (class 2606 OID 22279)
+-- Name: menu_menuitemtranslation menu_menuitemtranslation_language_code_menu_item__508dcdd8_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitemtranslation
+    ADD CONSTRAINT menu_menuitemtranslation_language_code_menu_item__508dcdd8_uniq UNIQUE (language_code, menu_item_id);
+
+
+--
+-- TOC entry 5444 (class 2606 OID 22252)
+-- Name: menu_menuitemtranslation menu_menuitemtranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitemtranslation
+    ADD CONSTRAINT menu_menuitemtranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4753 (class 2606 OID 17958)
+-- Name: order_fulfillment order_fulfillment_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_fulfillment
+    ADD CONSTRAINT order_fulfillment_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4757 (class 2606 OID 17964)
+-- Name: order_fulfillmentline order_fulfillmentline_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_fulfillmentline
+    ADD CONSTRAINT order_fulfillmentline_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4716 (class 2606 OID 20988)
+-- Name: order_order order_order_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 4965 (class 2606 OID 18911)
+-- Name: order_order_gift_cards order_order_gift_cards_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order_gift_cards
+    ADD CONSTRAINT order_order_gift_cards_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4718 (class 2606 OID 20056)
+-- Name: order_order order_order_number_49f06f1b_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_number_49f06f1b_uniq UNIQUE (number);
+
+
+--
+-- TOC entry 4724 (class 2606 OID 20249)
+-- Name: order_order order_order_token_ddb7fb7b_pk; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_token_ddb7fb7b_pk PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4806 (class 2606 OID 18157)
+-- Name: order_orderevent order_orderevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderevent
+    ADD CONSTRAINT order_orderevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5239 (class 2606 OID 20997)
+-- Name: order_ordergrantedrefund order_ordergrantedrefund_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefund
+    ADD CONSTRAINT order_ordergrantedrefund_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5384 (class 2606 OID 21929)
+-- Name: order_ordergrantedrefundline order_ordergrantedrefundline_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefundline
+    ADD CONSTRAINT order_ordergrantedrefundline_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4737 (class 2606 OID 20697)
+-- Name: order_orderline order_orderline_old_id_1da97079_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderline
+    ADD CONSTRAINT order_orderline_old_id_1da97079_uniq UNIQUE (old_id);
+
+
+--
+-- TOC entry 4741 (class 2606 OID 20787)
+-- Name: order_orderline order_orderline_token_47c4393d_pk; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderline
+    ADD CONSTRAINT order_orderline_token_47c4393d_pk PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4595 (class 2606 OID 17468)
+-- Name: page_page page_page_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_page
+    ADD CONSTRAINT page_page_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4598 (class 2606 OID 19615)
+-- Name: page_page page_page_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_page
+    ADD CONSTRAINT page_page_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 5089 (class 2606 OID 21327)
+-- Name: page_pagetranslation page_pagetranslation_language_code_page_id_35685962_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_pagetranslation
+    ADD CONSTRAINT page_pagetranslation_language_code_page_id_35685962_uniq UNIQUE (language_code, page_id);
+
+
+--
+-- TOC entry 5092 (class 2606 OID 19603)
+-- Name: page_pagetranslation page_pagetranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_pagetranslation
+    ADD CONSTRAINT page_pagetranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5099 (class 2606 OID 19626)
+-- Name: page_pagetype page_pagetype_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_pagetype
+    ADD CONSTRAINT page_pagetype_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5102 (class 2606 OID 19628)
+-- Name: page_pagetype page_pagetype_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_pagetype
+    ADD CONSTRAINT page_pagetype_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 4847 (class 2606 OID 18300)
+-- Name: payment_payment payment_paymentmethod_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_payment
+    ADD CONSTRAINT payment_paymentmethod_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4850 (class 2606 OID 18308)
+-- Name: payment_transaction payment_transaction_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transaction
+    ADD CONSTRAINT payment_transaction_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5180 (class 2606 OID 20450)
+-- Name: payment_transactionevent payment_transactionevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT payment_transactionevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5170 (class 2606 OID 20442)
+-- Name: payment_transactionitem payment_transactionitem_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT payment_transactionitem_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5172 (class 2606 OID 20521)
+-- Name: payment_transactionitem payment_transactionitem_token_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT payment_transactionitem_token_key UNIQUE (token);
+
+
+--
+-- TOC entry 4635 (class 2606 OID 20270)
+-- Name: permission_permission permission_permission_content_type_id_codename_aa582bb6_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.permission_permission
+    ADD CONSTRAINT permission_permission_content_type_id_codename_aa582bb6_uniq UNIQUE (content_type_id, codename);
+
+
+--
+-- TOC entry 4638 (class 2606 OID 17596)
+-- Name: permission_permission permission_permission_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.permission_permission
+    ADD CONSTRAINT permission_permission_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5205 (class 2606 OID 20611)
+-- Name: plugins_emailtemplate plugins_emailtemplate_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.plugins_emailtemplate
+    ADD CONSTRAINT plugins_emailtemplate_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5066 (class 2606 OID 20602)
+-- Name: plugins_pluginconfiguration plugins_pluginconfiguration_identifier_channel_id_c4cc3730_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.plugins_pluginconfiguration
+    ADD CONSTRAINT plugins_pluginconfiguration_identifier_channel_id_c4cc3730_uniq UNIQUE (identifier, channel_id);
+
+
+--
+-- TOC entry 5068 (class 2606 OID 19440)
+-- Name: plugins_pluginconfiguration plugins_pluginconfiguration_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.plugins_pluginconfiguration
+    ADD CONSTRAINT plugins_pluginconfiguration_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4895 (class 2606 OID 18687)
+-- Name: attribute_assignedvariantattribute product_assignedvarianta_variant_id_assignment_id_16584418_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattribute
+    ADD CONSTRAINT product_assignedvarianta_variant_id_assignment_id_16584418_uniq UNIQUE (variant_id, assignment_id);
+
+
+--
+-- TOC entry 4898 (class 2606 OID 18651)
+-- Name: attribute_assignedvariantattribute product_assignedvariantattribute_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattribute
+    ADD CONSTRAINT product_assignedvariantattribute_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4548 (class 2606 OID 18856)
+-- Name: attribute_attribute product_attribute_slug_a2ba35f2_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute
+    ADD CONSTRAINT product_attribute_slug_a2ba35f2_uniq UNIQUE (slug);
+
+
+--
+-- TOC entry 4760 (class 2606 OID 21422)
+-- Name: attribute_attributevaluetranslation product_attributechoicev_language_code_attribute__9b58af18_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevaluetranslation
+    ADD CONSTRAINT product_attributechoicev_language_code_attribute__9b58af18_uniq UNIQUE (language_code, attribute_value_id);
+
+
+--
+-- TOC entry 4500 (class 2606 OID 16447)
+-- Name: attribute_attributevalue product_attributechoicevalue_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT product_attributechoicevalue_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4763 (class 2606 OID 18044)
+-- Name: attribute_attributevaluetranslation product_attributechoicevaluetranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevaluetranslation
+    ADD CONSTRAINT product_attributechoicevaluetranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5107 (class 2606 OID 19670)
+-- Name: attribute_attributepage product_attributepage_attribute_id_page_type_id_60aa672e_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributepage
+    ADD CONSTRAINT product_attributepage_attribute_id_page_type_id_60aa672e_uniq UNIQUE (attribute_id, page_type_id);
+
+
+--
+-- TOC entry 5110 (class 2606 OID 19652)
+-- Name: attribute_attributepage product_attributepage_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributepage
+    ADD CONSTRAINT product_attributepage_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4882 (class 2606 OID 18601)
+-- Name: attribute_attributeproduct product_attributeproduct_attribute_id_product_typ_85ea87be_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributeproduct
+    ADD CONSTRAINT product_attributeproduct_attribute_id_product_typ_85ea87be_uniq UNIQUE (attribute_id, product_type_id);
+
+
+--
+-- TOC entry 4884 (class 2606 OID 18593)
+-- Name: attribute_attributeproduct product_attributeproduct_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributeproduct
+    ADD CONSTRAINT product_attributeproduct_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4505 (class 2606 OID 18859)
+-- Name: attribute_attributevalue product_attributevalue_slug_attribute_id_a9b19472_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT product_attributevalue_slug_attribute_id_a9b19472_uniq UNIQUE (slug, attribute_id);
+
+
+--
+-- TOC entry 4889 (class 2606 OID 18603)
+-- Name: attribute_attributevariant product_attributevariant_attribute_id_product_typ_304d6c95_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevariant
+    ADD CONSTRAINT product_attributevariant_attribute_id_product_typ_304d6c95_uniq UNIQUE (attribute_id, product_type_id);
+
+
+--
+-- TOC entry 4891 (class 2606 OID 18599)
+-- Name: attribute_attributevariant product_attributevariant_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevariant
+    ADD CONSTRAINT product_attributevariant_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4511 (class 2606 OID 16459)
+-- Name: product_category product_category_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_category
+    ADD CONSTRAINT product_category_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4514 (class 2606 OID 18865)
+-- Name: product_category product_category_slug_e1f8ccc4_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_category
+    ADD CONSTRAINT product_category_slug_e1f8ccc4_uniq UNIQUE (slug);
+
+
+--
+-- TOC entry 4765 (class 2606 OID 19805)
+-- Name: product_categorytranslation product_categorytranslat_language_code_category_i_f71fd11d_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_categorytranslation
+    ADD CONSTRAINT product_categorytranslat_language_code_category_i_f71fd11d_uniq UNIQUE (language_code, category_id);
+
+
+--
+-- TOC entry 4768 (class 2606 OID 18052)
+-- Name: product_categorytranslation product_categorytranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_categorytranslation
+    ADD CONSTRAINT product_categorytranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4586 (class 2606 OID 17427)
+-- Name: product_collection product_collection_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collection
+    ADD CONSTRAINT product_collection_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4577 (class 2606 OID 17421)
+-- Name: product_collectionproduct product_collection_products_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionproduct
+    ADD CONSTRAINT product_collection_products_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4589 (class 2606 OID 18871)
+-- Name: product_collection product_collection_slug_ec186116_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collection
+    ADD CONSTRAINT product_collection_slug_ec186116_uniq UNIQUE (slug);
+
+
+--
+-- TOC entry 5033 (class 2606 OID 19325)
+-- Name: product_collectionchannellisting product_collectionchanne_collection_id_channel_id_43d58a4f_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionchannellisting
+    ADD CONSTRAINT product_collectionchanne_collection_id_channel_id_43d58a4f_uniq UNIQUE (collection_id, channel_id);
+
+
+--
+-- TOC entry 5037 (class 2606 OID 19323)
+-- Name: product_collectionchannellisting product_collectionchannellisting_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionchannellisting
+    ADD CONSTRAINT product_collectionchannellisting_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4580 (class 2606 OID 18605)
+-- Name: product_collectionproduct product_collectionproduc_collection_id_product_id_e582d799_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionproduct
+    ADD CONSTRAINT product_collectionproduc_collection_id_product_id_e582d799_uniq UNIQUE (collection_id, product_id);
+
+
+--
+-- TOC entry 4774 (class 2606 OID 19807)
+-- Name: product_collectiontranslation product_collectiontransl_language_code_collection_b1200cd5_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectiontranslation
+    ADD CONSTRAINT product_collectiontransl_language_code_collection_b1200cd5_uniq UNIQUE (language_code, collection_id);
+
+
+--
+-- TOC entry 4777 (class 2606 OID 18060)
+-- Name: product_collectiontranslation product_collectiontranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectiontranslation
+    ADD CONSTRAINT product_collectiontranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4870 (class 2606 OID 18496)
+-- Name: product_digitalcontent product_digitalcontent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontent
+    ADD CONSTRAINT product_digitalcontent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4872 (class 2606 OID 18498)
+-- Name: product_digitalcontent product_digitalcontent_product_variant_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontent
+    ADD CONSTRAINT product_digitalcontent_product_variant_id_key UNIQUE (product_variant_id);
+
+
+--
+-- TOC entry 4875 (class 2606 OID 20789)
+-- Name: product_digitalcontenturl product_digitalcontenturl_order_line_token_id_6f89be20_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontenturl
+    ADD CONSTRAINT product_digitalcontenturl_order_line_token_id_6f89be20_uniq UNIQUE (line_id);
+
+
+--
+-- TOC entry 4877 (class 2606 OID 18504)
+-- Name: product_digitalcontenturl product_digitalcontenturl_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontenturl
+    ADD CONSTRAINT product_digitalcontenturl_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4879 (class 2606 OID 18506)
+-- Name: product_digitalcontenturl product_digitalcontenturl_token_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontenturl
+    ADD CONSTRAINT product_digitalcontenturl_token_key UNIQUE (token);
+
+
+--
+-- TOC entry 4525 (class 2606 OID 19246)
+-- Name: product_product product_product_default_variant_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_default_variant_id_key UNIQUE (default_variant_id);
+
+
+--
+-- TOC entry 4528 (class 2606 OID 20929)
+-- Name: product_product product_product_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 4530 (class 2606 OID 16473)
+-- Name: product_product product_product_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4535 (class 2606 OID 18877)
+-- Name: product_product product_product_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 4783 (class 2606 OID 21420)
+-- Name: attribute_attributetranslation product_productattribute_language_code_product_at_58451db2_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributetranslation
+    ADD CONSTRAINT product_productattribute_language_code_product_at_58451db2_uniq UNIQUE (language_code, attribute_id);
+
+
+--
+-- TOC entry 4550 (class 2606 OID 16479)
+-- Name: attribute_attribute product_productattribute_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute
+    ADD CONSTRAINT product_productattribute_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4786 (class 2606 OID 18066)
+-- Name: attribute_attributetranslation product_productattributetranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributetranslation
+    ADD CONSTRAINT product_productattributetranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5027 (class 2606 OID 19305)
+-- Name: product_productchannellisting product_productchannelli_product_id_channel_id_f50170b5_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productchannellisting
+    ADD CONSTRAINT product_productchannelli_product_id_channel_id_f50170b5_uniq UNIQUE (product_id, channel_id);
+
+
+--
+-- TOC entry 5030 (class 2606 OID 19303)
+-- Name: product_productchannellisting product_productchannellisting_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productchannellisting
+    ADD CONSTRAINT product_productchannellisting_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4567 (class 2606 OID 16676)
+-- Name: product_producttype product_productclass_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttype
+    ADD CONSTRAINT product_productclass_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5113 (class 2606 OID 19775)
+-- Name: product_productmedia product_productmedia_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productmedia
+    ADD CONSTRAINT product_productmedia_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4788 (class 2606 OID 19809)
+-- Name: product_producttranslation product_producttranslati_language_code_product_id_b06ba774_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttranslation
+    ADD CONSTRAINT product_producttranslati_language_code_product_id_b06ba774_uniq UNIQUE (language_code, product_id);
+
+
+--
+-- TOC entry 4790 (class 2606 OID 18074)
+-- Name: product_producttranslation product_producttranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttranslation
+    ADD CONSTRAINT product_producttranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4570 (class 2606 OID 18874)
+-- Name: product_producttype product_producttype_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttype
+    ADD CONSTRAINT product_producttype_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 4554 (class 2606 OID 20932)
+-- Name: product_productvariant product_productvariant_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariant
+    ADD CONSTRAINT product_productvariant_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 4556 (class 2606 OID 16496)
+-- Name: product_productvariant product_productvariant_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariant
+    ADD CONSTRAINT product_productvariant_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4560 (class 2606 OID 18717)
+-- Name: product_productvariant product_productvariant_sku_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariant
+    ADD CONSTRAINT product_productvariant_sku_key UNIQUE (sku);
+
+
+--
+-- TOC entry 5019 (class 2606 OID 19285)
+-- Name: product_productvariantchannellisting product_productvariantch_variant_id_channel_id_123d5440_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariantchannellisting
+    ADD CONSTRAINT product_productvariantch_variant_id_channel_id_123d5440_uniq UNIQUE (variant_id, channel_id);
+
+
+--
+-- TOC entry 5022 (class 2606 OID 19283)
+-- Name: product_productvariantchannellisting product_productvariantchannellisting_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariantchannellisting
+    ADD CONSTRAINT product_productvariantchannellisting_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4797 (class 2606 OID 19811)
+-- Name: product_productvarianttranslation product_productvarianttr_language_code_product_va_cf16d8d0_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvarianttranslation
+    ADD CONSTRAINT product_productvarianttr_language_code_product_va_cf16d8d0_uniq UNIQUE (language_code, product_variant_id);
+
+
+--
+-- TOC entry 4799 (class 2606 OID 18080)
+-- Name: product_productvarianttranslation product_productvarianttranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvarianttranslation
+    ADD CONSTRAINT product_productvarianttranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5298 (class 2606 OID 21257)
+-- Name: product_variantchannellistingpromotionrule product_variantchannelli_variant_channel_listing__8f7a36d8_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantchannellistingpromotionrule
+    ADD CONSTRAINT product_variantchannelli_variant_channel_listing__8f7a36d8_uniq UNIQUE (variant_channel_listing_id, promotion_rule_id);
+
+
+--
+-- TOC entry 5302 (class 2606 OID 21255)
+-- Name: product_variantchannellistingpromotionrule product_variantchannellistingpromotionrule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantchannellistingpromotionrule
+    ADD CONSTRAINT product_variantchannellistingpromotionrule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5120 (class 2606 OID 19781)
+-- Name: product_variantmedia product_variantmedia_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantmedia
+    ADD CONSTRAINT product_variantmedia_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5123 (class 2606 OID 19788)
+-- Name: product_variantmedia product_variantmedia_variant_id_media_id_003e4321_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantmedia
+    ADD CONSTRAINT product_variantmedia_variant_id_media_id_003e4321_uniq UNIQUE (variant_id, media_id);
+
+
+--
+-- TOC entry 5452 (class 2606 OID 22351)
+-- Name: schedulers_customperiodictask schedulers_customperiodictask_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.schedulers_customperiodictask
+    ADD CONSTRAINT schedulers_customperiodictask_pkey PRIMARY KEY (periodictask_ptr_id);
+
+
+--
+-- TOC entry 5446 (class 2606 OID 22344)
+-- Name: schedulers_customschedule schedulers_customschedule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.schedulers_customschedule
+    ADD CONSTRAINT schedulers_customschedule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5449 (class 2606 OID 22346)
+-- Name: schedulers_customschedule schedulers_customschedule_schedule_import_path_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.schedulers_customschedule
+    ADD CONSTRAINT schedulers_customschedule_schedule_import_path_key UNIQUE (schedule_import_path);
+
+
+--
+-- TOC entry 5039 (class 2606 OID 19345)
+-- Name: shipping_shippingmethod_excluded_products shipping_shippingmethod__shippingmethod_id_produc_2c1bbd46_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod_excluded_products
+    ADD CONSTRAINT shipping_shippingmethod__shippingmethod_id_produc_2c1bbd46_uniq UNIQUE (shippingmethod_id, product_id);
+
+
+--
+-- TOC entry 5042 (class 2606 OID 19343)
+-- Name: shipping_shippingmethod_excluded_products shipping_shippingmethod_excluded_products_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod_excluded_products
+    ADD CONSTRAINT shipping_shippingmethod_excluded_products_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4625 (class 2606 OID 17568)
+-- Name: shipping_shippingmethod shipping_shippingmethod_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod
+    ADD CONSTRAINT shipping_shippingmethod_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5012 (class 2606 OID 19200)
+-- Name: shipping_shippingmethodchannellisting shipping_shippingmethodc_shipping_method_id_chann_dcc7298d_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodchannellisting
+    ADD CONSTRAINT shipping_shippingmethodc_shipping_method_id_chann_dcc7298d_uniq UNIQUE (shipping_method_id, channel_id);
+
+
+--
+-- TOC entry 5016 (class 2606 OID 19198)
+-- Name: shipping_shippingmethodchannellisting shipping_shippingmethodchannellisting_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodchannellisting
+    ADD CONSTRAINT shipping_shippingmethodchannellisting_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4858 (class 2606 OID 21598)
+-- Name: shipping_shippingmethodtranslation shipping_shippingmethodt_language_code_shipping_m_70e4f786_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodtranslation
+    ADD CONSTRAINT shipping_shippingmethodt_language_code_shipping_m_70e4f786_uniq UNIQUE (language_code, shipping_method_id);
+
+
+--
+-- TOC entry 4860 (class 2606 OID 18375)
+-- Name: shipping_shippingmethodtranslation shipping_shippingmethodtranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodtranslation
+    ADD CONSTRAINT shipping_shippingmethodtranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5045 (class 2606 OID 19365)
+-- Name: shipping_shippingmethodpostalcoderule shipping_shippingmethodz_shipping_method_id_start_33dae54c_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodpostalcoderule
+    ADD CONSTRAINT shipping_shippingmethodz_shipping_method_id_start_33dae54c_uniq UNIQUE (shipping_method_id, start, "end");
+
+
+--
+-- TOC entry 5047 (class 2606 OID 19363)
+-- Name: shipping_shippingmethodpostalcoderule shipping_shippingmethodzipcoderule_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodpostalcoderule
+    ADD CONSTRAINT shipping_shippingmethodzipcoderule_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5050 (class 2606 OID 19387)
+-- Name: shipping_shippingzone_channels shipping_shippingzone_ch_shippingzone_id_channel__509bee3d_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingzone_channels
+    ADD CONSTRAINT shipping_shippingzone_ch_shippingzone_id_channel__509bee3d_uniq UNIQUE (shippingzone_id, channel_id);
+
+
+--
+-- TOC entry 5053 (class 2606 OID 19385)
+-- Name: shipping_shippingzone_channels shipping_shippingzone_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingzone_channels
+    ADD CONSTRAINT shipping_shippingzone_channels_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4864 (class 2606 OID 18383)
+-- Name: shipping_shippingzone shipping_shippingzone_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingzone
+    ADD CONSTRAINT shipping_shippingzone_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4483 (class 2606 OID 16407)
+-- Name: site_sitesettings site_sitesettings_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4486 (class 2606 OID 16431)
+-- Name: site_sitesettings site_sitesettings_site_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_site_id_key UNIQUE (site_id);
+
+
+--
+-- TOC entry 4620 (class 2606 OID 18365)
+-- Name: site_sitesettingstranslation site_sitesettingstransla_language_code_site_setti_e767d9e7_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettingstranslation
+    ADD CONSTRAINT site_sitesettingstransla_language_code_site_setti_e767d9e7_uniq UNIQUE (language_code, site_settings_id);
+
+
+--
+-- TOC entry 4622 (class 2606 OID 17550)
+-- Name: site_sitesettingstranslation site_sitesettingstranslation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettingstranslation
+    ADD CONSTRAINT site_sitesettingstranslation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5188 (class 2606 OID 20551)
+-- Name: tax_taxclass tax_taxclass_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxclass
+    ADD CONSTRAINT tax_taxclass_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5194 (class 2606 OID 20567)
+-- Name: tax_taxclasscountryrate tax_taxclasscountryrate_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxclasscountryrate
+    ADD CONSTRAINT tax_taxclasscountryrate_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5190 (class 2606 OID 20561)
+-- Name: tax_taxconfiguration tax_taxconfiguration_channel_id_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxconfiguration
+    ADD CONSTRAINT tax_taxconfiguration_channel_id_key UNIQUE (channel_id);
+
+
+--
+-- TOC entry 5192 (class 2606 OID 20559)
+-- Name: tax_taxconfiguration tax_taxconfiguration_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxconfiguration
+    ADD CONSTRAINT tax_taxconfiguration_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5200 (class 2606 OID 20589)
+-- Name: tax_taxconfigurationpercountry tax_taxconfigurationperc_tax_configuration_id_cou_6c2371f7_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxconfigurationpercountry
+    ADD CONSTRAINT tax_taxconfigurationperc_tax_configuration_id_cou_6c2371f7_uniq UNIQUE (tax_configuration_id, country);
+
+
+--
+-- TOC entry 5202 (class 2606 OID 20573)
+-- Name: tax_taxconfigurationpercountry tax_taxconfigurationpercountry_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxconfigurationpercountry
+    ADD CONSTRAINT tax_taxconfigurationpercountry_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5224 (class 2606 OID 20806)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4772 (class 2606 OID 21281)
+-- Name: product_categorytranslation uniq_lang_slug_categorytransl; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_categorytranslation
+    ADD CONSTRAINT uniq_lang_slug_categorytransl UNIQUE (language_code, slug);
+
+
+--
+-- TOC entry 4781 (class 2606 OID 21283)
+-- Name: product_collectiontranslation uniq_lang_slug_collectiontransl; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectiontranslation
+    ADD CONSTRAINT uniq_lang_slug_collectiontransl UNIQUE (language_code, slug);
+
+
+--
+-- TOC entry 5096 (class 2606 OID 21344)
+-- Name: page_pagetranslation uniq_lang_slug_pagetransl; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_pagetranslation
+    ADD CONSTRAINT uniq_lang_slug_pagetransl UNIQUE (language_code, slug);
+
+
+--
+-- TOC entry 4795 (class 2606 OID 21285)
+-- Name: product_producttranslation uniq_lang_slug_producttransl; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttranslation
+    ADD CONSTRAINT uniq_lang_slug_producttransl UNIQUE (language_code, slug);
+
+
+--
+-- TOC entry 5258 (class 2606 OID 22106)
+-- Name: discount_checkoutlinediscount unique_checkoutline_discount_type; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutlinediscount
+    ADD CONSTRAINT unique_checkoutline_discount_type UNIQUE (line_id, unique_type);
+
+
+--
+-- TOC entry 5197 (class 2606 OID 20575)
+-- Name: tax_taxclasscountryrate unique_country_tax_class; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxclasscountryrate
+    ADD CONSTRAINT unique_country_tax_class UNIQUE (country, tax_class_id);
+
+
+--
+-- TOC entry 5362 (class 2606 OID 21785)
+-- Name: checkout_checkoutdelivery unique_for_checkout; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutdelivery
+    ADD CONSTRAINT unique_for_checkout UNIQUE NULLS NOT DISTINCT (checkout_id, external_shipping_method_id, built_in_shipping_method_id, is_valid);
+
+
+--
+-- TOC entry 5286 (class 2606 OID 22107)
+-- Name: discount_orderlinediscount unique_orderline_discount_type; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderlinediscount
+    ADD CONSTRAINT unique_orderline_discount_type UNIQUE (line_id, unique_type);
+
+
+--
+-- TOC entry 5186 (class 2606 OID 20531)
+-- Name: payment_transactionevent unique_transaction_event_idempotency; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT unique_transaction_event_idempotency UNIQUE (transaction_id, idempotency_key);
+
+
+--
+-- TOC entry 5177 (class 2606 OID 20530)
+-- Name: payment_transactionitem unique_transaction_idempotency; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT unique_transaction_idempotency UNIQUE (app_identifier, idempotency_key);
+
+
+--
+-- TOC entry 4682 (class 2606 OID 17649)
+-- Name: account_address userprofile_address_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_address
+    ADD CONSTRAINT userprofile_address_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4686 (class 2606 OID 17655)
+-- Name: account_user_addresses userprofile_user_addresses_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_addresses
+    ADD CONSTRAINT userprofile_user_addresses_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4688 (class 2606 OID 17680)
+-- Name: account_user_addresses userprofile_user_addresses_user_id_address_id_6cb87bcc_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_addresses
+    ADD CONSTRAINT userprofile_user_addresses_user_id_address_id_6cb87bcc_uniq UNIQUE (user_id, address_id);
+
+
+--
+-- TOC entry 4672 (class 2606 OID 17641)
+-- Name: account_user userprofile_user_email_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user
+    ADD CONSTRAINT userprofile_user_email_key UNIQUE (email);
+
+
+--
+-- TOC entry 4692 (class 2606 OID 17671)
+-- Name: account_user_groups userprofile_user_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_groups
+    ADD CONSTRAINT userprofile_user_groups_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4695 (class 2606 OID 17696)
+-- Name: account_user_groups userprofile_user_groups_user_id_group_id_90ce1781_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_groups
+    ADD CONSTRAINT userprofile_user_groups_user_id_group_id_90ce1781_uniq UNIQUE (user_id, group_id);
+
+
+--
+-- TOC entry 4674 (class 2606 OID 17639)
+-- Name: account_user userprofile_user_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user
+    ADD CONSTRAINT userprofile_user_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4697 (class 2606 OID 17710)
+-- Name: account_user_user_permissions userprofile_user_user_pe_user_id_permission_id_706d65c8_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_user_permissions
+    ADD CONSTRAINT userprofile_user_user_pe_user_id_permission_id_706d65c8_uniq UNIQUE (user_id, permission_id);
+
+
+--
+-- TOC entry 4700 (class 2606 OID 17677)
+-- Name: account_user_user_permissions userprofile_user_user_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_user_permissions
+    ADD CONSTRAINT userprofile_user_user_permissions_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4968 (class 2606 OID 18956)
+-- Name: warehouse_allocation warehouse_allocation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_allocation
+    ADD CONSTRAINT warehouse_allocation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5228 (class 2606 OID 21585)
+-- Name: warehouse_channelwarehouse warehouse_channelwarehou_channel_id_warehouse_id_a78ef311_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_channelwarehouse
+    ADD CONSTRAINT warehouse_channelwarehou_channel_id_warehouse_id_a78ef311_uniq UNIQUE (channel_id, warehouse_id);
+
+
+--
+-- TOC entry 5210 (class 2606 OID 20710)
+-- Name: warehouse_preorderallocation warehouse_preorderallocation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_preorderallocation
+    ADD CONSTRAINT warehouse_preorderallocation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5218 (class 2606 OID 20753)
+-- Name: warehouse_preorderreservation warehouse_preorderreservation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_preorderreservation
+    ADD CONSTRAINT warehouse_preorderreservation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5213 (class 2606 OID 20731)
+-- Name: warehouse_reservation warehouse_reservation_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_reservation
+    ADD CONSTRAINT warehouse_reservation_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4944 (class 2606 OID 18811)
+-- Name: warehouse_stock warehouse_stock_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_stock
+    ADD CONSTRAINT warehouse_stock_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4948 (class 2606 OID 18833)
+-- Name: warehouse_stock warehouse_stock_warehouse_id_product_variant_id_b04a0a40_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_stock
+    ADD CONSTRAINT warehouse_stock_warehouse_id_product_variant_id_b04a0a40_uniq UNIQUE (warehouse_id, product_variant_id);
+
+
+--
+-- TOC entry 5231 (class 2606 OID 20901)
+-- Name: warehouse_channelwarehouse warehouse_warehouse_chan_warehouse_id_channel_id_61b3a7c8_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_channelwarehouse
+    ADD CONSTRAINT warehouse_warehouse_chan_warehouse_id_channel_id_61b3a7c8_uniq UNIQUE (warehouse_id, channel_id);
+
+
+--
+-- TOC entry 5234 (class 2606 OID 20899)
+-- Name: warehouse_channelwarehouse warehouse_warehouse_channels_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_channelwarehouse
+    ADD CONSTRAINT warehouse_warehouse_channels_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4931 (class 2606 OID 21588)
+-- Name: warehouse_warehouse warehouse_warehouse_external_reference_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse
+    ADD CONSTRAINT warehouse_warehouse_external_reference_key UNIQUE (external_reference);
+
+
+--
+-- TOC entry 4933 (class 2606 OID 18797)
+-- Name: warehouse_warehouse warehouse_warehouse_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse
+    ADD CONSTRAINT warehouse_warehouse_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4938 (class 2606 OID 18819)
+-- Name: warehouse_warehouse_shipping_zones warehouse_warehouse_ship_warehouse_id_shippingzon_e18400fa_uniq; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse_shipping_zones
+    ADD CONSTRAINT warehouse_warehouse_ship_warehouse_id_shippingzon_e18400fa_uniq UNIQUE (warehouse_id, shippingzone_id);
+
+
+--
+-- TOC entry 4940 (class 2606 OID 18803)
+-- Name: warehouse_warehouse_shipping_zones warehouse_warehouse_shipping_zones_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse_shipping_zones
+    ADD CONSTRAINT warehouse_warehouse_shipping_zones_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4936 (class 2606 OID 18880)
+-- Name: warehouse_warehouse warehouse_warehouse_slug_key; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse
+    ADD CONSTRAINT warehouse_warehouse_slug_key UNIQUE (slug);
+
+
+--
+-- TOC entry 5057 (class 2606 OID 19412)
+-- Name: webhook_webhook webhook_webhook_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.webhook_webhook
+    ADD CONSTRAINT webhook_webhook_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 5062 (class 2606 OID 19418)
+-- Name: webhook_webhookevent webhook_webhookevent_pkey; Type: CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.webhook_webhookevent
+    ADD CONSTRAINT webhook_webhookevent_pkey PRIMARY KEY (id);
+
+
+--
+-- TOC entry 4675 (class 1259 OID 20234)
+-- Name: account_address_phone_7966e995; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_address_phone_7966e995 ON public.account_address USING btree (phone);
+
+
+--
+-- TOC entry 4676 (class 1259 OID 20235)
+-- Name: account_address_phone_7966e995_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_address_phone_7966e995_like ON public.account_address USING btree (phone varchar_pattern_ops);
+
+
+--
+-- TOC entry 4852 (class 1259 OID 20233)
+-- Name: account_customerevent_app_id_b022b4d7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_customerevent_app_id_b022b4d7 ON public.account_customerevent USING btree (app_id);
+
+
+--
+-- TOC entry 4853 (class 1259 OID 20250)
+-- Name: account_customerevent_order_token_id_fd941a39; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_customerevent_order_token_id_fd941a39 ON public.account_customerevent USING btree (order_id);
+
+
+--
+-- TOC entry 4856 (class 1259 OID 18353)
+-- Name: account_customerevent_user_id_b3d6ec36; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_customerevent_user_id_b3d6ec36 ON public.account_customerevent USING btree (user_id);
+
+
+--
+-- TOC entry 4835 (class 1259 OID 18260)
+-- Name: account_customernote_customer_id_ec50cbf6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_customernote_customer_id_ec50cbf6 ON public.account_customernote USING btree (customer_id);
+
+
+--
+-- TOC entry 4836 (class 1259 OID 18259)
+-- Name: account_customernote_date_231c3474; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_customernote_date_231c3474 ON public.account_customernote USING btree (date);
+
+
+--
+-- TOC entry 4839 (class 1259 OID 18261)
+-- Name: account_customernote_user_id_b10a6c14; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_customernote_user_id_b10a6c14 ON public.account_customernote USING btree (user_id);
+
+
+--
+-- TOC entry 5158 (class 1259 OID 20339)
+-- Name: account_group_channels_channel_id_04ca83ef; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_group_channels_channel_id_04ca83ef ON public.account_group_channels USING btree (channel_id);
+
+
+--
+-- TOC entry 5159 (class 1259 OID 20338)
+-- Name: account_group_channels_group_id_301893d0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_group_channels_group_id_301893d0 ON public.account_group_channels USING btree (group_id);
+
+
+--
+-- TOC entry 4639 (class 1259 OID 18726)
+-- Name: account_group_name_034e9f3f_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_group_name_034e9f3f_like ON public.account_group USING btree (name varchar_pattern_ops);
+
+
+--
+-- TOC entry 4644 (class 1259 OID 17632)
+-- Name: account_group_permissions_group_id_37f7fcd9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_group_permissions_group_id_37f7fcd9 ON public.account_group_permissions USING btree (group_id);
+
+
+--
+-- TOC entry 4647 (class 1259 OID 17633)
+-- Name: account_group_permissions_permission_id_f654f978; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_group_permissions_permission_id_f654f978 ON public.account_group_permissions USING btree (permission_id);
+
+
+--
+-- TOC entry 4906 (class 1259 OID 18759)
+-- Name: account_serviceaccount_permissions_permission_id_449791f0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_serviceaccount_permissions_permission_id_449791f0 ON public.app_app_permissions USING btree (permission_id);
+
+
+--
+-- TOC entry 4907 (class 1259 OID 18758)
+-- Name: account_serviceaccount_permissions_serviceaccount_id_ec78f497; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_serviceaccount_permissions_serviceaccount_id_ec78f497 ON public.app_app_permissions USING btree (app_id);
+
+
+--
+-- TOC entry 4912 (class 1259 OID 19537)
+-- Name: account_serviceaccounttoken_auth_token_e4c38601_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_serviceaccounttoken_auth_token_e4c38601_like ON public.app_apptoken USING btree (auth_token varchar_pattern_ops);
+
+
+--
+-- TOC entry 4917 (class 1259 OID 18774)
+-- Name: account_serviceaccounttoken_service_account_id_a8e6dee8; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_serviceaccounttoken_service_account_id_a8e6dee8 ON public.app_apptoken USING btree (app_id);
+
+
+--
+-- TOC entry 4920 (class 1259 OID 18790)
+-- Name: account_staffnotificationrecipient_staff_email_a309b82e_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_staffnotificationrecipient_staff_email_a309b82e_like ON public.account_staffnotificationrecipient USING btree (staff_email varchar_pattern_ops);
+
+
+--
+-- TOC entry 4650 (class 1259 OID 20268)
+-- Name: account_user_external_reference_ba2fbb61_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_user_external_reference_ba2fbb61_like ON public.account_user USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4653 (class 1259 OID 20241)
+-- Name: account_user_updated_at_d33bcfd6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX account_user_updated_at_d33bcfd6 ON public.account_user USING btree (updated_at);
+
+
+--
+-- TOC entry 4677 (class 1259 OID 20356)
+-- Name: address_country_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX address_country_idx ON public.account_address USING btree (country);
+
+
+--
+-- TOC entry 4678 (class 1259 OID 20317)
+-- Name: address_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX address_meta_idx ON public.account_address USING gin (metadata);
+
+
+--
+-- TOC entry 4679 (class 1259 OID 20316)
+-- Name: address_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX address_p_meta_idx ON public.account_address USING gin (private_metadata);
+
+
+--
+-- TOC entry 4680 (class 1259 OID 20236)
+-- Name: address_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX address_search_gin ON public.account_address USING gin (first_name public.gin_trgm_ops, last_name public.gin_trgm_ops, city public.gin_trgm_ops, country public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5079 (class 1259 OID 19519)
+-- Name: app_appextension_app_id_4b2d27e9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_appextension_app_id_4b2d27e9 ON public.app_appextension USING btree (app_id);
+
+
+--
+-- TOC entry 5084 (class 1259 OID 19532)
+-- Name: app_appextension_permissions_appextension_id_8ad99c02; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_appextension_permissions_appextension_id_8ad99c02 ON public.app_appextension_permissions USING btree (appextension_id);
+
+
+--
+-- TOC entry 5085 (class 1259 OID 19533)
+-- Name: app_appextension_permissions_permission_id_cb6c3ce0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_appextension_permissions_permission_id_cb6c3ce0 ON public.app_appextension_permissions USING btree (permission_id);
+
+
+--
+-- TOC entry 5075 (class 1259 OID 19496)
+-- Name: app_appinstallation_permissions_appinstallation_id_f7fe0271; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_appinstallation_permissions_appinstallation_id_f7fe0271 ON public.app_appinstallation_permissions USING btree (appinstallation_id);
+
+
+--
+-- TOC entry 5076 (class 1259 OID 19497)
+-- Name: app_appinstallation_permissions_permission_id_4ee9f6c8; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_appinstallation_permissions_permission_id_4ee9f6c8 ON public.app_appinstallation_permissions USING btree (permission_id);
+
+
+--
+-- TOC entry 4904 (class 1259 OID 19499)
+-- Name: app_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_meta_idx ON public.app_app USING gin (metadata);
+
+
+--
+-- TOC entry 4905 (class 1259 OID 19498)
+-- Name: app_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX app_p_meta_idx ON public.app_app USING gin (private_metadata);
+
+
+--
+-- TOC entry 5318 (class 1259 OID 21460)
+-- Name: assignedpageattrvalue_page_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX assignedpageattrvalue_page_idx ON public.attribute_assignedpageattributevalue USING btree (page_id);
+
+
+--
+-- TOC entry 5303 (class 1259 OID 21461)
+-- Name: assignedprodattrval_product_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX assignedprodattrval_product_idx ON public.attribute_assignedproductattributevalue USING btree (product_id);
+
+
+--
+-- TOC entry 5323 (class 1259 OID 21409)
+-- Name: attribute_assignedpageattributevalue_sort_order_4a2a6d66; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedpageattributevalue_sort_order_4a2a6d66 ON public.attribute_assignedpageattributevalue USING btree (sort_order);
+
+
+--
+-- TOC entry 5324 (class 1259 OID 21411)
+-- Name: attribute_assignedpageattributevalue_value_id_9d9ee1aa; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedpageattributevalue_value_id_9d9ee1aa ON public.attribute_assignedpageattributevalue USING btree (value_id);
+
+
+--
+-- TOC entry 5308 (class 1259 OID 21379)
+-- Name: attribute_assignedproductattributevalue_sort_order_3f6252d6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedproductattributevalue_sort_order_3f6252d6 ON public.attribute_assignedproductattributevalue USING btree (sort_order);
+
+
+--
+-- TOC entry 5309 (class 1259 OID 21381)
+-- Name: attribute_assignedproductattributevalue_value_id_9b9c0c68; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedproductattributevalue_value_id_9b9c0c68 ON public.attribute_assignedproductattributevalue USING btree (value_id);
+
+
+--
+-- TOC entry 5312 (class 1259 OID 21395)
+-- Name: attribute_assignedvariantattributevalue_assignment_id_040f7499; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedvariantattributevalue_assignment_id_040f7499 ON public.attribute_assignedvariantattributevalue USING btree (assignment_id);
+
+
+--
+-- TOC entry 5315 (class 1259 OID 21394)
+-- Name: attribute_assignedvariantattributevalue_sort_order_3e207536; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedvariantattributevalue_sort_order_3e207536 ON public.attribute_assignedvariantattributevalue USING btree (sort_order);
+
+
+--
+-- TOC entry 5316 (class 1259 OID 21396)
+-- Name: attribute_assignedvariantattributevalue_value_id_4bbdc9fa; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedvariantattributevalue_value_id_4bbdc9fa ON public.attribute_assignedvariantattributevalue USING btree (value_id);
+
+
+--
+-- TOC entry 5317 (class 1259 OID 21560)
+-- Name: attribute_assignedvariantattributevalue_variant_id_51b2d179; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_assignedvariantattributevalue_variant_id_51b2d179 ON public.attribute_assignedvariantattributevalue USING btree (variant_id);
+
+
+--
+-- TOC entry 4540 (class 1259 OID 21447)
+-- Name: attribute_attribute_external_reference_792d92de_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attribute_external_reference_792d92de_like ON public.attribute_attribute USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 5333 (class 1259 OID 21553)
+-- Name: attribute_attribute_refere_attribute_id_7425874a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attribute_refere_attribute_id_7425874a ON public.attribute_attribute_reference_product_types USING btree (attribute_id);
+
+
+--
+-- TOC entry 5334 (class 1259 OID 21554)
+-- Name: attribute_attribute_refere_producttype_id_050e71f9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attribute_refere_producttype_id_050e71f9 ON public.attribute_attribute_reference_product_types USING btree (producttype_id);
+
+
+--
+-- TOC entry 5327 (class 1259 OID 21539)
+-- Name: attribute_attribute_reference_page_types_attribute_id_bf0faa93; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attribute_reference_page_types_attribute_id_bf0faa93 ON public.attribute_attribute_reference_page_types USING btree (attribute_id);
+
+
+--
+-- TOC entry 5328 (class 1259 OID 21540)
+-- Name: attribute_attribute_reference_page_types_pagetype_id_a17f26f0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attribute_reference_page_types_pagetype_id_a17f26f0 ON public.attribute_attribute_reference_page_types USING btree (pagetype_id);
+
+
+--
+-- TOC entry 4488 (class 1259 OID 21448)
+-- Name: attribute_attributevalue_external_reference_c57fc8fd_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attributevalue_external_reference_c57fc8fd_like ON public.attribute_attributevalue USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4491 (class 1259 OID 21512)
+-- Name: attribute_attributevalue_reference_category_id_2263240d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attributevalue_reference_category_id_2263240d ON public.attribute_attributevalue USING btree (reference_category_id);
+
+
+--
+-- TOC entry 4492 (class 1259 OID 21513)
+-- Name: attribute_attributevalue_reference_collection_id_b2086c1e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attributevalue_reference_collection_id_b2086c1e ON public.attribute_attributevalue USING btree (reference_collection_id);
+
+
+--
+-- TOC entry 4493 (class 1259 OID 21435)
+-- Name: attribute_attributevalue_reference_page_id_33727843; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attributevalue_reference_page_id_33727843 ON public.attribute_attributevalue USING btree (reference_page_id);
+
+
+--
+-- TOC entry 4494 (class 1259 OID 21436)
+-- Name: attribute_attributevalue_reference_product_id_43329b37; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attributevalue_reference_product_id_43329b37 ON public.attribute_attributevalue USING btree (reference_product_id);
+
+
+--
+-- TOC entry 4495 (class 1259 OID 21442)
+-- Name: attribute_attributevalue_reference_variant_id_670c09ee; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_attributevalue_reference_variant_id_670c09ee ON public.attribute_attributevalue USING btree (reference_variant_id);
+
+
+--
+-- TOC entry 4543 (class 1259 OID 21449)
+-- Name: attribute_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_gin ON public.attribute_attribute USING gin (slug public.gin_trgm_ops, name public.gin_trgm_ops, type public.gin_trgm_ops, input_type public.gin_trgm_ops, entity_type public.gin_trgm_ops, unit public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4544 (class 1259 OID 21413)
+-- Name: attribute_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_meta_idx ON public.attribute_attribute USING gin (metadata);
+
+
+--
+-- TOC entry 4545 (class 1259 OID 21412)
+-- Name: attribute_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_p_meta_idx ON public.attribute_attribute USING gin (private_metadata);
+
+
+--
+-- TOC entry 4496 (class 1259 OID 21423)
+-- Name: attribute_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_search_gin ON public.attribute_attributevalue USING gin (name public.gin_trgm_ops, slug public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4497 (class 1259 OID 21514)
+-- Name: attribute_value_numeric_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX attribute_value_numeric_idx ON public.attribute_attributevalue USING btree ("numeric");
+
+
+--
+-- TOC entry 4809 (class 1259 OID 21767)
+-- Name: automaticcompletionattempt_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX automaticcompletionattempt_idx ON public.checkout_checkout USING btree (last_automatic_completion_attempt);
+
+
+--
+-- TOC entry 4810 (class 1259 OID 18280)
+-- Name: cart_cart_billing_address_id_9eb62ddd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cart_cart_billing_address_id_9eb62ddd ON public.checkout_checkout USING btree (billing_address_id);
+
+
+--
+-- TOC entry 4813 (class 1259 OID 18281)
+-- Name: cart_cart_shipping_address_id_adfddaf9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cart_cart_shipping_address_id_adfddaf9 ON public.checkout_checkout USING btree (shipping_address_id);
+
+
+--
+-- TOC entry 4814 (class 1259 OID 18282)
+-- Name: cart_cart_shipping_method_id_835c02e0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cart_cart_shipping_method_id_835c02e0 ON public.checkout_checkout USING btree (shipping_method_id);
+
+
+--
+-- TOC entry 4815 (class 1259 OID 18200)
+-- Name: cart_cart_user_id_9b4220b9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cart_cart_user_id_9b4220b9 ON public.checkout_checkout USING btree (user_id);
+
+
+--
+-- TOC entry 4827 (class 1259 OID 18212)
+-- Name: cart_cartline_cart_id_c7b9981e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cart_cartline_cart_id_c7b9981e ON public.checkout_checkoutline USING btree (checkout_id);
+
+
+--
+-- TOC entry 4828 (class 1259 OID 18213)
+-- Name: cart_cartline_product_id_1a54130f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cart_cartline_product_id_1a54130f ON public.checkout_checkoutline USING btree (variant_id);
+
+
+--
+-- TOC entry 4506 (class 1259 OID 19757)
+-- Name: category_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX category_meta_idx ON public.product_category USING gin (metadata);
+
+
+--
+-- TOC entry 4507 (class 1259 OID 19756)
+-- Name: category_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX category_p_meta_idx ON public.product_category USING gin (private_metadata);
+
+
+--
+-- TOC entry 4508 (class 1259 OID 20148)
+-- Name: category_search_name_slug_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX category_search_name_slug_gin ON public.product_category USING gin (name public.gin_trgm_ops, slug public.gin_trgm_ops, description_plaintext public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5164 (class 1259 OID 22331)
+-- Name: cc_brand_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX cc_brand_idx ON public.payment_transactionitem USING btree (cc_brand);
+
+
+--
+-- TOC entry 5006 (class 1259 OID 19192)
+-- Name: channel_channel_slug_91801cbf_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX channel_channel_slug_91801cbf_like ON public.channel_channel USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 5009 (class 1259 OID 21568)
+-- Name: channel_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX channel_meta_idx ON public.channel_channel USING gin (metadata);
+
+
+--
+-- TOC entry 5010 (class 1259 OID 21567)
+-- Name: channel_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX channel_p_meta_idx ON public.channel_channel USING gin (private_metadata);
+
+
+--
+-- TOC entry 5250 (class 1259 OID 21945)
+-- Name: checklinedisc_promotion_rule_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checklinedisc_promotion_rule_idx ON public.discount_checkoutlinediscount USING btree (promotion_rule_id);
+
+
+--
+-- TOC entry 5251 (class 1259 OID 22000)
+-- Name: checklinedisc_voucher_code_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checklinedisc_voucher_code_idx ON public.discount_checkoutlinediscount USING gin (voucher_code);
+
+
+--
+-- TOC entry 4816 (class 1259 OID 21795)
+-- Name: checkout_checkout_assigned_delivery_id_13ba46e0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_assigned_delivery_id_13ba46e0 ON public.checkout_checkout USING btree (assigned_delivery_id);
+
+
+--
+-- TOC entry 4817 (class 1259 OID 21082)
+-- Name: checkout_checkout_authorize_status_27351893; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_authorize_status_27351893 ON public.checkout_checkout USING btree (authorize_status);
+
+
+--
+-- TOC entry 4818 (class 1259 OID 21083)
+-- Name: checkout_checkout_authorize_status_27351893_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_authorize_status_27351893_like ON public.checkout_checkout USING btree (authorize_status varchar_pattern_ops);
+
+
+--
+-- TOC entry 4819 (class 1259 OID 19277)
+-- Name: checkout_checkout_channel_id_3b1a1e12; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_channel_id_3b1a1e12 ON public.checkout_checkout USING btree (channel_id);
+
+
+--
+-- TOC entry 4820 (class 1259 OID 21084)
+-- Name: checkout_checkout_charge_status_bd143b33; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_charge_status_bd143b33 ON public.checkout_checkout USING btree (charge_status);
+
+
+--
+-- TOC entry 4821 (class 1259 OID 21085)
+-- Name: checkout_checkout_charge_status_bd143b33_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_charge_status_bd143b33_like ON public.checkout_checkout USING btree (charge_status varchar_pattern_ops);
+
+
+--
+-- TOC entry 4822 (class 1259 OID 20434)
+-- Name: checkout_checkout_collection_point_id_2dfc8e33; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_collection_point_id_2dfc8e33 ON public.checkout_checkout USING btree (collection_point_id);
+
+
+--
+-- TOC entry 5000 (class 1259 OID 19176)
+-- Name: checkout_checkout_gift_cards_checkout_id_e314728d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_gift_cards_checkout_id_e314728d ON public.checkout_checkout_gift_cards USING btree (checkout_id);
+
+
+--
+-- TOC entry 5001 (class 1259 OID 19177)
+-- Name: checkout_checkout_gift_cards_giftcard_id_f5994462; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_gift_cards_giftcard_id_f5994462 ON public.checkout_checkout_gift_cards USING btree (giftcard_id);
+
+
+--
+-- TOC entry 4823 (class 1259 OID 21077)
+-- Name: checkout_checkout_last_change_dfde0b31; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkout_last_change_dfde0b31 ON public.checkout_checkout USING btree (last_change);
+
+
+--
+-- TOC entry 5355 (class 1259 OID 21792)
+-- Name: checkout_checkoutdeliver_external_shipping_method_55751488_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkoutdeliver_external_shipping_method_55751488_like ON public.checkout_checkoutdelivery USING btree (external_shipping_method_id varchar_pattern_ops);
+
+
+--
+-- TOC entry 5356 (class 1259 OID 21793)
+-- Name: checkout_checkoutdelivery_built_in_shipping_method_id_5d9ed35a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkoutdelivery_built_in_shipping_method_id_5d9ed35a ON public.checkout_checkoutdelivery USING btree (built_in_shipping_method_id);
+
+
+--
+-- TOC entry 5357 (class 1259 OID 21794)
+-- Name: checkout_checkoutdelivery_checkout_id_e9e2b6eb; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkoutdelivery_checkout_id_e9e2b6eb ON public.checkout_checkoutdelivery USING btree (checkout_id);
+
+
+--
+-- TOC entry 5358 (class 1259 OID 21791)
+-- Name: checkout_checkoutdelivery_external_shipping_method_id_55751488; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_checkoutdelivery_external_shipping_method_id_55751488 ON public.checkout_checkoutdelivery USING btree (external_shipping_method_id);
+
+
+--
+-- TOC entry 4824 (class 1259 OID 20427)
+-- Name: checkout_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_meta_idx ON public.checkout_checkout USING gin (metadata);
+
+
+--
+-- TOC entry 4825 (class 1259 OID 20426)
+-- Name: checkout_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_p_meta_idx ON public.checkout_checkout USING gin (private_metadata);
+
+
+--
+-- TOC entry 4702 (class 1259 OID 22195)
+-- Name: checkout_token_btree_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkout_token_btree_idx ON public.order_order USING btree (checkout_token);
+
+
+--
+-- TOC entry 5403 (class 1259 OID 22047)
+-- Name: checkoutdiscount_rule_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkoutdiscount_rule_idx ON public.discount_checkoutdiscount USING btree (promotion_rule_id);
+
+
+--
+-- TOC entry 5404 (class 1259 OID 22049)
+-- Name: checkoutdiscount_voucher_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkoutdiscount_voucher_idx ON public.discount_checkoutdiscount USING gin (voucher_code);
+
+
+--
+-- TOC entry 4833 (class 1259 OID 21046)
+-- Name: checkoutline_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkoutline_meta_idx ON public.checkout_checkoutline USING gin (metadata);
+
+
+--
+-- TOC entry 4834 (class 1259 OID 21045)
+-- Name: checkoutline_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkoutline_p_meta_idx ON public.checkout_checkoutline USING gin (private_metadata);
+
+
+--
+-- TOC entry 5248 (class 1259 OID 21071)
+-- Name: checkoutmetadata_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkoutmetadata_meta_idx ON public.checkout_checkoutmetadata USING gin (metadata);
+
+
+--
+-- TOC entry 5249 (class 1259 OID 21070)
+-- Name: checkoutmetadata_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX checkoutmetadata_p_meta_idx ON public.checkout_checkoutmetadata USING gin (private_metadata);
+
+
+--
+-- TOC entry 4925 (class 1259 OID 21590)
+-- Name: click_and_collect_option_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX click_and_collect_option_idx ON public.warehouse_warehouse USING btree (click_and_collect_option);
+
+
+--
+-- TOC entry 4582 (class 1259 OID 19759)
+-- Name: collection_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX collection_meta_idx ON public.product_collection USING gin (metadata);
+
+
+--
+-- TOC entry 4583 (class 1259 OID 19758)
+-- Name: collection_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX collection_p_meta_idx ON public.product_collection USING gin (private_metadata);
+
+
+--
+-- TOC entry 4584 (class 1259 OID 20149)
+-- Name: collection_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX collection_search_gin ON public.product_collection USING gin (name public.gin_trgm_ops, slug public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5363 (class 1259 OID 21837)
+-- Name: core_eventdelivery_payload_id_34de9fbd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX core_eventdelivery_payload_id_34de9fbd ON public.core_eventdelivery USING btree (payload_id);
+
+
+--
+-- TOC entry 5366 (class 1259 OID 21838)
+-- Name: core_eventdelivery_webhook_id_1ff668bb; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX core_eventdelivery_webhook_id_1ff668bb ON public.core_eventdelivery USING btree (webhook_id);
+
+
+--
+-- TOC entry 5369 (class 1259 OID 21836)
+-- Name: core_eventdeliveryattempt_delivery_id_278cb539; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX core_eventdeliveryattempt_delivery_id_278cb539 ON public.core_eventdeliveryattempt USING btree (delivery_id);
+
+
+--
+-- TOC entry 5376 (class 1259 OID 21916)
+-- Name: csv_exportevent_app_id_8637fcc5; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX csv_exportevent_app_id_8637fcc5 ON public.csv_exportevent USING btree (app_id);
+
+
+--
+-- TOC entry 5377 (class 1259 OID 21917)
+-- Name: csv_exportevent_export_file_id_35f6c448; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX csv_exportevent_export_file_id_35f6c448 ON public.csv_exportevent USING btree (export_file_id);
+
+
+--
+-- TOC entry 5380 (class 1259 OID 21918)
+-- Name: csv_exportevent_user_id_6111f193; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX csv_exportevent_user_id_6111f193 ON public.csv_exportevent USING btree (user_id);
+
+
+--
+-- TOC entry 5372 (class 1259 OID 21899)
+-- Name: csv_exportfile_app_id_bc900999; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX csv_exportfile_app_id_bc900999 ON public.csv_exportfile USING btree (app_id);
+
+
+--
+-- TOC entry 5375 (class 1259 OID 21900)
+-- Name: csv_exportfile_user_id_2c9071e6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX csv_exportfile_user_id_2c9071e6 ON public.csv_exportfile USING btree (user_id);
+
+
+--
+-- TOC entry 4867 (class 1259 OID 19761)
+-- Name: digitalcontent_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX digitalcontent_meta_idx ON public.product_digitalcontent USING gin (metadata);
+
+
+--
+-- TOC entry 4868 (class 1259 OID 19760)
+-- Name: digitalcontent_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX digitalcontent_p_meta_idx ON public.product_digitalcontent USING gin (private_metadata);
+
+
+--
+-- TOC entry 5405 (class 1259 OID 22048)
+-- Name: discount_ch_name_64e096_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_ch_name_64e096_gin ON public.discount_checkoutdiscount USING gin (name, translated_name);
+
+
+--
+-- TOC entry 5408 (class 1259 OID 22070)
+-- Name: discount_checkoutdiscount_checkout_id_e5063abc; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_checkoutdiscount_checkout_id_e5063abc ON public.discount_checkoutdiscount USING btree (checkout_id);
+
+
+--
+-- TOC entry 5409 (class 1259 OID 22069)
+-- Name: discount_checkoutdiscount_created_at_c8166ad7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_checkoutdiscount_created_at_c8166ad7 ON public.discount_checkoutdiscount USING btree (created_at);
+
+
+--
+-- TOC entry 5412 (class 1259 OID 22071)
+-- Name: discount_checkoutdiscount_voucher_id_1ef32adb; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_checkoutdiscount_voucher_id_1ef32adb ON public.discount_checkoutdiscount USING btree (voucher_id);
+
+
+--
+-- TOC entry 5252 (class 1259 OID 21121)
+-- Name: discount_checkoutlinediscount_created_at_000ed677; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_checkoutlinediscount_created_at_000ed677 ON public.discount_checkoutlinediscount USING btree (created_at);
+
+
+--
+-- TOC entry 5253 (class 1259 OID 21122)
+-- Name: discount_checkoutlinediscount_line_id_b93245a9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_checkoutlinediscount_line_id_b93245a9 ON public.discount_checkoutlinediscount USING btree (line_id);
+
+
+--
+-- TOC entry 5256 (class 1259 OID 21124)
+-- Name: discount_checkoutlinediscount_voucher_id_66a61d93; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_checkoutlinediscount_voucher_id_66a61d93 ON public.discount_checkoutlinediscount USING btree (voucher_id);
+
+
+--
+-- TOC entry 5130 (class 1259 OID 20150)
+-- Name: discount_or_name_d16858_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_or_name_d16858_gin ON public.discount_orderdiscount USING gin (name, translated_name);
+
+
+--
+-- TOC entry 5131 (class 1259 OID 21096)
+-- Name: discount_orderdiscount_created_at_8ee20efc; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_orderdiscount_created_at_8ee20efc ON public.discount_orderdiscount USING btree (created_at);
+
+
+--
+-- TOC entry 5134 (class 1259 OID 21022)
+-- Name: discount_orderdiscount_order_token_id_2e6b263a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_orderdiscount_order_token_id_2e6b263a ON public.discount_orderdiscount USING btree (order_id);
+
+
+--
+-- TOC entry 5137 (class 1259 OID 21105)
+-- Name: discount_orderdiscount_voucher_id_10f0a1db; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_orderdiscount_voucher_id_10f0a1db ON public.discount_orderdiscount USING btree (voucher_id);
+
+
+--
+-- TOC entry 5278 (class 1259 OID 21230)
+-- Name: discount_orderlinediscount_created_at_acd29d5a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_orderlinediscount_created_at_acd29d5a ON public.discount_orderlinediscount USING btree (created_at);
+
+
+--
+-- TOC entry 5279 (class 1259 OID 21231)
+-- Name: discount_orderlinediscount_line_id_045244c7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_orderlinediscount_line_id_045244c7 ON public.discount_orderlinediscount USING btree (line_id);
+
+
+--
+-- TOC entry 5282 (class 1259 OID 21233)
+-- Name: discount_orderlinediscount_voucher_id_07e8fb8a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_orderlinediscount_voucher_id_07e8fb8a ON public.discount_orderlinediscount USING btree (voucher_id);
+
+
+--
+-- TOC entry 5259 (class 1259 OID 21188)
+-- Name: discount_promotion_created_at_8775e81a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotion_created_at_8775e81a ON public.discount_promotion USING btree (created_at);
+
+
+--
+-- TOC entry 5264 (class 1259 OID 21189)
+-- Name: discount_promotion_updated_at_680bf304; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotion_updated_at_680bf304 ON public.discount_promotion USING btree (updated_at);
+
+
+--
+-- TOC entry 5385 (class 1259 OID 21973)
+-- Name: discount_promotionevent_app_id_bf6964c4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionevent_app_id_bf6964c4 ON public.discount_promotionevent USING btree (app_id);
+
+
+--
+-- TOC entry 5386 (class 1259 OID 21972)
+-- Name: discount_promotionevent_date_37b2d832; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionevent_date_37b2d832 ON public.discount_promotionevent USING btree (date);
+
+
+--
+-- TOC entry 5389 (class 1259 OID 21974)
+-- Name: discount_promotionevent_promotion_id_df51584a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionevent_promotion_id_df51584a ON public.discount_promotionevent USING btree (promotion_id);
+
+
+--
+-- TOC entry 5390 (class 1259 OID 21975)
+-- Name: discount_promotionevent_user_id_935d264f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionevent_user_id_935d264f ON public.discount_promotionevent USING btree (user_id);
+
+
+--
+-- TOC entry 5274 (class 1259 OID 21209)
+-- Name: discount_promotionrule_channels_channel_id_698c2436; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_channels_channel_id_698c2436 ON public.discount_promotionrule_channels USING btree (channel_id);
+
+
+--
+-- TOC entry 5277 (class 1259 OID 21208)
+-- Name: discount_promotionrule_channels_promotionrule_id_878da3b9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_channels_promotionrule_id_878da3b9 ON public.discount_promotionrule_channels USING btree (promotionrule_id);
+
+
+--
+-- TOC entry 5417 (class 1259 OID 22091)
+-- Name: discount_promotionrule_gifts_productvariant_id_5409d0a9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_gifts_productvariant_id_5409d0a9 ON public.discount_promotionrule_gifts USING btree (productvariant_id);
+
+
+--
+-- TOC entry 5418 (class 1259 OID 22090)
+-- Name: discount_promotionrule_gifts_promotionrule_id_d56c403e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_gifts_promotionrule_id_d56c403e ON public.discount_promotionrule_gifts USING btree (promotionrule_id);
+
+
+--
+-- TOC entry 5271 (class 1259 OID 21195)
+-- Name: discount_promotionrule_promotion_id_6deaa086; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_promotion_id_6deaa086 ON public.discount_promotionrule USING btree (promotion_id);
+
+
+--
+-- TOC entry 5401 (class 1259 OID 22035)
+-- Name: discount_promotionrule_variants_productvariant_id_e715ba55; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_variants_productvariant_id_e715ba55 ON public.discount_promotionrule_variants USING btree (productvariant_id);
+
+
+--
+-- TOC entry 5402 (class 1259 OID 22034)
+-- Name: discount_promotionrule_variants_promotionrule_id_d16c1004; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionrule_variants_promotionrule_id_d16c1004 ON public.discount_promotionrule_variants USING btree (promotionrule_id);
+
+
+--
+-- TOC entry 5296 (class 1259 OID 21249)
+-- Name: discount_promotionruletranslation_promotion_rule_id_e2ab38d7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotionruletranslation_promotion_rule_id_e2ab38d7 ON public.discount_promotionruletranslation USING btree (promotion_rule_id);
+
+
+--
+-- TOC entry 5291 (class 1259 OID 21241)
+-- Name: discount_promotiontranslation_promotion_id_bc72ea07; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_promotiontranslation_promotion_id_bc72ea07 ON public.discount_promotiontranslation USING btree (promotion_id);
+
+
+--
+-- TOC entry 4972 (class 1259 OID 19033)
+-- Name: discount_voucher_categories_category_id_fc9d044a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_categories_category_id_fc9d044a ON public.discount_voucher_categories USING btree (category_id);
+
+
+--
+-- TOC entry 4975 (class 1259 OID 19032)
+-- Name: discount_voucher_categories_voucher_id_19a56338; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_categories_voucher_id_19a56338 ON public.discount_voucher_categories USING btree (voucher_id);
+
+
+--
+-- TOC entry 4978 (class 1259 OID 19047)
+-- Name: discount_voucher_collections_collection_id_b9de6b54; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_collections_collection_id_b9de6b54 ON public.discount_voucher_collections USING btree (collection_id);
+
+
+--
+-- TOC entry 4981 (class 1259 OID 19046)
+-- Name: discount_voucher_collections_voucher_id_4ce1fde3; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_collections_voucher_id_4ce1fde3 ON public.discount_voucher_collections USING btree (voucher_id);
+
+
+--
+-- TOC entry 4984 (class 1259 OID 19061)
+-- Name: discount_voucher_products_product_id_4a3131ff; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_products_product_id_4a3131ff ON public.discount_voucher_products USING btree (product_id);
+
+
+--
+-- TOC entry 4985 (class 1259 OID 19060)
+-- Name: discount_voucher_products_voucher_id_8a2e6c3a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_products_voucher_id_8a2e6c3a ON public.discount_voucher_products USING btree (voucher_id);
+
+
+--
+-- TOC entry 5156 (class 1259 OID 20201)
+-- Name: discount_voucher_variants_productvariant_id_dcab0bb4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_variants_productvariant_id_dcab0bb4 ON public.discount_voucher_variants USING btree (productvariant_id);
+
+
+--
+-- TOC entry 5157 (class 1259 OID 20200)
+-- Name: discount_voucher_variants_voucher_id_40d96698; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucher_variants_voucher_id_40d96698 ON public.discount_voucher_variants USING btree (voucher_id);
+
+
+--
+-- TOC entry 5126 (class 1259 OID 19972)
+-- Name: discount_voucherchannellisting_channel_id_09f3ed34; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucherchannellisting_channel_id_09f3ed34 ON public.discount_voucherchannellisting USING btree (channel_id);
+
+
+--
+-- TOC entry 5129 (class 1259 OID 19973)
+-- Name: discount_voucherchannellisting_voucher_id_7963fcbd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_voucherchannellisting_voucher_id_7963fcbd ON public.discount_voucherchannellisting USING btree (voucher_id);
+
+
+--
+-- TOC entry 5391 (class 1259 OID 21991)
+-- Name: discount_vouchercode_code_8ba04be7_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_vouchercode_code_8ba04be7_like ON public.discount_vouchercode USING btree (code varchar_pattern_ops);
+
+
+--
+-- TOC entry 4992 (class 1259 OID 19075)
+-- Name: discount_vouchertranslation_voucher_id_288246a9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX discount_vouchertranslation_voucher_id_288246a9 ON public.discount_vouchertranslation USING btree (voucher_id);
+
+
+--
+-- TOC entry 5423 (class 1259 OID 22184)
+-- Name: django_celery_beat_periodictask_clocked_id_47a69f82; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX django_celery_beat_periodictask_clocked_id_47a69f82 ON public.django_celery_beat_periodictask USING btree (clocked_id);
+
+
+--
+-- TOC entry 5424 (class 1259 OID 22151)
+-- Name: django_celery_beat_periodictask_crontab_id_d3cba168; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX django_celery_beat_periodictask_crontab_id_d3cba168 ON public.django_celery_beat_periodictask USING btree (crontab_id);
+
+
+--
+-- TOC entry 5425 (class 1259 OID 22152)
+-- Name: django_celery_beat_periodictask_interval_id_a8ca27da; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX django_celery_beat_periodictask_interval_id_a8ca27da ON public.django_celery_beat_periodictask USING btree (interval_id);
+
+
+--
+-- TOC entry 5426 (class 1259 OID 22150)
+-- Name: django_celery_beat_periodictask_name_265a36b7_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX django_celery_beat_periodictask_name_265a36b7_like ON public.django_celery_beat_periodictask USING btree (name varchar_pattern_ops);
+
+
+--
+-- TOC entry 5431 (class 1259 OID 22164)
+-- Name: django_celery_beat_periodictask_solar_id_a87ce72c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX django_celery_beat_periodictask_solar_id_a87ce72c ON public.django_celery_beat_periodictask USING btree (solar_id);
+
+
+--
+-- TOC entry 4475 (class 1259 OID 16401)
+-- Name: django_site_domain_a2e37b91_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX django_site_domain_a2e37b91_like ON public.django_site USING btree (domain varchar_pattern_ops);
+
+
+--
+-- TOC entry 4656 (class 1259 OID 20342)
+-- Name: email_upper_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX email_upper_idx ON public.account_user USING btree (upper((email)::text));
+
+
+--
+-- TOC entry 5265 (class 1259 OID 22037)
+-- Name: end_date_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX end_date_idx ON public.discount_promotion USING btree (end_date);
+
+
+--
+-- TOC entry 5055 (class 1259 OID 22392)
+-- Name: filterable_channel_slugs_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX filterable_channel_slugs_idx ON public.webhook_webhook USING gin (filterable_channel_slugs);
+
+
+--
+-- TOC entry 4657 (class 1259 OID 20345)
+-- Name: first_name_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX first_name_gin ON public.account_user USING gin (first_name public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4748 (class 1259 OID 19994)
+-- Name: fulfillment_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX fulfillment_meta_idx ON public.order_fulfillment USING gin (metadata);
+
+
+--
+-- TOC entry 4749 (class 1259 OID 19993)
+-- Name: fulfillment_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX fulfillment_p_meta_idx ON public.order_fulfillment USING gin (private_metadata);
+
+
+--
+-- TOC entry 4750 (class 1259 OID 22294)
+-- Name: fulfillment_status_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX fulfillment_status_idx ON public.order_fulfillment USING btree (status);
+
+
+--
+-- TOC entry 5343 (class 1259 OID 21705)
+-- Name: gift_card_tag_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX gift_card_tag_search_gin ON public.giftcard_giftcardtag USING gin (name public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4949 (class 1259 OID 21663)
+-- Name: giftcard_giftcard_app_id_8d9d46f0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_app_id_8d9d46f0 ON public.giftcard_giftcard USING btree (app_id);
+
+
+--
+-- TOC entry 4950 (class 1259 OID 18904)
+-- Name: giftcard_giftcard_code_f6fb6be8_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_code_f6fb6be8_like ON public.giftcard_giftcard USING btree (code varchar_pattern_ops);
+
+
+--
+-- TOC entry 4953 (class 1259 OID 21727)
+-- Name: giftcard_giftcard_created_at_62cb921a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_created_at_62cb921a ON public.giftcard_giftcard USING btree (created_at);
+
+
+--
+-- TOC entry 4954 (class 1259 OID 21664)
+-- Name: giftcard_giftcard_created_by_id_b70093de; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_created_by_id_b70093de ON public.giftcard_giftcard USING btree (created_by_id);
+
+
+--
+-- TOC entry 4955 (class 1259 OID 21690)
+-- Name: giftcard_giftcard_fulfillment_line_id_f5bb8062; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_fulfillment_line_id_f5bb8062 ON public.giftcard_giftcard USING btree (fulfillment_line_id);
+
+
+--
+-- TOC entry 4958 (class 1259 OID 21665)
+-- Name: giftcard_giftcard_product_id_d4ad7ecd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_product_id_d4ad7ecd ON public.giftcard_giftcard USING btree (product_id);
+
+
+--
+-- TOC entry 5349 (class 1259 OID 21719)
+-- Name: giftcard_giftcard_tags_giftcard_id_4e7e8444; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_tags_giftcard_id_4e7e8444 ON public.giftcard_giftcard_tags USING btree (giftcard_id);
+
+
+--
+-- TOC entry 5352 (class 1259 OID 21720)
+-- Name: giftcard_giftcard_tags_giftcardtag_id_8d425074; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_tags_giftcardtag_id_8d425074 ON public.giftcard_giftcard_tags USING btree (giftcardtag_id);
+
+
+--
+-- TOC entry 4959 (class 1259 OID 21666)
+-- Name: giftcard_giftcard_used_by_id_4e019509; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcard_used_by_id_4e019509 ON public.giftcard_giftcard USING btree (used_by_id);
+
+
+--
+-- TOC entry 5337 (class 1259 OID 21682)
+-- Name: giftcard_giftcardevent_app_id_9e107653; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcardevent_app_id_9e107653 ON public.giftcard_giftcardevent USING btree (app_id);
+
+
+--
+-- TOC entry 5338 (class 1259 OID 21683)
+-- Name: giftcard_giftcardevent_gift_card_id_28f4a30a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcardevent_gift_card_id_28f4a30a ON public.giftcard_giftcardevent USING btree (gift_card_id);
+
+
+--
+-- TOC entry 5339 (class 1259 OID 21726)
+-- Name: giftcard_giftcardevent_order_id_a934cb10; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcardevent_order_id_a934cb10 ON public.giftcard_giftcardevent USING btree (order_id);
+
+
+--
+-- TOC entry 5342 (class 1259 OID 21684)
+-- Name: giftcard_giftcardevent_user_id_6b906b4a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcardevent_user_id_6b906b4a ON public.giftcard_giftcardevent USING btree (user_id);
+
+
+--
+-- TOC entry 5344 (class 1259 OID 21706)
+-- Name: giftcard_giftcardtag_name_215cd989_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_giftcardtag_name_215cd989_like ON public.giftcard_giftcardtag USING btree (name varchar_pattern_ops);
+
+
+--
+-- TOC entry 4960 (class 1259 OID 21729)
+-- Name: giftcard_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_meta_idx ON public.giftcard_giftcard USING gin (metadata);
+
+
+--
+-- TOC entry 4961 (class 1259 OID 21728)
+-- Name: giftcard_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_p_meta_idx ON public.giftcard_giftcard USING gin (private_metadata);
+
+
+--
+-- TOC entry 4962 (class 1259 OID 21732)
+-- Name: giftcard_tsearch; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX giftcard_tsearch ON public.giftcard_giftcard USING gin (search_vector);
+
+
+--
+-- TOC entry 4826 (class 1259 OID 21796)
+-- Name: idx_checkout_created_at; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_checkout_created_at ON public.checkout_checkout USING btree (created_at);
+
+
+--
+-- TOC entry 4703 (class 1259 OID 21943)
+-- Name: idx_order_created_at; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_order_created_at ON public.order_order USING btree (created_at);
+
+
+--
+-- TOC entry 5458 (class 1259 OID 48137)
+-- Name: idx_product_details_id; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE UNIQUE INDEX idx_product_details_id ON public.product_details_view USING btree (id);
+
+
+--
+-- TOC entry 5459 (class 1259 OID 48138)
+-- Name: idx_product_details_slug; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_product_details_slug ON public.product_details_view USING btree (slug);
+
+
+--
+-- TOC entry 5453 (class 1259 OID 48100)
+-- Name: idx_products_search_attrs; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_products_search_attrs ON public.products_search_view USING gin (dynamic_attributes);
+
+
+--
+-- TOC entry 5454 (class 1259 OID 48101)
+-- Name: idx_products_search_created; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_products_search_created ON public.products_search_view USING btree (created_at DESC, id);
+
+
+--
+-- TOC entry 5455 (class 1259 OID 48098)
+-- Name: idx_products_search_id; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE UNIQUE INDEX idx_products_search_id ON public.products_search_view USING btree (id);
+
+
+--
+-- TOC entry 5456 (class 1259 OID 48102)
+-- Name: idx_products_search_price; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_products_search_price ON public.products_search_view USING btree (min_price, max_price);
+
+
+--
+-- TOC entry 5457 (class 1259 OID 48099)
+-- Name: idx_products_search_search; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_products_search_search ON public.products_search_view USING gin (search_vector);
+
+
+--
+-- TOC entry 4658 (class 1259 OID 20347)
+-- Name: idx_user_full_name; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX idx_user_full_name ON public.account_user USING gin (((((first_name)::text || ' '::text) || (last_name)::text)) public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5140 (class 1259 OID 22244)
+-- Name: invoice_created_at_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_created_at_idx ON public.invoice_invoice USING btree (created_at);
+
+
+--
+-- TOC entry 5141 (class 1259 OID 22220)
+-- Name: invoice_invoice_order_token_id_d2755b86; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_invoice_order_token_id_d2755b86 ON public.invoice_invoice USING btree (order_id);
+
+
+--
+-- TOC entry 5146 (class 1259 OID 20135)
+-- Name: invoice_invoiceevent_app_id_eb92fa41; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_invoiceevent_app_id_eb92fa41 ON public.invoice_invoiceevent USING btree (app_id);
+
+
+--
+-- TOC entry 5147 (class 1259 OID 20125)
+-- Name: invoice_invoiceevent_invoice_id_de0632ca; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_invoiceevent_invoice_id_de0632ca ON public.invoice_invoiceevent USING btree (invoice_id);
+
+
+--
+-- TOC entry 5148 (class 1259 OID 22226)
+-- Name: invoice_invoiceevent_order_token_id_acbb2c92; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_invoiceevent_order_token_id_acbb2c92 ON public.invoice_invoiceevent USING btree (order_id);
+
+
+--
+-- TOC entry 5151 (class 1259 OID 20127)
+-- Name: invoice_invoiceevent_user_id_cd599b8d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_invoiceevent_user_id_cd599b8d ON public.invoice_invoiceevent USING btree (user_id);
+
+
+--
+-- TOC entry 5144 (class 1259 OID 20129)
+-- Name: invoice_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_meta_idx ON public.invoice_invoice USING gin (metadata);
+
+
+--
+-- TOC entry 5145 (class 1259 OID 20128)
+-- Name: invoice_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX invoice_p_meta_idx ON public.invoice_invoice USING gin (private_metadata);
+
+
+--
+-- TOC entry 4659 (class 1259 OID 20346)
+-- Name: last_name_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX last_name_gin ON public.account_user USING gin (last_name public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4704 (class 1259 OID 22295)
+-- Name: lines_count_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX lines_count_idx ON public.order_order USING btree (lines_count);
+
+
+--
+-- TOC entry 4602 (class 1259 OID 22267)
+-- Name: menu_menu_slug_98939c4e_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menu_slug_98939c4e_like ON public.menu_menu USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4607 (class 1259 OID 17521)
+-- Name: menu_menuitem_category_id_af353a3b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_category_id_af353a3b ON public.menu_menuitem USING btree (category_id);
+
+
+--
+-- TOC entry 4608 (class 1259 OID 17522)
+-- Name: menu_menuitem_collection_id_b913b19e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_collection_id_b913b19e ON public.menu_menuitem USING btree (collection_id);
+
+
+--
+-- TOC entry 4609 (class 1259 OID 17523)
+-- Name: menu_menuitem_menu_id_f466b139; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_menu_id_f466b139 ON public.menu_menuitem USING btree (menu_id);
+
+
+--
+-- TOC entry 4610 (class 1259 OID 17524)
+-- Name: menu_menuitem_page_id_a0c8f92d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_page_id_a0c8f92d ON public.menu_menuitem USING btree (page_id);
+
+
+--
+-- TOC entry 4611 (class 1259 OID 17525)
+-- Name: menu_menuitem_parent_id_439f55a5; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_parent_id_439f55a5 ON public.menu_menuitem USING btree (parent_id);
+
+
+--
+-- TOC entry 4614 (class 1259 OID 22246)
+-- Name: menu_menuitem_sort_order_f96ed184; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_sort_order_f96ed184 ON public.menu_menuitem USING btree (sort_order);
+
+
+--
+-- TOC entry 4615 (class 1259 OID 17519)
+-- Name: menu_menuitem_tree_id_0d2e9c9a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_tree_id_0d2e9c9a ON public.menu_menuitem USING btree (tree_id);
+
+
+--
+-- TOC entry 4616 (class 1259 OID 22284)
+-- Name: menu_menuitem_tree_id_lft_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitem_tree_id_lft_idx ON public.menu_menuitem USING btree (tree_id, lft);
+
+
+--
+-- TOC entry 5442 (class 1259 OID 22263)
+-- Name: menu_menuitemtranslation_menu_item_id_3445926c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_menuitemtranslation_menu_item_id_3445926c ON public.menu_menuitemtranslation USING btree (menu_item_id);
+
+
+--
+-- TOC entry 4605 (class 1259 OID 22275)
+-- Name: menu_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_meta_idx ON public.menu_menu USING gin (metadata);
+
+
+--
+-- TOC entry 4606 (class 1259 OID 22274)
+-- Name: menu_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menu_p_meta_idx ON public.menu_menu USING gin (private_metadata);
+
+
+--
+-- TOC entry 4617 (class 1259 OID 22277)
+-- Name: menuitem_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menuitem_meta_idx ON public.menu_menuitem USING gin (metadata);
+
+
+--
+-- TOC entry 4618 (class 1259 OID 22276)
+-- Name: menuitem_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX menuitem_p_meta_idx ON public.menu_menuitem USING gin (private_metadata);
+
+
+--
+-- TOC entry 4705 (class 1259 OID 20029)
+-- Name: order_email_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_email_search_gin ON public.order_order USING gin (user_email public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4751 (class 1259 OID 20369)
+-- Name: order_fulfillment_order_token_id_9cb8226d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_fulfillment_order_token_id_9cb8226d ON public.order_fulfillment USING btree (order_id);
+
+
+--
+-- TOC entry 4754 (class 1259 OID 17994)
+-- Name: order_fulfillmentline_fulfillment_id_68f3291d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_fulfillmentline_fulfillment_id_68f3291d ON public.order_fulfillmentline USING btree (fulfillment_id);
+
+
+--
+-- TOC entry 4755 (class 1259 OID 20942)
+-- Name: order_fulfillmentline_order_line_token_id_5d3adfcf; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_fulfillmentline_order_line_token_id_5d3adfcf ON public.order_fulfillmentline USING btree (order_line_id);
+
+
+--
+-- TOC entry 4758 (class 1259 OID 18976)
+-- Name: order_fulfillmentline_stock_id_da5a99fe; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_fulfillmentline_stock_id_da5a99fe ON public.order_fulfillmentline USING btree (stock_id);
+
+
+--
+-- TOC entry 4706 (class 1259 OID 19996)
+-- Name: order_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_meta_idx ON public.order_order USING gin (metadata);
+
+
+--
+-- TOC entry 4707 (class 1259 OID 20958)
+-- Name: order_order_authorize_status_3d7fd7b0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_authorize_status_3d7fd7b0 ON public.order_order USING btree (authorize_status);
+
+
+--
+-- TOC entry 4708 (class 1259 OID 20959)
+-- Name: order_order_authorize_status_3d7fd7b0_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_authorize_status_3d7fd7b0_like ON public.order_order USING btree (authorize_status varchar_pattern_ops);
+
+
+--
+-- TOC entry 4709 (class 1259 OID 17786)
+-- Name: order_order_billing_address_id_8fe537cf; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_billing_address_id_8fe537cf ON public.order_order USING btree (billing_address_id);
+
+
+--
+-- TOC entry 4710 (class 1259 OID 19904)
+-- Name: order_order_channel_id_4dacf8a4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_channel_id_4dacf8a4 ON public.order_order USING btree (channel_id);
+
+
+--
+-- TOC entry 4711 (class 1259 OID 20960)
+-- Name: order_order_charge_status_d96729ef; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_charge_status_d96729ef ON public.order_order USING btree (charge_status);
+
+
+--
+-- TOC entry 4712 (class 1259 OID 20961)
+-- Name: order_order_charge_status_d96729ef_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_charge_status_d96729ef_like ON public.order_order USING btree (charge_status varchar_pattern_ops);
+
+
+--
+-- TOC entry 4713 (class 1259 OID 20026)
+-- Name: order_order_collection_point_id_0762767b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_collection_point_id_0762767b ON public.order_order USING btree (collection_point_id);
+
+
+--
+-- TOC entry 4714 (class 1259 OID 20989)
+-- Name: order_order_external_reference_8badbaae_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_external_reference_8badbaae_like ON public.order_order USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4963 (class 1259 OID 18925)
+-- Name: order_order_gift_cards_giftcard_id_f6844926; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_gift_cards_giftcard_id_f6844926 ON public.order_order_gift_cards USING btree (giftcard_id);
+
+
+--
+-- TOC entry 4719 (class 1259 OID 20387)
+-- Name: order_order_original_token_id_f061b357; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_original_token_id_f061b357 ON public.order_order USING btree (original_id);
+
+
+--
+-- TOC entry 4720 (class 1259 OID 17787)
+-- Name: order_order_shipping_address_id_57e64931; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_shipping_address_id_57e64931 ON public.order_order USING btree (shipping_address_id);
+
+
+--
+-- TOC entry 4721 (class 1259 OID 18012)
+-- Name: order_order_shipping_method_id_2a742834; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_shipping_method_id_2a742834 ON public.order_order USING btree (shipping_method_id);
+
+
+--
+-- TOC entry 4722 (class 1259 OID 20985)
+-- Name: order_order_shipping_tax_class_id_ec0a5734; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_shipping_tax_class_id_ec0a5734 ON public.order_order USING btree (shipping_tax_class_id);
+
+
+--
+-- TOC entry 4801 (class 1259 OID 22194)
+-- Name: order_order_type_37fa0c_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_type_37fa0c_idx ON public.order_orderevent USING btree (type);
+
+
+--
+-- TOC entry 4725 (class 1259 OID 20030)
+-- Name: order_order_updated_at_6d31c2bd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_updated_at_6d31c2bd ON public.order_order USING btree (updated_at);
+
+
+--
+-- TOC entry 4726 (class 1259 OID 17788)
+-- Name: order_order_user_id_7cf9bc2b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_user_id_7cf9bc2b ON public.order_order USING btree (user_id);
+
+
+--
+-- TOC entry 4727 (class 1259 OID 17921)
+-- Name: order_order_voucher_id_0748ca22; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_order_voucher_id_0748ca22 ON public.order_order USING btree (voucher_id);
+
+
+--
+-- TOC entry 4802 (class 1259 OID 20014)
+-- Name: order_orderevent_app_id_2d642e9c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderevent_app_id_2d642e9c ON public.order_orderevent USING btree (app_id);
+
+
+--
+-- TOC entry 4803 (class 1259 OID 22299)
+-- Name: order_orderevent_date_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderevent_date_idx ON public.order_orderevent USING btree (date);
+
+
+--
+-- TOC entry 4804 (class 1259 OID 20375)
+-- Name: order_orderevent_order_token_id_56352b3d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderevent_order_token_id_56352b3d ON public.order_orderevent USING btree (order_id);
+
+
+--
+-- TOC entry 4807 (class 1259 OID 21942)
+-- Name: order_orderevent_related_id_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderevent_related_id_idx ON public.order_orderevent USING btree (related_id);
+
+
+--
+-- TOC entry 4808 (class 1259 OID 18169)
+-- Name: order_orderevent_user_id_1056ac9c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderevent_user_id_1056ac9c ON public.order_orderevent USING btree (user_id);
+
+
+--
+-- TOC entry 5236 (class 1259 OID 21014)
+-- Name: order_ordergrantedrefund_app_id_38ac1ecf; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefund_app_id_38ac1ecf ON public.order_ordergrantedrefund USING btree (app_id);
+
+
+--
+-- TOC entry 5237 (class 1259 OID 21015)
+-- Name: order_ordergrantedrefund_order_id_2905d3e7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefund_order_id_2905d3e7 ON public.order_ordergrantedrefund USING btree (order_id);
+
+
+--
+-- TOC entry 5240 (class 1259 OID 22306)
+-- Name: order_ordergrantedrefund_reason_reference_id_d5e34bac; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefund_reason_reference_id_d5e34bac ON public.order_ordergrantedrefund USING btree (reason_reference_id);
+
+
+--
+-- TOC entry 5241 (class 1259 OID 22203)
+-- Name: order_ordergrantedrefund_transaction_item_id_13928191; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefund_transaction_item_id_13928191 ON public.order_ordergrantedrefund USING btree (transaction_item_id);
+
+
+--
+-- TOC entry 5242 (class 1259 OID 21013)
+-- Name: order_ordergrantedrefund_updated_at_3aa80ec9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefund_updated_at_3aa80ec9 ON public.order_ordergrantedrefund USING btree (updated_at);
+
+
+--
+-- TOC entry 5243 (class 1259 OID 21016)
+-- Name: order_ordergrantedrefund_user_id_f344f8ec; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefund_user_id_f344f8ec ON public.order_ordergrantedrefund USING btree (user_id);
+
+
+--
+-- TOC entry 5381 (class 1259 OID 21940)
+-- Name: order_ordergrantedrefundline_granted_refund_id_cd1bb9f6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefundline_granted_refund_id_cd1bb9f6 ON public.order_ordergrantedrefundline USING btree (granted_refund_id);
+
+
+--
+-- TOC entry 5382 (class 1259 OID 21941)
+-- Name: order_ordergrantedrefundline_order_line_id_c2b8e4af; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_ordergrantedrefundline_order_line_id_c2b8e4af ON public.order_ordergrantedrefundline USING btree (order_line_id);
+
+
+--
+-- TOC entry 4738 (class 1259 OID 20381)
+-- Name: order_orderline_order_token_id_c8d256ee; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderline_order_token_id_c8d256ee ON public.order_orderline USING btree (order_id);
+
+
+--
+-- TOC entry 4739 (class 1259 OID 20986)
+-- Name: order_orderline_tax_class_id_bc719d4f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderline_tax_class_id_bc719d4f ON public.order_orderline USING btree (tax_class_id);
+
+
+--
+-- TOC entry 4742 (class 1259 OID 18028)
+-- Name: order_orderline_variant_id_866774cb; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_orderline_variant_id_866774cb ON public.order_orderline USING btree (variant_id);
+
+
+--
+-- TOC entry 4728 (class 1259 OID 19995)
+-- Name: order_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_p_meta_idx ON public.order_order USING gin (private_metadata);
+
+
+--
+-- TOC entry 4729 (class 1259 OID 20028)
+-- Name: order_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_search_gin ON public.order_order USING gin (search_document public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4730 (class 1259 OID 22300)
+-- Name: order_status_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_status_idx ON public.order_order USING btree (status);
+
+
+--
+-- TOC entry 4731 (class 1259 OID 22296)
+-- Name: order_totalgrossamount_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_totalgrossamount_idx ON public.order_order USING btree (total_gross_amount);
+
+
+--
+-- TOC entry 4732 (class 1259 OID 22297)
+-- Name: order_totalnetamount_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_totalnetamount_idx ON public.order_order USING btree (total_net_amount);
+
+
+--
+-- TOC entry 4733 (class 1259 OID 20962)
+-- Name: order_tsearch; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_tsearch ON public.order_order USING gin (search_vector);
+
+
+--
+-- TOC entry 4734 (class 1259 OID 22186)
+-- Name: order_user_email_user_id_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_user_email_user_id_idx ON public.order_order USING gin (user_email, user_id);
+
+
+--
+-- TOC entry 4660 (class 1259 OID 20239)
+-- Name: order_user_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_user_search_gin ON public.account_user USING gin (email public.gin_trgm_ops, first_name public.gin_trgm_ops, last_name public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4735 (class 1259 OID 21944)
+-- Name: order_voucher_code_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX order_voucher_code_idx ON public.order_order USING gin (voucher_code);
+
+
+--
+-- TOC entry 5138 (class 1259 OID 21946)
+-- Name: orderdiscount_promotion_rule_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX orderdiscount_promotion_rule_idx ON public.discount_orderdiscount USING btree (promotion_rule_id);
+
+
+--
+-- TOC entry 5139 (class 1259 OID 21999)
+-- Name: orderdiscount_voucher_code_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX orderdiscount_voucher_code_idx ON public.discount_orderdiscount USING gin (voucher_code);
+
+
+--
+-- TOC entry 4743 (class 1259 OID 20966)
+-- Name: orderline_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX orderline_meta_idx ON public.order_orderline USING gin (metadata);
+
+
+--
+-- TOC entry 4744 (class 1259 OID 20965)
+-- Name: orderline_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX orderline_p_meta_idx ON public.order_orderline USING gin (private_metadata);
+
+
+--
+-- TOC entry 5283 (class 1259 OID 21947)
+-- Name: orderlinedisc_promotion_rule_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX orderlinedisc_promotion_rule_idx ON public.discount_orderlinediscount USING btree (promotion_rule_id);
+
+
+--
+-- TOC entry 5284 (class 1259 OID 22001)
+-- Name: orderlinedisc_voucher_code_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX orderlinedisc_voucher_code_idx ON public.discount_orderlinediscount USING gin (voucher_code);
+
+
+--
+-- TOC entry 4590 (class 1259 OID 21321)
+-- Name: page_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_meta_idx ON public.page_page USING gin (metadata);
+
+
+--
+-- TOC entry 4591 (class 1259 OID 21320)
+-- Name: page_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_p_meta_idx ON public.page_page USING gin (private_metadata);
+
+
+--
+-- TOC entry 4592 (class 1259 OID 21340)
+-- Name: page_page_created_at_86e521f7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_page_created_at_86e521f7 ON public.page_page USING btree (created_at);
+
+
+--
+-- TOC entry 4593 (class 1259 OID 19640)
+-- Name: page_page_page_type_id_06acc00e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_page_page_type_id_06acc00e ON public.page_page USING btree (page_type_id);
+
+
+--
+-- TOC entry 4596 (class 1259 OID 19616)
+-- Name: page_page_slug_d6b7c8ed_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_page_slug_d6b7c8ed_like ON public.page_page USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4599 (class 1259 OID 21324)
+-- Name: page_page_title_964714_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_page_title_964714_gin ON public.page_page USING gin (title, slug);
+
+
+--
+-- TOC entry 5090 (class 1259 OID 19611)
+-- Name: page_pagetranslation_page_id_60216ef5; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_pagetranslation_page_id_60216ef5 ON public.page_pagetranslation USING btree (page_id);
+
+
+--
+-- TOC entry 5093 (class 1259 OID 21341)
+-- Name: page_pagetranslation_slug_4a090cce; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_pagetranslation_slug_4a090cce ON public.page_pagetranslation USING btree (slug);
+
+
+--
+-- TOC entry 5094 (class 1259 OID 21342)
+-- Name: page_pagetranslation_slug_4a090cce_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_pagetranslation_slug_4a090cce_like ON public.page_pagetranslation USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 5097 (class 1259 OID 21325)
+-- Name: page_pagety_name_7c1cb8_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_pagety_name_7c1cb8_gin ON public.page_pagetype USING gin (name, slug);
+
+
+--
+-- TOC entry 5100 (class 1259 OID 19639)
+-- Name: page_pagetype_slug_dc1e7a3f_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX page_pagetype_slug_dc1e7a3f_like ON public.page_pagetype USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 5103 (class 1259 OID 21323)
+-- Name: pagetype_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX pagetype_meta_idx ON public.page_pagetype USING gin (metadata);
+
+
+--
+-- TOC entry 5104 (class 1259 OID 21322)
+-- Name: pagetype_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX pagetype_p_meta_idx ON public.page_pagetype USING gin (private_metadata);
+
+
+--
+-- TOC entry 4840 (class 1259 OID 19595)
+-- Name: payment_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_meta_idx ON public.payment_payment USING gin (metadata);
+
+
+--
+-- TOC entry 5165 (class 1259 OID 22330)
+-- Name: payment_method_type_ids; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_method_type_ids ON public.payment_transactionitem USING btree (payment_method_type);
+
+
+--
+-- TOC entry 4841 (class 1259 OID 19594)
+-- Name: payment_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_p_meta_idx ON public.payment_payment USING gin (private_metadata);
+
+
+--
+-- TOC entry 4842 (class 1259 OID 20358)
+-- Name: payment_payment_order_token_id_6823f402; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_payment_order_token_id_6823f402 ON public.payment_payment USING btree (order_id);
+
+
+--
+-- TOC entry 4843 (class 1259 OID 19588)
+-- Name: payment_payment_psp_reference_720e9ba9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_payment_psp_reference_720e9ba9 ON public.payment_payment USING btree (psp_reference);
+
+
+--
+-- TOC entry 4844 (class 1259 OID 19589)
+-- Name: payment_payment_psp_reference_720e9ba9_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_payment_psp_reference_720e9ba9_like ON public.payment_payment USING btree (psp_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4845 (class 1259 OID 18319)
+-- Name: payment_paymentmethod_checkout_id_5c0aae3d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_paymentmethod_checkout_id_5c0aae3d ON public.payment_payment USING btree (checkout_id);
+
+
+--
+-- TOC entry 4848 (class 1259 OID 18326)
+-- Name: payment_transaction_payment_method_id_d35e75c1; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transaction_payment_method_id_d35e75c1 ON public.payment_transaction USING btree (payment_id);
+
+
+--
+-- TOC entry 5178 (class 1259 OID 20516)
+-- Name: payment_transactionevent_app_id_98888f6d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionevent_app_id_98888f6d ON public.payment_transactionevent USING btree (app_id);
+
+
+--
+-- TOC entry 5181 (class 1259 OID 22337)
+-- Name: payment_transactionevent_reason_reference_id_513f289f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionevent_reason_reference_id_513f289f ON public.payment_transactionevent USING btree (reason_reference_id);
+
+
+--
+-- TOC entry 5182 (class 1259 OID 22317)
+-- Name: payment_transactionevent_related_granted_refund_id_bc5e73e4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionevent_related_granted_refund_id_bc5e73e4 ON public.payment_transactionevent USING btree (related_granted_refund_id);
+
+
+--
+-- TOC entry 5183 (class 1259 OID 20471)
+-- Name: payment_transactionevent_transaction_id_381f97d4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionevent_transaction_id_381f97d4 ON public.payment_transactionevent USING btree (transaction_id);
+
+
+--
+-- TOC entry 5184 (class 1259 OID 20517)
+-- Name: payment_transactionevent_user_id_7f9244da; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionevent_user_id_7f9244da ON public.payment_transactionevent USING btree (user_id);
+
+
+--
+-- TOC entry 5166 (class 1259 OID 20518)
+-- Name: payment_transactionitem_app_id_75ae2f40; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionitem_app_id_75ae2f40 ON public.payment_transactionitem USING btree (app_id);
+
+
+--
+-- TOC entry 5167 (class 1259 OID 20464)
+-- Name: payment_transactionitem_checkout_id_bc8a405f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionitem_checkout_id_bc8a405f ON public.payment_transactionitem USING btree (checkout_id);
+
+
+--
+-- TOC entry 5168 (class 1259 OID 20465)
+-- Name: payment_transactionitem_order_id_1e36872b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionitem_order_id_1e36872b ON public.payment_transactionitem USING btree (order_id);
+
+
+--
+-- TOC entry 5173 (class 1259 OID 20519)
+-- Name: payment_transactionitem_user_id_780fab59; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX payment_transactionitem_user_id_780fab59 ON public.payment_transactionitem USING btree (user_id);
+
+
+--
+-- TOC entry 4636 (class 1259 OID 17618)
+-- Name: permission_permission_content_type_id_e526e8f2; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX permission_permission_content_type_id_e526e8f2 ON public.permission_permission USING btree (content_type_id);
+
+
+--
+-- TOC entry 5206 (class 1259 OID 20617)
+-- Name: plugins_emailtemplate_plugin_configuration_id_9abac2f2; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX plugins_emailtemplate_plugin_configuration_id_9abac2f2 ON public.plugins_emailtemplate USING btree (plugin_configuration_id);
+
+
+--
+-- TOC entry 5064 (class 1259 OID 20603)
+-- Name: plugins_pluginconfiguration_channel_id_c880e95c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX plugins_pluginconfiguration_channel_id_c880e95c ON public.plugins_pluginconfiguration USING btree (channel_id);
+
+
+--
+-- TOC entry 4896 (class 1259 OID 18699)
+-- Name: product_assignedvariantattribute_assignment_id_8fdbffe8; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_assignedvariantattribute_assignment_id_8fdbffe8 ON public.attribute_assignedvariantattribute USING btree (assignment_id);
+
+
+--
+-- TOC entry 4899 (class 1259 OID 18698)
+-- Name: product_assignedvariantattribute_variant_id_27483e6a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_assignedvariantattribute_variant_id_27483e6a ON public.attribute_assignedvariantattribute USING btree (variant_id);
+
+
+--
+-- TOC entry 4546 (class 1259 OID 18857)
+-- Name: product_attribute_slug_a2ba35f2_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attribute_slug_a2ba35f2_like ON public.attribute_attribute USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4761 (class 1259 OID 18098)
+-- Name: product_attributechoiceval_attribute_choice_value_id_71c4c0a7; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributechoiceval_attribute_choice_value_id_71c4c0a7 ON public.attribute_attributevaluetranslation USING btree (attribute_value_id);
+
+
+--
+-- TOC entry 4498 (class 1259 OID 16604)
+-- Name: product_attributechoicevalue_attribute_id_c28c6c92; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributechoicevalue_attribute_id_c28c6c92 ON public.attribute_attributevalue USING btree (attribute_id);
+
+
+--
+-- TOC entry 4501 (class 1259 OID 18860)
+-- Name: product_attributechoicevalue_slug_e0d2d25b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributechoicevalue_slug_e0d2d25b ON public.attribute_attributevalue USING btree (slug);
+
+
+--
+-- TOC entry 4502 (class 1259 OID 18861)
+-- Name: product_attributechoicevalue_slug_e0d2d25b_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributechoicevalue_slug_e0d2d25b_like ON public.attribute_attributevalue USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4503 (class 1259 OID 18037)
+-- Name: product_attributechoicevalue_sort_order_c4c071c4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributechoicevalue_sort_order_c4c071c4 ON public.attribute_attributevalue USING btree (sort_order);
+
+
+--
+-- TOC entry 5105 (class 1259 OID 19682)
+-- Name: product_attributepage_attribute_id_29005ba0; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributepage_attribute_id_29005ba0 ON public.attribute_attributepage USING btree (attribute_id);
+
+
+--
+-- TOC entry 5108 (class 1259 OID 19683)
+-- Name: product_attributepage_page_type_id_2723ed1f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributepage_page_type_id_2723ed1f ON public.attribute_attributepage USING btree (page_type_id);
+
+
+--
+-- TOC entry 5111 (class 1259 OID 19681)
+-- Name: product_attributepage_sort_order_88af052d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributepage_sort_order_88af052d ON public.attribute_attributepage USING btree (sort_order);
+
+
+--
+-- TOC entry 4880 (class 1259 OID 18616)
+-- Name: product_attributeproduct_attribute_id_0051c706; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributeproduct_attribute_id_0051c706 ON public.attribute_attributeproduct USING btree (attribute_id);
+
+
+--
+-- TOC entry 4885 (class 1259 OID 18617)
+-- Name: product_attributeproduct_product_type_id_54357b3b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributeproduct_product_type_id_54357b3b ON public.attribute_attributeproduct USING btree (product_type_id);
+
+
+--
+-- TOC entry 4886 (class 1259 OID 18618)
+-- Name: product_attributeproduct_sort_order_cec8a8e2; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributeproduct_sort_order_cec8a8e2 ON public.attribute_attributeproduct USING btree (sort_order);
+
+
+--
+-- TOC entry 4887 (class 1259 OID 18629)
+-- Name: product_attributevariant_attribute_id_e47d3bc3; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributevariant_attribute_id_e47d3bc3 ON public.attribute_attributevariant USING btree (attribute_id);
+
+
+--
+-- TOC entry 4892 (class 1259 OID 18630)
+-- Name: product_attributevariant_product_type_id_ba95c6dd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributevariant_product_type_id_ba95c6dd ON public.attribute_attributevariant USING btree (product_type_id);
+
+
+--
+-- TOC entry 4893 (class 1259 OID 18631)
+-- Name: product_attributevariant_sort_order_cf4b00ef; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_attributevariant_sort_order_cf4b00ef ON public.attribute_attributevariant USING btree (sort_order);
+
+
+--
+-- TOC entry 4509 (class 1259 OID 16541)
+-- Name: product_category_parent_id_f6860923; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_category_parent_id_f6860923 ON public.product_category USING btree (parent_id);
+
+
+--
+-- TOC entry 4512 (class 1259 OID 18866)
+-- Name: product_category_slug_e1f8ccc4_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_category_slug_e1f8ccc4_like ON public.product_category USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4515 (class 1259 OID 16539)
+-- Name: product_category_tree_id_f3c46461; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_category_tree_id_f3c46461 ON public.product_category USING btree (tree_id);
+
+
+--
+-- TOC entry 4516 (class 1259 OID 22245)
+-- Name: product_category_tree_id_lf1e1; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_category_tree_id_lf1e1 ON public.product_category USING btree (tree_id, lft);
+
+
+--
+-- TOC entry 4766 (class 1259 OID 18104)
+-- Name: product_categorytranslation_category_id_aa8d0917; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_categorytranslation_category_id_aa8d0917 ON public.product_categorytranslation USING btree (category_id);
+
+
+--
+-- TOC entry 4769 (class 1259 OID 21274)
+-- Name: product_categorytranslation_slug_457854dd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_categorytranslation_slug_457854dd ON public.product_categorytranslation USING btree (slug);
+
+
+--
+-- TOC entry 4770 (class 1259 OID 21275)
+-- Name: product_categorytranslation_slug_457854dd_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_categorytranslation_slug_457854dd_like ON public.product_categorytranslation USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4575 (class 1259 OID 17443)
+-- Name: product_collection_products_collection_id_0bc817dc; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collection_products_collection_id_0bc817dc ON public.product_collectionproduct USING btree (collection_id);
+
+
+--
+-- TOC entry 4578 (class 1259 OID 17444)
+-- Name: product_collection_products_product_id_a45a5b06; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collection_products_product_id_a45a5b06 ON public.product_collectionproduct USING btree (product_id);
+
+
+--
+-- TOC entry 4587 (class 1259 OID 18872)
+-- Name: product_collection_slug_ec186116_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collection_slug_ec186116_like ON public.product_collection USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 5034 (class 1259 OID 19336)
+-- Name: product_collectionchannellisting_channel_id_5e167702; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collectionchannellisting_channel_id_5e167702 ON public.product_collectionchannellisting USING btree (channel_id);
+
+
+--
+-- TOC entry 5035 (class 1259 OID 19337)
+-- Name: product_collectionchannellisting_collection_id_2ce1b16b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collectionchannellisting_collection_id_2ce1b16b ON public.product_collectionchannellisting USING btree (collection_id);
+
+
+--
+-- TOC entry 4581 (class 1259 OID 18527)
+-- Name: product_collectionproduct_sort_order_5e7b55bb; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collectionproduct_sort_order_5e7b55bb ON public.product_collectionproduct USING btree (sort_order);
+
+
+--
+-- TOC entry 4775 (class 1259 OID 18110)
+-- Name: product_collectiontranslation_collection_id_cfbbd453; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collectiontranslation_collection_id_cfbbd453 ON public.product_collectiontranslation USING btree (collection_id);
+
+
+--
+-- TOC entry 4778 (class 1259 OID 21276)
+-- Name: product_collectiontranslation_slug_5c279028; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collectiontranslation_slug_5c279028 ON public.product_collectiontranslation USING btree (slug);
+
+
+--
+-- TOC entry 4779 (class 1259 OID 21277)
+-- Name: product_collectiontranslation_slug_5c279028_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_collectiontranslation_slug_5c279028_like ON public.product_collectiontranslation USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4873 (class 1259 OID 18525)
+-- Name: product_digitalcontenturl_content_id_654197bd; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_digitalcontenturl_content_id_654197bd ON public.product_digitalcontenturl USING btree (content_id);
+
+
+--
+-- TOC entry 4518 (class 1259 OID 20938)
+-- Name: product_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_gin ON public.product_product USING gin (name public.gin_trgm_ops, slug public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4519 (class 1259 OID 19763)
+-- Name: product_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_meta_idx ON public.product_product USING gin (metadata);
+
+
+--
+-- TOC entry 4520 (class 1259 OID 19762)
+-- Name: product_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_p_meta_idx ON public.product_product USING gin (private_metadata);
+
+
+--
+-- TOC entry 4521 (class 1259 OID 21273)
+-- Name: product_pro_categor_8de99d_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_pro_categor_8de99d_idx ON public.product_product USING btree (category_id, slug);
+
+
+--
+-- TOC entry 5024 (class 1259 OID 21286)
+-- Name: product_pro_discoun_3145f3_btree; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_pro_discoun_3145f3_btree ON public.product_productchannellisting USING btree (discounted_price_amount);
+
+
+--
+-- TOC entry 5017 (class 1259 OID 21287)
+-- Name: product_pro_price_a_fb6bd3_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_pro_price_a_fb6bd3_gin ON public.product_productvariantchannellisting USING gin (price_amount, channel_id);
+
+
+--
+-- TOC entry 5025 (class 1259 OID 20655)
+-- Name: product_pro_publish_a3c049_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_pro_publish_a3c049_idx ON public.product_productchannellisting USING btree (published_at);
+
+
+--
+-- TOC entry 4522 (class 1259 OID 17390)
+-- Name: product_product_category_id_0c725779; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_category_id_0c725779 ON public.product_product USING btree (category_id);
+
+
+--
+-- TOC entry 4523 (class 1259 OID 20423)
+-- Name: product_product_created_526af21d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_created_526af21d ON public.product_product USING btree (created_at);
+
+
+--
+-- TOC entry 4526 (class 1259 OID 20930)
+-- Name: product_product_external_reference_af10ae04_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_external_reference_af10ae04_like ON public.product_product USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4531 (class 1259 OID 16722)
+-- Name: product_product_product_class_id_0547c998; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_product_class_id_0547c998 ON public.product_product USING btree (product_type_id);
+
+
+--
+-- TOC entry 4532 (class 1259 OID 20915)
+-- Name: product_product_search_index_dirty_724d006b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_search_index_dirty_724d006b ON public.product_product USING btree (search_index_dirty);
+
+
+--
+-- TOC entry 4533 (class 1259 OID 18878)
+-- Name: product_product_slug_76cde0ae_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_slug_76cde0ae_like ON public.product_product USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4536 (class 1259 OID 20926)
+-- Name: product_product_tax_class_id_a0476487; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_tax_class_id_a0476487 ON public.product_product USING btree (tax_class_id);
+
+
+--
+-- TOC entry 4537 (class 1259 OID 20422)
+-- Name: product_product_updated_at_0eb084a6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_product_updated_at_0eb084a6 ON public.product_product USING btree (updated_at);
+
+
+--
+-- TOC entry 4784 (class 1259 OID 18116)
+-- Name: product_productattributetr_product_attribute_id_56b48511; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productattributetr_product_attribute_id_56b48511 ON public.attribute_attributetranslation USING btree (attribute_id);
+
+
+--
+-- TOC entry 5028 (class 1259 OID 19316)
+-- Name: product_productchannellisting_channel_id_f8b52350; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productchannellisting_channel_id_f8b52350 ON public.product_productchannellisting USING btree (channel_id);
+
+
+--
+-- TOC entry 5031 (class 1259 OID 19317)
+-- Name: product_productchannellisting_product_id_7838c7a9; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productchannellisting_product_id_7838c7a9 ON public.product_productchannellisting USING btree (product_id);
+
+
+--
+-- TOC entry 5114 (class 1259 OID 19795)
+-- Name: product_productmedia_product_id_b83ecd16; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productmedia_product_id_b83ecd16 ON public.product_productmedia USING btree (product_id);
+
+
+--
+-- TOC entry 5115 (class 1259 OID 19794)
+-- Name: product_productmedia_sort_order_d9f18acb; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productmedia_sort_order_d9f18acb ON public.product_productmedia USING btree (sort_order);
+
+
+--
+-- TOC entry 4791 (class 1259 OID 18122)
+-- Name: product_producttranslation_product_id_2c2c7532; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_producttranslation_product_id_2c2c7532 ON public.product_producttranslation USING btree (product_id);
+
+
+--
+-- TOC entry 4792 (class 1259 OID 21278)
+-- Name: product_producttranslation_slug_6f13488c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_producttranslation_slug_6f13488c ON public.product_producttranslation USING btree (slug);
+
+
+--
+-- TOC entry 4793 (class 1259 OID 21279)
+-- Name: product_producttranslation_slug_6f13488c_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_producttranslation_slug_6f13488c_like ON public.product_producttranslation USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4568 (class 1259 OID 18875)
+-- Name: product_producttype_slug_6871faf2_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_producttype_slug_6871faf2_like ON public.product_producttype USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 4571 (class 1259 OID 20927)
+-- Name: product_producttype_tax_class_id_cc83fe88; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_producttype_tax_class_id_cc83fe88 ON public.product_producttype USING btree (tax_class_id);
+
+
+--
+-- TOC entry 4551 (class 1259 OID 20424)
+-- Name: product_productvariant_created_355c17e4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariant_created_355c17e4 ON public.product_productvariant USING btree (created_at);
+
+
+--
+-- TOC entry 4552 (class 1259 OID 20933)
+-- Name: product_productvariant_external_reference_8f7f4882_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariant_external_reference_8f7f4882_like ON public.product_productvariant USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4557 (class 1259 OID 16555)
+-- Name: product_productvariant_product_id_43c5a310; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariant_product_id_43c5a310 ON public.product_productvariant USING btree (product_id);
+
+
+--
+-- TOC entry 4558 (class 1259 OID 18718)
+-- Name: product_productvariant_sku_50706818_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariant_sku_50706818_like ON public.product_productvariant USING btree (sku varchar_pattern_ops);
+
+
+--
+-- TOC entry 4561 (class 1259 OID 19244)
+-- Name: product_productvariant_sort_order_d4acf89b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariant_sort_order_d4acf89b ON public.product_productvariant USING btree (sort_order);
+
+
+--
+-- TOC entry 4562 (class 1259 OID 20425)
+-- Name: product_productvariant_updated_at_4ed8c13c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariant_updated_at_4ed8c13c ON public.product_productvariant USING btree (updated_at);
+
+
+--
+-- TOC entry 5020 (class 1259 OID 19296)
+-- Name: product_productvariantchannellisting_channel_id_23e849ed; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariantchannellisting_channel_id_23e849ed ON public.product_productvariantchannellisting USING btree (channel_id);
+
+
+--
+-- TOC entry 5023 (class 1259 OID 19297)
+-- Name: product_productvariantchannellisting_variant_id_f8e7abba; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvariantchannellisting_variant_id_f8e7abba ON public.product_productvariantchannellisting USING btree (variant_id);
+
+
+--
+-- TOC entry 4800 (class 1259 OID 18128)
+-- Name: product_productvarianttranslation_product_variant_id_1b144a85; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_productvarianttranslation_product_variant_id_1b144a85 ON public.product_productvarianttranslation USING btree (product_variant_id);
+
+
+--
+-- TOC entry 4538 (class 1259 OID 20421)
+-- Name: product_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_search_gin ON public.product_product USING gin (search_document public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4539 (class 1259 OID 20628)
+-- Name: product_tsearch; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_tsearch ON public.product_product USING gin (search_vector);
+
+
+--
+-- TOC entry 4745 (class 1259 OID 22298)
+-- Name: product_type_id_btree_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_type_id_btree_idx ON public.order_orderline USING btree (product_type_id);
+
+
+--
+-- TOC entry 4572 (class 1259 OID 20146)
+-- Name: product_type_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_type_search_gin ON public.product_producttype USING gin (name public.gin_trgm_ops, slug public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5299 (class 1259 OID 21268)
+-- Name: product_variantchannellist_promotion_rule_id_af12d96f; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_variantchannellist_promotion_rule_id_af12d96f ON public.product_variantchannellistingpromotionrule USING btree (promotion_rule_id);
+
+
+--
+-- TOC entry 5300 (class 1259 OID 21269)
+-- Name: product_variantchannellist_variant_channel_listing_id_3d6a575a; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_variantchannellist_variant_channel_listing_id_3d6a575a ON public.product_variantchannellistingpromotionrule USING btree (variant_channel_listing_id);
+
+
+--
+-- TOC entry 5118 (class 1259 OID 19801)
+-- Name: product_variantmedia_media_id_e94208c4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_variantmedia_media_id_e94208c4 ON public.product_variantmedia USING btree (media_id);
+
+
+--
+-- TOC entry 5121 (class 1259 OID 19802)
+-- Name: product_variantmedia_variant_id_2a29a589; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX product_variantmedia_variant_id_2a29a589 ON public.product_variantmedia USING btree (variant_id);
+
+
+--
+-- TOC entry 5116 (class 1259 OID 20937)
+-- Name: productmedia_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX productmedia_meta_idx ON public.product_productmedia USING gin (metadata);
+
+
+--
+-- TOC entry 5117 (class 1259 OID 20936)
+-- Name: productmedia_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX productmedia_p_meta_idx ON public.product_productmedia USING gin (private_metadata);
+
+
+--
+-- TOC entry 4573 (class 1259 OID 19765)
+-- Name: producttype_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX producttype_meta_idx ON public.product_producttype USING gin (metadata);
+
+
+--
+-- TOC entry 4574 (class 1259 OID 19764)
+-- Name: producttype_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX producttype_p_meta_idx ON public.product_producttype USING gin (private_metadata);
+
+
+--
+-- TOC entry 4563 (class 1259 OID 19767)
+-- Name: productvariant_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX productvariant_meta_idx ON public.product_productvariant USING gin (metadata);
+
+
+--
+-- TOC entry 4564 (class 1259 OID 19766)
+-- Name: productvariant_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX productvariant_p_meta_idx ON public.product_productvariant USING gin (private_metadata);
+
+
+--
+-- TOC entry 4862 (class 1259 OID 21610)
+-- Name: s_z_countries_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX s_z_countries_idx ON public.shipping_shippingzone USING gin (countries public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5450 (class 1259 OID 22363)
+-- Name: schedulers_customperiodictask_custom_id_2ce85a70; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX schedulers_customperiodictask_custom_id_2ce85a70 ON public.schedulers_customperiodictask USING btree (custom_id);
+
+
+--
+-- TOC entry 5447 (class 1259 OID 22352)
+-- Name: schedulers_customschedule_schedule_import_path_d6057fed_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX schedulers_customschedule_schedule_import_path_d6057fed_like ON public.schedulers_customschedule USING btree (schedule_import_path varchar_pattern_ops);
+
+
+--
+-- TOC entry 5040 (class 1259 OID 19356)
+-- Name: shipping_shippingmethod_ex_shippingmethod_id_a522e057; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethod_ex_shippingmethod_id_a522e057 ON public.shipping_shippingmethod_excluded_products USING btree (shippingmethod_id);
+
+
+--
+-- TOC entry 5043 (class 1259 OID 19357)
+-- Name: shipping_shippingmethod_excluded_products_product_id_c2c20af6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethod_excluded_products_product_id_c2c20af6 ON public.shipping_shippingmethod_excluded_products USING btree (product_id);
+
+
+--
+-- TOC entry 4626 (class 1259 OID 18400)
+-- Name: shipping_shippingmethod_shipping_zone_id_265b7413; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethod_shipping_zone_id_265b7413 ON public.shipping_shippingmethod USING btree (shipping_zone_id);
+
+
+--
+-- TOC entry 4627 (class 1259 OID 21604)
+-- Name: shipping_shippingmethod_tax_class_id_59ec5c19; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethod_tax_class_id_59ec5c19 ON public.shipping_shippingmethod USING btree (tax_class_id);
+
+
+--
+-- TOC entry 5013 (class 1259 OID 19212)
+-- Name: shipping_shippingmethodcha_shipping_method_id_20c0bc65; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethodcha_shipping_method_id_20c0bc65 ON public.shipping_shippingmethodchannellisting USING btree (shipping_method_id);
+
+
+--
+-- TOC entry 5014 (class 1259 OID 19211)
+-- Name: shipping_shippingmethodchannellisting_channel_id_10933a3c; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethodchannellisting_channel_id_10933a3c ON public.shipping_shippingmethodchannellisting USING btree (channel_id);
+
+
+--
+-- TOC entry 4861 (class 1259 OID 18399)
+-- Name: shipping_shippingmethodtranslation_shipping_method_id_31d925d2; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethodtranslation_shipping_method_id_31d925d2 ON public.shipping_shippingmethodtranslation USING btree (shipping_method_id);
+
+
+--
+-- TOC entry 5048 (class 1259 OID 19371)
+-- Name: shipping_shippingmethodzipcoderule_shipping_method_id_825fd462; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingmethodzipcoderule_shipping_method_id_825fd462 ON public.shipping_shippingmethodpostalcoderule USING btree (shipping_method_id);
+
+
+--
+-- TOC entry 5051 (class 1259 OID 19399)
+-- Name: shipping_shippingzone_channels_channel_id_36548abc; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingzone_channels_channel_id_36548abc ON public.shipping_shippingzone_channels USING btree (channel_id);
+
+
+--
+-- TOC entry 5054 (class 1259 OID 19398)
+-- Name: shipping_shippingzone_channels_shippingzone_id_6724d6e4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shipping_shippingzone_channels_shippingzone_id_6724d6e4 ON public.shipping_shippingzone_channels USING btree (shippingzone_id);
+
+
+--
+-- TOC entry 4628 (class 1259 OID 19377)
+-- Name: shippingmethod_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shippingmethod_meta_idx ON public.shipping_shippingmethod USING gin (metadata);
+
+
+--
+-- TOC entry 4629 (class 1259 OID 19376)
+-- Name: shippingmethod_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shippingmethod_p_meta_idx ON public.shipping_shippingmethod USING gin (private_metadata);
+
+
+--
+-- TOC entry 4865 (class 1259 OID 19379)
+-- Name: shippingzone_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shippingzone_meta_idx ON public.shipping_shippingzone USING gin (metadata);
+
+
+--
+-- TOC entry 4866 (class 1259 OID 19378)
+-- Name: shippingzone_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX shippingzone_p_meta_idx ON public.shipping_shippingzone USING gin (private_metadata);
+
+
+--
+-- TOC entry 4480 (class 1259 OID 17536)
+-- Name: site_sitesettings_bottom_menu_id_e2a78098; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX site_sitesettings_bottom_menu_id_e2a78098 ON public.site_sitesettings USING btree (bottom_menu_id);
+
+
+--
+-- TOC entry 4481 (class 1259 OID 18359)
+-- Name: site_sitesettings_company_address_id_f0825427; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX site_sitesettings_company_address_id_f0825427 ON public.site_sitesettings USING btree (company_address_id);
+
+
+--
+-- TOC entry 4484 (class 1259 OID 22375)
+-- Name: site_sitesettings_refund_reason_reference_type_id_c22ffe53; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX site_sitesettings_refund_reason_reference_type_id_c22ffe53 ON public.site_sitesettings USING btree (refund_reason_reference_type_id);
+
+
+--
+-- TOC entry 4487 (class 1259 OID 17537)
+-- Name: site_sitesettings_top_menu_id_ab6f8c46; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX site_sitesettings_top_menu_id_ab6f8c46 ON public.site_sitesettings USING btree (top_menu_id);
+
+
+--
+-- TOC entry 4623 (class 1259 OID 17558)
+-- Name: site_sitesettingstranslation_site_settings_id_ca085ff6; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX site_sitesettingstranslation_site_settings_id_ca085ff6 ON public.site_sitesettingstranslation USING btree (site_settings_id);
+
+
+--
+-- TOC entry 5266 (class 1259 OID 22036)
+-- Name: start_date_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX start_date_idx ON public.discount_promotion USING btree (start_date);
+
+
+--
+-- TOC entry 5195 (class 1259 OID 20587)
+-- Name: tax_taxclasscountryrate_tax_class_id_6ce938aa; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX tax_taxclasscountryrate_tax_class_id_6ce938aa ON public.tax_taxclasscountryrate USING btree (tax_class_id);
+
+
+--
+-- TOC entry 5203 (class 1259 OID 20595)
+-- Name: tax_taxconfigurationpercountry_tax_configuration_id_63347e1b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX tax_taxconfigurationpercountry_tax_configuration_id_63347e1b ON public.tax_taxconfigurationpercountry USING btree (tax_configuration_id);
+
+
+--
+-- TOC entry 5219 (class 1259 OID 22387)
+-- Name: thumbnail_thumbnail_app_id_aa70f2d4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX thumbnail_thumbnail_app_id_aa70f2d4 ON public.thumbnail_thumbnail USING btree (app_id);
+
+
+--
+-- TOC entry 5220 (class 1259 OID 22388)
+-- Name: thumbnail_thumbnail_app_installation_id_a5a97d99; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX thumbnail_thumbnail_app_installation_id_a5a97d99 ON public.thumbnail_thumbnail USING btree (app_installation_id);
+
+
+--
+-- TOC entry 5221 (class 1259 OID 20827)
+-- Name: thumbnail_thumbnail_category_id_e3196106; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX thumbnail_thumbnail_category_id_e3196106 ON public.thumbnail_thumbnail USING btree (category_id);
+
+
+--
+-- TOC entry 5222 (class 1259 OID 20828)
+-- Name: thumbnail_thumbnail_collection_id_0aa16183; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX thumbnail_thumbnail_collection_id_0aa16183 ON public.thumbnail_thumbnail USING btree (collection_id);
+
+
+--
+-- TOC entry 5225 (class 1259 OID 20829)
+-- Name: thumbnail_thumbnail_product_media_id_85602a99; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX thumbnail_thumbnail_product_media_id_85602a99 ON public.thumbnail_thumbnail USING btree (product_media_id);
+
+
+--
+-- TOC entry 5226 (class 1259 OID 20830)
+-- Name: thumbnail_thumbnail_user_id_0bc68981; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX thumbnail_thumbnail_user_id_0bc68981 ON public.thumbnail_thumbnail USING btree (user_id);
+
+
+--
+-- TOC entry 4851 (class 1259 OID 22311)
+-- Name: token_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX token_idx ON public.payment_transaction USING gin (token);
+
+
+--
+-- TOC entry 5174 (class 1259 OID 20452)
+-- Name: transactionitem_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX transactionitem_meta_idx ON public.payment_transactionitem USING gin (metadata);
+
+
+--
+-- TOC entry 5175 (class 1259 OID 20451)
+-- Name: transactionitem_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX transactionitem_p_meta_idx ON public.payment_transactionitem USING gin (private_metadata);
+
+
+--
+-- TOC entry 5198 (class 1259 OID 20576)
+-- Name: unique_country_without_tax_class; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE UNIQUE INDEX unique_country_without_tax_class ON public.tax_taxclasscountryrate USING btree (country) WHERE (tax_class_id IS NULL);
+
+
+--
+-- TOC entry 4517 (class 1259 OID 20941)
+-- Name: updated_at_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX updated_at_idx ON public.product_category USING btree (updated_at);
+
+
+--
+-- TOC entry 4661 (class 1259 OID 20352)
+-- Name: user_date_joined_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_date_joined_idx ON public.account_user USING btree (date_joined);
+
+
+--
+-- TOC entry 4662 (class 1259 OID 20353)
+-- Name: user_email_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_email_idx ON public.account_user USING btree (email);
+
+
+--
+-- TOC entry 4663 (class 1259 OID 20216)
+-- Name: user_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_meta_idx ON public.account_user USING gin (metadata);
+
+
+--
+-- TOC entry 4664 (class 1259 OID 20357)
+-- Name: user_number_of_orders_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_number_of_orders_idx ON public.account_user USING btree (number_of_orders);
+
+
+--
+-- TOC entry 4665 (class 1259 OID 20215)
+-- Name: user_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_p_meta_idx ON public.account_user USING gin (private_metadata);
+
+
+--
+-- TOC entry 4666 (class 1259 OID 20313)
+-- Name: user_p_meta_jsonb_path_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_p_meta_jsonb_path_idx ON public.account_user USING gin (private_metadata jsonb_path_ops);
+
+
+--
+-- TOC entry 4667 (class 1259 OID 20240)
+-- Name: user_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX user_search_gin ON public.account_user USING gin (search_document public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4684 (class 1259 OID 17692)
+-- Name: userprofile_user_addresses_address_id_ad7646b4; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_addresses_address_id_ad7646b4 ON public.account_user_addresses USING btree (address_id);
+
+
+--
+-- TOC entry 4689 (class 1259 OID 17691)
+-- Name: userprofile_user_addresses_user_id_bb5aa55e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_addresses_user_id_bb5aa55e ON public.account_user_addresses USING btree (user_id);
+
+
+--
+-- TOC entry 4668 (class 1259 OID 17693)
+-- Name: userprofile_user_default_billing_address_id_0489abf1; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_default_billing_address_id_0489abf1 ON public.account_user USING btree (default_billing_address_id);
+
+
+--
+-- TOC entry 4669 (class 1259 OID 17694)
+-- Name: userprofile_user_default_shipping_address_id_aae7a203; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_default_shipping_address_id_aae7a203 ON public.account_user USING btree (default_shipping_address_id);
+
+
+--
+-- TOC entry 4670 (class 1259 OID 17678)
+-- Name: userprofile_user_email_b0fb0137_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_email_b0fb0137_like ON public.account_user USING btree (email varchar_pattern_ops);
+
+
+--
+-- TOC entry 4690 (class 1259 OID 17708)
+-- Name: userprofile_user_groups_group_id_c7eec74e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_groups_group_id_c7eec74e ON public.account_user_groups USING btree (group_id);
+
+
+--
+-- TOC entry 4693 (class 1259 OID 17707)
+-- Name: userprofile_user_groups_user_id_5e712a24; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_groups_user_id_5e712a24 ON public.account_user_groups USING btree (user_id);
+
+
+--
+-- TOC entry 4698 (class 1259 OID 17722)
+-- Name: userprofile_user_user_permissions_permission_id_1caa8a71; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_user_permissions_permission_id_1caa8a71 ON public.account_user_user_permissions USING btree (permission_id);
+
+
+--
+-- TOC entry 4701 (class 1259 OID 17721)
+-- Name: userprofile_user_user_permissions_user_id_6d654469; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX userprofile_user_user_permissions_user_id_6d654469 ON public.account_user_user_permissions USING btree (user_id);
+
+
+--
+-- TOC entry 4565 (class 1259 OID 21302)
+-- Name: variant_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX variant_gin ON public.product_productvariant USING gin (name public.gin_trgm_ops, sku public.gin_trgm_ops);
+
+
+--
+-- TOC entry 5396 (class 1259 OID 21992)
+-- Name: vouchercode_voucher_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX vouchercode_voucher_idx ON public.discount_vouchercode USING btree (voucher_id);
+
+
+--
+-- TOC entry 4997 (class 1259 OID 21998)
+-- Name: vouchercustomer_voucher_code_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX vouchercustomer_voucher_code_idx ON public.discount_vouchercustomer USING btree (voucher_code_id);
+
+
+--
+-- TOC entry 4683 (class 1259 OID 20261)
+-- Name: warehouse_address_search_gin; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_address_search_gin ON public.account_address USING gin (company_name public.gin_trgm_ops, street_address_1 public.gin_trgm_ops, street_address_2 public.gin_trgm_ops, city public.gin_trgm_ops, postal_code public.gin_trgm_ops, phone public.gin_trgm_ops);
+
+
+--
+-- TOC entry 4966 (class 1259 OID 20831)
+-- Name: warehouse_allocation_order_line_token_id_a42364d3; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_allocation_order_line_token_id_a42364d3 ON public.warehouse_allocation USING btree (order_line_id);
+
+
+--
+-- TOC entry 4969 (class 1259 OID 18970)
+-- Name: warehouse_allocation_stock_id_73541542; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_allocation_stock_id_73541542 ON public.warehouse_allocation USING btree (stock_id);
+
+
+--
+-- TOC entry 5229 (class 1259 OID 21586)
+-- Name: warehouse_channelwarehouse_sort_order_c572ec34; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_channelwarehouse_sort_order_c572ec34 ON public.warehouse_channelwarehouse USING btree (sort_order);
+
+
+--
+-- TOC entry 4926 (class 1259 OID 20018)
+-- Name: warehouse_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_meta_idx ON public.warehouse_warehouse USING gin (metadata);
+
+
+--
+-- TOC entry 4927 (class 1259 OID 20017)
+-- Name: warehouse_p_meta_idx; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_p_meta_idx ON public.warehouse_warehouse USING gin (private_metadata);
+
+
+--
+-- TOC entry 5207 (class 1259 OID 20724)
+-- Name: warehouse_preorderallocati_product_variant_channel_li_d243ee40; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_preorderallocati_product_variant_channel_li_d243ee40 ON public.warehouse_preorderallocation USING btree (product_variant_channel_listing_id);
+
+
+--
+-- TOC entry 5208 (class 1259 OID 20842)
+-- Name: warehouse_preorderallocation_order_line_token_id_5c2ada8e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_preorderallocation_order_line_token_id_5c2ada8e ON public.warehouse_preorderallocation USING btree (order_line_id);
+
+
+--
+-- TOC entry 5215 (class 1259 OID 20768)
+-- Name: warehouse_preorderreservat_product_variant_channel_li_3c2d488e; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_preorderreservat_product_variant_channel_li_3c2d488e ON public.warehouse_preorderreservation USING btree (product_variant_channel_listing_id);
+
+
+--
+-- TOC entry 5216 (class 1259 OID 20872)
+-- Name: warehouse_preorderreservation_checkout_line_token_id_e35f4484; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_preorderreservation_checkout_line_token_id_e35f4484 ON public.warehouse_preorderreservation USING btree (checkout_line_id);
+
+
+--
+-- TOC entry 5211 (class 1259 OID 20878)
+-- Name: warehouse_reservation_checkout_line_token_id_1b6b9353; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_reservation_checkout_line_token_id_1b6b9353 ON public.warehouse_reservation USING btree (checkout_line_id);
+
+
+--
+-- TOC entry 5214 (class 1259 OID 20746)
+-- Name: warehouse_reservation_stock_id_5d178c00; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_reservation_stock_id_5d178c00 ON public.warehouse_reservation USING btree (stock_id);
+
+
+--
+-- TOC entry 4945 (class 1259 OID 18844)
+-- Name: warehouse_stock_product_variant_id_bea58a82; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_stock_product_variant_id_bea58a82 ON public.warehouse_stock USING btree (product_variant_id);
+
+
+--
+-- TOC entry 4946 (class 1259 OID 18845)
+-- Name: warehouse_stock_warehouse_id_cc9d4e5d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_stock_warehouse_id_cc9d4e5d ON public.warehouse_stock USING btree (warehouse_id);
+
+
+--
+-- TOC entry 4928 (class 1259 OID 18817)
+-- Name: warehouse_warehouse_address_id_d46e1096; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_address_id_d46e1096 ON public.warehouse_warehouse USING btree (address_id);
+
+
+--
+-- TOC entry 5232 (class 1259 OID 20913)
+-- Name: warehouse_warehouse_channels_channel_id_586b1124; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_channels_channel_id_586b1124 ON public.warehouse_channelwarehouse USING btree (channel_id);
+
+
+--
+-- TOC entry 5235 (class 1259 OID 20912)
+-- Name: warehouse_warehouse_channels_warehouse_id_d1b0e96d; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_channels_warehouse_id_d1b0e96d ON public.warehouse_channelwarehouse USING btree (warehouse_id);
+
+
+--
+-- TOC entry 4929 (class 1259 OID 21589)
+-- Name: warehouse_warehouse_external_reference_9b228bae_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_external_reference_9b228bae_like ON public.warehouse_warehouse USING btree (external_reference varchar_pattern_ops);
+
+
+--
+-- TOC entry 4941 (class 1259 OID 18831)
+-- Name: warehouse_warehouse_shipping_zones_shippingzone_id_aeee255b; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_shipping_zones_shippingzone_id_aeee255b ON public.warehouse_warehouse_shipping_zones USING btree (shippingzone_id);
+
+
+--
+-- TOC entry 4942 (class 1259 OID 18830)
+-- Name: warehouse_warehouse_shipping_zones_warehouse_id_fccd6647; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_shipping_zones_warehouse_id_fccd6647 ON public.warehouse_warehouse_shipping_zones USING btree (warehouse_id);
+
+
+--
+-- TOC entry 4934 (class 1259 OID 18881)
+-- Name: warehouse_warehouse_slug_5ca9c575_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX warehouse_warehouse_slug_5ca9c575_like ON public.warehouse_warehouse USING btree (slug varchar_pattern_ops);
+
+
+--
+-- TOC entry 5058 (class 1259 OID 19424)
+-- Name: webhook_webhook_service_account_id_1073b057; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX webhook_webhook_service_account_id_1073b057 ON public.webhook_webhook USING btree (app_id);
+
+
+--
+-- TOC entry 5059 (class 1259 OID 19430)
+-- Name: webhook_webhookevent_event_type_cd6b8c13; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX webhook_webhookevent_event_type_cd6b8c13 ON public.webhook_webhookevent USING btree (event_type);
+
+
+--
+-- TOC entry 5060 (class 1259 OID 19431)
+-- Name: webhook_webhookevent_event_type_cd6b8c13_like; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX webhook_webhookevent_event_type_cd6b8c13_like ON public.webhook_webhookevent USING btree (event_type varchar_pattern_ops);
+
+
+--
+-- TOC entry 5063 (class 1259 OID 19432)
+-- Name: webhook_webhookevent_webhook_id_73b5c9e1; Type: INDEX; Schema: public; Owner: saleor
+--
+
+CREATE INDEX webhook_webhookevent_webhook_id_73b5c9e1 ON public.webhook_webhookevent USING btree (webhook_id);
+
+
+--
+-- TOC entry 5714 (class 2620 OID 48111)
+-- Name: product_category trg_category_search_vector; Type: TRIGGER; Schema: public; Owner: saleor
+--
+
+CREATE TRIGGER trg_category_search_vector BEFORE INSERT OR UPDATE ON public.product_category FOR EACH ROW EXECUTE FUNCTION public.category_search_vector_update();
+
+
+--
+-- TOC entry 5540 (class 2606 OID 20228)
+-- Name: account_customerevent account_customerevent_app_id_b022b4d7_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customerevent
+    ADD CONSTRAINT account_customerevent_app_id_b022b4d7_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5541 (class 2606 OID 20256)
+-- Name: account_customerevent account_customerevent_order_id_2d6e2d20_fk_order_order_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customerevent
+    ADD CONSTRAINT account_customerevent_order_id_2d6e2d20_fk_order_order_token FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5542 (class 2606 OID 20220)
+-- Name: account_customerevent account_customerevent_user_id_b3d6ec36_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customerevent
+    ADD CONSTRAINT account_customerevent_user_id_b3d6ec36_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5535 (class 2606 OID 18249)
+-- Name: account_customernote account_customernote_customer_id_ec50cbf6_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customernote
+    ADD CONSTRAINT account_customernote_customer_id_ec50cbf6_fk_account_user_id FOREIGN KEY (customer_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5536 (class 2606 OID 18254)
+-- Name: account_customernote account_customernote_user_id_b10a6c14_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_customernote
+    ADD CONSTRAINT account_customernote_user_id_b10a6c14_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5620 (class 2606 OID 20333)
+-- Name: account_group_channels account_group_channe_channel_id_04ca83ef_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_channels
+    ADD CONSTRAINT account_group_channe_channel_id_04ca83ef_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5621 (class 2606 OID 20328)
+-- Name: account_group_channels account_group_channels_group_id_301893d0_fk_account_group_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_channels
+    ADD CONSTRAINT account_group_channels_group_id_301893d0_fk_account_group_id FOREIGN KEY (group_id) REFERENCES public.account_group(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5490 (class 2606 OID 20298)
+-- Name: account_group_permissions account_group_permis_permission_id_f654f978_fk_permissio; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_permissions
+    ADD CONSTRAINT account_group_permis_permission_id_f654f978_fk_permissio FOREIGN KEY (permission_id) REFERENCES public.permission_permission(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5491 (class 2606 OID 20293)
+-- Name: account_group_permissions account_group_permissions_group_id_37f7fcd9_fk_account_group_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_group_permissions
+    ADD CONSTRAINT account_group_permissions_group_id_37f7fcd9_fk_account_group_id FOREIGN KEY (group_id) REFERENCES public.account_group(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5556 (class 2606 OID 18785)
+-- Name: account_staffnotificationrecipient account_staffnotific_user_id_538fa3a4_fk_account_u; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_staffnotificationrecipient
+    ADD CONSTRAINT account_staffnotific_user_id_538fa3a4_fk_account_u FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5496 (class 2606 OID 20303)
+-- Name: account_user_groups account_user_groups_group_id_6c71f749_fk_account_group_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_groups
+    ADD CONSTRAINT account_user_groups_group_id_6c71f749_fk_account_group_id FOREIGN KEY (group_id) REFERENCES public.account_group(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5498 (class 2606 OID 20308)
+-- Name: account_user_user_permissions account_user_user_pe_permission_id_66c44191_fk_permissio; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_user_permissions
+    ADD CONSTRAINT account_user_user_pe_permission_id_66c44191_fk_permissio FOREIGN KEY (permission_id) REFERENCES public.permission_permission(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5553 (class 2606 OID 20472)
+-- Name: app_app_permissions app_app_permissions_app_id_5941597d_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_app_permissions
+    ADD CONSTRAINT app_app_permissions_app_id_5941597d_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5554 (class 2606 OID 20276)
+-- Name: app_app_permissions app_app_permissions_permission_id_defe4a88_fk_permissio; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_app_permissions
+    ADD CONSTRAINT app_app_permissions_permission_id_defe4a88_fk_permissio FOREIGN KEY (permission_id) REFERENCES public.permission_permission(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5599 (class 2606 OID 19514)
+-- Name: app_appextension app_appextension_app_id_4b2d27e9_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appextension
+    ADD CONSTRAINT app_appextension_app_id_4b2d27e9_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5600 (class 2606 OID 19522)
+-- Name: app_appextension_permissions app_appextension_per_appextension_id_8ad99c02_fk_app_appex; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appextension_permissions
+    ADD CONSTRAINT app_appextension_per_appextension_id_8ad99c02_fk_app_appex FOREIGN KEY (appextension_id) REFERENCES public.app_appextension(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5601 (class 2606 OID 20281)
+-- Name: app_appextension_permissions app_appextension_per_permission_id_cb6c3ce0_fk_permissio; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appextension_permissions
+    ADD CONSTRAINT app_appextension_per_permission_id_cb6c3ce0_fk_permissio FOREIGN KEY (permission_id) REFERENCES public.permission_permission(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5597 (class 2606 OID 19486)
+-- Name: app_appinstallation_permissions app_appinstallation__appinstallation_id_f7fe0271_fk_app_appin; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appinstallation_permissions
+    ADD CONSTRAINT app_appinstallation__appinstallation_id_f7fe0271_fk_app_appin FOREIGN KEY (appinstallation_id) REFERENCES public.app_appinstallation(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5598 (class 2606 OID 20286)
+-- Name: app_appinstallation_permissions app_appinstallation__permission_id_4ee9f6c8_fk_permissio; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_appinstallation_permissions
+    ADD CONSTRAINT app_appinstallation__permission_id_4ee9f6c8_fk_permissio FOREIGN KEY (permission_id) REFERENCES public.permission_permission(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5555 (class 2606 OID 19459)
+-- Name: app_apptoken app_apptoken_app_id_68561141_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.app_apptoken
+    ADD CONSTRAINT app_apptoken_app_id_68561141_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5673 (class 2606 OID 21455)
+-- Name: attribute_assignedpageattributevalue attribute_assignedpa_page_id_3a9fcc7b_fk_page_page; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedpageattributevalue
+    ADD CONSTRAINT attribute_assignedpa_page_id_3a9fcc7b_fk_page_page FOREIGN KEY (page_id) REFERENCES public.page_page(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5674 (class 2606 OID 21404)
+-- Name: attribute_assignedpageattributevalue attribute_assignedpa_value_id_9d9ee1aa_fk_attribute; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedpageattributevalue
+    ADD CONSTRAINT attribute_assignedpa_value_id_9d9ee1aa_fk_attribute FOREIGN KEY (value_id) REFERENCES public.attribute_attributevalue(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5668 (class 2606 OID 21450)
+-- Name: attribute_assignedproductattributevalue attribute_assignedpr_product_id_805656f1_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedproductattributevalue
+    ADD CONSTRAINT attribute_assignedpr_product_id_805656f1_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5669 (class 2606 OID 21374)
+-- Name: attribute_assignedproductattributevalue attribute_assignedpr_value_id_9b9c0c68_fk_attribute; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedproductattributevalue
+    ADD CONSTRAINT attribute_assignedpr_value_id_9b9c0c68_fk_attribute FOREIGN KEY (value_id) REFERENCES public.attribute_attributevalue(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5670 (class 2606 OID 21384)
+-- Name: attribute_assignedvariantattributevalue attribute_assignedva_assignment_id_040f7499_fk_attribute; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattributevalue
+    ADD CONSTRAINT attribute_assignedva_assignment_id_040f7499_fk_attribute FOREIGN KEY (assignment_id) REFERENCES public.attribute_assignedvariantattribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5671 (class 2606 OID 21389)
+-- Name: attribute_assignedvariantattributevalue attribute_assignedva_value_id_4bbdc9fa_fk_attribute; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattributevalue
+    ADD CONSTRAINT attribute_assignedva_value_id_4bbdc9fa_fk_attribute FOREIGN KEY (value_id) REFERENCES public.attribute_attributevalue(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5672 (class 2606 OID 21555)
+-- Name: attribute_assignedvariantattributevalue attribute_assignedva_variant_id_51b2d179_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattributevalue
+    ADD CONSTRAINT attribute_assignedva_variant_id_51b2d179_fk_product_p FOREIGN KEY (variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5677 (class 2606 OID 21543)
+-- Name: attribute_attribute_reference_product_types attribute_attribute__attribute_id_7425874a_fk_attribute; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_product_types
+    ADD CONSTRAINT attribute_attribute__attribute_id_7425874a_fk_attribute FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5675 (class 2606 OID 21529)
+-- Name: attribute_attribute_reference_page_types attribute_attribute__attribute_id_bf0faa93_fk_attribute; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_page_types
+    ADD CONSTRAINT attribute_attribute__attribute_id_bf0faa93_fk_attribute FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5676 (class 2606 OID 21534)
+-- Name: attribute_attribute_reference_page_types attribute_attribute__pagetype_id_a17f26f0_fk_page_page; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_page_types
+    ADD CONSTRAINT attribute_attribute__pagetype_id_a17f26f0_fk_page_page FOREIGN KEY (pagetype_id) REFERENCES public.page_pagetype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5678 (class 2606 OID 21548)
+-- Name: attribute_attribute_reference_product_types attribute_attribute__producttype_id_050e71f9_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attribute_reference_product_types
+    ADD CONSTRAINT attribute_attribute__producttype_id_050e71f9_fk_product_p FOREIGN KEY (producttype_id) REFERENCES public.product_producttype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5465 (class 2606 OID 21502)
+-- Name: attribute_attributevalue attribute_attributev_reference_category_i_2263240d_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT attribute_attributev_reference_category_i_2263240d_fk_product_c FOREIGN KEY (reference_category_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5466 (class 2606 OID 21507)
+-- Name: attribute_attributevalue attribute_attributev_reference_collection_b2086c1e_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT attribute_attributev_reference_collection_b2086c1e_fk_product_c FOREIGN KEY (reference_collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5467 (class 2606 OID 21425)
+-- Name: attribute_attributevalue attribute_attributev_reference_page_id_33727843_fk_page_page; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT attribute_attributev_reference_page_id_33727843_fk_page_page FOREIGN KEY (reference_page_id) REFERENCES public.page_page(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5468 (class 2606 OID 21430)
+-- Name: attribute_attributevalue attribute_attributev_reference_product_id_43329b37_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT attribute_attributev_reference_product_id_43329b37_fk_product_p FOREIGN KEY (reference_product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5469 (class 2606 OID 21437)
+-- Name: attribute_attributevalue attribute_attributev_reference_variant_id_670c09ee_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT attribute_attributev_reference_variant_id_670c09ee_fk_product_p FOREIGN KEY (reference_variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5526 (class 2606 OID 18262)
+-- Name: checkout_checkout cart_cart_billing_address_id_9eb62ddd_fk_account_address_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT cart_cart_billing_address_id_9eb62ddd_fk_account_address_id FOREIGN KEY (billing_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5527 (class 2606 OID 18269)
+-- Name: checkout_checkout cart_cart_shipping_address_id_adfddaf9_fk_account_address_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT cart_cart_shipping_address_id_adfddaf9_fk_account_address_id FOREIGN KEY (shipping_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5528 (class 2606 OID 18190)
+-- Name: checkout_checkout cart_cart_user_id_9b4220b9_fk_userprofile_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT cart_cart_user_id_9b4220b9_fk_userprofile_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5533 (class 2606 OID 18214)
+-- Name: checkout_checkoutline cart_cartline_variant_id_dbca56c9_fk_product_productvariant_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutline
+    ADD CONSTRAINT cart_cartline_variant_id_dbca56c9_fk_product_productvariant_id FOREIGN KEY (variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5529 (class 2606 OID 18283)
+-- Name: checkout_checkout checkout_cart_shipping_method_id_9f7efa8a_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT checkout_cart_shipping_method_id_9f7efa8a_fk_shipping_ FOREIGN KEY (shipping_method_id) REFERENCES public.shipping_shippingmethod(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5534 (class 2606 OID 19153)
+-- Name: checkout_checkoutline checkout_cartline_checkout_id_41d95a5d_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutline
+    ADD CONSTRAINT checkout_cartline_checkout_id_41d95a5d_fk_checkout_ FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5530 (class 2606 OID 21779)
+-- Name: checkout_checkout checkout_checkout_assigned_delivery_id_13ba46e0_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT checkout_checkout_assigned_delivery_id_13ba46e0_fk_checkout_ FOREIGN KEY (assigned_delivery_id) REFERENCES public.checkout_checkoutdelivery(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5531 (class 2606 OID 19272)
+-- Name: checkout_checkout checkout_checkout_channel_id_3b1a1e12_fk_channel_channel_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT checkout_checkout_channel_id_3b1a1e12_fk_channel_channel_id FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5532 (class 2606 OID 20429)
+-- Name: checkout_checkout checkout_checkout_collection_point_id_2dfc8e33_fk_warehouse; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout
+    ADD CONSTRAINT checkout_checkout_collection_point_id_2dfc8e33_fk_warehouse FOREIGN KEY (collection_point_id) REFERENCES public.warehouse_warehouse(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5579 (class 2606 OID 19166)
+-- Name: checkout_checkout_gift_cards checkout_checkout_gi_checkout_id_e314728d_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout_gift_cards
+    ADD CONSTRAINT checkout_checkout_gi_checkout_id_e314728d_fk_checkout_ FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5580 (class 2606 OID 19171)
+-- Name: checkout_checkout_gift_cards checkout_checkout_gi_giftcard_id_f5994462_fk_giftcard_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkout_gift_cards
+    ADD CONSTRAINT checkout_checkout_gi_giftcard_id_f5994462_fk_giftcard_ FOREIGN KEY (giftcard_id) REFERENCES public.giftcard_giftcard(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5685 (class 2606 OID 21786)
+-- Name: checkout_checkoutdelivery checkout_checkoutdel_checkout_id_e9e2b6eb_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutdelivery
+    ADD CONSTRAINT checkout_checkoutdel_checkout_id_e9e2b6eb_fk_checkout_ FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5654 (class 2606 OID 21072)
+-- Name: checkout_checkoutmetadata checkout_checkoutmet_checkout_id_24c0ce82_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.checkout_checkoutmetadata
+    ADD CONSTRAINT checkout_checkoutmet_checkout_id_24c0ce82_fk_checkout_ FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5686 (class 2606 OID 21821)
+-- Name: core_eventdelivery core_eventdelivery_payload_id_34de9fbd_fk_core_eventpayload_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.core_eventdelivery
+    ADD CONSTRAINT core_eventdelivery_payload_id_34de9fbd_fk_core_eventpayload_id FOREIGN KEY (payload_id) REFERENCES public.core_eventpayload(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5687 (class 2606 OID 21840)
+-- Name: core_eventdelivery core_eventdelivery_webhook_id_1ff668bb_fk_webhook_webhook_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.core_eventdelivery
+    ADD CONSTRAINT core_eventdelivery_webhook_id_1ff668bb_fk_webhook_webhook_id FOREIGN KEY (webhook_id) REFERENCES public.webhook_webhook(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5688 (class 2606 OID 21831)
+-- Name: core_eventdeliveryattempt core_eventdeliveryat_delivery_id_278cb539_fk_core_even; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.core_eventdeliveryattempt
+    ADD CONSTRAINT core_eventdeliveryat_delivery_id_278cb539_fk_core_even FOREIGN KEY (delivery_id) REFERENCES public.core_eventdelivery(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5691 (class 2606 OID 21901)
+-- Name: csv_exportevent csv_exportevent_app_id_8637fcc5_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportevent
+    ADD CONSTRAINT csv_exportevent_app_id_8637fcc5_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5692 (class 2606 OID 21906)
+-- Name: csv_exportevent csv_exportevent_export_file_id_35f6c448_fk_csv_exportfile_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportevent
+    ADD CONSTRAINT csv_exportevent_export_file_id_35f6c448_fk_csv_exportfile_id FOREIGN KEY (export_file_id) REFERENCES public.csv_exportfile(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5693 (class 2606 OID 21911)
+-- Name: csv_exportevent csv_exportevent_user_id_6111f193_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportevent
+    ADD CONSTRAINT csv_exportevent_user_id_6111f193_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5689 (class 2606 OID 21889)
+-- Name: csv_exportfile csv_exportfile_app_id_bc900999_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportfile
+    ADD CONSTRAINT csv_exportfile_app_id_bc900999_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5690 (class 2606 OID 21894)
+-- Name: csv_exportfile csv_exportfile_user_id_2c9071e6_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.csv_exportfile
+    ADD CONSTRAINT csv_exportfile_user_id_2c9071e6_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5702 (class 2606 OID 22054)
+-- Name: discount_checkoutdiscount discount_checkoutdis_checkout_id_e5063abc_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutdiscount
+    ADD CONSTRAINT discount_checkoutdis_checkout_id_e5063abc_fk_checkout_ FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5703 (class 2606 OID 22059)
+-- Name: discount_checkoutdiscount discount_checkoutdis_promotion_rule_id_46ea4527_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutdiscount
+    ADD CONSTRAINT discount_checkoutdis_promotion_rule_id_46ea4527_fk_discount_ FOREIGN KEY (promotion_rule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5704 (class 2606 OID 22064)
+-- Name: discount_checkoutdiscount discount_checkoutdis_voucher_id_1ef32adb_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutdiscount
+    ADD CONSTRAINT discount_checkoutdis_voucher_id_1ef32adb_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5655 (class 2606 OID 21106)
+-- Name: discount_checkoutlinediscount discount_checkoutlin_line_id_b93245a9_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutlinediscount
+    ADD CONSTRAINT discount_checkoutlin_line_id_b93245a9_fk_checkout_ FOREIGN KEY (line_id) REFERENCES public.checkout_checkoutline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5656 (class 2606 OID 21155)
+-- Name: discount_checkoutlinediscount discount_checkoutlin_promotion_rule_id_3ffa49f6_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutlinediscount
+    ADD CONSTRAINT discount_checkoutlin_promotion_rule_id_3ffa49f6_fk_discount_ FOREIGN KEY (promotion_rule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5657 (class 2606 OID 21116)
+-- Name: discount_checkoutlinediscount discount_checkoutlin_voucher_id_66a61d93_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_checkoutlinediscount
+    ADD CONSTRAINT discount_checkoutlin_voucher_id_66a61d93_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5610 (class 2606 OID 21160)
+-- Name: discount_orderdiscount discount_orderdiscou_promotion_rule_id_0739e0af_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderdiscount
+    ADD CONSTRAINT discount_orderdiscou_promotion_rule_id_0739e0af_fk_discount_ FOREIGN KEY (promotion_rule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5611 (class 2606 OID 21091)
+-- Name: discount_orderdiscount discount_orderdiscou_voucher_id_10f0a1db_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderdiscount
+    ADD CONSTRAINT discount_orderdiscou_voucher_id_10f0a1db_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5612 (class 2606 OID 21028)
+-- Name: discount_orderdiscount discount_orderdiscount_order_id_fcff1737_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderdiscount
+    ADD CONSTRAINT discount_orderdiscount_order_id_fcff1737_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5661 (class 2606 OID 21210)
+-- Name: discount_orderlinediscount discount_orderlinedi_line_id_045244c7_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderlinediscount
+    ADD CONSTRAINT discount_orderlinedi_line_id_045244c7_fk_order_ord FOREIGN KEY (line_id) REFERENCES public.order_orderline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5662 (class 2606 OID 21215)
+-- Name: discount_orderlinediscount discount_orderlinedi_promotion_rule_id_c8253b01_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderlinediscount
+    ADD CONSTRAINT discount_orderlinedi_promotion_rule_id_c8253b01_fk_discount_ FOREIGN KEY (promotion_rule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5663 (class 2606 OID 21225)
+-- Name: discount_orderlinediscount discount_orderlinedi_voucher_id_07e8fb8a_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_orderlinediscount
+    ADD CONSTRAINT discount_orderlinedi_voucher_id_07e8fb8a_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5696 (class 2606 OID 21962)
+-- Name: discount_promotionevent discount_promotionev_promotion_id_df51584a_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionevent
+    ADD CONSTRAINT discount_promotionev_promotion_id_df51584a_fk_discount_ FOREIGN KEY (promotion_id) REFERENCES public.discount_promotion(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5697 (class 2606 OID 21957)
+-- Name: discount_promotionevent discount_promotionevent_app_id_bf6964c4_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionevent
+    ADD CONSTRAINT discount_promotionevent_app_id_bf6964c4_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5698 (class 2606 OID 21967)
+-- Name: discount_promotionevent discount_promotionevent_user_id_935d264f_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionevent
+    ADD CONSTRAINT discount_promotionevent_user_id_935d264f_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5659 (class 2606 OID 21203)
+-- Name: discount_promotionrule_channels discount_promotionru_channel_id_698c2436_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_channels
+    ADD CONSTRAINT discount_promotionru_channel_id_698c2436_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5705 (class 2606 OID 22085)
+-- Name: discount_promotionrule_gifts discount_promotionru_productvariant_id_5409d0a9_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_gifts
+    ADD CONSTRAINT discount_promotionru_productvariant_id_5409d0a9_fk_product_p FOREIGN KEY (productvariant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5700 (class 2606 OID 22029)
+-- Name: discount_promotionrule_variants discount_promotionru_productvariant_id_e715ba55_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_variants
+    ADD CONSTRAINT discount_promotionru_productvariant_id_e715ba55_fk_product_p FOREIGN KEY (productvariant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5658 (class 2606 OID 21190)
+-- Name: discount_promotionrule discount_promotionru_promotion_id_6deaa086_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule
+    ADD CONSTRAINT discount_promotionru_promotion_id_6deaa086_fk_discount_ FOREIGN KEY (promotion_id) REFERENCES public.discount_promotion(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5665 (class 2606 OID 21244)
+-- Name: discount_promotionruletranslation discount_promotionru_promotion_rule_id_e2ab38d7_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionruletranslation
+    ADD CONSTRAINT discount_promotionru_promotion_rule_id_e2ab38d7_fk_discount_ FOREIGN KEY (promotion_rule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5660 (class 2606 OID 21198)
+-- Name: discount_promotionrule_channels discount_promotionru_promotionrule_id_878da3b9_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_channels
+    ADD CONSTRAINT discount_promotionru_promotionrule_id_878da3b9_fk_discount_ FOREIGN KEY (promotionrule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5701 (class 2606 OID 22024)
+-- Name: discount_promotionrule_variants discount_promotionru_promotionrule_id_d16c1004_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_variants
+    ADD CONSTRAINT discount_promotionru_promotionrule_id_d16c1004_fk_discount_ FOREIGN KEY (promotionrule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5706 (class 2606 OID 22080)
+-- Name: discount_promotionrule_gifts discount_promotionru_promotionrule_id_d56c403e_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotionrule_gifts
+    ADD CONSTRAINT discount_promotionru_promotionrule_id_d56c403e_fk_discount_ FOREIGN KEY (promotionrule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5664 (class 2606 OID 21236)
+-- Name: discount_promotiontranslation discount_promotiontr_promotion_id_bc72ea07_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_promotiontranslation
+    ADD CONSTRAINT discount_promotiontr_promotion_id_bc72ea07_fk_discount_ FOREIGN KEY (promotion_id) REFERENCES public.discount_promotion(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5571 (class 2606 OID 19027)
+-- Name: discount_voucher_categories discount_voucher_cat_category_id_fc9d044a_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_categories
+    ADD CONSTRAINT discount_voucher_cat_category_id_fc9d044a_fk_product_c FOREIGN KEY (category_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5572 (class 2606 OID 19022)
+-- Name: discount_voucher_categories discount_voucher_cat_voucher_id_19a56338_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_categories
+    ADD CONSTRAINT discount_voucher_cat_voucher_id_19a56338_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5573 (class 2606 OID 19041)
+-- Name: discount_voucher_collections discount_voucher_col_collection_id_b9de6b54_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_collections
+    ADD CONSTRAINT discount_voucher_col_collection_id_b9de6b54_fk_product_c FOREIGN KEY (collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5574 (class 2606 OID 19036)
+-- Name: discount_voucher_collections discount_voucher_col_voucher_id_4ce1fde3_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_collections
+    ADD CONSTRAINT discount_voucher_col_voucher_id_4ce1fde3_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5575 (class 2606 OID 19055)
+-- Name: discount_voucher_products discount_voucher_pro_product_id_4a3131ff_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_products
+    ADD CONSTRAINT discount_voucher_pro_product_id_4a3131ff_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5576 (class 2606 OID 19050)
+-- Name: discount_voucher_products discount_voucher_pro_voucher_id_8a2e6c3a_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_products
+    ADD CONSTRAINT discount_voucher_pro_voucher_id_8a2e6c3a_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5618 (class 2606 OID 20195)
+-- Name: discount_voucher_variants discount_voucher_var_productvariant_id_dcab0bb4_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_variants
+    ADD CONSTRAINT discount_voucher_var_productvariant_id_dcab0bb4_fk_product_p FOREIGN KEY (productvariant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5619 (class 2606 OID 20190)
+-- Name: discount_voucher_variants discount_voucher_var_voucher_id_40d96698_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucher_variants
+    ADD CONSTRAINT discount_voucher_var_voucher_id_40d96698_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5608 (class 2606 OID 19962)
+-- Name: discount_voucherchannellisting discount_voucherchan_channel_id_09f3ed34_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucherchannellisting
+    ADD CONSTRAINT discount_voucherchan_channel_id_09f3ed34_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5609 (class 2606 OID 19967)
+-- Name: discount_voucherchannellisting discount_voucherchan_voucher_id_7963fcbd_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_voucherchannellisting
+    ADD CONSTRAINT discount_voucherchan_voucher_id_7963fcbd_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5699 (class 2606 OID 21986)
+-- Name: discount_vouchercode discount_vouchercode_voucher_id_2720b92f_fk_discount_voucher_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchercode
+    ADD CONSTRAINT discount_vouchercode_voucher_id_2720b92f_fk_discount_voucher_id FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5578 (class 2606 OID 22002)
+-- Name: discount_vouchercustomer discount_vouchercust_voucher_code_id_3585f0db_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchercustomer
+    ADD CONSTRAINT discount_vouchercust_voucher_code_id_3585f0db_fk_discount_ FOREIGN KEY (voucher_code_id) REFERENCES public.discount_vouchercode(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5577 (class 2606 OID 19070)
+-- Name: discount_vouchertranslation discount_vouchertran_voucher_id_288246a9_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.discount_vouchertranslation
+    ADD CONSTRAINT discount_vouchertran_voucher_id_288246a9_fk_discount_ FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5707 (class 2606 OID 22179)
+-- Name: django_celery_beat_periodictask django_celery_beat_p_clocked_id_47a69f82_fk_django_ce; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictask
+    ADD CONSTRAINT django_celery_beat_p_clocked_id_47a69f82_fk_django_ce FOREIGN KEY (clocked_id) REFERENCES public.django_celery_beat_clockedschedule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5708 (class 2606 OID 22140)
+-- Name: django_celery_beat_periodictask django_celery_beat_p_crontab_id_d3cba168_fk_django_ce; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictask
+    ADD CONSTRAINT django_celery_beat_p_crontab_id_d3cba168_fk_django_ce FOREIGN KEY (crontab_id) REFERENCES public.django_celery_beat_crontabschedule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5709 (class 2606 OID 22145)
+-- Name: django_celery_beat_periodictask django_celery_beat_p_interval_id_a8ca27da_fk_django_ce; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictask
+    ADD CONSTRAINT django_celery_beat_p_interval_id_a8ca27da_fk_django_ce FOREIGN KEY (interval_id) REFERENCES public.django_celery_beat_intervalschedule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5710 (class 2606 OID 22159)
+-- Name: django_celery_beat_periodictask django_celery_beat_p_solar_id_a87ce72c_fk_django_ce; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.django_celery_beat_periodictask
+    ADD CONSTRAINT django_celery_beat_p_solar_id_a87ce72c_fk_django_ce FOREIGN KEY (solar_id) REFERENCES public.django_celery_beat_solarschedule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5562 (class 2606 OID 21626)
+-- Name: giftcard_giftcard giftcard_giftcard_app_id_8d9d46f0_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_app_id_8d9d46f0_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5563 (class 2606 OID 21631)
+-- Name: giftcard_giftcard giftcard_giftcard_created_by_id_b70093de_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_created_by_id_b70093de_fk_account_user_id FOREIGN KEY (created_by_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5564 (class 2606 OID 21685)
+-- Name: giftcard_giftcard giftcard_giftcard_fulfillment_line_id_f5bb8062_fk_order_ful; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_fulfillment_line_id_f5bb8062_fk_order_ful FOREIGN KEY (fulfillment_line_id) REFERENCES public.order_fulfillmentline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5565 (class 2606 OID 21642)
+-- Name: giftcard_giftcard giftcard_giftcard_product_id_d4ad7ecd_fk_product_product_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_product_id_d4ad7ecd_fk_product_product_id FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5683 (class 2606 OID 21709)
+-- Name: giftcard_giftcard_tags giftcard_giftcard_ta_giftcard_id_4e7e8444_fk_giftcard_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard_tags
+    ADD CONSTRAINT giftcard_giftcard_ta_giftcard_id_4e7e8444_fk_giftcard_ FOREIGN KEY (giftcard_id) REFERENCES public.giftcard_giftcard(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5684 (class 2606 OID 21714)
+-- Name: giftcard_giftcard_tags giftcard_giftcard_ta_giftcardtag_id_8d425074_fk_giftcard_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard_tags
+    ADD CONSTRAINT giftcard_giftcard_ta_giftcardtag_id_8d425074_fk_giftcard_ FOREIGN KEY (giftcardtag_id) REFERENCES public.giftcard_giftcardtag(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5566 (class 2606 OID 21647)
+-- Name: giftcard_giftcard giftcard_giftcard_used_by_id_4e019509_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcard
+    ADD CONSTRAINT giftcard_giftcard_used_by_id_4e019509_fk_account_user_id FOREIGN KEY (used_by_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5679 (class 2606 OID 21672)
+-- Name: giftcard_giftcardevent giftcard_giftcardeve_gift_card_id_28f4a30a_fk_giftcard_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardevent
+    ADD CONSTRAINT giftcard_giftcardeve_gift_card_id_28f4a30a_fk_giftcard_ FOREIGN KEY (gift_card_id) REFERENCES public.giftcard_giftcard(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5680 (class 2606 OID 21667)
+-- Name: giftcard_giftcardevent giftcard_giftcardevent_app_id_9e107653_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardevent
+    ADD CONSTRAINT giftcard_giftcardevent_app_id_9e107653_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5681 (class 2606 OID 21721)
+-- Name: giftcard_giftcardevent giftcard_giftcardevent_order_id_a934cb10_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardevent
+    ADD CONSTRAINT giftcard_giftcardevent_order_id_a934cb10_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5682 (class 2606 OID 21677)
+-- Name: giftcard_giftcardevent giftcard_giftcardevent_user_id_6b906b4a_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.giftcard_giftcardevent
+    ADD CONSTRAINT giftcard_giftcardevent_user_id_6b906b4a_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5613 (class 2606 OID 22232)
+-- Name: invoice_invoice invoice_invoice_order_id_c5fc9ae9_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoice
+    ADD CONSTRAINT invoice_invoice_order_id_c5fc9ae9_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5614 (class 2606 OID 20130)
+-- Name: invoice_invoiceevent invoice_invoiceevent_app_id_eb92fa41_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoiceevent
+    ADD CONSTRAINT invoice_invoiceevent_app_id_eb92fa41_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5615 (class 2606 OID 20110)
+-- Name: invoice_invoiceevent invoice_invoiceevent_invoice_id_de0632ca_fk_invoice_invoice_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoiceevent
+    ADD CONSTRAINT invoice_invoiceevent_invoice_id_de0632ca_fk_invoice_invoice_id FOREIGN KEY (invoice_id) REFERENCES public.invoice_invoice(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5616 (class 2606 OID 22237)
+-- Name: invoice_invoiceevent invoice_invoiceevent_order_id_5a337f7a_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoiceevent
+    ADD CONSTRAINT invoice_invoiceevent_order_id_5a337f7a_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5617 (class 2606 OID 20120)
+-- Name: invoice_invoiceevent invoice_invoiceevent_user_id_cd599b8d_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.invoice_invoiceevent
+    ADD CONSTRAINT invoice_invoiceevent_user_id_cd599b8d_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5481 (class 2606 OID 17492)
+-- Name: menu_menuitem menu_menuitem_category_id_af353a3b_fk_product_category_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitem
+    ADD CONSTRAINT menu_menuitem_category_id_af353a3b_fk_product_category_id FOREIGN KEY (category_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5482 (class 2606 OID 17497)
+-- Name: menu_menuitem menu_menuitem_collection_id_b913b19e_fk_product_collection_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitem
+    ADD CONSTRAINT menu_menuitem_collection_id_b913b19e_fk_product_collection_id FOREIGN KEY (collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5483 (class 2606 OID 17502)
+-- Name: menu_menuitem menu_menuitem_menu_id_f466b139_fk_menu_menu_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitem
+    ADD CONSTRAINT menu_menuitem_menu_id_f466b139_fk_menu_menu_id FOREIGN KEY (menu_id) REFERENCES public.menu_menu(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5484 (class 2606 OID 17507)
+-- Name: menu_menuitem menu_menuitem_page_id_a0c8f92d_fk_page_page_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitem
+    ADD CONSTRAINT menu_menuitem_page_id_a0c8f92d_fk_page_page_id FOREIGN KEY (page_id) REFERENCES public.page_page(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5485 (class 2606 OID 17512)
+-- Name: menu_menuitem menu_menuitem_parent_id_439f55a5_fk_menu_menuitem_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitem
+    ADD CONSTRAINT menu_menuitem_parent_id_439f55a5_fk_menu_menuitem_id FOREIGN KEY (parent_id) REFERENCES public.menu_menuitem(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5711 (class 2606 OID 22258)
+-- Name: menu_menuitemtranslation menu_menuitemtransla_menu_item_id_3445926c_fk_menu_menu; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.menu_menuitemtranslation
+    ADD CONSTRAINT menu_menuitemtransla_menu_item_id_3445926c_fk_menu_menu FOREIGN KEY (menu_item_id) REFERENCES public.menu_menuitem(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5512 (class 2606 OID 20393)
+-- Name: order_fulfillment order_fulfillment_order_id_02695111_fk_order_order_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_fulfillment
+    ADD CONSTRAINT order_fulfillment_order_id_02695111_fk_order_order_token FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5513 (class 2606 OID 17988)
+-- Name: order_fulfillmentline order_fulfillmentlin_fulfillment_id_68f3291d_fk_order_ful; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_fulfillmentline
+    ADD CONSTRAINT order_fulfillmentlin_fulfillment_id_68f3291d_fk_order_ful FOREIGN KEY (fulfillment_id) REFERENCES public.order_fulfillment(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5514 (class 2606 OID 20948)
+-- Name: order_fulfillmentline order_fulfillmentlin_order_line_id_7d40e054_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_fulfillmentline
+    ADD CONSTRAINT order_fulfillmentlin_order_line_id_7d40e054_fk_order_ord FOREIGN KEY (order_line_id) REFERENCES public.order_orderline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5515 (class 2606 OID 18971)
+-- Name: order_fulfillmentline order_fulfillmentline_stock_id_da5a99fe_fk_warehouse_stock_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_fulfillmentline
+    ADD CONSTRAINT order_fulfillmentline_stock_id_da5a99fe_fk_warehouse_stock_id FOREIGN KEY (stock_id) REFERENCES public.warehouse_stock(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5500 (class 2606 OID 18006)
+-- Name: order_order order_order_billing_address_id_8fe537cf_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_billing_address_id_8fe537cf_fk_userprofi FOREIGN KEY (billing_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5501 (class 2606 OID 19899)
+-- Name: order_order order_order_channel_id_4dacf8a4_fk_channel_channel_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_channel_id_4dacf8a4_fk_channel_channel_id FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5502 (class 2606 OID 20021)
+-- Name: order_order order_order_collection_point_id_0762767b_fk_warehouse; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_collection_point_id_0762767b_fk_warehouse FOREIGN KEY (collection_point_id) REFERENCES public.warehouse_warehouse(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5567 (class 2606 OID 18919)
+-- Name: order_order_gift_cards order_order_gift_car_giftcard_id_f6844926_fk_giftcard_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order_gift_cards
+    ADD CONSTRAINT order_order_gift_car_giftcard_id_f6844926_fk_giftcard_ FOREIGN KEY (giftcard_id) REFERENCES public.giftcard_giftcard(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5568 (class 2606 OID 20413)
+-- Name: order_order_gift_cards order_order_gift_cards_order_id_ce5608c4_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order_gift_cards
+    ADD CONSTRAINT order_order_gift_cards_order_id_ce5608c4_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id);
+
+
+--
+-- TOC entry 5503 (class 2606 OID 20408)
+-- Name: order_order order_order_original_id_1dd680dd_fk_order_order_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_original_id_1dd680dd_fk_order_order_token FOREIGN KEY (original_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5504 (class 2606 OID 17775)
+-- Name: order_order order_order_shipping_address_id_57e64931_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_shipping_address_id_57e64931_fk_userprofi FOREIGN KEY (shipping_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5505 (class 2606 OID 18145)
+-- Name: order_order order_order_shipping_method_id_2a742834_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_shipping_method_id_2a742834_fk_shipping_ FOREIGN KEY (shipping_method_id) REFERENCES public.shipping_shippingmethod(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5506 (class 2606 OID 20971)
+-- Name: order_order order_order_shipping_tax_class_id_ec0a5734_fk_tax_taxclass_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_shipping_tax_class_id_ec0a5734_fk_tax_taxclass_id FOREIGN KEY (shipping_tax_class_id) REFERENCES public.tax_taxclass(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5507 (class 2606 OID 17780)
+-- Name: order_order order_order_user_id_7cf9bc2b_fk_userprofile_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_user_id_7cf9bc2b_fk_userprofile_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5508 (class 2606 OID 17916)
+-- Name: order_order order_order_voucher_id_0748ca22_fk_discount_voucher_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_order
+    ADD CONSTRAINT order_order_voucher_id_0748ca22_fk_discount_voucher_id FOREIGN KEY (voucher_id) REFERENCES public.discount_voucher(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5522 (class 2606 OID 20009)
+-- Name: order_orderevent order_orderevent_app_id_2d642e9c_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderevent
+    ADD CONSTRAINT order_orderevent_app_id_2d642e9c_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5523 (class 2606 OID 20398)
+-- Name: order_orderevent order_orderevent_order_id_09aa7ccd_fk_order_order_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderevent
+    ADD CONSTRAINT order_orderevent_order_id_09aa7ccd_fk_order_order_token FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5524 (class 2606 OID 21017)
+-- Name: order_orderevent order_orderevent_related_id_c73abd6a_fk_order_orderevent_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderevent
+    ADD CONSTRAINT order_orderevent_related_id_c73abd6a_fk_order_orderevent_id FOREIGN KEY (related_id) REFERENCES public.order_orderevent(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5525 (class 2606 OID 18163)
+-- Name: order_orderevent order_orderevent_user_id_1056ac9c_fk_userprofile_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderevent
+    ADD CONSTRAINT order_orderevent_user_id_1056ac9c_fk_userprofile_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5694 (class 2606 OID 21930)
+-- Name: order_ordergrantedrefundline order_ordergrantedre_granted_refund_id_cd1bb9f6_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefundline
+    ADD CONSTRAINT order_ordergrantedre_granted_refund_id_cd1bb9f6_fk_order_ord FOREIGN KEY (granted_refund_id) REFERENCES public.order_ordergrantedrefund(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5695 (class 2606 OID 21935)
+-- Name: order_ordergrantedrefundline order_ordergrantedre_order_line_id_c2b8e4af_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefundline
+    ADD CONSTRAINT order_ordergrantedre_order_line_id_c2b8e4af_fk_order_ord FOREIGN KEY (order_line_id) REFERENCES public.order_orderline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5649 (class 2606 OID 22301)
+-- Name: order_ordergrantedrefund order_ordergrantedre_reason_reference_id_d5e34bac_fk_page_page; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefund
+    ADD CONSTRAINT order_ordergrantedre_reason_reference_id_d5e34bac_fk_page_page FOREIGN KEY (reason_reference_id) REFERENCES public.page_page(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5650 (class 2606 OID 22196)
+-- Name: order_ordergrantedrefund order_ordergrantedre_transaction_item_id_13928191_fk_payment_t; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefund
+    ADD CONSTRAINT order_ordergrantedre_transaction_item_id_13928191_fk_payment_t FOREIGN KEY (transaction_item_id) REFERENCES public.payment_transactionitem(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5651 (class 2606 OID 20998)
+-- Name: order_ordergrantedrefund order_ordergrantedrefund_app_id_38ac1ecf_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefund
+    ADD CONSTRAINT order_ordergrantedrefund_app_id_38ac1ecf_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5652 (class 2606 OID 21003)
+-- Name: order_ordergrantedrefund order_ordergrantedrefund_order_id_2905d3e7_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefund
+    ADD CONSTRAINT order_ordergrantedrefund_order_id_2905d3e7_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5653 (class 2606 OID 21008)
+-- Name: order_ordergrantedrefund order_ordergrantedrefund_user_id_f344f8ec_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_ordergrantedrefund
+    ADD CONSTRAINT order_ordergrantedrefund_user_id_f344f8ec_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5509 (class 2606 OID 20403)
+-- Name: order_orderline order_orderline_order_id_eb04ec2d_fk_order_order_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderline
+    ADD CONSTRAINT order_orderline_order_id_eb04ec2d_fk_order_order_token FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5510 (class 2606 OID 20978)
+-- Name: order_orderline order_orderline_tax_class_id_bc719d4f_fk_tax_taxclass_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderline
+    ADD CONSTRAINT order_orderline_tax_class_id_bc719d4f_fk_tax_taxclass_id FOREIGN KEY (tax_class_id) REFERENCES public.tax_taxclass(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5511 (class 2606 OID 18013)
+-- Name: order_orderline order_orderline_variant_id_866774cb_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.order_orderline
+    ADD CONSTRAINT order_orderline_variant_id_866774cb_fk_product_p FOREIGN KEY (variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5480 (class 2606 OID 19634)
+-- Name: page_page page_page_page_type_id_06acc00e_fk_page_pagetype_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_page
+    ADD CONSTRAINT page_page_page_type_id_06acc00e_fk_page_pagetype_id FOREIGN KEY (page_type_id) REFERENCES public.page_pagetype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5602 (class 2606 OID 19606)
+-- Name: page_pagetranslation page_pagetranslation_page_id_60216ef5_fk_page_page_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.page_pagetranslation
+    ADD CONSTRAINT page_pagetranslation_page_id_60216ef5_fk_page_page_id FOREIGN KEY (page_id) REFERENCES public.page_page(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5537 (class 2606 OID 19148)
+-- Name: payment_payment payment_payment_checkout_id_1f32e1ab_fk_checkout_checkout_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_payment
+    ADD CONSTRAINT payment_payment_checkout_id_1f32e1ab_fk_checkout_checkout_token FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5538 (class 2606 OID 20364)
+-- Name: payment_payment payment_payment_order_id_22b45881_fk_order_order_token; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_payment
+    ADD CONSTRAINT payment_payment_order_id_22b45881_fk_order_order_token FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5539 (class 2606 OID 19138)
+-- Name: payment_transaction payment_transaction_payment_id_df9808d7_fk_payment_payment_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transaction
+    ADD CONSTRAINT payment_transaction_payment_id_df9808d7_fk_payment_payment_id FOREIGN KEY (payment_id) REFERENCES public.payment_payment(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5626 (class 2606 OID 22332)
+-- Name: payment_transactionevent payment_transactione_reason_reference_id_513f289f_fk_page_page; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT payment_transactione_reason_reference_id_513f289f_fk_page_page FOREIGN KEY (reason_reference_id) REFERENCES public.page_page(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5627 (class 2606 OID 22312)
+-- Name: payment_transactionevent payment_transactione_related_granted_refu_bc5e73e4_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT payment_transactione_related_granted_refu_bc5e73e4_fk_order_ord FOREIGN KEY (related_granted_refund_id) REFERENCES public.order_ordergrantedrefund(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5628 (class 2606 OID 20466)
+-- Name: payment_transactionevent payment_transactione_transaction_id_381f97d4_fk_payment_t; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT payment_transactione_transaction_id_381f97d4_fk_payment_t FOREIGN KEY (transaction_id) REFERENCES public.payment_transactionitem(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5629 (class 2606 OID 20479)
+-- Name: payment_transactionevent payment_transactionevent_app_id_98888f6d_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT payment_transactionevent_app_id_98888f6d_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5630 (class 2606 OID 20489)
+-- Name: payment_transactionevent payment_transactionevent_user_id_7f9244da_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionevent
+    ADD CONSTRAINT payment_transactionevent_user_id_7f9244da_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5622 (class 2606 OID 20454)
+-- Name: payment_transactionitem payment_transactioni_checkout_id_bc8a405f_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT payment_transactioni_checkout_id_bc8a405f_fk_checkout_ FOREIGN KEY (checkout_id) REFERENCES public.checkout_checkout(token) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5623 (class 2606 OID 20494)
+-- Name: payment_transactionitem payment_transactionitem_app_id_75ae2f40_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT payment_transactionitem_app_id_75ae2f40_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5624 (class 2606 OID 20459)
+-- Name: payment_transactionitem payment_transactionitem_order_id_1e36872b_fk_order_order_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT payment_transactionitem_order_id_1e36872b_fk_order_order_id FOREIGN KEY (order_id) REFERENCES public.order_order(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5625 (class 2606 OID 20511)
+-- Name: payment_transactionitem payment_transactionitem_user_id_780fab59_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.payment_transactionitem
+    ADD CONSTRAINT payment_transactionitem_user_id_780fab59_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5489 (class 2606 OID 20271)
+-- Name: permission_permission permission_permissio_content_type_id_e526e8f2_fk_django_co; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.permission_permission
+    ADD CONSTRAINT permission_permissio_content_type_id_e526e8f2_fk_django_co FOREIGN KEY (content_type_id) REFERENCES public.django_content_type(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5634 (class 2606 OID 20612)
+-- Name: plugins_emailtemplate plugins_emailtemplat_plugin_configuration_9abac2f2_fk_plugins_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.plugins_emailtemplate
+    ADD CONSTRAINT plugins_emailtemplat_plugin_configuration_9abac2f2_fk_plugins_p FOREIGN KEY (plugin_configuration_id) REFERENCES public.plugins_pluginconfiguration(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5596 (class 2606 OID 20596)
+-- Name: plugins_pluginconfiguration plugins_pluginconfig_channel_id_c880e95c_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.plugins_pluginconfiguration
+    ADD CONSTRAINT plugins_pluginconfig_channel_id_c880e95c_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5551 (class 2606 OID 18693)
+-- Name: attribute_assignedvariantattribute product_assignedvari_assignment_id_8fdbffe8_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattribute
+    ADD CONSTRAINT product_assignedvari_assignment_id_8fdbffe8_fk_product_a FOREIGN KEY (assignment_id) REFERENCES public.attribute_attributevariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5552 (class 2606 OID 18688)
+-- Name: attribute_assignedvariantattribute product_assignedvari_variant_id_27483e6a_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_assignedvariantattribute
+    ADD CONSTRAINT product_assignedvari_variant_id_27483e6a_fk_product_p FOREIGN KEY (variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5470 (class 2606 OID 18432)
+-- Name: attribute_attributevalue product_attributecho_attribute_id_c28c6c92_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevalue
+    ADD CONSTRAINT product_attributecho_attribute_id_c28c6c92_fk_product_a FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5603 (class 2606 OID 19671)
+-- Name: attribute_attributepage product_attributepag_attribute_id_29005ba0_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributepage
+    ADD CONSTRAINT product_attributepag_attribute_id_29005ba0_fk_product_a FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5604 (class 2606 OID 19676)
+-- Name: attribute_attributepage product_attributepage_page_type_id_2723ed1f_fk_page_pagetype_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributepage
+    ADD CONSTRAINT product_attributepage_page_type_id_2723ed1f_fk_page_pagetype_id FOREIGN KEY (page_type_id) REFERENCES public.page_pagetype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5547 (class 2606 OID 18606)
+-- Name: attribute_attributeproduct product_attributepro_attribute_id_0051c706_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributeproduct
+    ADD CONSTRAINT product_attributepro_attribute_id_0051c706_fk_product_a FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5548 (class 2606 OID 18611)
+-- Name: attribute_attributeproduct product_attributepro_product_type_id_54357b3b_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributeproduct
+    ADD CONSTRAINT product_attributepro_product_type_id_54357b3b_fk_product_p FOREIGN KEY (product_type_id) REFERENCES public.product_producttype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5519 (class 2606 OID 18452)
+-- Name: attribute_attributetranslation product_attributetra_attribute_id_238dabfc_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributetranslation
+    ADD CONSTRAINT product_attributetra_attribute_id_238dabfc_fk_product_a FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5516 (class 2606 OID 18457)
+-- Name: attribute_attributevaluetranslation product_attributeval_attribute_value_id_8b2cb275_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevaluetranslation
+    ADD CONSTRAINT product_attributeval_attribute_value_id_8b2cb275_fk_product_a FOREIGN KEY (attribute_value_id) REFERENCES public.attribute_attributevalue(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5549 (class 2606 OID 18619)
+-- Name: attribute_attributevariant product_attributevar_attribute_id_e47d3bc3_fk_product_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevariant
+    ADD CONSTRAINT product_attributevar_attribute_id_e47d3bc3_fk_product_a FOREIGN KEY (attribute_id) REFERENCES public.attribute_attribute(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5550 (class 2606 OID 18624)
+-- Name: attribute_attributevariant product_attributevar_product_type_id_ba95c6dd_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.attribute_attributevariant
+    ADD CONSTRAINT product_attributevar_product_type_id_ba95c6dd_fk_product_p FOREIGN KEY (product_type_id) REFERENCES public.product_producttype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5471 (class 2606 OID 16530)
+-- Name: product_category product_category_parent_id_f6860923_fk_product_category_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_category
+    ADD CONSTRAINT product_category_parent_id_f6860923_fk_product_category_id FOREIGN KEY (parent_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5517 (class 2606 OID 18099)
+-- Name: product_categorytranslation product_categorytran_category_id_aa8d0917_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_categorytranslation
+    ADD CONSTRAINT product_categorytran_category_id_aa8d0917_fk_product_c FOREIGN KEY (category_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5478 (class 2606 OID 17430)
+-- Name: product_collectionproduct product_collection_p_collection_id_0bc817dc_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionproduct
+    ADD CONSTRAINT product_collection_p_collection_id_0bc817dc_fk_product_c FOREIGN KEY (collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5479 (class 2606 OID 17435)
+-- Name: product_collectionproduct product_collection_p_product_id_a45a5b06_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionproduct
+    ADD CONSTRAINT product_collection_p_product_id_a45a5b06_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5587 (class 2606 OID 19326)
+-- Name: product_collectionchannellisting product_collectionch_channel_id_5e167702_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionchannellisting
+    ADD CONSTRAINT product_collectionch_channel_id_5e167702_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5588 (class 2606 OID 19331)
+-- Name: product_collectionchannellisting product_collectionch_collection_id_2ce1b16b_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectionchannellisting
+    ADD CONSTRAINT product_collectionch_collection_id_2ce1b16b_fk_product_c FOREIGN KEY (collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5518 (class 2606 OID 18105)
+-- Name: product_collectiontranslation product_collectiontr_collection_id_cfbbd453_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_collectiontranslation
+    ADD CONSTRAINT product_collectiontr_collection_id_cfbbd453_fk_product_c FOREIGN KEY (collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5545 (class 2606 OID 18515)
+-- Name: product_digitalcontenturl product_digitalconte_content_id_654197bd_fk_product_d; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontenturl
+    ADD CONSTRAINT product_digitalconte_content_id_654197bd_fk_product_d FOREIGN KEY (content_id) REFERENCES public.product_digitalcontent(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5546 (class 2606 OID 20795)
+-- Name: product_digitalcontenturl product_digitalconte_line_id_82056694_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontenturl
+    ADD CONSTRAINT product_digitalconte_line_id_82056694_fk_order_ord FOREIGN KEY (line_id) REFERENCES public.order_orderline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5544 (class 2606 OID 18510)
+-- Name: product_digitalcontent product_digitalconte_product_variant_id_211462a5_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_digitalcontent
+    ADD CONSTRAINT product_digitalconte_product_variant_id_211462a5_fk_product_p FOREIGN KEY (product_variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5472 (class 2606 OID 18719)
+-- Name: product_product product_product_category_id_0c725779_fk_product_category_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_category_id_0c725779_fk_product_category_id FOREIGN KEY (category_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5473 (class 2606 OID 19247)
+-- Name: product_product product_product_default_variant_id_bce7dabb_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_default_variant_id_bce7dabb_fk_product_p FOREIGN KEY (default_variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5474 (class 2606 OID 17411)
+-- Name: product_product product_product_product_type_id_4bfbbfda_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_product_type_id_4bfbbfda_fk_product_p FOREIGN KEY (product_type_id) REFERENCES public.product_producttype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5475 (class 2606 OID 20916)
+-- Name: product_product product_product_tax_class_id_a0476487_fk_tax_taxclass_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_product
+    ADD CONSTRAINT product_product_tax_class_id_a0476487_fk_tax_taxclass_id FOREIGN KEY (tax_class_id) REFERENCES public.tax_taxclass(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5585 (class 2606 OID 19306)
+-- Name: product_productchannellisting product_productchann_channel_id_f8b52350_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productchannellisting
+    ADD CONSTRAINT product_productchann_channel_id_f8b52350_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5586 (class 2606 OID 19311)
+-- Name: product_productchannellisting product_productchann_product_id_7838c7a9_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productchannellisting
+    ADD CONSTRAINT product_productchann_product_id_7838c7a9_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5605 (class 2606 OID 20623)
+-- Name: product_productmedia product_productmedia_product_id_b83ecd16_fk_product_product_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productmedia
+    ADD CONSTRAINT product_productmedia_product_id_b83ecd16_fk_product_product_id FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5520 (class 2606 OID 18117)
+-- Name: product_producttranslation product_producttrans_product_id_2c2c7532_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttranslation
+    ADD CONSTRAINT product_producttrans_product_id_2c2c7532_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5477 (class 2606 OID 20921)
+-- Name: product_producttype product_producttype_tax_class_id_cc83fe88_fk_tax_taxclass_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_producttype
+    ADD CONSTRAINT product_producttype_tax_class_id_cc83fe88_fk_tax_taxclass_id FOREIGN KEY (tax_class_id) REFERENCES public.tax_taxclass(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5583 (class 2606 OID 19286)
+-- Name: product_productvariantchannellisting product_productvaria_channel_id_23e849ed_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariantchannellisting
+    ADD CONSTRAINT product_productvaria_channel_id_23e849ed_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5476 (class 2606 OID 16549)
+-- Name: product_productvariant product_productvaria_product_id_43c5a310_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariant
+    ADD CONSTRAINT product_productvaria_product_id_43c5a310_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5521 (class 2606 OID 18123)
+-- Name: product_productvarianttranslation product_productvaria_product_variant_id_1b144a85_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvarianttranslation
+    ADD CONSTRAINT product_productvaria_product_variant_id_1b144a85_fk_product_p FOREIGN KEY (product_variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5584 (class 2606 OID 19291)
+-- Name: product_productvariantchannellisting product_productvaria_variant_id_f8e7abba_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_productvariantchannellisting
+    ADD CONSTRAINT product_productvaria_variant_id_f8e7abba_fk_product_p FOREIGN KEY (variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5666 (class 2606 OID 21258)
+-- Name: product_variantchannellistingpromotionrule product_variantchann_promotion_rule_id_af12d96f_fk_discount_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantchannellistingpromotionrule
+    ADD CONSTRAINT product_variantchann_promotion_rule_id_af12d96f_fk_discount_ FOREIGN KEY (promotion_rule_id) REFERENCES public.discount_promotionrule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5667 (class 2606 OID 21263)
+-- Name: product_variantchannellistingpromotionrule product_variantchann_variant_channel_list_3d6a575a_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantchannellistingpromotionrule
+    ADD CONSTRAINT product_variantchann_variant_channel_list_3d6a575a_fk_product_p FOREIGN KEY (variant_channel_listing_id) REFERENCES public.product_productvariantchannellisting(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5606 (class 2606 OID 19796)
+-- Name: product_variantmedia product_variantmedia_media_id_e94208c4_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantmedia
+    ADD CONSTRAINT product_variantmedia_media_id_e94208c4_fk_product_p FOREIGN KEY (media_id) REFERENCES public.product_productmedia(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5607 (class 2606 OID 19782)
+-- Name: product_variantmedia product_variantmedia_variant_id_2a29a589_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.product_variantmedia
+    ADD CONSTRAINT product_variantmedia_variant_id_2a29a589_fk_product_p FOREIGN KEY (variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5712 (class 2606 OID 22358)
+-- Name: schedulers_customperiodictask schedulers_customper_custom_id_2ce85a70_fk_scheduler; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.schedulers_customperiodictask
+    ADD CONSTRAINT schedulers_customper_custom_id_2ce85a70_fk_scheduler FOREIGN KEY (custom_id) REFERENCES public.schedulers_customschedule(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5713 (class 2606 OID 22353)
+-- Name: schedulers_customperiodictask schedulers_customper_periodictask_ptr_id_adac7c25_fk_django_ce; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.schedulers_customperiodictask
+    ADD CONSTRAINT schedulers_customper_periodictask_ptr_id_adac7c25_fk_django_ce FOREIGN KEY (periodictask_ptr_id) REFERENCES public.django_celery_beat_periodictask(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5581 (class 2606 OID 19201)
+-- Name: shipping_shippingmethodchannellisting shipping_shippingmet_channel_id_10933a3c_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodchannellisting
+    ADD CONSTRAINT shipping_shippingmet_channel_id_10933a3c_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5589 (class 2606 OID 19351)
+-- Name: shipping_shippingmethod_excluded_products shipping_shippingmet_product_id_c2c20af6_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod_excluded_products
+    ADD CONSTRAINT shipping_shippingmet_product_id_c2c20af6_fk_product_p FOREIGN KEY (product_id) REFERENCES public.product_product(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5582 (class 2606 OID 19206)
+-- Name: shipping_shippingmethodchannellisting shipping_shippingmet_shipping_method_id_20c0bc65_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodchannellisting
+    ADD CONSTRAINT shipping_shippingmet_shipping_method_id_20c0bc65_fk_shipping_ FOREIGN KEY (shipping_method_id) REFERENCES public.shipping_shippingmethod(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5543 (class 2606 OID 18387)
+-- Name: shipping_shippingmethodtranslation shipping_shippingmet_shipping_method_id_31d925d2_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodtranslation
+    ADD CONSTRAINT shipping_shippingmet_shipping_method_id_31d925d2_fk_shipping_ FOREIGN KEY (shipping_method_id) REFERENCES public.shipping_shippingmethod(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5591 (class 2606 OID 19366)
+-- Name: shipping_shippingmethodpostalcoderule shipping_shippingmet_shipping_method_id_825fd462_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethodpostalcoderule
+    ADD CONSTRAINT shipping_shippingmet_shipping_method_id_825fd462_fk_shipping_ FOREIGN KEY (shipping_method_id) REFERENCES public.shipping_shippingmethod(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5487 (class 2606 OID 18392)
+-- Name: shipping_shippingmethod shipping_shippingmet_shipping_zone_id_265b7413_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod
+    ADD CONSTRAINT shipping_shippingmet_shipping_zone_id_265b7413_fk_shipping_ FOREIGN KEY (shipping_zone_id) REFERENCES public.shipping_shippingzone(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5590 (class 2606 OID 19346)
+-- Name: shipping_shippingmethod_excluded_products shipping_shippingmet_shippingmethod_id_a522e057_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod_excluded_products
+    ADD CONSTRAINT shipping_shippingmet_shippingmethod_id_a522e057_fk_shipping_ FOREIGN KEY (shippingmethod_id) REFERENCES public.shipping_shippingmethod(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5488 (class 2606 OID 21599)
+-- Name: shipping_shippingmethod shipping_shippingmet_tax_class_id_59ec5c19_fk_tax_taxcl; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingmethod
+    ADD CONSTRAINT shipping_shippingmet_tax_class_id_59ec5c19_fk_tax_taxcl FOREIGN KEY (tax_class_id) REFERENCES public.tax_taxclass(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5592 (class 2606 OID 19393)
+-- Name: shipping_shippingzone_channels shipping_shippingzon_channel_id_36548abc_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingzone_channels
+    ADD CONSTRAINT shipping_shippingzon_channel_id_36548abc_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5593 (class 2606 OID 19388)
+-- Name: shipping_shippingzone_channels shipping_shippingzon_shippingzone_id_6724d6e4_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.shipping_shippingzone_channels
+    ADD CONSTRAINT shipping_shippingzon_shippingzone_id_6724d6e4_fk_shipping_ FOREIGN KEY (shippingzone_id) REFERENCES public.shipping_shippingzone(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5460 (class 2606 OID 17526)
+-- Name: site_sitesettings site_sitesettings_bottom_menu_id_e2a78098_fk_menu_menu_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_bottom_menu_id_e2a78098_fk_menu_menu_id FOREIGN KEY (bottom_menu_id) REFERENCES public.menu_menu(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5461 (class 2606 OID 18354)
+-- Name: site_sitesettings site_sitesettings_company_address_id_f0825427_fk_account_a; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_company_address_id_f0825427_fk_account_a FOREIGN KEY (company_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5462 (class 2606 OID 22370)
+-- Name: site_sitesettings site_sitesettings_refund_reason_refere_c22ffe53_fk_page_page; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_refund_reason_refere_c22ffe53_fk_page_page FOREIGN KEY (refund_reason_reference_type_id) REFERENCES public.page_pagetype(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5463 (class 2606 OID 16437)
+-- Name: site_sitesettings site_sitesettings_site_id_64dd8ff8_fk_django_site_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_site_id_64dd8ff8_fk_django_site_id FOREIGN KEY (site_id) REFERENCES public.django_site(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5464 (class 2606 OID 17531)
+-- Name: site_sitesettings site_sitesettings_top_menu_id_ab6f8c46_fk_menu_menu_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettings
+    ADD CONSTRAINT site_sitesettings_top_menu_id_ab6f8c46_fk_menu_menu_id FOREIGN KEY (top_menu_id) REFERENCES public.menu_menu(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5486 (class 2606 OID 17553)
+-- Name: site_sitesettingstranslation site_sitesettingstra_site_settings_id_ca085ff6_fk_site_site; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.site_sitesettingstranslation
+    ADD CONSTRAINT site_sitesettingstra_site_settings_id_ca085ff6_fk_site_site FOREIGN KEY (site_settings_id) REFERENCES public.site_sitesettings(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5632 (class 2606 OID 20582)
+-- Name: tax_taxclasscountryrate tax_taxclasscountryr_tax_class_id_6ce938aa_fk_tax_taxcl; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxclasscountryrate
+    ADD CONSTRAINT tax_taxclasscountryr_tax_class_id_6ce938aa_fk_tax_taxcl FOREIGN KEY (tax_class_id) REFERENCES public.tax_taxclass(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5631 (class 2606 OID 20577)
+-- Name: tax_taxconfiguration tax_taxconfiguration_channel_id_b4035d3a_fk_channel_channel_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxconfiguration
+    ADD CONSTRAINT tax_taxconfiguration_channel_id_b4035d3a_fk_channel_channel_id FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5633 (class 2606 OID 20590)
+-- Name: tax_taxconfigurationpercountry tax_taxconfiguration_tax_configuration_id_63347e1b_fk_tax_taxco; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.tax_taxconfigurationpercountry
+    ADD CONSTRAINT tax_taxconfiguration_tax_configuration_id_63347e1b_fk_tax_taxco FOREIGN KEY (tax_configuration_id) REFERENCES public.tax_taxconfiguration(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5641 (class 2606 OID 22377)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_app_id_aa70f2d4_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_app_id_aa70f2d4_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5642 (class 2606 OID 22382)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_app_installation_id_a5a97d99_fk_app_appin; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_app_installation_id_a5a97d99_fk_app_appin FOREIGN KEY (app_installation_id) REFERENCES public.app_appinstallation(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5643 (class 2606 OID 20807)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_category_id_e3196106_fk_product_category_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_category_id_e3196106_fk_product_category_id FOREIGN KEY (category_id) REFERENCES public.product_category(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5644 (class 2606 OID 20812)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_collection_id_0aa16183_fk_product_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_collection_id_0aa16183_fk_product_c FOREIGN KEY (collection_id) REFERENCES public.product_collection(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5645 (class 2606 OID 20817)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_product_media_id_85602a99_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_product_media_id_85602a99_fk_product_p FOREIGN KEY (product_media_id) REFERENCES public.product_productmedia(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5646 (class 2606 OID 20822)
+-- Name: thumbnail_thumbnail thumbnail_thumbnail_user_id_0bc68981_fk_account_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.thumbnail_thumbnail
+    ADD CONSTRAINT thumbnail_thumbnail_user_id_0bc68981_fk_account_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5494 (class 2606 OID 17686)
+-- Name: account_user_addresses userprofile_user_add_address_id_ad7646b4_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_addresses
+    ADD CONSTRAINT userprofile_user_add_address_id_ad7646b4_fk_userprofi FOREIGN KEY (address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5495 (class 2606 OID 17681)
+-- Name: account_user_addresses userprofile_user_add_user_id_bb5aa55e_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_addresses
+    ADD CONSTRAINT userprofile_user_add_user_id_bb5aa55e_fk_userprofi FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5492 (class 2606 OID 17656)
+-- Name: account_user userprofile_user_default_billing_addr_0489abf1_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user
+    ADD CONSTRAINT userprofile_user_default_billing_addr_0489abf1_fk_userprofi FOREIGN KEY (default_billing_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5493 (class 2606 OID 17661)
+-- Name: account_user userprofile_user_default_shipping_add_aae7a203_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user
+    ADD CONSTRAINT userprofile_user_default_shipping_add_aae7a203_fk_userprofi FOREIGN KEY (default_shipping_address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5497 (class 2606 OID 17697)
+-- Name: account_user_groups userprofile_user_groups_user_id_5e712a24_fk_userprofile_user_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_groups
+    ADD CONSTRAINT userprofile_user_groups_user_id_5e712a24_fk_userprofile_user_id FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5499 (class 2606 OID 17711)
+-- Name: account_user_user_permissions userprofile_user_use_user_id_6d654469_fk_userprofi; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.account_user_user_permissions
+    ADD CONSTRAINT userprofile_user_use_user_id_6d654469_fk_userprofi FOREIGN KEY (user_id) REFERENCES public.account_user(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5569 (class 2606 OID 20837)
+-- Name: warehouse_allocation warehouse_allocation_order_line_id_693dcb84_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_allocation
+    ADD CONSTRAINT warehouse_allocation_order_line_id_693dcb84_fk_order_ord FOREIGN KEY (order_line_id) REFERENCES public.order_orderline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5570 (class 2606 OID 18964)
+-- Name: warehouse_allocation warehouse_allocation_stock_id_73541542_fk_warehouse_stock_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_allocation
+    ADD CONSTRAINT warehouse_allocation_stock_id_73541542_fk_warehouse_stock_id FOREIGN KEY (stock_id) REFERENCES public.warehouse_stock(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5635 (class 2606 OID 20848)
+-- Name: warehouse_preorderallocation warehouse_preorderal_order_line_id_a37726e3_fk_order_ord; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_preorderallocation
+    ADD CONSTRAINT warehouse_preorderal_order_line_id_a37726e3_fk_order_ord FOREIGN KEY (order_line_id) REFERENCES public.order_orderline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5636 (class 2606 OID 20718)
+-- Name: warehouse_preorderallocation warehouse_preorderal_product_variant_chan_d243ee40_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_preorderallocation
+    ADD CONSTRAINT warehouse_preorderal_product_variant_chan_d243ee40_fk_product_p FOREIGN KEY (product_variant_channel_listing_id) REFERENCES public.product_productvariantchannellisting(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5639 (class 2606 OID 20884)
+-- Name: warehouse_preorderreservation warehouse_preorderre_checkout_line_id_d13d1466_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_preorderreservation
+    ADD CONSTRAINT warehouse_preorderre_checkout_line_id_d13d1466_fk_checkout_ FOREIGN KEY (checkout_line_id) REFERENCES public.checkout_checkoutline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5640 (class 2606 OID 20762)
+-- Name: warehouse_preorderreservation warehouse_preorderre_product_variant_chan_3c2d488e_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_preorderreservation
+    ADD CONSTRAINT warehouse_preorderre_product_variant_chan_3c2d488e_fk_product_p FOREIGN KEY (product_variant_channel_listing_id) REFERENCES public.product_productvariantchannellisting(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5637 (class 2606 OID 20889)
+-- Name: warehouse_reservation warehouse_reservatio_checkout_line_id_54daacb7_fk_checkout_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_reservation
+    ADD CONSTRAINT warehouse_reservatio_checkout_line_id_54daacb7_fk_checkout_ FOREIGN KEY (checkout_line_id) REFERENCES public.checkout_checkoutline(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5638 (class 2606 OID 20740)
+-- Name: warehouse_reservation warehouse_reservation_stock_id_5d178c00_fk_warehouse_stock_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_reservation
+    ADD CONSTRAINT warehouse_reservation_stock_id_5d178c00_fk_warehouse_stock_id FOREIGN KEY (stock_id) REFERENCES public.warehouse_stock(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5560 (class 2606 OID 18834)
+-- Name: warehouse_stock warehouse_stock_product_variant_id_bea58a82_fk_product_p; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_stock
+    ADD CONSTRAINT warehouse_stock_product_variant_id_bea58a82_fk_product_p FOREIGN KEY (product_variant_id) REFERENCES public.product_productvariant(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5561 (class 2606 OID 18839)
+-- Name: warehouse_stock warehouse_stock_warehouse_id_cc9d4e5d_fk_warehouse_warehouse_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_stock
+    ADD CONSTRAINT warehouse_stock_warehouse_id_cc9d4e5d_fk_warehouse_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES public.warehouse_warehouse(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5647 (class 2606 OID 20907)
+-- Name: warehouse_channelwarehouse warehouse_warehouse__channel_id_586b1124_fk_channel_c; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_channelwarehouse
+    ADD CONSTRAINT warehouse_warehouse__channel_id_586b1124_fk_channel_c FOREIGN KEY (channel_id) REFERENCES public.channel_channel(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5558 (class 2606 OID 18825)
+-- Name: warehouse_warehouse_shipping_zones warehouse_warehouse__shippingzone_id_aeee255b_fk_shipping_; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse_shipping_zones
+    ADD CONSTRAINT warehouse_warehouse__shippingzone_id_aeee255b_fk_shipping_ FOREIGN KEY (shippingzone_id) REFERENCES public.shipping_shippingzone(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5648 (class 2606 OID 20902)
+-- Name: warehouse_channelwarehouse warehouse_warehouse__warehouse_id_d1b0e96d_fk_warehouse; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_channelwarehouse
+    ADD CONSTRAINT warehouse_warehouse__warehouse_id_d1b0e96d_fk_warehouse FOREIGN KEY (warehouse_id) REFERENCES public.warehouse_warehouse(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5559 (class 2606 OID 18820)
+-- Name: warehouse_warehouse_shipping_zones warehouse_warehouse__warehouse_id_fccd6647_fk_warehouse; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse_shipping_zones
+    ADD CONSTRAINT warehouse_warehouse__warehouse_id_fccd6647_fk_warehouse FOREIGN KEY (warehouse_id) REFERENCES public.warehouse_warehouse(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5557 (class 2606 OID 18812)
+-- Name: warehouse_warehouse warehouse_warehouse_address_id_d46e1096_fk_account_address_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.warehouse_warehouse
+    ADD CONSTRAINT warehouse_warehouse_address_id_d46e1096_fk_account_address_id FOREIGN KEY (address_id) REFERENCES public.account_address(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5594 (class 2606 OID 19464)
+-- Name: webhook_webhook webhook_webhook_app_id_604d7610_fk_app_app_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.webhook_webhook
+    ADD CONSTRAINT webhook_webhook_app_id_604d7610_fk_app_app_id FOREIGN KEY (app_id) REFERENCES public.app_app(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- TOC entry 5595 (class 2606 OID 19425)
+-- Name: webhook_webhookevent webhook_webhookevent_webhook_id_73b5c9e1_fk_webhook_webhook_id; Type: FK CONSTRAINT; Schema: public; Owner: saleor
+--
+
+ALTER TABLE ONLY public.webhook_webhookevent
+    ADD CONSTRAINT webhook_webhookevent_webhook_id_73b5c9e1_fk_webhook_webhook_id FOREIGN KEY (webhook_id) REFERENCES public.webhook_webhook(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+-- Completed on 2026-05-24 22:25:03 UTC
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict uJc0mWRPRokWSqrrGlVt1y6bKXtjfFu8rPc2ytGtYFqZTOL6QxklsTXnhXehZUg
+

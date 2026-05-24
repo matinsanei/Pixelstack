@@ -102,7 +102,7 @@ const Lightbox: React.FC<LightboxProps> = ({ images, initialIndex, onClose }) =>
         onClick={(e) => e.stopPropagation()}
       >
         <button
-          className="absolute -top-12 right-0 text-white p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          className="absolute top-12 right-0 text-white p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-purple-500 z-20"
           onClick={closeWithAnimation}
           aria-label="Close"
         >
@@ -112,14 +112,14 @@ const Lightbox: React.FC<LightboxProps> = ({ images, initialIndex, onClose }) =>
         {images.length > 1 && (
           <>
             <button
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-white p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-200 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-purple-500 hidden sm:flex items-center justify-center"
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-white p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-200 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-purple-500 hidden sm:flex items-center justify-center z-20"
               onClick={(e) => { e.stopPropagation(); goPrev(); }}
               aria-label="Previous image"
             >
               <Icon name="ChevronLeft" size={28} />
             </button>
             <button
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-white p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-200 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-purple-500 hidden sm:flex items-center justify-center"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-white p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-200 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-purple-500 hidden sm:flex items-center justify-center z-20"
               onClick={(e) => { e.stopPropagation(); goNext(); }}
               aria-label="Next image"
             >

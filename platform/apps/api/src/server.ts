@@ -5,7 +5,7 @@ import { PORT } from './config/index.js';
 import { logger } from './utils/logger.js';
 import { db } from './config/drizzle.js';
 // MongoDB removed - now using PostgreSQL only
-import { initializeSearchIndex } from './services/search.service.js';
+
 
 console.log('🔥 HOT RELOAD TEST - POLLING MODE -', new Date().toISOString());
 
@@ -59,11 +59,7 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
         logger.info(`📡 Server listening at http://localhost:${PORT}`);
 
         // Initialize Saleor Search (Background Task)
-        if (process.env.DISABLE_SALEOR_SEARCH !== 'true') {
-          initializeSearchIndex()
-            .then(() => logger.info('✅ Search index initialized'))
-            .catch(err => logger.error('❌ Search Index Init Failed', err));
-        }
+
       });
 
       // 4. Graceful Shutdown

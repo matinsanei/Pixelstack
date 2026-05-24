@@ -16,6 +16,7 @@ import CodeEditorPage from './pages/code-editor';
 import ProjectDashboard from './pages/project-dashboard';
 import ComponentPlayground from './pages/component-playground';
 import TemplateGallery from './pages/template-gallery';
+import AiGenerator from './pages/ai-generator/index';
 import QuickStart from './pages/quick-start';
 import EffectEditor from './pages/effect-editor';
 import ShaderEditor from './pages/shader-editor';
@@ -59,6 +60,7 @@ const Routes = () => {
         <Route path="/effect-editor" element={<EffectEditor />} />
         <Route path="/shader-editor" element={<ShaderEditor />} />
         <Route path="/node-editor" element={<NodeLogicEditor />} />
+        <Route path="/ai-generator" element={<AiGenerator />} />
 
 
         {/* Panels */}

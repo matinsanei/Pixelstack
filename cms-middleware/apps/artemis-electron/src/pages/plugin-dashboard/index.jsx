@@ -12,7 +12,7 @@ import {
 } from '../../services/pluginApi';
 import PluginCard from '../../components/PluginCard';
 import PluginDetailModal from '../../components/PluginDetailModal';
-import { Package, Database, Settings, RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap } from 'lucide-react';
+import { Package, Database, Settings, RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap ,Brain } from 'lucide-react';
 
 // ==========================================
 // کامپوننت‌های داخلی
@@ -234,6 +234,19 @@ export default function PluginDashboard() {
               className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-xl hover:shadow-purple-500/30 transition-all font-bold text-sm flex items-center gap-2"
             >
               <Zap className="w-4 h-4" /> Install Plugin
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.04, y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => navigate('/ai-generator')}
+              className="relative px-6 py-2.5 bg-white/[0.04] backdrop-blur-md border border-purple-400/30 rounded-xl shadow-[0_4px_20px_rgba(168,85,247,0.2)] hover:shadow-[0_8px_30px_rgba(168,85,247,0.4)] transition-all font-bold text-sm flex items-center gap-2.5 overflow-hidden group"
+            >
+              {/* پس‌زمینهٔ متحرک هنگام hover */}
+              <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-gradient-to-r from-purple-600/20 to-blue-600/10" />
+              <div className="relative z-10 p-1 bg-purple-500/20 rounded-lg shadow-[0_0_10px_rgba(168,85,247,0.6)] group-hover:shadow-[0_0_15px_rgba(168,85,247,0.9)] transition-shadow">
+                <Brain className="w-4 h-4 text-purple-300" />
+              </div>
+              <span className="relative z-10 text-transparent bg-clip-text bg-gradient-to-r from-white to-purple-200">AI Studio</span>
             </motion.button>
           </div>
         </motion.div>

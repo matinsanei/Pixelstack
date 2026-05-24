@@ -44,6 +44,9 @@ import adminCustomerRoutes from './routes/admin/customer.routes.js';
 import adminFinancialRoutes from './routes/admin/financial.routes.js';
 import adminTicketsRoutes from './routes/admin/tickets.routes.js';
 
+// ---db : check and db init ---
+import { ensureSaleorViews } from './db/saleor-init.js';
+
 const ALLOWED_ORIGINS = [
   // Production Domains
   'http://pixelstack.cloud',
@@ -196,6 +199,8 @@ const createApp = (): Express => {
 
 // ✅ ایجاد یک نمونه از app برای استفاده در صورت نیاز
 const app = createApp();
+
+ensureSaleorViews().catch(err => logger.error('❌ Saleor DB init failed:', err));
 
 // ✅ Exportها را اصلاح کردیم
 export default app;  // برای استفاده در تست‌ها و فایل‌های دیگر

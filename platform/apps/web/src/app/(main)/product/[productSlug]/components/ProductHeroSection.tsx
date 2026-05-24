@@ -66,7 +66,11 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               </span>
             )}
             <span className="text-gray-300 dark:text-white/20">|</span>
-            <span className="text-gray-400 dark:text-[#6B7280]">SKU: {productInfoForDisplay.sku?.slice(0, 8)}</span>
+              <span className="text-gray-400 dark:text-[#6B7280]">
+                SKU: {typeof productInfoForDisplay?.sku === 'string' 
+                  ? productInfoForDisplay.sku.slice(0, 8) 
+                  : 'N/A'}
+              </span>
           </div>
 
           <h1 className="text-2xl sm:text-[28px] font-bold text-gray-900 dark:text-[#E6E6E6] leading-snug">
