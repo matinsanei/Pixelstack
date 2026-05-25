@@ -1,41 +1,94 @@
-import { useState, useCallback, useRef } from 'react';
+// src/pages/ai-generator/hooks/useAIChat.js
+import { useCallback, useState, useEffect } from 'react';
+import { generateComponent } from '../utils/api';
+import { useChatSessions } from './useChatSessions';
 
 export function useAIChat() {
-  const [messages, setMessages] = useState([
-    { id: 1, content: 'Hi! Describe the React component you need, or draw it on the canvas.', isUser: false, type: 'text' }
-  ]);
+  const {
+    sessions,
+    activeSession,
+    activeSessionId,
+    newSession,
+    loadSession,
+    deleteSession,
+    updateActiveSessionMessages,
+  } = useChatSessions();
+
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
 
-  const sendMessage = useCallback(async (content, type = 'text') => {
-    const newMsg = { id: Date.now(), content, isUser: true, type };
-    setMessages(prev => [...prev, newMsg]);
+  const messages = activeSession?.messages || [];
+
+  const sendMessage = useCallback(async (content, type = 'text', modelConfig) => {
+    const userMsg = { id: Date.now(), content, isUser: true, type };
+    const updatedMessages = [...messages, userMsg];
+    updateActiveSessionMessages(updatedMessages);
     setInput('');
     setIsTyping(true);
 
-    // TODO: Replace with actual API call via utils/api.js
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const reply = {
-          id: Date.now() + 1,
-          content: `Here's a React component for "${content}": 
-\`\`\`jsx
-const MyComponent = () => <div className="p-4 bg-purple-500/10 rounded-xl">Hello from AI!</div>;
-\`\`\`
-You can test it in the sandbox.`,
+    // Add thinking indicator
+    const thinkingId = `thinking-${Date.now()}`;
+    updateActiveSessionMessages([...updatedMessages, { id: thinkingId, type: 'thinking', isUser: false }]);
+
+    // Convert our internal message format to OpenAI-compatible history
+    // We take all messages before the current user message (excluding thinking)
+    const history = messages
+      .filter(m => m.type !== 'thinking') // skip spinners
+      .map(m => ({
+        role: m.isUser ? 'user' : 'assistant',
+        content: m.content, // images are already data URLs; API handles them
+      }));
+
+    try {
+      const prompt = type === 'image' ? 'Generate a React component from this drawing.' : content;
+      const response = await generateComponent({
+        prompt,
+        imageDataUrl: type === 'image' ? content : null,
+        modelConfig,
+        history, // <-- pass entire history
+      });
+
+      // Replace spinner with actual response
+      const finalMessages = [
+        ...updatedMessages,
+        {
+          id: Date.now(),
+          content: response.message,
+          reasoning: response.reasoning,
+          model: modelConfig?.name || modelConfig?.id || 'AI',
+          usage: response.usage,
           isUser: false,
-          type: 'text'
-        };
-        setMessages(prev => [...prev, reply]);
-        setIsTyping(false);
-        resolve(reply);
-      }, 1000);
-    });
-  }, []);
+          type: 'text',
+        },
+      ];
+      updateActiveSessionMessages(finalMessages);
+      setIsTyping(false);
+      return response;
+    } catch (error) {
+      updateActiveSessionMessages([
+        ...updatedMessages,
+        { id: Date.now(), content: `❌ Error: ${error.message}`, isUser: false, type: 'text' },
+      ]);
+      setIsTyping(false);
+      return null;
+    }
+  }, [messages, updateActiveSessionMessages]);
 
   const clearHistory = useCallback(() => {
-    setMessages([{ id: 1, content: 'Hi! Describe the React component you need, or draw it on the canvas.', isUser: false, type: 'text' }]);
-  }, []);
+    newSession();
+  }, [newSession]);
 
-  return { messages, setMessages, input, setInput, sendMessage, isTyping, clearHistory };
+  return {
+    sessions,
+    activeSessionId,
+    messages,
+    input,
+    setInput,
+    sendMessage,
+    isTyping,
+    newSession,
+    loadSession,
+    deleteSession,
+    clearHistory,
+  };
 }
