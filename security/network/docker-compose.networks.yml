@@ -6,74 +6,81 @@
 networks:
   # DMZ Network - External facing services
   pixelstack-dmz:
+    name: pixelstack-dmz
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.1.0/24
-          gateway: 172.20.1.1
+        - subnet: 172.21.1.0/24
+          gateway: 172.21.1.1
     driver_opts:
       com.docker.network.bridge.name: br-dmz
       com.docker.network.bridge.enable_ip_masquerade: "true"
 
   # Frontend Network - User-facing applications
   pixelstack-frontend:
+    name: pixelstack-frontend
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.10.0/24
-          gateway: 172.20.10.1
+        - subnet: 172.21.10.0/24
+          gateway: 172.21.10.1
     driver_opts:
       com.docker.network.bridge.name: br-frontend
 
   # API Network - Backend services
   pixelstack-api:
+    name: pixelstack-api
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.20.0/24
-          gateway: 172.20.20.1
+        - subnet: 172.21.20.0/24
+          gateway: 172.21.20.1
     driver_opts:
       com.docker.network.bridge.name: br-api
 
   # Database Network - Data persistence layer (INTERNAL)
   pixelstack-database:
+    name: pixelstack-database
     driver: bridge
     internal: true
     ipam:
       config:
-        - subnet: 172.20.30.0/24
-          gateway: 172.20.30.1
+        - subnet: 172.21.30.0/24
+          gateway: 172.21.30.1
     driver_opts:
       com.docker.network.bridge.name: br-database
 
   # Cache Network - Redis cluster (INTERNAL)
   pixelstack-cache:
+    name: pixelstack-cache
     driver: bridge
     internal: true
     ipam:
       config:
-        - subnet: 172.20.40.0/24
-          gateway: 172.20.40.1
+        - subnet: 172.21.40.0/24
+          gateway: 172.21.40.1
     driver_opts:
       com.docker.network.bridge.name: br-cache
 
   # Monitoring Network - Observability stack
   pixelstack-monitoring:
+    name: pixelstack-monitoring
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.50.0/24
-          gateway: 172.20.50.1
+        - subnet: 172.21.50.0/24
+          gateway: 172.21.50.1
     driver_opts:
       com.docker.network.bridge.name: br-monitoring
 
   # Storage Network - Object storage
   pixelstack-storage:
+    name: pixelstack-storage
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.60.0/24
-          gateway: 172.20.60.1
+        - subnet: 172.21.60.0/24
+          gateway: 172.21.60.1
     driver_opts:
       com.docker.network.bridge.name: br-storage
 
@@ -92,6 +99,8 @@ services:
     networks:
       - pixelstack-dmz
       - pixelstack-cache
+    labels:
+      - "traefik.docker.network=pixelstack-dmz"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # Frontend Zone
@@ -106,15 +115,21 @@ services:
     networks:
       - pixelstack-frontend
       - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
 
   saleor-dashboard:
     networks:
       - pixelstack-frontend
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
 
   artemis-frontend:
     networks:
       - pixelstack-frontend
       - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # API Zone
@@ -126,6 +141,8 @@ services:
       - pixelstack-cache
       - pixelstack-storage
       - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-api"
 
   saleor-api:
     networks:
@@ -133,6 +150,8 @@ services:
       - pixelstack-database
       - pixelstack-cache
       - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-api"
 
   saleor-worker:
     networks:
@@ -146,17 +165,23 @@ services:
       - pixelstack-api
       - pixelstack-database
       - pixelstack-cache
+    labels:
+      - "traefik.docker.network=pixelstack-api"
 
   strapi-enterprise:
     networks:
       - pixelstack-api
       - pixelstack-database
       - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-api"
 
   ops-center:
     networks:
       - pixelstack-api
       - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-api"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # Database Zone (INTERNAL - No Internet Access)
@@ -241,7 +266,10 @@ services:
 
   minio-lb:
     networks:
+      - pixelstack-frontend
       - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
 
   createbuckets:
     networks:
@@ -257,19 +285,27 @@ services:
       - pixelstack-database
       - pixelstack-cache
       - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
 
   grafana:
     networks:
       - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
 
   jaeger:
     networks:
       - pixelstack-monitoring
       - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
 
   alertmanager:
     networks:
       - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
 
   postgres-exporter:
     networks:
@@ -300,15 +336,21 @@ services:
     networks:
       - pixelstack-monitoring
       - pixelstack-database
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
 
   redis-commander:
     networks:
       - pixelstack-monitoring
       - pixelstack-cache
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
 
   mailpit:
     networks:
       - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-api"
 
   verdaccio:
     networks:
@@ -320,6 +362,8 @@ services:
   haproxy-lb:
     networks:
       - pixelstack-frontend
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
 
   varnish-cache:
     networks:
