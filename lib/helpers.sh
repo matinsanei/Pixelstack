@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+PIXELSTACK_CLI_VERSION="${PIXELSTACK_CLI_VERSION:-2.0.0-enterprise}"
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -14,9 +16,13 @@ NC='\033[0m'
 print_header() {
   echo ""
   echo -e "${PURPLE}╔══════════════════════════════════════════════════════════════╗${NC}"
-  echo -e "${PURPLE}║                ${WHITE}🔥 CLI مدیریت PixelStack 🔥${PURPLE}                ║${NC}"
+  echo -e "${PURPLE}║              ${WHITE}🔥 PixelStack Enterprise CLI 🔥${PURPLE}              ║${NC}"
   echo -e "${PURPLE}╚══════════════════════════════════════════════════════════════╝${NC}"
   echo ""
+}
+
+print_version() {
+  echo "PixelStack Enterprise CLI ${PIXELSTACK_CLI_VERSION}"
 }
 
 log_info() {
@@ -36,19 +42,27 @@ log_error() {
 }
 
 confirm_action() {
-  local prompt="${1:-آیا ادامه می‌دهید؟}"
+  local prompt="${1:-Continue?}"
   read -r -p "❓ ${prompt} (y/N): " confirm
   case "$confirm" in
     [yY]|[yY][eE][sS]) return 0 ;;
-    *) log_warn "عملیات لغو شد."; return 1 ;;
+    *) log_warn "Operation cancelled."; return 1 ;;
   esac
 }
 
 require_file() {
   local file="$1"
   if [ ! -f "$file" ]; then
-    log_error "فایل موردنیاز پیدا نشد: $file"
+    log_error "Required file not found: $file"
     exit 1
+  fi
+}
+
+require_command() {
+  local command_name="$1"
+  if ! command -v "$command_name" >/dev/null 2>&1; then
+    log_error "Required command not found: $command_name"
+    return 1
   fi
 }
 
@@ -80,7 +94,7 @@ set_env_value() {
 
 ensure_docker_running() {
   if ! docker info >/dev/null 2>&1; then
-    log_error "Docker فعال نیست. لطفاً Docker را اجرا کنید."
+    log_error "Docker is not running. Start Docker and try again."
     exit 1
   fi
 }
@@ -92,11 +106,11 @@ ensure_compose_file() {
 ensure_resources_file() {
   local resources_file="$PIXELSTACK_ROOT/.env.resources"
   if [ ! -f "$resources_file" ]; then
-    log_warn "فایل .env.resources وجود ندارد. در حال تولید خودکار..."
+    log_warn ".env.resources does not exist. Generating it automatically..."
     if [ -x "$PIXELSTACK_ROOT/auto-resources.sh" ]; then
       "$PIXELSTACK_ROOT/auto-resources.sh"
     else
-      log_error "اسکریپت auto-resources.sh یافت نشد."
+      log_error "auto-resources.sh was not found."
       exit 1
     fi
   fi
@@ -118,12 +132,25 @@ compose_file_list() {
 
 dc() {
   load_env
-  local compose_files
-  compose_files="$(compose_file_list)"
+  local compose_args=()
+  local env_args=()
+
+  [ -f "$PIXELSTACK_ROOT/.env" ] && env_args+=(--env-file "$PIXELSTACK_ROOT/.env")
+  [ -f "$PIXELSTACK_ROOT/.env.resources" ] && env_args+=(--env-file "$PIXELSTACK_ROOT/.env.resources")
+
+  compose_args+=(--compatibility --project-directory "$PIXELSTACK_ROOT")
+  compose_args+=(-f "$PIXELSTACK_ROOT/docker-compose.yml")
+  if [ -f "$PIXELSTACK_ROOT/docker-compose.override.yml" ]; then
+    compose_args+=(-f "$PIXELSTACK_ROOT/docker-compose.override.yml")
+  fi
+  if [ -f "$PIXELSTACK_ROOT/docker-compose.replicas.yml" ]; then
+    compose_args+=(-f "$PIXELSTACK_ROOT/docker-compose.replicas.yml")
+  fi
+
   if [ "${PIXELSTACK_USE_SUDO:-0}" = "1" ]; then
-    COMPOSE_FILE="$compose_files" sudo --preserve-env=COMPOSE_FILE,PATH,HOME,USER docker compose "$@"
+    sudo --preserve-env=PATH,HOME,USER docker compose "${env_args[@]}" "${compose_args[@]}" "$@"
   else
-    COMPOSE_FILE="$compose_files" docker compose "$@"
+    docker compose "${env_args[@]}" "${compose_args[@]}" "$@"
   fi
 }
 

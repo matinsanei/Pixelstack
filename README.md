@@ -1,6 +1,6 @@
 # PixelStack Enterprise
 
-## � Project Progress (2026-02-27)
+## 📌 Project Progress (2026-02-27)
 
 | Component | Progress |
 |---|---|
@@ -15,7 +15,7 @@
 
 ---
 
-## �🚀 CI/CD Pipeline Status
+## 🚀 CI/CD Pipeline Status
 
 [![CI/CD](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/pixelstack-ci-cd.yml/badge.svg?branch=contrib/matinsanei-verify)](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/pixelstack-ci-cd.yml)
 
@@ -267,40 +267,103 @@ This infrastructure operates continuously with over 35 active microservices. Ens
 
 ---
 
-## 📂 Project Structure (Monorepo)
+## 📂 Project Structure (Current Monorepo)
 
-PixelStack follows a strict modular structure to separate infrastructure definition from application logic.
+PixelStack follows a modular structure that separates the unified CLI, infrastructure definitions, security overlays, Kubernetes manifests, application code, and historical migration assets. Older notes are preserved later in this README, but the tree below is the current operational structure.
 
 ```text
-PixelStack/
-├── docker-compose.yml          # The Central Brain. Orchestrates all 45+ services.
-├── .env.example                # Template for environment variables and secrets.
-├── .gitignore                  # Standard git exclusions.
+PixelStack-Enterprise/
+├── pixelstack                  # Canonical enterprise CLI entrypoint.
+├── ignite.sh                   # Legacy wrapper → forwards to ./pixelstack.
+├── ignite-cli.sh               # Legacy wrapper → forwards to ./pixelstack.
+├── install-cli.sh              # Installs the canonical CLI globally.
+├── setup-aliases.sh            # Optional shell aliases for the canonical CLI.
+├── auto-resources.sh           # Generates .env.resources from host CPU/RAM.
+├── docker-compose.yml          # Main Docker Compose stack.
+├── docker-compose.override.yml # Development override auto-loaded by Compose.
+├── .env                        # Local secrets/configuration; never commit.
+├── .env.resources              # Generated CPU/memory limits for Compose.
 │
-├── database-infrastructure/    # The Heavy Lifting Layer
-│   ├── clickhouse/             # Analytics DB configs & users.xml
-│   ├── minio/                  # Object Storage configuration & nginx load balancer.
-│   ├── monitoring/             # Prometheus rules, Grafana dashboards & datasources.
-│   ├── postgres/               # HA Cluster configs (Primary, Replica) & Init scripts.
-│   └── redis/                  # Sentinel & Master/Slave replication settings.
+├── lib/
+│   ├── helpers.sh              # Shared CLI helpers and Compose wrapper.
+│   └── commands/               # Modular CLI command groups.
+│       ├── core.sh             # up/down/status/logs/compose.
+│       ├── security.sh         # Security validation, deploy, audit, users.
+│       ├── database.sh         # PostgreSQL failover/replica helpers.
+│       ├── backup.sh           # PostgreSQL backup/restore helpers.
+│       ├── ssl.sh              # TLS/Let's Encrypt helpers.
+│       ├── strapi.sh           # Strapi mode/status helpers.
+│       ├── k8s.sh              # Delegates to k8s/pixelstack.sh.
+│       └── utils.sh            # resources, doctor, cleanup, system info.
 │
-├── serverfrontend/             # Internal Control Panel (React/Vite).
-│
-├── platform/                   # Business Logic Application Layer
+├── platform/                   # Business application monorepo.
 │   ├── apps/
-│   │   ├── api/                # Custom Node.js Orchestrator & Logic.
-│   │   ├── admin-vip/          # The Advanced Admin Dashboard (Vite).
-│   │   └── web/                # The Public Storefront (Next.js 14+).
-│   └── packages/               # Shared libraries (UI Kit, ESLint configs).
+│   │   ├── api/                # Custom Node.js/TypeScript orchestrator.
+│   │   ├── web/                # Public storefront (Next.js).
+│   │   └── admin-vip/          # Admin panel (React/Vite).
+│   └── packages/               # Shared packages and business logic.
 │
-└── cms-enterprise/             # Headless CMS Layer
-    ├── src/                    # Content Types & APIs.
-    ├── config/                 # Environment specific configs.
-    ├── Dockerfile              # Optimized multi-stage build definition.
-    └── package.json            # Strapi v5 Dependencies.
+├── cms-enterprise/             # Strapi Enterprise CMS runtime.
+├── cms-middleware/             # Artemis API/frontend and plugin tooling.
+├── saleor-core/                # Saleor source/customization.
+├── saleor-platform/            # Saleor platform helper stack.
+├── rust-gateway/               # Ops Center / Rust gateway.
+│
+├── database-infrastructure/    # PostgreSQL, Redis, ClickHouse, MinIO, DB monitoring.
+├── security/                   # Security architecture, Compose overlays, audit tools.
+│   ├── network/                # Network segmentation Compose overlay.
+│   ├── container-security/     # Capabilities, seccomp, AppArmor overlay.
+│   ├── firewall/               # Host firewall rules.
+│   ├── intrusion-detection/    # Fail2Ban/Wazuh/CrowdSec helpers.
+│   ├── monitoring/             # Security alerts and dashboards.
+│   └── compliance/             # Security audit and cron checks.
+│
+├── k8s/                        # Kubernetes manifests and Kubernetes CLI.
+├── performance/                # HAProxy, Varnish, NGINX performance stack.
+├── nginx/                      # NGINX configs and documentation.
+├── traefik/                    # Runtime Traefik dynamic configs, certs, logs.
+├── monitoring/                 # Additional monitoring assets.
+├── scripts/                    # Task-specific maintenance helpers.
+├── archive/                    # Historical scripts and legacy Compose files.
+└── CLI-CONSOLIDATION.md        # CLI ownership and consolidation policy.
 ```
 
 ---
+
+## 🧭 Enterprise CLI
+
+`./pixelstack` is the canonical operator CLI. Use it instead of raw `docker compose` for normal platform operations because it automatically loads `.env`, `.env.resources`, the active Compose files, and Docker Compose compatibility mode so local Docker receives the generated CPU/memory limits.
+
+```bash
+./pixelstack help
+./pixelstack version
+./pixelstack doctor
+
+# Resource-aware lifecycle
+./pixelstack resources regen 85
+./pixelstack up
+./pixelstack up custom
+./pixelstack up --build custom
+./pixelstack status
+./pixelstack logs custom-api
+
+# Advanced Compose passthrough with PixelStack env files loaded
+./pixelstack compose config --quiet
+./pixelstack compose up -d --force-recreate custom-api
+
+# Security and Kubernetes
+./pixelstack security validate
+./pixelstack security audit
+./pixelstack k8s help
+./pixelstack k8s status
+```
+
+### CLI Rules
+
+- Use `./pixelstack up` for day-to-day startup; it applies generated resource limits.
+- Use `./pixelstack up --build` only when images must be rebuilt.
+- Use `./pixelstack compose ...` for advanced Docker Compose commands that still need PixelStack env/resource loading.
+- Legacy `./ignite.sh` and `./ignite-cli.sh` are wrappers kept for compatibility; new workflows should use `./pixelstack`.
 
 ## 🚀 Installation & Setup
 
@@ -309,13 +372,16 @@ Clone the repository and initialize the secure environment variables.
 
 ```bash
 git clone [repository-url]
-cd PixelStack
+cd PixelStack-Enterprise
 
 # Copy the example environment file
 cp .env.example .env
 
 # ⚠️ CRITICAL: Edit .env and update secrets (DB passwords, JWT secrets)
 nano .env
+
+# Optional: install the CLI globally
+./install-cli.sh
 ```
 
 ### 2. Network & DNS Configuration (The Magic Step)
@@ -332,28 +398,50 @@ Update your hosts file (`/etc/hosts` or `C:\Windows\System32\drivers\etc\hosts`)
 <YOUR_SERVER_IP>  admin.pixelstack.cloud
 <YOUR_SERVER_IP>  dashboard.pixelstack.cloud
 <YOUR_SERVER_IP>  api-saleor.pixelstack.cloud
+<YOUR_SERVER_IP>  media.pixelstack.cloud
+<YOUR_SERVER_IP>  auth.pixelstack.cloud
 <YOUR_SERVER_IP>  traefik.pixelstack.cloud
 <YOUR_SERVER_IP>  monitor.pixelstack.cloud
+<YOUR_SERVER_IP>  prometheus.pixelstack.cloud
+<YOUR_SERVER_IP>  tracing.pixelstack.cloud
+<YOUR_SERVER_IP>  alerts.pixelstack.cloud
 <YOUR_SERVER_IP>  db.pixelstack.cloud
-<YOUR_SERVER_IP>  haproxy.pixelstack.cloud/stats
+<YOUR_SERVER_IP>  redis.pixelstack.cloud
+<YOUR_SERVER_IP>  ops.pixelstack.cloud
+<YOUR_SERVER_IP>  mail.pixelstack.cloud
+<YOUR_SERVER_IP>  haproxy.pixelstack.cloud
+<YOUR_SERVER_IP>  dev-cms.pixelstack.cloud
 ```
 
 ---
-for admin.pixelstack.cloud/admin-panel/
-default user : admin@pixelstack.cloud
-pass : Admin@2026
+
+Admin panel note:
+
+- URL: `https://admin.pixelstack.cloud/admin-panel/`
+- Default user: `admin@pixelstack.cloud`
+- Default password: `Admin@2026`
+- Change this before production.
 
 
 ### 3. Launching the Infrastructure
 
-> **DEV MODE (Default):** `docker-compose.override.yml` is auto-loaded — HTTP only, no SSL, no Authelia.
-> **PRODUCTION MODE:** rename override first → `mv docker-compose.override.yml docker-compose.override.yml.dev`
+> **DEV MODE (Default):** `docker-compose.override.yml` is auto-loaded by the CLI/Compose wrapper.
+> **PRODUCTION MODE:** rename the override first → `mv docker-compose.override.yml docker-compose.override.yml.dev`
 
-PixelStack uses a unified build process. The initial build may take 5-10 minutes as it compiles Rust dependencies (for infrastructure tools) and builds the Node.js layers.
+PixelStack uses generated resource limits from `.env.resources`. The CLI creates this file automatically when missing, but you can regenerate it explicitly based on current host CPU/RAM.
 
 ```bash
-# Build and Start (Dev — HTTP, no SSL, Authelia disabled)
-docker compose up -d --build
+# Generate resource limits from host capacity
+./pixelstack resources regen 85
+
+# Start the full stack with generated memory/CPU limits
+./pixelstack up
+
+# Start one service alias; `custom` maps to `custom-api`
+./pixelstack up custom
+
+# Rebuild only when needed
+./pixelstack up --build custom
 ```
 
 **Dev URLs (HTTP — no SSL needed):**
@@ -374,7 +462,8 @@ docker compose up -d --build
 Check the health status of the containers. All core services (Postgres, Redis, Traefik) must report as `healthy` or `running`.
 
 ```bash
-docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+./pixelstack status
+./pixelstack doctor
 ```
 
 ---
@@ -416,7 +505,7 @@ All HTTP requests are automatically redirected to HTTPS.
 
 ## 🔑 Default Credentials
 
-> **⚠️ Security:** Change ALL of these before going live. Run `./ignite.sh security change-password admin <new>` for the auth portal.
+> **⚠️ Security:** Change ALL of these before going live. Run `./pixelstack security change-password admin <new>` for the auth portal.
 
 ### Authelia Auth Portal (`https://auth.pixelstack.cloud`)
 
@@ -472,7 +561,7 @@ No manual cert management required.
 
 **Requirements before going live:**
 1. Point DNS: `*.pixelstack.cloud` → server IP (wildcard A record)
-2. Set your email: `./ignite.sh security ssl-email you@domain.com`
+2. Set your email: `./pixelstack security ssl-email you@domain.com`
 3. Restart Traefik — certs are fetched automatically on first request
 
 **Cert storage:** `traefik/letsencrypt/acme.json` (auto-created, chmod 600)
@@ -494,11 +583,11 @@ All secrets and tunable parameters live in `.env`. **Never commit this file.**
 
 | Variable | Description |
 | :--- | :--- |
-| `AUTHELIA_JWT_SECRET` | 32-byte hex secret for JWT tokens. Rotate with `./ignite.sh security rotate-secrets` |
+| `AUTHELIA_JWT_SECRET` | 32-byte hex secret for JWT tokens. Rotate with `./pixelstack security rotate-secrets` |
 | `AUTHELIA_SESSION_SECRET` | 32-byte hex secret for session encryption |
 | `AUTHELIA_STORAGE_ENCRYPTION_KEY` | 32-byte hex key for SQLite storage encryption |
 
-> Rotate all at once: `./ignite.sh security rotate-secrets` (invalidates all active sessions)
+> Rotate all at once: `./pixelstack security rotate-secrets` (invalidates all active sessions)
 
 ### Databases
 
@@ -521,7 +610,13 @@ All secrets and tunable parameters live in `.env`. **Never commit this file.**
 ### Resource Limits (`.env.resources`)
 
 All container memory/CPU limits are defined in `.env.resources`.
-Auto-generate based on your hardware: `./ignite.sh resources regen`
+Auto-generate based on your hardware: `./pixelstack resources regen 85`
+
+`./pixelstack up` automatically loads `.env.resources` and runs Compose with compatibility mode, so local Docker receives the generated CPU and memory limits. If containers already exist with old limits, force a recreate:
+
+```bash
+./pixelstack compose up -d --force-recreate
+```
 
 ---
 
@@ -529,17 +624,17 @@ Auto-generate based on your hardware: `./ignite.sh resources regen`
 
 ```bash
 # ── Auth Portal ──────────────────────────────────────────────────────────────
-./ignite.sh security change-password admin MyNewPassword!
-./ignite.sh security add-user devops DevPass123 devops@company.com monitoring
-./ignite.sh security add-user sysadmin AdminPass! sysadmin@co.com admins
-./ignite.sh security rotate-secrets          # Rotate JWT/session/storage keys
+./pixelstack security change-password admin MyNewPassword!
+./pixelstack security add-user devops DevPass123 devops@company.com monitoring
+./pixelstack security add-user sysadmin AdminPass! sysadmin@co.com admins
+./pixelstack security rotate-secrets          # Rotate JWT/session/storage keys
 
 # ── SSL ──────────────────────────────────────────────────────────────────────
-./ignite.sh security ssl-email me@domain.com
-./ignite.sh security check-certs             # Inspect acme.json
+./pixelstack security ssl-email me@domain.com
+./pixelstack security check-certs             # Inspect acme.json
 
 # ── BasicAuth fallback (for curl/scripts) ────────────────────────────────────
-./ignite.sh security regen-auth MyFallbackPass
+./pixelstack security regen-auth MyFallbackPass
 ```
 
 ### First Login & TOTP Setup
@@ -613,12 +708,12 @@ STRAPI_PRODUCTION_MODE=production
 # 1. Edit .env file
 nano .env  # Change STRAPI_PRODUCTION_MODE value
 
-# 2. Rebuild and restart Strapi container
-docker-compose down strapi-enterprise
-docker-compose up -d --build strapi-enterprise
+# 2. Rebuild and restart Strapi container through the canonical CLI
+./pixelstack down strapi
+./pixelstack up --build strapi
 
 # 3. Verify mode in logs
-docker logs pixelstack_cms 2>&1 | grep -E "Starting Strapi|Environment"
+./pixelstack logs strapi-enterprise
 ```
 
 ### Upload Configuration Details
@@ -695,7 +790,7 @@ createbuckets:
 
 **Check MinIO buckets:**
 ```bash
-docker exec pixelstack_cms env | grep -E "MINIO|PUBLIC"
+./pixelstack compose exec strapi-enterprise env | grep -E "MINIO|PUBLIC"
 ```
 
 **Test file upload:**
@@ -706,7 +801,7 @@ docker exec pixelstack_cms env | grep -E "MINIO|PUBLIC"
 
 **Monitor MinIO access logs:**
 ```bash
-docker logs minio-1 --tail 50 -f
+./pixelstack compose logs -f --tail 50 minio-1
 ```
 
 ### Troubleshooting
@@ -721,33 +816,33 @@ docker logs minio-1 --tail 50 -f
 - Clear browser cache and reload
 
 **Bucket not found:**
-- Check `createbuckets` container logs: `docker logs pixelstack_createbuckets`
-- Manually create bucket: `docker exec minio-1 mc mb /data/strapi-uploads`
+- Check `createbuckets` container logs: `./pixelstack compose logs createbuckets`
+- Manually create bucket: `./pixelstack compose exec minio-1 mc mb /data/strapi-uploads`
 
 ---
 
-## �🛠️ Management Commands
+## 🛠️ Management Commands
 
-Access common maintenance tasks via Docker:
+Access common maintenance tasks through the canonical CLI:
 
 **Reset & Reseed Saleor Database:**
 ```bash
 # Migrate database structure
-docker compose run --rm saleor-api python3 manage.py migrate
+./pixelstack compose run --rm saleor-api python3 manage.py migrate
 
 # Create superuser for dashboard access
-docker compose run --rm saleor-api python3 manage.py createsuperuser
+./pixelstack compose run --rm saleor-api python3 manage.py createsuperuser
 ```
 
 **Restart Specific Service (Zero Downtime for others):**
 ```bash
 # Restart backend orchestrator
-docker compose restart custom-api
+./pixelstack restart custom
 ```
 
 **View Real-time Logs:**
 ```bash
-docker logs -f --tail 100 pixelstack_custom_api
+./pixelstack logs custom-api
 ```
 
 ---
@@ -800,7 +895,7 @@ Both replicas were starting as independent primary nodes instead of standby node
 # Latest backup example:
 # /opt/backups/postgres_backup_20260226_174034.sql.gz (57.4K)
 
-docker exec pixelstack_postgres_backup bash -c \
+./pixelstack compose exec postgres-backup bash -c \
   'gunzip -c /opt/backups/postgres_backup_YYYYMMDD_HHMMSS.sql.gz | \
    PGPASSWORD=pixelstack_secure_password_2025 \
    pg_restore -h postgres-primary -U pixelstack -d <target_db> \
@@ -848,9 +943,9 @@ Always use `pg_restore`.
 | CPU Limit | None | **2 vCPU** |
 
 **Modified Files:**
-- `docker-compose.yml`: `DB_HOST=pgbouncer`, `DB_REPLICA_HOST=postgres-replica-1`, `WORKERS=4`, resource limits، `AUTH_TYPE: scram-sha-256`
-- `platform/apps/api/src/config/drizzle.ts`: دو pool جداگانه (write → PgBouncer، read → replica)، export `readDb` برای queries فقط‌خواندنی
-- `platform/apps/api/src/server.ts`: Node.js `cluster` module با `WORKERS` env var
+- `docker-compose.yml`: `DB_HOST=pgbouncer`, `DB_REPLICA_HOST=postgres-replica-1`, `WORKERS=4`, resource limits, `AUTH_TYPE: scram-sha-256`
+- `platform/apps/api/src/config/drizzle.ts`: Separate write/read pools (`write → PgBouncer`, `read → replica`) and exports `readDb` for read-only queries.
+- `platform/apps/api/src/server.ts`: Uses the Node.js `cluster` module with the `WORKERS` environment variable.
 
 **Verified Result:**
 ```
@@ -860,7 +955,7 @@ READ  pool → postgres-replica-1 (is_replica=true) ✅
 Container: healthy ✅
 ```
 
-> **نحوه استفاده در کد:** برای query‌های read-only از `readDb` import کنید:
+> **Code usage:** import `readDb` for read-only queries:
 > ```typescript
 > import { db, readDb } from '../config/drizzle.js';
 > // writes:
@@ -1037,7 +1132,7 @@ $ curl -s http://localhost:16686/api/services | python3 -m json.tool
 - **Domain:** http://tracing.pixelstack.cloud
 
 | Total Containers | ✅ 47/47 Up, 0 Unhealthy |
-| `docker compose up -d` idempotency | ✅ Tested |
+| `./pixelstack up` idempotency | ✅ Tested |
 
 ### ⚠️ Before Production
 
@@ -1332,15 +1427,15 @@ All cacheable responses include `X-Cache: HIT` / `MISS` headers and `Cache-Contr
 
 ### 2. Database Connection Refused (Initial Boot)
 *   **Cause:** PostgreSQL Cluster takes time to initialize replication slots.
-*   **Fix:** Services rely on healthchecks, but if they crash, simply restart them: `docker compose restart strapi-enterprise saleor-api`.
+*   **Fix:** Services rely on healthchecks, but if they crash, restart them through the CLI: `./pixelstack restart strapi saleor`.
 
 ### 3. Docker Network overlap error
 *   **Cause:** Restarting the stack or changing network names might leave zombie networks.
 *   **Fix:** 
     ```bash
-    docker compose down
+    ./pixelstack down
     docker network prune -f
-    docker compose up -d
+    ./pixelstack up
     ```
 
 ---

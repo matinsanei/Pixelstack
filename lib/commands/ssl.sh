@@ -4,16 +4,16 @@ ACME_TLS_REGEX='--certificatesresolvers\.letsencrypt\.acme\.tlschallenge=true'
 ACME_EMAIL_REGEX='--certificatesresolvers\.letsencrypt\.acme\.email='
 ACME_STORAGE_REGEX='--certificatesresolvers\.letsencrypt\.acme\.storage=/letsencrypt/acme.json'
 ACME_VOLUME_REGEX='\./traefik/letsencrypt:/letsencrypt'
-# این الگوها برای grep/sed استفاده می‌شوند و \. برای match نقطه‌های واقعی در docker-compose است.
+# These patterns are used by grep/sed; escaped dots match literal dots in docker-compose.yml.
 
 ssl_help() {
-  echo -e "${WHITE}دستورات SSL:${NC}"
-  echo -e "  ${GREEN}pixelstack ssl status${NC}                  - بررسی وضعیت SSL"
-  echo -e "  ${GREEN}pixelstack ssl letsencrypt enable${NC}     - فعال‌سازی Let's Encrypt"
-  echo -e "  ${GREEN}pixelstack ssl letsencrypt disable${NC}    - غیرفعال‌سازی Let's Encrypt"
-  echo -e "  ${GREEN}pixelstack ssl selfsigned enable${NC}      - استفاده از گواهی self-signed"
-  echo -e "  ${GREEN}pixelstack ssl email <email>${NC}          - تنظیم ایمیل Let's Encrypt"
-  echo -e "  ${GREEN}pixelstack ssl check-certs${NC}            - بررسی وضعیت cert‌ها"
+  echo -e "${WHITE}SSL/TLS:${NC}"
+  echo -e "  ${GREEN}pixelstack ssl status${NC}                  - Show SSL mode and certificate status"
+  echo -e "  ${GREEN}pixelstack ssl letsencrypt enable${NC}     - Enable Let's Encrypt"
+  echo -e "  ${GREEN}pixelstack ssl letsencrypt disable${NC}    - Disable Let's Encrypt"
+  echo -e "  ${GREEN}pixelstack ssl selfsigned enable${NC}      - Use self-signed certificates"
+  echo -e "  ${GREEN}pixelstack ssl email <email>${NC}          - Set Let's Encrypt email"
+  echo -e "  ${GREEN}pixelstack ssl check-certs${NC}            - Check certificate status"
 }
 
 ssl_acme_enabled() {
@@ -53,20 +53,20 @@ ssl_prepare_acme_storage() {
 ssl_set_email() {
   local email="${1:-}"
   if [ -z "$email" ]; then
-    log_error "ایمیل نامعتبر است."
+    log_error "Email is required."
     return 1
   fi
   set_env_value "LETSENCRYPT_EMAIL" "$email"
-  log_success "ایمیل Let's Encrypt تنظیم شد: $email"
+  log_success "Let's Encrypt email set: $email"
 }
 
 ssl_status() {
   print_header
   ensure_compose_file
   if ssl_acme_enabled; then
-    log_success "حالت فعلی SSL: Let's Encrypt فعال است."
+    log_success "Current SSL mode: Let's Encrypt is enabled."
   else
-    log_warn "حالت فعلی SSL: گواهی self-signed فعال است."
+    log_warn "Current SSL mode: self-signed certificates are active."
   fi
   ssl_check_certs
 }
@@ -74,9 +74,9 @@ ssl_status() {
 ssl_check_certs() {
   local acme_file="$PIXELSTACK_ROOT/traefik/letsencrypt/acme.json"
   if [ -f "$acme_file" ]; then
-    log_success "فایل acme.json وجود دارد."
+    log_success "acme.json exists."
     if ! command -v python3 >/dev/null 2>&1; then
-      log_warn "python3 نصب نیست؛ امکان خواندن جزئیات گواهی وجود ندارد."
+      log_warn "python3 is not installed; certificate details cannot be parsed."
       return 0
     fi
     python3 - <<'PY'
@@ -91,15 +91,15 @@ try:
     resolver = data.get("letsencrypt", {})
     certs = resolver.get("Certificates", [])
     if not certs:
-        print("  هنوز هیچ گواهی‌ای صادر نشده است.")
+        print("  No certificates have been issued yet.")
     for cert in certs:
         domain = cert.get("domain", {}).get("main", "unknown")
-        print(f"  دامنه: {domain}")
+        print(f"  Domain: {domain}")
 except Exception as exc:
-    print(f"  خطا در خواندن acme.json: {exc}")
+    print(f"  Failed to read acme.json: {exc}")
 PY
   else
-    log_warn "acme.json یافت نشد. Let's Encrypt هنوز فعال نشده است."
+    log_warn "acme.json was not found. Let's Encrypt is not active yet."
   fi
 }
 
@@ -108,24 +108,24 @@ ssl_enable_letsencrypt() {
   ensure_compose_file
   local override_file="$PIXELSTACK_ROOT/docker-compose.override.yml"
   if [ -f "$override_file" ]; then
-    log_warn "فایل docker-compose.override.yml حالت توسعه را فعال می‌کند."
-    if confirm_action "آیا می‌خواهید این فایل به حالت .dev منتقل شود؟"; then
+    log_warn "docker-compose.override.yml enables development mode."
+    if confirm_action "Move this file to .dev before enabling Let's Encrypt?"; then
       mv "$override_file" "$override_file.dev"
-      log_success "فایل override به ${override_file}.dev منتقل شد."
+      log_success "Override file moved to ${override_file}.dev."
     else
-      log_warn "ممکن است تنظیمات Let’s Encrypt اعمال نشود."
+      log_warn "Let's Encrypt settings may not apply while the development override is active."
     fi
   fi
   load_env
   if [ -z "${LETSENCRYPT_EMAIL:-}" ]; then
-    read -r -p "ایمیل Let's Encrypt را وارد کنید: " email
+    read -r -p "Enter Let's Encrypt email: " email
     ssl_set_email "$email"
   fi
-  confirm_action "فعال‌سازی Let's Encrypt انجام شود؟" || return 0
+  confirm_action "Enable Let's Encrypt?" || return 0
   ssl_prepare_acme_storage
   ssl_enable_acme_lines
-  log_success "تنظیمات Let's Encrypt اعمال شد."
-  if confirm_action "Traefik ریستارت شود؟"; then
+  log_success "Let's Encrypt settings applied."
+  if confirm_action "Restart Traefik?"; then
     ensure_docker_running
     dc restart traefik
   fi
@@ -134,10 +134,10 @@ ssl_enable_letsencrypt() {
 ssl_disable_letsencrypt() {
   print_header
   ensure_compose_file
-  confirm_action "بازگشت به گواهی self-signed انجام شود؟" || return 0
+  confirm_action "Switch back to self-signed certificates?" || return 0
   ssl_disable_acme_lines
-  log_success "تنظیمات Let's Encrypt غیرفعال شد."
-  if confirm_action "Traefik ریستارت شود؟"; then
+  log_success "Let's Encrypt settings disabled."
+  if confirm_action "Restart Traefik?"; then
     ensure_docker_running
     dc restart traefik
   fi
@@ -169,7 +169,7 @@ cmd_ssl() {
       ;;
     help|--help|-h) ssl_help ;;
     *)
-      log_error "دستور نامعتبر در بخش SSL."
+      log_error "Invalid SSL command."
       ssl_help
       return 1
       ;;

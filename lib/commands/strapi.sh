@@ -1,11 +1,11 @@
 #!/bin/bash
 
 strapi_help() {
-  echo -e "${WHITE}دستورات Strapi:${NC}"
-  echo -e "  ${GREEN}pixelstack strapi mode dev${NC}     - فعال‌سازی حالت توسعه"
-  echo -e "  ${GREEN}pixelstack strapi mode prod${NC}    - فعال‌سازی حالت تولید"
-  echo -e "  ${GREEN}pixelstack strapi status${NC}       - وضعیت Strapi"
-  echo -e "  ${GREEN}pixelstack strapi restart${NC}      - ریستارت Strapi"
+  echo -e "${WHITE}Strapi:${NC}"
+  echo -e "  ${GREEN}pixelstack strapi mode dev${NC}     - Enable development mode"
+  echo -e "  ${GREEN}pixelstack strapi mode prod${NC}    - Enable production mode"
+  echo -e "  ${GREEN}pixelstack strapi status${NC}       - Show Strapi service status"
+  echo -e "  ${GREEN}pixelstack strapi restart${NC}      - Restart Strapi"
 }
 
 strapi_set_mode() {
@@ -16,10 +16,10 @@ strapi_set_mode() {
   else
     value="false"
   fi
-  confirm_action "حالت Strapi به ${mode} تغییر کند؟" || return 0
+  confirm_action "Switch Strapi mode to ${mode}?" || return 0
   set_env_value "STRAPI_PRODUCTION_MODE" "$value"
-  log_success "STRAPI_PRODUCTION_MODE=${value} تنظیم شد."
-  if confirm_action "Strapi ریستارت شود؟"; then
+  log_success "STRAPI_PRODUCTION_MODE=${value} saved."
+  if confirm_action "Restart Strapi now?"; then
     ensure_docker_running
     dc restart strapi-enterprise
   fi
@@ -28,16 +28,16 @@ strapi_set_mode() {
 strapi_status() {
   print_header
   ensure_docker_running
-  log_info "وضعیت Strapi:"
+  log_info "Strapi status:"
   dc ps strapi-enterprise
 }
 
 strapi_restart() {
   print_header
   ensure_docker_running
-  confirm_action "Strapi ریستارت شود؟" || return 0
+  confirm_action "Restart Strapi?" || return 0
   dc restart strapi-enterprise
-  log_success "Strapi ریستارت شد."
+  log_success "Strapi restarted."
 }
 
 cmd_strapi() {
@@ -55,7 +55,7 @@ cmd_strapi() {
     restart) strapi_restart ;;
     help|--help|-h) strapi_help ;;
     *)
-      log_error "دستور نامعتبر در بخش strapi."
+      log_error "Invalid Strapi command."
       strapi_help
       return 1
       ;;

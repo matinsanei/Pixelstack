@@ -88,44 +88,28 @@ cd security
 cat DEPLOYMENT-GUIDE.md
 ```
 
-2. **Run the security assessment**:
+2. **Validate the original and security Docker Compose files**:
 ```bash
-sudo ./compliance/security-assessment.sh
+./pixelstack security validate
 ```
 
-3. **Apply network segmentation**:
+3. **Preview the merged security Compose configuration**:
 ```bash
-sudo ./network/apply-network-segmentation.sh
+./pixelstack security config
 ```
 
-4. **Configure host firewall**:
+4. **Run the production security installer**:
 ```bash
-sudo ./firewall/setup-firewall.sh
+sudo ./security/deploy-security.sh
 ```
 
-5. **Apply kernel hardening**:
+5. **Run only the host-level hardening steps manually, if preferred**:
 ```bash
 sudo ./kernel-hardening/apply-hardening.sh
-```
-
-6. **Setup intrusion detection**:
-```bash
-sudo ./intrusion-detection/setup-ids.sh
-```
-
-7. **Migrate secrets**:
-```bash
-sudo ./secrets/migrate-secrets.sh
-```
-
-8. **Deploy security monitoring**:
-```bash
-sudo ./monitoring/deploy-security-monitoring.sh
-```
-
-9. **Validate deployment**:
-```bash
-sudo ./compliance/validate-security-posture.sh
+sudo TRUSTED_SSH_IPS="YOUR_IP/32" ./firewall/setup-firewall.sh
+sudo ./intrusion-detection/setup-fail2ban.sh
+./pixelstack security up
+sudo ./compliance/security-audit.sh
 ```
 
 ## 📊 Security Zones
@@ -216,8 +200,8 @@ Management → All: ✅ Admin access (authenticated)
 ## 📚 Documentation
 
 - [Deployment Guide](DEPLOYMENT-GUIDE.md)
-- [Network Architecture](network/NETWORK-DIAGRAM.md)
-- [Firewall Rules](firewall/FIREWALL-RULES.md)
+- [Network Architecture](network/network-diagram.md)
+- [Deployment Guide](DEPLOYMENT-GUIDE.md)
 - [Container Security](container-security/CONTAINER-SECURITY.md)
 - [Incident Response](INCIDENT-RESPONSE.md)
 - [Disaster Recovery](backup/DISASTER-RECOVERY.md)

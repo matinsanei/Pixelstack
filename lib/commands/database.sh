@@ -1,10 +1,10 @@
 #!/bin/bash
 
 database_help() {
-  echo -e "${WHITE}دستورات دیتابیس:${NC}"
-  echo -e "  ${GREEN}pixelstack database failover simulate${NC}  - شبیه‌سازی failover"
-  echo -e "  ${GREEN}pixelstack database failover status${NC}    - وضعیت primary/replica و lag"
-  echo -e "  ${GREEN}pixelstack database replica add [index]${NC} - افزودن replica جدید"
+  echo -e "${WHITE}Database:${NC}"
+  echo -e "  ${GREEN}pixelstack database failover simulate${NC}  - Simulate PostgreSQL failover"
+  echo -e "  ${GREEN}pixelstack database failover status${NC}    - Show primary/replica status and lag"
+  echo -e "  ${GREEN}pixelstack database replica add [index]${NC} - Add a new PostgreSQL replica"
 }
 
 db_env_defaults() {
@@ -43,16 +43,16 @@ database_failover_status() {
   print_header
   ensure_docker_running
   db_env_defaults
-  echo -e "${WHITE}وضعیت کلاستر PostgreSQL:${NC}"
+  echo -e "${WHITE}PostgreSQL cluster status:${NC}"
   while read -r service; do
     local container
     container="$(db_service_to_container "$service")"
     if ! docker_container_exists "$container"; then
-      echo -e "  ${YELLOW}${service}${NC}: یافت نشد"
+      echo -e "  ${YELLOW}${service}${NC}: not found"
       continue
     fi
     if ! docker_container_running "$container"; then
-      echo -e "  ${RED}${service}${NC}: متوقف"
+      echo -e "  ${RED}${service}${NC}: stopped"
       continue
     fi
     local in_recovery
@@ -60,11 +60,11 @@ database_failover_status() {
     if [ "$in_recovery" = "t" ]; then
       local lag
       lag="$(db_query "$container" "SELECT COALESCE(EXTRACT(EPOCH FROM now() - pg_last_xact_replay_timestamp())::int, 0);")"
-      echo -e "  ${CYAN}${service}${NC}: Replica (Lag: ${lag}s)"
+      echo -e "  ${CYAN}${service}${NC}: Replica (lag: ${lag}s)"
     else
       local replicas
       replicas="$(db_query "$container" "SELECT COUNT(*) FROM pg_stat_replication;")"
-      echo -e "  ${GREEN}${service}${NC}: Primary (Replicaها: ${replicas})"
+      echo -e "  ${GREEN}${service}${NC}: Primary (replicas: ${replicas})"
     fi
   done < <(db_list_services)
 }
@@ -74,7 +74,7 @@ database_failover_simulate() {
   ensure_docker_running
   ensure_compose_file
   db_env_defaults
-  confirm_action "این عملیات Primary را متوقف و Replica-1 را ارتقا می‌دهد. ادامه می‌دهید؟" || return 0
+  confirm_action "This will stop the primary and promote replica-1. Continue?" || return 0
 
   local primary_container
   primary_container="$(db_service_to_container "postgres-primary")"
@@ -82,34 +82,34 @@ database_failover_simulate() {
   replica_container="$(db_service_to_container "postgres-replica-1")"
 
   if ! docker_container_running "$replica_container"; then
-    log_error "Replica-1 در حال اجرا نیست."
+    log_error "Replica-1 is not running."
     return 1
   fi
 
-  log_warn "در حال توقف postgres-primary..."
+  log_warn "Stopping postgres-primary..."
   dc stop postgres-primary
 
-  log_info "در حال ارتقای replica-1 به primary..."
+  log_info "Promoting replica-1 to primary..."
   docker exec -u postgres "$replica_container" pg_ctl promote -D /var/lib/postgresql/data >/dev/null
-  log_success "Replica-1 ارتقا یافت."
+  log_success "Replica-1 promoted."
 
-  log_info "به‌روزرسانی DNS داخلی شبکه برای postgres-primary..."
+  log_info "Updating internal network alias for postgres-primary..."
   if docker_container_exists "$primary_container"; then
     docker network disconnect pixelstack-network "$primary_container" >/dev/null 2>&1 || true
   fi
   docker network disconnect pixelstack-network "$replica_container" >/dev/null 2>&1 || true
   docker network connect --alias postgres-primary pixelstack-network "$replica_container"
 
-  log_info "در حال ریستارت PgBouncer..."
+  log_info "Restarting PgBouncer..."
   dc restart pgbouncer
 
   database_failover_status
 
   echo ""
-  log_warn "برخی سرویس‌ها ممکن است نیاز به ریستارت داشته باشند (مثلاً custom-api و strapi-enterprise)."
-  if confirm_action "سرویس‌های وابسته ریستارت شوند؟"; then
+  log_warn "Dependent services may need a restart, for example custom-api and strapi-enterprise."
+  if confirm_action "Restart dependent services?"; then
     dc restart custom-api strapi-enterprise artemis-api saleor-api || true
-    log_success "سرویس‌های منتخب ریستارت شدند."
+    log_success "Selected services restarted."
   fi
 }
 
@@ -130,7 +130,7 @@ database_replica_add() {
   fi
 
   if ! [[ "$index" =~ ^[0-9]+$ ]]; then
-    log_error "اندیس replica باید عددی باشد."
+    log_error "Replica index must be numeric."
     return 1
   fi
 
@@ -139,11 +139,11 @@ database_replica_add() {
   container="$(db_service_to_container "$service")"
 
   if docker_container_exists "$container"; then
-    log_error "این replica قبلاً وجود دارد."
+    log_error "This replica already exists."
     return 1
   fi
 
-  confirm_action "افزودن replica جدید با نام ${service} انجام شود؟" || return 0
+  confirm_action "Add a new replica named ${service}?" || return 0
 
   local replica_file="$PIXELSTACK_ROOT/docker-compose.replicas.yml"
   if [ ! -f "$replica_file" ]; then
@@ -163,7 +163,7 @@ path = Path("${replica_file}")
 try:
     content = path.read_text().splitlines()
 except Exception as exc:
-    raise SystemExit(f"خواندن فایل ناموفق بود: {exc}")
+    raise SystemExit(f"Failed to read file: {exc}")
 
 service_block = [
     "",
@@ -226,17 +226,17 @@ if not any(line.strip() == volume_key.strip() for line in new_content):
 try:
     path.write_text("\n".join(new_content) + "\n")
 except Exception as exc:
-    raise SystemExit(f"نوشتن فایل ناموفق بود: {exc}")
+    raise SystemExit(f"Failed to write file: {exc}")
 PY
   then
-    log_error "به‌روزرسانی فایل docker-compose.replicas.yml ناموفق بود."
+    log_error "Failed to update docker-compose.replicas.yml."
     return 1
   fi
 
-  log_success "سرویس replica به فایل docker-compose.replicas.yml اضافه شد."
-  log_info "در حال راه‌اندازی ${service}..."
+  log_success "Replica service added to docker-compose.replicas.yml."
+  log_info "Starting ${service}..."
   dc up -d "$service"
-  log_success "Replica جدید اجرا شد."
+  log_success "New replica is running."
 }
 
 cmd_database() {
@@ -258,7 +258,7 @@ cmd_database() {
       ;;
     help|--help|-h) database_help ;;
     *)
-      log_error "دستور نامعتبر در بخش database."
+      log_error "Invalid database command."
       database_help
       return 1
       ;;

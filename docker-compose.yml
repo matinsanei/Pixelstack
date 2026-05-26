@@ -183,6 +183,7 @@ services:
   # 1.2. Operations Center (Rust-based Management & Troubleshooting CLI/API)
   # ═══════════════════════════════════════════════════════════════════════════════
   ops-center:
+    image: pixelstack-ops-center:latest
     build:
       context: ./rust-gateway
       dockerfile: Dockerfile
@@ -849,6 +850,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   custom-api:
+    image: pixelstack-custom-api:latest
     build:
       context: .
       dockerfile: ./platform/apps/api/Dockerfile
@@ -960,6 +962,7 @@ services:
 
 
   web-frontend:
+      image: pixelstack-web-frontend:latest
       build:
         context: .
         dockerfile: ./platform/apps/web/Dockerfile
@@ -1068,6 +1071,7 @@ services:
 
 
   admin-frontend:
+    image: pixelstack-admin-frontend:latest
     build:
       context: .
       dockerfile: ./platform/apps/admin-vip/Dockerfile.dev
@@ -1154,6 +1158,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   strapi-enterprise:
+    image: pixelstack-strapi-enterprise:latest
     container_name: pixelstack_cms
     hostname: strapi  
     build:
@@ -1251,6 +1256,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   artemis-api:
+    image: pixelstack-artemis-api:latest
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     build:
@@ -1323,6 +1329,7 @@ services:
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
 
   artemis-frontend:
+    image: pixelstack-artemis-frontend:latest
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
     build:
@@ -1372,7 +1379,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   saleor-api:
-    # image: ghcr.io/saleor/saleor:3.22
+    image: pixelstack-saleor-api:latest
     build:
       context: ./saleor-core
       dockerfile: Dockerfile
@@ -1575,6 +1582,7 @@ services:
       retries: 5
 
   saleor-worker:
+    image: pixelstack-saleor-worker:latest
     build:
       context: ./saleor-core
       dockerfile: Dockerfile

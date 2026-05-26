@@ -36,7 +36,7 @@ fi
 
 # Get current directory
 CURRENT_DIR="$(pwd)"
-CLI_SCRIPT="$CURRENT_DIR/ignite-cli.sh"
+CLI_SCRIPT="$CURRENT_DIR/pixelstack"
 
 # Check if CLI script exists
 if [ ! -f "$CLI_SCRIPT" ]; then
@@ -50,10 +50,12 @@ echo -e "${CYAN}${GEAR} Found CLI script: $CLI_SCRIPT${NC}"
 # Determine installation directory
 if [ "$EUID" -eq 0 ]; then
     INSTALL_DIR="/usr/local/bin"
-    INSTALL_PATH="$INSTALL_DIR/ignite"
+    INSTALL_PATH="$INSTALL_DIR/pixelstack"
+    LEGACY_INSTALL_PATH="$INSTALL_DIR/ignite"
 else
     INSTALL_DIR="$HOME/.local/bin"
-    INSTALL_PATH="$INSTALL_DIR/ignite"
+    INSTALL_PATH="$INSTALL_DIR/pixelstack"
+    LEGACY_INSTALL_PATH="$INSTALL_DIR/ignite"
     # Create directory if it doesn't exist
     mkdir -p "$INSTALL_DIR"
 fi
@@ -63,7 +65,7 @@ echo -e "${CYAN}${GEAR} Installation directory: $INSTALL_DIR${NC}"
 # Create symlink or copy script
 echo -e "${YELLOW}Choose installation method:${NC}"
 echo -e "${GREEN}1)${NC} Create symlink (recommended for development)"
-echo -e "${BLUE}2)${NC} Copy script (recommended for production)"
+echo -e "${BLUE}2)${NC} Install launcher script (recommended for production)"
 echo ""
 echo -ne "${WHITE}Choose [1-2]: ${NC}"
 read choice
@@ -88,14 +90,18 @@ case $choice in
         ;;
     2)
         echo ""
-        echo -e "${CYAN}${GEAR} Copying script...${NC}"
+        echo -e "${CYAN}${GEAR} Installing launcher script...${NC}"
         
-        # Copy script
-        if cp "$CLI_SCRIPT" "$INSTALL_PATH"; then
+        # Install a stable launcher so the modular CLI can still find lib/commands.
+        if cat > "$INSTALL_PATH" <<LAUNCHER
+#!/bin/bash
+exec "$CLI_SCRIPT" "\$@"
+LAUNCHER
+        then
             chmod +x "$INSTALL_PATH"
-            echo -e "${GREEN}${CHECK} Script copied successfully!${NC}"
+            echo -e "${GREEN}${CHECK} Launcher installed successfully!${NC}"
         else
-            echo -e "${RED}${CROSS} Failed to copy script!${NC}"
+            echo -e "${RED}${CROSS} Failed to install launcher!${NC}"
             exit 1
         fi
         ;;
@@ -104,6 +110,12 @@ case $choice in
         exit 1
         ;;
 esac
+
+# Backward-compatible legacy command name.
+if [ -e "$LEGACY_INSTALL_PATH" ] || [ -L "$LEGACY_INSTALL_PATH" ]; then
+    rm -f "$LEGACY_INSTALL_PATH"
+fi
+ln -s "$INSTALL_PATH" "$LEGACY_INSTALL_PATH" 2>/dev/null || true
 
 # Add to PATH if needed
 if [ "$EUID" -ne 0 ]; then
@@ -133,7 +145,7 @@ fi
 
 # Install aliases if requested
 echo ""
-echo -e "${CYAN}${GEAR} Install CLI aliases? (ig, igs, igx, igr, etc.)${NC}"
+echo -e "${CYAN}${GEAR} Install CLI aliases? (psx, psup, psdown, etc.)${NC}"
 echo -ne "${WHITE}Install aliases? [y/N]: ${NC}"
 read -n 1 install_aliases
 echo
@@ -168,20 +180,21 @@ echo ""
 echo -e "${GREEN}${SPARKLES} Installation completed successfully! ${SPARKLES}${NC}"
 echo ""
 echo -e "${CYAN}${ROCKET} You can now use the CLI with:${NC}"
-echo -e "${WHITE}  ignite${NC}           - Launch interactive CLI"
-echo -e "${WHITE}  ignite start${NC}     - Start all services"
-echo -e "${WHITE}  ignite status${NC}    - Show status dashboard"
-echo -e "${WHITE}  ignite --help${NC}    - Show help"
+echo -e "${WHITE}  pixelstack${NC}           - Show unified CLI help"
+echo -e "${WHITE}  pixelstack start${NC}     - Start all services"
+echo -e "${WHITE}  pixelstack status${NC}    - Show Docker Compose status"
+echo -e "${WHITE}  pixelstack k8s help${NC}  - Show Kubernetes commands"
+echo -e "${WHITE}  pixelstack --help${NC}    - Show help"
 
 if [[ $install_aliases =~ ^[Yy]$ ]]; then
     echo ""
     echo -e "${CYAN}${GEAR} Quick aliases available:${NC}"
-    echo -e "${WHITE}  ig${NC}              - Launch CLI"
-    echo -e "${WHITE}  igs${NC}             - Start services"
-    echo -e "${WHITE}  igx${NC}             - Stop services"
-    echo -e "${WHITE}  igr${NC}             - Restart services"
-    echo -e "${WHITE}  igst${NC}            - Show status"
-    echo -e "${WHITE}  igl${NC}             - Show logs"
+    echo -e "${WHITE}  psx${NC}             - Launch CLI"
+    echo -e "${WHITE}  psup${NC}            - Start services"
+    echo -e "${WHITE}  psdown${NC}          - Stop services"
+    echo -e "${WHITE}  psrestart${NC}       - Restart services"
+    echo -e "${WHITE}  psstatus${NC}        - Show status"
+    echo -e "${WHITE}  pslogs${NC}          - Show logs"
 fi
 
 echo ""

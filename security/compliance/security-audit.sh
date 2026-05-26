@@ -17,17 +17,17 @@ WARN=0
 
 check_pass() {
     echo -e "${GREEN}✓${NC} $1"
-    ((PASS++))
+    ((PASS+=1))
 }
 
 check_fail() {
     echo -e "${RED}✗${NC} $1"
-    ((FAIL++))
+    ((FAIL+=1))
 }
 
 check_warn() {
     echo -e "${YELLOW}⚠${NC} $1"
-    ((WARN++))
+    ((WARN+=1))
 }
 
 echo "═══════════════════════════════════════════════════════════════"
@@ -106,12 +106,15 @@ echo ""
 echo "🐳 Container Security"
 echo "─────────────────────────────────────────────────────────────────"
 
-if docker ps --format '{{.Names}}' | grep -q "pixelstack_traefik"; then
-    if docker inspect pixelstack_traefik_proxy 2>/dev/null | grep -q "no-new-privileges"; then
+TRAEFIK_CONTAINER=$(docker ps --filter "label=com.docker.compose.project=pixelstack" --filter "label=com.docker.compose.service=traefik" --format '{{.Names}}' | head -n 1)
+if [[ -n "$TRAEFIK_CONTAINER" ]]; then
+    if docker inspect "$TRAEFIK_CONTAINER" 2>/dev/null | grep -q "no-new-privileges"; then
         check_pass "Traefik has no-new-privileges enabled"
     else
         check_warn "Traefik does NOT have no-new-privileges enabled"
     fi
+else
+    check_warn "Traefik container is not running"
 fi
 
 PRIVILEGED_CONTAINERS=$(docker ps --filter "label=com.docker.compose.project=pixelstack" --format '{{.Names}}' | while read container; do

@@ -6,7 +6,7 @@ PIXELSTACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PIXELSTACK_ROOT
 
 if [ ! -d "$PIXELSTACK_ROOT/lib/commands" ]; then
-  echo "خطا: پوشه lib/commands یافت نشد."
+  echo "Error: lib/commands directory was not found."
   exit 1
 fi
 
@@ -20,26 +20,38 @@ done
 
 print_help() {
   print_header
-  echo -e "${WHITE}راهنمای CLI پیکسل‌استک${NC}"
-  echo -e "${CYAN}استفاده:${NC} ${GREEN}pixelstack <دسته> <دستور>${NC}"
+  print_version
+  echo -e "${WHITE}Unified operations CLI for PixelStack${NC}"
+  echo -e "${CYAN}Usage:${NC} ${GREEN}pixelstack <command> [subcommand] [options]${NC}"
   echo ""
   core_help
   ssl_help
   database_help
   backup_help
   security_help
+  k8s_help
   utils_help
   strapi_help
   echo ""
-  echo -e "${WHITE}نمونه‌ها:${NC}"
+  echo -e "${WHITE}Enterprise:${NC}"
+  echo -e "  ${GREEN}pixelstack doctor${NC}               - Run local CLI/platform readiness checks"
+  echo -e "  ${GREEN}pixelstack version${NC}              - Show CLI version"
+  echo ""
+  echo -e "${WHITE}Examples:${NC}"
   echo -e "  ${GREEN}pixelstack up${NC}"
   echo -e "  ${GREEN}pixelstack logs custom-api${NC}"
   echo -e "  ${GREEN}pixelstack database failover status${NC}"
   echo -e "  ${GREEN}pixelstack ssl letsencrypt enable${NC}"
+  echo -e "  ${GREEN}pixelstack k8s status${NC}"
 }
 
 if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
   print_help
+  exit 0
+fi
+
+if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--version" ] || [ "${1:-}" = "version" ]; then
+  print_version
   exit 0
 fi
 
@@ -62,8 +74,14 @@ case "$command" in
   logs)
     core_logs "$@"
     ;;
+  compose)
+    core_compose "$@"
+    ;;
   resources)
     utils_resources "$@"
+    ;;
+  doctor)
+    utils_doctor "$@"
     ;;
   core)
     cmd_core "$@"
@@ -73,6 +91,9 @@ case "$command" in
     ;;
   security)
     cmd_security "$@"
+    ;;
+  k8s|kubernetes)
+    cmd_k8s "$@"
     ;;
   database|db)
     cmd_database "$@"
@@ -87,7 +108,7 @@ case "$command" in
     cmd_strapi "$@"
     ;;
   *)
-    log_error "دستور ناشناخته: $command"
+    log_error "Unknown command: $command"
     print_help
     exit 1
     ;;
