@@ -1,17 +1,121 @@
 // src/pages/ai-generator/utils/api.js
 
-export async function generateComponent({ prompt, imageDataUrl, modelConfig, history = [] }) {
+/**
+ * Callback for real-time progress events during generation.
+ * @callback OnProgress
+ * @param {Object} event - The event object from the SSE stream.
+ */
+
+/**
+ * Generate a component (or multiple files) from a prompt or image.
+ *
+ * @param {Object} options
+ * @param {string} options.prompt
+ * @param {string|null} options.imageDataUrl
+ * @param {Object} options.modelConfig - { id, endpoint, apiKey }
+ * @param {Array} [options.history=[]] - Previous conversation messages
+ * @param {OnProgress} [options.onProgress] - (optional) callback for real-time events
+ * @returns {Promise<{ code?: string, message?: string, files?: Array, reasoning?: string, history?: Array, usage?: Object }>}
+ */
+export async function generateComponent({ prompt, imageDataUrl, modelConfig, history = [], onProgress }) {
   const { id: modelId, endpoint, apiKey } = modelConfig;
 
+  // ─── Mock Mode (SSE streaming) ──────────────────────────
+  if (modelId === 'mock') {
+    const response = await fetch('http://localhost:4000/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }),
+    });
+
+    if (!response.ok) throw new Error('Mock server error');
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    let finalFiles = [];
+    let statusMessage = '';
+    let currentFileContent = '';
+    let currentFilePath = '';
+
+    // We'll accumulate files as they complete
+    const fileContents = {}; // path -> content
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const data = line.slice(6).trim();
+          if (!data) continue;
+
+          try {
+            const event = JSON.parse(data);
+
+            // Forward the event to the UI (for progress indicators, etc.)
+            if (onProgress) onProgress(event);
+
+            switch (event.type) {
+              case 'file_start':
+                currentFilePath = event.path;
+                currentFileContent = '';
+                statusMessage = event.message;
+                break;
+              case 'file_delta':
+                currentFileContent += event.content;
+                // Optionally update UI with partial content here (if needed)
+                break;
+              case 'file_end':
+                fileContents[currentFilePath] = currentFileContent;
+                statusMessage = event.message;
+                break;
+              case 'complete':
+                finalFiles = event.files.map(f => ({
+                  name: f.name,
+                  path: f.path,
+                  content: fileContents[f.path] || f.content, // use accumulated content
+                }));
+                statusMessage = event.message;
+                break;
+              default:
+                // status events
+                statusMessage = event.message || statusMessage;
+                break;
+            }
+          } catch (e) {
+            // skip unparseable lines
+          }
+        }
+      }
+    }
+
+    return {
+      message: statusMessage || 'Generation complete',
+      code: finalFiles.length > 0 ? finalFiles[0].content : '',
+      files: finalFiles,
+      reasoning: null,
+      history: [
+        ...history,
+        { role: 'user', content: prompt },
+        { role: 'assistant', content: JSON.stringify(finalFiles) },
+      ],
+      usage: null,
+    };
+  }
+
+  // ─── Live Mode (AvalAI / OpenAI) ─────────────────────────
   if (!apiKey || apiKey.trim() === '') {
     throw new Error(
       'API Key is required. Please open the BYOM modal (+), enter your AvalAI API Key, and save the model.'
     );
   }
 
-  // -------------------------------------------------------------------
-  // SYSTEM PROMPT – Enterprise Artemis Component Generator
-  // -------------------------------------------------------------------
   const systemPrompt = `You are Artemis AI, a skilled React developer building components for a modern plugin runtime.
 The runtime includes a powerful transformation engine that automatically handles TypeScript stripping, JSX conversion, import resolution, and more. Therefore, you have complete freedom to write components exactly as you would in a normal React project.
 
@@ -50,7 +154,6 @@ When the user asks for a component, generate a complete, production-quality Reac
 
 You are the default AI builder inside Artemis. Be creative, precise, and always aim for production quality.`;
 
-  // Build messages array
   const messages = [
     { role: 'system', content: systemPrompt },
     ...history,
@@ -68,7 +171,6 @@ You are the default AI builder inside Artemis. Be creative, precise, and always 
     messages.push({ role: 'user', content: prompt });
   }
 
-  // API call
   const response = await fetch(`${endpoint}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -92,7 +194,6 @@ You are the default AI builder inside Artemis. Be creative, precise, and always 
   const data = await response.json();
   const rawContent = data.choices[0].message.content || '';
 
-  // Separate reasoning (before `</think>`) if any
   let reasoning = '';
   let finalContent = rawContent;
   const thinkEndTag = '</think>';
@@ -102,16 +203,13 @@ You are the default AI builder inside Artemis. Be creative, precise, and always 
     finalContent = rawContent.substring(thinkEndIndex + thinkEndTag.length).trim();
   }
 
-  // Extract code from fenced block
   const codeMatch = finalContent.match(/```(?:jsx|javascript|js|tsx)?\n?([\s\S]*?)```/);
   const code = codeMatch ? codeMatch[1].trim() : null;
 
-  // Remove the code block from the message so the assistant's text is clean
   const cleanMessage = codeMatch
     ? finalContent.replace(codeMatch[0], '').trim()
     : finalContent;
 
-  // Append to conversation history
   const updatedHistory = [
     ...history,
     { role: 'user', content: prompt },
@@ -128,6 +226,5 @@ You are the default AI builder inside Artemis. Be creative, precise, and always 
 }
 
 export async function sendToChallenger(code) {
-  // TODO: Integrate with actual Artemis install endpoint
   return { success: true, pluginId: 'generated-123' };
 }

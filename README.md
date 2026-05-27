@@ -1310,7 +1310,7 @@ etc.). The Traefik routers were configured as follows:
 - `http://cms.pixelstack.cloud` → production (port `1337`)
 - `http://dev-cms.pixelstack.cloud` → development (port `5173`)
 
-> ⚠️ Strapi is **not yet fully stable**; several minor updates are
+> ⚠️ Strapi is **not yet fully stable (Just Network!!! but it works perfect on 127.0.0.1:1337)**; several minor updates are
 > available (< 10 releases behind). A review and upgrade are planned.
 
 ### 📊 Outcome & Remaining Items

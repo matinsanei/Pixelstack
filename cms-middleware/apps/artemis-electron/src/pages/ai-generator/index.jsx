@@ -1,13 +1,13 @@
 // src/pages/ai-generator/index.jsx
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Brain, Sparkles, Trash2 } from 'lucide-react';
+import { Brain, Sparkles, Trash2, PanelLeft, PanelRight } from 'lucide-react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { Virtuoso } from 'react-virtuoso';
 import DrawingModal from './components/DrawingModal';
 import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
-import CodeSandbox from './components/CodeSandbox';
+import CodeSandbox from './components/CodeSandbox/index';
 import ModelSelector from './components/ModelSelector';
 import HistorySidebar from './components/HistorySidebar';
 import DisplaySettings from './components/DisplaySettings';
@@ -29,6 +29,8 @@ const DEFAULT_DISPLAY = {
   fontSize: '16px',
 };
 
+const FILES_STORAGE_KEY = 'artemis-generated-files';
+
 export default function AiGenerator() {
   const {
     sessions,
@@ -49,19 +51,54 @@ export default function AiGenerator() {
 
   const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
   const [displaySettings, setDisplaySettings] = useState(DEFAULT_DISPLAY);
+
+  // مقداردهی اولیه از localStorage
+  const [generatedFiles, setGeneratedFiles] = useState(() => {
+    try {
+      const saved = localStorage.getItem(FILES_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const virtuosoRef = useRef(null);
+
+  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true);
 
   const { defaultLayout, onLayoutChange } = useDefaultLayout({
     groupId: 'ai-generator-layout',
     storage: localStorage,
   });
 
+  // ذخیره‌سازی خودکار فایل‌ها در localStorage
+  useEffect(() => {
+    localStorage.setItem(FILES_STORAGE_KEY, JSON.stringify(generatedFiles));
+  }, [generatedFiles]);
+
+  // همگام‌سازی generatedCode با اولین فایل (در صورت وجود فایل‌ها)
+  useEffect(() => {
+    if (generatedFiles.length > 0) {
+      const firstFileContent = generatedFiles[0].content;
+      if (generatedCode !== firstFileContent) {
+        updateSandbox(firstFileContent);
+      }
+    }
+  }, [generatedFiles]);
+
   const handleSend = useCallback((e) => {
     e.preventDefault();
     if (!input.trim()) return;
 
     sendMessage(input, 'text', selectedModel).then((response) => {
-      if (response?.code) {
+      if (response?.files) {
+        setGeneratedFiles(response.files);
+        if (response.files.length > 0) {
+          updateSandbox(response.files[0].content);
+        }
+      } else if (response?.code) {
+        setGeneratedFiles([]);
         updateSandbox(response.code);
       }
     });
@@ -74,7 +111,13 @@ export default function AiGenerator() {
     const reader = new FileReader();
     reader.onload = (ev) => {
       sendMessage(ev.target.result, 'image', selectedModel).then((response) => {
-        if (response?.code) {
+        if (response?.files) {
+          setGeneratedFiles(response.files);
+          if (response.files.length > 0) {
+            updateSandbox(response.files[0].content);
+          }
+        } else if (response?.code) {
+          setGeneratedFiles([]);
           updateSandbox(response.code);
         }
       });
@@ -84,7 +127,13 @@ export default function AiGenerator() {
 
   const handleDrawingSave = useCallback((dataUrl) => {
     sendMessage(dataUrl, 'image', selectedModel).then((response) => {
-      if (response?.code) {
+      if (response?.files) {
+        setGeneratedFiles(response.files);
+        if (response.files.length > 0) {
+          updateSandbox(response.files[0].content);
+        }
+      } else if (response?.code) {
+        setGeneratedFiles([]);
         updateSandbox(response.code);
       }
     });
@@ -93,6 +142,8 @@ export default function AiGenerator() {
   const handleClear = () => {
     clearHistory();
     clearSandbox();
+    setGeneratedFiles([]);
+    localStorage.removeItem(FILES_STORAGE_KEY);
   };
 
   return (
@@ -102,31 +153,32 @@ export default function AiGenerator() {
       <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
       <div className="relative z-10 mx-auto px-2 sm:px-2 lg:px-3 pt-2 h-[calc(100vh-4.5rem)] flex flex-col">
-        {/* ─── حذف کامل هدر جداگانه ───────────────────────────── */}
-
         <div className="flex-1 min-h-0">
           <Group orientation="horizontal" defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
-            {/* Left Sidebar: History */}
-            <Panel defaultSize="15%" minSize="10%" maxSize="40%">
-              <div className="h-full">
-                <HistorySidebar
-                  sessions={sessions}
-                  activeSessionId={activeSessionId}
-                  onSelect={loadSession}
-                  onNewChat={newSession}
-                  onDelete={deleteSession}
-                />
-              </div>
-            </Panel>
-
-            <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize m-1" />
+            {/* Left Sidebar: History (conditional) */}
+            {isLeftPanelOpen && (
+              <>
+                <Panel defaultSize="15%" minSize="15%" maxSize="40%">
+                  <div className="h-full">
+                    <HistorySidebar
+                      sessions={sessions}
+                      activeSessionId={activeSessionId}
+                      onSelect={loadSession}
+                      onNewChat={newSession}
+                      onDelete={deleteSession}
+                    />
+                  </div>
+                </Panel>
+                <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize m-1" />
+              </>
+            )}
 
             {/* Center: Chat */}
-            <Panel defaultSize="55%" minSize="30%">
+            <Panel defaultSize={isLeftPanelOpen && isRightPanelOpen ? "55%" : isLeftPanelOpen || isRightPanelOpen ? "70%" : "100%"} minSize="26%">
               <div className="h-full flex flex-col min-h-0">
                 <div className="flex-1 bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-2xl flex flex-col min-h-0 overflow-hidden">
-                  {/* نوار ابزار یکپارچه در بالای چت */}
-                  <div className="flex items-center gap-2 px-4 py-1.5  border-b border-purple-500/20 bg-white/[0.01] backdrop-blur-xl shrink-0">
+                  {/* Toolbar */}
+                  <div className="flex items-center gap-2 px-4 py-1.5 border-b border-purple-500/20 bg-white/[0.01] backdrop-blur-xl shrink-0">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
                       <div className="w-6 h-6 bg-white/[0.03] border border-purple-500/30 rounded-lg flex items-center justify-center">
                         <Brain className="w-4 h-4 text-purple-400" />
@@ -138,6 +190,33 @@ export default function AiGenerator() {
                     </div>
                     <ModelSelector selectedModel={selectedModel} setSelectedModel={setSelectedModel} />
                     <DisplaySettings settings={displaySettings} onSettingsChange={setDisplaySettings} />
+                    
+                    {/* Toggle Left Panel */}
+                    <button
+                      onClick={() => setIsLeftPanelOpen(!isLeftPanelOpen)}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        isLeftPanelOpen
+                          ? 'bg-purple-500/20 border-purple-400/30 text-purple-300'
+                          : 'bg-white/[0.03] border-white/10 text-white/40 hover:text-white/70'
+                      }`}
+                      title={isLeftPanelOpen ? 'Hide History' : 'Show History'}
+                    >
+                      <PanelLeft className="w-4 h-4" />
+                    </button>
+
+                    {/* Toggle Right Panel */}
+                    <button
+                      onClick={() => setIsRightPanelOpen(!isRightPanelOpen)}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        isRightPanelOpen
+                          ? 'bg-purple-500/20 border-purple-400/30 text-purple-300'
+                          : 'bg-white/[0.03] border-white/10 text-white/40 hover:text-white/70'
+                      }`}
+                      title={isRightPanelOpen ? 'Hide Code' : 'Show Code'}
+                    >
+                      <PanelRight className="w-4 h-4" />
+                    </button>
+
                     <button
                       onClick={handleClear}
                       className="p-1.5 rounded-lg bg-white/[0.03] border border-purple-500/20 text-white/60 hover:text-white/90 hover:bg-white/[0.06] transition-colors"
@@ -176,14 +255,17 @@ export default function AiGenerator() {
               </div>
             </Panel>
 
-            <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize ms-1" />
-
-            {/* Right: Sandbox Preview */}
-            <Panel defaultSize="30%" minSize="15%" maxSize="60%">
-              <div className="h-full pl-1">
-                <CodeSandbox code={generatedCode} />
-              </div>
-            </Panel>
+            {/* Right: Sandbox Preview (conditional) */}
+            {isRightPanelOpen && (
+              <>
+                <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize ms-1" />
+                <Panel defaultSize="30%" minSize="55%" maxSize="90%">
+                  <div className="h-full pl-1">
+                    <CodeSandbox code={generatedCode} files={generatedFiles} />
+                  </div>
+                </Panel>
+              </>
+            )}
           </Group>
         </div>
       </div>

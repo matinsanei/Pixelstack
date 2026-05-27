@@ -31,12 +31,11 @@ export function useAIChat() {
     updateActiveSessionMessages([...updatedMessages, { id: thinkingId, type: 'thinking', isUser: false }]);
 
     // Convert our internal message format to OpenAI-compatible history
-    // We take all messages before the current user message (excluding thinking)
     const history = messages
-      .filter(m => m.type !== 'thinking') // skip spinners
+      .filter(m => m.type !== 'thinking')
       .map(m => ({
         role: m.isUser ? 'user' : 'assistant',
-        content: m.content, // images are already data URLs; API handles them
+        content: m.content,
       }));
 
     try {
@@ -45,10 +44,10 @@ export function useAIChat() {
         prompt,
         imageDataUrl: type === 'image' ? content : null,
         modelConfig,
-        history, // <-- pass entire history
+        history,
       });
 
-      // Replace spinner with actual response
+      // Remove thinking indicator and add assistant response
       const finalMessages = [
         ...updatedMessages,
         {
@@ -63,7 +62,8 @@ export function useAIChat() {
       ];
       updateActiveSessionMessages(finalMessages);
       setIsTyping(false);
-      return response;
+      
+      return response; // includes { code, message, files, ... }
     } catch (error) {
       updateActiveSessionMessages([
         ...updatedMessages,
