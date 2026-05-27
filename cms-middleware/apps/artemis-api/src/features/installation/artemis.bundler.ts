@@ -82,5 +82,5 @@ export async function bundleArtemisPlugin(componentCode: string, componentId: st
 
 // این تابع رو هم برای کامل بودن میذارم
 export async function transformComponent(options: TransformOptions): Promise<string> {
-  return bundleArtemisPlugin(options.componentCode, options.componentId);
+  return bundleArtemisPlugin(options.code, options.componentId);
 }

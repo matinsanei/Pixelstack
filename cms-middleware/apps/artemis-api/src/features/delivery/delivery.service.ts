@@ -4,6 +4,7 @@ import { logger } from '../../config/logger.js';
 
 export interface ComponentPayload {
   code: string;
+  css?: string;
   props?: Record<string, any>;
 }
 
@@ -13,12 +14,14 @@ export async function getComponentPayload(
 ): Promise<ComponentPayload | null> {
   logger.info({ componentId, referenceId }, '🔍 Getting component payload (full)');
 
-  // 1. دریافت کد از vault
-  const code = await componentVaultService.retrieve(componentId);
-  if (!code) {
-    logger.warn({ componentId }, '❌ Component code not found in vault');
+  // 1. دریافت کد و CSS از vault
+  const vaultData = await componentVaultService.retrieve(componentId);
+  if (!vaultData) {
+    logger.warn({ componentId }, '❌ Component not found in vault');
     return null;
   }
+
+  const { code, css } = vaultData;
 
   let props: Record<string, any> = {};
 
@@ -26,15 +29,15 @@ export async function getComponentPayload(
     try {
       const pluginEntry = await pluginRegistry.getPlugin(componentId);
       const dataEndpoint = pluginEntry?.manifest?.dataEndpoint;
-      
+
       if (dataEndpoint) {
         const baseUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
         const endpoint = dataEndpoint.startsWith('http') ? dataEndpoint : `${baseUrl}${dataEndpoint}`;
         const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}referenceId=${encodeURIComponent(referenceId)}`;
-        
+
         logger.debug({ url }, 'Fetching dynamic props');
         const response = await fetch(url);
-        
+
         if (response.ok) {
           const data = await response.json();
           props = data.props || data;
@@ -50,5 +53,5 @@ export async function getComponentPayload(
     }
   }
 
-  return { code, props };
+  return { code, css, props };
 }

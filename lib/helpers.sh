@@ -16,7 +16,7 @@ NC='\033[0m'
 print_header() {
   echo ""
   echo -e "${PURPLE}╔══════════════════════════════════════════════════════════════╗${NC}"
-  echo -e "${PURPLE}║              ${WHITE}🔥 PixelStack Enterprise CLI 🔥${PURPLE}              ║${NC}"
+  echo -e "${PURPLE}║                 ${WHITE}🔥 PixelStack Enterprise CLI 🔥${PURPLE}              ║${NC}"
   echo -e "${PURPLE}╚══════════════════════════════════════════════════════════════╝${NC}"
   echo ""
 }

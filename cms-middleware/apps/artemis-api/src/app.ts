@@ -22,6 +22,7 @@ import { websocketService } from './services/websocket.service.js';
 import { hotWatcherService } from './services/hot-watcher/index.js';
 import { pluginRegistry } from './services/plugin-registry.service.js';
 import { pluginLoader } from './services/plugin-loader.service.js';
+import aiSessionRoutes from './routes/ai-sessions.routes';
 
 // Create a dedicated router for dynamic plugin backends (sidecars)
 export const pluginSidecarRouter: Router = express.Router();
@@ -132,6 +133,7 @@ app.use('/api/dev', devRoutes);
 app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ab-tests', abTestingRouter);
+app.use('/api/ai/sessions', aiSessionRoutes);
 app.use('/e2e', e2eRouter);
 // Mock data endpoint for dynamic props (Phase 2)
 app.get('/api/mock/test-plugin', (req, res) => {

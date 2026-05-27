@@ -1,5 +1,5 @@
 // src/pages/ai-generator/hooks/useAIChat.js
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState } from 'react';
 import { generateComponent } from '../utils/api';
 import { useChatSessions } from './useChatSessions';
 
@@ -8,6 +8,8 @@ export function useAIChat() {
     sessions,
     activeSession,
     activeSessionId,
+    deployToken,        // 🔑 از سرور میاد
+    serverSessionId,    // 🔑 از سرور میاد
     newSession,
     loadSession,
     deleteSession,
@@ -28,7 +30,10 @@ export function useAIChat() {
 
     // Add thinking indicator
     const thinkingId = `thinking-${Date.now()}`;
-    updateActiveSessionMessages([...updatedMessages, { id: thinkingId, type: 'thinking', isUser: false }]);
+    updateActiveSessionMessages([
+      ...updatedMessages,
+      { id: thinkingId, type: 'thinking', isUser: false },
+    ]);
 
     // Convert our internal message format to OpenAI-compatible history
     const history = messages
@@ -39,7 +44,10 @@ export function useAIChat() {
       }));
 
     try {
-      const prompt = type === 'image' ? 'Generate a React component from this drawing.' : content;
+      const prompt = type === 'image'
+        ? 'Generate a React component from this drawing.'
+        : content;
+
       const response = await generateComponent({
         prompt,
         imageDataUrl: type === 'image' ? content : null,
@@ -62,12 +70,17 @@ export function useAIChat() {
       ];
       updateActiveSessionMessages(finalMessages);
       setIsTyping(false);
-      
-      return response; // includes { code, message, files, ... }
+
+      return response; // includes { code, message, files, history, ... }
     } catch (error) {
       updateActiveSessionMessages([
         ...updatedMessages,
-        { id: Date.now(), content: `❌ Error: ${error.message}`, isUser: false, type: 'text' },
+        {
+          id: Date.now(),
+          content: `❌ Error: ${error.message}`,
+          isUser: false,
+          type: 'text',
+        },
       ]);
       setIsTyping(false);
       return null;
@@ -81,6 +94,8 @@ export function useAIChat() {
   return {
     sessions,
     activeSessionId,
+    deployToken,        // 🔑 برای دیپلوی نیازه
+    serverSessionId,    // 🔑 شناسهٔ نشست روی سرور
     messages,
     input,
     setInput,

@@ -1,5 +1,6 @@
 // src/pages/ai-generator/hooks/useChatSessions.js
 import { useState, useCallback, useEffect } from 'react';
+import { createSession } from '../utils/api';
 
 const STORAGE_KEY = 'artemis_chat_sessions';
 const ACTIVE_ID_KEY = 'artemis_active_session_id';
@@ -17,6 +18,8 @@ const createDefaultSession = () => ({
   title: 'New Conversation',
   messages: [createWelcomeMessage()],
   createdAt: new Date().toISOString(),
+  deployToken: null,        // 🔑 برای Deploy Key
+  serverSessionId: null,    // 🔑 برای ارتباط با سرور
 });
 
 export function useChatSessions() {
@@ -53,6 +56,10 @@ export function useChatSessions() {
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
 
+  // 🔑 دریافت deployToken و serverSessionId از نشست جاری
+  const deployToken = activeSession?.deployToken || null;
+  const serverSessionId = activeSession?.serverSessionId || null;
+
   // به‌روزرسانی پیام‌های نشست جاری
   const updateActiveSessionMessages = useCallback((newMessages) => {
     setSessions(prev =>
@@ -62,9 +69,18 @@ export function useChatSessions() {
     );
   }, [activeSessionId]);
 
-  // ایجاد نشست جدید
-  const newSession = useCallback(() => {
+  // 🔑 ایجاد نشست جدید + دریافت deployToken از سرور
+  const newSession = useCallback(async () => {
     const newS = createDefaultSession();
+    
+    try {
+      const { session } = await createSession();
+      newS.serverSessionId = session.id;
+      newS.deployToken = session.deployToken;
+    } catch (err) {
+      console.warn('Failed to create server session – deploy will not be available', err);
+    }
+
     setSessions(prev => [newS, ...prev]);
     setActiveSessionId(newS.id);
   }, []);
@@ -93,6 +109,8 @@ export function useChatSessions() {
     sessions,
     activeSession,
     activeSessionId,
+    deployToken,             // 🔑
+    serverSessionId,         // 🔑
     newSession,
     loadSession,
     deleteSession,

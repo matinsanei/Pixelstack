@@ -5,18 +5,21 @@ import { parseCode } from './challenger-parser';
 import { resolveModules } from './challenger-resolver';
 import { transformModule } from './challenger-transformer';
 import { generateBundle } from './challenger-generator';
+import { cssExtractorService } from './css-extractor.service';
 import { logger } from '../../config/logger';
 
 export interface BundleResult {
   code: string;
+  css?: string;
   componentName?: string;
 }
 
 export async function bundlePluginComponent(
-  entryFile: string,   // مسیر مطلق فایل اصلی کامپوننت
+  entryFile: string,
   pluginDir: string
 ): Promise<BundleResult> {
-  logger.info({ entryFile, pluginDir }, '[Challenger Service] Starting plugin bundling');
+  const pluginId = path.basename(pluginDir);
+  logger.info({ entryFile, pluginDir, pluginId }, '[Challenger Service] Starting plugin bundling');
 
   // 1. walk all modules
   let allModules;
@@ -50,6 +53,20 @@ export async function bundlePluginComponent(
     throw err;
   }
 
+  // 4. CSS extraction from final bundle (in‑memory, fast)
+  let css: string | undefined;
+  try {
+    const result = await cssExtractorService.processBundle(finalCode, pluginId);
+    css = result.css || undefined;
+    if (css) {
+      logger.info({ pluginId, cssLength: css.length }, '[Challenger Service] CSS extracted from bundle');
+    } else {
+      logger.info({ pluginId }, '[Challenger Service] No Tailwind classes found in bundle');
+    }
+  } catch (err: any) {
+    logger.warn({ err, pluginId }, '[Challenger Service] CSS extraction failed – plugin will work without custom styles');
+  }
+
   logger.info('[Challenger Service] Plugin bundled successfully');
-  return { code: finalCode };
+  return { code: finalCode, css };
 }

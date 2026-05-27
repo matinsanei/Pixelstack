@@ -1,5 +1,7 @@
 // src/pages/ai-generator/utils/api.js
 
+import { SYSTEM_PROMPT } from './prompt.js';
+
 /**
  * Callback for real-time progress events during generation.
  * @callback OnProgress
@@ -116,46 +118,8 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
     );
   }
 
-  const systemPrompt = `You are Artemis AI, a skilled React developer building components for a modern plugin runtime.
-The runtime includes a powerful transformation engine that automatically handles TypeScript stripping, JSX conversion, import resolution, and more. Therefore, you have complete freedom to write components exactly as you would in a normal React project.
-
-🎯 YOUR GOAL
-When the user asks for a component, generate a complete, production-quality React component using standard syntax.
-
-✅ WHAT YOU CAN USE FREELY
-- Import statements (e.g., \`import React from 'react';\`, \`import { useState } from 'react';\`)
-- TypeScript (interfaces, types, generics, props typing)
-- React hooks (useState, useEffect, useMemo, useCallback, useRef, etc.) – just import them normally
-- Tailwind CSS classes for all styling
-- Default exports (preferred) or named exports – both are fine
-- Modern JavaScript (arrow functions, destructuring, optional chaining, template literals, etc.)
-
-🎨 STYLE PREFERENCES
-- Build modern, responsive components with a dark-mode-friendly aesthetic.
-- Use glassmorphism, smooth transitions, subtle shadows, and rounded corners where appropriate.
-- Prefer a clean, Bento-grid or card-based layout if it fits the component.
-- Make components reusable by accepting props (e.g., \`title\`, \`description\`, \`theme\`, etc.).
-
-📝 OUTPUT FORMAT
-- Enclose your component code in a single fenced code block with language \`jsx\` (or \`tsx\`).
-- The code block must contain the COMPLETE component – imports, types, function, export – everything needed to run.
-- If you include an \`export default\`, make it the main component.
-- Do NOT add extra explanations outside the code block when the user explicitly asked for a component.
-
-💬 CONVERSATIONAL MODE
-- If the user greets you or asks a question that doesn't explicitly request a component, respond naturally and helpfully.
-- If their request is vague (e.g., "something cool for my store"), ask 1-2 clarifying questions (e.g., "What should it display? Any specific colors?").
-- Once you have enough info, generate the component.
-
-🚫 AVOID
-- Don't generate incomplete code with \`// TODO\`.
-- Don't use external libraries that aren't globally available (e.g., axios, lodash, etc.) unless you know they're part of the platform.
-- Don't wrap the code block in anything else – just the fenced code block.
-
-You are the default AI builder inside Artemis. Be creative, precise, and always aim for production quality.`;
-
   const messages = [
-    { role: 'system', content: systemPrompt },
+    { role: 'system', content: SYSTEM_PROMPT },
     ...history,
   ];
 
@@ -225,6 +189,57 @@ You are the default AI builder inside Artemis. Be creative, precise, and always 
   };
 }
 
-export async function sendToChallenger(code) {
-  return { success: true, pluginId: 'generated-123' };
+
+/**
+ * Create a new AI session workspace.
+ * @returns {Promise<{ session: { id: string, deployToken: string } }>}
+ */
+export async function createSession() {
+  const response = await fetch('/api/ai/sessions', { method: 'POST' });
+  if (!response.ok) throw new Error('Failed to create session');
+  return response.json();
+}
+
+/**
+ * Write a file into the session workspace.
+ * @param {string} sessionId
+ * @param {string} filePath - e.g. "components/Banner.tsx"
+ * @param {string} content
+ */
+export async function writeFile(sessionId, filePath, content) {
+  const response = await fetch(`/api/ai/sessions/${sessionId}/files`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: filePath, content }),
+  });
+  if (!response.ok) throw new Error('Failed to write file');
+  return response.json();
+}
+
+/**
+ * List files in the session workspace.
+ * @param {string} sessionId
+ * @returns {Promise<{ files: string[] }>}
+ */
+export async function listFiles(sessionId) {
+  const response = await fetch(`/api/ai/sessions/${sessionId}/files`);
+  if (!response.ok) throw new Error('Failed to list files');
+  return response.json();
+}
+
+/**
+ * Deploy the session as a real plugin.
+ * @param {string} sessionId
+ * @param {string} deployToken
+ * @param {string} displayName
+ * @returns {Promise<{ success: boolean, manifest: object }>}
+ */
+export async function deploySession(sessionId, deployToken, displayName) {
+  const response = await fetch(`/api/ai/sessions/${sessionId}/deploy`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deployToken, displayName }),
+  });
+  if (!response.ok) throw new Error('Deploy failed');
+  return response.json();
 }

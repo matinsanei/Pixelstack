@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Code, Copy, Check, Trash2, Download, Edit3, Eye,
-  Plus, FolderPlus, Rocket, X
+  Plus, FolderPlus, X
 } from 'lucide-react';
 import CodeViewer from './CodeViewer';
 import CodeEditor from './CodeEditor';
@@ -11,7 +11,10 @@ import { useCodeSandbox } from './useCodeSandbox';
 
 const STORAGE_KEY = 'artemis-sandbox-files';
 
-export default function CodeSandbox({ code: externalCode, files: externalFiles = [] }) {
+export default function CodeSandbox({
+  code: externalCode,
+  files: externalFiles = [],
+}) {
   const { code: sandboxCode, updateCode, clearCode, isEditing, setIsEditing } = useCodeSandbox(externalCode);
   const [copied, setCopied] = useState(false);
 
@@ -64,7 +67,6 @@ export default function CodeSandbox({ code: externalCode, files: externalFiles =
   }, []);
 
   const handleCodeChange = (newCode) => {
-    // Update both the local file and the sandbox code
     updateCode(newCode);
     setFiles(prev =>
       prev.map(f => (f.path === activeFilePath ? { ...f, content: newCode } : f))
@@ -74,16 +76,13 @@ export default function CodeSandbox({ code: externalCode, files: externalFiles =
   const handleDeleteFile = () => {
     if (!activeFilePath) return;
     setFiles(prev => prev.filter(f => f.path !== activeFilePath));
-    // activeFilePath will auto-reset via useEffect
   };
 
   const handleAddFile = (e) => {
     e.preventDefault();
     if (!newFilePath.trim()) return;
-    // Ensure path has a file name with extension
     let path = newFilePath.trim();
     if (!path.includes('.')) path += '.tsx';
-    // Prevent duplicates
     if (files.some(f => f.path === path)) return;
 
     const newFile = {
@@ -98,17 +97,8 @@ export default function CodeSandbox({ code: externalCode, files: externalFiles =
   };
 
   const handleAddFolder = () => {
-    // Folders are implicitly created when a file path includes them.
-    // We can create a placeholder file like ".gitkeep" inside the folder.
-    // Or simply open the new file form and let the user type the path.
-    // For demonstration, we open the new file form with a folder prefix.
     setNewFilePath('src/components/');
     setShowNewFileForm(true);
-  };
-
-  const handleDeploy = () => {
-    // Mock deploy – in reality would send files to Challenger/Artemis
-    alert('🚀 Deployment simulation started!\n\nFiles are ready to be sent to the Artemis Plugin Engine.');
   };
 
   const handleClearAll = () => {
@@ -203,15 +193,6 @@ export default function CodeSandbox({ code: externalCode, files: externalFiles =
                 </button>
               </>
             )}
-
-            {/* Deploy button (mock) */}
-            <button
-              onClick={handleDeploy}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600/30 to-blue-600/30 border border-purple-400/30 text-xs text-purple-300 hover:text-white hover:shadow-lg hover:shadow-purple-500/20 transition-all"
-            >
-              <Rocket className="w-3.5 h-3.5" />
-              Deploy
-            </button>
 
             {/* Clear all */}
             <button onClick={handleClearAll} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/60 hover:text-white transition-all">

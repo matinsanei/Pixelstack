@@ -1,30 +1,52 @@
 // src/features/installation/component-vault.service.ts
-import { storeComponent, getComponentCode, deleteComponent, componentExists } from '../../infrastructure/fs/vault.fs.js';
+import {
+  storeComponent,
+  getComponentCode,
+  deleteComponent,
+  componentExists,
+  storeComponentCss,
+  getComponentCss,
+} from '../../infrastructure/fs/vault.fs.js';
 import { logger } from '../../config/logger.js';
 
+export interface ComponentVaultPayload {
+  code: string;
+  css?: string;
+}
+
 export interface ComponentVaultService {
-  store(componentId: string, code: string): Promise<void>;
-  retrieve(componentId: string): Promise<string | null>;
+  store(componentId: string, code: string, css?: string): Promise<void>;
+  retrieve(componentId: string): Promise<ComponentVaultPayload | null>;
   exists(componentId: string): Promise<boolean>;
   delete(componentId: string): Promise<boolean>;
 }
 
 class VaultService implements ComponentVaultService {
-  async store(componentId: string, code: string): Promise<void> {
-    logger.info({ componentId, codeLength: code.length }, '💾 Storing component in vault');
+  async store(componentId: string, code: string, css?: string): Promise<void> {
+    logger.info(
+      { componentId, codeLength: code.length, hasCSS: !!css },
+      '💾 Storing component in vault'
+    );
     await storeComponent(componentId, code);
-    logger.info({ componentId }, '✅ Component stored successfully');
+    if (css) {
+      await storeComponentCss(componentId, css);
+    }
+    logger.info({ componentId, hasCSS: !!css }, '✅ Component stored successfully');
   }
 
-  async retrieve(componentId: string): Promise<string | null> {
+  async retrieve(componentId: string): Promise<ComponentVaultPayload | null> {
     logger.debug({ componentId }, '🔍 Retrieving component from vault');
     const code = await getComponentCode(componentId);
-    if (code) {
-      logger.debug({ componentId, codeLength: code.length }, '✅ Component retrieved from vault');
-    } else {
+    if (!code) {
       logger.warn({ componentId }, '❌ Component not found in vault');
+      return null;
     }
-    return code;
+    const css = await getComponentCss(componentId);
+    logger.debug(
+      { componentId, codeLength: code.length, hasCSS: !!css },
+      '✅ Component retrieved from vault'
+    );
+    return { code, css: css || undefined };
   }
 
   async exists(componentId: string): Promise<boolean> {
