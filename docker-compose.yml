@@ -151,33 +151,36 @@ services:
       - "traefik.http.middlewares.authelia.forwardauth.trustForwardHeader=true"
       - "traefik.http.middlewares.authelia.forwardauth.authResponseHeaders=Remote-User,Remote-Groups,Remote-Name,Remote-Email"
 
-  # ═══════════════════════════════════════════════════════════════════════════════
-  # 1.3. Verdaccio Local Registry (Dependency Cache)
-  # ═══════════════════════════════════════════════════════════════════════════════
-  verdaccio:
-    image: verdaccio/verdaccio
-    container_name: pixelstack_verdaccio
+  # ==============================================================================
+  # 1.3. Sonatype Nexus Registry (Dependency Cache & Artifact Management)
+  # ==============================================================================
+  nexus:
+    image: sonatype/nexus3:3.92.2
+    container_name: pixelstack_nexus
+    hostname: nexus
     ports:
-      - "4873:4873"
+      - "4873:8081"  # استفاده از پورت قبلی Verdaccio
     volumes:
-      - ./verdaccio/storage:/verdaccio/storage
-      - ./verdaccio/config:/verdaccio/conf
+      - nexus-data:/nexus-data  # استفاده از یک named volume
     networks:
       - pixelstack-network
     restart: unless-stopped
+    environment:
+      - NEXUS_CONTEXT=/  # حذف مسیر context اضافی برای npm proxy
+      - INSTALL4J_ADD_VM_PARAMS=-Xms1024m -Xmx1024m -XX:MaxDirectMemorySize=2g
     deploy:
       resources:
         limits:
-          cpus: '${VERDACCIO_CPU_LIMIT:-0.5}'
-          memory: ${VERDACCIO_MEM_LIMIT:-256M}
+          cpus: '${NEXUS_CPU_LIMIT:-2.0}'  # می‌توانید در .env تنظیم کنید
+          memory: ${NEXUS_MEM_LIMIT:-2G}
         reservations:
-          memory: ${VERDACCIO_MEM_RESERVE:-64M}
+          memory: ${NEXUS_MEM_RESERVE:-1024M}
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:4873/"]
-      interval: 15s
-      timeout: 5s
+      test: ["CMD", "curl", "-f", "http://localhost:8081/"]
+      interval: 60s
+      timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 120s  # Nexus برای راه‌اندازی اولیه کمی زمان نیاز دارد
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1.2. Operations Center (Rust-based Management & Troubleshooting CLI/API)
@@ -970,6 +973,8 @@ services:
         - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud          # این کلید ماجراست
         - NEXT_PUBLIC_MEDIA_URL=https://media.pixelstack.cloud
         - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
+        - NPM_REGISTRY=http://pixelstack.cloud:4873/repository/npm-proxy/ 
+        
       container_name: pixelstack_web_frontend
       volumes:
         - plugins-shared:/app/src/components/plugins:ro
@@ -2416,6 +2421,9 @@ volumes:
   custom_redis_data:
   # serverfrontend_node_modules:
   plugins-shared:  # Artemis Plugins Hot-Sync Volume
+
+
+  nexus-data:
 
 # ═══════════════════════════════════════════════════════════════════════════════
 #                          NETWORK CONFIGURATION

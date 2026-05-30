@@ -19,7 +19,7 @@ export async function transformComponent(
   logger.info({ fullEntryPath, componentId }, '[Pipeline] Challenger bundling started');
 
   try {
-    const result = await bundlePluginComponent(fullEntryPath, pluginDir);
+    const result = await bundlePluginComponent(fullEntryPath, pluginDir, componentId);
     logger.info(
       { componentId, codeLength: result.code.length, hasCSS: !!result.css },
       '[Pipeline] Challenger bundling successful'

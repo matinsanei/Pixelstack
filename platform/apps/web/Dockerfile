@@ -9,6 +9,10 @@ WORKDIR /app
 # Enable Corepack (includes pnpm)
 RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 
+# 🔥 FORCE Nexus registry for ALL package managers
+# این متغیر محیطی روی npm, pnpm, yarn تأثیر می‌گذارد
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+
 # ⚡ Copy only package files to leverage Docker layer caching
 COPY ./platform/package.json ./platform/
 COPY ./platform/pnpm-lock.yaml ./platform/
@@ -23,7 +27,7 @@ COPY ./platform/packages ./platform/packages
 COPY ./platform/apps ./platform/apps
 
 # ⚡ Install dependencies using BuildKit cache mount
-# Note: --no-frozen-lockfile is used until pnpm-lock.yaml is fully synced with package.json
+# 🔁 pnpm به زور از NPM_CONFIG_REGISTRY استفاده می‌کند
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     cd platform && pnpm install --filter web... --no-frozen-lockfile
 
@@ -32,7 +36,9 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 
-# 👈 Receive build arguments from docker-compose.yml
+# 🔥 تنظیم مجدد Nexus برای مرحله بیلد (در صورت نیاز به نصب بسته اضافی)
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+
 ARG NEXT_PUBLIC_API_URL
 
 # NOTE:

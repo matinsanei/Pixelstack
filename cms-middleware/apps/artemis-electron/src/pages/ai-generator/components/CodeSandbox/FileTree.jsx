@@ -1,5 +1,5 @@
 // src/pages/ai-generator/components/CodeSandbox/FileTree.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Folder, FolderOpen, File, FileCode, ChevronRight, ChevronDown } from 'lucide-react';
 
 // ------------------------------------------------------------------
@@ -134,6 +134,16 @@ export default function FileTree({ files, activeFile, onSelectFile }) {
   const [expandedFolders, setExpandedFolders] = useState(new Set());
 
   const tree = useMemo(() => buildTree(files), [files]);
+
+  useEffect(() => {
+    const expanded = new Set();
+    files.forEach((file) => {
+      const path = file.path || file.name || '';
+      const folders = path.split('/').slice(0, -1);
+      folders.forEach((folderName, index) => expanded.add(folderName + (index + 1)));
+    });
+    setExpandedFolders(expanded);
+  }, [files]);
 
   const toggleFolder = (folderName, depth) => {
     const key = folderName + depth;

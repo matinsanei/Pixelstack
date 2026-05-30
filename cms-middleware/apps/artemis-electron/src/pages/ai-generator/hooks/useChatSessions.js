@@ -5,7 +5,6 @@ import { createSession } from '../utils/api';
 const STORAGE_KEY = 'artemis_chat_sessions';
 const ACTIVE_ID_KEY = 'artemis_active_session_id';
 
-// یک نشست نمونه برای شروع
 const createWelcomeMessage = () => ({
   id: Date.now(),
   content: 'Hi! Describe the React component you need, or draw it on the canvas.',
@@ -17,9 +16,11 @@ const createDefaultSession = () => ({
   id: Date.now().toString(),
   title: 'New Conversation',
   messages: [createWelcomeMessage()],
+  files: [],                 // 👈 فایل‌های تولیدشده
+  generatedCode: '',         // 👈 کد خام نمایشی
   createdAt: new Date().toISOString(),
-  deployToken: null,        // 🔑 برای Deploy Key
-  serverSessionId: null,    // 🔑 برای ارتباط با سرور
+  deployToken: null,
+  serverSessionId: null,
 });
 
 export function useChatSessions() {
@@ -43,7 +44,6 @@ export function useChatSessions() {
     return sessions[0]?.id || null;
   });
 
-  // ذخیره‌سازی خودکار نشست‌ها
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
   }, [sessions]);
@@ -55,24 +55,53 @@ export function useChatSessions() {
   }, [activeSessionId]);
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
-
-  // 🔑 دریافت deployToken و serverSessionId از نشست جاری
   const deployToken = activeSession?.deployToken || null;
   const serverSessionId = activeSession?.serverSessionId || null;
 
-  // به‌روزرسانی پیام‌های نشست جاری
-  const updateActiveSessionMessages = useCallback((newMessages) => {
+  // ──── به‌روزرسانی‌های نشست فعال ────
+
+  const updateActiveSession = useCallback((updater) => {
     setSessions(prev =>
-      prev.map(s =>
-        s.id === activeSessionId ? { ...s, messages: newMessages, title: generateTitle(newMessages) } : s
-      )
+      prev.map(s => (s.id === activeSessionId ? updater(s) : s))
     );
   }, [activeSessionId]);
 
-  // 🔑 ایجاد نشست جدید + دریافت deployToken از سرور
+  const updateActiveSessionMessages = useCallback((messagesOrUpdater) => {
+    updateActiveSession(s => ({
+      ...s,
+      messages: typeof messagesOrUpdater === 'function'
+        ? messagesOrUpdater(s.messages)
+        : messagesOrUpdater,
+      title: generateTitle(
+        typeof messagesOrUpdater === 'function'
+          ? messagesOrUpdater(s.messages)
+          : messagesOrUpdater
+      ),
+    }));
+  }, [updateActiveSession]);
+
+  const updateActiveSessionFiles = useCallback((filesOrUpdater) => {
+    updateActiveSession(s => ({
+      ...s,
+      files: typeof filesOrUpdater === 'function'
+        ? filesOrUpdater(s.files)
+        : filesOrUpdater,
+    }));
+  }, [updateActiveSession]);
+
+  const updateActiveSessionCode = useCallback((codeOrUpdater) => {
+    updateActiveSession(s => ({
+      ...s,
+      generatedCode: typeof codeOrUpdater === 'function'
+        ? codeOrUpdater(s.generatedCode)
+        : codeOrUpdater,
+    }));
+  }, [updateActiveSession]);
+
+  // ──── عملیات نشست‌ها ────
+
   const newSession = useCallback(async () => {
     const newS = createDefaultSession();
-    
     try {
       const { session } = await createSession();
       newS.serverSessionId = session.id;
@@ -80,17 +109,14 @@ export function useChatSessions() {
     } catch (err) {
       console.warn('Failed to create server session – deploy will not be available', err);
     }
-
     setSessions(prev => [newS, ...prev]);
     setActiveSessionId(newS.id);
   }, []);
 
-  // بارگذاری یک نشست
   const loadSession = useCallback((sessionId) => {
     setActiveSessionId(sessionId);
   }, []);
 
-  // حذف یک نشست (اختیاری)
   const deleteSession = useCallback((sessionId) => {
     setSessions(prev => {
       const updated = prev.filter(s => s.id !== sessionId);
@@ -109,17 +135,19 @@ export function useChatSessions() {
     sessions,
     activeSession,
     activeSessionId,
-    deployToken,             // 🔑
-    serverSessionId,         // 🔑
+    deployToken,
+    serverSessionId,
     newSession,
     loadSession,
     deleteSession,
     updateActiveSessionMessages,
+    updateActiveSessionFiles,
+    updateActiveSessionCode,
   };
 }
 
-// عنوان را از اولین پیام کاربر می‌گیرد
 function generateTitle(messages) {
+  if (!Array.isArray(messages)) return 'New Conversation';
   const firstUser = messages.find(m => m.isUser);
   if (firstUser && firstUser.content) {
     const text = firstUser.content.trim();

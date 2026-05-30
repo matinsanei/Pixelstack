@@ -1,3 +1,4 @@
+// src/features/delivery/delivery.service.ts
 import { componentVaultService } from '../installation/component-vault.service.js';
 import { pluginRegistry } from '../../services/plugin-registry.service.js';
 import { logger } from '../../config/logger.js';
@@ -8,9 +9,13 @@ export interface ComponentPayload {
   props?: Record<string, any>;
 }
 
+/**
+ * Retrieve the full component payload (code + optional CSS + dynamic props)
+ * for a given componentId.
+ */
 export async function getComponentPayload(
   componentId: string,
-  referenceId?: string
+  referenceId?: string,
 ): Promise<ComponentPayload | null> {
   logger.info({ componentId, referenceId }, '🔍 Getting component payload (full)');
 
@@ -25,6 +30,7 @@ export async function getComponentPayload(
 
   let props: Record<string, any> = {};
 
+  // 2. (اختیاری) دریافت props داینامیک
   if (referenceId) {
     try {
       const pluginEntry = await pluginRegistry.getPlugin(componentId);
@@ -32,7 +38,9 @@ export async function getComponentPayload(
 
       if (dataEndpoint) {
         const baseUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
-        const endpoint = dataEndpoint.startsWith('http') ? dataEndpoint : `${baseUrl}${dataEndpoint}`;
+        const endpoint = dataEndpoint.startsWith('http')
+          ? dataEndpoint
+          : `${baseUrl}${dataEndpoint}`;
         const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}referenceId=${encodeURIComponent(referenceId)}`;
 
         logger.debug({ url }, 'Fetching dynamic props');
@@ -41,9 +49,15 @@ export async function getComponentPayload(
         if (response.ok) {
           const data = await response.json();
           props = data.props || data;
-          logger.info({ componentId, referenceId, propsKeys: Object.keys(props) }, '✅ Dynamic props fetched');
+          logger.info(
+            { componentId, referenceId, propsKeys: Object.keys(props) },
+            '✅ Dynamic props fetched',
+          );
         } else {
-          logger.warn({ componentId, referenceId, status: response.status }, '⚠️ Failed to fetch dynamic props');
+          logger.warn(
+            { componentId, referenceId, status: response.status },
+            '⚠️ Failed to fetch dynamic props',
+          );
         }
       } else {
         logger.debug({ componentId }, 'ℹ️ No dataEndpoint defined, returning empty props');

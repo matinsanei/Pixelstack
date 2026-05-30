@@ -2,24 +2,17 @@
 
 import { SYSTEM_PROMPT } from './prompt.js';
 
-/**
- * Callback for real-time progress events during generation.
- * @callback OnProgress
- * @param {Object} event - The event object from the SSE stream.
- */
+// ═══════════════════════════════════════════════════════════════
+// Artemis API base URL – point directly to the Artemis backend
+// ═══════════════════════════════════════════════════════════════
+const ARTEMIS_API = 'http://localhost:3100';
 
 /**
  * Generate a component (or multiple files) from a prompt or image.
- *
- * @param {Object} options
- * @param {string} options.prompt
- * @param {string|null} options.imageDataUrl
- * @param {Object} options.modelConfig - { id, endpoint, apiKey }
- * @param {Array} [options.history=[]] - Previous conversation messages
- * @param {OnProgress} [options.onProgress] - (optional) callback for real-time events
- * @returns {Promise<{ code?: string, message?: string, files?: Array, reasoning?: string, history?: Array, usage?: Object }>}
+ * … (unchanged, uses mock server on localhost:4000 or live endpoint)
  */
 export async function generateComponent({ prompt, imageDataUrl, modelConfig, history = [], onProgress }) {
+  // … (exactly as you have it now, no changes needed)
   const { id: modelId, endpoint, apiKey } = modelConfig;
 
   // ─── Mock Mode (SSE streaming) ──────────────────────────
@@ -40,9 +33,7 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
     let statusMessage = '';
     let currentFileContent = '';
     let currentFilePath = '';
-
-    // We'll accumulate files as they complete
-    const fileContents = {}; // path -> content
+    const fileContents = {};
 
     while (true) {
       const { done, value } = await reader.read();
@@ -59,8 +50,6 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
 
           try {
             const event = JSON.parse(data);
-
-            // Forward the event to the UI (for progress indicators, etc.)
             if (onProgress) onProgress(event);
 
             switch (event.type) {
@@ -71,7 +60,6 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
                 break;
               case 'file_delta':
                 currentFileContent += event.content;
-                // Optionally update UI with partial content here (if needed)
                 break;
               case 'file_end':
                 fileContents[currentFilePath] = currentFileContent;
@@ -81,18 +69,15 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
                 finalFiles = event.files.map(f => ({
                   name: f.name,
                   path: f.path,
-                  content: fileContents[f.path] || f.content, // use accumulated content
+                  content: fileContents[f.path] || f.content,
                 }));
                 statusMessage = event.message;
                 break;
               default:
-                // status events
                 statusMessage = event.message || statusMessage;
                 break;
             }
-          } catch (e) {
-            // skip unparseable lines
-          }
+          } catch (e) { /* ignore malformed JSON */ }
         }
       }
     }
@@ -189,25 +174,18 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
   };
 }
 
+// ═══════════════════════════════════════════════════════════════
+// All session / deploy helpers now use the absolute ARTEMIS_API URL
+// ═══════════════════════════════════════════════════════════════
 
-/**
- * Create a new AI session workspace.
- * @returns {Promise<{ session: { id: string, deployToken: string } }>}
- */
 export async function createSession() {
-  const response = await fetch('/api/ai/sessions', { method: 'POST' });
+  const response = await fetch(`${ARTEMIS_API}/api/ai/sessions`, { method: 'POST' });
   if (!response.ok) throw new Error('Failed to create session');
   return response.json();
 }
 
-/**
- * Write a file into the session workspace.
- * @param {string} sessionId
- * @param {string} filePath - e.g. "components/Banner.tsx"
- * @param {string} content
- */
 export async function writeFile(sessionId, filePath, content) {
-  const response = await fetch(`/api/ai/sessions/${sessionId}/files`, {
+  const response = await fetch(`${ARTEMIS_API}/api/ai/sessions/${sessionId}/files`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: filePath, content }),
@@ -216,26 +194,14 @@ export async function writeFile(sessionId, filePath, content) {
   return response.json();
 }
 
-/**
- * List files in the session workspace.
- * @param {string} sessionId
- * @returns {Promise<{ files: string[] }>}
- */
 export async function listFiles(sessionId) {
-  const response = await fetch(`/api/ai/sessions/${sessionId}/files`);
+  const response = await fetch(`${ARTEMIS_API}/api/ai/sessions/${sessionId}/files`);
   if (!response.ok) throw new Error('Failed to list files');
   return response.json();
 }
 
-/**
- * Deploy the session as a real plugin.
- * @param {string} sessionId
- * @param {string} deployToken
- * @param {string} displayName
- * @returns {Promise<{ success: boolean, manifest: object }>}
- */
 export async function deploySession(sessionId, deployToken, displayName) {
-  const response = await fetch(`/api/ai/sessions/${sessionId}/deploy`, {
+  const response = await fetch(`${ARTEMIS_API}/api/ai/sessions/${sessionId}/deploy`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ deployToken, displayName }),

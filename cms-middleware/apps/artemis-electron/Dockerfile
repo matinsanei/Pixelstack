@@ -9,19 +9,8 @@ WORKDIR /app
 # Prevent Electron from downloading binaries during installation
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
-# --- Improve Alpine Mirror for Iran (ArvanCloud) ---
-RUN ALPINE_VERSION=$(cat /etc/alpine-release | cut -d'.' -f1-2) && \
-    echo "# Default repositories disabled" > /etc/apk/repositories && \
-    echo "# https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main" >> /etc/apk/repositories && \
-    echo "# https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/community" >> /etc/apk/repositories && \
-    echo "https://mirror.arvancloud.ir/alpine/v${ALPINE_VERSION}/main" >> /etc/apk/repositories && \
-    echo "https://mirror.arvancloud.ir/alpine/v${ALPINE_VERSION}/community" >> /etc/apk/repositories && \
-    apk update || ( \
-      echo 'Mirror failed → fallback to 3.15' && \
-      echo "https://mirror.arvancloud.ir/alpine/v3.15/main" > /etc/apk/repositories && \
-      echo "https://mirror.arvancloud.ir/alpine/v3.15/community" >> /etc/apk/repositories && \
-      apk update \
-    )
+# 🔥 حذف کامل ArvanCloud و تنظیم Nexus registry برای npm و pnpm
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
 
 # Install git (required by electron-builder dependencies)
 RUN apk add --no-cache git
@@ -32,7 +21,10 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN pnpm config set store-dir /pnpm/store
 
-# Workspace root files
+# 🔥 اجباری کردن registry در pnpm (تأیید اضافی)
+RUN pnpm config set registry $NPM_CONFIG_REGISTRY
+
+# Workspace files
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.json ./
 
 # Copy monorepo packages
@@ -56,17 +48,8 @@ RUN pnpm build
 ############################################
 FROM nginx:alpine
 
-# --- Improve Alpine Mirror Again (ArvanCloud) ---
-RUN ALPINE_VERSION=$(cat /etc/alpine-release | cut -d'.' -f1-2) && \
-    echo "# Default repositories disabled" > /etc/apk/repositories && \
-    echo "https://mirror.arvancloud.ir/alpine/v${ALPINE_VERSION}/main" >> /etc/apk/repositories && \
-    echo "https://mirror.arvancloud.ir/alpine/v${ALPINE_VERSION}/community" >> /etc/apk/repositories && \
-    apk update || ( \
-      echo 'Mirror failed → fallback to 3.15' && \
-      echo "https://mirror.arvancloud.ir/alpine/v3.15/main" > /etc/apk/repositories && \
-      echo "https://mirror.arvancloud.ir/alpine/v3.15/community" >> /etc/apk/repositories && \
-      apk update \
-    )
+# 🔥 حذف کامل ArvanCloud (استفاده از آینه پیش‌فرض alpine)
+# نیازی به دستکاری apk repositories نیست.
 
 # Clear default nginx assets
 RUN rm -rf /usr/share/nginx/html/*

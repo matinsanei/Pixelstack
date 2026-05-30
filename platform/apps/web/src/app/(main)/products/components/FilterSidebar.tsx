@@ -1,15 +1,12 @@
 // src/app/(main)/products/components/FilterSidebar.tsx
-
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import FilterSection from "./FilterSection";
 import Button from "@/shared/ui/Button";
 import Icon from "@/shared/ui/AppIcon";
 import Slider from "rc-slider";
-// import 'rc-slider/assets/index.css';
 import api from "@/services/api";
-import { AxiosError } from "axios";
 import type {
   FilterItem,
   ActiveFilters,
@@ -17,13 +14,9 @@ import type {
   FilterData,
 } from "@/shared/types/filters";
 
-/**
- * =========================================================
- *  Filter Sidebar Component – Enterprise Edition
- *  Dark theme + refined Light theme
- *  Developed & maintained by PixelStack
- * =========================================================
- */
+// ================================================================
+//  Enterprise Filter Sidebar – Dark & Light, Collapsible Price
+// ================================================================
 
 interface SidebarContentProps {
   filterData: FilterData;
@@ -51,73 +44,109 @@ interface FilterSidebarProps {
   }) => void;
 }
 
-const SidebarContent: React.FC<SidebarContentProps> = ({
-  filterData,
-  filters,
-  localMinPrice,
-  localMaxPrice,
-  handleSliderChange,
-  handleSliderAfterChange,
-  handleFilterToggle,
-  isLoading,
-}) => {
-  const sliderMin = filterData.priceRange?.min ?? 0;
-  const sliderMax = Math.max(
-    filterData.priceRange?.max ?? 10000000,
-    sliderMin + 1
-  );
+const SidebarContent: React.FC<SidebarContentProps> = React.memo(
+  ({
+    filterData,
+    filters,
+    localMinPrice,
+    localMaxPrice,
+    handleSliderChange,
+    handleSliderAfterChange,
+    handleFilterToggle,
+    isLoading,
+  }) => {
+    const [priceOpen, setPriceOpen] = useState(false);
+    const sliderMin = filterData.priceRange?.min ?? 0;
+    const sliderMax = Math.max(
+      filterData.priceRange?.max ?? 10000000,
+      sliderMin + 1
+    );
 
-  return (
-    <>
-      <FilterSection title="Price Range" isLoading={isLoading}>
-        <div className="flex flex-col gap-4 px-2">
-          <div className="flex justify-between items-center text-sm font-medium text-gray-600 dark:text-[#BDBDBD]">
-            <span>{new Intl.NumberFormat("fa-IR").format(localMinPrice)} تومان</span>
-            <span>{new Intl.NumberFormat("fa-IR").format(localMaxPrice)} تومان</span>
-          </div>
+    return (
+      <>
+        {/* Collapsible Price Range */}
+        <FilterSection title="Price Range" isLoading={isLoading}>
+          <button
+            onClick={() => setPriceOpen(!priceOpen)}
+            className="w-full flex items-center justify-between text-sm font-medium text-gray-700 dark:text-white/80 hover:text-purple-600 dark:hover:text-purple-400 transition-colors"
+          >
+            <span>Price Range</span>
+            <Icon
+              name={priceOpen ? "ChevronUp" : "ChevronDown"}
+              size={16}
+              className="text-gray-400 dark:text-white/40"
+            />
+          </button>
+          {priceOpen && (
+            <div className="mt-3 flex flex-col gap-3 px-2">
+              <div className="flex justify-between items-center text-xs text-gray-500 dark:text-white/50">
+                <span>
+                  ${localMinPrice.toLocaleString()}
+                </span>
+                <span>
+                  ${localMaxPrice.toLocaleString()}
+                </span>
+              </div>
+              <Slider
+                range
+                min={sliderMin}
+                max={sliderMax}
+                value={[localMinPrice, localMaxPrice]}
+                onChange={handleSliderChange}
+                onAfterChange={handleSliderAfterChange}
+                disabled={isLoading}
+                trackStyle={[{ backgroundColor: "#a855f7", height: 6 }]}
+                handleStyle={[
+                  {
+                    borderColor: "#a855f7",
+                    backgroundColor: "#fff",
+                    boxShadow: "0 0 10px rgba(168,85,247,0.6)",
+                  },
+                  {
+                    borderColor: "#a855f7",
+                    backgroundColor: "#fff",
+                    boxShadow: "0 0 10px rgba(168,85,247,0.6)",
+                  },
+                ]}
+                railStyle={{
+                  backgroundColor: "rgba(255,255,255,0.1)",
+                  height: 6,
+                }}
+              />
+            </div>
+          )}
+        </FilterSection>
 
-          <Slider
-            range
-            min={sliderMin}
-            max={sliderMax}
-            value={[localMinPrice, localMaxPrice]}
-            onChange={handleSliderChange}
-            onAfterChange={handleSliderAfterChange}
-            disabled={isLoading}
-            className="enterprise-slider"
-          />
-        </div>
-      </FilterSection>
+        <FilterSection
+          title="Categories"
+          isLoading={isLoading}
+          items={filterData.categories || []}
+          filterType="categories"
+          activeFilters={filters.categories || []}
+          onFilterToggle={handleFilterToggle}
+        />
 
-      <FilterSection
-        title="Categories"
-        isLoading={isLoading}
-        items={filterData.categories || []}
-        filterType="categories"
-        activeFilters={filters.categories || []}
-        onFilterToggle={handleFilterToggle}
-      />
+        <FilterSection
+          title="Material Type"
+          isLoading={isLoading}
+          items={filterData.materials || []}
+          filterType="materials"
+          activeFilters={filters.materials || []}
+          onFilterToggle={handleFilterToggle}
+        />
 
-      <FilterSection
-        title="Material Type"
-        isLoading={isLoading}
-        items={filterData.materials || []}
-        filterType="materials"
-        activeFilters={filters.materials || []}
-        onFilterToggle={handleFilterToggle}
-      />
-
-      <FilterSection
-        title="Brand"
-        isLoading={isLoading}
-        items={filterData.brands || []}
-        filterType="brands"
-        activeFilters={filters.brands || []}
-        onFilterToggle={handleFilterToggle}
-      />
-    </>
-  );
-};
+        <FilterSection
+          title="Brand"
+          isLoading={isLoading}
+          items={filterData.brands || []}
+          filterType="brands"
+          activeFilters={filters.brands || []}
+          onFilterToggle={handleFilterToggle}
+        />
+      </>
+    );
+  }
+);
 
 const FilterSidebar: React.FC<FilterSidebarProps> = ({
   isOpen,
@@ -128,7 +157,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   onPriceRangeChange,
 }) => {
   const [filterData, setFilterData] = useState<FilterData | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [localMinPrice, setLocalMinPrice] = useState<number>(
@@ -138,48 +167,55 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     filters.priceRange?.max ?? 10000000
   );
 
-  // Fetch filter metadata
+  // ================================================================
+  //  Fetch metadata only ONCE (no dependency on filters)
+  // ================================================================
   useEffect(() => {
+    let cancelled = false;
     const fetchFilterData = async () => {
       setIsLoading(true);
       setError(null);
       try {
         const response = await api.post("/api/filters/metadata", {
-          currentFilters: filters,
+          currentFilters: {}, // ← empty to get baseline
         });
         const metadata = response.data;
-        if (metadata.success && metadata.data) {
+        if (!cancelled && metadata.success && metadata.data) {
           setFilterData({
             categories: metadata.data.categories || [],
             brands: metadata.data.brands || [],
             materials: metadata.data.materials || [],
-            priceRange: metadata.data.priceRange || { min: 0, max: 10000000 },
+            priceRange: metadata.data.priceRange || {
+              min: 0,
+              max: 10000000,
+            },
           });
-          setLocalMinPrice(
-            filters.priceRange?.min ?? metadata.data.priceRange?.min ?? 0
-          );
-          setLocalMaxPrice(
-            filters.priceRange?.max ?? metadata.data.priceRange?.max ?? 10000000
-          );
-        } else {
+          if (!filters.priceRange) {
+            setLocalMinPrice(metadata.data.priceRange?.min ?? 0);
+            setLocalMaxPrice(metadata.data.priceRange?.max ?? 10000000);
+          }
+        } else if (!cancelled) {
           throw new Error(metadata.message || "Invalid API response");
         }
       } catch (err: unknown) {
-        const errorMessage =
-          err instanceof Error ? err.message : "Failed to load filter metadata";
-        console.error("Filter metadata request failed:", {
-          error: errorMessage,
-          filtersSent: filters,
-        });
-        setError(errorMessage);
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load filter metadata"
+          );
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     fetchFilterData();
-  }, [filters]);
+    return () => {
+      cancelled = true;
+    };
+  }, []); // ← only on mount
 
-  // Sync local slider when filters or metadata change
+  // Sync local slider with external changes (e.g., clear all)
   useEffect(() => {
     setLocalMinPrice(
       filters.priceRange?.min ?? filterData?.priceRange?.min ?? 0
@@ -192,8 +228,8 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   const handleFilterToggle = useCallback(
     (filterType: ArrayFilterType, item: FilterItem) => {
       const currentValues = filters[filterType] || [];
-      const newValues = currentValues.some((f: FilterItem) => f.id === item.id)
-        ? currentValues.filter((f: FilterItem) => f.id !== item.id)
+      const newValues = currentValues.some((f) => f.id === item.id)
+        ? currentValues.filter((f) => f.id !== item.id)
         : [...currentValues, item];
       onFilterChange(filterType, newValues);
     },
@@ -218,7 +254,19 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     [onPriceRangeChange]
   );
 
-  // Loading skeleton – supports both themes
+  // ================================================================
+  //  Embedded slider styles – no external CSS file needed
+  // ================================================================
+  const sliderStyles = `
+    .rc-slider { position:relative; height:14px; padding:5px 0; width:100%; border-radius:6px; touch-action:none; }
+    .rc-slider-rail { position:absolute; width:100%; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; }
+    .rc-slider-track { position:absolute; height:6px; background:#a855f7; border-radius:3px; }
+    .rc-slider-handle { position:absolute; width:18px; height:18px; margin-top:-6px; background:#fff; border:2px solid #a855f7; border-radius:50%; box-shadow:0 0 10px rgba(168,85,247,0.6); cursor:pointer; }
+    .rc-slider-handle:hover, .rc-slider-handle:focus-visible { box-shadow:0 0 14px rgba(168,85,247,0.8); transform:scale(1.1); }
+    .rc-slider-disabled { opacity:0.4; cursor:not-allowed; }
+  `;
+
+  // Loading state
   if (isLoading) {
     return (
       <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl bg-gray-50 dark:bg-[#141419] border border-gray-200 dark:border-white/10 animate-pulse">
@@ -232,17 +280,20 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   if (error || !filterData) {
     return (
       <div className="hidden lg:block w-72 p-4 text-red-600 dark:text-red-400 bg-gray-50 dark:bg-[#141419] rounded-2xl border border-gray-200 dark:border-white/10">
-        Failed to load filters: {error || "No filter data available"}
+        Failed to load filters.
       </div>
     );
   }
 
   return (
     <>
-      {/* DESKTOP SIDEBAR – Full light & dark support */}
+      <style>{sliderStyles}</style>
+
+      {/* DESKTOP SIDEBAR */}
       <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-[#141419] border border-gray-200 dark:border-white/10 rounded-2xl shadow-lg dark:shadow-2xl dark:shadow-black/50 max-h-[calc(100vh-6rem)]">
         <div className="p-4 border-b border-gray-200 dark:border-white/10">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white bg-gradient-to-r dark:from-white dark:to-purple-300 dark:bg-clip-text dark:text-transparent">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+            <Icon name="Sliders" size={20} className="text-purple-500" />
             Filters
           </h2>
         </div>
@@ -256,7 +307,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
             handleSliderChange={handleSliderChange}
             handleSliderAfterChange={handleSliderAfterChange}
             handleFilterToggle={handleFilterToggle}
-            isLoading={isLoading}
+            isLoading={false}
           />
         </div>
 
@@ -271,7 +322,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
         </div>
       </aside>
 
-      {/* MOBILE SIDEBAR – Same dual‑theme */}
+      {/* MOBILE SIDEBAR */}
       {isOpen && (
         <>
           <div
@@ -301,7 +352,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
                 handleSliderChange={handleSliderChange}
                 handleSliderAfterChange={handleSliderAfterChange}
                 handleFilterToggle={handleFilterToggle}
-                isLoading={isLoading}
+                isLoading={false}
               />
             </div>
 

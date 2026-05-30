@@ -1,68 +1,53 @@
 # ===================================================================
-# Dockerfile for Backend API (apps/api) - نسخه نهایی و بهینه‌شده
+# Dockerfile for Backend API (apps/api)
 # ===================================================================
 
-# ===== STAGE 1: Builder Stage =====
+# ===== STAGE 1: Builder =====
 FROM node:18-alpine AS builder
 
-# نصب ابزارهای کامپایل برای پکیج‌های نیتیو
-RUN apk add --no-cache \
-    python3 \
-    make \
-    g++ \
-    libc6-compat \
-    curl
+# 🔥 حذف کامل ArvanCloud و تنظیم مستقیم Nexus registry
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+
+RUN apk add --no-cache python3 make g++ libc6-compat curl
 
 WORKDIR /app
 
-# نصب pnpm
-RUN npm install -g pnpm
+# ⚡ Enable corepack and prepare pnpm
+RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 
-# کپی فایل‌های workspace (بر اساس context جدید از ریشه)
 COPY platform/package.json ./package.json
 COPY platform/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY platform/pnpm-workspace.yaml ./pnpm-workspace.yaml
 
-# کپی فایل‌های packages
 COPY platform/packages ./packages
-
-# کپی package.json فقط سرویس‌های مورد نیاز
 COPY platform/apps/api/package.json ./apps/api/package.json
 
-# تنظیمات شبکه pnpm و نصب وابستگی‌ها
-# استفاده از --mount=type=cache برای کش کردن پکیج‌ها و جلوگیری از دانلود مجدد
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm config set store-dir /root/.local/share/pnpm/store \
- && pnpm config set registry https://registry.npmjs.org \
  && pnpm config set fetch-retries 5 \
  && pnpm config set fetch-retry-mintimeout 20000 \
  && pnpm config set fetch-retry-maxtimeout 120000 \
  && pnpm config set network-timeout 120000 \
  && pnpm install --filter api... --no-frozen-lockfile --shamefully-hoist
 
-# کپی سورس کد API
 COPY platform/apps/api ./apps/api
+COPY platform/apps/api/drizzle.config.ts ./apps/api/drizzle.config.ts
 
-# کپی Drizzle config برای migrations
-COPY drizzle.config.ts ./apps/api/drizzle.config.ts
-
-# بیلد API (در صورت نیاز)
 RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continuing..."
 
-# ===== STAGE 2: Production Stage =====
+# ===== STAGE 2: Runner =====
 FROM node:18-alpine AS runner
 
-# نصب curl برای healthcheck و docker-cli برای دسترسی به لاگ‌ها
+# 🔥 حذف کامل ArvanCloud (استفاده از آینه پیش‌فرض alpine)
 RUN apk add --no-cache curl docker-cli
 
 WORKDIR /app
-
-# تنظیم environment
 ENV NODE_ENV=production
 ENV PORT=3000
 
-# کپی فایل‌های ضروری از builder
-# copy built artifacts + runtime deps
+# 🔥 تنظیم مجدد Nexus registry برای مرحله runner (در صورت نیاز)
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+
 COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/apps/api/src ./src
 COPY --from=builder /app/apps/api/drizzle.config.ts ./drizzle.config.ts
@@ -71,20 +56,13 @@ COPY --from=builder /app/packages ./packages
 COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
 
-# ایجاد کاربر غیر root برای امنیت
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
-
-# تغییر مالکیت فایل‌ها
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
 RUN chown -R nodejs:nodejs /app
 USER nodejs
 
-# اطلاع‌رسانی پورت
 EXPOSE 3000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:3000/health || exit 1
 
-# اجرای سرویس از خروجی بیلد (dist)
 CMD ["node", "dist/server.js"]

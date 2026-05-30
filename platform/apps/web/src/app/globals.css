@@ -517,3 +517,150 @@ body {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
+
+
+
+/* ================================================================
+   Artemis Global Palette — Full Spectrum Auto-Inversion
+   ================================================================
+   تعریف مقادیر پیش‌فرض (حالت روشن)
+*/
+.artemis-root {
+  /* Slate */
+  --art-slate-50: #f8fafc;
+  --art-slate-100: #f1f5f9;
+  --art-slate-200: #e2e8f0;
+  --art-slate-300: #cbd5e1;
+  --art-slate-400: #94a3b8;
+  --art-slate-500: #64748b;
+  --art-slate-600: #475569;
+  --art-slate-700: #334155;
+  --art-slate-800: #1e293b;
+  --art-slate-900: #0f172a;
+
+  /* Gray */
+  --art-gray-50: #f9fafb;
+  --art-gray-100: #f3f4f6;
+  --art-gray-200: #e5e7eb;
+  --art-gray-300: #d1d5db;
+  --art-gray-400: #9ca3af;
+  --art-gray-500: #6b7280;
+  --art-gray-600: #4b5563;
+  --art-gray-700: #374151;
+  --art-gray-800: #1f2937;
+  --art-gray-900: #111827;
+
+  /* Indigo (نمونه‌ای که تست کردید) */
+  --art-indigo-50: #eef2ff;
+  --art-indigo-100: #e0e7ff;
+  --art-indigo-200: #c7d2fe;
+  --art-indigo-300: #a5b4fc;
+  --art-indigo-400: #818cf8;
+  --art-indigo-500: #6366f1;
+  --art-indigo-600: #4f46e5;
+  --art-indigo-700: #4338ca;
+  --art-indigo-800: #3730a3;
+  --art-indigo-900: #312e81;
+
+  /* Rose (نمونه‌ای که تست کردید) */
+  --art-rose-50: #fff1f2;
+  --art-rose-100: #ffe4e6;
+  --art-rose-200: #fecdd3;
+  --art-rose-300: #fda4af;
+  --art-rose-400: #fb7185;
+  --art-rose-500: #f43f5e;
+  --art-rose-600: #e11d48;
+  --art-rose-700: #be123c;
+  --art-rose-800: #9f1239;
+  --art-rose-900: #881337;
+
+  /* Purple */
+  --art-purple-50: #faf5ff;
+  --art-purple-100: #f3e8ff;
+  --art-purple-200: #e9d5ff;
+  --art-purple-300: #d8b4fe;
+  --art-purple-400: #c084fc;
+  --art-purple-500: #a855f7;
+  --art-purple-600: #9333ea;
+  --art-purple-700: #7e22ce;
+  --art-purple-800: #6b21a8;
+  --art-purple-900: #581c87;
+
+
+  /* White / Black */
+  --art-white: #ffffff;
+  --art-black: #000000;
+}
+
+/* ================================================================
+   حالت تاریک: معکوس‌سازی خودکار (Semantic Shade Inversion)
+   قاعده کلی: Shade در حالت تاریک = Shade 1000 - Shade در حالت روشن
+*/
+html.dark .artemis-root {
+  /* Slate (معکوس) */
+  --art-slate-50: #0f172a;
+  --art-slate-100: #1e293b;
+  --art-slate-200: #334155;
+  --art-slate-300: #475569;
+  --art-slate-400: #64748b;
+  --art-slate-500: #94a3b8;
+  --art-slate-600: #cbd5e1;
+  --art-slate-700: #e2e8f0;
+  --art-slate-800: #f1f5f9;
+  --art-slate-900: #f8fafc;
+
+  /* Gray (معکوس) */
+  --art-gray-50: #111827;
+  --art-gray-100: #1f2937;
+  --art-gray-200: #374151;
+  --art-gray-300: #4b5563;
+  --art-gray-400: #6b7280;
+  --art-gray-500: #9ca3af;
+  --art-gray-600: #d1d5db;
+  --art-gray-700: #e5e7eb;
+  --art-gray-800: #f3f4f6;
+  --art-gray-900: #f9fafb;
+
+  /* Indigo (معکوس) */
+  --art-indigo-50: #312e81;
+  --art-indigo-100: #3730a3;
+  --art-indigo-200: #4338ca;
+  --art-indigo-300: #4f46e5;
+  --art-indigo-400: #6366f1;
+  --art-indigo-500: #818cf8;
+  --art-indigo-600: #a5b4fc;
+  --art-indigo-700: #c7d2fe;
+  --art-indigo-800: #e0e7ff;
+  --art-indigo-900: #eef2ff;
+
+  /* Rose (معکوس) */
+  --art-rose-50: #881337;
+  --art-rose-100: #9f1239;
+  --art-rose-200: #be123c;
+  --art-rose-300: #e11d48;
+  --art-rose-400: #f43f5e;
+  --art-rose-500: #fb7185;
+  --art-rose-600: #fda4af;
+  --art-rose-700: #fecdd3;
+  --art-rose-800: #ffe4e6;
+  --art-rose-900: #fff1f2;
+
+
+    /* Purple (معکوس) */
+  --art-purple-50: #581c87;
+  --art-purple-100: #6b21a8;
+  --art-purple-200: #7e22ce;
+  --art-purple-300: #9333ea;
+  --art-purple-400: #a855f7;
+  --art-purple-500: #c084fc;
+  --art-purple-600: #d8b4fe;
+  --art-purple-700: #e9d5ff;
+  --art-purple-800: #f3e8ff;
+  --art-purple-900: #faf5ff;
+
+
+  /* White / Black */
+  --art-white: #000000;
+  --art-black: #ffffff;
+}
+

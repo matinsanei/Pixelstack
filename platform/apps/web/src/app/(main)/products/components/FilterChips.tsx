@@ -1,3 +1,4 @@
+// src/app/(main)/products/components/FilterChips.tsx
 "use client";
 
 import React from "react";
@@ -21,7 +22,7 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
   const getFilterChips = (): Chip[] => {
     const chips: Chip[] = [];
 
-    const formatPriceUSD = (price: number) =>
+    const formatPrice = (price: number) =>
       new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
@@ -33,36 +34,27 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
       (activeFilters.priceRange.min != null || activeFilters.priceRange.max != null)
     ) {
       const { min, max } = activeFilters.priceRange;
-      const minLabel = min != null ? formatPriceUSD(min) : "$0";
-      const maxLabel = max != null ? formatPriceUSD(max) : "∞";
+      const minLabel = min != null ? formatPrice(min) : "$0";
+      const maxLabel = max != null ? formatPrice(max) : "∞";
 
       chips.push({
         id: "priceRange",
-        label: `Price: ${minLabel} - ${maxLabel}`,
+        label: `${minLabel} – ${maxLabel}`,
         type: "priceRange",
       });
     }
 
-    const createChipsFromArray = (
-      items: FilterItem[] | undefined,
-      type: keyof Omit<ActiveFilters, "priceRange">
-    ) => {
-      if (items) {
-        items.forEach((item) => {
-          chips.push({
-            id: `${type}-${item.id}`,
-            label: item.name,
-            type,
-            value: item.id,
-          });
-        });
-      }
+    const pushArray = (items: FilterItem[] | undefined, type: keyof Omit<ActiveFilters, "priceRange">) => {
+      if (!items) return;
+      items.forEach((item) =>
+        chips.push({ id: `${type}-${item.id}`, label: item.name, type, value: item.id })
+      );
     };
 
-    createChipsFromArray(activeFilters.categories, "categories");
-    createChipsFromArray(activeFilters.materials, "materials");
-    createChipsFromArray(activeFilters.brands, "brands");
-    createChipsFromArray(activeFilters.features, "features");
+    pushArray(activeFilters.categories, "categories");
+    pushArray(activeFilters.materials, "materials");
+    pushArray(activeFilters.brands, "brands");
+    pushArray(activeFilters.features, "features");
 
     return chips;
   };
@@ -71,46 +63,48 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
   if (chips.length === 0) return null;
 
   const handleRemoveChip = (chip: Chip) => {
-    onRemoveFilter(chip.type, chip.type === "priceRange" ? null : chip.value ?? null);
+    if (chip.type === "priceRange") {
+      onRemoveFilter("priceRange", null);
+    } else {
+      onRemoveFilter(chip.type, chip.value ?? null);
+    }
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 py-4">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
-            Active Filters:
-          </span>
-          <div className="flex items-center gap-2 flex-wrap">
-            {chips.map((chip) => (
-              <div
-                key={chip.id}
-                className="flex items-center gap-2 bg-primary-50 text-primary-700 dark:bg-primary-900/50 dark:text-primary-300 px-3 py-1.5 rounded-full text-sm font-medium border border-primary-200 dark:border-primary-800"
-              >
-                <button
-                  onClick={() => handleRemoveChip(chip)}
-                  className="p-0.5 hover:bg-primary-100 dark:hover:bg-primary-900 rounded-full transition-colors duration-200"
-                  aria-label={`Remove filter ${chip.label}`}
-                >
-                  <Icon name="X" size={14} className="text-primary-600 dark:text-primary-300" />
-                </button>
-                <span>{chip.label}</span>
-              </div>
-            ))}
-          </div>
+    <div className="bg-white dark:bg-[#141419]/80 backdrop-blur-md border border-gray-200 dark:border-white/10 rounded-xl shadow-sm dark:shadow-md mx-4 sm:mx-6 lg:mx-8 mb-6 py-3 px-4">
+      <div className="max-w-7xl mx-auto flex items-center gap-3 flex-wrap">
+        <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 whitespace-nowrap">
+          Active Filters
+        </span>
 
-          <button
-            onClick={onClearAll}
-            className="flex items-center gap-1 text-sm text-red-600 hover:text-red-700 font-medium transition-colors duration-200 whitespace-nowrap"
-            aria-label="Clear all filters"
-          >
-            <Icon name="Trash2" size={14} />
-            <span>Clear All</span>
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {chips.map((chip) => (
+            <div
+              key={chip.id}
+              className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 px-3 py-1 rounded-full text-sm font-medium border border-purple-200 dark:border-purple-400/30"
+            >
+              <button
+                onClick={() => handleRemoveChip(chip)}
+                className="p-0.5 hover:bg-purple-100 dark:hover:bg-purple-500/20 rounded-full transition-colors"
+                aria-label={`Remove ${chip.label}`}
+              >
+                <Icon name="X" size={12} />
+              </button>
+              <span className="max-w-[200px] truncate">{chip.label}</span>
+            </div>
+          ))}
         </div>
+
+        <button
+          onClick={onClearAll}
+          className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium transition-colors ml-auto"
+        >
+          <Icon name="Trash2" size={14} />
+          <span>Clear All</span>
+        </button>
       </div>
     </div>
   );
 };
 
-export default FilterChips;
+export default React.memo(FilterChips);

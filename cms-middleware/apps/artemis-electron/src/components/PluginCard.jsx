@@ -3,16 +3,27 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Sparkles } from 'lucide-react';
 
-// افکت hover مشابه Squishy Card
 const cardVariants = {
   rest: { scale: 1 },
   hover: { scale: 1.02, transition: { duration: 0.3, ease: "easeOut" } }
 };
 
-export default function PluginCard({ plugin, onViewDetails, onDelete }) {
+export default function PluginCard({ plugin, onViewDetails, onDelete, onCardClick }) {
   const isInstalled = !!(plugin.sourceType && plugin.registeredAt);
 
-  const handlePrimaryAction = () => {
+  const handleCardClick = (e) => {
+    // اگر کلیک روی هیچ دکمه‌ای نباشد، عملیات کلیک کارت را اجرا کن
+    if (e.target.closest('button')) return;
+    onCardClick && onCardClick(plugin);
+  };
+
+  const handleViewDetails = (e) => {
+    e.stopPropagation();
+    onViewDetails && onViewDetails(plugin);
+  };
+
+  const handlePrimaryAction = (e) => {
+    e.stopPropagation();
     if (isInstalled) {
       window.location.href = `/component-vault?pluginId=${plugin.id}`;
     } else {
@@ -26,15 +37,14 @@ export default function PluginCard({ plugin, onViewDetails, onDelete }) {
       initial="rest"
       whileHover="hover"
       whileTap={{ scale: 0.98 }}
-      // Glass card با یک لایه نیمه‌شفاف سفید و blur زمینه
+      onClick={handleCardClick}
       className="group relative w-full cursor-pointer overflow-hidden rounded-3xl border border-white/[0.1] bg-white/[0.05] backdrop-blur-xl p-6 shadow-[0_8px_32px_0_rgba(0,0,0,0.36)] transition-shadow duration-300 flex flex-col h-full"
     >
-      {/* لایه بالایی Glass */}
+      {/* Glass highlight overlay */}
       <div className="absolute inset-0 bg-gradient-to-br from-white/[0.06] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
-      {/* محتوای کارت */}
       <div className="relative z-10 flex flex-col h-full">
-        {/* هدر کارت */}
+        {/* Header */}
         <div className="flex justify-between items-start mb-3">
           <div className="flex-1 min-w-0">
             <h3 className="text-lg font-semibold text-[#F5F5F7] truncate tracking-tight">
@@ -54,18 +64,18 @@ export default function PluginCard({ plugin, onViewDetails, onDelete }) {
           </span>
         </div>
 
-        {/* توضیحات */}
+        {/* Description */}
         <div className="flex-1 mb-4">
           <p className="text-sm text-white/60 line-clamp-2 leading-relaxed">
             {plugin.description}
           </p>
         </div>
 
-        {/* دکمه‌ها */}
+        {/* Buttons – stopPropagation prevents card click */}
         <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
           <motion.button
             whileHover={{ x: 2 }}
-            onClick={onViewDetails}
+            onClick={handleViewDetails}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-400 hover:text-blue-300 transition-colors"
           >
             Details

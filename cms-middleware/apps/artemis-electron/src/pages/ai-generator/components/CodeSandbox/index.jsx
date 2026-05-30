@@ -1,82 +1,60 @@
 // src/pages/ai-generator/components/CodeSandbox/index.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Code, Copy, Check, Trash2, Download, Edit3, Eye,
-  Plus, FolderPlus, X
+  Plus, FolderPlus, X, RadioTower
 } from 'lucide-react';
 import CodeViewer from './CodeViewer';
 import CodeEditor from './CodeEditor';
 import FileTree from './FileTree';
-import { useCodeSandbox } from './useCodeSandbox';
 
-const STORAGE_KEY = 'artemis-sandbox-files';
+function normalizeFile(file) {
+  const path = file.path || file.name || 'Component.tsx';
+  return {
+    ...file,
+    path,
+    name: file.name || path.split('/').pop(),
+    content: file.content || '',
+    isStreaming: Boolean(file.isStreaming),
+  };
+}
 
 export default function CodeSandbox({
-  code: externalCode,
+  code: externalCode = '',
   files: externalFiles = [],
+  activeFilePath = '',
+  onSelectFile,
+  onCodeChange,
+  onAddFile,
+  onDeleteFile,
+  onClearAll,
+  isStreaming = false,
 }) {
-  const { code: sandboxCode, updateCode, clearCode, isEditing, setIsEditing } = useCodeSandbox(externalCode);
   const [copied, setCopied] = useState(false);
-
-  // Internal file system state – persisted in localStorage
-  const [files, setFiles] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [activeFilePath, setActiveFilePath] = useState('');
+  const [isEditing, setIsEditing] = useState(false);
   const [showNewFileForm, setShowNewFileForm] = useState(false);
   const [newFilePath, setNewFilePath] = useState('');
 
-  // Merge incoming external files whenever AI generates new content
-  useEffect(() => {
-    if (externalFiles && externalFiles.length > 0) {
-      setFiles(externalFiles);
-      setActiveFilePath(externalFiles[0].path || externalFiles[0].name);
-    }
-  }, [externalFiles]);
+  const files = useMemo(() => externalFiles.map(normalizeFile), [externalFiles]);
+  const resolvedActivePath = activeFilePath || files[0]?.path || '';
+  const activeFile = useMemo(
+    () => files.find(file => file.path === resolvedActivePath),
+    [files, resolvedActivePath]
+  );
+  const activeFileContent = activeFile?.content ?? externalCode;
+  const streamingFileCount = files.filter(file => file.isStreaming).length;
 
-  // Persist files to localStorage
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(files));
-  }, [files]);
-
-  // Active file content
-  const activeFileContent = useMemo(() => {
-    if (!activeFilePath) return externalCode;
-    const activeFile = files.find(f => f.path === activeFilePath);
-    return activeFile ? activeFile.content : externalCode;
-  }, [files, activeFilePath, externalCode]);
-
-  // Ensure active file is valid
-  useEffect(() => {
-    if (files.length > 0 && !files.find(f => f.path === activeFilePath)) {
-      setActiveFilePath(files[0].path);
-    } else if (files.length === 0) {
-      setActiveFilePath('');
-    }
-  }, [files]);
-
-  // File operations
   const handleFileSelect = useCallback((path) => {
-    setActiveFilePath(path);
-  }, []);
+    onSelectFile?.(path);
+  }, [onSelectFile]);
 
-  const handleCodeChange = (newCode) => {
-    updateCode(newCode);
-    setFiles(prev =>
-      prev.map(f => (f.path === activeFilePath ? { ...f, content: newCode } : f))
-    );
-  };
+  const handleCodeChange = useCallback((newCode) => {
+    onCodeChange?.(newCode);
+  }, [onCodeChange]);
 
-  const handleDeleteFile = () => {
-    if (!activeFilePath) return;
-    setFiles(prev => prev.filter(f => f.path !== activeFilePath));
-  };
+  const handleDeleteFile = useCallback(() => {
+    onDeleteFile?.();
+  }, [onDeleteFile]);
 
   const handleAddFile = (e) => {
     e.preventDefault();
@@ -85,13 +63,11 @@ export default function CodeSandbox({
     if (!path.includes('.')) path += '.tsx';
     if (files.some(f => f.path === path)) return;
 
-    const newFile = {
+    onAddFile?.({
       name: path.split('/').pop(),
-      path: path,
-      content: '// New file – start editing!\n',
-    };
-    setFiles(prev => [...prev, newFile]);
-    setActiveFilePath(path);
+      path,
+      content: '// New file - start editing!\n',
+    });
     setNewFilePath('');
     setShowNewFileForm(false);
   };
@@ -99,13 +75,6 @@ export default function CodeSandbox({
   const handleAddFolder = () => {
     setNewFilePath('src/components/');
     setShowNewFileForm(true);
-  };
-
-  const handleClearAll = () => {
-    clearCode();
-    setFiles([]);
-    setActiveFilePath('');
-    localStorage.removeItem(STORAGE_KEY);
   };
 
   const handleCopy = async () => {
@@ -121,30 +90,32 @@ export default function CodeSandbox({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = activeFilePath?.split('/').pop() || 'component.tsx';
+    a.download = resolvedActivePath?.split('/').pop() || 'component.tsx';
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const showTree = true;
-
   return (
     <div className="hidden lg:flex lg:col-span-3 flex-col h-full">
       <div className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-2xl p-2 h-full flex flex-col">
-        {/* Toolbar – top row */}
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Code className="w-4 h-4 text-purple-400" />
-            <span className="text-sm font-semibold text-white/80">Generated Code</span>
+        <div className="flex items-center justify-between mb-3 gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Code className="w-4 h-4 text-purple-400 shrink-0" />
+            <span className="text-sm font-semibold text-white/80 truncate">Generated Code</span>
             {activeFileContent && (
-              <span className="text-xs text-white/40">
+              <span className="text-xs text-white/40 shrink-0">
                 ({activeFileContent.split('\n').length} lines)
+              </span>
+            )}
+            {(isStreaming || streamingFileCount > 0) && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-300">
+                <RadioTower className="w-3 h-3 animate-pulse" />
+                Streaming{streamingFileCount ? ` ${streamingFileCount} file${streamingFileCount > 1 ? 's' : ''}` : ''}
               </span>
             )}
           </div>
 
-          <div className="flex gap-2 flex-wrap">
-            {/* New File / New Folder */}
+          <div className="flex gap-2 flex-wrap justify-end">
             <button
               onClick={() => { setNewFilePath(''); setShowNewFileForm(true); }}
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-white/60 hover:text-white hover:bg-white/10 transition-all"
@@ -162,8 +133,7 @@ export default function CodeSandbox({
               Folder
             </button>
 
-            {/* Delete file (only when a file is active) */}
-            {activeFilePath && (
+            {resolvedActivePath && (
               <button
                 onClick={handleDeleteFile}
                 className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all"
@@ -173,10 +143,8 @@ export default function CodeSandbox({
               </button>
             )}
 
-            {/* Divider */}
             <div className="w-px bg-white/10 mx-1" />
 
-            {/* Existing action buttons */}
             {activeFileContent && (
               <>
                 <button onClick={handleCopy} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/60 hover:text-white transition-all">
@@ -194,15 +162,13 @@ export default function CodeSandbox({
               </>
             )}
 
-            {/* Clear all */}
-            <button onClick={handleClearAll} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/60 hover:text-white transition-all">
+            <button onClick={onClearAll} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/60 hover:text-white transition-all">
               <Trash2 className="w-3.5 h-3.5" />
               Clear All
             </button>
           </div>
         </div>
 
-        {/* New file form (inline) */}
         {showNewFileForm && (
           <div className="mb-2 flex items-center gap-2">
             <form onSubmit={handleAddFile} className="flex-1 flex items-center gap-2">
@@ -231,19 +197,16 @@ export default function CodeSandbox({
           </div>
         )}
 
-        {/* Main Area: File Tree + Code */}
         <div className="flex-1 flex gap-1 min-h-0">
-          {showTree && (
-            <div className="w-44 shrink-0">
-              <FileTree
-                files={files}
-                activeFile={activeFilePath}
-                onSelectFile={handleFileSelect}
-              />
-            </div>
-          )}
+          <div className="w-44 shrink-0">
+            <FileTree
+              files={files}
+              activeFile={resolvedActivePath}
+              onSelectFile={handleFileSelect}
+            />
+          </div>
 
-          <div className="flex-1 bg-black/40 rounded-lg border border-white/5 overflow-auto h-full">
+          <div className="flex-1 bg-white/10 rounded-lg border border-white/5 overflow-auto h-full">
             {activeFileContent ? (
               isEditing ? (
                 <CodeEditor code={activeFileContent} onChange={handleCodeChange} />
@@ -254,7 +217,7 @@ export default function CodeSandbox({
               <div className="flex items-center justify-center h-full text-white/40 text-sm">
                 <div>
                   <Code className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                  <p>Generated component will appear here</p>
+                  <p>{isStreaming ? 'Waiting for streamed files...' : 'Generated component will appear here'}</p>
                 </div>
               </div>
             )}

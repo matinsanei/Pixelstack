@@ -12,7 +12,9 @@ import {
 } from '../../services/pluginApi';
 import PluginCard from '../../components/PluginCard';
 import PluginDetailModal from '../../components/PluginDetailModal';
-import { Package, Database, Settings, RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap ,Brain } from 'lucide-react';
+import { Package, Database, Settings,ClipboardCheck , RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap ,Brain } from 'lucide-react';
+
+const SELECTED_PLUGIN_KEY = 'artemis_selected_plugin_id';
 
 // ==========================================
 // کامپوننت‌های داخلی
@@ -135,6 +137,32 @@ export default function PluginDashboard() {
     }
   };
 
+const handlePluginCardClick = (plugin) => {
+  navigator.clipboard.writeText(plugin.id)
+    .then(() => {
+      toast.success(
+        <span>
+          Plugin ID copied:{' '}
+          <span className="text-purple-300 font-mono">{plugin.id}</span>
+        </span>,
+        {
+          icon: <ClipboardCheck className="w-4 z-10 h-4 text-emerald-400" />,
+          duration: 2000,
+          className:
+            '!bg-[#1a1a2e] !border !border-purple-500/30 !text-white !rounded-xl !px-4 !py-3 !backdrop-blur-sm !shadow-lg !shadow-purple-500/10',
+          style: { background: 'transparent', boxShadow: 'none', border: 'none' },
+        }
+      );
+    })
+    .catch(() => {
+      toast.error('Could not copy ID', {
+        className:
+          '!bg-[#1a1a2e] !border !border-red-500/30 !text-white !rounded-xl !px-4 !py-3',
+        style: { background: 'transparent' },
+      });
+    });
+};
+
   const handleInstallFromModal = (pluginId) => navigate(`/plugin-installer?pluginId=${pluginId}`);
   const handleViewComponentVault = () => navigate('/component-vault');
   const handleViewSettings = () => navigate('/settings');
@@ -165,6 +193,7 @@ export default function PluginDashboard() {
       <div className="w-full max-w-7xl mx-auto p-6 sm:p-8 relative z-10">
         <Toaster 
           position="top-right" 
+          containerStyle={{ top: 75 }}
           toastOptions={{ 
             duration: 4000,
             style: {
@@ -329,7 +358,7 @@ export default function PluginDashboard() {
           </div>
 
           {/* Loading bar with reserved space */}
-          <div className="h-0.5 mb-6">
+          <div className="h-0.5 mb-1">
             {loading && plugins.length > 0 && (
               <motion.div
                 initial={{ width: 0 }}
@@ -394,7 +423,8 @@ export default function PluginDashboard() {
                     >
                       <PluginCard
                         plugin={plugin}
-                        onViewDetails={() => setSelectedPlugin(plugin)}
+                        onCardClick={handlePluginCardClick}
+                        onViewDetails={() => setSelectedPlugin(plugin)}   // 👈 فقط با دکمه Details باز میشه
                         onDelete={(id) => setShowDeleteConfirm(id)}
                       />
                     </motion.div>

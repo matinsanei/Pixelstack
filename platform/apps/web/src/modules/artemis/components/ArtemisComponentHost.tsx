@@ -1,7 +1,13 @@
 // File: src/modules/artemis/components/ArtemisComponentHost.tsx
 "use client";
 
-import React, { useState, useEffect, useMemo, FC, ComponentType } from "react";
+import React, { useState, useEffect, useMemo, FC, ComponentType, useRef, createContext } from "react";
+
+export const ArtemisContext = createContext<{
+  rootRef: React.RefObject<HTMLDivElement> | null;
+  theme: 'light' | 'dark';
+  pluginId: string;
+}>({ rootRef: null, theme: 'light', pluginId: '' });
 
 interface ArtemisComponentHostProps {
   initialCode: string;
@@ -11,26 +17,35 @@ interface ArtemisComponentHostProps {
 }
 
 const LoadingSpinner: FC = () => (
-  <div className="flex items-center justify-center p-8 bg-gray-50 rounded-lg">
-    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500"></div>
+  <div className="flex items-center justify-center p-8 bg-gray-50/50 rounded-lg backdrop-blur-sm">
+    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
   </div>
 );
 
 const ErrorBoundary: FC<{ message: string }> = ({ message }) => (
-  <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-    <strong className="font-bold">Artemis Component Error:</strong>
-    <p className="block sm:inline">{message}</p>
+  <div className="p-4 bg-red-50 border-l-4 border-red-500 rounded text-red-700 my-2">
+    <strong className="font-bold text-sm">Artemis Engine Failure:</strong>
+    <p className="text-xs mt-1 font-mono">{message}</p>
   </div>
 );
 
-/**
- * Extracts the component from the transpiled code
- */
+// ===== FNV‑1a hash for cache‑busting =====
+function generateContentHash(str: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+// ===== Component extraction (unchanged) =====
 function extractComponentFromCode(code: string, React: any): any {
-  // 🚀 مسیر سریع برای کدهای چلنجر
+  console.group(`[Artemis Extraction] Starting extraction...`);
+
+  // 🚀 Fast path for Challenger output
   if (code.indexOf('__modules__') !== -1) {
     try {
-      // چون خروجی چلنجر دیگر بک‌تیک یا ${ ندارد، نیاز به escape نیست
       const wrapper = new Function('React', `
         var module = { exports: {} };
         var exports = {};
@@ -40,7 +55,8 @@ function extractComponentFromCode(code: string, React: any): any {
       `);
       const component = wrapper(React);
       if (typeof component === 'function') {
-        console.log('[Artemis Host] Challenger fast path succeeded');
+        console.log('✅ Success: Challenger fast path');
+        console.groupEnd();
         return component;
       }
     } catch (e) {
@@ -48,32 +64,29 @@ function extractComponentFromCode(code: string, React: any): any {
     }
   }
 
-  // Method 1: پیدا کردن اولین function declaration
-  const functionMatch = code.match(/function\s+(\w+)\s*\([^)]*\)\s*\{/);
+  // Method 1: find function declaration
+  const functionMatch = code.match(/function\s+(\w+)/);
   if (functionMatch) {
     const functionName = functionMatch[1];
     try {
-      // بدون escape – کد خروجی هر دو خط لوله امن است
-      const wrapper = new Function('React', `
-        ${code}
-        return ${functionName};
-      `);
-      const result = wrapper(React);
-      if (typeof result === 'function') {
-        console.log('[Artemis Host] Method 1 succeeded');
-        return result;
+      const wrapper = new Function('React', `${code}; return ${functionName};`);
+      const component = wrapper(React);
+      if (typeof component === 'function') {
+        console.log(`✅ Success: Named function (${functionName})`);
+        console.groupEnd();
+        return component;
       }
     } catch (e) {
       console.warn('Method 1 failed:', e);
     }
   }
 
-  // Method 2: sandbox با module/exports/defaultExport
+  // Method 2: sandbox
   const sandbox = {
     React,
-    exports: {},
-    module: { exports: {} },
-    defaultExport: null
+    exports: {} as any,
+    module: { exports: {} as any },
+    defaultExport: null as any,
   };
 
   const wrappedCode = `
@@ -85,7 +98,6 @@ function extractComponentFromCode(code: string, React: any): any {
       if (exports && typeof exports === 'function') return exports;
       if (exports && exports.default && typeof exports.default === 'function') return exports.default;
       
-      // Look for any function defined in the code
       var functions = [];
       for (var key in this) {
         if (typeof this[key] === 'function' && key !== 'React' && key !== 'exports' && key !== 'module') {
@@ -100,25 +112,26 @@ function extractComponentFromCode(code: string, React: any): any {
   try {
     const result = new Function(wrappedCode)();
     if (typeof result === 'function') {
-      console.log('[Artemis Host] Method 2 succeeded');
+      console.log('✅ Success: Sandbox method');
+      console.groupEnd();
       return result;
     }
   } catch (e) {
     console.warn('Method 2 failed:', e);
   }
 
-  // Method 3: Proxy createElement برای گرفتن کامپوننت
+  // Method 3: Proxy createElement
   const tempFunctions: any[] = [];
   const originalCreateElement = React.createElement;
-  
+
   try {
-    (React as any).createElement = function(...args: any[]) {
+    (React as any).createElement = function (...args: any[]) {
       if (typeof args[0] === 'function') {
         tempFunctions.push(args[0]);
       }
       return originalCreateElement.apply(React, args);
     };
-    
+
     const testWrapper = new Function('React', `
       ${code}
       try {
@@ -127,22 +140,30 @@ function extractComponentFromCode(code: string, React: any): any {
       } catch(e) {}
       return null;
     `);
-    
+
     const result = testWrapper(React);
     if (typeof result === 'function') {
-      console.log('[Artemis Host] Method 3 succeeded');
+      console.log('✅ Success: Proxy method');
+      console.groupEnd();
       return result;
     }
-    if (tempFunctions.length > 0) return tempFunctions[0];
+    if (tempFunctions.length > 0) {
+      console.log('✅ Success: Proxy captured function');
+      console.groupEnd();
+      return tempFunctions[0];
+    }
   } catch (e) {
     console.warn('Method 3 failed:', e);
   } finally {
     (React as any).createElement = originalCreateElement;
   }
 
+  console.warn('⚠️ All extraction methods failed');
+  console.groupEnd();
   return null;
 }
 
+// ===== Main Host Component =====
 const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   initialCode,
   props,
@@ -151,64 +172,78 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
 }) => {
   const [DynamicComponent, setDynamicComponent] = useState<ComponentType<any> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const rootRef = useRef<HTMLDivElement>(null!);
 
+  // ── Theme Sync ─────────────────────────────────
+  useEffect(() => {
+    const checkTheme = () => {
+      const isDark = document.documentElement.classList.contains('dark');
+      setTheme(isDark ? 'dark' : 'light');
+    };
+    const observer = new MutationObserver(checkTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    checkTheme();
+    return () => observer.disconnect();
+  }, []);
+
+  // ── CSS Delivery ──────────────────────────────
+  // Replace inline <style> injection with an external, cacheable, hoisted <link>
+  const cssHash = useMemo(() => generateContentHash(initialCode), [initialCode]);
+  const cssUrl = `/api/artemis/css/${componentId}?v=${cssHash}`;
+
+  // ── Component Loading ─────────────────────────
   useEffect(() => {
     setDynamicComponent(null);
     setError(null);
 
-    if (!initialCode) {
-      setError(`No source code provided for componentId: ${componentId}`);
-      return;
-    }
+    (async () => {
+      try {
+        let js = initialCode;
+        if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
 
-    console.log(`[Artemis Host] Loading ${componentId}, code length: ${initialCode.length}`);
-
-    try {
-      let decodedJs = initialCode;
-      if (!initialCode.includes('function') && !initialCode.includes('export') && !initialCode.includes('React')) {
-        try {
-          decodedJs = atob(initialCode);
-        } catch {
-          // not base64
-        }
+        const component = extractComponentFromCode(js, React);
+        if (!component) throw new Error("No valid React component found.");
+        setDynamicComponent(() => component);
+      } catch (err: any) {
+        setError(err.message);
       }
-
-      const component = extractComponentFromCode(decodedJs, React);
-
-      if (!component) {
-        // Last resort (بدون escape)
-        try {
-          const factory = new Function('React', `
-            "use strict";
-            ${decodedJs}
-            return ConfigurableAlert || defaultExport || (typeof arguments[0] === 'function' ? arguments[0] : null);
-          `);
-          const fallbackComponent = factory(React);
-          if (typeof fallbackComponent === 'function') {
-            setDynamicComponent(() => fallbackComponent);
-            return;
-          }
-        } catch (e) {
-          console.error('Fallback also failed:', e);
-        }
-        
-        throw new Error(`Could not extract any component from the code`);
-      }
-
-      console.log(`[Artemis Host] Successfully extracted ${componentId}`);
-      setDynamicComponent(() => component);
-    } catch (err: any) {
-      console.error(`Failed to load ${componentId}:`, err.message);
-      setError(err.message || "Component failed to compile.");
-    }
+    })();
   }, [initialCode, componentId]);
 
+  const contextValue = useMemo(() => ({ rootRef, theme, pluginId: componentId }), [theme, componentId]);
   const componentProps = useMemo(() => ({ ...props, ...restProps }), [props, restProps]);
 
-  if (error) return <ErrorBoundary message={error} />;
-  if (!DynamicComponent) return <LoadingSpinner />;
-  
-  return <DynamicComponent {...componentProps} />;
+  const wrapperClass = `artemis-root artemis-root artemis-scoped-${componentId} relative w-full`;
+
+  return (
+    <ArtemisContext.Provider value={contextValue}>
+      {/* 
+        React 19 Native Hoisted Link – Suspends rendering until CSS is loaded,
+        eliminating FOUC and keeping CLS at zero.
+      */}
+      <link 
+        rel="stylesheet" 
+        href={cssUrl} 
+        precedence="high" 
+      />
+
+      <div
+        ref={rootRef}
+        className={wrapperClass}
+        data-artemis-theme={theme}
+        style={{ isolation: 'isolate' } as React.CSSProperties}
+      >
+        {error ? (
+          <ErrorBoundary message={error} />
+        ) : !DynamicComponent ? (
+          <LoadingSpinner />
+        ) : (
+          <DynamicComponent {...componentProps} />
+        )}
+      </div>
+    </ArtemisContext.Provider>
+  );
 };
 
 export default ArtemisComponentHost;
