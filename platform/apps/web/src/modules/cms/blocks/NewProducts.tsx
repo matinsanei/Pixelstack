@@ -2,7 +2,6 @@ import React, { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingCart, Eye } from 'lucide-react';
-import { getStrapiMediaUrl } from '@/lib/strapi';
 
 // ============================================================================
 // Types
@@ -63,10 +62,8 @@ const ProductCard: React.FC<{
 
   const priceObj = pricing?.priceRange?.start?.gross;
 
-  // Resolve image URL using centralized helper (handles relative media URLs)
-  const imageUrl = thumbnail?.url
-    ? getStrapiMediaUrl(thumbnail.url)
-    : '/fallback.jpg';
+  // Backend now returns fully qualified URLs — use directly
+  const imageUrl = thumbnail?.url || '/fallback.jpg';
 
   return (
     <Link href={`/products/${slug}`} className="h-full block group">

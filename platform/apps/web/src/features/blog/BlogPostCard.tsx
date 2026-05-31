@@ -3,7 +3,6 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { getStrapiMediaUrl } from '../../lib/strapi';
 
 /**
  * ============================================================================
@@ -16,14 +15,12 @@ interface Author {
   name?: string;
 }
 
-interface ImageFormat {
-  url: string;
-}
-
 interface CoverImage {
   url: string;
   formats?: {
-    thumbnail?: ImageFormat;
+    thumbnail?: {
+      url: string;
+    };
   };
 }
 
@@ -45,6 +42,9 @@ interface BlogPostCardProps {
  * BlogPostCard Component
  * Displays a preview card for a blog post including image, title, excerpt,
  * author information, and publication date.
+ * 
+ * 📌 Note: Image URLs are now fully resolved by the backend.
+ * No client-side Strapi URL helper is needed.
  * ============================================================================
  */
 
@@ -59,12 +59,12 @@ const BlogPostCard: React.FC<BlogPostCardProps> = ({ post }) => {
    * Determine the thumbnail image URL.
    * Prefer the Strapi thumbnail format if available,
    * otherwise fall back to the original image.
+   * URLs are already complete from the backend.
    */
-  const thumbnailPath = coverImage?.formats?.thumbnail?.url ?? coverImage?.url;
-
-  const thumbnailUrl = thumbnailPath
-    ? getStrapiMediaUrl(thumbnailPath) || '/images/placeholder.jpg'
-    : '/images/placeholder.jpg';
+  const thumbnailUrl =
+    coverImage?.formats?.thumbnail?.url ??
+    coverImage?.url ??
+    '/images/placeholder.jpg';
 
   return (
     <Link

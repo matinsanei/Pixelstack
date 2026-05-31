@@ -3,12 +3,14 @@ import Link from 'next/link';
 import Image from 'next/image';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
-import { getStrapiMediaUrl } from '@/lib/strapi';
 
 /**
  * ------------------------------------------------------------
  * Brand Slider Component (Enterprise UI Component)
  * PixelStack — Stateless, Performant, RTL‑Aware Carousel
+ * 
+ * 📌 Note: Image URLs are now fully resolved by the backend.
+ * No client-side Strapi URL helper is needed.
  * ------------------------------------------------------------
  */
 
@@ -29,11 +31,11 @@ interface BrandSliderProps {
   BrandLogo?: BrandLogo[];
 }
 
-/* Normalize Strapi Media Object */
+/* Normalize Strapi Media Object — backend already provides full URL */
 const getStrapiMedia = (mediaObject: MediaObject[] | MediaObject): string => {
   const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
   if (!image?.url) return '/path/to/fallback-logo.png';
-  return getStrapiMediaUrl(image.url) || '/path/to/fallback-logo.png';
+  return image.url; // Already a complete URL from backend
 };
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {

@@ -1,9 +1,7 @@
-
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { FiArrowRight } from 'react-icons/fi';
-import { getStrapiMediaUrl } from '@/lib/strapi';
 
 // -------------------------------------------------------------------------------------------------
 // Media Types
@@ -28,17 +26,13 @@ interface PromoCardProps {
 
 // -------------------------------------------------------------------------------------------------
 // Media Helper (Enterprise-safe)
-// Centralized in shared utils in production
+// Backend now returns fully qualified URLs — no client‑side resolution needed
 // -------------------------------------------------------------------------------------------------
 
 const getStrapiMedia = (mediaObject: MediaObject[] | undefined): string => {
   const image = mediaObject?.[0];
   if (!image?.url) return '/fallback/media-placeholder.jpg';
-
-  return (
-    getStrapiMediaUrl(image.url) ||
-    '/fallback/media-placeholder.jpg'
-  );
+  return image.url; // Already a complete URL from backend enrichment
 };
 
 // -------------------------------------------------------------------------------------------------

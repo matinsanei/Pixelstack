@@ -1,68 +1,65 @@
-// src/services/blog.api.service.ts
+// src/features/blog/services/blog.api.service.ts
+import { logger } from "@/lib/logger";
 
-import api from "@/services/api";
-
-/**
- * Blog author representation returned by the API.
- */
-export interface Author {
-  name: string;
+export interface CoverImage {
+  url: string;
+  formats?: {
+    thumbnail?: { url: string; width: number; height: number };
+    small?: { url: string; width: number; height: number };
+    medium?: { url: string; width: number; height: number };
+    large?: { url: string; width: number; height: number };
+  };
 }
 
-/**
- * Blog post entity returned by the backend blog API.
- * All properties are required to ensure strict typing
- * and predictable rendering in the frontend.
- */
 export interface BlogPost {
-  id: string | number;
-  title: string;
   slug: string;
-  content: string;
-  author: Author;
-  createdAt: string;
+  title: string;
   excerpt: string;
+  content: string;
+  coverImage: CoverImage | null;
+  author?: { name: string };
+  createdAt: string;
   publishedDate: string;
-  imageUrl: string;
 }
 
-/**
- * Fetch all published blog posts from the backend API.
- *
- * Notes:
- * - During Next.js build phase the API service may not be available.
- * - In such cases an empty array is returned to avoid build failures.
- */
-export const getBlogPosts = async (): Promise<BlogPost[]> => {
-  if (
-    !process.env.API_BASE_URL ||
-    process.env.NEXT_PHASE === "phase-production-build"
-  ) {
-    return [];
-  }
+const API_BASE_URL = typeof window === 'undefined'
+  ? process.env.API_BASE_URL || 'http://custom-api:3000'
+  : process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud';
 
-  try {
-    const response = await api.get("/api/blog");
-    return response.data;
-  } catch (error) {
-    console.error("Blog API request failed (getBlogPosts):", error);
-    return [];
-  }
+const mapPost = (raw: any): BlogPost | null => {
+  if (!raw) return null;
+  return {
+    slug: raw.slug,
+    title: raw.title,
+    excerpt: raw.excerpt || '',
+    content: raw.content || '',
+    coverImage: raw.coverImage || null,
+    author: raw.author ? { name: raw.author.name } : undefined,
+    createdAt: raw.publishedDate || raw.createdAt,
+    publishedDate: raw.publishedDate || raw.createdAt,
+  };
 };
 
-/**
- * Fetch a single blog post by its slug identifier.
- *
- * Returns null if the post cannot be retrieved or does not exist.
- */
-export const getPostBySlug = async (
-  slug: string
-): Promise<BlogPost | null> => {
+export async function getBlogPosts(): Promise<BlogPost[]> {
   try {
-    const response = await api.get(`/api/blog/${slug}`);
-    return response.data;
+    const res = await fetch(`${API_BASE_URL}/api/blog`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (Array.isArray(data) ? data : []).map(mapPost).filter(Boolean) as BlogPost[];
   } catch (error) {
-    console.error(`Blog API request failed (getPostBySlug: ${slug}):`, error);
+    logger.error('Error fetching blog posts:', error);
+    return [];
+  }
+}
+
+export async function getPostBySlug(slug: string): Promise<BlogPost | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/blog/${slug}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const raw = await res.json();
+    return mapPost(raw);
+  } catch (error) {
+    logger.error(`Error fetching post by slug ${slug}:`, error);
     return null;
   }
-};
+}

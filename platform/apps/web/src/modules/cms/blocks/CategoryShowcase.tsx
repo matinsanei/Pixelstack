@@ -4,7 +4,6 @@ import React, { memo, useRef, useState, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
-import { getStrapiMediaUrl } from '@/lib/strapi';
 
 // ============================================================================
 // Types
@@ -192,7 +191,8 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                   const rawUrl = imageObj?.url || fallbackImage;
                   if (!rawUrl) return null;
 
-                  const finalSrc = getStrapiMediaUrl(rawUrl);
+                  // Backend already returns a fully‑qualified URL
+                  const finalSrc = rawUrl;
                   const altText = imageObj?.alternativeText || category.title;
 
                   return (

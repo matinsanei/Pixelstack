@@ -1,7 +1,6 @@
 import React, { FC, useMemo } from "react";
 import Link from "next/link";
 import { Clock } from "lucide-react";
-import { getStrapiMediaUrl } from "@/lib/strapi";
 
 /* -------------------------------------------------------------------------- */
 /*                             Type Definitions                               */
@@ -49,7 +48,8 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
   const p = deal.enrichedProduct;
   if (!p || !p.slug) return null;
 
-  const img = p.thumbnail?.url ? getStrapiMediaUrl(p.thumbnail.url) : null;
+  // بک‌اند قبلاً URL را کامل کرده — مستقیماً استفاده کن
+  const img = p.thumbnail?.url || null;
   const price = p.pricing?.priceRange?.start?.gross;
 
   return (
@@ -86,7 +86,6 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
       </div>
 
       <div className="flex items-center gap-4 mt-6">
-
         {/* Product image box – exact same style as HotDeals */}
         <div
           className="
@@ -133,7 +132,6 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
   return (
     <section className="w-full py-8 my-6">
       <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
-
         {/* Header (same border style as HotDeals) */}
         <div className="flex items-center justify-between mb-8 border-r-4 border-rose-500 pr-3">
           <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
@@ -149,7 +147,6 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 lg:gap-6 auto-rows-fr">
-
           {/* Main Deal (big) */}
           {mainDeal && (
             <div className="col-span-2 md:col-span-3 lg:col-span-2">
@@ -161,7 +158,6 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
           {restDeals.map((d) => (
             <DealCard key={d.id} deal={d} />
           ))}
-
         </div>
       </div>
     </section>
@@ -169,4 +165,3 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
 };
 
 export default React.memo(DailyDeals);
-//FIXME: ux bug when hover 1st item

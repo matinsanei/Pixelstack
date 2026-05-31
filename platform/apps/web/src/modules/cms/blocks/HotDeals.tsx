@@ -1,7 +1,6 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { getStrapiMediaUrl } from "@/lib/strapi";
 
 /**
  * ------------------------------------------------------------
@@ -15,8 +14,8 @@ import { getStrapiMediaUrl } from "@/lib/strapi";
  * - Standard responsive grid for desktop
  * - Optimized image loading with blur placeholder
  *
- * All product media URLs are normalized through
- * `getStrapiMediaUrl` to ensure proper CDN/domain resolution.
+ * 📌 Note: All image URLs are now fully resolved by the backend.
+ * No client‑side Strapi URL helper is needed.
  * ------------------------------------------------------------
  */
 
@@ -83,18 +82,12 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
   }
 
   /**
-   * Extract raw media URL from Strapi media object.
+   * Extract the fully‑resolved media URL directly.
+   * The backend already returned a complete URL.
    */
-  const rawUrl = product.thumbnail?.url;
+  const imageUrl = product.thumbnail?.url;
 
-  if (!rawUrl) return null;
-
-  /**
-   * Normalize the media URL using the helper function.
-   * This replaces local URLs (e.g. localhost) with the
-   * correct public or CDN domain.
-   */
-  const imageUrl = getStrapiMediaUrl(rawUrl);
+  if (!imageUrl) return null;
 
   return (
     <Link

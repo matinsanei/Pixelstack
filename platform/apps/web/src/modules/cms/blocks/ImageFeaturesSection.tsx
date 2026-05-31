@@ -2,10 +2,9 @@
 
 import React, { FC, memo, useEffect, useState } from "react";
 import { useInView } from "react-intersection-observer";
-import { getStrapiMediaUrl } from "@/lib/strapi";
 
 // ================================
-// ProgressiveImage (unchanged API, refined output)
+// ProgressiveImage (backend‑resolved URLs, no Strapi helper)
 // ================================
 const ProgressiveImage: FC<{
   media?: { url: string; formats?: any };
@@ -16,13 +15,11 @@ const ProgressiveImage: FC<{
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    if (!media) return;
-    const src = getStrapiMediaUrl(media.url);
-    if (!src) return;
+    if (!media?.url) return;
     const img = new window.Image();
-    img.src = src;
+    img.src = media.url;
     img.onload = () => {
-      setCurrentSrc(src);
+      setCurrentSrc(media.url);
       setIsLoaded(true);
     };
     img.onerror = () => {};

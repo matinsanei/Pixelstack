@@ -1,16 +1,14 @@
-
-
 import React from "react";
 import Link from "next/link";
-import { getStrapiMediaUrl } from "@/lib/strapi";
 
 /**
  * PromotionalBanner
  *
  * Reusable marketing banner component rendered inside blog or landing layouts.
  * Content and background media are provided dynamically via Strapi CMS.
- * The component resolves Strapi media URLs safely at runtime and renders
- * a glassmorphic promotional card over a background image.
+ * 
+ * 📌 Note: Image URLs are now fully resolved by the backend.
+ * No client-side Strapi URL helper is needed.
  */
 
 interface MediaObject {
@@ -27,14 +25,14 @@ interface PromotionalBannerProps {
 
 /**
  * Resolves a Strapi media object into a fully qualified URL.
- * Handles undefined media arrays and invalid entries safely.
+ * Uses the URL directly as it's already enriched by the backend.
  */
 const resolveStrapiMedia = (
   mediaObject: MediaObject[] | undefined
 ): string | null => {
   const image = mediaObject?.[0];
   if (!image?.url) return null;
-  return getStrapiMediaUrl(image.url) || null;
+  return image.url; // Already a complete URL from backend
 };
 
 const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {

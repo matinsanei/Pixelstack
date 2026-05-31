@@ -1,20 +1,12 @@
 // app/blog/page.tsx
-import React from "react";
-import { logger } from "@/lib/logger";
-import { getBlogPosts, BlogPost } from "@/features/blog/services/blog.api.service";
-import BlogPostCard from "@/features/blog/BlogPostCard";
+import React from 'react';
+import { getBlogPosts, BlogPost } from '@/features/blog/services/blog.api.service';
+import BlogCard from '@/features/blog/BlogCard';
 
-/**
- * Fetch blog posts from the API layer.
- * Returns an empty array if the request fails to keep the UI stable.
- */
 const fetchPosts = async (): Promise<BlogPost[]> => {
   try {
-    const posts: BlogPost[] = await getBlogPosts();
-    logger.log("Fetched blog posts:", posts);
-    return posts || [];
-  } catch (error) {
-    console.error("Error fetching blog posts:", error);
+    return await getBlogPosts();
+  } catch {
     return [];
   }
 };
@@ -31,20 +23,20 @@ const BlogListingPage = async () => {
   }
 
   return (
-    <div className="relative bg-gray-50 px-4 pt-16 pb-20 sm:px-6 lg:px-8 lg:pt-24 lg:pb-28">
+    <div className="relative bg-gray-50 dark:bg-[#0c0c0e] px-4 pt-16 pb-20 sm:px-6 lg:px-8 lg:pt-24 lg:pb-28">
       <div className="relative mx-auto max-w-7xl">
         <div className="text-center">
-          <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+          <h2 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
             Our Blog
           </h2>
-          <p className="mx-auto mt-3 max-w-2xl text-xl text-gray-500 sm:mt-4">
+          <p className="mx-auto mt-3 max-w-2xl text-xl text-gray-500 dark:text-gray-400 sm:mt-4">
             Follow our latest articles, guides, and industry updates here.
           </p>
         </div>
 
         <div className="mx-auto mt-12 grid max-w-lg gap-8 lg:max-w-none lg:grid-cols-3">
           {posts.map((post) => (
-            <BlogPostCard key={post.slug} post={post} />
+            <BlogCard key={post.slug} post={post} />
           ))}
         </div>
       </div>

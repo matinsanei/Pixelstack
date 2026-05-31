@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Sparkles, TrendingUp } from "lucide-react";
-import { getStrapiMediaUrl } from "@/lib/strapi";
 
 // =============================================================================
 // TYPES (UNCHANGED)
@@ -56,7 +55,8 @@ const PromoCard: React.FC<{
   variant?: "side" | "bottom";
 }> = ({ card, variant = "bottom" }) => {
   const media = extractMedia(card.image);
-  const imageUrl = media?.url ? getStrapiMediaUrl(media.url) : "/fallback.jpg";
+  // Backend already returns a fully‑qualified URL — use it directly
+  const imageUrl = media?.url || "/fallback.jpg";
   const alt = media?.alternativeText || card.title || "Image";
   const aspect = variant === "side" ? "aspect-square" : "aspect-[4/3]";
 
@@ -138,7 +138,8 @@ const MainHeroPanel: React.FC<{
   image?: MediaObject[] | MediaObject | null;
 }> = ({ title, subtitle, buttonText, buttonLink, image }) => {
   const media = extractMedia(image);
-  const imageUrl = media?.url ? getStrapiMediaUrl(media.url) : "/fallback.jpg";
+  // Backend already returns a fully‑qualified URL — use it directly
+  const imageUrl = media?.url || "/fallback.jpg";
   const alt = media?.alternativeText || title;
 
   return (
