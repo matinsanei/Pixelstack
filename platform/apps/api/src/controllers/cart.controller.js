@@ -63,41 +63,60 @@ export async function addItemToCart(req, res, next) {
     const { checkoutId } = req.cookies;
     const { variantId, quantity = 1, channel } = req.body;
 
+    // استخراج userId از توکن (در صورت لاگین بودن کاربر)
+    const userId = req.user?.userId || null;
+
     if (!variantId || !channel) {
       return res.status(400).json({ message: 'Variant ID and channel are required.' });
     }
 
-    logger.info('[cart.controller] Adding item to cart:', { variantId, quantity, channel, existingCheckoutId: checkoutId });
+    logger.info('[cart.controller] Adding item to cart:', { 
+      variantId, 
+      quantity, 
+      channel, 
+      existingCheckoutId: checkoutId, 
+      userId 
+    });
 
     const { checkoutId: newCheckoutId, cart } = await cartService.addItemToCart(
       variantId,
       quantity,
       channel,
-      checkoutId
+      checkoutId,
+      userId  // 👈 جدید: ارسال userId به سرویس
     );
 
-    logger.info('[cart.controller] Received newCheckoutId and cart:', { newCheckoutId, linesCount: cart.lines?.length || 0 });
+    logger.info('[cart.controller] Received newCheckoutId and cart:', { 
+      newCheckoutId, 
+      linesCount: cart.lines?.length || 0 
+    });
 
     if (!checkoutId || checkoutId !== newCheckoutId) {
       res.cookie('checkoutId', newCheckoutId, { 
         httpOnly: true, 
-        secure: process.env.NODE_ENV === 'production' ? true : false, // برای localhost از secure=false استفاده می‌کنیم
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // برای توسعه lax می‌گذاریم
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 روز
+        secure: process.env.NODE_ENV === 'production' ? true : false,
+        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000
       });
       logger.info('[cart.controller] Set checkoutId cookie:', { checkoutId: newCheckoutId });
     } else {
       logger.info('[cart.controller] No need to set checkoutId cookie, already exists:', { checkoutId });
     }
 
-    logger.info('[cart.controller] Item added to cart successfully:', { checkoutId: newCheckoutId, cart });
+    logger.info('[cart.controller] Item added to cart successfully:', { 
+      checkoutId: newCheckoutId, 
+      cart 
+    });
 
     res.status(200).json({
       checkoutId: newCheckoutId,
       cart
     });
   } catch (error) {
-    logger.error('[cart.controller] Error in addItemToCart controller:', { error: error.message, requestBody: req.body });
+    logger.error('[cart.controller] Error in addItemToCart controller:', { 
+      error: error.message, 
+      requestBody: req.body 
+    });
     next(error);
   }
 }

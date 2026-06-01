@@ -1,0 +1,65 @@
+// apps/api/src/services/auth-orchestrator/google-oauth.service.ts
+import { db, users, eq } from './config.js';
+import { toLegacyUser } from './helpers.js';
+import { logger } from '../../utils/logger.js';
+import type { User } from './types.js';
+
+export async function findOrCreateUserByGoogle(
+  googleUserInfo: any,
+
+): Promise<User> {
+  try {
+    logger.info(`[Auth] Google OAuth for email: ${googleUserInfo.email}`);
+
+    const [existingUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, googleUserInfo.email))
+      .limit(1);
+
+    if (existingUser) {
+      await db
+        .update(users)
+        .set({ lastLogin: new Date() })
+        .where(eq(users.id, existingUser.id));
+
+      existingUser.lastLogin = new Date();
+
+      logger.info(`[Auth] Existing Google user logged in: ${existingUser.id}`);
+      return toLegacyUser(existingUser);
+    }
+
+    const inserted = await db
+      .insert(users)
+      .values({
+        email: googleUserInfo.email,
+        firstName: googleUserInfo.given_name || googleUserInfo.name?.split(' ')[0],
+        lastName: googleUserInfo.family_name || googleUserInfo.name?.split(' ')[1],
+        profileImage: googleUserInfo.picture,
+        isActive: true,
+        isVerified: true,
+        role: 'customer',
+        metadata: {
+          googleId: googleUserInfo.sub,
+          locale: googleUserInfo.locale,
+        },
+      })
+      .returning();
+
+    const newUser = inserted[0];
+    if (!newUser) {
+      const error = new Error('[Auth] Failed to create new Google user.');
+      (error as any).statusCode = 500;
+      throw error;
+    }
+
+    logger.info(`[Auth] New Google user created: ${newUser.id}`);
+
+
+
+    return toLegacyUser(newUser);
+  } catch (error) {
+    logger.error('[Auth] Error in Google OAuth:', error);
+    throw error;
+  }
+}

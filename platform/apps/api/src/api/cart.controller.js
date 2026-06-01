@@ -73,6 +73,7 @@ export async function addItemToCart(req, res, next) {
   try {
     const { checkoutId } = req.cookies;
     const { variantId, quantity = 1, channel } = req.body;
+    const userId = req.user?.userId;      
 
     if (!variantId || !channel) {
       return res.status(400).json({ message: 'Variant ID and channel are required.' });
@@ -84,29 +85,21 @@ export async function addItemToCart(req, res, next) {
       variantId,
       quantity,
       channel,
-      checkoutId
+      checkoutId,
+      userId    
     );
-
-    logger.info('[cart.controller] Received newCheckoutId and cart:', { newCheckoutId, linesCount: cart.lines?.length || 0 });
 
     if (!checkoutId || checkoutId !== newCheckoutId) {
       res.cookie('checkoutId', newCheckoutId, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production' ? true : false, // Use secure=true in production (HTTPS). For localhost/dev we set secure=false.
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // Use 'lax' while developing; switch to 'strict' in production.
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+        secure: process.env.NODE_ENV === 'production' ? true : false,
+        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000
       });
       logger.info('[cart.controller] Set checkoutId cookie:', { checkoutId: newCheckoutId });
-    } else {
-      logger.info('[cart.controller] No need to set checkoutId cookie, already exists:', { checkoutId });
     }
 
-    logger.info('[cart.controller] Item added to cart successfully:', { checkoutId: newCheckoutId, cart });
-
-    res.status(200).json({
-      checkoutId: newCheckoutId,
-      cart
-    });
+    res.status(200).json({ checkoutId: newCheckoutId, cart });
   } catch (error) {
     logger.error('[cart.controller] Error in addItemToCart controller:', { error: error.message, requestBody: req.body });
     next(error);

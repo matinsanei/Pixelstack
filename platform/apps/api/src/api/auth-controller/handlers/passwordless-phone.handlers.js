@@ -1,0 +1,71 @@
+// apps/api/src/api/auth-controller/handlers/passwordless-phone.handlers.js
+import jwt from "jsonwebtoken";
+import * as userService from "../../../services/auth-orchestrator.service.js";
+import { injectedServices, JWT_REFRESH_SECRET } from "../config.js";
+import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
+import { logger } from "../../../utils/logger.js";
+
+export const handleRequestPhoneOtp = async (req, res, next) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) {
+      throw new Error("Phone number is required.");
+    }
+
+    await userService.findUserByEmailOrPhone({ phone });
+    const code = injectedServices.codes.storeCode(phone);
+    await injectedServices.sms.sendVerificationCode(phone, code);
+
+    res.status(200).json({ success: true, message: "Login code sent to your phone." });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
+  try {
+    const { phone, code, deviceId } = req.body;
+    if (!phone || !code || !deviceId) {
+      const error = new Error("Phone, code, and deviceId are required.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (!injectedServices.codes.verifyCode(phone, code)) {
+      const error = new Error("Invalid or expired login code.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const user = await userService.findUserByEmailOrPhone({ phone });
+
+    if (user.status === "inactive") {
+      await userService.activateUserAccount(user.id);
+
+      const completeProfileToken = jwt.sign(
+        { userId: user.id, action: "complete-profile" },
+        JWT_REFRESH_SECRET,
+        { expiresIn: "1h" }
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: "Phone number verified. Please complete your profile.",
+        nextStep: "complete-profile",
+        token: completeProfileToken,
+      });
+    } else {
+      const sessionInfo = getSessionInfo(req);
+      const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, deviceId, "otp");
+
+      return res.status(200).json({
+        success: true,
+        message: "Successfully logged in.",
+        nextStep: "dashboard",
+        accessToken,
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+};
