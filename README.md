@@ -523,7 +523,7 @@ All HTTP requests are automatically redirected to HTTPS.
 | **MinIO** | `MINIO_ROOT_USER` | `MINIO_ROOT_PASSWORD` | Object storage root |
 | **Redis** | `default` | `REDIS_PASSWORD` | Cache access |
 | **Strapi** | *(First Run)* | *(User-defined)* | Creates admin on first launch |
-| **Saleor** | `admin@example.com` | `admin` | Seeding required (see docs) |
+| **Saleor** | `admin@example.com` | `admin or admin123` | Seeding required (see docs) |
 
 ---
 

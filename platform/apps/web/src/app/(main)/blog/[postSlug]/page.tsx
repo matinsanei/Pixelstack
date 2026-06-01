@@ -50,13 +50,20 @@ const PostHeader = memo(({ title, authorName, createdAt }: {
   createdAt: string;
 }) => (
   <div className="-mt-14 relative z-10 mb-8 px-2">
-    <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-gray-900 dark:text-white [text-wrap:balance]">
+    <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white [text-wrap:balance]">
       {title}
     </h1>
     <div className="mt-3 flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400">
       <span className="font-semibold text-[#b36af9]">{authorName}</span>
       <span className="w-1 h-1 rounded-full bg-gray-400 dark:bg-gray-600" />
-      <time>{new Date(createdAt).toLocaleDateString("fa-IR")}</time>
+        <time dateTime={new Date(createdAt).toISOString()}>
+          {new Date(createdAt).toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          })}
+        </time>
+
     </div><div className="mt-4 h-0.5 w-16 rounded-full bg-[#b36af9]" />
   </div>
 ));

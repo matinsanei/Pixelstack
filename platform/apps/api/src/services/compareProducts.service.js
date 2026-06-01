@@ -1,0 +1,122 @@
+// src/services/compareProducts.service.js
+import pg from 'pg';
+import { logger } from '../utils/logger.js';
+import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
+import { cacheService } from './cache.service.js';
+
+const saleorPool = new pg.Pool({
+  host: process.env.SALEOR_DB_HOST || 'saleor-db',
+  port: parseInt(process.env.SALEOR_DB_PORT || '5432'),
+  user: process.env.SALEOR_DB_USER || 'saleor',
+  password: process.env.SALEOR_DB_PASSWORD || 'strongSaleorPassword123',
+  database: process.env.SALEOR_DB_NAME || 'saleor',
+  max: 5,
+  idleTimeoutMillis: 30000,
+});
+
+const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+const MEDIA_BUCKET = 'saleor-media';
+
+export async function compareProductsService(ids) {
+  const numericIds = ids
+    .map(id => fromGlobalId(id))
+    .filter(id => id !== null && !isNaN(id));
+
+  if (numericIds.length === 0) {
+    return { products: [], categories: [] };
+  }
+
+  // کش بر اساس ids سورت شده
+  const sortedIds = [...numericIds].sort((a, b) => a - b);
+  const cacheKey = `compare:${sortedIds.join(',')}`;
+
+  const cached = await cacheService.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  try {
+    const placeholders = numericIds.map((_, idx) => `$${idx + 1}`).join(', ');
+    const queryText = `
+      SELECT
+        id,
+        name,
+        slug,
+        min_price,
+        max_price,
+        rating,
+        thumbnail_url,
+        dynamic_attributes
+      FROM products_search_view
+      WHERE id IN (${placeholders})
+    `;
+
+    const result = await saleorPool.query(queryText, numericIds);
+
+    const products = result.rows.map(row => {
+      const dynamicAttrs = row.dynamic_attributes || {};
+
+      const attributes = Object.entries(dynamicAttrs).map(([key, value]) => ({
+        key,
+        label: key,
+        value: value,
+        type: 'text',
+        category: null,
+      }));
+
+      if (row.min_price !== null) {
+        attributes.push({
+          key: 'price',
+          label: 'Price',
+          value: parseFloat(row.min_price) || 0,
+          type: 'price',
+          category: 'General',
+        });
+      }
+
+      if (row.rating !== null && row.rating > 0) {
+        attributes.push({
+          key: 'rating',
+          label: 'Rating',
+          value: row.rating,
+          type: 'rating',
+          category: 'General',
+        });
+      }
+
+      const imageUrl = row.thumbnail_url
+        ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}`
+        : null;
+
+      return {
+        id: toGlobalId('Product', row.id),   // برگرداندن به فرمت global
+        name: row.name,
+        slug: row.slug,
+        image: imageUrl,
+        price: parseFloat(row.min_price) || 0,
+        originalPrice: parseFloat(row.max_price) || 0,
+        rating: row.rating || 0,
+        attributes,
+      };
+    });
+
+    const categoriesSet = new Set();
+    products.forEach(p => {
+      p.attributes.forEach(attr => {
+        if (attr.category) categoriesSet.add(attr.category);
+      });
+    });
+
+    const response = {
+      products,
+      categories: Array.from(categoriesSet),
+    };
+
+    // کش به مدت ۵ دقیقه
+    await cacheService.set(cacheKey, response, 300);
+    return response;
+  } catch (error) {
+    logger.error('[Compare] Query failed:', error);
+    throw error;
+  }
+}
