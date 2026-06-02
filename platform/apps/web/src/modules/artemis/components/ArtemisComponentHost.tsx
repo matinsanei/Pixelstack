@@ -239,7 +239,9 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
               const moduleUrl = `/api/modules/${safeName}@${version}/index.mjs`;
 
               if (!registry.has(moduleUrl)) {
-                 registry.set(moduleUrl, import(/* @vite-ignore */ moduleUrl));
+                 // Use new Function to bypass Next.js/Turbopack static analysis for runtime dynamic imports
+                 const loadModule = new Function('url', 'return import(url)');
+                 registry.set(moduleUrl, loadModule(moduleUrl));
               }
               
               const mod = await registry.get(moduleUrl);
