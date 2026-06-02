@@ -12,6 +12,7 @@ import { namedExportsPass } from './passes/named-exports.pass';
 import { templateLiteralsPass } from './passes/template-literals.pass';
 import { defaultExportShimPass } from './passes/default-export-shim.pass';
 import { extractExternalDepsPass } from './passes/extract-external-deps.pass';
+import { tailwindToInlinePass } from './passes/tailwind-to-inline.pass';
 import * as t from '@babel/types';
 import { logger } from '../../../config/logger';
 
@@ -33,11 +34,19 @@ export class TransformPipeline {
     ];
   }
 
-  apply(ast: t.File, moduleId: string, state: any = {}): t.File {
+  async apply(ast: t.File, moduleId: string, state: any = {}): Promise<t.File> {
+    // 1. Run standard synchronous passes
     for (const pass of this.passes) {
       logger.debug(`[Pipeline] Running pass: ${pass.name}`);
       traverse(ast, pass.visitor, undefined, state);
     }
+
+    // 2. Run specialized asynchronous passes (Enterprise Features)
+    if (state.useTailwindInline) {
+      logger.debug('[Pipeline] Running Enterprise pass: tailwind-to-inline');
+      await tailwindToInlinePass(ast, state);
+    }
+
     return ast;
   }
 }
@@ -45,12 +54,12 @@ export class TransformPipeline {
 // Default pipeline instance
 const defaultPipeline = new TransformPipeline();
 
-export function transformModule(
+export async function transformModule(
   ast: t.File,
   moduleId: string,
   _allModuleIds: string[],
   state: any = {}
-): t.File {
+): Promise<t.File> {
   logger.debug(`[Transformer] Transforming module: ${moduleId}`);
-  return defaultPipeline.apply(ast, moduleId, state);
+  return await defaultPipeline.apply(ast, moduleId, state);
 }

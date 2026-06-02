@@ -54,6 +54,20 @@ export async function bundlePluginComponent(
     '[Challenger Service] Starting plugin bundling',
   );
 
+  // 0. Read plugin metadata to configure features
+  let useTailwindInline = false;
+  try {
+    const pkgJsonPath = path.join(pluginDir, 'package.json');
+    if (fs.existsSync(pkgJsonPath)) {
+      const pkgDict = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+      // Feature-gate: only enable inline styles if requested
+      useTailwindInline = pkgDict.artemis?.inlineStyles === true;
+      logger.debug({ pluginId: resolvedPluginId, useTailwindInline }, '[Challenger Service] Plugin features detected');
+    }
+  } catch (err) {
+    logger.warn({ pluginDir }, '[Challenger Service] Failed to read package.json for feature detection');
+  }
+
   // 1. walk all modules
   let allModules: Map<string, { absolutePath: string; depInfo: any }>;
   try {
@@ -68,7 +82,10 @@ export async function bundlePluginComponent(
 
   // 3. transform each module (JS/TS only – CSS is collected above, not transformed)
   const transformed = new Map<string, { ast: any; id: string }>();
-  const transformState: { externalDeps: string[] } = { externalDeps: [] };
+  const transformState: { externalDeps: string[]; useTailwindInline?: boolean } = { 
+    externalDeps: [],
+    useTailwindInline
+  };
 
   for (const [id, mod] of allModules.entries()) {
     // فقط ماژول‌های JavaScript/TypeScript را ترنسفورم می‌کنیم
@@ -78,7 +95,7 @@ export async function bundlePluginComponent(
     try {
       const code = fs.readFileSync(mod.absolutePath, 'utf-8');
       const { ast } = parseCode(code, mod.absolutePath);
-      const transformedAst = transformModule(ast, id, Array.from(allModules.keys()), transformState);
+      const transformedAst = await transformModule(ast, id, Array.from(allModules.keys()), transformState);
       transformed.set(id, { ast: transformedAst, id });
     } catch (err: any) {
       logger.error(

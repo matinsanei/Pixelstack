@@ -113,6 +113,9 @@ export default { render };
       fs.ensureDirSync(outputDir);
 
       // 1. Bundle the JS module
+      const reactBridgePath = path.join(this.modulesDir, 'core', 'react-bridge.mjs');
+      const reactDomBridgePath = path.join(this.modulesDir, 'core', 'react-dom-bridge.mjs');
+
       await esbuild.build({
         entryPoints: [packageName],
         bundle: true,
@@ -122,8 +125,8 @@ export default { render };
         platform: 'browser',
         target: 'es2022',
         alias: {
-          'react': '/api/modules/core/react-bridge.mjs',
-          'react-dom': '/api/modules/core/react-dom-bridge.mjs',
+          'react': reactBridgePath,
+          'react-dom': reactDomBridgePath,
         },
         external: ['/api/modules/core/*'],
       });
