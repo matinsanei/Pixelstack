@@ -68,6 +68,33 @@ export async function deleteComponent(componentId: string): Promise<boolean> {
 }
 
 /**
+ * Store component manifest in vault
+ */
+export async function storeComponentManifest(componentId: string, manifest: any): Promise<void> {
+  await ensureVaultDir();
+  const filePath = path.join(VAULT_ROOT, `${componentId}.manifest.json`);
+  await fs.writeFile(filePath, JSON.stringify(manifest, null, 2), 'utf-8');
+  logger.info({ componentId, filePath }, 'Component manifest stored in vault');
+}
+
+/**
+ * Retrieve component manifest from vault
+ */
+export async function getComponentManifest(componentId: string): Promise<any | null> {
+  const filePath = path.join(VAULT_ROOT, `${componentId}.manifest.json`);
+  try {
+    const content = await fs.readFile(filePath, 'utf-8');
+    return JSON.parse(content);
+  } catch (error: any) {
+    if (error.code === 'ENOENT') {
+      return null;
+    }
+    logger.error({ error, componentId }, 'Failed to read component manifest');
+    throw error;
+  }
+}
+
+/**
  * Check if component exists in vault
  */
 export async function componentExists(componentId: string): Promise<boolean> {

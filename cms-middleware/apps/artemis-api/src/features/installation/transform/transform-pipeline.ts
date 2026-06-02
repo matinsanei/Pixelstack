@@ -11,6 +11,7 @@ import { exportDefaultPass } from './passes/export-default.pass';
 import { namedExportsPass } from './passes/named-exports.pass';
 import { templateLiteralsPass } from './passes/template-literals.pass';
 import { defaultExportShimPass } from './passes/default-export-shim.pass';
+import { extractExternalDepsPass } from './passes/extract-external-deps.pass';
 import * as t from '@babel/types';
 import { logger } from '../../../config/logger';
 
@@ -20,6 +21,7 @@ export class TransformPipeline {
   constructor(passes?: TransformPass[]) {
     this.passes = passes ?? [
       externalImportsPass,
+      extractExternalDepsPass,
       localImportsPass,
       stripTypesPass,
       jsxElementPass,
@@ -31,10 +33,10 @@ export class TransformPipeline {
     ];
   }
 
-  apply(ast: t.File, moduleId: string): t.File {
+  apply(ast: t.File, moduleId: string, state: any = {}): t.File {
     for (const pass of this.passes) {
       logger.debug(`[Pipeline] Running pass: ${pass.name}`);
-      traverse(ast, pass.visitor);
+      traverse(ast, pass.visitor, undefined, state);
     }
     return ast;
   }
@@ -46,8 +48,9 @@ const defaultPipeline = new TransformPipeline();
 export function transformModule(
   ast: t.File,
   moduleId: string,
-  _allModuleIds: string[]
+  _allModuleIds: string[],
+  state: any = {}
 ): t.File {
   logger.debug(`[Transformer] Transforming module: ${moduleId}`);
-  return defaultPipeline.apply(ast, moduleId);
+  return defaultPipeline.apply(ast, moduleId, state);
 }

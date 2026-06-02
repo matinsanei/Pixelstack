@@ -2,11 +2,13 @@
 import { componentVaultService } from '../installation/component-vault.service.js';
 import { pluginRegistry } from '../../services/plugin-registry.service.js';
 import { logger } from '../../config/logger.js';
+import { DependencyManifest } from '../installation/manifest.types.js';
 
 export interface ComponentPayload {
   code: string;
   css?: string;
   props?: Record<string, any>;
+  manifest?: DependencyManifest;
 }
 
 /**
@@ -19,14 +21,14 @@ export async function getComponentPayload(
 ): Promise<ComponentPayload | null> {
   logger.info({ componentId, referenceId }, '🔍 Getting component payload (full)');
 
-  // 1. دریافت کد و CSS از vault
+  // 1. دریافت کد، CSS و مانیفست از vault
   const vaultData = await componentVaultService.retrieve(componentId);
   if (!vaultData) {
     logger.warn({ componentId }, '❌ Component not found in vault');
     return null;
   }
 
-  const { code, css } = vaultData;
+  const { code, css, manifest } = vaultData;
 
   let props: Record<string, any> = {};
 
@@ -67,5 +69,5 @@ export async function getComponentPayload(
     }
   }
 
-  return { code, css, props };
+  return { code, css, props, manifest };
 }

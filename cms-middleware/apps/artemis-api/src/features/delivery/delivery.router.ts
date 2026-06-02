@@ -2,6 +2,7 @@
 import { Router, type Request, type Response } from 'express';
 import { getComponentPayload } from './delivery.service.js';
 import { logger } from '../../config/logger.js';
+import { componentVaultService } from '../installation/component-vault.service.js';
 
 export const deliveryRouter: Router = Router();
 
@@ -29,5 +30,22 @@ deliveryRouter.get('/component/:componentId', async (req: Request, res: Response
     const errorStack = error instanceof Error ? error.stack : undefined;
     logger.error({ componentId, errorMsg, errorStack }, '❌ Unexpected error in delivery router');
     return res.status(500).json({ error: 'Internal server error', details: errorMsg });
+  }
+});
+
+/**
+ * Endpoint for fetching ONLY the component manifest.
+ * Used by ArtemisComponentHost for dependency preloading.
+ */
+deliveryRouter.get('/component/:componentId/manifest', async (req: Request, res: Response) => {
+  const { componentId } = req.params;
+  try {
+     const vaultData = await componentVaultService.retrieve(componentId);
+     if (!vaultData || !vaultData.manifest) {
+        return res.status(404).json({ error: 'Manifest not found' });
+     }
+     return res.json(vaultData.manifest);
+  } catch (err) {
+     return res.status(500).json({ error: 'Internal server error' });
   }
 });

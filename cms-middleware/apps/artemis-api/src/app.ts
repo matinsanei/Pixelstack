@@ -48,6 +48,8 @@ import { sidecarProxyMiddleware } from './features/backend-sidecar/sidecar-proxy
 import { deliveryRouter } from './features/delivery/delivery.router.js';
 import { sidecarManager } from './features/backend-sidecar/sidecar-manager.js';
 import { abTestingRouter } from './routes/ab-testing.routes.js';
+import moduleRoutes from './routes/modules.routes.js';
+import { externalModuleBuilderService } from './features/installation/external-module-builder.service.js';
 // Setup uncaught exception handlers
 setupUncaughtExceptionHandlers();
 
@@ -134,6 +136,7 @@ app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ab-tests', abTestingRouter);
 app.use('/api/ai/sessions', aiSessionRoutes);
+app.use('/api/modules', moduleRoutes);
 app.use('/e2e', e2eRouter);
 // Mock data endpoint for dynamic props (Phase 2)
 app.get('/api/mock/test-plugin', (req, res) => {
@@ -189,6 +192,14 @@ async function startServer(): Promise<void> {
       await publisher.initialize();
     } catch (error) {
       logger.error({ error }, '⚠️ Failed to initialize publisher - file operations may fail');
+    }
+
+    // Initialize External Module System (Artemis Enterprise)
+    try {
+      externalModuleBuilderService; // Accessing getter initializes it
+      logger.info('✅ External Module System initialized (React bridge ready)');
+    } catch (error) {
+      logger.error({ error }, '⚠️ Failed to initialize External Module System');
     }
 
     // Start listening

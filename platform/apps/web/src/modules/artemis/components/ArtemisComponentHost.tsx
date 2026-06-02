@@ -13,7 +13,13 @@ interface ArtemisComponentHostProps {
   initialCode: string;
   props: Record<string, any>;
   componentId: string;
+  manifest?: any; // 🔥 NEW: Support for external dependencies
   onAddToCart?: (productId: string, quantity?: number) => void;
+}
+
+// Global registry to prevent duplicate module loads
+if (typeof window !== 'undefined') {
+  (window as any).__artemis_registry__ = (window as any).__artemis_registry__ || new Map<string, Promise<any>>();
 }
 
 const LoadingSpinner: FC = () => (
@@ -40,27 +46,27 @@ function generateContentHash(str: string): string {
 }
 
 // ===== Component extraction (unchanged) =====
-function extractComponentFromCode(code: string, React: any): any {
+function extractComponentFromCode(code: string, React: any, deps: Record<string, any> = {}): any {
   console.group(`[Artemis Extraction] Starting extraction...`);
 
-  // 🚀 Fast path for Challenger output
-  if (code.indexOf('__modules__') !== -1) {
+  // 🚀 Enterprise Path for Challenger output with external deps
+  if (code.indexOf('__artemis_deps__') !== -1 || code.indexOf('__modules__') !== -1) {
     try {
-      const wrapper = new Function('React', `
+      const wrapper = new Function('React', '__artemis_deps__', `
         var module = { exports: {} };
         var exports = {};
         var defaultExport;
         ${code}
         return defaultExport || (module.exports && module.exports.default) || module.exports;
       `);
-      const component = wrapper(React);
+      const component = wrapper(React, deps);
       if (typeof component === 'function') {
-        console.log('✅ Success: Challenger fast path');
+        console.log('✅ Success: Challenger/Enterprise path');
         console.groupEnd();
         return component;
       }
     } catch (e) {
-      console.warn('[Artemis Host] Challenger fast path failed:', e);
+      console.warn('[Artemis Host] Challenger path failed:', e);
     }
   }
 
@@ -168,12 +174,21 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   initialCode,
   props,
   componentId,
+  manifest: initialManifest,
   ...restProps
 }) => {
   const [DynamicComponent, setDynamicComponent] = useState<ComponentType<any> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [manifest, setManifest] = useState<any>(initialManifest);
   const rootRef = useRef<HTMLDivElement>(null!);
+
+  // ── Provide React to window for the Bridges ─────
+  useMemo(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).__ARTEMIS_REACT__ = React;
+    }
+  }, []);
 
   // ── Theme Sync ─────────────────────────────────
   useEffect(() => {
@@ -186,6 +201,18 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
     checkTheme();
     return () => observer.disconnect();
   }, []);
+
+  // ── Manifest Fetching ──────────────────────────
+  useEffect(() => {
+     if (!initialManifest) {
+        fetch(`/api/publish/component/${componentId}/manifest`)
+           .then(r => r.ok ? r.json() : null)
+           .then(m => m && setManifest(m))
+           .catch(() => console.debug('No manifest found for plugin'));
+     } else {
+        setManifest(initialManifest);
+     }
+  }, [componentId, initialManifest]);
 
   // ── CSS Delivery ──────────────────────────────
   // Replace inline <style> injection with an external, cacheable, hoisted <link>
@@ -202,19 +229,50 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         let js = initialCode;
         if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
 
-        const component = extractComponentFromCode(js, React);
+        // Preload external dependencies from manifest
+        const deps: Record<string, any> = {};
+        if (manifest?.dependencies) {
+           const registry = (window as any).__artemis_registry__;
+           const promises = Object.entries(manifest.dependencies).map(async ([importName, version]) => {
+              // Convert import name back to folder-friendly name (@scope/pkg -> @scope__pkg)
+              const safeName = (importName as string).replace(/\//g, '__');
+              const moduleUrl = `/api/modules/${safeName}@${version}/index.mjs`;
+
+              if (!registry.has(moduleUrl)) {
+                 registry.set(moduleUrl, import(/* @vite-ignore */ moduleUrl));
+              }
+              
+              const mod = await registry.get(moduleUrl);
+              deps[importName] = mod;
+           });
+           await Promise.all(promises);
+        }
+
+        const component = extractComponentFromCode(js, React, deps);
         if (!component) throw new Error("No valid React component found.");
         setDynamicComponent(() => component);
       } catch (err: any) {
         setError(err.message);
       }
     })();
-  }, [initialCode, componentId]);
+  }, [initialCode, componentId, manifest]);
 
   const contextValue = useMemo(() => ({ rootRef, theme, pluginId: componentId }), [theme, componentId]);
   const componentProps = useMemo(() => ({ ...props, ...restProps }), [props, restProps]);
 
   const wrapperClass = `artemis-root artemis-root artemis-scoped-${componentId} relative w-full`;
+
+  const externalStylesheets = useMemo(() => {
+    if (!manifest?.stylesheets) return null;
+    return manifest.stylesheets.map((url: string) => (
+      <link 
+        key={url}
+        rel="stylesheet" 
+        href={url} 
+        precedence="high" 
+      />
+    ));
+  }, [manifest]);
 
   return (
     <ArtemisContext.Provider value={contextValue}>
@@ -227,6 +285,8 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         href={cssUrl} 
         precedence="high" 
       />
+      
+      {externalStylesheets}
 
       <div
         ref={rootRef}

@@ -7,11 +7,14 @@ import { transformModule } from './challenger-transformer';
 import { generateBundle } from './challenger-generator';
 import { cssExtractorService } from './css-extractor.service';
 import { logger } from '../../config/logger';
+import { DependencyManifest } from './manifest.types';
+import { externalModuleBuilderService } from './external-module-builder.service';
 
 export interface BundleResult {
   code: string;
   css?: string;
   componentName?: string;
+  manifest?: DependencyManifest;
 }
 
 /**
@@ -65,6 +68,8 @@ export async function bundlePluginComponent(
 
   // 3. transform each module (JS/TS only – CSS is collected above, not transformed)
   const transformed = new Map<string, { ast: any; id: string }>();
+  const transformState: { externalDeps: string[] } = { externalDeps: [] };
+
   for (const [id, mod] of allModules.entries()) {
     // فقط ماژول‌های JavaScript/TypeScript را ترنسفورم می‌کنیم
     const ext = path.extname(mod.absolutePath).toLowerCase();
@@ -73,7 +78,7 @@ export async function bundlePluginComponent(
     try {
       const code = fs.readFileSync(mod.absolutePath, 'utf-8');
       const { ast } = parseCode(code, mod.absolutePath);
-      const transformedAst = transformModule(ast, id, Array.from(allModules.keys()));
+      const transformedAst = transformModule(ast, id, Array.from(allModules.keys()), transformState);
       transformed.set(id, { ast: transformedAst, id });
     } catch (err: any) {
       logger.error(
@@ -120,6 +125,55 @@ export async function bundlePluginComponent(
     );
   }
 
+  // 6. Build Dependency Manifest
+  const manifest: DependencyManifest = {
+    pluginId: resolvedPluginId,
+    dependencies: {},
+    stylesheets: []
+  };
+
+  try {
+    const pkgJsonPath = path.join(pluginDir, 'package.json');
+    if (fs.existsSync(pkgJsonPath)) {
+      const pkgDict = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+      const allPkgDeps = { ...(pkgDict.dependencies || {}), ...(pkgDict.devDependencies || {}) };
+      
+      const uniqueDeps = Array.from(new Set(transformState.externalDeps));
+      for (const dep of uniqueDeps) {
+        // Resolve version info for every dependency (JS or CSS)
+        const isScoped = dep.startsWith('@');
+        const depParts = dep.split('/');
+        const basePkg = isScoped ? `${depParts[0]}/${depParts[1]}` : depParts[0];
+        let version = 'latest';
+
+        if (allPkgDeps[basePkg]) {
+          version = allPkgDeps[basePkg].replace(/[\^~]/g, '');
+        }
+
+        if (dep.endsWith('.css')) {
+          // Store CSS with its resolved versioned URL path
+          const safePkg = dep.replace(/\//g, '__');
+          // For CSS, we usually just need the asset path, but we need to know which package it belongs to
+          // We'll store a helper object or a formatted string
+          const safeBasePkg = basePkg.replace(/\//g, '__');
+          const subPath = dep.replace(basePkg, '').replace(/^\//, '');
+          manifest.stylesheets.push(`/api/modules/${safeBasePkg}@${version}/${subPath}`);
+        } else {
+          manifest.dependencies[dep] = version;
+
+          // 🔥 JIT Build the module for the browser
+          try {
+            await externalModuleBuilderService.getOrBuildModule(dep, version);
+          } catch (mErr) {
+            logger.error({ mErr, dep }, '[Challenger Service] Failed to pre-build external module');
+          }
+        }
+      }
+    }
+  } catch (err: any) {
+    logger.warn({ err }, '[Challenger Service] Failed to build dependency manifest');
+  }
+
   logger.info('[Challenger Service] Plugin bundled successfully');
-  return { code: finalCode, css };
+  return { code: finalCode, css, manifest };
 }
