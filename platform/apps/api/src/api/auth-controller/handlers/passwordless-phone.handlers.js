@@ -13,7 +13,7 @@ export const handleRequestPhoneOtp = async (req, res, next) => {
     }
 
     await userService.findUserByEmailOrPhone({ phone });
-    const code = injectedServices.codes.storeCode(phone);
+    const code = await injectedServices.codes.storeCode(phone); // 👈 await اضافه شد
     await injectedServices.sms.sendVerificationCode(phone, code);
 
     res.status(200).json({ success: true, message: "Login code sent to your phone." });
@@ -31,7 +31,8 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       throw error;
     }
 
-    if (!injectedServices.codes.verifyCode(phone, code)) {
+    const isValid = await injectedServices.codes.verifyCode(phone, code); // 👈 await اضافه شد
+    if (!isValid) {
       const error = new Error("Invalid or expired login code.");
       error.statusCode = 400;
       throw error;

@@ -266,46 +266,59 @@ async function fetchProductFromAPI(
     const result = await fetchWithRetry(async () => {
       const url = `${API_BASE_URL}/api/products/${productSlug}?channel=${channelSlug}`;
 
-      logger.log(`[ProductAPI] Request → ${url}`);
-
       const response = await fetch(url, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
-        next: {
-          revalidate: 300,
-          tags: [`product:${productSlug}`],
-        },
       });
 
       if (!response.ok) {
-        if (response.status === 404) {
-          logger.warn(`[ProductAPI] Product not found → ${productSlug}`);
-          return null;
-        }
-
+        if (response.status === 404) return null;
         throw new Error(`API response error: ${response.status}`);
       }
 
       const data = await response.json();
 
+      // ⚡ تبدیل Variant ها به ساختار قدیمی مورد انتظار ProductDetailClient
+      const transformedVariants = (data.variants || []).map((v: any) => ({
+        id: v.id,
+        name: v.name,
+        quantityAvailable: v.stock ?? 0,
+        pricing: {
+          price: {
+            gross: { amount: v.price ?? 0 },
+          },
+          priceUndiscounted: {
+            gross: { amount: v.price ?? 0 },
+          },
+        },
+        media: [],
+        sku: v.sku || '',
+      }));
+
+      // ⚡ ساخت Product با همان فیلدهایی که ProductDetailClient انتظار دارد
       const product: Product = {
         id: data.id,
         name: data.name,
         slug: data.slug,
-        price: data.pricing?.priceRange?.start?.gross?.amount || 0,
+        price: data.price ?? 0,
         image: data.media?.[0]?.url,
         description: data.description,
         seoDescription: data.seoDescription,
         rating: data.rating,
         reviewCount: data.reviewCount,
-        externalReference: data.externalReference,
+        externalReference: data.sku,
         category: data.category
           ? { name: data.category.name, slug: data.category.slug }
           : undefined,
-        pricing: data.pricing,
+        pricing: {
+          priceRange: {
+            start: { gross: { amount: data.price ?? 0 } },
+            stop: { gross: { amount: data.originalPrice ?? 0 } },
+          },
+        },
         isAvailable: data.isAvailable,
         media: data.media,
-        variants: data.variants,
+        variants: transformedVariants,
       };
 
       setCachedProduct(cacheKey, product);

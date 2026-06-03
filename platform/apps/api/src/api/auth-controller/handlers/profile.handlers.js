@@ -42,10 +42,12 @@ export const handleGetUserProfile = async (req, res, next) => {
       throw error;
     }
 
+
     const userProfile = {
       _id: user.id,
       email: user.authMethods?.email?.email || user.external?.saleorEmail,
       phone: user.authMethods?.phone,
+      firstName: user.firstName,  
       roles: user.roles,
       status: user.status,
     };

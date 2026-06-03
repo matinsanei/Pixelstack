@@ -1,50 +1,48 @@
-import NodeCache from 'node-cache';
+// src/services/codeManager.js
+import redisClient from '../config/redis.js';
 import { logger } from '../utils/logger.js';
 
-// Nonces expire after 15 minutes
-const cache = new NodeCache({ stdTTL: 900, checkperiod: 120 });
-
 /**
- * Stores a verification code for a given identifier (e.g., phone number).
- * @returns {string} The generated 6-digit code.
+ * ذخیره یک کد تأیید برای یک شناسه (مثلاً شماره تلفن) در Redis.
+ * @returns {Promise<string>} کد ۶ رقمی تولید شده.
  */
-export const storeCode = (identifier) => {
+export const storeCode = async (identifier) => {
   const code = Math.floor(100000 + Math.random() * 900000).toString();
-  cache.set(identifier, code);
+  await redisClient.set(`code:${identifier}`, code, 'EX', 900); // ۱۵ دقیقه انقضا
   logger.info(`Stored verification code for ${identifier}: ${code}`);
   return code;
 };
 
 /**
- * Verifies if the provided code matches the stored code.
- * @returns {boolean} True if the code is valid.
+ * تأیید می‌کند که آیا کد ارائه‌شده با کد ذخیره‌شده مطابقت دارد یا خیر.
+ * @returns {Promise<boolean>} اگر کد معتبر باشد، true.
  */
-export const verifyCode = (identifier, code) => {
-  const storedCode = cache.get(identifier);
+export const verifyCode = async (identifier, code) => {
+  const storedCode = await redisClient.get(`code:${identifier}`);
   if (storedCode && storedCode === code) {
-    cache.del(identifier); // Use the code only once
+    await redisClient.del(`code:${identifier}`); // یک‌بار مصرف
     return true;
   }
   return false;
 };
 
 /**
- * Stores a nonce (number used once) to prevent token reuse.
- * @param {string} jti - The unique ID of the JWT.
+ * ذخیره یک nonce برای جلوگیری از استفاده مجدد از توکن.
+ * @param {string} jti - شناسه یکتای JWT.
  */
-export const storeNonce = (jti) => {
-  cache.set(jti, true);
+export const storeNonce = async (jti) => {
+  await redisClient.set(`nonce:${jti}`, '1', 'EX', 900);
   logger.info(`Stored nonce: ${jti}`);
 };
 
 /**
- * Verifies if a nonce exists and consumes it.
- * @param {string} jti - The unique ID of the JWT to verify.
- * @returns {boolean} True if the nonce was valid and has now been consumed.
+ * تأیید و مصرف یک nonce.
+ * @param {string} jti - شناسه یکتای JWT برای تأیید.
+ * @returns {Promise<boolean>} اگر nonce معتبر بود و حالا مصرف شده است، true.
  */
-export const consumeNonce = (jti) => {
-  if (cache.has(jti)) {
-    cache.del(jti); // Consume the nonce so it cannot be used again
+export const consumeNonce = async (jti) => {
+  const exists = await redisClient.del(`nonce:${jti}`);
+  if (exists) {
     logger.info(`Consumed nonce: ${jti}`);
     return true;
   }

@@ -1,3 +1,4 @@
+// src/services/sms.service.js
 import { Smsir } from 'smsir-js';
 import { logger } from '../utils/logger.js';
 import { SMS_API_KEY, SMS_SENDER_NUMBER } from '../config/index.js';
@@ -17,20 +18,26 @@ const smsir = new Smsir(SMS_API_KEY, SMS_SENDER_NUMBER);
  */
 export const sendVerificationCode = async (phone, code) => {
   const TEMPLATE_ID = 123456;
+
   try {
+    // اطمینان از اینکه code همیشه یک رشته است
+    const codeStr = typeof code === 'string' ? code : String(code);
+
     const response = await smsir.SendVerifyCode(phone, TEMPLATE_ID, [
-      { Name: 'Code', Value: code },
+      { Name: 'Code', Value: codeStr },
     ]);
+
     if (response?.data?.status !== 1) {
       logger.error('SMS API returned a non-success status:', response?.data);
       throw new Error(response?.data?.message || 'SMS API returned an error.');
     }
+
     logger.info(`Verification code successfully sent to ${phone}`);
     return true;
   } catch (error) {
     logger.error('SMS send process failed:', {
-        message: error.message,
-        ...(error.response?.data && { details: error.response.data })
+      message: error.message,
+      ...(error.response?.data && { details: error.response.data }),
     });
     throw new Error('Failed to send verification code.');
   }

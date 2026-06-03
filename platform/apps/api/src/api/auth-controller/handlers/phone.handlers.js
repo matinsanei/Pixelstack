@@ -9,7 +9,7 @@ export const handleSendPhoneCode = async (req, res, next) => {
     const { phone } = req.body;
     if (!phone) throw new Error("Phone number is required.");
 
-    const code = injectedServices.codes.storeCode(phone);
+    const code = await injectedServices.codes.storeCode(phone); // 👈 await اضافه شد
     await injectedServices.sms.sendVerificationCode(phone, code);
 
     res.status(200).json({ success: true, message: "Verification code sent." });
@@ -27,7 +27,8 @@ export const handleRegisterWithPhone = async (req, res, next) => {
       throw error;
     }
 
-    if (!injectedServices.codes.verifyCode(phone, code)) {
+    const isValid = await injectedServices.codes.verifyCode(phone, code); // 👈 await اضافه شد
+    if (!isValid) {
       const error = new Error("Invalid or expired verification code.");
       error.statusCode = 400;
       throw error;

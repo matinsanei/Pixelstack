@@ -37,6 +37,7 @@ export const sessionSchema = z.object({
 
 export const userSchema = z.object({
   _id: z.string(),
+  firstName: z.string().optional(),
   username: z.string().optional(),
   avatarUrl: z.string().url(),
 
@@ -117,6 +118,7 @@ export interface Profile {
   email: string;
   phone?: string;
   username?: string;
+  firstName?: string;
   roles: UserRole[];
   status: UserStatus;
   avatarUrl: string;

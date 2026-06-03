@@ -1,9 +1,9 @@
 // src/app/(auth)/dashboard/components/UserOverview.tsx
-
 import React from "react";
 import Image from "next/image";
 import toast from "react-hot-toast";
 import Icon from "@/shared/ui/AppIcon";
+import { useAuth } from "@/core/providers/AuthContext";
 
 interface Profile {
   avatarUrl?: string;
@@ -20,13 +20,22 @@ interface Profile {
 
 interface UserOverviewProps {
   data: {
-    // Profile object is optional because it may not be loaded yet
     profile: Profile | null | undefined;
   };
 }
 
 const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
   const { profile } = data;
+  const { user } = useAuth();
+
+  // Best-effort display name: API profile (settings) → Auth user → fallback
+  const displayName =
+    profile?.firstName ||
+    profile?.lastName ||
+    user?.firstName ||
+    profile?.username ||
+    profile?.email ||
+    "New User";
 
   return (
     <section className="space-y-6 opacity-0 animate-fade-in">
@@ -58,13 +67,11 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
 
             <div>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">
-                {profile?.firstName && profile?.lastName
-                  ? `${profile.firstName} ${profile.lastName}`
-                  : profile?.username || profile?.email || "New User"}
+                {displayName}
               </h2>
 
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                {profile?.role || "User"}
+                {profile?.role || user?.roles?.[0] || "User"}
               </p>
 
               <div className="flex items-center gap-2 mt-2">
@@ -96,7 +103,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               <div>
                 <p className="text-sm text-gray-500 dark:text-gray-400">Username</p>
                 <p className="text-base font-medium text-gray-900 dark:text-white">
-                  {profile?.username || profile?.email?.split("@")[0] || "Not set"}
+                  {profile?.username || user?.firstName || profile?.email?.split("@")[0] || "Not set"}
                 </p>
               </div>
             </div>
@@ -128,7 +135,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               <div>
                 <p className="text-sm text-gray-500 dark:text-gray-400">Role</p>
                 <p className="text-base font-medium text-gray-900 dark:text-white capitalize">
-                  {profile?.role || "User"}
+                  {profile?.role || user?.roles?.[0] || "User"}
                 </p>
               </div>
             </div>

@@ -24,36 +24,33 @@ function buildUrl(endpoint) {
  */
 async function apiCall(endpoint, options = {}) {
   try {
-    // Retrieve token from localStorage
     const token = localStorage.getItem('pixelstack_admin_token');
-
     const url = buildUrl(endpoint);
-
-    console.log(`🌐 API Call: ${url}`);
-
     const response = await fetch(url, {
       headers: {
         'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
+        ...(token && { Authorization: `Bearer ${token}` }),
         ...options.headers,
       },
       ...options,
     });
 
-    console.log(`📡 Response Status: ${response.status}`, response.statusText);
+    // ✅ مدیریت 401 – هدایت به لاگین
+    if (response.status === 401) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';   // مسیر لاگین پنل ادمین را بگذارید
+      throw new Error('Session expired. Redirecting to login...');
+    }
 
     if (!response.ok) {
       throw new Error(`API Error: ${response.status} ${response.statusText}`);
     }
 
     const data = await response.json();
-
     if (!data.success) {
       throw new Error(data.message || 'API call failed');
     }
-
-    console.log(`✅ API Success:`, data);
-    return data.data;
+    return data.data;   // خروجی همیشه data.data است
   } catch (error) {
     console.error(`❌ API Call Failed [${endpoint}]:`, error);
     throw error;
@@ -467,32 +464,21 @@ export async function checkApiHealth() {
     return false;
   }
 }
-
 // ===========================
-// Review/Comment Management APIs
+// Review/Comment Management APIs (final – simple & unified)
 // ===========================
 
-/**
- * Get pending reviews (comments) waiting for approval
- */
 export async function getPendingReviews() {
-  return apiCall('/reviews/admin/pending', {
-    method: 'GET',
-  });
+  // فقط pending‌ها را از همان endpoint بگیر
+  return getAllReviews('pending');
 }
 
-/**
- * Get all reviews (optional - if you want to fetch all statuses)
- */
-export async function getAllReviews() {
-  // Note: You might need to add this endpoint in backend or use multiple calls
-  // For now, we'll use getPendingReviews as fallback
-  return getPendingReviews();
+export async function getAllReviews(status = 'all') {
+  const query = status !== 'all' ? `?status=${status}` : '';
+  // apiCall قبلاً response.data را برمی‌گرداند – اینجا هم همان را می‌خواهیم
+  return apiCall(`/reviews/admin${query}`, { method: 'GET' });
 }
 
-/**
- * Update review status (approve/reject)
- */
 export async function updateReviewStatus(reviewId, status) {
   return apiCall(`/reviews/admin/${reviewId}/status`, {
     method: 'PATCH',
@@ -500,15 +486,9 @@ export async function updateReviewStatus(reviewId, status) {
   });
 }
 
-/**
- * Delete a review
- */
 export async function deleteReview(reviewId) {
-  return apiCall(`/reviews/admin/${reviewId}`, {
-    method: 'DELETE',
-  });
+  return apiCall(`/reviews/admin/${reviewId}`, { method: 'DELETE' });
 }
-
 // ===========================
 // Ticket Management APIs (Admin)
 // ===========================

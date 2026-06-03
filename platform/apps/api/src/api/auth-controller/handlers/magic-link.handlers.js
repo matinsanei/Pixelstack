@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { injectedServices, JWT_MAGIC_LINK_SECRET, JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
-import { createSessionAndSetCookie, setRefreshTokenCookie, getSessionInfo } from "../helpers.js";
+import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
 import { logger } from "../../../utils/logger.js";
 
 export const handleMagicLinkRequest = async (req, res, next) => {
@@ -30,7 +30,7 @@ export const handleMagicLinkRequest = async (req, res, next) => {
       JWT_MAGIC_LINK_SECRET,
       { expiresIn: "15m" }
     );
-    injectedServices.codes.storeNonce(jti);
+    await injectedServices.codes.storeNonce(jti); // 👈 await اضافه شد
 
     await injectedServices.email.sendMagicLinkEmail(email, magicToken);
 
@@ -53,7 +53,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       throw new Error("Invalid or expired magic link.");
     }
 
-    if (decoded.type === "login" && !injectedServices.codes.consumeNonce(decoded.jti)) {
+    if (decoded.type === "login" && !(await injectedServices.codes.consumeNonce(decoded.jti))) { // 👈 await اضافه شد
       throw new Error("Invalid or already used magic link.");
     }
 
