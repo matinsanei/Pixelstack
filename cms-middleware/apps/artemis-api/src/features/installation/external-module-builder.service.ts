@@ -1,5 +1,6 @@
 import * as path from 'path';
-import * as fs from 'fs-extra';
+import fs from 'fs-extra';
+import { execSync } from 'child_process';
 import * as esbuild from 'esbuild';
 import { logger } from '../../config/logger';
 
@@ -7,12 +8,24 @@ export class ExternalModuleBuilderService {
   private static instance: ExternalModuleBuilderService;
   private readonly modulesDir: string;
   private readonly vaultBase: string;
+  private readonly tempInstallDir: string;
+  private readonly registryUrl: string;
 
   private constructor() {
     this.vaultBase = path.resolve(process.cwd(), '.artemis');
     this.modulesDir = path.join(this.vaultBase, 'modules');
+    this.tempInstallDir = path.join(this.vaultBase, 'temp_install');
+    
+    // Configurable Nexus Registry
+    this.registryUrl = process.env.NPM_CONFIG_REGISTRY || 
+                       process.env.ARTEMIS_NPM_REGISTRY || 
+                       'http://172.17.0.1:4873/repository/npm-proxy/';
+
     fs.ensureDirSync(this.modulesDir);
+    fs.ensureDirSync(this.tempInstallDir);
     this.ensureReactBridge();
+    
+    logger.info({ registry: this.registryUrl }, '[Module Builder] Initialized with registry');
   }
 
   public static getInstance(): ExternalModuleBuilderService {
@@ -112,12 +125,28 @@ export default { render };
     try {
       fs.ensureDirSync(outputDir);
 
+      // 0. Fetch the exact version from Nexus into a temporary location
+      // This ensures we don't rely on existing local node_modules and use our registry
+      const installPath = path.join(this.tempInstallDir, safePkgName, version);
+      fs.ensureDirSync(installPath);
+      
+      if (!fs.existsSync(path.join(installPath, 'node_modules', packageName))) {
+        logger.info({ packageName, version, registry: this.registryUrl }, '[Module Builder] Installing package from Nexus');
+        execSync(`npm install ${packageName}@${version} --registry=${this.registryUrl} --no-save --no-package-lock`, {
+          cwd: installPath,
+          stdio: 'pipe',
+          env: { ...process.env, NPM_CONFIG_REGISTRY: this.registryUrl }
+        });
+      }
+
+      const packageEntry = require.resolve(packageName, { paths: [installPath] });
+
       // 1. Bundle the JS module
       const reactBridgePath = path.join(this.modulesDir, 'core', 'react-bridge.mjs');
       const reactDomBridgePath = path.join(this.modulesDir, 'core', 'react-dom-bridge.mjs');
 
       await esbuild.build({
-        entryPoints: [packageName],
+        entryPoints: [packageEntry],
         bundle: true,
         format: 'esm',
         minify: true,
@@ -129,6 +158,7 @@ export default { render };
           'react-dom': reactDomBridgePath,
         },
         external: ['/api/modules/core/*'],
+        nodePaths: [path.join(installPath, 'node_modules')],
       });
 
       // 2. 🚀 NEW: Asset Scanning (e.g., Swiper CSS)
@@ -138,7 +168,8 @@ export default { render };
         const parts = packageName.split('/');
         const basePkg = isScoped ? `${parts[0]}/${parts[1]}` : parts[0];
         
-        const packageRoot = path.dirname(require.resolve(`${basePkg}/package.json`));
+        const pkgJsonPath = require.resolve(`${basePkg}/package.json`, { paths: [installPath] });
+        const packageRoot = path.dirname(pkgJsonPath);
         const assetsToCopy = ['css', 'scss', 'less', 'png', 'jpg', 'svg', 'woff', 'woff2'];
         
         for (const ext of assetsToCopy) {
