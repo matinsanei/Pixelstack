@@ -52,10 +52,26 @@ const API_BASE_URL =
   resolvedBaseUrl.replace(/\/$/, '') || PUBLIC_DOMAIN_API;
 
 const REQUEST_TIMEOUT = 10_000;
+const LOGOUT_IN_PROGRESS_KEY = 'pixelstack:logout-in-progress';
 
 logger.log(
   `[API Config] Environment: ${IS_SERVER ? 'SERVER' : 'CLIENT'} | BaseURL: ${API_BASE_URL}`
 );
+
+export const markLogoutInProgress = () => {
+  if (!IS_SERVER) {
+    window.sessionStorage.setItem(LOGOUT_IN_PROGRESS_KEY, 'true');
+  }
+};
+
+export const clearLogoutInProgress = () => {
+  if (!IS_SERVER) {
+    window.sessionStorage.removeItem(LOGOUT_IN_PROGRESS_KEY);
+  }
+};
+
+const isLogoutInProgress = () =>
+  !IS_SERVER && window.sessionStorage.getItem(LOGOUT_IN_PROGRESS_KEY) === 'true';
 
 /* ---------------------------------------------------------------------
  * Enterprise Rate Limiter (Endpoint-Level)
@@ -218,7 +234,12 @@ api.interceptors.response.use(
     /* ------------------------------
      * Handle 401 Automatically
      * ------------------------------ */
-    if (status === 401 && !original?._retry && !isAuthEndpoint) {
+    if (
+      status === 401 &&
+      !original?._retry &&
+      !isAuthEndpoint &&
+      !isLogoutInProgress()
+    ) {
       if (isRefreshing) {
         return new Promise((resolve) => {
           subscribeTokenRefresh((token) => {

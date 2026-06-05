@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from "react";
-import api from "@/services/api";
+import api, { clearLogoutInProgress, markLogoutInProgress } from "@/services/api";
 import type { User } from '@/shared/types';
 import { logger } from '@/lib/logger';
 
@@ -49,6 +49,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
 
   const login = useCallback(async (accessToken: string) => {
     logger.log("%c[AuthProvider] Login process started...", logStyle);
+    clearLogoutInProgress();
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
@@ -85,17 +86,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
 
   const logout = useCallback(async () => {
     logger.log("%c[AuthProvider] Logout process started...", logStyle);
+    markLogoutInProgress();
     setUser(null);
     setAccessToken(null);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "include",
+      });
       logger.log("%c[AuthProvider] Logout API call successful. Server-side cookie should be cleared.", logStyle);
     } catch (error) {
       console.error("[AuthProvider] Logout API call failed, but proceeding with client-side cleanup.", error);
     } finally {
       logger.log("%c[AuthProvider] Forcing full page reload to clear session.", logStyle);
-      // ✅ FIX: به جای router.push از window.location.href استفاده می‌کنیم
-      // این کار یک رفرش کامل را اجبار می‌کند و تمام وضعیت‌ها را پاک می‌کند.
       window.location.href = '/auth?reason=logout';
     }
   }, []);

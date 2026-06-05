@@ -286,7 +286,6 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
       action: async () => {
         try {
           await logout();
-          router.push("/");
         } catch (error) {
           console.error("Logout error:", error);
         }

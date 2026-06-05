@@ -88,7 +88,7 @@ function LoginForm() {
           className="object-cover opacity-80"
           priority
         />
-        <div className="absolute inset-0 bg-gradient-to-br from-purple-500/20 to-purple-700/20" />
+        <div className="absolute inset-0 gradient-place-holder-replacer" />
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
           <Link
             href="/"
