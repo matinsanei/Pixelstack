@@ -181,6 +181,7 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [manifest, setManifest] = useState<any>(initialManifest);
+  const [isManifestLoading, setIsManifestLoading] = useState(!initialManifest);
   const rootRef = useRef<HTMLDivElement>(null!);
 
   // ── Provide React to window for the Bridges ─────
@@ -204,14 +205,39 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
 
   // ── Manifest Fetching ──────────────────────────
   useEffect(() => {
-     if (!initialManifest) {
-        fetch(`/api/publish/component/${componentId}/manifest`)
-           .then(r => r.ok ? r.json() : null)
-           .then(m => m && setManifest(m))
-           .catch(() => console.debug('No manifest found for plugin'));
-     } else {
-        setManifest(initialManifest);
-     }
+    if (initialManifest) {
+      setManifest(initialManifest);
+      setIsManifestLoading(false);
+      return;
+    }
+
+    const fetchManifest = async () => {
+      setIsManifestLoading(true);
+      // Use the new Next.js API route as a proxy
+      const url = `/api/artemis/manifest/${componentId}`;
+      console.log(`[Artemis Host] Fetching manifest from proxy: ${url}`);
+
+      try {
+        const response = await fetch(url);
+        
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`Failed to fetch manifest. Status: ${response.status}. URL: ${url}. Body: ${errorText}`);
+        }
+
+        const data = await response.json();
+        console.log('[Artemis Host] ✅ Manifest received:', data);
+        setManifest(data);
+      } catch (error: any) {
+        console.error('[Artemis Host] ❌ Fatal error fetching manifest:', error);
+        // We don't set a global error here yet, but we stop loading
+        // setError(`Manifest fetch failed: ${error.message}`);
+      } finally {
+        setIsManifestLoading(false);
+      }
+    };
+
+    fetchManifest();
   }, [componentId, initialManifest]);
 
   // ── CSS Delivery ──────────────────────────────
@@ -221,6 +247,14 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
 
   // ── Component Loading ─────────────────────────
   useEffect(() => {
+    // CRITICAL: If manifest is still loading, do NOT proceed.
+    // This avoids the race condition where we try to render the code 
+    // before the dependencies are identified and preloaded.
+    if (isManifestLoading) {
+      console.log('[Artemis Host] Manifest is loading, skipping component extraction for now.');
+      return;
+    }
+
     setDynamicComponent(null);
     setError(null);
 
@@ -229,25 +263,36 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         let js = initialCode;
         if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
 
-        // Preload external dependencies from manifest
+        // Preload external dependencies from manifest.
+        // This is now resilient to a missing manifest.
         const deps: Record<string, any> = {};
         if (manifest?.dependencies) {
+           console.log(`[Artemis Host] Preloading ${Object.keys(manifest.dependencies).length} dependencies...`);
            const registry = (window as any).__artemis_registry__;
            const promises = Object.entries(manifest.dependencies).map(async ([importName, version]) => {
-              // Convert import name back to folder-friendly name (@scope/pkg -> @scope__pkg)
-              const safeName = (importName as string).replace(/\//g, '__');
-              const moduleUrl = `/api/modules/${safeName}@${version}/index.mjs`;
+              try {
+                // Convert import name back to folder-friendly name (@scope/pkg -> @scope__pkg)
+                const safeName = (importName as string).replace(/\//g, '__');
+                const moduleUrl = `/api/modules/${safeName}@${version}/index.mjs`;
 
-              if (!registry.has(moduleUrl)) {
-                 // Use new Function to bypass Next.js/Turbopack static analysis for runtime dynamic imports
-                 const loadModule = new Function('url', 'return import(url)');
-                 registry.set(moduleUrl, loadModule(moduleUrl));
+                if (!registry.has(moduleUrl)) {
+                   // Use new Function to bypass Next.js/Turbopack static analysis for runtime dynamic imports
+                   const loadModule = new Function('url', 'return import(url)');
+                   registry.set(moduleUrl, loadModule(moduleUrl));
+                }
+                
+                const mod = await registry.get(moduleUrl);
+                // Handle esbuild's { default: ... } wrapper for CJS modules (e.g., three)
+                deps[importName] = mod.default && Object.keys(mod).length === 1 ? mod.default : mod;
+                console.log(`[Artemis Host] ✅ Dependency '${importName}' loaded.`);
+              } catch (depError: any) {
+                console.error(`[Artemis Host] ❌ Failed to load dependency '${importName}':`, depError);
+                // Don't add to deps, let the component fail if it tries to use it.
               }
-              
-              const mod = await registry.get(moduleUrl);
-              deps[importName] = mod;
            });
            await Promise.all(promises);
+        } else {
+          console.log('[Artemis Host] No manifest or dependencies found, continuing without external deps.');
         }
 
         const component = extractComponentFromCode(js, React, deps);
@@ -257,7 +302,7 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         setError(err.message);
       }
     })();
-  }, [initialCode, componentId, manifest]);
+  }, [initialCode, componentId, manifest, isManifestLoading]);
 
   const contextValue = useMemo(() => ({ rootRef, theme, pluginId: componentId }), [theme, componentId]);
   const componentProps = useMemo(() => ({ ...props, ...restProps }), [props, restProps]);

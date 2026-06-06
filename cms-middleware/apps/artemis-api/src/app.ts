@@ -49,6 +49,7 @@ import { deliveryRouter } from './features/delivery/delivery.router.js';
 import { sidecarManager } from './features/backend-sidecar/sidecar-manager.js';
 import { abTestingRouter } from './routes/ab-testing.routes.js';
 import moduleRoutes from './routes/modules.routes.js';
+import { artemisCssRouter } from './routes/artemis-css.routes.js';
 import { externalModuleBuilderService } from './features/installation/external-module-builder.service.js';
 // Setup uncaught exception handlers
 setupUncaughtExceptionHandlers();
@@ -136,6 +137,7 @@ app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ab-tests', abTestingRouter);
 app.use('/api/ai/sessions', aiSessionRoutes);
+app.use('/api/artemis/css', artemisCssRouter);
 app.use('/api/modules', moduleRoutes);
 app.use('/e2e', e2eRouter);
 // Mock data endpoint for dynamic props (Phase 2)

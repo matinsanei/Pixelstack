@@ -118,10 +118,13 @@ export async function getBundledCode(
     const css = typeof transformResult === 'object'
       ? (transformResult as any).css
       : undefined;
+    const manifest = typeof transformResult === 'object'
+      ? (transformResult as any).manifest
+      : undefined;
 
-    await componentVaultService.store(pluginId, bundledCode, css);
+    await componentVaultService.store(pluginId, bundledCode, css, manifest);
     logger.info(
-      { pluginId, codeLength: bundledCode.length, hasCSS: !!css },
+      { pluginId, codeLength: bundledCode.length, hasCSS: !!css, hasManifest: !!manifest },
       "Component bundled and stored in vault",
     );
 

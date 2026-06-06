@@ -1,8 +1,12 @@
 import * as path from 'path';
+import * as os from 'os';
 import fs from 'fs-extra';
 import { execSync } from 'child_process';
+import { createRequire } from 'module';
 import * as esbuild from 'esbuild';
 import { logger } from '../../config/logger';
+
+const require = createRequire(import.meta.url);
 
 export class ExternalModuleBuilderService {
   private static instance: ExternalModuleBuilderService;
@@ -14,7 +18,7 @@ export class ExternalModuleBuilderService {
   private constructor() {
     this.vaultBase = path.resolve(process.cwd(), '.artemis');
     this.modulesDir = path.join(this.vaultBase, 'modules');
-    this.tempInstallDir = path.join(this.vaultBase, 'temp_install');
+    this.tempInstallDir = path.join(os.tmpdir(), 'artemis-builds');
     
     // Configurable Nexus Registry
     this.registryUrl = process.env.NPM_CONFIG_REGISTRY || 
@@ -132,7 +136,7 @@ export default { render };
       
       if (!fs.existsSync(path.join(installPath, 'node_modules', packageName))) {
         logger.info({ packageName, version, registry: this.registryUrl }, '[Module Builder] Installing package from Nexus');
-        execSync(`npm install ${packageName}@${version} --registry=${this.registryUrl} --no-save --no-package-lock`, {
+        execSync(`npm install ${packageName}@${version} --registry=${this.registryUrl} --no-save --no-package-lock --workspaces=false`, {
           cwd: installPath,
           stdio: 'pipe',
           env: { ...process.env, NPM_CONFIG_REGISTRY: this.registryUrl }
