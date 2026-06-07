@@ -11,11 +11,35 @@ import Autoplay from 'embla-carousel-autoplay';
  * =================================================================================
  * ART DIRECTION & IMAGE GUIDELINES for the Hero Slider
  * =================================================================================
- * ... (متن توضیحات شما بدون تغییر)
+ * This component handles drastically different aspect ratios, from vertical mobile
+ * (9:16) to ultra-wide desktop (4:1). To ensure images look great everywhere,
+ * we use a two-image strategy.
  *
- * 📌 ENTERPRISE NOTE: Image URLs are now fully resolved by the backend.
- * No client‑side Strapi URL helper is used. Progressive loading still works
- * with the already‑complete URLs.
+ * ---------------------------------------------------------------------------------
+ * 1. DESKTOP IMAGE (`desktopImage` field in Strapi)
+ * ---------------------------------------------------------------------------------
+ * - Purpose: A single master image for all tablet and desktop viewports.
+ * - MASTER DIMENSIONS: 3840 x 960 pixels (4:1 aspect ratio).
+ *
+ * - **THE SAFE ZONE (CRITICAL CONCEPT):**
+ *   The component uses `object-cover` to fill the container. This means on
+ *   narrower desktop screens (e.g., a 21:9 laptop), the 4:1 image is zoomed
+ *   in to fit the height, and the **SIDES ARE CROPPED**.
+ *
+ *   Therefore, all critical visual elements (e.g., faces, products, logos,
+ *   or any important focal point) MUST be placed within the **CENTRAL 1920px**
+ *   of the 3840px wide master image.
+ *
+ *   VISUAL MAP:
+ *   [ 960px (Bleed) | 1920px (SAFE ZONE) | 960px (Bleed) ]
+ *
+ * ---------------------------------------------------------------------------------
+ * 2. MOBILE IMAGE (`image` field in Strapi)
+ * ---------------------------------------------------------------------------------
+ * - Purpose: A dedicated, vertically-composed image for the best mobile experience.
+ * - RECOMMENDED DIMENSIONS: 1080 x 1920 pixels (9:16 aspect ratio).
+ * - This avoids awkward automatic cropping of the wide desktop image and allows
+ *   for a composition that perfectly fits mobile screens.
  * =================================================================================
  */
 
