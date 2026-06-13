@@ -149,9 +149,3 @@ export async function livenessCheck(
   res.status(200).send('Alive');
 }
 
-export default {
-  healthCheck,
-  detailedHealthCheck,
-  readinessCheck,
-  livenessCheck,
-};

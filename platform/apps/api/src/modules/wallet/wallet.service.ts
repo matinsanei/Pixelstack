@@ -34,7 +34,7 @@ export class WalletService {
   }
 
   // =============================================
-  async getTransaction(id: string, userId: string) {
+  async getTransaction(id: string, userId: string): Promise<any> {
     const wallet = await walletRepository.findByUserId(userId);
 
     if (!wallet) {

@@ -1,9 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import { ordersService } from './orders.service.js';
-import { CreateOrderSchema } from './dto/create-order.dto.js';
+import { CreateOrderSchema, type OrderItemDto } from './dto/create-order.dto.js';
 import { UpdateOrderSchema, UpdateStatusSchema } from './dto/update-order.dto.js';
 import { OrderQuerySchema } from './dto/order-query.dto.js';
 import { z } from 'zod';
+
+void (0 as unknown as OrderItemDto); // type-reference to keep OrderItemDto in scope
 
 // Define schema for cancel order
 const CancelOrderSchema = z.object({

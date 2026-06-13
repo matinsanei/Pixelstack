@@ -1,12 +1,11 @@
 // Path: apps/api/src/api/analytics.controller.js
 
-import { EventsRepository } from '../repositories/events.repository.js';
+import { eventsRepository } from '../repositories/events.repository.js';
 import { logger } from '../utils/logger.js';
-import { BadRequestError } from '../utils/customErrors.js';
+import { BadRequestError } from '../utils/ApiError.js';
 // ✅ 1. Import the new service we created
 import { updateUserInterestProfile } from '@ghaem-plastic/identity-logic/core/recommendation.service.js';
 
-const eventsRepo = new EventsRepository();
 
 
 /**
@@ -60,7 +59,7 @@ export const handleTrackEvents = async (req, res, next) => {
     }
 
     // Store events in the database
-    const inserted = await eventsRepo.bulkInsertEvents(eventsToInsert);
+    const inserted = await eventsRepository.bulkInsertEvents(eventsToInsert);
 
     logger.info(`Tracked ${eventsToInsert.length} event(s) for user ${userId || 'anonymous'}`);
     

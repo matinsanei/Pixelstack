@@ -4,12 +4,12 @@ import type { CreateAddressDto } from './dto/create-address.dto.js';
 import type { UpdateAddressDto } from './dto/update-address.dto.js';
 
 export class AddressesService {
-  async listAddresses(userId: string) {
+  async listAddresses(userId: string): Promise<any[]> {
     logger.info(`[Addresses] Listing addresses for user ${userId}`);
     return addressesRepository.findAllByUserId(userId);
   }
 
-  async getAddress(id: string, userId: string) {
+  async getAddress(id: string, userId: string): Promise<any> {
     const address = await addressesRepository.findByIdAndUserId(id, userId);
     if (!address) {
       const err: any = new Error('Address not found');

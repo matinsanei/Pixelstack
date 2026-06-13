@@ -130,19 +130,24 @@ export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
           .json(cachedData);
       }
       
-      // Cache miss - ادامه به handler
+            // Cache miss - ادامه به handler
+      // Cache miss - continue to handler
       logger.debug(`❌ Cache miss: ${cacheKey}`);
-      
-      // Override res.json برای capture کردن response
+
       const originalJson = res.json.bind(res);
-      
+
       res.json = function(data: any) {
-        // ذخیره در cache
         const cacheTTL = ttl || getSmartTTL(cacheKey, data);
-        
+        const responseTime = Date.now() - startTime;
+
+        // ⚡ headerها رو قبل از ارسال تنظیم کن
+        res.set('X-Cache', 'MISS')
+          .set('X-Cache-Key', cacheKey)
+          .set('X-Response-Time', `${responseTime}ms`);
+
+        // ⚡ ذخیره در کش (در پس‌زمینه، بدون await)
         multiTierSet(cacheKey, data, { l1TTL: cacheTTL, l2TTL: cacheTTL })
           .then(() => {
-            const responseTime = Date.now() - startTime;
             trackResponseTime(responseTime);
             logger.debug(`💾 Cached: ${cacheKey} (TTL: ${cacheTTL}s, ${responseTime}ms)`);
           })
@@ -150,14 +155,11 @@ export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
             trackCacheError();
             logger.error(`❌ Cache set failed for ${cacheKey}:`, err);
           });
-        
-        // ارسال response
-        return originalJson(data)
-          .set('X-Cache', 'MISS')
-          .set('X-Cache-Key', cacheKey)
-          .set('X-Response-Time', `${Date.now() - startTime}ms`);
+
+        // ⚡ حالا پاسخ اصلی رو بفرست (دیگه header set نمیکنیم)
+        return originalJson(data);
       };
-      
+
       next();
       
     } catch (error) {
@@ -277,11 +279,3 @@ export function rateLimitMiddleware(options: {
     }
   };
 }
-
-export default {
-  cacheMiddleware,
-  cacheBypassMiddleware,
-  cacheHeadersMiddleware,
-  invalidateCacheMiddleware,
-  rateLimitMiddleware,
-};

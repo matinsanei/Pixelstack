@@ -298,11 +298,3 @@ export async function swrMutate<T>(
     throw error;
   }
 }
-
-export default {
-  swrGet,
-  swrInvalidate,
-  swrInvalidatePattern,
-  swrPrefetch,
-  swrMutate,
-};

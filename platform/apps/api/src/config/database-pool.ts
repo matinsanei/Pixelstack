@@ -7,6 +7,7 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { logger } from '../utils/logger.js';
 import * as schema from '../db/schema.js';
+import { updateDbPoolMetrics } from '../services/metrics.service.js';
 
 // ✅ Primary Pool (Write Operations)
 export const primaryPool = new Pool({
@@ -186,6 +187,12 @@ export async function checkAllPoolsHealth() {
   // Check primary
   try {
     const result = await primaryPool.query('SELECT NOW()');
+    // Report pool metrics to Prometheus
+    updateDbPoolMetrics(
+      primaryPool.totalCount - primaryPool.idleCount,
+      primaryPool.idleCount,
+      primaryPool.waitingCount,
+    );
     checks.push({
       type: 'primary',
       healthy: true,
@@ -193,7 +200,7 @@ export async function checkAllPoolsHealth() {
       poolSize: primaryPool.totalCount,
       idleConnections: primaryPool.idleCount,
     });
-  }catch (error: unknown) {
+  } catch (error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
 
   checks.push({

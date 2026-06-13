@@ -268,13 +268,3 @@ setInterval(() => {
   const stats = getCacheStats();
   logger.info('📊 Cache Stats:', stats);
 }, 60000); // Every minute
-
-export default {
-  multiTierGet,
-  multiTierSet,
-  multiTierDelete,
-  multiTierInvalidate,
-  multiTierClear,
-  getCacheStats,
-  resetCacheStats,
-};

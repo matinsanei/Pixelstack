@@ -148,4 +148,4 @@ export async function getRedisStats() {
   }
 }
 
-export default redisClient;
+// redisClient is already the named export — use that directly

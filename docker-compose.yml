@@ -880,6 +880,10 @@ services:
       # ✅ Postgres read: route directly to replica (no PgBouncer needed for reads)
       - DB_REPLICA_HOST=postgres-replica-1
       - DB_REPLICA_PORT=5432
+      # ✅ Compatibility with database-pool.ts
+      - DB_PRIMARY_HOST=pgbouncer
+      - DB_PRIMARY_PORT=5432
+      - DB_REPLICA_HOSTS=postgres-replica-1
       - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://unpkg.com/knip@latest/schema.json",
+  "entry": [
+    "src/app.ts",
+    "src/instrumentation.ts",
+    "src/scripts/cache-warmer.ts",
+    "ecosystem.config.js"
+  ],
+  "project": ["src/**/*.{ts,js}"],
+  "ignoreExportsUsedInFile": true,
+  "ignore": [
+    "src/middleware/cache.middleware.ts",
+    "src/middleware/rate-limiter.middleware.ts",
+    "src/middlewares/validate.middleware.ts",
+    "src/services/metrics.service.ts",
+    "src/services/cache-invalidation.service.ts",
+    "src/services/multi-tier-cache.service.ts",
+    "src/services/swr-cache.service.ts",
+    "src/services/query-cache.service.ts",
+    "src/services/http-client.service.ts",
+    "src/config/database-pool.ts",
+    "src/config/drizzle.ts",
+    "src/utils/ApiError.ts",
+    "src/data/admin/customer.data.js",
+    "src/modules/addresses/interfaces/address.interface.ts",
+    "src/modules/tickets/interfaces/ticket.interface.ts",
+    "src/modules/wallet/interfaces/wallet.interface.ts"
+  ]
+}

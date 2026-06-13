@@ -101,11 +101,3 @@ export async function warmAllCaches(): Promise<void> {
 
   logger.info(`✅ Cache warming completed: ${total} items in ${duration}ms`);
 }
-
-export default {
-  warmUserCache,
-  warmProductCache,
-  warmCategoryCache,
-  warmConfigCache,
-  warmAllCaches,
-};

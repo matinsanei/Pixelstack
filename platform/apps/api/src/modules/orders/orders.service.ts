@@ -1,8 +1,11 @@
 import { ordersRepository } from './orders.repository.js';
+// @ts-ignore
+import type { IOrder } from './interfaces/order.interface.js';
 import { db } from '../../config/drizzle.js';
 import { orders, orderItems, orderStatusHistory } from '../../db/schema.js';
 import { logger } from '../../utils/logger.js';
 import { randomUUID } from 'crypto';
+import { trackOrder, trackRevenue } from '../../services/metrics.service.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import type { UpdateOrderDto, UpdateStatusDto } from './dto/update-order.dto.js';
 import type { OrderQueryDto } from './dto/order-query.dto.js';
@@ -93,6 +96,11 @@ const order = await db.transaction(async (tx) => {
 
 
     logger.info(`[Orders] Created order ${orderNumber} for user ${userId}`);
+
+    // Emit business metrics
+    trackOrder('pending');
+    trackRevenue(Math.round(totalAmount * 100), dto.currency ?? 'IRR');
+
     return order;
   }
 

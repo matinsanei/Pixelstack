@@ -318,17 +318,3 @@ export async function invalidateIf(
     return false;
   }
 }
-
-export default {
-  invalidateImmediate,
-  invalidatePattern,
-  invalidateWithDependencies,
-  invalidateByTag,
-  addCacheTag,
-  getSmartTTL,
-  updateTTLConfig,
-  subscribeToInvalidationEvents,
-  invalidateBatch,
-  scheduleInvalidation,
-  invalidateIf,
-};

@@ -33,19 +33,3 @@ export {
   completeUserProfile,
   initiateAuthProcess,
 };
-
-export default {
-  registerWithEmailPassword,
-  registerWithPhone,
-  loginWithEmailPassword,
-  loginWithPhonePassword,
-  findOrCreateUserByGoogle,
-  createSession,
-  findUserByValidSession,
-  findUserById,
-  findUserByEmailOrPhone,
-  activateUserAccount,
-  isTrustedDevice,
-  completeUserProfile,
-  initiateAuthProcess,
-};

@@ -2,7 +2,7 @@
 import { getProductForSeo } from '../services/seo.service.js'; // جایگزین GraphQL
 import { logger } from '../utils/logger.js';
 import redisClient from '../config/redis.js';
-import { NotFoundError, BadRequestError } from '../utils/customErrors.js';
+import { NotFoundError, BadRequestError } from '../utils/ApiError.js';
 
 export const handleGetStructuredData = async (req, res, next) => {
   try {

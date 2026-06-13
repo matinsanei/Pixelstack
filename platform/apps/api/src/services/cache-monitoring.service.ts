@@ -314,14 +314,3 @@ export function resetMetrics(): void {
   cacheErrors = 0;
   logger.info('✅ Cache metrics reset');
 }
-
-export default {
-  trackResponseTime,
-  trackCacheError,
-  getCacheMetrics,
-  getCacheHealth,
-  getTopCacheKeys,
-  getPrometheusMetrics,
-  startMetricsLogging,
-  resetMetrics,
-};

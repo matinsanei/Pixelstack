@@ -1,5 +1,11 @@
 import { Redis as RedisClient } from 'ioredis';
 import NodeCache from 'node-cache';
+import {
+  updateCacheHitRate,
+  trackCacheOperation,
+  trackError,
+  updateRedisConnectionStatus,
+} from './metrics.service.js';
 
 // ===============================================
 // Multi-Tier Caching Service
@@ -80,6 +86,7 @@ export const redisClient = new RedisClient(sentinelConfig);
 // Event handlers
 redisClient.on('connect', () => {
   console.log('✅ [Redis] Connected to Redis Sentinel cluster');
+  updateRedisConnectionStatus('master', true);
 });
 
 redisClient.on('ready', () => {
@@ -89,10 +96,13 @@ redisClient.on('ready', () => {
 // --- FIX: Added type annotation for 'err' ---
 redisClient.on('error', (err: Error) => {
   console.error('❌ [Redis] Redis Sentinel error:', err.message);
+  updateRedisConnectionStatus('master', false);
+  trackError('cache', 'error', err);
 });
 
 redisClient.on('close', () => {
   console.log('⚠️  [Redis] Redis Sentinel connection closed');
+  updateRedisConnectionStatus('master', false);
 });
 
 redisClient.on('reconnecting', () => {
@@ -126,6 +136,8 @@ export class CacheService {
     const memCached = memoryCache.get<T>(key);
     if (memCached !== undefined) {
       console.log(`[Cache] L1 HIT: ${key}`);
+      updateCacheHitRate(true);
+      trackCacheOperation('get', 'hit');
       return memCached;
     }
 
@@ -134,18 +146,20 @@ export class CacheService {
       const redisCached = await redisReplicaClient.get(key);
       if (redisCached) {
         console.log(`[Cache] L2 HIT: ${key}`);
+        updateCacheHitRate(true);
+        trackCacheOperation('get', 'hit');
         const parsed = JSON.parse(redisCached) as T;
-        
-        // Populate L1 cache
         memoryCache.set(key, parsed);
-        
         return parsed;
       }
     } catch (error) {
       console.error(`[Cache] L2 ERROR: ${key}`, error);
+      trackError('cache', 'error', error as Error);
     }
 
     console.log(`[Cache] MISS: ${key}`);
+    updateCacheHitRate(false);
+    trackCacheOperation('get', 'miss');
     return null;
   }
 
@@ -154,32 +168,25 @@ export class CacheService {
    */
   async set<T>(key: string, value: T, ttl: number = 600): Promise<void> {
     try {
-      // L1: Set in memory cache (shorter TTL)
-      const memTTL = Math.min(ttl, 60); // Max 1 minute in memory
+      const memTTL = Math.min(ttl, 60);
       memoryCache.set(key, value, memTTL);
-
-      // L2: Set in Redis
       await redisClient.setex(key, ttl, JSON.stringify(value));
-      
+      trackCacheOperation('set', 'success');
       console.log(`[Cache] SET: ${key} (TTL: ${ttl}s)`);
     } catch (error) {
+      trackError('cache', 'error', error as Error);
       console.error(`[Cache] SET ERROR: ${key}`, error);
     }
   }
 
-  /**
-   * Delete from cache (L1 + L2)
-   */
   async del(key: string): Promise<void> {
     try {
-      // L1: Delete from memory
       memoryCache.del(key);
-
-      // L2: Delete from Redis
       await redisClient.del(key);
-      
+      trackCacheOperation('del', 'success');
       console.log(`[Cache] DEL: ${key}`);
     } catch (error) {
+      trackError('cache', 'error', error as Error);
       console.error(`[Cache] DEL ERROR: ${key}`, error);
     }
   }
