@@ -216,159 +216,379 @@ router.get('/dashboard', async (_req: Request, res: Response, _next: NextFunctio
 
 
     const html = `
-<!DOCTYPE html>
-<html lang="en">
+    <!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cache Monitoring Dashboard</title>
+    <title>Cache Control Center – PixelStack Enterprise</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f5f5f5; padding: 20px; }
-        .container { max-width: 1200px; margin: 0 auto; }
-        h1 { color: #333; margin-bottom: 30px; text-align: center; }
-        .status { padding: 20px; background: ${health.healthy ? '#4CAF50' : '#f44336'}; color: white; border-radius: 8px; margin-bottom: 20px; text-align: center; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 20px; }
-        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .card h2 { color: #555; font-size: 18px; margin-bottom: 15px; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; }
-        .metric { display: flex; justify-content: space-between; margin-bottom: 10px; padding: 10px; background: #f9f9f9; border-radius: 4px; }
-        .metric-label { color: #666; }
-        .metric-value { font-weight: bold; color: #333; }
-        .progress-bar { height: 30px; background: #e0e0e0; border-radius: 15px; overflow: hidden; margin-top: 10px; }
-        .progress-fill { height: 100%; background: linear-gradient(90deg, #4CAF50, #8BC34A); display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; transition: width 0.3s; }
-        .issues { background: #fff3cd; border: 1px solid #ffecb5; padding: 15px; border-radius: 4px; margin-top: 10px; color: #856404;}
-        .issues ul { margin-left: 20px; }
-        .refresh { position: fixed; bottom: 20px; right: 20px; background: #4CAF50; color: white; border: none; padding: 15px 30px; border-radius: 25px; cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
-        .refresh:hover { background: #45a049; }
+        /* ---------- Design Tokens ---------- */
+        :root {
+            --bg-primary: #0e1017;
+            --bg-card: #161822;
+            --border: rgba(255, 255, 255, 0.06);
+            --text-primary: #eef2f5;
+            --text-secondary: #a0a8b8;
+            --accent: #6c5ce7;
+            --success: #00c853;
+            --warn: #ffc400;
+            --danger: #ff1744;
+            --radius-lg: 18px;
+            --radius-md: 14px;
+            --radius-sm: 10px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            padding: 32px 24px;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            -webkit-font-smoothing: antialiased;
+            letter-spacing: -0.01em;
+        }
+
+        .dashboard {
+            width: 100%;
+            max-width: 1380px;
+        }
+
+        /* ---------- Header ---------- */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 36px;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            font-weight: 650;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, #c4b5fd, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .header h1 .icon {
+            width: 48px;
+            height: 48px;
+            background: rgba(124, 92, 252, 0.12);
+            border: 1px solid rgba(124, 92, 252, 0.2);
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #a78bfa;
+            font-size: 24px;
+            -webkit-text-fill-color: #a78bfa;
+        }
+
+        .live-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-card);
+            padding: 8px 18px;
+            border-radius: 30px;
+            border: 1px solid var(--border);
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+        .live-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 12px rgba(0, 200, 83, 0.6);
+            animation: pulse 1.8s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        /* ---------- Status Bar ---------- */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 18px 28px;
+            margin-bottom: 28px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+        }
+        .status-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 16px rgba(0, 200, 83, 0.5);
+        }
+        .issues-list {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--warn);
+            font-size: 14px;
+        }
+
+        /* ---------- Grid ---------- */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 22px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            backdrop-filter: blur(8px);
+            transition: all 0.25s ease;
+        }
+        .card:hover {
+            border-color: rgba(124, 92, 252, 0.35);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            font-weight: 650;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 14px;
+        }
+        .card-header svg { width: 20px; height: 20px; color: var(--accent); }
+
+        /* ---------- Metrics ---------- */
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            font-size: 14px;
+        }
+        .metric-label {
+            color: var(--text-secondary);
+            font-weight: 450;
+        }
+        .metric-value {
+            font-weight: 650;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+        }
+
+        .progress {
+            height: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 8px;
+            margin: -6px 0 18px 0;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            border-radius: 8px;
+            background: linear-gradient(90deg, #6c5ce7, #a78bfa);
+            width: 0%;
+            transition: width 0.4s ease;
+        }
+
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 6px 12px;
+            border-radius: 30px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-right: 6px;
+            margin-bottom: 8px;
+        }
+
+        /* ---------- Refresh Button ---------- */
+        .fab {
+            position: fixed;
+            bottom: 32px;
+            right: 32px;
+            width: 56px;
+            height: 56px;
+            border-radius: 28px;
+            background: var(--accent);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 28px rgba(108, 92, 231, 0.45);
+            cursor: pointer;
+            border: none;
+            transition: transform 0.2s, box-shadow 0.2s;
+            z-index: 10;
+        }
+        .fab:hover {
+            transform: scale(1.08);
+            box-shadow: 0 14px 38px rgba(108, 92, 231, 0.6);
+        }
+        .fab svg { width: 28px; height: 28px; }
+
+        /* ---------- Responsive ---------- */
+        @media (max-width: 640px) {
+            body { padding: 20px 14px; }
+            .header h1 { font-size: 1.6rem; }
+        }
     </style>
     <script>
-        // Auto refresh every 10 seconds
-        setTimeout(() => window.location.reload(), 10000);
+        setTimeout(() => window.location.reload(), 12000); // 12s refresh
     </script>
 </head>
 <body>
-    <div class="container">
-        <h1>🚀 Cache Monitoring Dashboard</h1>
-        
-        <div class="status">
-            <h2>${health.healthy ? '✅ All Systems Operational' : '⚠️ Issues Detected'}</h2>
-            ${health.issues && health.issues.length > 0 ? `<div class="issues"><ul>${health.issues.map((i: string) => `<li>${i}</li>`).join('')}</ul></div>` : ''}
+    <div class="dashboard">
+        <!-- Header -->
+        <div class="header">
+            <h1>
+                <span class="icon">
+                    <!-- Sliders/Cache icon (simple SVG) -->
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                </span>
+                Cache Control Center
+            </h1>
+            <div class="live-badge">
+                <span class="live-dot"></span> LIVE
+            </div>
         </div>
-        
+
+        <!-- Status Bar -->
+        <div class="status-bar">
+            <div class="status-indicator">
+                <span class="status-dot"></span>
+                ${health.healthy ? 'All Systems Operational' : 'Degraded Performance'}
+            </div>
+            ${health.issues && health.issues.length > 0 ? `
+            <div class="issues-list">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                ${health.issues.join(', ')}
+            </div>` : ''}
+        </div>
+
+        <!-- Cards Grid -->
         <div class="grid">
+            <!-- Hit Rates Card -->
             <div class="card">
-                <h2>📊 Hit Rates</h2>
-                <div class="metric">
-                    <span class="metric-label">L1 Cache (Memory)</span>
-                    <span class="metric-value">${l1HitRate.toFixed(2)}%</span>
+                <div class="card-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    Hit Rates
                 </div>
-                <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${l1HitRate}%">${l1HitRate.toFixed(1)}%</div>
+                <div class="metric-row">
+                    <span class="metric-label">L1 Memory</span>
+                    <span class="metric-value">${l1HitRate.toFixed(1)}%</span>
                 </div>
-                
-                <div class="metric" style="margin-top: 15px;">
-                    <span class="metric-label">L2 Cache (Redis)</span>
-                    <span class="metric-value">${l2HitRate.toFixed(2)}%</span>
+                <div class="progress"><div class="progress-fill" style="width: ${l1HitRate}%"></div></div>
+                <div class="metric-row">
+                    <span class="metric-label">L2 Redis</span>
+                    <span class="metric-value">${l2HitRate.toFixed(1)}%</span>
                 </div>
-                <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${l2HitRate}%">${l2HitRate.toFixed(1)}%</div>
+                <div class="progress"><div class="progress-fill" style="width: ${l2HitRate}%"></div></div>
+                <div class="metric-row">
+                    <span class="metric-label">Overall</span>
+                    <span class="metric-value">${overallHitRate.toFixed(1)}%</span>
                 </div>
-                
-                <div class="metric" style="margin-top: 15px;">
-                    <span class="metric-label">Overall Hit Rate</span>
-                    <span class="metric-value">${overallHitRate.toFixed(2)}%</span>
-                </div>
-                <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${overallHitRate}%">${overallHitRate.toFixed(1)}%</div>
-                </div>
+                <div class="progress"><div class="progress-fill" style="width: ${overallHitRate}%"></div></div>
             </div>
-            
+
+            <!-- Request Stats -->
             <div class="card">
-                <h2>📈 Request Stats</h2>
-                <div class="metric">
-                    <span class="metric-label">Total Requests</span>
-                    <span class="metric-value">${totalRequests.toLocaleString()}</span>
+                <div class="card-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/><path d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/></svg>
+                    Traffic
                 </div>
-                <div class="metric">
-                    <span class="metric-label">Total Hits</span>
-                    <span class="metric-value">${totalHits.toLocaleString()}</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-label">Total Misses</span>
-                    <span class="metric-value">${totalMisses.toLocaleString()}</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-label">Cache Errors</span>
-                    <span class="metric-value">${cacheErrors}</span>
-                </div>
+                <div class="metric-row"><span class="metric-label">Total Requests</span><span class="metric-value">${totalRequests.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Hits</span><span class="metric-value" style="color: var(--success)">${totalHits.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Misses</span><span class="metric-value" style="color: var(--danger)">${totalMisses.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Errors</span><span class="metric-value">${cacheErrors}</span></div>
             </div>
-            
+
+            <!-- Performance -->
             <div class="card">
-                <h2>⚡ Performance</h2>
-                <div class="metric">
-                    <span class="metric-label">Avg Response Time</span>
-                    <span class="metric-value">${avgResponseTime.toFixed(2)} ms</span>
+                <div class="card-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Latency
                 </div>
-                <div class="metric">
-                    <span class="metric-label">P95 Response Time</span>
-                    <span class="metric-value">${p95ResponseTime.toFixed(2)} ms</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-label">P99 Response Time</span>
-                    <span class="metric-value">${p99ResponseTime.toFixed(2)} ms</span>
-                </div>
+                <div class="metric-row"><span class="metric-label">Avg</span><span class="metric-value">${avgResponseTime.toFixed(2)} ms</span></div>
+                <div class="metric-row"><span class="metric-label">p95</span><span class="metric-value">${p95ResponseTime.toFixed(2)} ms</span></div>
+                <div class="metric-row"><span class="metric-label">p99</span><span class="metric-value">${p99ResponseTime.toFixed(2)} ms</span></div>
             </div>
-            
+
+            <!-- Redis Stats -->
             <div class="card">
-                <h2>🔴 Redis Stats</h2>
-                <div class="metric">
-                    <span class="metric-label">Memory Used</span>
-                    <span class="metric-value">${redisMemoryUsed}</span>
+                <div class="card-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                    Redis
                 </div>
-                <div class="metric">
-                    <span class="metric-label">Connections</span>
-                    <span class="metric-value">${redisConnections}</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-label">Total Keys</span>
-                    <span class="metric-value">${redisKeys.toLocaleString()}</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-label">Evictions</span>
-                    <span class="metric-value">${redisEvictions}</span>
-                </div>
+                <div class="metric-row"><span class="metric-label">Memory</span><span class="metric-value">${redisMemoryUsed}</span></div>
+                <div class="metric-row"><span class="metric-label">Connections</span><span class="metric-value">${redisConnections}</span></div>
+                <div class="metric-row"><span class="metric-label">Keys</span><span class="metric-value">${redisKeys.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Evictions</span><span class="metric-value">${redisEvictions}</span></div>
             </div>
-            
+
+            <!-- L1 Details -->
             <div class="card">
-                <h2>💾 L1 Cache (Memory)</h2>
-                <div class="metric">
-                    <span class="metric-label">Items</span>
-                    <span class="metric-value">${l1Size.toLocaleString()}</span>
+                <div class="card-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    L1 Memory
                 </div>
-                <div class="metric">
-                    <span class="metric-label">Hits</span>
-                    <span class="metric-value">${l1Hits.toLocaleString()}</span>
-                </div>
-                <div class="metric">
-                    <span class="metric-label">Misses</span>
-                    <span class="metric-value">${l1Misses.toLocaleString()}</span>
-                </div>
+                <div class="metric-row"><span class="metric-label">Items</span><span class="metric-value">${l1Size.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Hits</span><span class="metric-value">${l1Hits.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Misses</span><span class="metric-value">${l1Misses.toLocaleString()}</span></div>
             </div>
-            
+
+            <!-- L2 Details -->
             <div class="card">
-                <h2>🔴 L2 Cache (Redis)</h2>
-                <div class="metric">
-                    <span class="metric-label">Hits</span>
-                    <span class="metric-value">${l2Hits.toLocaleString()}</span>
+                <div class="card-header">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+                    L2 Redis
                 </div>
-                <div class="metric">
-                    <span class="metric-label">Misses</span>
-                    <span class="metric-value">${l2Misses.toLocaleString()}</span>
-                </div>
+                <div class="metric-row"><span class="metric-label">Hits</span><span class="metric-value">${l2Hits.toLocaleString()}</span></div>
+                <div class="metric-row"><span class="metric-label">Misses</span><span class="metric-value">${l2Misses.toLocaleString()}</span></div>
             </div>
         </div>
-        
-        <button class="refresh" onclick="window.location.reload()">🔄 Refresh Now</button>
+
+        <!-- Refresh Button -->
+        <button class="fab" onclick="window.location.reload()" title="Refresh now">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+        </button>
     </div>
 </body>
 </html>
