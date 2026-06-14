@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "@/core/providers/AuthContext";
 
 interface Session {
-  id?: string | number;        // ✅ id might be missing
+  id?: string | number;
   lastUsedAt: string | number | Date;
   ipAddress: string;
   userAgent: string;
@@ -39,7 +39,7 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
   );
 
   const handleRevokeSession = async (sessionId: string | number) => {
-    if (sessionId == null) return;   // ✅ guard against missing id
+    if (sessionId == null) return;
     setRevoking(sessionId.toString());
     try {
       const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
@@ -92,23 +92,27 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
 
   return (
     <>
-      <section
-        className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6 opacity-0 animate-fade-in-up hover:shadow-2xl transition-shadow duration-300"
-      >
-        <h3 className="text-xl font-bold mb-4 bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
-          Security & Recent Activity
-        </h3>
+      {/* Main Security Section */}
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
+        <div className="flex justify-between items-start mb-6">
+          <div>
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white">Security & Recent Activity</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Monitor your account activity and manage sessions</p>
+          </div>
+        </div>
+
         <input
           type="text"
-          placeholder="Search by IP or device"
-          className="w-full mb-6 px-4 py-3 bg-gray-50/50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500"
+          placeholder="Search by IP or device..."
+          className="w-full mb-6 px-4 py-3 bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 outline-none"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <div className="overflow-x-auto rounded-2xl border border-gray-200/50 dark:border-gray-700/50">
+
+        <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-white/5">
           <table className="min-w-full text-sm">
             <thead>
-              <tr className="bg-gradient-to-r from-primary-50 to-blue-50 dark:from-primary-950/50 dark:to-blue-950/50">
+              <tr className="bg-gray-50 dark:bg-[#2a2a30]">
                 <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">Date</th>
                 <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">Time</th>
                 <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">IP</th>
@@ -117,79 +121,84 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
               </tr>
             </thead>
             <tbody>
-              {filteredActivities.map((act, idx) => (
-                <tr 
-                  key={act.id ?? `${act.ipAddress}-${idx}`}
-                  className="border-b border-gray-100 dark:border-gray-700/50 hover:bg-primary-50/30 dark:hover:bg-primary-950/20 transition-colors opacity-0 animate-fade-in"
-                  style={{ animationDelay: `${idx * 50}ms` }}
-                >
-                  <td className="p-4 text-gray-700 dark:text-gray-300">
-                    {new Date(act.lastUsedAt).toLocaleDateString('en-US')}
-                  </td>
-                  <td className="p-4 text-gray-700 dark:text-gray-300">
-                    {new Date(act.lastUsedAt).toLocaleTimeString('en-US')}
-                  </td>
-                  <td className="p-4 font-mono text-sm text-gray-600 dark:text-gray-400">{act.ipAddress}</td>
-                  <td className="p-4 text-gray-600 dark:text-gray-400 text-xs truncate max-w-xs">
-                    {act.userAgent}
-                    {act.isCurrent && (
-                      <span className="ml-2 px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded text-xs">
-                        Current
-                      </span>
-                    )}
-                  </td>
-                  <td className="p-4">
-                    {!act.isCurrent && act.id != null && (   //  only if id exists
-                      <button
-                        onClick={() => handleRevokeSession(act.id!)}
-                        disabled={revoking === act.id!.toString()}
-                        className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 text-xs font-medium disabled:opacity-50"
-                      >
-                        {revoking === act.id!.toString() ? 'Revoking...' : 'Revoke'}
-                      </button>
-                    )}
+              {filteredActivities.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-gray-500 dark:text-gray-400">
+                    <Icon name="Search" className="w-8 h-8 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
+                    <p>No sessions found</p>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredActivities.map((act, idx) => (
+                  <tr 
+                    key={act.id ?? `${act.ipAddress}-${idx}`}
+                    className="border-b border-gray-100 dark:border-white/5 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    <td className="p-4 text-gray-700 dark:text-gray-300">
+                      {new Date(act.lastUsedAt).toLocaleDateString('en-US')}
+                    </td>
+                    <td className="p-4 text-gray-700 dark:text-gray-300">
+                      {new Date(act.lastUsedAt).toLocaleTimeString('en-US')}
+                    </td>
+                    <td className="p-4 font-mono text-sm text-gray-600 dark:text-gray-400">{act.ipAddress}</td>
+                    <td className="p-4 text-gray-600 dark:text-gray-400 text-xs truncate max-w-xs">
+                      {act.userAgent}
+                      {act.isCurrent && (
+                        <span className="ml-2 px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full text-xs border border-purple-200 dark:border-purple-900/30">
+                          Current
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-4">
+                      {!act.isCurrent && act.id != null && (
+                        <button
+                          onClick={() => handleRevokeSession(act.id!)}
+                          disabled={revoking === act.id!.toString()}
+                          className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 text-xs font-medium disabled:opacity-50 hover:underline transition-all"
+                        >
+                          {revoking === act.id!.toString() ? 'Revoking...' : 'Revoke'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
+
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button 
-            size="sm" 
-            variant="secondary"
+          <button 
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
             onClick={() => setShowDevicesModal(!showDevicesModal)}
           >
-            <Icon name="Monitor" className="w-4 h-4 mr-2" />
+            <Icon name="Monitor" className="w-4 h-4" />
             {showDevicesModal ? "Hide Devices" : "Manage Active Devices"}
-          </Button>
-          <Button 
-            size="sm" 
-            variant="secondary"
+          </button>
+          <button 
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
             onClick={() => setShowPermissionsModal(!showPermissionsModal)}
           >
-            <Icon name="Shield" className="w-4 h-4 mr-2" />
+            <Icon name="Shield" className="w-4 h-4" />
             {showPermissionsModal ? "Hide Permissions" : "View Permissions"}
-          </Button>
+          </button>
         </div>
-      </section>
+      </div>
 
       {/* Manage Devices Section - Inline */}
       {showDevicesModal && (
-        <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6">
-          <h3 className="text-xl font-bold mb-4 bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
-            Active Devices
-          </h3>
+        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Active Devices</h3>
           
-          <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
             You have {sessions.length} active session(s). You can revoke access from any device.
           </p>
 
           <div className="space-y-3">
             {sessions.map((session) => (
               <div
-                key={session.id ?? session.ipAddress}   // ✅ fallback key
-                className="p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600"
+                key={session.id ?? session.ipAddress}
+                className="p-4 bg-gray-50 dark:bg-[#2a2a30] rounded-xl border border-gray-200 dark:border-white/5"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
@@ -198,7 +207,7 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                         {session.userAgent?.includes('Mobile') ? 'Mobile Device' : 'Desktop'}
                       </span>
                       {session.isCurrent && (
-                        <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded text-xs font-medium">
+                        <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full text-xs font-medium border border-purple-200 dark:border-purple-900/30">
                           Current
                         </span>
                       )}
@@ -210,7 +219,7 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                       Last active: {new Date(session.lastUsedAt).toLocaleString('en-US')}
                     </p>
                   </div>
-                  {!session.isCurrent && session.id != null && (   //  guard
+                  {!session.isCurrent && session.id != null && (
                     <button
                       onClick={() => handleRevokeSession(session.id!)}
                       disabled={revoking === session.id!.toString()}
@@ -226,28 +235,26 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
             {sessions.length > 1 && (
               <button
                 onClick={handleRevokeAllSessions}
-                className="w-full mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
+                className="w-full mt-4 px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white text-sm font-medium rounded-xl transition-colors shadow-lg shadow-red-500/30 hover:shadow-red-500/40"
               >
                 Revoke All Other Sessions
               </button>
             )}
           </div>
-        </section>
+        </div>
       )}
 
       {/* Permissions Section - Inline */}
       {showPermissionsModal && (
-        <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6">
-          <h3 className="text-xl font-bold mb-4 bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
-            Account Permissions
-          </h3>
+        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Account Permissions</h3>
 
           <div className="space-y-4">
-            <div className="flex items-start gap-3 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
-              <Icon name="CheckCircle" className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5 flex-shrink-0" />
+            <div className="flex items-start gap-3 p-3 bg-purple-50 dark:bg-purple-900/20 rounded-xl border border-purple-200 dark:border-purple-900/30">
+              <Icon name="CheckCircle" className="w-5 h-5 text-purple-600 dark:text-purple-400 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-medium text-green-900 dark:text-green-100 text-sm">Full Account Access</p>
-                <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                <p className="font-medium text-purple-900 dark:text-purple-100 text-sm">Full Account Access</p>
+                <p className="text-xs text-purple-700 dark:text-purple-300 mt-1">
                   You have full access to all account features
                 </p>
               </div>
@@ -259,16 +266,16 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                 {['View Orders', 'Manage Addresses', 'Create Tickets', 'Manage Wallet', 'Update Profile'].map((perm) => (
                   <div 
                     key={perm} 
-                    className="flex items-center gap-2 p-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg"
+                    className="flex items-center gap-2 p-2 bg-gray-50 dark:bg-[#2a2a30] rounded-lg"
                   >
-                    <Icon name="Check" className="w-4 h-4 text-green-600 dark:text-green-400" />
+                    <Icon name="Check" className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                     <span className="text-sm text-gray-700 dark:text-gray-300">{perm}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-        </section>
+        </div>
       )}
     </>
   );

@@ -1,16 +1,11 @@
-// src/app/dashboard/dashboard-client.tsx
-
 "use client";
 
 import React, { useState, useCallback, useMemo } from "react";
 import { Toaster, toast } from "react-hot-toast";
-
-// Import real client tools
 import { useAuth } from "@/core/providers/AuthContext";
 import api from "@/services/api";
 import type { Profile, DashboardData } from "@/shared/types";
 
-// Import all child components (tabs)
 import UserOverview from "./components/UserOverview";
 import ContactAuth from "./components/ContactAuth";
 import Icon from "@/shared/ui/AppIcon";
@@ -22,7 +17,6 @@ import UserOrders from "./components/UserOrders";
 import UserWallet from "./components/UserWallet";
 import MobileFooter from "@/shared/layout/mobilefooter";
 
-// Tab list
 const tabs = [
     { id: "overview", label: "Profile", icon: "User", component: UserOverview },
     { id: "orders", label: "Orders", icon: "ShoppingBag", component: UserOrders },
@@ -42,22 +36,15 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   const [activeTab, setActiveTab] = useState("overview");
   const [dashboardData, setDashboardData] = useState<DashboardData>(initialData);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  // Use a deterministic initial value for SSR to avoid hydration mismatch.
-  // We'll update the real window width in an effect after mount.
   const [windowWidth, setWindowWidth] = useState<number>(1024);
   const [isMounted, setIsMounted] = React.useState(false);
 
-  // Set mounted state after hydration
   React.useEffect(() => {
     setIsMounted(true);
     setWindowWidth(window.innerWidth);
   }, []);
 
-  // Prevent background scroll when sidebar is open (mobile)
   React.useEffect(() => {
-    // Avoid using position:fixed on body (can cause layout/blur gaps).
-    // Use overflow hidden on the root element to prevent background scroll
-    // and preserve the page scroll position.
     if (isMobileMenuOpen && windowWidth < 768) {
       document.documentElement.style.overflow = "hidden";
     } else {
@@ -68,64 +55,47 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     };
   }, [isMobileMenuOpen, windowWidth]);
 
-  // Get updateUser function from global context for synchronization
   const { updateUser } = useAuth();
 
-  // Implement real handleUpdate function to send changes to server
   const handleUpdate = useCallback(async (updatedProfileData: Partial<Profile>): Promise<boolean> => {
     const toastId = toast.loading("Saving changes...");
-
     try {
-      // Send PATCH request to server with new data
       const response = await api.patch('/me/settings', updatedProfileData);
       const newProfile: Profile = response.data.settings;
-
-      // Update local dashboard component state
       setDashboardData(prev => ({ ...prev, profile: newProfile }));
-
-      // Update global state in AuthContext (for header and other sections)
       updateUser(newProfile);
-
       toast.success("Changes saved successfully!", { id: toastId });
       return true;
-
     } catch (error) {
       console.error("Failed to update settings:", error);
       toast.error("Error saving changes.", { id: toastId });
       return false;
     }
-  }, [updateUser]); // Dependency on updateUser
+  }, [updateUser]);
 
   const ActiveComponent = tabs.find((tab) => tab.id === activeTab)?.component;
 
-  // Prepare data for child components
-  // SecurityActivity component expects id while our API returns _id.
   const sessionsForComponent = useMemo(() => {
     return (dashboardData.sessions || []).map(session => ({
       ...session,
-      id: session._id, // Convert _id to id
+      id: session._id,
     }));
   }, [dashboardData.sessions]);
 
-  // Ensure these hooks are always executed before any early return to avoid
-  // conditional hook calls (fixes react-hooks/rules-of-hooks lint errors).
   React.useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Close sidebar when clicking outside (on overlay)
   const handleOverlayClick = React.useCallback(() => {
     if (isMobileMenuOpen) setIsMobileMenuOpen(false);
   }, [isMobileMenuOpen]);
 
-  // If server error occurred and profile is null, show an error message
   if (!dashboardData.profile) {
      return <div className="flex justify-center items-center min-h-screen text-red-500">Error: Profile information not loaded. Please try again.</div>;
   }
 
-  // Build common props to send to child components
   const componentProps = {
     data: {
       profile: dashboardData.profile,
@@ -139,54 +109,50 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
       <Toaster position="top-right" />
       
       {/* Mobile Dashboard Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 backdrop-blur-lg bg-white/95 dark:bg-gray-800/95">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-[#101015] border-b border-gray-200 dark:border-gray-800 backdrop-blur-lg bg-white/95 dark:bg-[#101015]/95">
         <div className="flex items-center justify-between h-16 px-4">
-          {/* Hamburger Menu Button */}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 bg-primary-600 dark:bg-primary-500 rounded-lg shadow-md hover:bg-primary-700 dark:hover:bg-primary-600 transition-all duration-200 active:scale-95"
+            className="p-2 bg-purple-600 rounded-xl shadow-lg hover:bg-purple-500 transition-all duration-200 active:scale-95"
           >
             <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-white" />
           </button>
-          
-          {/* Title */}
-          <h1 className="text-lg font-bold text-primary-600 dark:text-primary-400">My Dashboard</h1>
-          
-          {/* Right spacer for balance */}
+          <h1 className="text-lg font-bold text-purple-600 dark:text-purple-400">My Dashboard</h1>
           <div className="w-9"></div>
         </div>
       </div>
       
-      <div className="pt-6 lg:pt-0 p-4 md:p-6 lg:p-8 sm:pt-2 " >
+      <div className="pt-6 lg:pt-0 p-4 md:p-6 lg:p-8 sm:pt-2">
         <div className="flex flex-col lg:flex-row gap-4 md:gap-6 max-w-full">
 
-        {/* Overlay for mobile sidebar */}
+        {/* Overlay (Blurred Background) */}
         {isMobileMenuOpen && windowWidth < 768 && (
           <div
-            className="fixed inset-0 z-[55] bg-black/40 backdrop-blur-sm opacity-0 animate-fade-in"
-            style={{ animationDuration: '180ms' }}
+            className="fixed inset-0 z-[109] bg-black/60 backdrop-blur-md transition-all duration-300 ease-in-out"
+            style={{ opacity: isMobileMenuOpen ? 1 : 0 }}
             onClick={handleOverlayClick}
           />
         )}
 
-        {/* Sidebar - Desktop and Mobile */}
+        {/* Sidebar - Desktop and Mobile - JUST TRANSFORM, NO OPACITY */}
         {((isMobileMenuOpen && isMounted) || windowWidth >= 768) && (
           <aside
             className={`${
-              isMobileMenuOpen && windowWidth < 768
-                ? "fixed top-0 right-0 z-[60] bg-gradient-to-br from-white via-white to-primary-50/20 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-2xl w-72 h-full overflow-y-auto border-l border-gray-200/50 dark:border-gray-700/50 shadow-2xl animate-slide-in-right"
+              windowWidth < 768
+                ? `fixed top-0 right-0 z-[111] w-72 h-full overflow-y-auto border-l border-gray-200 dark:border-gray-800 shadow-2xl transition-transform duration-300 ease-in-out will-change-transform backdrop-blur-2xl bg-white/95 dark:bg-[#101015]/95 ${
+                    isMobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+                  }`
                 : "hidden md:block w-72"
-            } bg-gradient-to-br from-white/90 via-white/80 to-primary-50/30 dark:from-gray-800/90 dark:via-gray-800/80 dark:to-primary-950/30 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/60 dark:border-gray-700/60 p-5 md:sticky md:top-24 h-fit`}
+            } bg-white dark:bg-[#101015] rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-purple-500/10 border border-gray-200 dark:border-gray-800 p-5 md:sticky md:top-24 h-fit`}
             style={{ 
               pointerEvents: (isMobileMenuOpen && isMounted) || windowWidth >= 768 ? "auto" : "none",
-              animationDuration: isMobileMenuOpen && windowWidth < 768 ? '300ms' : undefined
+              overscrollBehavior: 'contain',
             }}
           >
-            {/* Close button for mobile */}
             {isMobileMenuOpen && windowWidth < 768 && (
               <button
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="absolute top-4 left-4 p-2 text-gray-500 md:hidden rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 opacity-0 animate-fade-in"
+                className="absolute top-4 left-4 p-2 text-gray-500 dark:text-gray-400 md:hidden rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
               >
                 <Icon name="X" className="w-6 h-6" />
               </button>
@@ -196,10 +162,10 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
               {tabs.map((tab) => (
                 <li key={tab.id}>
                   <button
-                    className={`w-full flex items-center gap-3 text-right py-3 px-4 rounded-xl transition-all duration-200 font-medium group relative overflow-hidden active:scale-[0.97] hover:scale-[1.01] hover:translate-x-0.5 ${
+                    className={`w-full flex items-center gap-3 text-right py-3 px-4 rounded-xl transition-all duration-200 font-medium group relative overflow-hidden active:scale-[0.97] hover:scale-[1.02] ${
                       activeTab === tab.id
-                        ? "bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white shadow-lg shadow-primary-500/30 dark:shadow-primary-500/20"
-                        : "text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60 hover:shadow-sm"
+                        ? "bg-purple-600 text-white shadow-lg shadow-purple-500/30 dark:shadow-purple-500/20"
+                        : "text-gray-700 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white"
                     }`}
                     onClick={() => {
                       setActiveTab(tab.id);
@@ -209,12 +175,12 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                       <div className={`p-2 rounded-lg transition-all ${
                         activeTab === tab.id 
                           ? "bg-white/20" 
-                          : "bg-gray-100 dark:bg-gray-800 group-hover:bg-primary-50 dark:group-hover:bg-gray-700"
+                          : "bg-gray-100 dark:bg-gray-800 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"
                       }`}>
-                        <Icon name={tab.icon as "User" | "ShoppingBag" | "Wallet" | "MessageSquare" | "MapPin" | "Phone" | "Shield" | "Database"} className={`w-4 h-4 ${
+                        <Icon name={tab.icon as any} className={`w-4 h-4 ${
                           activeTab === tab.id 
                             ? "text-white" 
-                            : "text-gray-600 dark:text-gray-400 group-hover:text-primary-600 dark:group-hover:text-primary-400"
+                            : "text-gray-600 dark:text-gray-500 group-hover:text-purple-600 dark:group-hover:text-purple-400"
                         }`} />
                       </div>
                       <span className="flex-1 truncate">{tab.label}</span>
@@ -225,14 +191,13 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             </aside>
           )}
 
-        <main className="flex-1 min-w-0 overflow-x-hidden">
+        <main className="flex-1 min-w-0">
           {ActiveComponent && (
             <div
               key={activeTab}
               className="w-full opacity-0 animate-fade-in-up"
               style={{ animationDuration: '300ms' }}
             >
-              {/* Send props to active component */}
               <ActiveComponent {...componentProps} />
             </div>
           )}
@@ -240,7 +205,6 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         </div>
       </div>
 
-      {/* Mobile Footer - Replace bottom navigation */}
       <MobileFooter />
     </>
   );

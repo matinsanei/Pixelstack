@@ -8,15 +8,20 @@ import CheckoutClient from './CheckoutClient';
 
 export default function CheckoutPage() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Top navigation bar */}
       <MainHeader />
-      <React.Suspense fallback={
-        <div className="flex justify-center items-center min-h-[calc(100vh-120px)]">
-          <Icon name="Loader2" size={48} className="animate-spin text-primary-600" />
-        </div>
-      }>
-        <CheckoutClient />
-      </React.Suspense>
+      
+      {/* Main Checkout Area - with appropriate spacing from header */}
+      <main className="flex-1 w-full">
+        <React.Suspense fallback={
+          <div className="flex justify-center items-center min-h-[calc(100vh-100px)]">
+            <Icon name="Loader2" className="w-12 h-12 animate-spin text-purple-600 dark:text-purple-400" />
+          </div>
+        }>
+          <CheckoutClient />
+        </React.Suspense>
+      </main>
     </div>
   );
 }

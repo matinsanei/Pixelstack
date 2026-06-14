@@ -10,14 +10,80 @@ import { CartData, AddressData } from '@/shared/types';
 import Input from '@/shared/ui/Input';
 import { useAuth } from '@/core/providers/AuthContext';
 import Icon from '@/shared/ui/AppIcon';
-import { Stepper, StepperStep } from '@/shared/ui/Stepper'; // Assume we have a Stepper component
-import { Tooltip } from '@/shared/ui/Tooltip'; // Assume Tooltip component
-import { Progress } from '@/shared/ui/Progress'; // Assume Progress bar component
+import { Tooltip } from '@/shared/ui/Tooltip';
+import { Progress } from '@/shared/ui/Progress';
 
 // Lazy load Confetti - only loads when needed (on success)
 const Confetti = dynamic(() => import('react-confetti'), { ssr: false });
 
-// Sub-components with enhanced UX
+// --- Utility Functions ---
+
+const formatUSD = (amount: number) => {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+  }).format(amount);
+};
+
+// --- Enterprise Grade Custom Stepper Component ---
+interface CustomStepperProps {
+  currentStep: number;
+}
+
+const CustomStepper: React.FC<CustomStepperProps> = ({ currentStep }) => {
+  const steps = [
+    { id: 1, label: 'Address' },
+    { id: 2, label: 'Phone' },
+    { id: 3, label: 'Delivery' },
+    { id: 4, label: 'Payment' },
+  ];
+
+  return (
+    <div className="mb-8 w-full">
+      <div className="flex items-center justify-between w-full max-w-md mx-auto">
+        {steps.map((step, index) => {
+          const isActive = currentStep === step.id;
+          const isCompleted = currentStep > step.id;
+          
+          return (
+            <React.Fragment key={step.id}>
+              <div className="flex flex-col items-center relative">
+                <div
+                  className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-bold transition-all duration-300 shadow-md border border-white/10 m-1.5 ${
+                    isActive
+                      ? 'bg-purple-600 text-white shadow-purple-500/30'
+                      : isCompleted
+                      ? 'bg-green-500 text-white shadow-green-500/30'
+                      : 'bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400'
+                  }`}
+                >
+                  {isCompleted ? <Icon name="Check" className="w-5 h-5" /> : step.id}
+                </div>
+                <span className={`text-xs font-medium mt-2 ${isActive ? 'text-purple-600 dark:text-purple-400' : 'text-gray-500 dark:text-gray-400'}`}>
+                  {step.label}
+                </span>
+              </div>
+              
+              {index < steps.length - 1 && (
+                <div className="flex-1 h-1 bg-gray-300 dark:bg-gray-600 mx-2 rounded-full relative">
+                  <div 
+                    className={`absolute top-0 left-0 h-full rounded-full transition-all duration-500 ${
+                      isCompleted ? 'bg-green-500 w-full' : 'bg-gray-200 dark:bg-gray-700 w-0'
+                    }`}
+                  />
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// --- Sub-components ---
+
 interface ShippingAddressFormProps {
   onAddressUpdate: (address: AddressData) => void;
   loading: boolean;
@@ -30,7 +96,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
     streetAddress1: '',
     city: '',
     postalCode: '',
-    country: 'IR',
+    country: 'US',
     phone: '',
   });
 
@@ -41,9 +107,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
     if (!address.firstName) newErrors.firstName = 'First name is required';
     if (!address.lastName) newErrors.lastName = 'Last name is required';
     if (!address.city) newErrors.city = 'City is required';
-    if (!address.phone || !/^\d{11}$/.test(address.phone)) newErrors.phone = 'Enter a valid phone number (11 digits)';
+    if (!address.phone || !/^\+?1?\d{10,15}$/.test(address.phone)) newErrors.phone = 'Enter a valid phone number (e.g., +1 234 567 890)';
     if (!address.streetAddress1) newErrors.streetAddress1 = 'Exact address is required';
-    if (!address.postalCode || !/^\d{10}$/.test(address.postalCode)) newErrors.postalCode = 'Enter a valid postal code (10 digits)';
+    if (!address.postalCode || !/^\d{5}(-\d{4})?$/.test(address.postalCode)) newErrors.postalCode = 'Enter a valid ZIP code (e.g., 12345 or 12345-6789)';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -63,100 +129,114 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-surface p-6 rounded-lg shadow-lg border border-border overflow-hidden opacity-0 animate-fade-in-up"
-      style={{ animationDuration: '500ms' }}
+      className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6"
     >
-      <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
-        <Icon name="MapPin" size={20} className="ml-2 text-primary-600" />
+      <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
+        <Icon name="MapPin" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
         1. Shipping Address
       </h2>
-      <div className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-text-secondary">First Name</label>
-            <Input
-              type="text"
-              name="firstName"
-              value={address.firstName}
-              onChange={handleChange}
-              className="w-full mt-1 transition-all duration-300 focus:ring-2 focus:ring-primary-500"
-              required
-            />
-            {errors.firstName && <p className="text-error-500 text-xs mt-1">{errors.firstName}</p>}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-text-secondary">Last Name</label>
-            <Input
-              type="text"
-              name="lastName"
-              value={address.lastName}
-              onChange={handleChange}
-              className="w-full mt-1 transition-all duration-300 focus:ring-2 focus:ring-primary-500"
-              required
-            />
-            {errors.lastName && <p className="text-error-500 text-xs mt-1">{errors.lastName}</p>}
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-text-secondary">City</label>
-            <Input
-              type="text"
-              name="city"
-              value={address.city}
-              onChange={handleChange}
-              className="w-full mt-1 transition-all duration-300 focus:ring-2 focus:ring-primary-500"
-              required
-            />
-            {errors.city && <p className="text-error-500 text-xs mt-1">{errors.city}</p>}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-text-secondary">Phone Number (for coordination)</label>
-            <Tooltip content="Phone number is used for order notifications">
-              <Input
-                type="tel"
-                name="phone"
-                value={address.phone}
-                onChange={handleChange}
-                className="w-full mt-1 transition-all duration-300 focus:ring-2 focus:ring-primary-500"
-                required
-                dir="ltr"
-              />
-            </Tooltip>
-            {errors.phone && <p className="text-error-500 text-xs mt-1">{errors.phone}</p>}
-          </div>
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div>
-          <label className="block text-sm font-medium text-text-secondary">Exact Address</label>
-          <textarea
-            name="streetAddress1"
-            value={address.streetAddress1}
-            onChange={handleChange}
-            className="w-full mt-1 p-2 border border-border rounded-md transition-all duration-300 focus:ring-2 focus:ring-primary-500 resize-none"
-            rows={3}
-            required
-            placeholder="Example: Main Street, alley, No. 5, Unit 2"
-          ></textarea>
-          {errors.streetAddress1 && <p className="text-error-500 text-xs mt-1">{errors.streetAddress1}</p>}
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-text-secondary">Postal Code</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            First Name <span className="text-red-500">*</span>
+          </label>
           <Input
             type="text"
-            name="postalCode"
-            value={address.postalCode}
+            name="firstName"
+            value={address.firstName}
             onChange={handleChange}
-            className="w-full mt-1 transition-all duration-300 focus:ring-2 focus:ring-primary-500"
+            className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
             required
-            dir="ltr"
-            maxLength={10}
+            placeholder="John"
           />
-          {errors.postalCode && <p className="text-error-500 text-xs mt-1">{errors.postalCode}</p>}
+          {errors.firstName && <p className="text-red-500 text-xs mt-1 font-medium">{errors.firstName}</p>}
         </div>
-        <Button type="submit" variant="secondary" fullWidth disabled={loading} className="transition-transform duration-300 hover:scale-105">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            Last Name <span className="text-red-500">*</span>
+          </label>
+          <Input
+            type="text"
+            name="lastName"
+            value={address.lastName}
+            onChange={handleChange}
+            className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+            required
+            placeholder="Doe"
+          />
+          {errors.lastName && <p className="text-red-500 text-xs mt-1 font-medium">{errors.lastName}</p>}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            City <span className="text-red-500">*</span>
+          </label>
+          <Input
+            type="text"
+            name="city"
+            value={address.city}
+            onChange={handleChange}
+            className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+            required
+            placeholder="New York"
+          />
+          {errors.city && <p className="text-red-500 text-xs mt-1 font-medium">{errors.city}</p>}
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            Phone Number (for coordination)
+          </label>
+          <Tooltip content="Phone number is used for order notifications">
+            <Input
+              type="tel"
+              name="phone"
+              value={address.phone}
+              onChange={handleChange}
+              className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+              placeholder="+1 234 567 890"
+            />
+          </Tooltip>
+          {errors.phone && <p className="text-red-500 text-xs mt-1 font-medium">{errors.phone}</p>}
+        </div>
+      </div>
+      <div className="mt-5">
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+          Exact Address <span className="text-red-500">*</span>
+        </label>
+        <textarea
+          name="streetAddress1"
+          value={address.streetAddress1}
+          onChange={handleChange}
+          className="w-full bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow p-3 resize-none min-h-[80px] dark:text-white"
+          required
+          placeholder="123 Main Street, Suite 4B"
+        />
+        {errors.streetAddress1 && <p className="text-red-500 text-xs mt-1 font-medium">{errors.streetAddress1}</p>}
+      </div>
+      <div className="mt-5">
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+          ZIP / Postal Code <span className="text-red-500">*</span>
+        </label>
+        <Input
+          type="text"
+          name="postalCode"
+          value={address.postalCode}
+          onChange={handleChange}
+          className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+          required
+          placeholder="10001"
+        />
+        {errors.postalCode && <p className="text-red-500 text-xs mt-1 font-medium">{errors.postalCode}</p>}
+      </div>
+        <Button
+          type="submit"
+          fullWidth
+          disabled={loading}
+          className="mt-6 bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/30 transition-all duration-200 hover:scale-[1.02]"
+        >
           {loading ? 'Saving...' : 'Confirm and Save Address'}
         </Button>
-      </div>
     </form>
   );
 };
@@ -174,35 +254,29 @@ interface DeliveryMethodsProps {
 }
 
 const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, loading }) => {
-  const formatPrice = (price: { amount: number }) => {
-    return new Intl.NumberFormat('fa-IR').format(price.amount);
-  };
-
   if (!checkout?.availableShippingMethods?.length) {
     return (
-      <div
-        className="bg-surface p-6 rounded-lg shadow-lg border border-border text-center opacity-0 animate-scale-in"
-        style={{ animationDuration: '300ms' }}
-      >
-        <p className="text-text-secondary">Please enter your address first to see delivery methods.</p>
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 text-center">
+        <p className="text-gray-500 dark:text-gray-400">Please enter your address first to see delivery methods.</p>
       </div>
     );
   }
 
   return (
-    <div
-      className="bg-surface p-6 rounded-lg shadow-lg border border-border opacity-0 animate-fade-in-up"
-      style={{ animationDuration: '500ms', animationDelay: '200ms' }}
-    >
-      <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
-        <Icon name="Truck" size={20} className="ml-2 text-primary-600" />
+    <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
+      <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
+        <Icon name="Truck" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
         3. Delivery Method
       </h2>
       <div className="space-y-3">
         {checkout.availableShippingMethods.map((method: DeliveryMethod) => (
           <div
             key={method.id}
-            className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
+            className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
+              checkout.deliveryMethod?.id === method.id
+                ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
+                : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
+            }`}
             onClick={() => onSelect(method.id)}
           >
             <input
@@ -213,11 +287,11 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
               checked={checkout.deliveryMethod?.id === method.id}
               onChange={() => onSelect(method.id)}
               disabled={loading}
-              className="form-radio text-primary-600"
+              className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
             />
-            <label htmlFor={method.id} className="mr-3 flex justify-between w-full text-text-primary">
+            <label htmlFor={method.id} className="ml-3 flex justify-between w-full text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
               <span>{method.name}</span>
-              <span className="font-semibold">{formatPrice(method.price)} Toman</span>
+              <span className="font-bold text-gray-900 dark:text-white">{formatUSD(method.price.amount)}</span>
             </label>
           </div>
         ))}
@@ -232,17 +306,18 @@ interface PaymentMethodsProps {
 }
 
 const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod }) => (
-  <div
-    className="bg-surface p-6 rounded-lg shadow-lg border border-border opacity-0 animate-fade-in-up"
-    style={{ animationDuration: '500ms', animationDelay: '300ms' }}
-  >
-    <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
-      <Icon name="CreditCard" size={20} className="ml-2 text-primary-600" />
+  <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
+    <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
+      <Icon name="CreditCard" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
       4. Payment Method
     </h2>
     <div className="space-y-3">
       <div
-        className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
+        className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
+          selectedMethod === 'card'
+            ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
+            : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
+        }`}
         onClick={() => setSelectedMethod('card')}
       >
         <input
@@ -250,14 +325,20 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           id="credit-card"
           name="payment"
           value="card"
-          className="form-radio text-primary-600"
+          className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
           checked={selectedMethod === 'card'}
           onChange={() => setSelectedMethod('card')}
         />
-        <label htmlFor="credit-card" className="mr-3 text-text-primary">Online Payment (Secure Gateway)</label>
+        <label htmlFor="credit-card" className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
+          Online Payment (Secure Gateway)
+        </label>
       </div>
       <div
-        className="flex items-center p-3 border border-border rounded-md cursor-pointer transition-all duration-300 has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 hover:bg-primary-50/50 hover:scale-[1.02]"
+        className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
+          selectedMethod === 'cod'
+            ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
+            : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
+        }`}
         onClick={() => setSelectedMethod('cod')}
       >
         <input
@@ -265,11 +346,13 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           id="cash-on-delivery"
           name="payment"
           value="cod"
-          className="form-radio text-primary-600"
+          className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
           checked={selectedMethod === 'cod'}
           onChange={() => setSelectedMethod('cod')}
         />
-        <label htmlFor="cash-on-delivery" className="mr-3 text-text-primary">Cash on Delivery (for some areas)</label>
+        <label htmlFor="cash-on-delivery" className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
+          Cash on Delivery (for some areas)
+        </label>
       </div>
     </div>
   </div>
@@ -277,41 +360,65 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
 
 interface OrderSummaryProps {
   checkout: CartData | null;
+  isReadyForPayment: boolean;
+  isSubmitting: boolean;
+  handleFinalizePayment: () => void;
 }
 
-const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout }) => {
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('fa-IR').format(price);
-  };
-
+const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment }) => {
   if (!checkout) return null;
 
   return (
-    <div
-      className="bg-surface p-6 rounded-b-lg shadow-lg border border-t-0 border-border sticky top-4 opacity-0 animate-scale-in"
-      style={{ animationDuration: '500ms' }}
-    >
-      <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center">
-        <Icon name="ShoppingBag" size={20} className="ml-2 text-primary-600" />
-        Order Summary
-      </h2>
-      <div className="space-y-3 text-sm">
-        <div className="flex justify-between">
-          <span className="text-text-secondary">Subtotal</span>
-          <span className="font-medium">{formatPrice(checkout.subtotalPrice.gross.amount)} Toman</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-text-secondary">Shipping Cost</span>
-          <span className="font-medium">{formatPrice(checkout.shippingPrice.gross.amount)} Toman</span>
-        </div>
-        <div className="flex justify-between text-base font-bold text-text-primary pt-3 border-t border-border">
-          <span>Total Amount</span>
-          <span>{formatPrice(checkout.totalPrice.gross.amount)} Toman</span>
+    <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 sticky top-6 flex flex-col gap-6">
+      <div>
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
+          <Icon name="ShoppingBag" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
+          Order Summary
+        </h2>
+        <div className="space-y-3 text-sm">
+          <div className="flex justify-between text-gray-600 dark:text-gray-400">
+            <span>Subtotal</span>
+            <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.subtotalPrice.gross.amount)}</span>
+          </div>
+          <div className="flex justify-between text-gray-600 dark:text-gray-400">
+            <span>Shipping Cost</span>
+            <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.shippingPrice.gross.amount)}</span>
+          </div>
+          <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white pt-4 border-t border-gray-200 dark:border-white/5 mt-2">
+            <span>Total Amount</span>
+            <span className="text-purple-600 dark:text-purple-400">{formatUSD(checkout.totalPrice.gross.amount)}</span>
+          </div>
         </div>
       </div>
+
+      <Button
+        size="lg"
+        fullWidth
+        onClick={handleFinalizePayment}
+        disabled={!isReadyForPayment || isSubmitting}
+        className={`rounded-xl shadow-lg transition-all duration-200 disabled:opacity-70 disabled:pointer-events-none ${
+          isReadyForPayment && !isSubmitting
+            ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/30 hover:shadow-purple-500/40 hover:scale-[1.02]'
+            : 'bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed'
+        }`}
+      >
+        {!isReadyForPayment || isSubmitting ? (
+          <>
+            <Icon name="Loader2" size={20} className="animate-spin mr-2" />
+            {!isReadyForPayment ? 'Preparing...' : 'Processing...'}
+          </>
+        ) : (
+          <>
+            <Icon name="ShieldCheck" size={20} className="mr-2" />
+            Pay and Complete Order
+          </>
+        )}
+      </Button>
     </div>
   );
 };
+
+// --- Main Component ---
 
 const CheckoutClient: React.FC = () => {
   const router = useRouter();
@@ -332,13 +439,11 @@ const CheckoutClient: React.FC = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [showConfetti, setShowConfetti] = useState(false);
 
-  // Function to get checkoutId from cookie or localStorage
   const getCheckoutId = () => {
     const cookieCheckoutId = document.cookie.split('; ').find(row => row.startsWith('checkoutId='))?.split('=')[1];
     return cookieCheckoutId || (typeof window !== 'undefined' ? localStorage.getItem('checkoutId') : null);
   };
 
-  // Fetch cart data
   const fetchCart = useCallback(async () => {
     const checkoutId = getCheckoutId();
     if (!checkoutId) {
@@ -349,7 +454,6 @@ const CheckoutClient: React.FC = () => {
     }
     setLoading(true);
     try {
-      // ✅ FIX: Using public address in browser
       const API_BASE_URL = typeof window !== 'undefined'
         ? (process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud')
         : (process.env.API_BASE_URL || 'http://custom-api:3000');
@@ -375,14 +479,12 @@ const CheckoutClient: React.FC = () => {
     }
   }, []);
 
-  // Initial fetch
   useEffect(() => {
     if (!isAuthLoading) {
       fetchCart();
     }
   }, [isAuthLoading, fetchCart]);
 
-  // Check if phone verification is required
   const isPhoneVerificationRequired = useMemo(() => {
     if (!user) return true;
     return !user.authMethods?.phone?.verified;
@@ -417,7 +519,7 @@ const CheckoutClient: React.FC = () => {
       const data = await addressResponse.json();
       setCart(data);
       setIsAddressSubmitted(true);
-      setCurrentStep(2); // Move to next step
+      setCurrentStep(2);
     } catch (e: unknown) {
       setPaymentError((e as Error).message || 'Error saving address or email');
     } finally {
@@ -428,7 +530,7 @@ const CheckoutClient: React.FC = () => {
 
   const handlePhoneVerified = () => {
     fetchCart();
-    setCurrentStep(3); // Move to delivery after verification
+    setCurrentStep(3);
   };
 
   const handleSelectDeliveryMethod = async (deliveryMethodId: string) => {
@@ -445,7 +547,7 @@ const CheckoutClient: React.FC = () => {
       }
       const data = await response.json();
       setCart(data);
-      setCurrentStep(4); // Move to payment
+      setCurrentStep(4);
     } catch (e: unknown) {
       setPaymentError((e as Error).message || 'Error selecting delivery method');
     } finally {
@@ -470,7 +572,7 @@ const CheckoutClient: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: totalAmount,
-          paymentGateway: { id: 'QXBwOjI=' },
+          paymentGateway: { id: 'QXBwOjI=' }, // Example ID
         }),
         credentials: 'include',
       });
@@ -512,19 +614,30 @@ const CheckoutClient: React.FC = () => {
 
   if (isAuthLoading || loading) {
     return (
-      <div className="flex justify-center items-center min-h-[calc(100vh-120px)]">
-        <Progress value={50} className="w-1/2" /> {/* Enhanced loading with progress bar */}
+      <div className="bg-white dark:bg-[#101015] min-h-[calc(100vh-120px)] flex items-center justify-center pb-20 transition-colors duration-300">
+        <div className="flex flex-col items-center space-y-6">
+     
+          <div className="relative w-16 h-16">
+            <div className="absolute inset-0 rounded-full border-4 border-purple-200/30 border-t-purple-600 animate-spin"></div>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Icon name="ShoppingBag" className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+            </div>
+          </div>
+          
+    
+          <p className="text-lg font-medium text-gray-700 dark:text-gray-300 animate-pulse">
+            Loading your checkout details...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (error || !cart) {
     return (
-      <div
-        className="text-center py-20 opacity-0 animate-fade-in"
-      >
-        <h2 className="text-xl font-bold text-error-600">{error || 'Shopping cart is empty.'}</h2>
-        <Button onClick={() => router.push('/products')} className="mt-4 transition-transform duration-300 hover:scale-105">
+      <div className="text-center py-20 max-w-md mx-auto">
+        <h2 className="text-xl font-bold text-red-600 mb-4">{error || 'Shopping cart is empty.'}</h2>
+        <Button onClick={() => router.push('/products')} className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/30 transition-all duration-200 hover:scale-[1.02]">
           Back to Shop
         </Button>
       </div>
@@ -532,83 +645,49 @@ const CheckoutClient: React.FC = () => {
   }
 
   return (
-    <div className="bg-background relative">
+    <div className="bg-white dark:bg-[#101015] min-h-screen relative pb-20 transition-colors duration-300">
       {showConfetti && <Confetti width={window.innerWidth} height={window.innerHeight} recycle={false} />}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 pt-1.5">
-        <div className="text-center mb-10">
-          <h1
-            className="text-3xl font-bold text-text-primary opacity-0 animate-fade-in-up"
-            style={{ animationDuration: '500ms' }}
-          >
+      
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-4">
+        <div className="text-center mb-8 mt-20">
+          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">
             Complete Purchase Process
           </h1>
-          <p className="mt-2 text-text-secondary">Just a few steps left to finalize your order.</p>
+          <p className="mt-2 text-gray-500 dark:text-gray-400 text-lg">
+            Just a few steps left to finalize your order.
+          </p>
         </div>
 
-        <Stepper currentStep={currentStep} className="mb-8">
-          <StepperStep>Address</StepperStep>
-          <StepperStep>Phone Verification</StepperStep>
-          <StepperStep>Delivery Method</StepperStep>
-          <StepperStep>Payment Method</StepperStep>
-        </Stepper>
+        <CustomStepper currentStep={currentStep} />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             {currentStep === 1 && (
-              <ShippingAddressForm
-                onAddressUpdate={handleAddressUpdate}
-                loading={addressUpdating || isAuthLoading}
-              />
+              <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} />
             )}
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
-              <div
-                key="phone-verification"
-                className="opacity-0 animate-slide-in-right"
-                style={{ animationDuration: '500ms' }}
-              >
+              <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
                 <PhoneVerificationForm phone={addressPhone} onVerified={handlePhoneVerified} />
               </div>
             )}
             {currentStep >= 3 && !isPhoneVerificationRequired && (
-              <DeliveryMethods
-                checkout={cart}
-                onSelect={handleSelectDeliveryMethod}
-                loading={deliveryUpdating}
-              />
+              <DeliveryMethods checkout={cart} onSelect={handleSelectDeliveryMethod} loading={deliveryUpdating} />
             )}
             {currentStep === 4 && (
               <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} />
             )}
           </div>
 
-          <div className="lg:col-span-1">
-            <OrderSummary checkout={cart} />
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              onClick={handleFinalizePayment}
-              className="mb-0 rounded-b-none transition-all duration-300 hover:shadow-lg hover:scale-105 disabled:scale-100"
-              disabled={!isReadyForPayment || isSubmitting || transactionLoading || currentStep < 4}
-            >
-              {(!isReadyForPayment || isSubmitting || transactionLoading) ? (
-                <>
-                  <Icon name="Loader2" size={20} className="animate-spin mr-2" />
-                  {!isReadyForPayment ? 'Preparing...' : 'Processing...'}
-                </>
-              ) : (
-                <>
-                  <Icon name="ShieldCheck" size={20} className="mr-2" />
-                  Pay and Complete Order
-                </>
-              )}
-            </Button>
-
+          <div className="lg:col-span-1 space-y-4">
+            <OrderSummary 
+              checkout={cart} 
+              isReadyForPayment={!!isReadyForPayment}
+              isSubmitting={isSubmitting} 
+              handleFinalizePayment={handleFinalizePayment}
+            />
+            
             {paymentError && (
-              <div
-                className="mt-4 p-3 bg-error-100 border border-error-300 text-error-800 rounded-md text-center opacity-0 animate-fade-in-up"
-                style={{ animationDuration: '300ms' }}
-              >
+              <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-center">
                 {paymentError}
               </div>
             )}

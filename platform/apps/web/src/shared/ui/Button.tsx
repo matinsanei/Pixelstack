@@ -76,7 +76,7 @@ const Button = forwardRef(
      * Base structural styling shared by all variants.
      */
     const baseClasses =
-      "inline-flex items-center justify-center transition-all duration-200 font-medium focus:ring-2 focus:outline-none focus:ring-blue-500 focus:ring-offset-2 hover:scale-[1.04] active:scale-95";
+      "inline-flex items-center justify-center transition-all duration-200 font-medium focus:ring-2 focus:outline-none focus:ring-purple-500 focus:ring-offset-2 hover:scale-[1.04] active:scale-95";
 
     /**
      * Size configuration mapping.
@@ -103,21 +103,21 @@ const Button = forwardRef(
 
     /**
      * Visual style variants.
+     * Fixed: "primary" variant now uses solid purple instead of blue gradient.
      */
     const variantClasses: Record<string, string> = {
-      primary:
-        "bg-gradient-to-r from-blue-600 to-blue-800 hover:from-blue-700 hover:to-blue-900 text-white",
+      primary: "bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/30",
       secondary:
         "bg-gray-200 text-gray-800 hover:bg-gray-300 border border-gray-300",
       success: "bg-green-600 text-white hover:bg-green-700",
       danger: "bg-red-600 text-white hover:bg-red-700",
       warning: "bg-yellow-500 text-gray-800 hover:bg-yellow-600",
       info: "bg-indigo-600 text-white hover:bg-indigo-700",
-      ghost: "bg-transparent text-blue-600 hover:bg-blue-100",
-      link: "bg-transparent text-blue-600 underline hover:text-blue-800 p-0",
+      ghost: "bg-transparent text-purple-600 hover:bg-purple-100",
+      link: "bg-transparent text-purple-600 underline hover:text-purple-800 p-0",
       outline:
-        "border border-blue-500 bg-transparent text-blue-600 hover:bg-blue-100",
-      text: "bg-transparent text-blue-600 hover:bg-blue-100/50",
+        "border border-purple-500 bg-transparent text-purple-600 hover:bg-purple-100",
+      text: "bg-transparent text-purple-600 hover:bg-purple-100/50",
     };
 
     const widthClasses = fullWidth ? "w-full" : "";

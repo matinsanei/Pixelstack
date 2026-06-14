@@ -82,29 +82,59 @@ const UserWallet: React.FC = () => {
     fetchWalletData();
   }, [accessToken]);
 
+  // 🔥 اسکلتون لودینگ حرفه‌ای
   if (loading) {
     return (
-      <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-32 bg-gray-200 dark:bg-gray-700 rounded-2xl"></div>
-          <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded"></div>
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
+        <div className="animate-pulse space-y-6">
+          {/* Wallet Balance Card Skeleton */}
+          <div className="bg-gradient-to-r from-gray-200 via-gray-300 to-gray-200 dark:from-[#2a2a30] dark:via-[#3a3a40] dark:to-[#2a2a30] rounded-2xl p-6 h-40">
+            <div className="space-y-2">
+              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/4"></div>
+              <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/2"></div>
+            </div>
+            <div className="flex gap-3 mt-4">
+              <div className="flex-1 h-10 bg-gray-200 dark:bg-gray-700 rounded-xl"></div>
+              <div className="flex-1 h-10 bg-gray-200 dark:bg-gray-700 rounded-xl"></div>
+            </div>
+          </div>
+
+          {/* Transactions Skeleton */}
+          <div className="space-y-3">
+            <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/4"></div>
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-gray-50 dark:bg-[#2a2a30] rounded-xl p-4 border border-gray-200 dark:border-white/5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="w-10 h-10 bg-gray-200 dark:bg-gray-700 rounded-lg"></div>
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/2"></div>
+                      <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/3"></div>
+                    </div>
+                  </div>
+                  <div className="space-y-1 text-right">
+                    <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-lg w-16 ml-auto"></div>
+                    <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded-lg w-12 ml-auto"></div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </section>
+      </div>
     );
   }
 
   return (
-    <section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6 opacity-0 animate-fade-in-up"
-    >
+    <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 mb-4">
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl p-4 mb-4">
           <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
         </div>
       )}
 
       {/* Wallet Balance Card */}
-      <div className="bg-gradient-to-br from-primary-600 via-primary-500 to-blue-500 rounded-2xl p-6 mb-6 text-white shadow-lg">
+      <div className="bg-gradient-to-br from-purple-600 to-purple-500 rounded-2xl p-6 mb-6 text-white shadow-lg shadow-purple-500/30">
         <div className="flex justify-between items-start mb-4">
           <div>
             <p className="text-sm opacity-90 mb-1">Wallet Balance</p>
@@ -134,63 +164,65 @@ const UserWallet: React.FC = () => {
         
         {transactions.length === 0 ? (
           <div className="text-center py-8">
-            <Icon name="Wallet" className="w-12 h-12 mx-auto text-gray-300 dark:text-gray-600 mb-3" />
+            <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
+              <Icon name="Wallet" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
+            </div>
             <p className="text-gray-500 dark:text-gray-400 text-sm">No transactions yet</p>
           </div>
         ) : (
           <div className="space-y-3">
             {transactions.map((txn, idx) => (
-            <div
-              key={txn.id}
-              className="bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-xl p-4 border border-gray-200/60 dark:border-gray-600/60 opacity-0 animate-fade-in"
-              style={{ animationDelay: `${idx * 100}ms` }}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 flex-1">
-                  <div className={`p-2 rounded-lg ${
-                    txn.type === "credit" 
-                      ? "bg-green-100 dark:bg-green-900/30" 
-                      : "bg-red-100 dark:bg-red-900/30"
-                  }`}>
-                    <Icon 
-                      name={txn.type === "credit" ? "ArrowDownToLine" : "ArrowUpFromLine"} 
-                      className={`w-4 h-4 ${
-                        txn.type === "credit" 
-                          ? "text-green-600 dark:text-green-400" 
-                          : "text-red-600 dark:text-red-400"
-                      }`}
-                    />
+              <div
+                key={txn.id}
+                className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl p-4 hover:scale-[1.01] transition-all duration-300"
+                style={{ animationDelay: `${idx * 50}ms` }}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className={`p-2.5 rounded-xl ${
+                      txn.type === "credit" 
+                        ? "bg-green-100 dark:bg-green-900/30" 
+                        : "bg-red-100 dark:bg-red-900/30"
+                    }`}>
+                      <Icon 
+                        name={txn.type === "credit" ? "ArrowDownToLine" : "ArrowUpFromLine"} 
+                        className={`w-4 h-4 ${
+                          txn.type === "credit" 
+                            ? "text-green-600 dark:text-green-400" 
+                            : "text-red-600 dark:text-red-400"
+                        }`}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-gray-900 dark:text-white text-sm truncate">
+                        {txn.description}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {txn.date}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900 dark:text-white text-sm truncate">
-                      {txn.description}
+                  
+                  <div className="text-left">
+                    <p className={`font-bold text-sm ${
+                      txn.type === "credit" 
+                        ? "text-green-600 dark:text-green-400" 
+                        : "text-red-600 dark:text-red-400"
+                    }`}>
+                      {txn.type === "credit" ? "+" : "-"} {txn.amount}
                     </p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {txn.date}
+                      {txn.status === "completed" ? "Completed" : 
+                       txn.status === "pending" ? "Pending" : "Failed"}
                     </p>
                   </div>
                 </div>
-                
-                <div className="text-left">
-                  <p className={`font-bold text-sm ${
-                    txn.type === "credit" 
-                      ? "text-green-600 dark:text-green-400" 
-                      : "text-red-600 dark:text-red-400"
-                  }`}>
-                    {txn.type === "credit" ? "+" : "-"} {txn.amount}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {txn.status === "completed" ? "Completed" : 
-                     txn.status === "pending" ? "Pending" : "Failed"}
-                  </p>
-                </div>
               </div>
-            </div>
             ))}
           </div>
         )}
       </div>
-    </section>
+    </div>
   );
 };
 

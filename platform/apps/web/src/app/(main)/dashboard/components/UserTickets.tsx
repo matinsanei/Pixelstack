@@ -2,13 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import Icon from "@/shared/ui/AppIcon";
-import Button from "@/shared/ui/Button";
 import { useAuth } from "@/core/providers/AuthContext";
 
 interface Ticket {
   id: string;
   subject: string;
-  status: "open" | "pending" | "closed";
+  status: "open" | "in_progress" | "resolved" | "closed";
   priority: "low" | "medium" | "high";
   createdAt: string;
   lastUpdate: string;
@@ -16,19 +15,21 @@ interface Ticket {
 }
 
 const statusColors = {
-  open: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-  pending: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
-  closed: "bg-gray-100 text-gray-700 dark:bg-gray-900 dark:text-gray-300",
+  open: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300 border-green-200 dark:border-green-900/30",
+  in_progress: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200 dark:border-blue-900/30",
+  resolved: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border-purple-200 dark:border-purple-900/30",
+  closed: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 border-gray-200 dark:border-gray-700",
 };
 
 const statusLabels = {
   open: "Open",
-  pending: "Pending",
+  in_progress: "In Progress",
+  resolved: "Resolved",
   closed: "Closed",
 };
 
 const priorityColors = {
-  low: "text-gray-500",
+  low: "text-gray-400",
   medium: "text-yellow-500",
   high: "text-red-500",
 };
@@ -39,7 +40,7 @@ const API_BASE_URL = typeof window === 'undefined'
 
 const UserTickets: React.FC = () => {
   const { accessToken } = useAuth();
-  const [filter, setFilter] = useState<"all" | "open" | "pending" | "closed">("all");
+  const [filter, setFilter] = useState<"all" | "open" | "in_progress" | "resolved" | "closed">("all");
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +76,7 @@ const UserTickets: React.FC = () => {
 
       const data = await response.json();
 
-      const transformedTickets: Ticket[] = (data.tickets || []).map((ticket: Record<string, unknown>) => {
+      const transformedTickets: Ticket[] = (data.data || []).map((ticket: Record<string, unknown>) => {
         const createdAt = ticket.createdAt || new Date();
         const updatedAt = ticket.updatedAt || ticket.createdAt || new Date();
         
@@ -127,11 +128,8 @@ const UserTickets: React.FC = () => {
         throw new Error(errorData.message || 'Failed to create ticket');
       }
 
-      // Reset form and close modal
       setNewTicket({ subject: '', description: '', priority: 'medium' });
       setShowCreateModal(false);
-      
-      // Refresh tickets list
       await fetchTickets();
     } catch (err) {
       console.error('Error creating ticket:', err);
@@ -151,102 +149,128 @@ const UserTickets: React.FC = () => {
 
   if (loading) {
     return (
-      <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3"></div>
-          <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded"></div>
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
+        <div className="animate-pulse space-y-6">
+          <div className="flex justify-between items-center">
+            <div className="space-y-2">
+              <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/4"></div>
+              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/3"></div>
+            </div>
+            <div className="h-9 bg-gray-200 dark:bg-gray-700 rounded-xl w-28"></div>
+          </div>
+          <div className="flex gap-2">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-8 bg-gray-200 dark:bg-gray-700 rounded-xl w-16"></div>
+            ))}
+          </div>
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-gray-50 dark:bg-[#2a2a30] rounded-2xl p-4 border border-gray-200 dark:border-white/5">
+                <div className="flex flex-col sm:flex-row justify-between gap-3">
+                  <div className="flex-1">
+                    <div className="flex items-start gap-3 mb-2">
+                      <div className="w-9 h-9 bg-gray-200 dark:bg-gray-700 rounded-xl"></div>
+                      <div className="flex-1 space-y-2">
+                        <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-lg w-1/2"></div>
+                        <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded-lg w-2/3"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded-full w-16"></div>
+                    <div className="w-4 h-4 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </section>
+      </div>
     );
   }
 
   return (
-    <section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-6 md:p-8 mb-6 opacity-0 animate-fade-in-up"
-    >
+    <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 mb-4">
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl p-4 mb-4">
           <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
         </div>
       )}
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div>
-          <h3 className="text-xl font-bold bg-gradient-to-r from-primary-600 to-blue-600 bg-clip-text text-transparent">
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white">
             Support Tickets
           </h3>
-          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
             Your requests and questions
           </p>
         </div>
         
-        <Button
-          size="sm"
+        <button
           onClick={() => setShowCreateModal(!showCreateModal)}
-          className="bg-gradient-to-r from-primary-600 to-blue-500 text-white shadow-lg hover:shadow-xl"
+          className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-purple-500/30 hover:shadow-purple-500/40 transition-all duration-200"
         >
-          <Icon name={showCreateModal ? "X" : "Plus"} className="w-4 h-4 ml-2" />
+          <Icon name={showCreateModal ? "X" : "Plus"} className="w-4 h-4" />
           {showCreateModal ? "Cancel" : "New Ticket"}
-        </Button>
+        </button>
       </div>
 
-      {/* Create Ticket Form - Inline */}
       {showCreateModal && (
-        <div className="mb-6 p-6 bg-white dark:bg-gray-700/30 rounded-2xl border-2 border-blue-200 dark:border-blue-800">
+        <div className="mb-6 p-6 bg-gray-50 dark:bg-[#2a2a30] rounded-2xl border border-purple-200 dark:border-purple-900/30">
           {error && (
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3 mb-4 text-sm text-red-600 dark:text-red-400">
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl p-3 mb-4 text-sm text-red-600 dark:text-red-400">
               {error}
             </div>
           )}
 
           <div className="space-y-4">
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Subject <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newTicket.subject}
-                  onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
-                  placeholder="Brief description of your issue"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Priority
-                </label>
-                <select
-                  value={newTicket.priority}
-                  onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as 'low' | 'medium' | 'high' })}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="low">Low Priority</option>
-                  <option value="medium">Medium Priority</option>
-                  <option value="high">High Priority</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Description <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  value={newTicket.description}
-                  onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
-                  placeholder="Provide detailed information about your issue..."
-                  rows={5}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Subject <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newTicket.subject}
+                onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
+                placeholder="Brief description of your issue"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+              />
             </div>
 
-            <div className="flex gap-3 mt-5">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Priority
+              </label>
+              <select
+                value={newTicket.priority}
+                onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as 'low' | 'medium' | 'high' })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+              >
+                <option value="low">Low Priority</option>
+                <option value="medium">Medium Priority</option>
+                <option value="high">High Priority</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Description <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                value={newTicket.description}
+                onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
+                placeholder="Provide detailed information about your issue..."
+                rows={5}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow resize-none"
+              />
+            </div>
+
+            <div className="flex gap-3 mt-2">
               <button
                 onClick={handleCreateTicket}
                 disabled={creating}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-purple-500/30"
               >
                 {creating ? 'Creating...' : 'Create Ticket'}
               </button>
@@ -255,7 +279,7 @@ const UserTickets: React.FC = () => {
                   setShowCreateModal(false);
                   setError(null);
                 }}
-                className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               >
                 Cancel
               </button>
@@ -264,21 +288,21 @@ const UserTickets: React.FC = () => {
         </div>
       )}
 
-      {/* Filters */}
-      <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+      <div className="flex gap-2 mb-6 overflow-x-auto p-2">
         {[
           { id: "all", label: "All" },
           { id: "open", label: "Open" },
-          { id: "pending", label: "Pending" },
+          { id: "in_progress", label: "In Progress" },
+          { id: "resolved", label: "Resolved" },
           { id: "closed", label: "Closed" },
         ].map((item) => (
           <button
             key={item.id}
-            onClick={() => setFilter(item.id as "all" | "open" | "pending" | "closed")}
+            onClick={() => setFilter(item.id as any)}
             className={`px-4 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
               filter === item.id
-                ? "bg-gradient-to-r from-primary-600 to-blue-500 text-white shadow-md"
-                : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
+                ? "bg-purple-600 text-white shadow-md shadow-purple-500/30"
+                : "bg-gray-100 dark:bg-[#2a2a30] text-gray-700 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
             }`}
           >
             {item.label}
@@ -286,62 +310,63 @@ const UserTickets: React.FC = () => {
         ))}
       </div>
 
-      {/* Tickets List */}
       <div className="space-y-4">
-        {filteredTickets.map((ticket, idx) => (
-          <div
-            key={ticket.id}
-            className="bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-2xl p-4 md:p-5 border border-gray-200/60 dark:border-gray-600/60 hover:shadow-lg transition-all duration-300 opacity-0 animate-fade-in"
-            style={{ animationDelay: `${idx * 100}ms` }}
-          >
-            <div className="flex flex-col sm:flex-row justify-between gap-3">
-              <div className="flex-1">
-                <div className="flex items-start gap-3 mb-2">
-                  <div className="p-2 bg-primary-100 dark:bg-primary-900/30 rounded-lg">
-                    <Icon name="MessageSquare" className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="font-semibold text-gray-900 dark:text-white mb-1">
-                      {ticket.subject}
-                    </h4>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                      <span className="flex items-center gap-1">
-                        <Icon name="Hash" className="w-3 h-3" />
-                        {ticket.id}
-                      </span>
-                      <span>•</span>
-                      <span>{ticket.createdAt}</span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Icon name="MessageCircle" className="w-3 h-3" />
-                        {ticket.messages} messages
-                      </span>
+        {filteredTickets.length === 0 ? (
+          <div className="text-center py-12">
+            <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
+              <Icon name="Inbox" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
+            </div>
+            <p className="text-gray-500 dark:text-gray-400">No tickets found</p>
+          </div>
+        ) : (
+          filteredTickets.map((ticket, idx) => (
+            <div
+              key={ticket.id}
+              className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] transition-all duration-300"
+              style={{ animationDelay: `${idx * 50}ms` }}
+            >
+              <div className="flex flex-col sm:flex-row justify-between gap-3">
+                <div className="flex-1">
+                  <div className="flex items-start gap-3 mb-2">
+                    <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-xl">
+                      <Icon name="MessageSquare" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    </div>
+                    <div className="flex-1">
+                      <h4 className="font-semibold text-gray-900 dark:text-white mb-1">
+                        {ticket.subject}
+                      </h4>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                        <span className="flex items-center gap-1">
+                          <Icon name="Hash" className="w-3 h-3" />
+                          {ticket.id}
+                        </span>
+                        <span>•</span>
+                        <span>{ticket.createdAt}</span>
+                        <span>•</span>
+                        <span className="flex items-center gap-1">
+                          <Icon name="MessageCircle" className="w-3 h-3" />
+                          {ticket.messages} messages
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-              
-              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[ticket.status]}`}>
-                  {statusLabels[ticket.status]}
-                </span>
-                <Icon 
-                  name="AlertCircle" 
-                  className={`w-4 h-4 ${priorityColors[ticket.priority]}`}
-                />
+                
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <span className={`px-3 py-1.5 rounded-full text-xs font-medium border ${statusColors[ticket.status]}`}>
+                    {statusLabels[ticket.status]}
+                  </span>
+                  <Icon 
+                    name="AlertCircle" 
+                    className={`w-4 h-4 ${priorityColors[ticket.priority]}`}
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </div>
-
-      {filteredTickets.length === 0 && (
-        <div className="text-center py-12">
-          <Icon name="Inbox" className="w-16 h-16 mx-auto text-gray-300 dark:text-gray-600 mb-4" />
-          <p className="text-gray-500 dark:text-gray-400">No tickets found</p>
-        </div>
-      )}
-    </section>
+    </div>
   );
 };
 

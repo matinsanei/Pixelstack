@@ -50,12 +50,23 @@ const UserAddresses: React.FC = () => {
         throw new Error('Failed to fetch addresses');
       }
 
-      const data = await response.json();
+      const responseData = await response.json();
 
-      const transformedAddresses: Address[] = (data.addresses || []).map((addr: Record<string, unknown>) => ({
+      // ✅ اصلاح: استفاده از data.data به جای data.addresses
+      const transformedAddresses: Address[] = (responseData.data || []).map((addr: Record<string, unknown>) => ({
         id: (addr.id || addr.addressId || '') as string,
-        title: (addr.title || addr.label || 'Address') as string,
-        fullAddress: `${addr.streetAddress1 || ''} ${addr.streetAddress2 || ''}, ${addr.city || ''}, ${addr.countryArea || ''}`.trim(),
+        // ✅ اصلاح: استفاده از addr.label به جای addr.title
+        title: (addr.label || addr.type || 'Address') as string,
+        // ✅ اصلاح: استفاده از فیلدهای صحیح API
+        fullAddress: [
+          addr.addressLine1,
+          addr.addressLine2,
+          addr.city,
+          addr.province,
+          addr.country
+        ]
+          .filter(Boolean) // حذف مقادیر null و undefined
+          .join(', '),
         postalCode: (addr.postalCode || addr.zipCode || 'N/A') as string,
         isDefault: !!(addr.isDefault || addr.isDefaultShippingAddress),
       }));
@@ -93,7 +104,6 @@ const UserAddresses: React.FC = () => {
         throw new Error(errorData.message || 'Failed to create address');
       }
 
-      // Reset form and close modal
       setNewAddress({
         title: '',
         streetAddress1: '',
@@ -103,8 +113,6 @@ const UserAddresses: React.FC = () => {
         postalCode: '',
       });
       setShowCreateModal(false);
-      
-      // Refresh addresses list
       await fetchAddresses();
     } catch (err) {
       console.error('Error creating address:', err);
@@ -118,26 +126,49 @@ const UserAddresses: React.FC = () => {
     fetchAddresses();
   }, [accessToken]);
 
+  // اسکلتون لودینگ
   if (loading) {
     return (
-      <section className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
-          <div className="h-24 bg-gray-200 dark:bg-gray-700 rounded"></div>
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
+        <div className="animate-pulse space-y-6">
+          <div className="flex justify-between items-center">
+            <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
+            <div className="h-9 bg-gray-200 dark:bg-gray-700 rounded-xl w-36"></div>
+          </div>
+          <div className="space-y-4">
+            {[1, 2].map((i) => (
+              <div key={i} className="bg-gray-50 dark:bg-[#2a2a30] rounded-2xl p-4 border border-gray-200 dark:border-white/5">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="w-10 h-10 rounded-xl bg-gray-200 dark:bg-gray-700"></div>
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2"></div>
+                      <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-2/3"></div>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="w-8 h-8 bg-gray-200 dark:bg-gray-700 rounded-lg"></div>
+                    <div className="w-8 h-8 bg-gray-200 dark:bg-gray-700 rounded-lg"></div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </section>
+      </div>
     );
   }
 
   return (
-    <section
-      className="bg-gradient-to-br from-white via-white to-primary-50/10 dark:from-gray-800 dark:via-gray-800 dark:to-primary-950/20 backdrop-blur-xl rounded-3xl shadow-xl shadow-gray-900/5 dark:shadow-primary-500/5 border border-gray-200/50 dark:border-gray-700/50 p-8 mb-6 hover:scale-[1.005] hover:-translate-y-0.5 transition-all duration-300"
-    >
+    <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
       <div className="flex justify-between items-center mb-6">
-        <h3 className="text-xl font-bold text-gray-900 dark:text-white">My Addresses</h3>
+        <div>
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white">My Addresses</h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your saved addresses</p>
+        </div>
         <button
           onClick={() => setShowCreateModal(!showCreateModal)}
-          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-blue-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-primary-500/30 hover:shadow-xl hover:shadow-primary-500/40 hover:scale-105 hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
+          className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-purple-500/30 hover:shadow-xl hover:shadow-purple-500/40 hover:scale-105 active:scale-95 transition-all duration-200"
         >
           <Icon name={showCreateModal ? "X" : "Plus"} className="w-4 h-4" />
           {showCreateModal ? "Cancel" : "Add New Address"}
@@ -146,100 +177,99 @@ const UserAddresses: React.FC = () => {
 
       {/* Create Address Form - Inline */}
       {showCreateModal && (
-        <div className="mb-6 p-6 bg-white dark:bg-gray-700/30 rounded-2xl border-2 border-blue-200 dark:border-blue-800">
+        <div className="mb-6 p-6 bg-gray-50 dark:bg-[#2a2a30] rounded-2xl border border-purple-200 dark:border-purple-900/30">
           {error && (
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3 mb-4 text-sm text-red-600 dark:text-red-400">
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3 mb-4 text-sm text-red-600 dark:text-red-400">
               {error}
             </div>
           )}
 
           <div className="space-y-4">
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Title <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newAddress.title}
-                  onChange={(e) => setNewAddress({ ...newAddress, title: e.target.value })}
-                  placeholder="Home, Work, etc."
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Street Address <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newAddress.streetAddress1}
-                  onChange={(e) => setNewAddress({ ...newAddress, streetAddress1: e.target.value })}
-                  placeholder="Main St 123"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Apartment, suite, etc
-                </label>
-                <input
-                  type="text"
-                  value={newAddress.streetAddress2}
-                  onChange={(e) => setNewAddress({ ...newAddress, streetAddress2: e.target.value })}
-                  placeholder="Apt 4B"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                    State/Province
-                  </label>
-                  <input
-                    type="text"
-                    value={newAddress.countryArea}
-                    onChange={(e) => setNewAddress({ ...newAddress, countryArea: e.target.value })}
-                    placeholder="NY"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                    City <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={newAddress.city}
-                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
-                    placeholder="New York"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  Postal Code <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newAddress.postalCode}
-                  onChange={(e) => setNewAddress({ ...newAddress, postalCode: e.target.value })}
-                  placeholder="10001"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Title <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newAddress.title}
+                onChange={(e) => setNewAddress({ ...newAddress, title: e.target.value })}
+                placeholder="Home, Work, etc."
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+              />
             </div>
 
-            <div className="flex gap-3 mt-5">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Street Address <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newAddress.streetAddress1}
+                onChange={(e) => setNewAddress({ ...newAddress, streetAddress1: e.target.value })}
+                placeholder="Main St 123"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Apartment, suite, etc
+              </label>
+              <input
+                type="text"
+                value={newAddress.streetAddress2}
+                onChange={(e) => setNewAddress({ ...newAddress, streetAddress2: e.target.value })}
+                placeholder="Apt 4B"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  State/Province
+                </label>
+                <input
+                  type="text"
+                  value={newAddress.countryArea}
+                  onChange={(e) => setNewAddress({ ...newAddress, countryArea: e.target.value })}
+                  placeholder="NY"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  City <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newAddress.city}
+                  onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+                  placeholder="New York"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Postal Code <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newAddress.postalCode}
+                onChange={(e) => setNewAddress({ ...newAddress, postalCode: e.target.value })}
+                placeholder="10001"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+              />
+            </div>
+
+            <div className="flex gap-3 mt-2">
               <button
                 onClick={handleCreateAddress}
                 disabled={creating}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-purple-500/30"
               >
                 {creating ? 'Adding...' : 'Add Address'}
               </button>
@@ -248,7 +278,7 @@ const UserAddresses: React.FC = () => {
                   setShowCreateModal(false);
                   setError(null);
                 }}
-                className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               >
                 Cancel
               </button>
@@ -259,7 +289,9 @@ const UserAddresses: React.FC = () => {
 
       {addresses.length === 0 ? (
         <div className="text-center py-12">
-          <Icon name="MapPin" className="w-16 h-16 mx-auto text-gray-300 dark:text-gray-600 mb-4" />
+          <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
+            <Icon name="MapPin" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
+          </div>
           <p className="text-gray-500 dark:text-gray-400">No addresses saved</p>
         </div>
       ) : (
@@ -267,19 +299,19 @@ const UserAddresses: React.FC = () => {
           {addresses.map((address) => (
             <div
               key={address.id}
-              className="relative bg-gradient-to-br from-gray-50 to-gray-100/50 dark:from-gray-700/50 dark:to-gray-800/50 rounded-2xl p-5 border border-gray-200/60 dark:border-gray-600/60 shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:scale-[1.01]"
+              className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] transition-all duration-300"
             >
               <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-primary-100 dark:bg-primary-900 rounded-lg">
+                <div className="flex items-center gap-3 flex-1">
+                  <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-xl shrink-0">
                     <Icon name={address.title === "Home" ? "Home" : "Briefcase"} 
-                          className="w-5 h-5 text-primary-600 dark:text-primary-400" />
+                          className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                       {address.title}
                       {address.isDefault && (
-                        <span className="text-xs px-2 py-1 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded-full">
+                        <span className="text-xs px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full border border-purple-200 dark:border-purple-900/30">
                           Default
                         </span>
                       )}
@@ -290,12 +322,12 @@ const UserAddresses: React.FC = () => {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    className="p-2 text-gray-500 hover:text-primary-600 dark:text-gray-400 dark:hover:text-primary-400 hover:scale-110 active:scale-90 transition-all"
+                    className="p-2 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:scale-110 active:scale-90 transition-all"
                   >
                     <Icon name="Edit" className="w-5 h-5" />
                   </button>
                   <button
-                    className="p-2 text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400 hover:scale-110 active:scale-90 transition-all"
+                    className="p-2 text-gray-400 hover:text-red-500 hover:scale-110 active:scale-90 transition-all"
                   >
                     <Icon name="Trash" className="w-5 h-5" />
                   </button>
@@ -305,7 +337,7 @@ const UserAddresses: React.FC = () => {
           ))}
         </div>
       )}
-    </section>
+    </div>
   );
 };
 

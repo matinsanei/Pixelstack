@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import Button from "@/shared/ui/Button";
+import Icon from "@/shared/ui/AppIcon";
 
 import { DashboardData, Profile } from "@/shared/types/index";
 
@@ -11,11 +11,9 @@ interface ContactAuthProps {
 const ContactAuth: React.FC<ContactAuthProps> = ({ data, onUpdate }) => {
   const { profile } = data;
 
-  // Initialize local state with safe defaults if profile is not available
   const [email, setEmail] = useState<string>(profile?.email || "");
   const [phone, setPhone] = useState<string>(profile?.phone || "");
 
-  // Synchronize local state when profile changes
   useEffect(() => {
     setEmail(profile?.email || "");
     setPhone(profile?.phone || "");
@@ -27,10 +25,8 @@ const ContactAuth: React.FC<ContactAuthProps> = ({ data, onUpdate }) => {
     } else if (type === "phone") {
       await onUpdate({ phone });
     }
-    // Success or error notifications are handled by onUpdate
   };
 
-  // Guard: profile data must exist
   if (!profile) {
     return (
       <div className="text-red-500">
@@ -40,68 +36,76 @@ const ContactAuth: React.FC<ContactAuthProps> = ({ data, onUpdate }) => {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+    <div className="space-y-6 opacity-0 animate-fade-in">
+      {/* Contact Information */}
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 transition-colors duration-300">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
           Contact Information
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Email
             </label>
-
-            <input
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-
-            <Button
-              size="sm"
-              className="mt-2"
-              onClick={() => handleEdit("email")}
-            >
-              Save Email
-            </Button>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="your@email.com"
+              />
+              <button
+                onClick={() => handleEdit("email")}
+                className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-xl transition-colors shadow-lg shadow-purple-500/30 hover:shadow-purple-500/40 whitespace-nowrap"
+              >
+                Save Email
+              </button>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
               Phone Number
             </label>
-
-            <input
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-
-            <Button
-              size="sm"
-              className="mt-2"
-              onClick={() => handleEdit("phone")}
-            >
-              Save Phone
-            </Button>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+1 234 567 890"
+              />
+              <button
+                onClick={() => handleEdit("phone")}
+                className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-xl transition-colors shadow-lg shadow-purple-500/30 hover:shadow-purple-500/40 whitespace-nowrap"
+              >
+                Save Phone
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      {/* Security */}
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 transition-colors duration-300">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
           Security
         </h3>
 
-        <div className="space-y-3">
-          <Button size="sm" variant="secondary" className="w-full md:w-auto">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
+          >
+            <Icon name="Lock" className="w-4 h-4" />
             Change Password
-          </Button>
+          </button>
 
-          <Button size="sm" variant="secondary" className="w-full md:w-auto">
+          <button
+            className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
+          >
+            <Icon name="Shield" className="w-4 h-4" />
             Enable Two-Factor Authentication
-          </Button>
+          </button>
         </div>
       </div>
     </div>

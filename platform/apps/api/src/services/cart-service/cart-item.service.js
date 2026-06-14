@@ -9,8 +9,8 @@ import {
 } from './queries.js';
 import { fetchCartById } from './cart-fetch.service.js';
 import { getOrCreateSaleorCustomer } from '../saleorCustomer.service.js';
+import { toGlobalId } from '../../utils/saleor-id.js';
 
-// Mutation برای اتصال مشتری به Checkout
 const CHECKOUT_CUSTOMER_ATTACH_MUTATION = `
   mutation CheckoutCustomerAttach($checkoutId: ID!, $customerId: ID!) {
     checkoutCustomerAttach(id: $checkoutId, customerId: $customerId) {
@@ -24,6 +24,18 @@ const CHECKOUT_CUSTOMER_ATTACH_MUTATION = `
     }
   }
 `;
+
+/**
+ * Ensures that a variant ID is always in Saleor global ID format.
+ * If a plain numeric ID is passed (e.g. 399), it is converted to
+ * "UHJvZHVjdFZhcmlhbnQ6Mzk5".  Already‑formatted strings are returned as‑is.
+ */
+function ensureGlobalVariantId(id) {
+  if (typeof id === 'number' || !String(id).includes(':')) {
+    return toGlobalId('ProductVariant', String(id));
+  }
+  return String(id);
+}
 
 /**
  * Create a new checkout or add an item to an existing one.
@@ -48,13 +60,18 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
     throw new Error('Variant ID, quantity, and channel are required.');
   }
 
+  // ════════════════════════════════════════════════════════════════════
+  // 🔁 Convert plain numeric variant ID to Saleor global ID
+  // ════════════════════════════════════════════════════════════════════
+  const globalVariantId = ensureGlobalVariantId(variantId);
+
   try {
     let currentCheckoutId = checkoutId;
 
     // ── 1. Create checkout if none exists ────────────────────────────────
     if (!currentCheckoutId) {
       logger.info('[CART_SERVICE] No existing checkoutId, creating new checkout', {
-        variantId,
+        variantId: globalVariantId,
         quantity,
         channel,
       });
@@ -62,7 +79,7 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
       const response = await executeGraphQL(CHECKOUT_CREATE_MUTATION, {
         input: {
           channel,
-          lines: [{ variantId, quantity }],
+          lines: [{ variantId: globalVariantId, quantity }],
         },
       });
 
@@ -77,13 +94,13 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
       // ── 2. Add line to existing checkout ───────────────────────────────
       logger.info('[CART_SERVICE] Adding item to existing checkout', {
         checkoutId: currentCheckoutId,
-        variantId,
+        variantId: globalVariantId,
         quantity,
       });
 
       const response = await executeGraphQL(CHECKOUT_LINES_ADD_MUTATION, {
         id: currentCheckoutId,
-        lines: [{ variantId, quantity }],
+        lines: [{ variantId: globalVariantId, quantity }],
       });
 
       if (response.errors || !response.data?.checkoutLinesAdd?.checkout) {
@@ -132,7 +149,7 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
   } catch (error) {
     logger.error('[CART_SERVICE] Critical error in addItemToCart', {
       error: error.message,
-      variantId,
+      variantId: globalVariantId,
       quantity,
       channel,
       checkoutId,
