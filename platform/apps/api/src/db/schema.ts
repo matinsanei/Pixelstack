@@ -357,6 +357,68 @@ export const carts = pgTable('carts', {
   guestIdIdx: index('idx_carts_guest_id').on(table.guestId),
 }));
 
+// ========================================
+// 💳 PAYMENTS
+// ========================================
+
+export const paymentGatewayStatusEnum = pgEnum('gateway_status', ['active', 'inactive']);
+
+export const paymentGateways = pgTable('payment_gateways', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: varchar('slug', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 100 }).notNull(),
+  description: text('description'),
+  icon: varchar('icon', { length: 500 }),
+  isActive: boolean('is_active').default(true),
+  config: jsonb('config').default({}),
+  supportedCurrencies: jsonb('supported_currencies').default(['USD']),
+  supports: jsonb('supports').default({ refund: false, partialRefund: false, recurring: false }),
+  sortOrder: integer('sort_order').default(0),
+  metadata: jsonb('metadata').default({}),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  slugIdx: index('idx_payment_gateways_slug').on(table.slug),
+  isActiveIdx: index('idx_payment_gateways_is_active').on(table.isActive),
+}));
+
+export const paymentTransactionStatusEnum = pgEnum('payment_tx_status', ['pending', 'processing', 'success', 'failed', 'refunded']);
+
+export const paymentTransactions = pgTable('payment_transactions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+  gatewayId: uuid('gateway_id').notNull().references(() => paymentGateways.id),
+  gatewayTxId: varchar('gateway_tx_id', { length: 255 }),
+  amount: decimal('amount', { precision: 15, scale: 2 }).notNull(),
+  currency: varchar('currency', { length: 3 }).default('USD'),
+  status: paymentTransactionStatusEnum('status').default('pending'),
+  redirectUrl: text('redirect_url'),
+  callbackUrl: text('callback_url'),
+  gatewayResponse: jsonb('gateway_response').default({}),
+  errorMessage: text('error_message'),
+  paidAt: timestamp('paid_at'),
+  metadata: jsonb('metadata').default({}),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  orderIdIdx: index('idx_payment_transactions_order_id').on(table.orderId),
+  gatewayIdIdx: index('idx_payment_transactions_gateway_id').on(table.gatewayId),
+  statusIdx: index('idx_payment_transactions_status').on(table.status),
+  gatewayTxIdIdx: index('idx_payment_transactions_gateway_tx_id').on(table.gatewayTxId),
+}));
+
+export const paymentWebhooks = pgTable('payment_webhooks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  gatewayId: uuid('gateway_id').notNull().references(() => paymentGateways.id),
+  transactionId: uuid('transaction_id').references(() => paymentTransactions.id),
+  event: varchar('event', { length: 100 }).notNull(),
+  payload: jsonb('payload').default({}),
+  processedAt: timestamp('processed_at').defaultNow(),
+}, (table) => ({
+  gatewayIdIdx: index('idx_payment_webhooks_gateway_id').on(table.gatewayId),
+  transactionIdIdx: index('idx_payment_webhooks_transaction_id').on(table.transactionId),
+}));
+
 // TypeScript types for type safety
 export type CartItem = {
   variantId: string;

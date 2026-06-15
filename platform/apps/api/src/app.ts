@@ -35,6 +35,7 @@ import suggestionsRoutes from './api/suggestions.routes.js';
 import productMetadataRoutes from './api/productMetadata.routes.js';
 import webhookRoutes from './api/webhook.routes.js';
 import dockerRoutes from './api/docker.routes.js';
+import paymentRoutes from './api/payment.routes.js';
 
 // --- Module Routes ---
 import addressRoutes from './modules/addresses/addresses.routes.js';
@@ -49,6 +50,7 @@ import adminOperationsRoutes from './routes/admin/operations.routes.js';
 import adminCustomerRoutes from './routes/admin/customer.routes.js';
 import adminFinancialRoutes from './routes/admin/financial.routes.js';
 import adminTicketsRoutes from './routes/admin/tickets.routes.js';
+import adminPaymentsRoutes from './routes/admin/payments.routes.js';
 
 // --- Monitoring Routes ---
 import dbMonitoringRoutes from './routes/db-monitoring.routes.js';
@@ -149,6 +151,7 @@ export const createApp = (): Express => {
 
   // Authenticated user routes
   apiRouter.use('/cart', cartRoutes);
+  apiRouter.use('/payments', paymentRoutes);
   apiRouter.use('/analytics', analyticsRoutes);
   apiRouter.use('/addresses', addressRoutes);
   apiRouter.use('/wallet', walletRoutes);
@@ -167,6 +170,7 @@ export const createApp = (): Express => {
   adminRouter.use('/financial', adminFinancialRoutes);
   adminRouter.use('/customers', adminCustomerRoutes);
   adminRouter.use('/tickets', adminTicketsRoutes);
+  adminRouter.use('/payments', adminPaymentsRoutes);
 
   apiRouter.use('/admin', authMiddleware, adminAuthMiddleware, adminRouter);
 

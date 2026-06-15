@@ -15,6 +15,13 @@
       "when": 1781537428746,
       "tag": "0001_spotty_richard_fisk",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1781559123338,
+      "tag": "0002_clever_tenebrous",
+      "breakpoints": true
     }
   ]
 }
