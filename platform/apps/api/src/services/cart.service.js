@@ -6,6 +6,7 @@ export {
   addItemToCart,
   updateCartItem,
   removeFromCart,
+  createCheckoutWithLines,
   updateCartEmail,
   updateCartAddresses,
   setCartDeliveryMethod,

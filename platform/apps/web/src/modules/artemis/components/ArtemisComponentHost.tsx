@@ -220,6 +220,12 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
       try {
         const response = await fetch(url);
         
+        if (response.status === 404) {
+          console.log(`[Artemis Host] No manifest for '${componentId}' — continuing without external deps.`);
+          setManifest(null);
+          return;
+        }
+
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to fetch manifest. Status: ${response.status}. URL: ${url}. Body: ${errorText}`);
@@ -229,9 +235,7 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         console.log('[Artemis Host] ✅ Manifest received:', data);
         setManifest(data);
       } catch (error: any) {
-        console.error('[Artemis Host] ❌ Fatal error fetching manifest:', error);
-        // We don't set a global error here yet, but we stop loading
-        // setError(`Manifest fetch failed: ${error.message}`);
+        console.warn('[Artemis Host] Manifest fetch failed, continuing without external deps:', error.message);
       } finally {
         setIsManifestLoading(false);
       }

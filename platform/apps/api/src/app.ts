@@ -27,7 +27,7 @@ import searchRoutes from './api/search.routes.js';
 import reviewRoutes from './api/review.routes.js';
 import recommendationRoutes from './api/recommendations.routes.js';
 import blogRoutes from './api/blog.routes.js';
-import cartRoutes from './api/cart.routes.js';
+import cartRoutes from './api/cartUnified.routes.js';   
 import authConfirmRoutes from './api/auth-confirm.routes.js';
 import analyticsRoutes from './api/analytics.routes.js';
 import seoRoutes from './api/seo.routes.js';

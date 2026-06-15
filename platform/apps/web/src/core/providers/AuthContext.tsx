@@ -99,6 +99,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     } catch (error) {
       console.error("[AuthProvider] Logout API call failed, but proceeding with client-side cleanup.", error);
     } finally {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('cart-updated'));
+      }
       logger.log("%c[AuthProvider] Forcing full page reload to clear session.", logStyle);
       window.location.href = '/auth?reason=logout';
     }

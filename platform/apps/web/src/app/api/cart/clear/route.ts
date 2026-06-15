@@ -1,55 +1,28 @@
-import { NextRequest, NextResponse } from 'next/server';
-
-const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
+import { NextRequest } from 'next/server';
+import { API_BASE_URL, forwardCookies } from '../_helpers';
 
 export async function POST(request: NextRequest) {
   try {
-    // Get checkoutId from cookies
-    const checkoutId = request.cookies.get('checkoutId')?.value;
-    
-    if (!checkoutId) {
-      return NextResponse.json(
-        { error: 'No active cart found' },
-        { status: 404 }
-      );
-    }
+    const cookie = request.headers.get('cookie') || '';
 
-    // Forward the request to the backend API
     const response = await fetch(`${API_BASE_URL}/api/cart/clear`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Cookie': `checkoutId=${checkoutId}`,
+        'Cookie': cookie,
       },
     });
 
     if (!response.ok) {
       const errorData = await response.text();
-      console.error('Backend API error:', {
-        status: response.status,
-        error: errorData,
-      });
-      return NextResponse.json(
-        { error: 'Failed to clear cart' },
-        { status: response.status }
-      );
+      console.error('Backend API error:', { status: response.status, error: errorData });
+      return forwardCookies(response, { error: 'Failed to clear cart' });
     }
 
     const data = await response.json();
-    
-    // Clear the checkoutId cookie
-    const responseHeaders = new Headers();
-    responseHeaders.set('Set-Cookie', 'checkoutId=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
-    
-    return NextResponse.json(data, { 
-      status: 200,
-      headers: responseHeaders,
-    });
+    return forwardCookies(response, data);
   } catch (error) {
     console.error('Error in cart clear route:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    return forwardCookies(new Response(null, { status: 500 }), { error: 'Internal server error' });
   }
 }

@@ -10,31 +10,7 @@ import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
-
-// ===============================================================================
-// TYPES & INTERFACES
-// ===============================================================================
-
-interface CartItem {
-  id: string;
-  quantity: number;
-  variant: {
-    quantityAvailable: number;
-    attributes?: {
-      attribute: { name: string };
-      values: { name: string }[];
-    }[];
-    product: {
-      name: string;
-      slug?: string;
-      thumbnail?: { url: string };
-    };
-    pricing: {
-      price: { gross: { amount: number } };
-      priceUndiscounted?: { gross: { amount: number } };
-    };
-  };
-}
+import { CartLine } from '@/shared/types';
 
 // ===============================================================================
 // MAIN COMPONENT: ShoppingCartClient
@@ -42,31 +18,31 @@ interface CartItem {
 
 export default function ShoppingCartClient() {
   const router = useRouter();
-  const { cart, updateQuantity, clearCart } = useCart();
+  const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
   const [processingItems, setProcessingItems] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
 
-  const handleQuantityChange = useCallback(async (lineId: string, newQuantity: number) => {
+  const handleQuantityChange = useCallback(async (variantId: string, newQuantity: number) => {
     if (newQuantity < 1) return;
-    setProcessingItems(prev => new Set(prev).add(lineId));
+    setProcessingItems(prev => new Set(prev).add(variantId));
     try {
-      await updateQuantity(lineId, newQuantity);
+      await updateQuantity(variantId, newQuantity);
     } catch {
       toast.error('Failed to update quantity');
     } finally {
       setProcessingItems(prev => {
         const next = new Set(prev);
-        next.delete(lineId);
+        next.delete(variantId);
         return next;
       });
     }
   }, [updateQuantity]);
 
-  const handleRemoveItem = useCallback(async (lineId: string) => {
-    setProcessingItems(prev => new Set(prev).add(lineId));
+  const handleRemoveItem = useCallback(async (variantId: string) => {
+    setProcessingItems(prev => new Set(prev).add(variantId));
     setLoading(true);
     try {
-      await updateQuantity(lineId, 0);
+      await removeFromCart(variantId);
       toast.success('Item removed from cart');
     } catch {
       toast.error('Failed to remove item');
@@ -74,11 +50,11 @@ export default function ShoppingCartClient() {
       setLoading(false);
       setProcessingItems(prev => {
         const next = new Set(prev);
-        next.delete(lineId);
+        next.delete(variantId);
         return next;
       });
     }
-  }, [updateQuantity]);
+  }, [removeFromCart]);
 
   const handleClearCart = useCallback(async () => {
     if (!confirm('Are you sure you want to clear your cart?')) return;
@@ -103,19 +79,9 @@ export default function ShoppingCartClient() {
     }).format(amount);
   }, []);
 
-  const calculateSavings = useCallback(() => {
-    if (!cart) return 0;
-    return cart.lines.reduce((total, line) => {
-      const original = line.variant.pricing.priceUndiscounted?.gross.amount || 0;
-      const current = line.variant.pricing.price.gross.amount;
-      return total + ((original - current) * line.quantity);
-    }, 0);
-  }, [cart]);
-
   if (loading) return <CartPageSkeleton />;
 
   const isCartEmpty = !cart || cart.lines.length === 0;
-  const savings = !isCartEmpty ? calculateSavings() : 0;
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
@@ -124,9 +90,7 @@ export default function ShoppingCartClient() {
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
           <div className="sm:hidden">
-            {/* کارت شیشه‌ای مینیمال برای عمق و انسجام */}
             <div className="relative bg-white/70 dark:bg-[#141419]/70 backdrop-blur-md rounded-2xl border border-gray-200/80 dark:border-white/5 p-4 shadow-sm">
-              {/* ردیف اول: آیکون + تیتر */}
               <div className="flex items-center gap-3 ">
                 <div className="p-2 bg-purple-100 dark:bg-purple-500/10 rounded-lg flex-shrink-0">
                   <Icon name="ShoppingCart" size={24} className="text-purple-600 dark:text-[#C084FC]" />
@@ -138,7 +102,6 @@ export default function ShoppingCartClient() {
 
               {!isCartEmpty && (
                 <>
-                  {/* نشان‌ها در یک سطر جمع‌وجور */}
                   <div className="flex items-center justify-start gap-2 flex-wrap mb-3">
                     <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-3 py-1.5 rounded-full border border-purple-200 dark:border-white/5">
                       <Icon name="Package" size={14} className="text-purple-600 dark:text-[#C084FC]" />
@@ -146,17 +109,8 @@ export default function ShoppingCartClient() {
                         {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
                       </span>
                     </div>
-                    {savings > 0 && (
-                      <div className="flex items-center gap-1.5 bg-green-50 dark:bg-green-500/10 px-3 py-1.5 rounded-full border border-green-200 dark:border-green-500/20">
-                        <Icon name="Tag" size={14} className="text-green-600 dark:text-green-400" />
-                        <span className="text-xs font-bold text-green-700 dark:text-green-400">
-                          Save {formatPrice(savings)}
-                        </span>
-                      </div>
-                    )}
                   </div>
 
-                  {/* دکمه Clear Cart با عرض کم و جایگذاری مناسب */}
                   <button
                     onClick={handleClearCart}
                     className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20"
@@ -187,14 +141,6 @@ export default function ShoppingCartClient() {
                         {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
                       </span>
                     </div>
-                    {savings > 0 && (
-                      <div className="flex items-center gap-1.5 bg-green-50 dark:bg-transparent px-3 py-1 rounded-full border border-green-200 dark:border-green-500/20">
-                        <Icon name="Tag" size={14} className="text-green-600 dark:text-green-400" />
-                        <span className="text-sm font-bold text-green-700 dark:text-green-400">
-                          Save {formatPrice(savings)}
-                        </span>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
@@ -215,15 +161,14 @@ export default function ShoppingCartClient() {
       {/* MAIN CONTENT LAYOUT */}
       <div className="container mx-auto px-4 py-10">
         {!isCartEmpty ? (
-          // حالت: سبد خرید پر است → نمایش لیست و خلاصه
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Cart Items List */}
             <div className="lg:col-span-2 space-y-4">
               {cart.lines.map((line) => (
                 <CartItemCard
-                  key={line.id}
+                  key={line.variantId}
                   item={line}
-                  isProcessing={processingItems.has(line.id)}
+                  isProcessing={processingItems.has(line.variantId)}
                   onQuantityChange={handleQuantityChange}
                   onRemove={handleRemoveItem}
                   formatPrice={formatPrice}
@@ -233,7 +178,6 @@ export default function ShoppingCartClient() {
 
             {/* Order Summary + Info Panels */}
             <div className="lg:col-span-1">
-              {/* Order Summary Panel */}
               <div className="bg-white dark:bg-[#141419]/70 dark:backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-white/10 p-6 sticky top-24 shadow-sm dark:shadow-black/20">
                 <h2 className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6] mb-6">
                   Order Summary
@@ -241,32 +185,16 @@ export default function ShoppingCartClient() {
 
                 <div className="space-y-4 mb-6">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500 dark:text-[#9CA3AF]">Subtotal</span>
+                    <span className="text-gray-500 dark:text-[#9CA3AF]">Subtotal ({cart.lines.length} items)</span>
                     <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                       {formatPrice(cart.subtotalPrice.gross.amount)}
                     </span>
                   </div>
-                  {savings > 0 && (
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500 dark:text-[#9CA3AF]">Savings</span>
-                      <span className="font-medium text-green-600 dark:text-green-400">
-                        -{formatPrice(savings)}
-                      </span>
-                    </div>
-                  )}
                   {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && (
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500 dark:text-[#9CA3AF]">Shipping</span>
                       <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                         {formatPrice(cart.shippingPrice.gross.amount)}
-                      </span>
-                    </div>
-                  )}
-                  {cart.discount && cart.discount.amount > 0 && (
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500 dark:text-[#9CA3AF]">Discount</span>
-                      <span className="font-medium text-green-600 dark:text-green-400">
-                        -{formatPrice(cart.discount.amount)}
                       </span>
                     </div>
                   )}
@@ -317,12 +245,10 @@ export default function ShoppingCartClient() {
             </div>
           </div>
         ) : (
-          // حالت: سبد خرید خالی است → نمایش صفحه خالی
           <EmptyCartContent />
         )}
       </div>
 
-      {/* بخش‌های پایینی که همیشه نمایش داده می‌شوند */}
       <CartBenefits />
       <CartRecommendations />
       <CartExpandableSection />
@@ -335,23 +261,17 @@ export default function ShoppingCartClient() {
 // ===============================================================================
 
 interface CartItemCardProps {
-  item: CartItem;
+  item: CartLine;
   isProcessing: boolean;
-  onQuantityChange: (lineId: string, quantity: number) => void;
-  onRemove: (lineId: string) => void;
+  onQuantityChange: (variantId: string, quantity: number) => void;
+  onRemove: (variantId: string) => void;
   formatPrice: (amount: number) => string;
 }
 
 function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPrice }: CartItemCardProps) {
-  const hasDiscount = item.variant.pricing.priceUndiscounted && 
-    item.variant.pricing.priceUndiscounted.gross.amount > item.variant.pricing.price.gross.amount;
-
-  const discountPercent = hasDiscount
-    ? Math.round(
-        ((item.variant.pricing.priceUndiscounted!.gross.amount - item.variant.pricing.price.gross.amount) /
-          item.variant.pricing.priceUndiscounted!.gross.amount) * 100
-      )
-    : 0;
+  const product = item.product;
+  const price = product?.price || 0;
+  const lineTotal = price * item.quantity;
 
   return (
     <div className={`
@@ -362,33 +282,28 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
     `}>
       <div className="flex gap-4 md:gap-5">
         <Link
-          href={`/product/${item.variant.product.slug || 'unknown'}`}
+          href={product?.slug ? `/product/${product.slug}` : '#'}
           className="relative w-24 h-24 md:w-28 md:h-28 flex-shrink-0 bg-gray-100 dark:bg-[#0c0c0e] rounded-xl overflow-hidden group/image"
         >
           <Image
-            src={item.variant.product.thumbnail?.url || '/no-image.png'}
-            alt={item.variant.product.name}
+            src={product?.image || '/no-image.png'}
+            alt={product?.name || 'Product'}
             fill
             className="object-contain p-2 group-hover/image:scale-105 transition-transform duration-300"
             sizes="128px"
           />
-          {hasDiscount && (
-            <div className="absolute top-2 left-2 bg-gradient-to-r from-red-500 to-red-600 text-white text-xs font-bold px-2 py-1 rounded-md shadow-lg">
-              -{discountPercent}%
-            </div>
-          )}
         </Link>
 
         <div className="flex-1 min-w-0">
           <div className="flex justify-between gap-4 mb-1">
             <Link
-              href={`/product/${item.variant.product.slug || 'unknown'}`}
+              href={product?.slug ? `/product/${product.slug}` : '#'}
               className="font-semibold text-gray-900 dark:text-[#E6E6E6] hover:text-purple-600 dark:hover:text-[#C084FC] transition-colors line-clamp-2 text-base md:text-lg"
             >
-              {item.variant.product.name}
+              {product?.name || 'Unknown Product'}
             </Link>
             <button
-              onClick={() => onRemove(item.id)}
+              onClick={() => onRemove(item.variantId)}
               className="text-gray-400 dark:text-[#9CA3AF] hover:text-red-500 dark:hover:text-red-400 transition-colors flex-shrink-0 p-1"
               aria-label="Remove item"
             >
@@ -396,31 +311,16 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             </button>
           </div>
 
-          {item.variant.attributes && item.variant.attributes.length > 0 && (
-            <div className="flex flex-wrap gap-2 mt-1 mb-3">
-              {item.variant.attributes.map((attr, idx) => (
-                <span key={idx} className="text-xs text-gray-500 dark:text-[#9CA3AF] bg-gray-100 dark:bg-white/5 px-2 py-0.5 rounded-full">
-                  {attr.attribute.name}: {attr.values.map(v => v.name).join(', ')}
-                </span>
-              ))}
-            </div>
-          )}
-
           <div className="flex flex-wrap items-center justify-between gap-3 mt-2">
             <div className="flex items-baseline gap-2 flex-wrap">
               <span className="text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
-                {formatPrice(item.variant.pricing.price.gross.amount)}
+                {formatPrice(price)}
               </span>
-              {hasDiscount && (
-                <span className="text-sm text-gray-400 dark:text-[#6B7280] line-through">
-                  {formatPrice(item.variant.pricing.priceUndiscounted!.gross.amount)}
-                </span>
-              )}
             </div>
 
             <div className="flex items-center gap-3 bg-gray-100 light dark:bg-[#0c0c0e] rounded-full border border-gray-200 dark:border-white/10 p-1">
               <button
-                onClick={() => onQuantityChange(item.id, item.quantity - 1)}
+                onClick={() => onQuantityChange(item.variantId, item.quantity - 1)}
                 disabled={item.quantity <= 1 || isProcessing}
                 className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-purple-100 dark:hover:bg-purple-500/20 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 transition-colors"
                 aria-label="Decrease quantity"
@@ -431,8 +331,8 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
                 {item.quantity}
               </span>
               <button
-                onClick={() => onQuantityChange(item.id, item.quantity + 1)}
-                disabled={item.quantity >= item.variant.quantityAvailable || isProcessing}
+                onClick={() => onQuantityChange(item.variantId, item.quantity + 1)}
+                disabled={isProcessing}
                 className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-purple-100 dark:hover:bg-purple-500/20 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 transition-colors"
                 aria-label="Increase quantity"
               >
@@ -443,17 +343,10 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             <div className="text-right min-w-[80px]">
               <div className="text-xs text-gray-400 dark:text-[#9CA3AF] uppercase tracking-wide">Line total</div>
               <div className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6]">
-                {formatPrice(item.variant.pricing.price.gross.amount * item.quantity)}
+                {formatPrice(lineTotal)}
               </div>
             </div>
           </div>
-
-          {item.variant.quantityAvailable < 5 && (
-            <div className="mt-3 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10 px-2 py-1 rounded-full w-fit">
-              <Icon name="AlertCircle" size={12} />
-              <span>Only {item.variant.quantityAvailable} left in stock</span>
-            </div>
-          )}
         </div>
       </div>
       <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
@@ -462,7 +355,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
 }
 
 // ===============================================================================
-// EMPTY CART CONTENT (بدون بخش‌های تکراری)
+// EMPTY CART CONTENT
 // ===============================================================================
 
 function EmptyCartContent() {

@@ -144,12 +144,14 @@ export interface ErrorBoundaryProps {
 }
 
 /* ============================================================
-   Cart Models (Saleor Integration)
+   Cart Models (Unified Local Cart)
    ============================================================ */
 
 export interface CartData {
   id: string;
   lines: CartLine[];
+  isGuest: boolean;
+  userId?: string;
 
   subtotalPrice: {
     gross: { amount: number };
@@ -181,28 +183,31 @@ export interface CartData {
   }>;
 }
 
-export interface CartLine {
-  id: string;
+export interface CartItem {
+  variantId: string;
   quantity: number;
+  name: string;
+  image?: string;
+  price: number;
+  compareAtPrice?: number;
+  slug?: string;
+  quantityAvailable?: number;
+  attributes?: Array<{ name: string; value: string }>;
+}
 
-  variant: {
-    quantityAvailable: number;
+export interface CartLine {
+  variantId: string;
+  quantity: number;
+  addedAt?: string;
 
-    attributes: {
-      attribute: { name: string };
-      values: { name: string }[];
-    }[];
-
-    product: {
-      name: string;
-      thumbnail?: { url: string };
-    };
-
-    pricing: {
-      price: { gross: { amount: number } };
-      priceUndiscounted: { gross: { amount: number } };
-    };
-  };
+  product?: {
+    id: string;
+    name: string;
+    slug: string;
+    image?: string;
+    price: number;
+    currency: string;
+  } | null;
 }
 
 /* ============================================================

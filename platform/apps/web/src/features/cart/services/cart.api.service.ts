@@ -1,9 +1,6 @@
 import api from '@/services/api';
 import { CartLine, TransactionResponse, ApiError } from '@/shared/types';
 
-/**
- * Address entity used for shipping and billing within the checkout process.
- */
 export interface Address {
   street: string;
   city: string;
@@ -12,9 +9,6 @@ export interface Address {
   country: string;
 }
 
-/**
- * Cart domain model representing the active checkout session.
- */
 export interface Cart {
   id: string;
   items: CartLine[];
@@ -24,10 +18,6 @@ export interface Cart {
   email: string | null;
 }
 
-/**
- * Retrieve the current cart associated with the active session.
- * Returns null if no cart exists.
- */
 export const getCart = async (): Promise<Cart | null> => {
   try {
     const response = await api.get('/cart');
@@ -51,17 +41,35 @@ export const getCart = async (): Promise<Cart | null> => {
   }
 };
 
-/**
- * Update the shipping address associated with the current cart.
- */
+export const addToCart = async (
+  variantId: string,
+  quantity: number,
+  channel: string
+): Promise<CartLine[]> => {
+  const response = await api.post('/cart/items', { variantId, quantity, channel });
+  return response.data?.items || response.data;
+};
+
+export const updateCartItem = async (
+  variantId: string,
+  quantity: number
+): Promise<CartLine[]> => {
+  const response = await api.patch(`/cart/items/${variantId}`, { quantity });
+  return response.data?.items || response.data;
+};
+
+export const removeCartItem = async (
+  variantId: string
+): Promise<CartLine[]> => {
+  const response = await api.delete(`/cart/items/${variantId}`);
+  return response.data?.items || response.data;
+};
+
 export const updateAddress = async (address: Address): Promise<Cart> => {
   const response = await api.post('/cart/shipping-address', { address });
   return response.data;
 };
 
-/**
- * Set or update the delivery method for the current cart.
- */
 export const updateDeliveryMethod = async (
   deliveryMethodId: string
 ): Promise<Cart> => {
@@ -69,19 +77,12 @@ export const updateDeliveryMethod = async (
   return response.data;
 };
 
-/**
- * Update the customer email associated with the cart.
- */
 export const updateEmailOnCart = async (email: string): Promise<Cart> => {
   const response = await api.post('/cart/email', { email });
   return response.data;
 };
 
-/**
- * Initialize the payment transaction for the active cart.
- * Returns the payment provider transaction payload.
- */
 export const initializeTransaction = async (): Promise<TransactionResponse> => {
-  const response = await api.post('/cart/initialize-payment');
+  const response = await api.post('/cart/checkout');
   return response.data;
 };

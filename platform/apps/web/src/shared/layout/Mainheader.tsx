@@ -276,7 +276,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   }, [searchValue, isMobile]);
 
   const menuItems: MenuItem[] = [
-    { title: "Dashboard", path: "/dashboard", icon: "Dashboard" },
+    { title: "Dashboard", path: "/dashboard", icon: "LayoutDashboard" },
     { title: "Orders", path: "/orders", icon: "ShoppingBag" },
     { title: "Addresses", path: "/addresses", icon: "MapPin" },
     { title: "Profile", path: "/profile", icon: "User" },

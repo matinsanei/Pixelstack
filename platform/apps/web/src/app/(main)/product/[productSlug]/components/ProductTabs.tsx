@@ -23,13 +23,24 @@ interface ProductTabsProps {
 // Helper: Convert EditorJS JSON blocks to HTML (improved styling)
 const renderEditorJSContent = (raw: any): string => {
   try {
-    const data = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        try {
+          raw = JSON.parse(trimmed);
+        } catch {
+          return `<p class="text-gray-700 dark:text-[#BDBDBD] leading-relaxed">${trimmed}</p>`;
+        }
+      } else {
+        return `<p class="text-gray-700 dark:text-[#BDBDBD] leading-relaxed">${trimmed}</p>`;
+      }
+    }
 
-    if (!data?.blocks || !Array.isArray(data.blocks)) {
+    if (!raw?.blocks || !Array.isArray(raw.blocks)) {
       return '<p class="text-gray-500 dark:text-[#9CA3AF]">Description is not available.</p>';
     }
 
-    const html = data.blocks
+    const html = raw.blocks
       .map((block: any) => {
         switch (block.type) {
           case "paragraph":
@@ -59,8 +70,7 @@ const renderEditorJSContent = (raw: any): string => {
       })
       .join("");
     return html;
-  } catch (err) {
-    console.error("Failed to parse EditorJS JSON:", err);
+  } catch {
     return '<p class="text-gray-500 dark:text-[#9CA3AF]">Description format is invalid.</p>';
   }
 };

@@ -15,6 +15,7 @@ interface NavBarProps {
 }
 
 const navLinks: NavLink[] = [
+  { title: "Products", path: "/products", icon: "ShoppingBag" },
   { title: "Categories", path: "/categories", icon: "Package" },
   { title: "FAQ", path: "/faq", icon: "Phone" },
   { title: "Blog", path: "/blog", icon: "Book" },

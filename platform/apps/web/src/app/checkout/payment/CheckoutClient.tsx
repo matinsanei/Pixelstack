@@ -439,25 +439,10 @@ const CheckoutClient: React.FC = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [showConfetti, setShowConfetti] = useState(false);
 
-  const getCheckoutId = () => {
-    const cookieCheckoutId = document.cookie.split('; ').find(row => row.startsWith('checkoutId='))?.split('=')[1];
-    return cookieCheckoutId || (typeof window !== 'undefined' ? localStorage.getItem('checkoutId') : null);
-  };
-
   const fetchCart = useCallback(async () => {
-    const checkoutId = getCheckoutId();
-    if (!checkoutId) {
-      setCart(null);
-      setLoading(false);
-      setError('No shopping cart found.');
-      return;
-    }
     setLoading(true);
     try {
-      const API_BASE_URL = typeof window !== 'undefined'
-        ? (process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud')
-        : (process.env.API_BASE_URL || 'http://custom-api:3000');
-      const response = await fetch(`${API_BASE_URL}/api/cart?checkoutId=${checkoutId}`, {
+      const response = await fetch('/api/cart', {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -468,7 +453,20 @@ const CheckoutClient: React.FC = () => {
         }
         throw new Error('Error retrieving shopping cart');
       }
-      const data: CartData = await response.json();
+      const result = await response.json();
+      const items = result.data?.items || result.items || [];
+      const subtotal = items.reduce((sum: number, item: any) => {
+        return sum + (item.product?.price || 0) * item.quantity;
+      }, 0);
+      const data: CartData = {
+        id: 'local-cart',
+        lines: items,
+        isGuest: result.data?.isGuest ?? true,
+        userId: result.data?.userId,
+        subtotalPrice: { gross: { amount: subtotal } },
+        shippingPrice: { gross: { amount: 0 } },
+        totalPrice: { gross: { amount: subtotal } },
+      };
       setCart(data);
       setLoading(false);
       setError(null);
@@ -567,12 +565,12 @@ const CheckoutClient: React.FC = () => {
 
     try {
       const totalAmount = cart.totalPrice.gross.amount;
-      const response = await fetch('/api/cart/initialize-payment', {
+      const response = await fetch('/api/cart/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: totalAmount,
-          paymentGateway: { id: 'QXBwOjI=' }, // Example ID
+          paymentGateway: { id: 'QXBwOjI=' },
         }),
         credentials: 'include',
       });
@@ -582,10 +580,6 @@ const CheckoutClient: React.FC = () => {
       const result = await response.json();
       if (result.errors?.length > 0) {
         throw new Error(result.errors[0].message);
-      }
-      if (typeof window !== 'undefined') {
-        document.cookie = 'checkoutId=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-        localStorage.removeItem('checkoutId');
       }
       setShowConfetti(true);
       setTimeout(() => {

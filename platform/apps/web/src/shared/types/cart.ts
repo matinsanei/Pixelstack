@@ -1,12 +1,14 @@
 
 // ============================================================
 //  PixelStack Enterprise — Cart & Checkout Type Definitions
-//  Clean, strict, and production‑grade TypeScript interfaces.
+//  Matches the new unified local cart backend (EnrichedCartItem).
 // ============================================================
 
 export interface CartData {
   id: string;
   lines: CartLine[];
+  isGuest: boolean;
+  userId?: string;
 
   subtotalPrice: {
     gross: {
@@ -50,41 +52,18 @@ export interface CartData {
 }
 
 export interface CartLine {
-  id: string;
+  variantId: string;
   quantity: number;
+  addedAt?: string;
 
-  variant: {
-    quantityAvailable: number;
-
-    attributes: {
-      attribute: {
-        name: string;
-      };
-      values: {
-        name: string;
-      }[];
-    }[];
-
-    product: {
-      name: string;
-      thumbnail?: {
-        url: string;
-      };
-    };
-
-    pricing: {
-      price: {
-        gross: {
-          amount: number;
-        };
-      };
-      priceUndiscounted: {
-        gross: {
-          amount: number;
-        };
-      };
-    };
-  };
+  product?: {
+    id: string;
+    name: string;
+    slug: string;
+    image?: string;
+    price: number;
+    currency: string;
+  } | null;
 }
 
 // Enterprise‑grade normalized address interface (used by CheckoutClient.tsx)

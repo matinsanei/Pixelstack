@@ -55,13 +55,13 @@ export class RateLimiter {
     return `ratelimit:ip:${ip}`;
   }
 
-  private defaultHandler(_req: Request, res: Response): void {
+  private defaultHandler = (_req: Request, res: Response): void => {
     res.status(429).json({
       error: 'Too Many Requests',
       message: this.config.message,
       retryAfter: Math.ceil(this.config.windowMs / 1000),
     });
-  }
+  };
 
   public middleware() {
     return async (req: Request, res: Response, next: NextFunction) => {
@@ -136,10 +136,10 @@ export class RateLimiter {
 // Pre-configured Rate Limiters
 // ===============================================
 
-// General API rate limiter (100 req/15min)
+// General API rate limiter (500 req/15min)
 export const generalRateLimit = new RateLimiter({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,
+  max: 500,
   message: 'Too many requests from this IP, please try again after 15 minutes.',
   skip: (req) => {
     // Skip for admin users
@@ -179,10 +179,10 @@ export const premiumRateLimit = new RateLimiter({
   },
 });
 
-// Search rate limiter (30 req/minute)
+// Search rate limiter (100 req/minute)
 export const searchRateLimit = new RateLimiter({
   windowMs: 60 * 1000, // 1 minute
-  max: 30,
+  max: 100,
   message: 'Too many search requests, please slow down.',
   keyGenerator: (req) => {
     const userId = (req as any).user?.id;

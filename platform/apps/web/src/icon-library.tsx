@@ -53,6 +53,7 @@ import {
   TrendingUp,
   Truck,
   User,
+  
   Book,
   WifiOff,
   ShoppingBag,
@@ -69,7 +70,7 @@ import {
   Gift,
   Sparkles,
   Zap,
-  
+  LayoutDashboard,
   Truck as TruckFast,
   ArrowLeftCircle,
   ArrowRightCircle,
@@ -171,6 +172,7 @@ export const ICONS: IconMap = {
   Folder,
   Plus,
   Recycle,
+  LayoutDashboard,
   RefreshCw,
   AlertCircle,
   RotateCcw,

@@ -337,3 +337,33 @@ export const reviews = pgTable('reviews', {
   userIdIdx: index('idx_reviews_user_id').on(table.userId),
   statusIdx: index('idx_reviews_status').on(table.status),
 }));
+
+// ========================================
+// 🛒 CARTS (Local Shopping Cart State)
+// ========================================
+
+export const carts = pgTable('carts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .unique()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  guestId: varchar('guest_id', { length: 36 }).unique(),
+  items: jsonb('items').default([]).notNull(), // [{ variantId, quantity, addedAt }]
+  lastActivity: timestamp('last_activity').defaultNow(),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  userIdIdx: index('idx_carts_user_id').on(table.userId),
+  guestIdIdx: index('idx_carts_guest_id').on(table.guestId),
+}));
+
+// TypeScript types for type safety
+export type CartItem = {
+  variantId: string;
+  quantity: number;
+  addedAt: string;
+};
+
+export type Cart = typeof carts.$inferSelect & {
+  items: CartItem[];
+};

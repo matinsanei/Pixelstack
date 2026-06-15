@@ -139,6 +139,28 @@ export const CHECKOUT_CREATE_MUTATION = `
       checkout {
         id
         token
+        lines {
+          id
+          quantity
+          variant {
+            id
+            product {
+              name
+              thumbnail {
+                url
+                alt
+              }
+            }
+            pricing {
+              price {
+                gross {
+                  amount
+                  currency
+                }
+              }
+            }
+          }
+        }
       }
       errors {
         field
@@ -154,6 +176,28 @@ export const CHECKOUT_LINES_ADD_MUTATION = `
     checkoutLinesAdd(id: $id, lines: $lines) {
       checkout {
         id
+        lines {
+          id
+          quantity
+          variant {
+            id
+            product {
+              name
+              thumbnail {
+                url
+                alt
+              }
+            }
+            pricing {
+              price {
+                gross {
+                  amount
+                  currency
+                }
+              }
+            }
+          }
+        }
         totalPrice {
           gross {
             amount
@@ -177,6 +221,24 @@ export const CHECKOUT_LINES_UPDATE_MUTATION = `
         lines {
           id
           quantity
+          variant {
+            id
+            product {
+              name
+              thumbnail {
+                url
+                alt
+              }
+            }
+            pricing {
+              price {
+                gross {
+                  amount
+                  currency
+                }
+              }
+            }
+          }
         }
       }
       errors {
@@ -195,6 +257,25 @@ export const CHECKOUT_LINE_DELETE_MUTATION = `
         id
         lines {
           id
+          quantity
+          variant {
+            id
+            product {
+              name
+              thumbnail {
+                url
+                alt
+              }
+            }
+            pricing {
+              price {
+                gross {
+                  amount
+                  currency
+                }
+              }
+            }
+          }
         }
       }
       errors {
