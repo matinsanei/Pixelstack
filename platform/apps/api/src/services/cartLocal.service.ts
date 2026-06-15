@@ -41,11 +41,12 @@ export async function addItem(owner: CartOwner, variantId: string, quantity: num
   const cart = await getOrCreateCart(owner);
   const items: SchemaCartItem[] = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
 
-  const idx = items.findIndex(item => item.variantId === variantId);
+  const strVariantId = String(variantId);
+  const idx = items.findIndex(item => String(item.variantId) === strVariantId);
   if (idx >= 0) {
     items[idx]!.quantity += quantity;
   } else {
-    items.push({ variantId, quantity, addedAt: new Date().toISOString() });
+    items.push({ variantId: strVariantId, quantity, addedAt: new Date().toISOString() });
   }
 
   await db.update(carts)
@@ -60,7 +61,8 @@ export async function updateItemQuantity(owner: CartOwner, variantId: string, qu
   const cart = await getOrCreateCart(owner);
   const items: SchemaCartItem[] = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
 
-  const idx = items.findIndex(item => item.variantId === variantId);
+  const strVariantId = String(variantId);
+  const idx = items.findIndex(item => String(item.variantId) === strVariantId);
   if (idx >= 0) {
     if (quantity <= 0) {
       items.splice(idx, 1);
@@ -80,7 +82,8 @@ export async function updateItemQuantity(owner: CartOwner, variantId: string, qu
 export async function removeItem(owner: CartOwner, variantId: string): Promise<SchemaCartItem[]> {
   const cart = await getOrCreateCart(owner);
   const items: SchemaCartItem[] = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
-  const filtered = items.filter(item => item.variantId !== variantId);
+  const strVariantId = String(variantId);
+  const filtered = items.filter(item => String(item.variantId) !== strVariantId);
 
   await db.update(carts)
     .set({ items: filtered, updatedAt: new Date(), lastActivity: new Date() })
