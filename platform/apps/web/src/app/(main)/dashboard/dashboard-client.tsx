@@ -38,6 +38,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number>(1024);
   const [isMounted, setIsMounted] = React.useState(false);
+  const [isRefetching, setIsRefetching] = React.useState(false);
 
   React.useEffect(() => {
     setIsMounted(true);
@@ -55,7 +56,38 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     };
   }, [isMobileMenuOpen, windowWidth]);
 
-  const { updateUser } = useAuth();
+  const { updateUser, accessToken } = useAuth();
+
+  const fetchDashboardData = React.useCallback(async () => {
+    if (!accessToken || isRefetching) return;
+    setIsRefetching(true);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud';
+      const headers = { Authorization: `Bearer ${accessToken}` };
+      const [settingsRes, sessionsRes] = await Promise.all([
+        fetch(`${apiUrl}/api/me/settings`, { headers, cache: 'no-store' }),
+        fetch(`${apiUrl}/api/sessions/me`, { headers, cache: 'no-store' }),
+      ]);
+      if (settingsRes.ok && sessionsRes.ok) {
+        const settingsData = await settingsRes.json();
+        const sessionsData = await sessionsRes.json();
+        setDashboardData({
+          profile: settingsData.settings,
+          sessions: sessionsData.sessions,
+        });
+      }
+    } catch (err) {
+      console.error('[DashboardClient] Failed to refetch data:', err);
+    } finally {
+      setIsRefetching(false);
+    }
+  }, [accessToken, isRefetching]);
+
+  React.useEffect(() => {
+    if (!dashboardData.profile && accessToken) {
+      fetchDashboardData();
+    }
+  }, [dashboardData.profile, accessToken, fetchDashboardData]);
 
   const handleUpdate = useCallback(async (updatedProfileData: Partial<Profile>): Promise<boolean> => {
     const toastId = toast.loading("Saving changes...");
@@ -93,7 +125,17 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   }, [isMobileMenuOpen]);
 
   if (!dashboardData.profile) {
-     return <div className="flex justify-center items-center min-h-screen text-red-500">Error: Profile information not loaded. Please try again.</div>;
+    if (isRefetching || !accessToken) {
+      return (
+        <div className="flex justify-center items-center min-h-screen">
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-10 h-10 border-4 border-purple-600 border-t-transparent rounded-full animate-spin" />
+            <p className="text-gray-500 dark:text-gray-400 text-sm">Loading your dashboard...</p>
+          </div>
+        </div>
+      );
+    }
+    return <div className="flex justify-center items-center min-h-screen text-red-500">Error: Profile information not loaded. Please try again.</div>;
   }
 
   const componentProps = {

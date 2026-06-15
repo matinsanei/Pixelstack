@@ -14,8 +14,13 @@ export interface ServerSession {
 
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 
-const REQUEST_TIMEOUT = 8000;
-const MAX_RETRIES = 2;
+const REQUEST_TIMEOUT = 3000;
+const MAX_RETRIES = 1;
+
+// Short-lived cache to avoid calling /api/auth/refresh on every server render
+// during the same request cycle. TTL 10 seconds.
+const sessionCache = new Map<string, { session: ServerSession | null; ts: number }>();
+const CACHE_TTL_MS = 10_000;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -27,14 +32,10 @@ async function fetchWithTimeout(
   timeout = REQUEST_TIMEOUT
 ): Promise<Response> {
   const controller = new AbortController();
-
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    return await fetch(url, {
-      ...options,
-      signal: controller.signal
-    });
+    return await fetch(url, { ...options, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -58,7 +59,6 @@ async function fetchWithRetry(
       }
 
       return res;
-
     } catch (error) {
       if (attempt > MAX_RETRIES) throw error;
       await sleep(200 * attempt);
@@ -71,19 +71,21 @@ function generateRequestId() {
 }
 
 export const getServerSession = async (): Promise<ServerSession | null> => {
-
   const requestId = generateRequestId();
 
   try {
-
     const cookieHeader = (await headers()).get('cookie');
 
     if (!cookieHeader) {
-      logger.info('auth.session.no_cookie', { requestId });
       return null;
     }
 
-    logger.info('auth.session.refresh_attempt', { requestId });
+    // Check cache (same cookie header = same session)
+    const cacheKey = cookieHeader;
+    const cached = sessionCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      return cached.session;
+    }
 
     const refreshResponse = await fetchWithRetry(
       `${API_BASE_URL}/api/auth/refresh`,
@@ -98,17 +100,14 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
     );
 
     if (!refreshResponse.ok) {
-      logger.warn('auth.session.refresh_failed', {
-        requestId,
-        status: refreshResponse.status
-      });
+      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
       return null;
     }
 
     const refreshData = await refreshResponse.json().catch(() => null);
 
     if (!refreshData?.accessToken) {
-      logger.warn('auth.session.no_access_token', { requestId });
+      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
       return null;
     }
 
@@ -126,17 +125,14 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
     );
 
     if (!userResponse.ok) {
-      logger.warn('auth.session.me_failed', {
-        requestId,
-        status: userResponse.status
-      });
+      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
       return null;
     }
 
     const userData = await userResponse.json().catch(() => null);
 
     if (!userData?.user) {
-      logger.warn('auth.session.user_missing', { requestId });
+      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
       return null;
     }
 
@@ -147,19 +143,11 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
       authMethod: 'token'
     };
 
-    logger.info('auth.session.success', {
-      requestId,
-      userId: session.user._id
-    });
-
+    sessionCache.set(cacheKey, { session, ts: Date.now() });
     return session;
 
   } catch (error) {
-
-    logger.error('auth.session.error', {
-      error
-    });
-
+    logger.error('auth.session.error', { error });
     return null;
   }
 };

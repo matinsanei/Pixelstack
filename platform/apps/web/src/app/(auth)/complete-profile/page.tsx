@@ -57,7 +57,7 @@ const CompleteProfileFormContent: React.FC = () => {
 
       await login(response.data.accessToken);
       toast.success('Profile completed successfully!');
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (error: unknown) {
       const err = error as ApiError;
       toast.error(err.response?.data?.message || 'Error completing profile.');

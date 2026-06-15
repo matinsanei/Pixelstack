@@ -106,7 +106,7 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
       } else if (accessToken) {
         await login(accessToken);
         toast.success('Successfully signed in!');
-        router.push('/dashboard');
+        router.replace('/dashboard');
       } else {
         toast.error('Invalid server response.');
       }

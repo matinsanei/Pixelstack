@@ -68,7 +68,7 @@ function LoginForm() {
 
       await login(token);
       const redirect = searchParams.get('redirect') || '/dashboard';
-      router.push(redirect);
+      router.replace(redirect);
     } catch (err: unknown) {
       const apiErr = err as ApiErr;
       setError(apiErr?.response?.data?.message || apiErr?.message || 'Something went wrong.');

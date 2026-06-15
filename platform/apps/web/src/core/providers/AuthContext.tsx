@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from "react";
+import React, { createContext, useState, useContext, useEffect, useRef, useMemo, useCallback } from "react";
 import api, { clearLogoutInProgress, markLogoutInProgress } from "@/services/api";
 import type { User } from '@/shared/types';
 import { logger } from '@/lib/logger';
@@ -27,12 +27,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
   const [user, setUser] = useState<User | null>(initialSession?.user || null);
   const [accessToken, setAccessToken] = useState<string | null>(initialSession?.accessToken || null);
   const [isLoading, setIsLoading] = useState(true);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
-    if (initialSession?.user) {
-      logger.log(`%c[AuthProvider] Initialized with user: ${initialSession.user._id}`, logStyle);
-    } else {
-      logger.log(`%c[AuthProvider] Initialized without an active session.`, logStyle);
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      if (initialSession?.user) {
+        logger.log(`%c[AuthProvider] Hydrated with user: ${initialSession.user._id}`, logStyle);
+      } else {
+        logger.log(`%c[AuthProvider] Hydrated without an active session.`, logStyle);
+      }
+    } else if (initialSession?.user && !user) {
+      logger.log(`%c[AuthProvider] Server provided session upgrade (was logged out client-side).`, logStyle);
+      setUser(initialSession.user);
+      setAccessToken(initialSession.accessToken);
     }
     setIsLoading(false);
   }, [initialSession]);
@@ -53,11 +61,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
-      // ✅ استفاده از env variable به جای hardcoded URL
-      const apiUrl = typeof window !== 'undefined' 
-        ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud')  // Browser: آدرس عمومی
-        : (process.env.API_BASE_URL || 'http://custom-api:3000'); // SSR: آدرس داخلی
-      
+      const apiUrl = typeof window !== 'undefined'
+        ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud')
+        : (process.env.API_BASE_URL || 'http://custom-api:3000');
+
       const userResponse = await fetch(`${apiUrl}/api/auth/me`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         cache: "no-store",

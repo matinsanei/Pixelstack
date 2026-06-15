@@ -19,7 +19,9 @@ export async function PATCH(
 
     const cookie = request.headers.get('cookie') || '';
 
-    const response = await fetch(`${API_BASE_URL}/api/cart/items/${variantId}`, {
+    const encodedVariantId = encodeURIComponent(variantId);
+
+    const response = await fetch(`${API_BASE_URL}/api/cart/items/${encodedVariantId}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -51,7 +53,9 @@ export async function DELETE(
     const { variantId } = await params;
     const cookie = request.headers.get('cookie') || '';
 
-    const response = await fetch(`${API_BASE_URL}/api/cart/items/${variantId}`, {
+    const encodedVariantId = encodeURIComponent(variantId);
+
+    const response = await fetch(`${API_BASE_URL}/api/cart/items/${encodedVariantId}`, {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',

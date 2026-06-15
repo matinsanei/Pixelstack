@@ -111,7 +111,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/cart/items/${variantId}`, {
+      const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -144,7 +144,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/cart/items/${variantId}`, {
+      const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ quantity }),

@@ -127,7 +127,7 @@ function RegisterPage() {
       }
 
       await login(token);
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (err: unknown) {
       const apiErr = err as ApiErr;
       setError(apiErr?.response?.data?.message || apiErr?.message || 'Something went wrong.');

@@ -8,7 +8,7 @@ import DashboardSkeleton from "./components/DashboardSkeleton";
 import { DashboardLayoutClient } from "./dashboard-layout.client";
 
 // Server-side authentication utility
-import { requireAuthentication } from "@/modules/cms/renderer/DynamicPage";
+import { getServerSession } from "@/lib/auth";
 
 import type { DashboardData } from "@/shared/types";
 
@@ -39,12 +39,17 @@ const API_BASE_URL = IS_SERVER
   : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
 export default async function DashboardPage() {
-  /**
-   * Enforce authentication at the server layer.
-   * This utility guarantees the presence of a valid session
-   * and ensures the page is rendered dynamically.
-   */
-  const session = await requireAuthentication();
+  const session = await getServerSession();
+
+  if (!session?.accessToken) {
+    return (
+      <DashboardLayoutClient>
+        <div className="w-full max-w-[1600px] mx-auto pt-2 lg:pt-24 pb-20 lg:pb-8 px-4 lg:px-8 md:pt-4">
+          <DashboardSkeleton />
+        </div>
+      </DashboardLayoutClient>
+    );
+  }
 
   let dashboardData: DashboardData;
 
@@ -53,13 +58,9 @@ export default async function DashboardPage() {
       headers: {
         Authorization: `Bearer ${session.accessToken}`,
       },
-      // Cache dashboard data per user for a short duration
       next: { revalidate: 60 },
     };
 
-    /**
-     * Fetch dashboard resources concurrently for improved latency.
-     */
     const [settingsRes, sessionsRes] = await Promise.all([
       fetch(`${API_BASE_URL}/api/me/settings`, fetchOptions),
       fetch(`${API_BASE_URL}/api/sessions/me`, fetchOptions),
@@ -91,10 +92,6 @@ export default async function DashboardPage() {
       sessions: sessionsData.sessions,
     };
   } catch (error) {
-    /**
-     * Defensive fallback to prevent total page failure
-     * if the API is temporarily unavailable.
-     */
     console.error(
       "[DashboardPage SSR] Critical error during dashboard data retrieval:",
       error
