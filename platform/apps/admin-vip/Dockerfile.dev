@@ -4,6 +4,8 @@
 
 FROM node:20-alpine
 
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+
 WORKDIR /app
 
 # Install pnpm

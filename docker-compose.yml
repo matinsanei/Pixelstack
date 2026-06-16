@@ -1082,22 +1082,18 @@ services:
   admin-frontend:
     image: pixelstack-admin-frontend:latest
     build:
-      context: .
-      dockerfile: ./platform/apps/admin-vip/Dockerfile.dev
+      context: ./platform
+      dockerfile: apps/admin-vip/Dockerfile
+      args:
+        - VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
+        - VITE_ADMIN_API_URL=https://api.pixelstack.cloud
     container_name: pixelstack_admin_frontend
-    # Important note: network host removed so traffic works
     dns:
       - 8.8.8.8
       - 1.1.1.1
-    ports:
-      - "5174:5173" # Port mapping for development access
     environment:
       - VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
       - VITE_ADMIN_API_URL=https://api.pixelstack.cloud
-      - NODE_ENV=development
-    volumes:
-      - ./platform/apps/admin-vip/src:/app/apps/admin-vip/src:rw
-      - ./platform/apps/admin-vip/vite.config.mjs:/app/apps/admin-vip/vite.config.mjs:ro
     env_file:
       - .env
     extra_hosts:
@@ -1121,7 +1117,7 @@ services:
     networks:
       - pixelstack-network
     healthcheck:
-      test: ["CMD-SHELL", "node -e \"const http=require('http');const req=http.get('http://127.0.0.1:5173/',res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:80/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -1131,10 +1127,8 @@ services:
       - "traefik.http.routers.admin-frontend.rule=Host(`admin.pixelstack.cloud`)"
       - "traefik.http.routers.admin-frontend.entrypoints=websecure"
       - "traefik.http.routers.admin-frontend.tls=true"
-      
-
       - "traefik.http.routers.admin-frontend.priority=50"
-      - "traefik.http.services.admin-frontend.loadbalancer.server.port=5173"
+      - "traefik.http.services.admin-frontend.loadbalancer.server.port=80"
 
   # serverfrontend:
   #   build:

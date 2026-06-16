@@ -5,33 +5,30 @@
 # ===== STAGE 1: Builder Stage =====
 FROM node:20-alpine AS builder
 
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+
 WORKDIR /app
 
 # نصب pnpm
 RUN npm install -g pnpm
 
-# کپی فایل‌های workspace (بر اساس context جدید از ریشه)
 COPY package.json ./package.json
 COPY pnpm-lock.yaml ./pnpm-lock.yaml
 COPY pnpm-workspace.yaml ./pnpm-workspace.yaml
-
-# کپی فایل‌های packages
+COPY .npmrc ./.npmrc
 COPY packages ./packages
-
-# کپی package.json فقط admin-vip
-COPY apps/admin-vip/package.json ./apps/admin-vip/package.json
-
-# نصب وابستگی‌ها
-RUN pnpm install --filter admin-vip... --no-frozen-lockfile
-
-# کپی سورس کد admin-vip
 COPY apps/admin-vip ./apps/admin-vip
 
-# تنظیم متغیرهای محیطی برای بیلد
+RUN pnpm install --filter admin-vip... --no-frozen-lockfile
+
+ARG VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
+ARG VITE_ADMIN_API_URL=https://api.pixelstack.cloud
+
 ENV NODE_ENV=production
 ENV GENERATE_SOURCEMAP=false
+ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_ADMIN_API_URL=${VITE_ADMIN_API_URL}
 
-# بیلد React application
 RUN pnpm --filter admin-vip build
 
 # ===== STAGE 2: Production Stage =====
