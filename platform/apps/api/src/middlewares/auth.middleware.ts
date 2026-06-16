@@ -34,6 +34,9 @@ export const authMiddleware = (req: Request, _res: Response, next: NextFunction)
     req.user = payload;
     next();
   } catch (error) {
+    if (error instanceof Error && /token has expired/i.test(error.message)) {
+      return next(new UnauthorizedError('Token has expired'));
+    }
     next(error);
   }
 };

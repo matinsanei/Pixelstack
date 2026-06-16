@@ -38,15 +38,23 @@ async function apiCall(endpoint, options = {}) {
     // ✅ مدیریت 401 – هدایت به لاگین
     if (response.status === 401) {
       localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';   // مسیر لاگین پنل ادمین را بگذارید
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    const data = await response.json();
+
+    // ✅ مدیریت 500 با پیام توکن منقضی – بک‌اند 401 نمی‌فرسته
+    if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
     if (!response.ok) {
-      throw new Error(`API Error: ${response.status} ${response.statusText}`);
+      throw new Error(data.message || `API Error: ${response.status}`);
     }
 
-    const data = await response.json();
     if (!data.success) {
       throw new Error(data.message || 'API call failed');
     }
@@ -75,11 +83,23 @@ async function apiCallFull(endpoint, options = {}) {
       ...options,
     });
 
-    if (!response.ok) {
-      throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    if (response.status === 401) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
     }
 
     const data = await response.json();
+
+    if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    if (!response.ok) {
+      throw new Error(data.message || `API Error: ${response.status}`);
+    }
 
     if (!data.success) {
       throw new Error(data.message || 'API call failed');
