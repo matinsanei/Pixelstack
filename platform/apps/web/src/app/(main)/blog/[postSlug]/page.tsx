@@ -1,9 +1,9 @@
 // app/blog/[postSlug]/page.tsx
 import React, { memo } from "react";
-import Image from "next/image";
 import type { Metadata } from "next";
 import { getPostBySlug, BlogPost } from "@/features/blog/services/blog.api.service";
 import PostContent from "./PostContent";
+import PostHeroImage from "./PostHeroImage";
 
 const FALLBACK_IMAGE = "/images/fallback-blog.jpg";
 
@@ -25,24 +25,6 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
     },
   };
 }
-
-// ── sub-components (memo برای جلوگیری از re-render غیرضروری) ──────────────
-
-const HeroImage = memo(({ src, alt }: { src: string; alt: string }) => (
-  <div className="relative w-full h-[55vh] max-h-[560px] overflow-hidden">
-    <Image
-      src={src}
-      alt={alt}
-      fill
-      className="object-cover"
-      priority
-      sizes="100vw"
-    />
-    {/* گرادیان نازک فقط پایین — عکس کاملاً دیده میشه */}
-    <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 to-transparent" />
-  </div>
-));
-HeroImage.displayName = "HeroImage";
 
 const PostHeader = memo(({ title, authorName, createdAt }: {
   title: string;
@@ -69,8 +51,6 @@ const PostHeader = memo(({ title, authorName, createdAt }: {
 ));
 PostHeader.displayName = "PostHeader";
 
-// ── page ──────────────────────────────────────────────────────────────────
-
 const SinglePostPage = async ({ params }: PostPageProps) => {
   const { postSlug } = await params;
   const post: BlogPost | null = await getPostBySlug(postSlug);
@@ -90,7 +70,7 @@ const SinglePostPage = async ({ params }: PostPageProps) => {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#212121] transition-colors duration-300">
-      <HeroImage src={featureImageUrl} alt={post.title || "Featured image"} /><div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <PostHeroImage src={featureImageUrl} alt={post.title || "Featured image"} /><div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <PostHeader
           title={post.title}
           authorName={post.author?.name || "Unknown Author"}
