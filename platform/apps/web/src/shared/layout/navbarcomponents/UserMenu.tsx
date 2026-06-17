@@ -54,7 +54,7 @@ const UserMenu: React.FC<UserMenuProps> = memo(
 
     return (
       <ul
-        className="absolute right-30 top-full mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50 opacity-0 animate-fade-in"
+        className="absolute right-30 top-full mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50 animate-fade-in"
         role="menu"
       >
         {menuList}

@@ -41,7 +41,7 @@ const NavBar: React.FC<NavBarProps> = () => {
           key={link.title}
           onClick={() => navigateToPage(link.path)}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm 
-                    transition-all duration-200 opacity-0 animate-fade-in
+                    transition-all duration-200 animate-fade-in
                     ${
                       isActivePage(link.path)
                         ? "bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 shadow-sm border border-gray-800 dark:border-gray-200"

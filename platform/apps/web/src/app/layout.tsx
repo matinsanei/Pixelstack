@@ -65,7 +65,7 @@ export default async function RootLayout({
       className={`${inter.variable} ${estedad.variable} ${theme === "light" ? "" : "dark"}`}
       suppressHydrationWarning
     >
-      <body className="font-body bg-background text-text-primary transition-colors duration-300">
+      <body className="font-body bg-background text-text-primary">
         {/* 
           This inline script prevents theme flicker 
           during hydration by applying the saved theme 

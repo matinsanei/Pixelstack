@@ -1,35 +1,16 @@
 // File: src/modules/cms/blocks/SearchHeroBlock.tsx
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import SearchBar from "@/shared/layout/SearchBar";
+import { walkQualityLadder, LADDER_IN_VIEW, getQualityUrl } from "@/lib/progressive-image";
+import type { StrapiMedia as StrapiMediaType } from "@/lib/progressive-image";
 
-const getStrapiMediaUrl = (url?: string) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  return `http://media.pixelstack.cloud${url}`; // اطمینان از مسیر کامل
-};
-
-interface StrapiMediaFormat {
-  url: string;
-  width: number;
-  height: number;
-  size?: number;
-}
-
-interface StrapiMedia {
-  id: number;
-  url: string;
-  alternativeText?: string | null;
-  width: number;
-  height: number;
-  formats?: {
-    thumbnail?: StrapiMediaFormat;
-    small?: StrapiMediaFormat;
-    medium?: StrapiMediaFormat;
-    large?: StrapiMediaFormat;
-  };
+interface StrapiMedia extends StrapiMediaType {
+  id?: number;
+  width?: number;
+  height?: number;
 }
 
 interface SearchHeroBlockProps {
@@ -42,16 +23,6 @@ interface SearchHeroBlockProps {
   banner?: StrapiMedia[]; // آرایه مدیا از Strapi
 }
 
-type QualityLevel = "thumbnail" | "small" | "medium" | "large" | "original";
-
-const QUALITY_LEVELS: QualityLevel[] = [
-  "thumbnail",
-  "small",
-  "medium",
-  "large",
-  "original",
-];
-
 const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
   title = "Discover Products",
   subtitle = "Find exactly what you're looking for",
@@ -61,71 +32,40 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
   showSubtitle: rawShowSubtitle,
   banner,
 }) => {
-  // 🟢 تبدیل null/undefined به true (فقط وقتی صراحتاً false نباشد)
   const showTitle = rawShowTitle !== false;
   const showSubtitle = rawShowSubtitle !== false;
 
   const router = useRouter();
-  const [currentBgSrc, setCurrentBgSrc] = useState<string | null>(null);
-  const [isBgLoaded, setIsBgLoaded] = useState(false);
+  const [bgSrc, setBgSrc] = useState<string | null>(null);
+  const [isFullQuality, setIsFullQuality] = useState(false);
+  const cancelRef = useRef<(() => void) | null>(null);
 
-  const bannerMedia = useMemo(() => {
-    if (!banner || banner.length === 0) return null;
-    return banner[0];
-  }, [banner]);
+  const bannerMedia = useMemo(() => banner?.[0] ?? null, [banner]);
 
-  // Progressive Background Image Loading (شبیه نمونه SlideComponent)
   useEffect(() => {
+    cancelRef.current?.();
     if (!bannerMedia) {
-      setCurrentBgSrc(null);
-      setIsBgLoaded(false);
+      setBgSrc(null);
+      setIsFullQuality(false);
       return;
     }
 
-    let isMounted = true;
+    // Show thumbnail immediately
+    const thumbUrl = getQualityUrl(bannerMedia, 'thumbnail');
+    setBgSrc(thumbUrl);
+    setIsFullQuality(false);
 
-    const getImageSrc = (quality: QualityLevel): string => {
-      if (quality !== "original" && bannerMedia.formats?.[quality]?.url) {
-        return getStrapiMediaUrl(bannerMedia.formats[quality]!.url);
+    // Walk full ladder
+    cancelRef.current = walkQualityLadder(
+      bannerMedia,
+      LADDER_IN_VIEW,
+      (url, quality) => {
+        setBgSrc(url);
+        if (quality === 'large' || quality === 'original') setIsFullQuality(true);
       }
-      return getStrapiMediaUrl(bannerMedia.url);
-    };
+    );
 
-    const loadImage = (quality: QualityLevel, index: number) => {
-      const targetSrc = getImageSrc(quality);
-      const img = new window.Image();
-      img.src = targetSrc;
-
-      img.onload = () => {
-        if (!isMounted) return;
-        setCurrentBgSrc(targetSrc);
-        setIsBgLoaded(true);
-
-        if (index < QUALITY_LEVELS.length - 1) {
-          setTimeout(() => {
-            loadImage(QUALITY_LEVELS[index + 1], index + 1);
-          }, 100);
-        }
-      };
-
-      img.onerror = () => {
-        if (isMounted && index < QUALITY_LEVELS.length - 1) {
-          loadImage(QUALITY_LEVELS[index + 1], index + 1);
-        }
-      };
-    };
-
-    // پیش‌بارگذاری همه کیفیت‌ها در پس‌زمینه
-    QUALITY_LEVELS.forEach((quality) => {
-      const img = new window.Image();
-      img.src = getImageSrc(quality);
-    });
-
-    loadImage("thumbnail", 0);
-
-    return () => {
-      isMounted = false;
-    };
+    return () => { cancelRef.current?.(); };
   }, [bannerMedia]);
 
   // جستجو مستقیماً از طریق router پارامتر search را به‌روز می‌کند
@@ -146,33 +86,21 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
     <div className="relative overflow-hidden rounded-2xl mb-8 shadow-2xl">
       {/* لایه پس‌زمینه */}
       <div className="absolute inset-0 z-0">
-        {bannerMedia ? (
+        {bannerMedia && bgSrc ? (
           <>
-            {!isBgLoaded && (
-              <div
-                className="absolute inset-0 bg-cover bg-center blur-xl scale-110"
-                style={{
-                  backgroundImage: `url(${getStrapiMediaUrl(
-                    bannerMedia.formats?.thumbnail?.url
-                  )})`,
-                }}
-              />
-            )}
-            {currentBgSrc && (
-              <div
-                className={`absolute inset-0 bg-cover bg-center transition-all duration-1000 ${
-                  isBgLoaded ? "opacity-100 blur-0" : "opacity-0 blur-md"
-                }`}
-                style={{ backgroundImage: `url(${currentBgSrc})` }}
-              />
-            )}
-            {/* overlay برای خوانایی متن */}
+            <div
+              className="absolute inset-0 bg-cover bg-center transition-[filter,opacity] duration-1000"
+              style={{
+                backgroundImage: `url(${bgSrc})`,
+                filter: isFullQuality ? 'blur(0px)' : 'blur(8px)',
+                opacity: isFullQuality ? 1 : 0.85,
+                transform: isFullQuality ? 'scale(1)' : 'scale(1.05)',
+              }}
+            />
             <div className="absolute inset-0 bg-gradient-to-br from-purple-900/10 via-purple-800/50 to-blue-900/60" />
           </>
         ) : (
-          <div
-            className={`absolute inset-0 bg-gradient-to-br ${backgroundClasses}`}
-          />
+          <div className={`absolute inset-0 bg-gradient-to-br ${backgroundClasses}`} />
         )}
       </div>
 

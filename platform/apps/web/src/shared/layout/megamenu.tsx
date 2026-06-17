@@ -146,7 +146,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
       {open && (
         <div
           key="mega"
-          className={`absolute right-0 mt-2 w-[900px] max-w-[95vw] bg-white border border-gray-200 shadow-2xl rounded-2xl flex opacity-0 animate-fade-in-up ${contentClassName}`}
+          className={`absolute right-0 mt-2 w-[900px] max-w-[95vw] bg-white border border-gray-200 shadow-2xl rounded-2xl flex animate-fade-in-up ${contentClassName}`}
           style={{ minHeight: 360, animationDuration: "200ms" }}
           tabIndex={-1}
         >

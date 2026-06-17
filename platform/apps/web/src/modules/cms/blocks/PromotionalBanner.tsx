@@ -1,5 +1,9 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { walkQualityLadder, LADDER_IN_VIEW, getQualityUrl } from "@/lib/progressive-image";
+import type { StrapiMedia } from "@/lib/progressive-image";
 
 /**
  * PromotionalBanner
@@ -11,9 +15,7 @@ import Link from "next/link";
  * No client-side Strapi URL helper is needed.
  */
 
-interface MediaObject {
-  url: string;
-}
+interface MediaObject extends StrapiMedia {}
 
 interface PromotionalBannerProps {
   title: string;
@@ -23,32 +25,47 @@ interface PromotionalBannerProps {
   background_image?: MediaObject[];
 }
 
-/**
- * Resolves a Strapi media object into a fully qualified URL.
- * Uses the URL directly as it's already enriched by the backend.
- */
-const resolveStrapiMedia = (
-  mediaObject: MediaObject[] | undefined
-): string | null => {
-  const image = mediaObject?.[0];
-  if (!image?.url) return null;
-  return image.url; // Already a complete URL from backend
-};
-
 const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
   const { title, subtitle, button_text, button_link, background_image } = props;
+  const media = background_image?.[0];
 
-  const backgroundImageUrl = resolveStrapiMedia(background_image);
+  const [bgSrc, setBgSrc] = useState<string | null>(null);
+  const [isHighQuality, setIsHighQuality] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const started = useRef(false);
 
-  // If no background image is available, the banner should not render.
-  if (!backgroundImageUrl) return null;
+  useEffect(() => {
+    if (!media || started.current) return;
+
+    // Show thumbnail immediately
+    const thumbUrl = getQualityUrl(media, 'thumbnail');
+    setBgSrc(thumbUrl);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0].isIntersecting || started.current) return;
+        started.current = true;
+        observer.disconnect();
+
+        walkQualityLadder(media, LADDER_IN_VIEW, (url, quality) => {
+          setBgSrc(url);
+          if (quality === 'large' || quality === 'original') setIsHighQuality(true);
+        });
+      },
+      { rootMargin: '300px' }
+    );
+
+    if (sectionRef.current) observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, [media]);
+
+  if (!media) return null;
 
   return (
-    <section className="relative mt-8 overflow-hidden py-20 text-white">
-      {/* Background image layer */}
+    <section ref={sectionRef} className="relative mt-8 overflow-hidden py-20 text-white">
       <div
-        className="absolute inset-0 bg-cover bg-center bg-fixed opacity-90"
-        style={{ backgroundImage: `url(${backgroundImageUrl})` }}
+        className={`absolute inset-0 bg-cover bg-center bg-fixed opacity-90 transition-all duration-700 ${isHighQuality ? 'blur-0' : 'blur-sm'}`}
+        style={{ backgroundImage: bgSrc ? `url(${bgSrc})` : undefined }}
         aria-hidden="true"
       />
 

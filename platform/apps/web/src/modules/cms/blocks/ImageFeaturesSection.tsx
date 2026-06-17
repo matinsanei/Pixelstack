@@ -1,38 +1,37 @@
 "use client";
 
-import React, { FC, memo, useEffect, useState } from "react";
+import React, { FC, memo } from "react";
+import Image from "next/image";
 import { useInView } from "react-intersection-observer";
+import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
+import type { StrapiMedia } from "@/lib/progressive-image";
 
-// ================================
-// ProgressiveImage (backend‑resolved URLs, no Strapi helper)
-// ================================
 const ProgressiveImage: FC<{
-  media?: { url: string; formats?: any };
+  media?: { url: string; formats?: StrapiMedia["formats"] };
   alt: string;
   className?: string;
-}> = ({ media, alt, className }) => {
-  const [currentSrc, setCurrentSrc] = useState<string>("/fallback.jpg");
-  const [isLoaded, setIsLoaded] = useState(false);
+  priority?: boolean;
+}> = ({ media, alt, className, priority = false }) => {
+  // Pass media directly — useProgressiveImage now uses mediaUrl (primitive) as
+  // its effect dependency, so new object identity on each render is safe.
+  const strapiMedia: StrapiMedia | null = media?.url
+    ? (media as StrapiMedia)
+    : null;
 
-  useEffect(() => {
-    if (!media?.url) return;
-    const img = new window.Image();
-    img.src = media.url;
-    img.onload = () => {
-      setCurrentSrc(media.url);
-      setIsLoaded(true);
-    };
-    img.onerror = () => {};
-  }, [media]);
+  const { src, setRef, imgStyle } = useProgressiveImage(strapiMedia, {
+    priority,
+    rootMargin: "300px",
+  });
 
   return (
-    <img
-      src={currentSrc}
-      alt={alt}
-      className={`${className} transition-all duration-700 ${
-        isLoaded ? "opacity-100 blur-0" : "opacity-70 blur-sm"
-      }`}
-    />
+    <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative w-full h-full ${className ?? ''}`}>
+      <img
+        src={src}
+        alt={alt}
+        className="w-full h-full object-cover"
+        style={imgStyle}
+      />
+    </div>
   );
 };
 

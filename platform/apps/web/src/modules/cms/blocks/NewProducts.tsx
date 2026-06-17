@@ -2,6 +2,8 @@ import React, { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingCart, Eye } from 'lucide-react';
+import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
+import type { StrapiMedia } from '@/lib/progressive-image';
 
 // ============================================================================
 // Types
@@ -59,31 +61,31 @@ const ProductCard: React.FC<{
   onAddToCart?: (id: string | number) => void;
 }> = ({ product, onAddToCart }) => {
   const { name, slug, thumbnail, pricing } = product;
-
   const priceObj = pricing?.priceRange?.start?.gross;
 
-  // Backend now returns fully qualified URLs — use directly
-  const imageUrl = thumbnail?.url || '/fallback.jpg';
+  const media: StrapiMedia | null = thumbnail?.url
+    ? { url: thumbnail.url, alternativeText: thumbnail.alt }
+    : null;
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+    priority: false,
+    rootMargin: '300px',
+  });
 
   return (
     <Link href={`/products/${slug}`} className="h-full block group">
-      <article
-        className="
-          h-full bg-white rounded-2xl border border-gray-100
-          overflow-hidden relative
-          transition-all duration-300 ease-out
-          hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100
-          hover:-translate-y-1 active:scale-98
-        "
-      >
-        {/* Image Section */}
-        <div className="relative w-full aspect-[4/5] bg-gray-50 overflow-hidden">
+      <article className="h-full bg-white rounded-2xl border border-gray-100 overflow-hidden relative transition-all duration-300 ease-out hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100 hover:-translate-y-1">
+        <div
+          ref={setRef as React.RefCallback<HTMLDivElement>}
+          className="relative w-full aspect-[4/5] bg-gray-50 overflow-hidden"
+        >
           <Image
-            src={imageUrl}
+            src={src}
             alt={thumbnail?.alt || name}
-            className="object-cover object-center transition-transform duration-700 group-hover:scale-110"
+            className={`object-cover object-center transition-all duration-700 group-hover:scale-110`}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
           />
 
           {/* Badge: New Product */}

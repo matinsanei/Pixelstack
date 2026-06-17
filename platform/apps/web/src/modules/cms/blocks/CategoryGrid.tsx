@@ -7,6 +7,8 @@ import { FiArrowRight, FiGrid } from "react-icons/fi";
 import clsx from "clsx";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
+import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
+import type { StrapiMedia as StrapiMediaType } from "@/lib/progressive-image";
 
 /* ===============================
    Types
@@ -37,17 +39,9 @@ interface CategoryGridProps {
   autoplaySpeed?: number;
 }
 
-/* ===============================
-   Strapi Media Helper
-   No longer relies on `getStrapiMediaUrl`
-   Backend returns fully qualified URLs
-   =============================== */
-
-const useStrapiMedia = (mediaObject: CategoryItem["icon"] | undefined) => {
-  return useMemo(() => {
-    const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
-    return image?.url || "/fallback-category-image.svg";
-  }, [mediaObject]);
+const extractMedia = (icon: CategoryItem["icon"] | undefined): StrapiMediaType | null => {
+  if (!icon) return null;
+  return (Array.isArray(icon) ? icon[0] : icon) as StrapiMediaType ?? null;
 };
 
 /* ===============================
@@ -78,53 +72,37 @@ SkeletonCard.displayName = "SkeletonCard";
 
 const CategoryCard = memo(
   ({ item, layout }: { item: CategoryItem; layout: "carousel" | "grid" }) => {
-    const src = useStrapiMedia(item.icon);
+    const media = extractMedia(item.icon);
+    const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+      priority: false,
+      rootMargin: "300px",
+    });
 
     return (
-      <div
-        className={clsx(
-          "group flex-shrink-0",
-          layout === "carousel"
-            ? "w-[160px] sm:w-[180px] md:w-[240px]"
-            : "w-full"
-        )}
-      >
+      <div className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[160px] sm:w-[180px] md:w-[240px]" : "w-full")}>
         <Link href={item.link || "#"} className="block focus:outline-none">
-          {/* Image container */}
-          <div
-            className="relative aspect-[4/3] overflow-hidden rounded-2xl 
-                       ring-1 ring-gray-200 dark:ring-neutral-800 
-                       group-hover:ring-2 group-hover:ring-indigo-500/60 dark:group-hover:ring-indigo-400/60
-                       shadow-sm group-hover:shadow-xl transition-all duration-300
-                       bg-gray-100 dark:bg-neutral-900"
-          >
-            <Image
-              src={src}
-              alt={item.label}
-              fill
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
-              sizes="(max-width:640px) 160px, (max-width:768px) 180px, 240px"
-              draggable={false}
-              loading="lazy"
-            />
-
-            {/* Hover glow ring */}
-            <div
-              className="absolute inset-0 rounded-2xl ring-2 ring-transparent 
-                         group-hover:ring-indigo-500/40 dark:group-hover:ring-indigo-400/50 
-                         transition-all duration-300 pointer-events-none"
-            />
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-gray-200 dark:ring-neutral-800 group-hover:ring-2 group-hover:ring-indigo-500/60 shadow-sm group-hover:shadow-xl transition-all duration-300 bg-gray-100 dark:bg-neutral-900">
+            <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
+              <Image
+                src={src}
+                alt={item.label}
+                fill
+                className={`object-cover transition-all duration-700 group-hover:scale-105`}
+                sizes="(max-width:640px) 160px, (max-width:768px) 180px, 240px"
+                draggable={false}
+                style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
+              />
+            </div>
+            <div className="absolute inset-0 rounded-2xl ring-2 ring-transparent group-hover:ring-indigo-500/40 transition-all duration-300 pointer-events-none" />
           </div>
 
-          {/* Text area below image – with indigo underline */}
           <div className="mt-2.5 sm:mt-3 px-1 space-y-1.5">
             <div className="h-0.5 w-full border-b-2 border-gray-300/70 dark:border-purple-500 bg-gray-50/70 dark:bg-white/5 backdrop-blur-md rounded-full mb-2" />
-
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm sm:text-[15px] font-semibold text-gray-900 dark:text-white leading-tight line-clamp-2 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
                 {item.label}
               </h3>
-
               {item.productCount != null && item.productCount > 0 && (
                 <span className="flex-shrink-0 mt-0.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-[11px] px-1.5 py-0.5 rounded-full font-medium leading-none">
                   {item.productCount}

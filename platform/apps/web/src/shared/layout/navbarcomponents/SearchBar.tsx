@@ -88,7 +88,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
           <form
             ref={searchContainerRef}
             onSubmit={handleSearchSubmit}
-            className="relative w-full max-w-md opacity-0 animate-fade-in"
+            className="relative w-full max-w-md animate-fade-in"
           >
             <div className="relative flex items-center">
               <Icon
@@ -108,7 +108,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
               />
             </div>
             {suggestions.length > 0 && (
-              <ul className="absolute right-0 left-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto opacity-0 animate-fade-in">
+              <ul className="absolute right-0 left-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto animate-fade-in">
                 {suggestions.map((sugg, idx) => (
                   <li
                     key={sugg.label}
@@ -147,7 +147,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
         ) : (
           <button
             onClick={() => setSearchOpen(true)}
-            className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:shadow-sm transition-colors opacity-0 animate-fade-in"
+            className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:shadow-sm transition-colors animate-fade-in"
             aria-label="Search"
           >
             <Icon name="Search" size={20} className="ml-2" />

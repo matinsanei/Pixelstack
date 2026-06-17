@@ -1,8 +1,10 @@
-// src/components/blog/BlogPostCard.tsx
+'use client';
 
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
+import type { StrapiMedia } from '@/lib/progressive-image';
 
 /**
  * ============================================================================
@@ -61,23 +63,31 @@ const BlogPostCard: React.FC<BlogPostCardProps> = ({ post }) => {
    * otherwise fall back to the original image.
    * URLs are already complete from the backend.
    */
-  const thumbnailUrl =
-    coverImage?.formats?.thumbnail?.url ??
-    coverImage?.url ??
-    '/images/placeholder.jpg';
+  const media: StrapiMedia | null = coverImage?.url
+    ? { url: coverImage.url, formats: coverImage.formats ? { thumbnail: coverImage.formats.thumbnail } : undefined }
+    : null;
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+    priority: false,
+    rootMargin: '300px',
+  });
 
   return (
     <Link
       href={`/blog/${slug}`}
       className="flex flex-col overflow-hidden rounded-lg shadow-lg transition-shadow duration-300 hover:shadow-xl"
     >
-      <div className="relative h-48 flex-shrink-0">
+      <div
+        ref={setRef as React.RefCallback<HTMLDivElement>}
+        className="relative h-48 flex-shrink-0"
+      >
         <Image
-          className="object-cover"
-          src={thumbnailUrl}
+          className={`object-cover transition-all duration-700`}
+          src={src}
           alt={title || 'Blog post image'}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

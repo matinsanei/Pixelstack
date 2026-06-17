@@ -497,7 +497,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                                rounded-xl transition-all duration-200 
                                font-medium text-sm shadow-sm
                                border border-gray-800 dark:border-gray-200
-                               opacity-0 animate-fade-in"
+                               animate-fade-in"
                       aria-expanded={menuOpen}
                       aria-controls="user-menu"
                     >
@@ -532,12 +532,12 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
           )}
 
           {isMobile && (
-            <div className="flex items-center w-full py-2 px-3 gap-2 opacity-0 animate-fade-in">
+            <div className="flex items-center w-full py-2 px-3 gap-2">
               {/* Logo */}
               <div
                 onClick={() => router.push("/")}
                 aria-label="PixelStack Home"
-                className="flex-shrink-0 opacity-0 animate-fade-in animation-delay-100"
+                className="flex-shrink-0"
               >
                 <div className="rounded-lg bg-transparent flex items-center justify-center w-12 h-12 transition-transform hover:scale-105 overflow-hidden">
                   <img

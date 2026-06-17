@@ -4,6 +4,8 @@ import React, { memo, useRef, useState, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
+import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
+import type { StrapiMedia } from '@/lib/progressive-image';
 
 // ============================================================================
 // Types
@@ -139,6 +141,62 @@ const MarqueeText = memo(({ text }: MarqueeTextProps) => {
 MarqueeText.displayName = 'MarqueeText';
 
 // ============================================================================
+// CategoryShowcaseItem – progressive image per item
+// ============================================================================
+
+const CategoryShowcaseItem = memo(({
+  category,
+  imageObj,
+  fallbackImage,
+}: {
+  category: CategoryItem;
+  imageObj: StrapiImage | null;
+  fallbackImage?: string;
+}) => {
+  const media: StrapiMedia | null = imageObj
+    ? { url: imageObj.url, alternativeText: imageObj.alternativeText ?? undefined }
+    : fallbackImage
+    ? { url: fallbackImage }
+    : null;
+
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+    priority: false,
+    rootMargin: '300px',
+  });
+
+  const altText = imageObj?.alternativeText || category.title;
+
+  return (
+    <Link
+      href={category.link || '/'}
+      aria-label={category.title ? `View ${category.title}` : 'View category'}
+      className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 rounded-lg"
+    >
+      <div
+        ref={setRef as React.RefCallback<HTMLDivElement>}
+        className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg"
+      >
+        <Image
+          src={src}
+          alt={altText}
+          fill
+          sizes="128px"
+          className={`object-cover transition-all duration-700 group-hover:scale-110`}
+          style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
+        />
+      </div>
+      {category.title && (
+        <div className="mt-2">
+          <MarqueeText text={category.title} />
+        </div>
+      )}
+    </Link>
+  );
+});
+CategoryShowcaseItem.displayName = 'CategoryShowcaseItem';
+
+// ============================================================================
 // Main Component – Embla for smooth mouse & touch scrolling
 // ============================================================================
 
@@ -188,36 +246,15 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                     imageObj = category.image as StrapiImage;
                   }
 
-                  const rawUrl = imageObj?.url || fallbackImage;
-                  if (!rawUrl) return null;
-
-                  // Backend already returns a fully‑qualified URL
-                  const finalSrc = rawUrl;
-                  const altText = imageObj?.alternativeText || category.title;
+                  if (!imageObj?.url && !fallbackImage) return null;
 
                   return (
-                    <Link
+                    <CategoryShowcaseItem
                       key={category.id}
-                      href={category.link || '/'}
-                      aria-label={category.title ? `View ${category.title}` : 'View category'}
-                      className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 dark:focus:ring-purple-400 rounded-lg"
-                    >
-                      <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 dark:group-hover:border-purple-400 transition-all duration-200 group-hover:shadow-lg">
-                        <Image
-                          src={finalSrc}
-                          alt={altText}
-                          fill
-                          sizes="128px"
-                          className="object-cover group-hover:scale-110 transition-transform duration-300"
-                          loading="lazy"
-                        />
-                      </div>
-                      {category.title && (
-                        <div className="mt-2">
-                          <MarqueeText text={category.title} />
-                        </div>
-                      )}
-                    </Link>
+                      category={category}
+                      imageObj={imageObj}
+                      fallbackImage={fallbackImage}
+                    />
                   );
                 })}
           </div>

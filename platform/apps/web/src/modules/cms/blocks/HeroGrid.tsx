@@ -4,6 +4,8 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Sparkles, TrendingUp } from "lucide-react";
+import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
+import type { StrapiMedia } from "@/lib/progressive-image";
 
 // =============================================================================
 // TYPES (UNCHANGED)
@@ -55,67 +57,40 @@ const PromoCard: React.FC<{
   variant?: "side" | "bottom";
 }> = ({ card, variant = "bottom" }) => {
   const media = extractMedia(card.image);
-  // Backend already returns a fully‑qualified URL — use it directly
-  const imageUrl = media?.url || "/fallback.jpg";
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, {
+    priority: false,
+    rootMargin: "200px",
+  });
   const alt = media?.alternativeText || card.title || "Image";
   const aspect = variant === "side" ? "aspect-square" : "aspect-[4/3]";
 
   return (
     <Link
       href={card.link || "#"}
-      className={`
-        group relative overflow-hidden rounded-2xl
-        bg-gray-100 dark:bg-neutral-900
-        ring-1 ring-gray-200 dark:ring-neutral-800
-        group-hover:ring-2 group-hover:ring-indigo-500/60 dark:group-hover:ring-indigo-400/60
-        shadow-sm group-hover:shadow-lg
-        transition-all duration-300
-        ${aspect}
-      `}
+      className={`group relative overflow-hidden rounded-2xl bg-gray-100 dark:bg-neutral-900 ring-1 ring-gray-200 dark:ring-neutral-800 shadow-sm hover:shadow-lg transition-all duration-300 ${aspect}`}
     >
-      {/* Image */}
-      <div className="absolute inset-0">
+      <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
         <Image
-          src={imageUrl}
+          src={src}
           alt={alt}
           fill
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
+          className={`object-cover transition-all duration-700 group-hover:scale-105`}
           sizes="(max-width: 1024px) 50vw, 25vw"
+          style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
         />
-
-        {/* Gradient overlay — refined, softer */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
-
-        {/* Glow ring on hover */}
-        <div className="absolute inset-0 rounded-2xl ring-2 ring-transparent group-hover:ring-indigo-500/40 dark:group-hover:ring-indigo-400/50 transition-all duration-300 pointer-events-none" />
       </div>
-
-      {/* Content */}
       <div className="relative h-full flex flex-col justify-between p-4 sm:p-5">
-        {/* Tag */}
         {card.tag && (
-          <div
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full
-                        bg-white/15 backdrop-blur-sm border border-white/20
-                        text-white text-xs font-medium w-fit"
-          >
+          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/20 text-white text-xs font-medium w-fit">
             <Sparkles className="w-3 h-3" />
             {card.tag}
           </div>
         )}
-
-        {/* Bottom text block */}
         <div className="space-y-1.5 mt-auto">
-          <h3 className="text-white font-semibold text-sm sm:text-base leading-snug line-clamp-2 break-words drop-shadow-md">
-            {card.title}
-          </h3>
-
-          {card.subtitle && (
-            <p className="text-white/80 text-xs sm:text-sm line-clamp-1 drop-shadow-sm">
-              {card.subtitle}
-            </p>
-          )}
-
+          <h3 className="text-white font-semibold text-sm sm:text-base leading-snug line-clamp-2 drop-shadow-md">{card.title}</h3>
+          {card.subtitle && <p className="text-white/80 text-xs sm:text-sm line-clamp-1 drop-shadow-sm">{card.subtitle}</p>}
           <div className="flex items-center gap-1 text-white/90 text-xs font-medium pt-1">
             Explore
             <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
@@ -138,32 +113,24 @@ const MainHeroPanel: React.FC<{
   image?: MediaObject[] | MediaObject | null;
 }> = ({ title, subtitle, buttonText, buttonLink, image }) => {
   const media = extractMedia(image);
-  // Backend already returns a fully‑qualified URL — use it directly
-  const imageUrl = media?.url || "/fallback.jpg";
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true });
   const alt = media?.alternativeText || title;
 
   return (
-    <div
-      className="
-        group relative overflow-hidden rounded-3xl
-        aspect-[4/5] sm:aspect-[4/3] lg:aspect-[3/2] xl:aspect-[16/9]
-        bg-gray-100 dark:bg-neutral-900
-        ring-1 ring-gray-200 dark:ring-neutral-800
-        group-hover:ring-2 group-hover:ring-indigo-500/60 dark:group-hover:ring-indigo-400/60
-        shadow-md group-hover:shadow-xl
-        transition-all duration-500
-      "
-    >
-      <Image
-        src={imageUrl}
-        alt={alt}
-        fill
-        priority
-        className="object-cover transition-transform duration-700 group-hover:scale-105"
-        sizes="(max-width: 1024px) 100vw, 66vw"
-      />
+    <div className="group relative overflow-hidden rounded-3xl aspect-[4/5] sm:aspect-[4/3] lg:aspect-[3/2] xl:aspect-[16/9] bg-gray-100 dark:bg-neutral-900 ring-1 ring-gray-200 dark:ring-neutral-800 shadow-md hover:shadow-xl transition-all duration-500">
+      <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          priority
+          className={`object-cover transition-all duration-700 group-hover:scale-105`}
+          sizes="(max-width: 1024px) 100vw, 66vw"
+          style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
+        />
+      </div>
 
-      {/* Gradient overlay — refined */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
 
       <div className="relative h-full flex flex-col justify-between p-6 sm:p-8 lg:p-10">

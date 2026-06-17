@@ -2,10 +2,12 @@
 // PixelStack Enterprise – Dynamic Page Renderer with Artemis Integration
 // Production-ready, type-safe, and optimized for performance
 
+import ReactDOM from 'react-dom';
 import { notFound } from "next/navigation";
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
@@ -74,10 +76,19 @@ export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) 
     logger.error(`Artemis enrichment failed for slug: ${slug}`, error);
   }
 
-  // 3. Render client-side dynamic page
-return (
-  <main > 
-    <DynamicPageClient initialLayout={enrichedLayout} />
-  </main>
-);
+  // 3. Preload hero image so browser starts downloading before JS executes
+  const heroUrls = extractHeroPreloadUrls(enrichedLayout);
+  if (heroUrls.desktop) {
+    ReactDOM.preload(heroUrls.desktop, { as: 'image', fetchPriority: 'high' });
+  }
+  if (heroUrls.mobile && heroUrls.mobile !== heroUrls.desktop) {
+    ReactDOM.preload(heroUrls.mobile, { as: 'image', fetchPriority: 'high' });
+  }
+
+  // 4. Render client-side dynamic page
+  return (
+    <main>
+      <DynamicPageClient initialLayout={enrichedLayout} />
+    </main>
+  );
 }

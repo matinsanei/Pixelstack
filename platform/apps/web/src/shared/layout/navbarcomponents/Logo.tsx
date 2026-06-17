@@ -9,7 +9,7 @@ const Logo: React.FC = () => {
   return (
     <button
       onClick={() => router.push("/")}
-      className="flex items-center gap-2 focus:outline-none opacity-0 animate-fade-in " 
+      className="flex items-center gap-2 focus:outline-none"
       aria-label="PixelStack Home"
     >
       {/* حالا از SVG استفاده می‌کنیم */}

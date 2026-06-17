@@ -20,7 +20,7 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
                 hover:bg-gray-200 dark:hover:bg-gray-800 
                 border border-gray-300/60 dark:border-gray-700/60
                 transition-all duration-200 shadow-sm
-                opacity-0 animate-fade-in
+                animate-fade-in
                 ${cartBump ? "animate-cart-bump" : ""}`}
       aria-label="Shopping Cart"
     >

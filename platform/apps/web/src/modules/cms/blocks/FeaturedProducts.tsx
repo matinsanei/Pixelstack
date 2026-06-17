@@ -6,6 +6,8 @@ import Image from "next/image";
 import Button from "@/shared/ui/Button";
 import Container from "@/shared/ui/Container";
 import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
+import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
+import type { StrapiMedia } from "@/lib/progressive-image";
 
 /**
  * =========================================================
@@ -80,20 +82,32 @@ const ProductCard: React.FC<{
   const { name, thumbnail, pricing } = product;
   const price = pricing?.priceRange?.start?.gross;
 
+  const media: StrapiMedia | null = thumbnail?.url
+    ? { url: thumbnail.url, alternativeText: thumbnail.alt }
+    : null;
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+    priority: false,
+    rootMargin: '300px',
+  });
+
   return (
     <div
       onClick={() => onProductClick(product.slug)}
       className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1"
       style={{ willChange: "transform, box-shadow" }}
     >
-      <div className="relative h-56 overflow-hidden rounded-t-2xl">
+      <div
+        ref={setRef as React.RefCallback<HTMLDivElement>}
+        className="relative h-56 overflow-hidden rounded-t-2xl"
+      >
         <Image
-          src={thumbnail?.url || "/no-image.png"}
+          src={src}
           alt={thumbnail?.alt || name}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          style={{ objectFit: "cover" }}
+          className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-105`}
+          style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

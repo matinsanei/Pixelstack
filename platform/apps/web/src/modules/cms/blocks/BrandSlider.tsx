@@ -1,23 +1,14 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
+import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
+import type { StrapiMedia } from '@/lib/progressive-image';
 
-/**
- * ------------------------------------------------------------
- * Brand Slider Component (Enterprise UI Component)
- * PixelStack — Stateless, Performant, RTL‑Aware Carousel
- * 
- * 📌 Note: Image URLs are now fully resolved by the backend.
- * No client-side Strapi URL helper is needed.
- * ------------------------------------------------------------
- */
-
-/* Types */
-interface MediaObject {
-  url: string;
-}
+interface MediaObject extends StrapiMedia {}
 
 interface BrandLogo {
   id: string | number;
@@ -31,22 +22,46 @@ interface BrandSliderProps {
   BrandLogo?: BrandLogo[];
 }
 
-/* Normalize Strapi Media Object — backend already provides full URL */
-const getStrapiMedia = (mediaObject: MediaObject[] | MediaObject): string => {
-  const image = Array.isArray(mediaObject) ? mediaObject[0] : mediaObject;
-  if (!image?.url) return '/path/to/fallback-logo.png';
-  return image.url; // Already a complete URL from backend
+const extractMedia = (logo: MediaObject[] | MediaObject): MediaObject => {
+  return Array.isArray(logo) ? logo[0] : logo;
 };
+
+const BrandItem: React.FC<{ brand: BrandLogo }> = React.memo(({ brand }) => {
+  const media = extractMedia(brand.logo);
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+    priority: false,
+    rootMargin: '300px',
+  });
+
+  return (
+    <div className="embla__slide flex-[0_0_50%] sm:flex-[0_0_33.33%] md:flex-[0_0_25%] lg:flex-[0_0_20%] min-w-0 rounded-2xl shadow-md hover:shadow-xl transition-all duration-300">
+      <Link
+        href={brand.link || '#'}
+        className="block h-16 relative rounded-lg transition-all duration-300 hover:scale-105 hover:shadow-xl"
+      >
+        <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
+          <Image
+            src={src}
+            alt={brand.name || 'Brand logo'}
+            className={`object-contain rounded-lg transition-all duration-700`}
+            fill
+            sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            style={imgStyle}
+            quality={isFullQuality ? 85 : 30}
+            onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
+              (e.target as HTMLImageElement).src = '/fallback.jpg';
+            }}
+          />
+        </div>
+      </Link>
+    </div>
+  );
+});
+BrandItem.displayName = 'BrandItem';
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {
   const [emblaRef] = useEmblaCarousel(
-    {
-      loop: true,
-      align: 'center',
-      direction: 'rtl',
-      slidesToScroll: 1,
-      skipSnaps: false,
-    },
+    { loop: true, align: 'center', direction: 'rtl', slidesToScroll: 1, skipSnaps: false },
     [Autoplay({ delay: 3000, stopOnInteraction: false })]
   );
 
@@ -56,34 +71,13 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
     <section className="py-6 bg-white rounded-3xl shadow-md hover:shadow-xl transition-all duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="text-3xl font-bold text-gray-800 text-center mb-8">{title}</h2>
-
         <div className="embla overflow-hidden rounded-3xl" ref={emblaRef}>
           <div className="embla__container flex gap-0">
             {brands.map((brand) => (
-              <div
-                key={brand.id}
-                className="embla__slide flex-[0_0_50%] sm:flex-[0_0_33.33%] md:flex-[0_0_25%] lg:flex-[0_0_20%] min-w-0 rounded-2xl shadow-md hover:shadow-xl transition-all duration-300"
-              >
-                <Link
-                  href={brand.link || '#'}
-                  className="block h-16 relative rounded-lg transition-all duration-300 hover:scale-105 hover:shadow-xl"
-                >
-                  <Image
-                    src={getStrapiMedia(brand.logo)}
-                    alt={brand.name || 'Brand logo'}
-                    className="object-contain rounded-lg"
-                    fill
-                    sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
-                    onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => {
-                      (e.target as HTMLImageElement).src = '/path/to/fallback-logo.png';
-                    }}
-                  />
-                </Link>
-              </div>
+              <BrandItem key={brand.id} brand={brand} />
             ))}
           </div>
         </div>
-
       </div>
     </section>
   );

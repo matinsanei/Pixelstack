@@ -1,10 +1,12 @@
 // src/app/(main)/page.tsx
 
 import React, { memo } from 'react';
+import ReactDOM from 'react-dom';
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 
 export const revalidate = 0;
@@ -88,6 +90,16 @@ export default async function HomePage() {
   }
 
   const enrichedLayout = await enrichLayoutWithArtemisCode(baseLayout);
+
+  // Emit <link rel="preload"> for hero image so the browser can start
+  // downloading before any JS executes — the single biggest LCP win.
+  const heroUrls = extractHeroPreloadUrls(enrichedLayout);
+  if (heroUrls.desktop) {
+    ReactDOM.preload(heroUrls.desktop, { as: 'image', fetchPriority: 'high' });
+  }
+  if (heroUrls.mobile && heroUrls.mobile !== heroUrls.desktop) {
+    ReactDOM.preload(heroUrls.mobile, { as: 'image', fetchPriority: 'high' });
+  }
 
   return (
     <>
