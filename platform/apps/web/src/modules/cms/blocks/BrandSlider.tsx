@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import useEmblaCarousel from 'embla-carousel-react';
@@ -26,12 +26,20 @@ const extractMedia = (logo: MediaObject[] | MediaObject): MediaObject => {
   return Array.isArray(logo) ? logo[0] : logo;
 };
 
-const BrandItem: React.FC<{ brand: BrandLogo }> = React.memo(({ brand }) => {
+const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = React.memo(({ brand, upgradeTrigger }) => {
   const media = extractMedia(brand.logo);
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+  const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
     priority: false,
     rootMargin: '300px',
   });
+
+  const prevTrigger = useRef(upgradeTrigger);
+  useEffect(() => {
+    if (upgradeTrigger !== undefined && upgradeTrigger !== prevTrigger.current) {
+      prevTrigger.current = upgradeTrigger;
+      forceUpgrade();
+    }
+  }, [upgradeTrigger, forceUpgrade]);
 
   return (
     <div className="embla__slide flex-[0_0_50%] sm:flex-[0_0_33.33%] md:flex-[0_0_25%] lg:flex-[0_0_20%] min-w-0 rounded-2xl shadow-md hover:shadow-xl transition-all duration-300">
@@ -43,14 +51,10 @@ const BrandItem: React.FC<{ brand: BrandLogo }> = React.memo(({ brand }) => {
           <Image
             src={src}
             alt={brand.name || 'Brand logo'}
-            className={`object-contain rounded-lg transition-all duration-700`}
+            className={`object-contain rounded-lg`}
             fill
             sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
             style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
-            onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
-              (e.target as HTMLImageElement).src = '/fallback.jpg';
-            }}
           />
         </div>
       </Link>
@@ -60,10 +64,39 @@ const BrandItem: React.FC<{ brand: BrandLogo }> = React.memo(({ brand }) => {
 BrandItem.displayName = 'BrandItem';
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {
-  const [emblaRef] = useEmblaCarousel(
+  const [emblaRef, emblaApi] = useEmblaCarousel(
     { loop: true, align: 'center', direction: 'rtl', slidesToScroll: 1, skipSnaps: false },
     [Autoplay({ delay: 3000, stopOnInteraction: false })]
   );
+
+  const [upgradeMap, setUpgradeMap] = useState<Record<string | number, number>>({});
+
+  const triggerUpgrade = useCallback((indices: number[]) => {
+    setUpgradeMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const idx of indices) {
+        const id = brands[idx]?.id;
+        if (id != null) {
+          next[id] = (next[id] || 0) + 1;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [brands]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSlidesInView = () => triggerUpgrade(emblaApi.slidesInView());
+    emblaApi.on('slidesInView', onSlidesInView);
+    emblaApi.on('reInit', onSlidesInView);
+    onSlidesInView();
+    return () => {
+      emblaApi.off('slidesInView', onSlidesInView);
+      emblaApi.off('reInit', onSlidesInView);
+    };
+  }, [emblaApi, triggerUpgrade]);
 
   if (!brands || brands.length === 0) return null;
 
@@ -74,7 +107,7 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
         <div className="embla overflow-hidden rounded-3xl" ref={emblaRef}>
           <div className="embla__container flex gap-0">
             {brands.map((brand) => (
-              <BrandItem key={brand.id} brand={brand} />
+              <BrandItem key={brand.id} brand={brand} upgradeTrigger={upgradeMap[brand.id]} />
             ))}
           </div>
         </div>

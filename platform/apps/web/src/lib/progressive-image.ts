@@ -46,20 +46,25 @@ export const LADDER_OUT_OF_VIEW: QualityLevel[] = ['thumbnail'];
 
 /**
  * Walk the quality ladder, loading each level in sequence.
- * Calls onStep(url, quality) after each level loads.
+ * Calls onStep(url, quality, stepIndex, totalSteps) after each level loads.
+ * Calls onDone() when the ladder finishes (or is cancelled mid-way).
  * Returns a cancel function.
  */
 export function walkQualityLadder(
   media: StrapiMedia,
   ladder: QualityLevel[],
-  onStep: (url: string, quality: QualityLevel) => void,
-  delayMs = 80
+  onStep: (url: string, quality: QualityLevel, stepIndex: number, totalSteps: number) => void,
+  delayMs = 80,
+  onDone?: () => void,
 ): () => void {
   let cancelled = false;
   let idx = 0;
 
   const loadNext = () => {
-    if (cancelled || idx >= ladder.length) return;
+    if (cancelled || idx >= ladder.length) {
+      if (!cancelled && onDone) onDone();
+      return;
+    }
 
     const quality = ladder[idx];
     const url = getQualityUrl(media, quality);
@@ -67,10 +72,12 @@ export function walkQualityLadder(
 
     img.onload = () => {
       if (cancelled) return;
-      onStep(url, quality);
+      onStep(url, quality, idx, ladder.length);
       idx++;
       if (idx < ladder.length) {
         setTimeout(loadNext, delayMs);
+      } else {
+        if (onDone) onDone();
       }
     };
 

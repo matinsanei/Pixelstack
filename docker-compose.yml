@@ -841,12 +841,14 @@ services:
       - "traefik.http.routers.minio-media.rule=Host(`media.pixelstack.cloud`)"
       - "traefik.http.routers.minio-media.entrypoints=websecure"
       - "traefik.http.routers.minio-media.tls=true"
-      
-
+      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker"
       - "traefik.http.routers.minio-media.service=minio-media"
       # Internal port of Nginx container (same as load balancer)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
       - "traefik.docker.network=pixelstack-network"
+      # Media cache headers middleware
+      - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
+      - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 6. Core Applications (Custom Apps)

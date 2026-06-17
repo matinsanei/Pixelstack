@@ -57,8 +57,8 @@ const BlogSection: React.FC<BlogSectionProps> = ({
         </div>
 
         <div className="mx-auto mt-12 grid max-w-lg gap-8 lg:max-w-none lg:grid-cols-3">
-          {posts?.slice(0, 3).map((post) => (
-            <BlogPostCard key={post.slug} post={post} />
+          {posts?.slice(0, 3).map((post, index) => (
+            <BlogPostCard key={post.slug} post={post} priority={index === 0} />
           ))}
         </div>
       </div>

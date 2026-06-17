@@ -10,9 +10,10 @@ const FALLBACK_IMAGE = '/images/fallback-blog.jpg';
 
 interface BlogCardProps {
   post: BlogPost;
+  priority?: boolean;
 }
 
-const BlogCard: React.FC<BlogCardProps> = ({ post }) => {
+const BlogCard: React.FC<BlogCardProps> = ({ post, priority = false }) => {
   const [currentSrc, setCurrentSrc] = useState(FALLBACK_IMAGE);
   const [isLoaded, setIsLoaded] = useState(false);
   const cancelRef = useRef(false);
@@ -64,6 +65,7 @@ const BlogCard: React.FC<BlogCardProps> = ({ post }) => {
           src={currentSrc}
           alt={post.title}
           fill
+          priority={priority}
           className={`object-cover transition-all duration-700 ${
             isLoaded ? 'scale-100 blur-0' : 'scale-105 blur-sm'
           }`}

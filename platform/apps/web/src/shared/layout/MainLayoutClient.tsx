@@ -2,9 +2,21 @@
 
 import React, { Suspense } from 'react';
 import { usePathname } from 'next/navigation';
-import MainHeader from '@/shared/layout/Mainheader';
+import dynamic from 'next/dynamic';
 import FooterVisibility from '@/shared/system/FooterVisibility';
-import MobileFooter from '@/shared/layout/mobilefooter';
+
+const HeaderFallback = () => (
+  <div className="fixed inset-x-0 top-0 z-50 h-[56px] bg-white/70 dark:bg-[#0c0c0e]/90 backdrop-blur-xl" aria-hidden="true" />
+);
+
+const MainHeader = dynamic(() => import('@/shared/layout/Mainheader'), {
+  ssr: false,
+  loading: () => <HeaderFallback />,
+});
+
+const MobileFooter = dynamic(() => import('@/shared/layout/mobilefooter'), {
+  ssr: false,
+});
 
 export default function MainLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -16,7 +28,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
   return (
     <>
       {!isDashboardPage && (
-        <Suspense fallback={<div className="h-[72px]" />}>
+        <Suspense fallback={<HeaderFallback />}>
           <MainHeader variant={useStickyHeader ? 'sticky' : 'dynamic'} />
         </Suspense>
       )}
@@ -25,7 +37,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
 
       {isDashboardPage && (
         <div className="hidden lg:block">
-          <Suspense fallback={<div className="h-[72px]" />}>
+          <Suspense fallback={<HeaderFallback />}>
             <MainHeader variant="sticky" />
           </Suspense>
         </div>

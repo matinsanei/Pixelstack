@@ -107,7 +107,6 @@ const ProductCard: React.FC<{
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-105`}
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

@@ -84,40 +84,30 @@ const SlideImage: React.FC<{
   isActive: boolean;
   className?: string;
 }> = ({ media, alt, priority, isActive, className = '' }) => {
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+  const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
     priority,
     rootMargin: priority ? '0px' : '400px',
   });
 
-  // For non-priority slides: start upgrading when slide becomes active
-  const activeTriggered = useRef(false);
   useEffect(() => {
-    if (isActive && !priority && !activeTriggered.current) {
-      activeTriggered.current = true;
-      // setRef triggers IntersectionObserver upgrade; for active slides force it
-      const el = document.querySelector(`[data-slide-media="${alt}"]`);
-      if (el) {
-        const ev = new Event('forceupgrade');
-        el.dispatchEvent(ev);
-      }
+    if (isActive && !priority) {
+      forceUpgrade();
     }
-  }, [isActive, priority, alt]);
+  }, [isActive, priority, forceUpgrade]);
 
   return (
     <div
       ref={setRef as React.RefCallback<HTMLDivElement>}
-      data-slide-media={alt}
       className={`absolute inset-0 ${className}`}
     >
       <Image
         src={src}
         alt={alt}
         fill
-        className={`object-cover transition-all duration-700 ease-in-out`}
+        className={`object-cover`}
         priority={priority}
         sizes="100vw"
         style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
       />
     </div>
   );

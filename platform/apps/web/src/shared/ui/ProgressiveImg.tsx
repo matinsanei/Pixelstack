@@ -18,67 +18,73 @@ import {
 //   - Enters viewport  → full ladder: thumbnail → small → medium → large → original
 //   - priority=true    → full ladder immediately on mount
 //
-// KEY FIX: dependencies are mediaUrl strings, not the media object itself.
-// This prevents re-running the effect when the caller creates a new object
-// literal on every render (e.g. `{ url: media.url, formats: media.formats }`).
+// Blur progressively decreases as each quality step loads (not binary).
+// isFullQuality is guaranteed true once the ladder completes.
 // ─────────────────────────────────────────────────────────────────────────────
 export function useProgressiveImage(
   media: StrapiMedia | null | undefined,
   { priority = false, rootMargin = '200px' } = {}
 ) {
-  // Stable primitive keys — won't cause effect re-runs on identity change
   const mediaUrl = media?.url ?? null;
   const hasFormats = !!(media?.formats && Object.keys(media.formats).length > 0);
 
   const [src, setSrc] = useState<string>(() =>
-    mediaUrl ? getQualityUrl(media!, 'thumbnail') : '/fallback.jpg'
+    mediaUrl ? getQualityUrl(media!, priority ? 'small' : 'thumbnail') : '/fallback.jpg'
   );
-  const [isFullQuality, setIsFullQuality] = useState<boolean>(!mediaUrl || !hasFormats);
+  const [blurLevel, setBlurLevel] = useState<number>(() =>
+    !mediaUrl || !hasFormats ? 0 : priority ? 1 : 4
+  );
 
-  // Keep latest media ref so callbacks always see current data without
-  // being in dependency arrays
   const mediaRef = useRef(media);
   useEffect(() => { mediaRef.current = media; }, [media]);
 
   const cancelRef = useRef<(() => void) | null>(null);
   const fullStarted = useRef(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
+  const mountedRef = useRef(false);
 
   const startFullLadder = useCallback(() => {
     if (fullStarted.current || !mediaRef.current) return;
     fullStarted.current = true;
     cancelRef.current?.();
 
-    const originalUrl = getQualityUrl(mediaRef.current, 'original');
-
     cancelRef.current = walkQualityLadder(
       mediaRef.current,
       LADDER_IN_VIEW,
-      (url, quality) => {
+      (url, _quality, stepIndex, totalSteps) => {
         setSrc(url);
-        if (quality === 'original' || quality === 'large' || url === originalUrl) {
-          setIsFullQuality(true);
-        }
+        const remaining = totalSteps - stepIndex - 1;
+        setBlurLevel(Math.min(remaining, 4));
+      },
+      80,
+      () => {
+        setBlurLevel(0);
       }
     );
-  }, []); // no deps — reads from ref
+  }, []);
 
-  // Run when the actual URL changes (not on every object re-creation)
+  const forceUpgrade = useCallback(() => {
+    if (fullStarted.current) return;
+    startFullLadder();
+  }, [startFullLadder]);
+
   useEffect(() => {
-    cancelRef.current?.();
-    observerRef.current?.disconnect();
-    fullStarted.current = false;
+    if (mountedRef.current) {
+      cancelRef.current?.();
+      observerRef.current?.disconnect();
+      fullStarted.current = false;
+    }
+    mountedRef.current = true;
 
     if (!mediaUrl) return;
 
     if (!hasFormats) {
-      // No Strapi formats — the raw URL is already full quality
       setSrc(mediaUrl);
-      setIsFullQuality(true);
+      setBlurLevel(0);
       return;
     }
 
-    setIsFullQuality(false);
+    setBlurLevel(4);
 
     if (priority) {
       setSrc(getQualityUrl(mediaRef.current!, 'thumbnail'));
@@ -86,14 +92,13 @@ export function useProgressiveImage(
       return;
     }
 
-    // Show thumbnail, wait for IntersectionObserver
     cancelRef.current = walkQualityLadder(
       mediaRef.current!,
       LADDER_OUT_OF_VIEW,
       (url) => setSrc(url)
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaUrl, priority]); // ← stable primitives only
+  }, [mediaUrl, priority]);
 
   useEffect(() => {
     return () => {
@@ -122,13 +127,15 @@ export function useProgressiveImage(
     [priority, rootMargin, startFullLadder]
   );
 
-  const imgStyle: React.CSSProperties = useMemo(() => ({
-    filter: isFullQuality ? 'blur(0px)' : 'blur(4px)',
-    opacity: isFullQuality ? 1 : 0.9,
-    transition: 'filter 0.7s ease-in-out, opacity 0.7s ease-in-out',
-  }), [isFullQuality]);
+  const isFullQuality = blurLevel === 0;
 
-  return { src, isFullQuality, setRef, imgStyle };
+  const imgStyle: React.CSSProperties = useMemo(() => ({
+    filter: `blur(${blurLevel}px)`,
+    opacity: blurLevel === 0 ? 1 : 0.92,
+    transition: 'filter 0.6s ease-out, opacity 0.6s ease-out',
+  }), [blurLevel]);
+
+  return { src, isFullQuality, setRef, imgStyle, forceUpgrade };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

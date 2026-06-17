@@ -1,7 +1,6 @@
 "use client";
 
-import React, { FC, memo } from "react";
-import Image from "next/image";
+import React, { FC, memo, useEffect } from "react";
 import { useInView } from "react-intersection-observer";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
@@ -11,17 +10,20 @@ const ProgressiveImage: FC<{
   alt: string;
   className?: string;
   priority?: boolean;
-}> = ({ media, alt, className, priority = false }) => {
-  // Pass media directly — useProgressiveImage now uses mediaUrl (primitive) as
-  // its effect dependency, so new object identity on each render is safe.
+  activate?: boolean;
+}> = ({ media, alt, className, priority = false, activate = false }) => {
   const strapiMedia: StrapiMedia | null = media?.url
     ? (media as StrapiMedia)
     : null;
 
-  const { src, setRef, imgStyle } = useProgressiveImage(strapiMedia, {
+  const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(strapiMedia, {
     priority,
     rootMargin: "300px",
   });
+
+  useEffect(() => {
+    if (activate) forceUpgrade();
+  }, [activate, forceUpgrade]);
 
   return (
     <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative w-full h-full ${className ?? ''}`}>
@@ -92,6 +94,7 @@ const FeatureItem: FC<{
             media={item.icon}
             alt={item.title}
             className="w-6 h-6 sm:w-7 sm:h-7 object-contain"
+            activate={inView}
           />
         ) : (
           <div className="w-6 h-6 sm:w-7 sm:h-7 rounded bg-indigo-200 dark:bg-indigo-500/20" />
@@ -170,6 +173,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
                     media={main_image}
                     alt="Platform Screenshot"
                     className="w-full h-full object-cover"
+                    activate={inView}
                   />
 
                   {/* Subtle inner glow */}

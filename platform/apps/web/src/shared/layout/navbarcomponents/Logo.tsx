@@ -3,7 +3,12 @@
 import React, { memo } from "react";
 import { useRouter } from "next/navigation";
 
-const Logo: React.FC = () => {
+interface LogoProps {
+  showText?: boolean;
+  size?: number;
+}
+
+const Logo: React.FC<LogoProps> = ({ showText = true, size = 48 }) => {
   const router = useRouter();
 
   return (
@@ -12,17 +17,26 @@ const Logo: React.FC = () => {
       className="flex items-center gap-2 focus:outline-none"
       aria-label="PixelStack Home"
     >
-      {/* حالا از SVG استفاده می‌کنیم */}
-      <div className="rounded-lg bg-transparent flex items-center justify-center  w-12 h-12 transition-transform hover:scale-105 overflow-hidden">
+      <div
+        className="rounded-lg bg-transparent flex items-center justify-center transition-transform hover:scale-105 overflow-hidden"
+        style={{ width: size, height: size }}
+      >
         <img
-          src="/images/1logo.svg"  // آدرس فایل SVG جدید
+          src="/images/1logo.svg"
           alt="PixelStack Logo"
+          width={size}
+          height={size}
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-contain"
         />
       </div>
-      <span className="font-extrabold text-xl text-gray-900 dark:text-white tracking-tight">
-        PixelStack
-      </span>
+      {showText && (
+        <span className="font-extrabold text-xl text-gray-900 dark:text-white tracking-tight">
+          PixelStack
+        </span>
+      )}
     </button>
   );
 };

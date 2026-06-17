@@ -32,7 +32,7 @@ const CategoryCard: React.FC<CardProps> = ({ title, link, buttonText, image }) =
     mediaObj = image as Media;
   }
 
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(mediaObj, {
+  const { src, setRef, imgStyle } = useProgressiveImage(mediaObj, {
     priority: false,
     rootMargin: '300px',
   });
@@ -49,10 +49,9 @@ const CategoryCard: React.FC<CardProps> = ({ title, link, buttonText, image }) =
           src={src}
           alt={altText}
           fill
-          className={`object-cover will-change-transform transition-all duration-700 group-hover:scale-105 pointer-events-none`}
+          className={`object-cover will-change-transform pointer-events-none`}
           sizes="(max-width: 768px) 50vw, (max-width: 1024px) 50vw, 33vw"
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

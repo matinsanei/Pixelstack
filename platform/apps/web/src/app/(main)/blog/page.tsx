@@ -71,8 +71,8 @@ EmptyState.displayName = 'EmptyState';
 // Isolated so Suspense can wrap only the grid, not the whole page
 const BlogGrid = memo(({ posts }: { posts: BlogPost[] }) => (
   <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-    {posts.map((post) => (
-      <BlogCard key={post.slug} post={post} />
+    {posts.map((post, index) => (
+      <BlogCard key={post.slug} post={post} priority={index === 0} />
     ))}
   </div>
 ));

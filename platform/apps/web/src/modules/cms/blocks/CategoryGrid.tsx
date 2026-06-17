@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useMemo } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { FiArrowRight, FiGrid } from "react-icons/fi";
@@ -71,12 +71,20 @@ SkeletonCard.displayName = "SkeletonCard";
    =============================== */
 
 const CategoryCard = memo(
-  ({ item, layout }: { item: CategoryItem; layout: "carousel" | "grid" }) => {
+  ({ item, layout, upgradeTrigger }: { item: CategoryItem; layout: "carousel" | "grid"; upgradeTrigger?: number }) => {
     const media = extractMedia(item.icon);
-    const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+    const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
       priority: false,
       rootMargin: "300px",
     });
+
+    const prevTrigger = useRef(upgradeTrigger);
+    useEffect(() => {
+      if (upgradeTrigger !== undefined && upgradeTrigger !== prevTrigger.current) {
+        prevTrigger.current = upgradeTrigger;
+        forceUpgrade();
+      }
+    }, [upgradeTrigger, forceUpgrade]);
 
     return (
       <div className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[160px] sm:w-[180px] md:w-[240px]" : "w-full")}>
@@ -87,11 +95,10 @@ const CategoryCard = memo(
                 src={src}
                 alt={item.label}
                 fill
-                className={`object-cover transition-all duration-700 group-hover:scale-105`}
+                className={`object-cover`}
                 sizes="(max-width:640px) 160px, (max-width:768px) 180px, 240px"
                 draggable={false}
                 style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
               />
             </div>
             <div className="absolute inset-0 rounded-2xl ring-2 ring-transparent group-hover:ring-indigo-500/40 transition-all duration-300 pointer-events-none" />
@@ -134,7 +141,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   const items = categories ?? IconItem ?? [];
   const hasContent = items.length > 0;
 
-  const [emblaRef] = useEmblaCarousel(
+  const [emblaRef, emblaApi] = useEmblaCarousel(
     {
       loop: true,
       align: "start",
@@ -152,6 +159,35 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
         ]
       : []
   );
+
+  const [upgradeMap, setUpgradeMap] = useState<Record<string | number, number>>({});
+
+  const triggerUpgrade = useCallback((indices: number[]) => {
+    setUpgradeMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const idx of indices) {
+        const id = items[idx]?.id;
+        if (id != null) {
+          next[id] = (next[id] || 0) + 1;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSlidesInView = () => triggerUpgrade(emblaApi.slidesInView());
+    emblaApi.on("slidesInView", onSlidesInView);
+    emblaApi.on("reInit", onSlidesInView);
+    onSlidesInView();
+    return () => {
+      emblaApi.off("slidesInView", onSlidesInView);
+      emblaApi.off("reInit", onSlidesInView);
+    };
+  }, [emblaApi, triggerUpgrade]);
 
   if (!hasContent && !isLoading) return null;
 
@@ -192,7 +228,12 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
                     <SkeletonCard key={i} layout="carousel" />
                   ))
                 : items.map((item) => (
-                    <CategoryCard key={item.id} item={item} layout="carousel" />
+                    <CategoryCard
+                      key={item.id}
+                      item={item}
+                      layout="carousel"
+                      upgradeTrigger={upgradeMap[item.id]}
+                    />
                   ))}
             </div>
           </div>

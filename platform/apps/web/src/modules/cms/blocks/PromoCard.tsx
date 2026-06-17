@@ -42,7 +42,6 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
               fill
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
               style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
             />
           </div>
           <div className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent rounded-2xl" />

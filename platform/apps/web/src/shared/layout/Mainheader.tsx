@@ -12,6 +12,8 @@ import UserMenu from "./navbarcomponents/UserMenu";
 import useIsMobile from "@/shared/hooks/useIsMobile";
 import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
 import Image from "next/image";
+import api from "@/services/api";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 
 interface MenuItem {
   title: string;
@@ -31,28 +33,13 @@ const prefersReducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Suggestion {
+  id: string | number;
   type: "product" | "category";
-  label: string;
-  icon: string;
+  name: string;
+  slug: string;
   image?: string;
+  price?: number;
 }
-
-const demoSuggestions: Suggestion[] = [
-  {
-    type: "product",
-    label: "Large Storage Container",
-    icon: "Package",
-    image: "/demo/box1.jpg",
-  },
-  { type: "category", label: "Plastic Containers", icon: "Box", image: "" },
-  {
-    type: "product",
-    label: "Large Strainer",
-    icon: "Package",
-    image: "/demo/abkesh.jpg",
-  },
-  { type: "category", label: "Freezer Bags", icon: "Bag", image: "" },
-];
 
 function useCartBump() {
   const [cartBump, setCartBump] = useState(false);
@@ -82,11 +69,13 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   const [searchValue, setSearchValue] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [searchLoading, setSearchLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const isMobile = useIsMobile();
+  const debouncedSearch = useDebounce(searchValue, 300);
 
   const effectiveVariant = isMobile ? "sticky" : variant;
 
@@ -178,9 +167,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
       setSearchOpen(false);
       setSearchValue("");
       if (sugg.type === "product") {
-        router.push(`/product/${sugg.label.replace(/\s/g, "-")}`);
-      } else if (sugg.type === "category") {
-        router.push(`/products?cat=${encodeURIComponent(sugg.label)}`);
+        router.push(`/product/${sugg.slug}`);
+      } else {
+        router.push(`/products?category=${sugg.slug}`);
       }
     },
     [router],
@@ -261,19 +250,28 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   }, [menuOpen, searchOpen, handleClickOutside, handleKeyDown, isMobile]);
 
   useEffect(() => {
-    if (!isMobile && searchValue.length > 1) {
-      const timer = setTimeout(() => {
-        const filtered = demoSuggestions.filter((sugg) =>
-          sugg.label.includes(searchValue),
-        );
-        setSuggestions(filtered);
-        setSelectedIndex(-1);
-      }, 200);
-      return () => clearTimeout(timer);
-    } else if (!isMobile && searchValue.length <= 1) {
+    if (!isMobile && debouncedSearch.length > 1) {
+      let cancelled = false;
+      setSearchLoading(true);
+      api
+        .get<{ data: Suggestion[] }>(`/api/search/suggestions?q=${debouncedSearch}`)
+        .then((res) => {
+          if (!cancelled) {
+            setSuggestions(res.data.data || []);
+            setSelectedIndex(-1);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setSuggestions([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchLoading(false);
+        });
+      return () => { cancelled = true; };
+    } else if (!isMobile) {
       setSuggestions([]);
     }
-  }, [searchValue, isMobile]);
+  }, [debouncedSearch, isMobile]);
 
   const menuItems: MenuItem[] = [
     { title: "Dashboard", path: "/dashboard", icon: "LayoutDashboard" },
@@ -427,51 +425,82 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
                   </div>
 
                   {/* Suggestions Dropdown */}
-                  {searchOpen && suggestions.length > 0 && (
+                  {searchOpen && (searchLoading || suggestions.length > 0) && (
                     <div
                       className="absolute top-full left-0 right-0 mt-2 py-2 
                                   bg-white dark:bg-gray-900 
                                   rounded-xl border border-gray-200 dark:border-gray-700 
-                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50"
+                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50 max-h-80 overflow-y-auto"
                     >
-                      {suggestions.map((sugg, idx) => (
-                        <div
-                          key={`${sugg.type}-${sugg.label}-${idx}`}
-                          onClick={() => handleSuggestionClick(sugg)}
-                          className={`flex items-center gap-3 px-4 py-3 cursor-pointer transition-colors
-                                    ${
-                                      selectedIndex === idx
-                                        ? "bg-blue-50 dark:bg-blue-900/20"
-                                        : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                                    }`}
-                        >
-                          <div className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
-                            <Icon
-                              name={sugg.icon}
-                              size={18}
-                              className="text-gray-600 dark:text-gray-300"
-                            />
-                          </div>
-                          <div className="flex-grow">
-                            <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                              {sugg.label}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {sugg.type === "product" ? "Product" : "Category"}
-                            </div>
-                          </div>
-                          {sugg.image && (
-                            <Image
-                              src={sugg.image}
-                              alt={sugg.label}
-                              width={48}
-                              height={48}
-                              className="rounded-lg object-cover border border-gray-200 dark:border-gray-700"
-                              unoptimized
-                            />
-                          )}
+                      {searchLoading ? (
+                        <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
+                          <Icon name="LoaderCircle" size={16} className="animate-spin" />
+                          <span className="text-sm">Searching...</span>
                         </div>
-                      ))}
+                      ) : (
+                        <>
+                          {suggestions.filter(s => s.type === "category").length > 0 && (
+                            <div className="px-3 pt-2 pb-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Categories</span>
+                            </div>
+                          )}
+                          {suggestions.filter(s => s.type === "category").map((sugg, idx) => (
+                            <div
+                              key={`cat-${sugg.id}`}
+                              onClick={() => handleSuggestionClick(sugg)}
+                              className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors
+                                        ${
+                                          selectedIndex === idx
+                                            ? "bg-blue-50 dark:bg-blue-900/20"
+                                            : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                                        }`}
+                            >
+                              <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
+                                <Icon name="Folder" size={16} className="text-blue-500 dark:text-blue-400" />
+                              </div>
+                              <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.name}</span>
+                            </div>
+                          ))}
+                          {suggestions.filter(s => s.type === "product").length > 0 && (
+                            <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Products</span>
+                            </div>
+                          )}
+                          {suggestions.filter(s => s.type === "product").map((sugg, idx) => (
+                            <div
+                              key={`prod-${sugg.id}`}
+                              onClick={() => handleSuggestionClick(sugg)}
+                              className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors
+                                        ${
+                                          selectedIndex === idx
+                                            ? "bg-blue-50 dark:bg-blue-900/20"
+                                            : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                                        }`}
+                            >
+                              {sugg.image ? (
+                                <Image
+                                  src={sugg.image}
+                                  alt={sugg.name}
+                                  width={40}
+                                  height={40}
+                                  className="rounded-lg object-cover border border-gray-200 dark:border-gray-700"
+                                  unoptimized
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                                  <Icon name="Package" size={16} className="text-gray-400" />
+                                </div>
+                              )}
+                              <div className="flex-grow min-w-0">
+                                <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
+                              </div>
+                              {sugg.price != null && (
+                                <span className="text-sm font-bold text-primary-600 dark:text-primary-400">${sugg.price}</span>
+                              )}
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -534,18 +563,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
           {isMobile && (
             <div className="flex items-center w-full py-2 px-3 gap-2">
               {/* Logo */}
-              <div
-                onClick={() => router.push("/")}
-                aria-label="PixelStack Home"
-                className="flex-shrink-0"
-              >
-                <div className="rounded-lg bg-transparent flex items-center justify-center w-12 h-12 transition-transform hover:scale-105 overflow-hidden">
-                  <img
-                    src="/images/1logo.svg" // آدرس فایل SVG جدید
-                    alt="PixelStack Logo"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+              <div className="flex-shrink-0">
+                <Logo showText={false} size={48} />
               </div>
 
               {/* Search Bar */}

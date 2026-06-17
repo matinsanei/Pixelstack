@@ -4,15 +4,16 @@ import React, { memo, useCallback, useEffect, useRef, useState, useMemo } from "
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
+import api from "@/services/api";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 
-// ============================================================================
-// Types
-// ============================================================================
 interface Suggestion {
+  id: string | number;
   type: "product" | "category";
-  label: string;
-  icon: string;
+  name: string;
+  slug: string;
   image?: string;
+  price?: number;
 }
 
 interface MobileSearchOverlayProps {
@@ -20,19 +21,6 @@ interface MobileSearchOverlayProps {
   setSearchOpen: (value: boolean) => void;
 }
 
-// ============================================================================
-// Demo Data
-// ============================================================================
-const demoSuggestions: Suggestion[] = [
-  { type: "product", label: "Gaming Mouse", icon: "Package", image: "/demo/box1.jpg" },
-  { type: "category", label: "Gaming Accessories", icon: "Box" },
-  { type: "product", label: "Mechanical Keyboard", icon: "Package", image: "/demo/abkesh.jpg" },
-  { type: "category", label: "PC Components", icon: "Bag" },
-];
-
-// ============================================================================
-// Suggestion Item Component (Memoized)
-// ============================================================================
 const SuggestionItem = memo<{
   suggestion: Suggestion;
   isSelected: boolean;
@@ -40,28 +28,29 @@ const SuggestionItem = memo<{
   onMouseEnter: () => void;
 }>(({ suggestion, isSelected, onClick, onMouseEnter }) => (
   <li
-    className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all duration-200 ${
+    className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all duration-200 ${
       isSelected
-        ? "bg-blue-50 dark:bg-gray-700 scale-[0.98]"
-        : "hover:bg-gray-50 dark:hover:bg-gray-800"
+        ? "bg-blue-50 dark:bg-blue-900/20"
+        : "hover:bg-gray-50 dark:hover:bg-gray-800/50 active:bg-gray-100 dark:active:bg-gray-700"
     }`}
     onClick={onClick}
     onMouseEnter={onMouseEnter}
   >
     {suggestion.image ? (
-      <div className="relative w-10 h-10 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-700">
+      <div className="relative w-12 h-12 flex-shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600">
         <Image
           src={suggestion.image}
           alt=""
           fill
           className="object-cover"
-          sizes="40px"
+          sizes="48px"
+          unoptimized
         />
       </div>
     ) : (
-      <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-blue-50 dark:bg-gray-700 flex items-center justify-center">
+      <div className="w-12 h-12 flex-shrink-0 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
         <Icon
-          name={suggestion.icon}
+          name={suggestion.type === "category" ? "Folder" : "Package"}
           size={20}
           className="text-blue-500 dark:text-blue-400"
         />
@@ -69,72 +58,79 @@ const SuggestionItem = memo<{
     )}
 
     <div className="flex-1 min-w-0">
-      <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
-        {suggestion.label}
+      <p className="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate">
+        {suggestion.name}
       </p>
-      <p className="text-xs text-gray-500 dark:text-gray-400">
+      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
         {suggestion.type === "product" ? "Product" : "Category"}
       </p>
     </div>
 
+    {suggestion.price != null && (
+      <span className="text-sm font-bold text-primary-600 dark:text-primary-400 flex-shrink-0">
+        ${suggestion.price}
+      </span>
+    )}
+
     <Icon
       name="ArrowLeft"
-      size={18}
-      className="text-gray-400 dark:text-gray-500 flex-shrink-0"
+      size={16}
+      className="text-gray-300 dark:text-gray-600 flex-shrink-0"
     />
   </li>
 ));
 SuggestionItem.displayName = "SuggestionItem";
 
-// ============================================================================
-// Main Component
-// ============================================================================
 const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
   ({ searchOpen, setSearchOpen }) => {
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
-    const overlayRef = useRef<HTMLDivElement>(null);
 
     const [searchValue, setSearchValue] = useState("");
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(-1);
+    const [isLoading, setIsLoading] = useState(false);
 
-    // Filter suggestions with debounce
+    const debouncedSearch = useDebounce(searchValue, 300);
+
     useEffect(() => {
-      if (searchValue.length > 1) {
-        const timer = setTimeout(() => {
-          const filtered = demoSuggestions.filter((sugg) =>
-            sugg.label.toLowerCase().includes(searchValue.toLowerCase())
-          );
-          setSuggestions(filtered);
-          setSelectedIndex(-1);
-        }, 200);
-
-        return () => clearTimeout(timer);
+      if (debouncedSearch.length > 1) {
+        let cancelled = false;
+        setIsLoading(true);
+        api
+          .get<{ data: Suggestion[] }>(`/api/search/suggestions?q=${debouncedSearch}`)
+          .then((res) => {
+            if (!cancelled) {
+              setSuggestions(res.data.data || []);
+              setSelectedIndex(-1);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) setSuggestions([]);
+          })
+          .finally(() => {
+            if (!cancelled) setIsLoading(false);
+          });
+        return () => { cancelled = true; };
       } else {
         setSuggestions([]);
         setSelectedIndex(-1);
       }
-    }, [searchValue]);
+    }, [debouncedSearch]);
 
-    // Auto-focus input when overlay opens
     useEffect(() => {
       if (searchOpen && inputRef.current) {
-        setTimeout(() => inputRef.current?.focus(), 100);
+        setTimeout(() => inputRef.current?.focus(), 150);
       }
     }, [searchOpen]);
 
-    // Lock body scroll while overlay is open
     useEffect(() => {
       if (searchOpen) {
         document.body.style.overflow = "hidden";
-        return () => {
-          document.body.style.overflow = "";
-        };
+        return () => { document.body.style.overflow = ""; };
       }
     }, [searchOpen]);
 
-    // Close overlay and reset state
     const closeOverlay = useCallback(() => {
       setSearchOpen(false);
       setSearchValue("");
@@ -142,21 +138,18 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       setSelectedIndex(-1);
     }, [setSearchOpen]);
 
-    // Handle suggestion click
     const handleSuggestionClick = useCallback(
       (sugg: Suggestion) => {
         closeOverlay();
-
         if (sugg.type === "product") {
-          router.push(`/product/${sugg.label.replace(/\s/g, "-")}`);
+          router.push(`/product/${sugg.slug}`);
         } else {
-          router.push(`/products?cat=${encodeURIComponent(sugg.label)}`);
+          router.push(`/products?category=${sugg.slug}`);
         }
       },
       [router, closeOverlay]
     );
 
-    // Keyboard navigation handler
     const handleKeyDown = useCallback(
       (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Escape") {
@@ -175,78 +168,73 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
           );
         } else if (e.key === "Enter") {
           e.preventDefault();
-
           if (selectedIndex > -1 && suggestions[selectedIndex]) {
             handleSuggestionClick(suggestions[selectedIndex]);
           } else if (searchValue.trim()) {
-            router.push(`/search?q=${encodeURIComponent(searchValue)}`);
             closeOverlay();
+            router.push(`/search?q=${encodeURIComponent(searchValue)}`);
           }
         }
       },
       [closeOverlay, selectedIndex, suggestions, searchValue, router, handleSuggestionClick]
     );
 
-    // Form submit handler
     const handleSearchSubmit = useCallback(
       (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-
         if (selectedIndex > -1 && suggestions[selectedIndex]) {
           handleSuggestionClick(suggestions[selectedIndex]);
         } else if (searchValue.trim()) {
-          router.push(`/search?q=${encodeURIComponent(searchValue)}`);
           closeOverlay();
+          router.push(`/search?q=${encodeURIComponent(searchValue)}`);
         }
       },
       [selectedIndex, suggestions, searchValue, router, closeOverlay, handleSuggestionClick]
     );
 
-    // Empty state renderer
+    const categoryResults = useMemo(() => suggestions.filter(s => s.type === "category"), [suggestions]);
+    const productResults = useMemo(() => suggestions.filter(s => s.type === "product"), [suggestions]);
+
     const emptyState = useMemo(() => {
       if (!searchValue) {
         return (
-          <div className="text-center py-12 px-4">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-              <Icon name="Search" size={32} className="text-gray-400 dark:text-gray-500" />
+          <div className="text-center py-16 px-4">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+              <Icon name="Search" size={28} className="text-gray-300 dark:text-gray-600" />
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Search for a product or category
+            <p className="text-sm text-gray-400 dark:text-gray-500">
+              Search for products and categories
             </p>
           </div>
         );
       }
 
-      if (searchValue.length > 1 && suggestions.length === 0) {
+      if (!isLoading && suggestions.length === 0) {
         return (
-          <div className="text-center py-12 px-4">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-              <Icon name="SearchX" size={32} className="text-gray-400 dark:text-gray-500" />
+          <div className="text-center py-16 px-4">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+              <Icon name="SearchX" size={28} className="text-gray-300 dark:text-gray-600" />
             </div>
-
-            <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            <p className="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-1">
               No results found
             </p>
-
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Try searching with different keywords
+            <p className="text-xs text-gray-400 dark:text-gray-500">
+              Try different keywords
             </p>
           </div>
         );
       }
 
       return null;
-    }, [searchValue, suggestions.length]);
+    }, [searchValue, isLoading, suggestions.length]);
 
     if (!searchOpen) return null;
 
     return (
       <div
-        ref={overlayRef}
-        className="fixed inset-0 z-[9999] bg-white dark:bg-gray-950 flex flex-col animate-slide-up"
+        className="fixed inset-0 z-[9999] bg-white dark:bg-gray-950 flex flex-col"
         style={{ touchAction: "none" }}
       >
-        {/* Header */}
         <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
           <div className="px-4 py-3">
             <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
@@ -262,15 +250,15 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
               <div className="flex-1 relative">
                 <Icon
                   name="Search"
-                  size={20}
+                  size={18}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 pointer-events-none"
                 />
 
                 <input
                   ref={inputRef}
                   type="text"
-                  placeholder="Search..."
-                  className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-500 rounded-xl outline-none pr-11 pl-11 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800"
+                  placeholder="Search products..."
+                  className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl outline-none pr-11 pl-4 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/20"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -287,11 +275,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                     onClick={() => setSearchValue("")}
                     aria-label="Clear search"
                   >
-                    <Icon
-                      name="X"
-                      size={16}
-                      className="text-gray-500 dark:text-gray-400"
-                    />
+                    <Icon name="X" size={14} className="text-gray-500 dark:text-gray-400" />
                   </button>
                 )}
               </div>
@@ -299,20 +283,47 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
           </div>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto overscroll-contain">
-          {suggestions.length > 0 ? (
-            <ul className="px-4 py-2 space-y-1">
-              {suggestions.map((sugg, idx) => (
-                <SuggestionItem
-                  key={`${sugg.type}-${sugg.label}`}
-                  suggestion={sugg}
-                  isSelected={selectedIndex === idx}
-                  onClick={() => handleSuggestionClick(sugg)}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                />
-              ))}
-            </ul>
+          {isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-gray-400 dark:text-gray-500">
+              <Icon name="LoaderCircle" size={18} className="animate-spin" />
+              <span className="text-sm font-medium">Searching...</span>
+            </div>
+          ) : suggestions.length > 0 ? (
+            <div className="px-3 py-2">
+              {categoryResults.length > 0 && (
+                <div className="mb-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 block mb-1">Categories</span>
+                  <ul className="space-y-0.5">
+                    {categoryResults.map((sugg, idx) => (
+                      <SuggestionItem
+                        key={`cat-${sugg.id}`}
+                        suggestion={sugg}
+                        isSelected={selectedIndex === idx}
+                        onClick={() => handleSuggestionClick(sugg)}
+                        onMouseEnter={() => setSelectedIndex(idx)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {productResults.length > 0 && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 block mb-1">Products</span>
+                  <ul className="space-y-0.5">
+                    {productResults.map((sugg, idx) => (
+                      <SuggestionItem
+                        key={`prod-${sugg.id}`}
+                        suggestion={sugg}
+                        isSelected={selectedIndex === categoryResults.length + idx}
+                        onClick={() => handleSuggestionClick(sugg)}
+                        onMouseEnter={() => setSelectedIndex(categoryResults.length + idx)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           ) : (
             emptyState
           )}

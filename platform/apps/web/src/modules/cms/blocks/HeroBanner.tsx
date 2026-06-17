@@ -55,7 +55,6 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
           sizes="100vw"
           priority
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

@@ -148,10 +148,12 @@ const CategoryShowcaseItem = memo(({
   category,
   imageObj,
   fallbackImage,
+  upgradeTrigger,
 }: {
   category: CategoryItem;
   imageObj: StrapiImage | null;
   fallbackImage?: string;
+  upgradeTrigger?: number;
 }) => {
   const media: StrapiMedia | null = imageObj
     ? { url: imageObj.url, alternativeText: imageObj.alternativeText ?? undefined }
@@ -159,10 +161,18 @@ const CategoryShowcaseItem = memo(({
     ? { url: fallbackImage }
     : null;
 
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+  const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
     priority: false,
     rootMargin: '300px',
   });
+
+  const prevTrigger = useRef(upgradeTrigger);
+  useEffect(() => {
+    if (upgradeTrigger !== undefined && upgradeTrigger !== prevTrigger.current) {
+      prevTrigger.current = upgradeTrigger;
+      forceUpgrade();
+    }
+  }, [upgradeTrigger, forceUpgrade]);
 
   const altText = imageObj?.alternativeText || category.title;
 
@@ -183,7 +193,6 @@ const CategoryShowcaseItem = memo(({
           sizes="128px"
           className={`object-cover transition-all duration-700 group-hover:scale-110`}
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
       </div>
       {category.title && (
@@ -208,7 +217,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
 }) => {
   if (!categories?.length) return null;
 
-  const [emblaRef] = useEmblaCarousel({
+  const [emblaRef, emblaApi] = useEmblaCarousel({
     loop: false,
     align: 'start',
     dragFree: true,
@@ -216,6 +225,35 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
     containScroll: 'trimSnaps',
     skipSnaps: false,
   });
+
+  const [upgradeMap, setUpgradeMap] = useState<Record<number, number>>({});
+
+  const triggerUpgrade = useCallback((indices: number[]) => {
+    setUpgradeMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const idx of indices) {
+        const id = categories[idx]?.id;
+        if (id != null) {
+          next[id] = (next[id] || 0) + 1;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [categories]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSlidesInView = () => triggerUpgrade(emblaApi.slidesInView());
+    emblaApi.on('slidesInView', onSlidesInView);
+    emblaApi.on('reInit', onSlidesInView);
+    onSlidesInView();
+    return () => {
+      emblaApi.off('slidesInView', onSlidesInView);
+      emblaApi.off('reInit', onSlidesInView);
+    };
+  }, [emblaApi, triggerUpgrade]);
 
   return (
     <section className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
@@ -254,6 +292,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                       category={category}
                       imageObj={imageObj}
                       fallbackImage={fallbackImage}
+                      upgradeTrigger={upgradeMap[category.id]}
                     />
                   );
                 })}

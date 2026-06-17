@@ -37,6 +37,7 @@ interface PostData {
 
 interface BlogPostCardProps {
   post: PostData;
+  priority?: boolean;
 }
 
 /**
@@ -50,7 +51,7 @@ interface BlogPostCardProps {
  * ============================================================================
  */
 
-const BlogPostCard: React.FC<BlogPostCardProps> = ({ post }) => {
+const BlogPostCard: React.FC<BlogPostCardProps> = ({ post, priority = false }) => {
   if (!post) {
     return null;
   }
@@ -67,7 +68,7 @@ const BlogPostCard: React.FC<BlogPostCardProps> = ({ post }) => {
     ? { url: coverImage.url, formats: coverImage.formats ? { thumbnail: coverImage.formats.thumbnail } : undefined }
     : null;
   const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
-    priority: false,
+    priority,
     rootMargin: '300px',
   });
 
@@ -85,9 +86,9 @@ const BlogPostCard: React.FC<BlogPostCardProps> = ({ post }) => {
           src={src}
           alt={title || 'Blog post image'}
           fill
+          priority={priority}
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

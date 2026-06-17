@@ -5,7 +5,6 @@ import { AuthProvider } from "@/core/providers/AuthContext";
 import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
-import ConsoleArtInit from "@/shared/system/ConsoleArtInit";
 import { inter, estedad } from "./fonts";
 
 // ✅ Server-side session retrieval
@@ -89,7 +88,6 @@ export default async function RootLayout({
           }}
         />
         <CacheBuster />
-        <ConsoleArtInit />
         <ErrorBoundary>
           {/* ✅ initialSession prop keeps the Navbar and Auth state in sync */}
           <AuthProvider initialSession={initialSession}>

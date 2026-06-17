@@ -74,10 +74,9 @@ const PromoCard: React.FC<{
           src={src}
           alt={alt}
           fill
-          className={`object-cover transition-all duration-700 group-hover:scale-105`}
+          className={`object-cover`}
           sizes="(max-width: 1024px) 50vw, 25vw"
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
       </div>
@@ -124,10 +123,9 @@ const MainHeroPanel: React.FC<{
           alt={alt}
           fill
           priority
-          className={`object-cover transition-all duration-700 group-hover:scale-105`}
+          className={`object-cover`}
           sizes="(max-width: 1024px) 100vw, 66vw"
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
         />
       </div>
 

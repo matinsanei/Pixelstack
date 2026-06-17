@@ -85,7 +85,6 @@ const ProductCard: React.FC<{
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
             style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
           />
 
           {/* Badge: New Product */}

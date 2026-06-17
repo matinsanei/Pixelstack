@@ -38,7 +38,6 @@ const StaticHero: React.FC<StaticHeroProps> = ({ title, subtitle, main_image, li
           priority
           className={`object-cover rounded-3xl transition-all duration-700`}
           style={imgStyle}
-            quality={isFullQuality ? 85 : 30}
           sizes="100vw"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-black/30 rounded-3xl"></div>
