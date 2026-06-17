@@ -70,7 +70,7 @@ const SinglePostPage = async ({ params }: PostPageProps) => {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#212121] transition-colors duration-300">
-      <PostHeroImage src={featureImageUrl} alt={post.title || "Featured image"} /><div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <PostHeroImage coverImage={post.coverImage} alt={post.title || "Featured image"} /><div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <PostHeader
           title={post.title}
           authorName={post.author?.name || "Unknown Author"}

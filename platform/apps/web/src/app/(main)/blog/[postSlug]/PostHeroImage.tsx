@@ -5,9 +5,22 @@ import Image from 'next/image';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
-const PostHeroImage: React.FC<{ src: string; alt: string }> = memo(({ src, alt }) => {
-  const media: StrapiMedia | null = src ? { url: src } : null;
-  const { src: imgSrc, setRef, imgStyle } = useProgressiveImage(media, {
+interface PostHeroImageProps {
+  coverImage?: {
+    url: string;
+    formats?: StrapiMedia['formats'];
+    width?: number;
+    height?: number;
+  } | null;
+  alt: string;
+}
+
+const PostHeroImage: React.FC<PostHeroImageProps> = memo(({ coverImage, alt }) => {
+  const media: StrapiMedia | null = coverImage?.url
+    ? { url: coverImage.url, formats: coverImage.formats, width: coverImage.width, height: coverImage.height }
+    : null;
+
+  const { src, setRef, imgStyle } = useProgressiveImage(media, {
     priority: true,
     rootMargin: '0px',
   });
@@ -15,7 +28,7 @@ const PostHeroImage: React.FC<{ src: string; alt: string }> = memo(({ src, alt }
   return (
     <div ref={setRef as React.RefCallback<HTMLDivElement>} className="relative w-full h-[55vh] max-h-[560px] overflow-hidden">
       <Image
-        src={imgSrc}
+        src={src}
         alt={alt}
         fill
         priority
