@@ -365,13 +365,13 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
         role="banner"
       >
         <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
+          {/* Logo — rendered once regardless of mobile state to avoid double image load */}
+          <div className="flex items-center flex-shrink-0">
+            <Logo showText={!isMobile} size={48} />
+          </div>
+
           {!isMobile && (
             <>
-              {/* Logo Section */}
-              <div className="flex items-center flex-shrink-0">
-                <Logo />
-              </div>
-
               {/* Navigation Section */}
               <div className="flex items-center flex-grow">
                 <NavBar />
@@ -562,11 +562,6 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
           {isMobile && (
             <div className="flex items-center w-full py-2 px-3 gap-2">
-              {/* Logo */}
-              <div className="flex-shrink-0">
-                <Logo showText={false} size={48} />
-              </div>
-
               {/* Search Bar */}
               <form
                 onSubmit={handleSearchSubmit}
