@@ -213,29 +213,24 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
 
     const fetchManifest = async () => {
       setIsManifestLoading(true);
-      // Use the new Next.js API route as a proxy
       const url = `/api/artemis/manifest/${componentId}`;
       console.log(`[Artemis Host] Fetching manifest from proxy: ${url}`);
 
       try {
         const response = await fetch(url);
-        
-        if (response.status === 404) {
+        const data = await response.json();
+
+        if (!data || !response.ok) {
           console.log(`[Artemis Host] No manifest for '${componentId}' — continuing without external deps.`);
           setManifest(null);
           return;
         }
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(`Failed to fetch manifest. Status: ${response.status}. URL: ${url}. Body: ${errorText}`);
-        }
-
-        const data = await response.json();
         console.log('[Artemis Host] ✅ Manifest received:', data);
         setManifest(data);
       } catch (error: any) {
         console.warn('[Artemis Host] Manifest fetch failed, continuing without external deps:', error.message);
+        setManifest(null);
       } finally {
         setIsManifestLoading(false);
       }

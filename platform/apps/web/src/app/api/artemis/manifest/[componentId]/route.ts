@@ -11,7 +11,6 @@ export async function GET(
 ) {
   const { componentId } = await params;
   
-  // Use artemis-api (the Docker service name) as the secondary default
   const backendUrl = process.env.ARTEMIS_API_URL || "http://artemis-api:3100";
   const url = `${backendUrl}/api/publish/component/${componentId}/manifest`;
 
@@ -26,22 +25,15 @@ export async function GET(
     });
 
     if (!res.ok) {
-      const errorBody = await res.text();
-      console.error(`[Manifest Proxy] ❌ Backend returned ${res.status}: ${errorBody}`);
-      return NextResponse.json(
-        { error: `Artemis API error: ${res.statusText}. Body: ${errorBody}` },
-        { status: res.status }
-      );
+      console.warn(`[Manifest Proxy] ⚠️ Component '${componentId}' has no manifest (HTTP ${res.status}). This is expected if the component was published without external dependencies.`);
+      return NextResponse.json(null, { status: 200 });
     }
 
     const data = await res.json();
     console.log(`[Manifest Proxy] ✅ Success: Received manifest for ${componentId}`);
     return NextResponse.json(data);
   } catch (error: any) {
-    console.error(`[Manifest Proxy] 🚨 Fatal error: ${error.message}`);
-    return NextResponse.json(
-      { error: `Proxy fatal error: ${error.message}` },
-      { status: 500 }
-    );
+    console.warn(`[Manifest Proxy] ⚠️ Could not reach Artemis backend for manifest of '${componentId}': ${error.message}. Continuing without manifest.`);
+    return NextResponse.json(null, { status: 200 });
   }
 }
