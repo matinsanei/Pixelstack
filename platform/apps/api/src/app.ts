@@ -188,8 +188,7 @@ export const createApp = (): Express => {
 
 const app = createApp();
 
-// Background tasks (non-blocking)
-ensureSaleorViews().catch(err => logger.error('❌ Saleor DB init failed:', err));
-startMetricsLogging(60_000); // Log cache metrics every minute
+export { ensureSaleorViews };
+startMetricsLogging(60_000);
 
 export default app;

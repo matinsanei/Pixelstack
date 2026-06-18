@@ -1,6 +1,6 @@
 import http from 'http';
 import cluster from 'cluster';
-import { createApp } from './app.js';
+import { createApp, ensureSaleorViews } from './app.js';
 import { PORT } from './config/index.js';
 import { logger } from './utils/logger.js';
 import { db } from './config/drizzle.js';
@@ -12,6 +12,8 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
   logger.info(`🔱 Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`);
+  // Run one-time startup tasks in master — workers are HTTP-only
+  ensureSaleorViews().catch(err => logger.error('❌ Saleor DB init failed:', err));
   for (let i = 0; i < WORKERS; i++) cluster.fork();
   cluster.on('exit', (worker, code, signal) => {
     logger.warn(`⚠️ Worker ${worker.process.pid} died [${signal || code}] — restarting...`);
@@ -26,6 +28,12 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
   const startServer = async () => {
     try {
       logger.info('⏳ Starting server initialization...');
+
+      // In single-process mode (dev / WORKERS=1) run init here.
+      // In cluster mode this already ran in the master branch above.
+      if (!IS_PRODUCTION || WORKERS <= 1) {
+        ensureSaleorViews().catch(err => logger.error('❌ Saleor DB init failed:', err));
+      }
 
       try {
         const now = await db.execute('SELECT NOW()');
