@@ -1,7 +1,8 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { CartData } from '@/shared/types';
+import { useAuth } from './AuthContext';
 
 interface CartContextType {
   cart: CartData | null;
@@ -39,9 +40,20 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
 }
 
 export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCart }) => {
+  const { accessToken } = useAuth();
   const [cart, setCart] = useState<CartData | null>(initialCart || null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Always-current ref so callbacks don't need accessToken in their dep array
+  const tokenRef = useRef<string | null>(accessToken);
+  tokenRef.current = accessToken;
+
+  const authHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (tokenRef.current) headers['Authorization'] = `Bearer ${tokenRef.current}`;
+    return headers;
+  }, []);
 
   const refreshCart = useCallback(async () => {
     setIsLoading(true);
@@ -49,7 +61,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     try {
       const response = await fetch('/api/cart', {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         credentials: 'include',
       });
 
@@ -71,7 +83,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authHeaders]);
 
   const addToCart = useCallback(async (variantId: string, quantity: number, channel: string) => {
     setIsLoading(true);
@@ -79,7 +91,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     try {
       const response = await fetch('/api/cart/items', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({ variantId, quantity, channel }),
         credentials: 'include',
       });
@@ -92,7 +104,10 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       const result = await response.json();
       const items = result.data?.items || result.items || result;
       if (Array.isArray(items)) {
-        setCart(prev => prev ? { ...prev, lines: items } : transformCartResponse({ items, isGuest: true }));
+        setCart(prev => prev
+          ? { ...prev, lines: items }
+          : transformCartResponse({ items, isGuest: !tokenRef.current })
+        );
       }
 
       if (typeof window !== 'undefined') {
@@ -105,7 +120,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authHeaders]);
 
   const removeFromCart = useCallback(async (variantId: string) => {
     setIsLoading(true);
@@ -113,7 +128,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     try {
       const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         credentials: 'include',
       });
 
@@ -138,7 +153,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authHeaders]);
 
   const updateQuantity = useCallback(async (variantId: string, quantity: number) => {
     setIsLoading(true);
@@ -146,7 +161,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     try {
       const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({ quantity }),
         credentials: 'include',
       });
@@ -176,7 +191,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authHeaders]);
 
   const clearCart = useCallback(async () => {
     setIsLoading(true);
@@ -184,7 +199,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     try {
       const response = await fetch('/api/cart/clear', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         credentials: 'include',
       });
 
@@ -209,23 +224,46 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [authHeaders]);
 
+  // Initial cart load
   useEffect(() => {
     if (initialCart) {
       setCart(initialCart);
-    } else {
-      if (typeof window !== 'undefined') {
-        refreshCart();
-      }
-    }
-  }, [initialCart, refreshCart]);
-
-  useEffect(() => {
-    const handleCartUpdate = () => {
+    } else if (typeof window !== 'undefined') {
       refreshCart();
-    };
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  // On login: migrate guest cart into user cart, then refresh.
+  // On logout: refresh to get clean guest state.
+  const prevTokenRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prevToken = prevTokenRef.current;
+    prevTokenRef.current = accessToken;
+
+    if (accessToken === prevToken) return;
+
+    if (accessToken && !prevToken) {
+      // Just logged in — try to merge any existing guest cart, then refresh
+      fetch('/api/cart/migrate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${accessToken}`,
+        },
+        credentials: 'include',
+      }).finally(() => refreshCart());
+    } else if (!accessToken && prevToken) {
+      // Just logged out — show fresh guest cart
+      refreshCart();
+    }
+  }, [accessToken, refreshCart]);
+
+  // Listen for cart-updated events from other parts of the app
+  useEffect(() => {
+    const handleCartUpdate = () => refreshCart();
     if (typeof window !== 'undefined') {
       window.addEventListener('cart-updated', handleCartUpdate);
       return () => window.removeEventListener('cart-updated', handleCartUpdate);

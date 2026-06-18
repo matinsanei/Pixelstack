@@ -19,6 +19,7 @@
     "//--- PRODUCTION ---": "",
     "start": "node dist/server.js",
     "//--- DATABASE (DRIZZLE) ---": "",
+    "db:init": "tsx src/db/init.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:migrate": "tsx src/db/migrate.ts",

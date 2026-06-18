@@ -11,6 +11,7 @@ import { authMiddleware } from './middlewares/auth.middleware.js';
 import {
   generalRateLimit,
   authRateLimit,
+  refreshRateLimit,
   blockMiddleware,
   searchRateLimit,
 } from './middleware/rate-limiter.middleware.js';
@@ -130,7 +131,8 @@ export const createApp = (): Express => {
   // Global rate limit on all /api routes
   apiRouter.use(generalRateLimit.middleware());
 
-  // Auth (tighter limit)
+  // Auth (tighter limit on credential endpoints, separate limit on refresh)
+  apiRouter.use('/auth/refresh', refreshRateLimit.middleware());
   apiRouter.use('/auth', authRateLimit.middleware(), authRoutes);
   apiRouter.use('/auth/confirm', authConfirmRoutes);
   apiRouter.use('/sessions', sessionRoutes);

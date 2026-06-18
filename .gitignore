@@ -27,6 +27,7 @@ docker-compose.prod.yml
 # Exceptions — tracked files:
 !authelia/db.sqlite3
 !platform/apps/api/src/db/init-scripts/saleor-views.sql
+!platform/apps/api/src/db/init-scripts/create-views.sql
 !platform/apps/api/src/scripts/init-database.sql
 !cms-middleware/apps/artemis-api/migrations/*.sql
 

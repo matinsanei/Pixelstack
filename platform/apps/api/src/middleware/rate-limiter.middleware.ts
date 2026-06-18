@@ -75,52 +75,41 @@ export class RateLimiter {
       const windowStart = now - this.config.windowMs;
 
       try {
-        // Use Redis sorted set for sliding window
+        // Step 1: clean expired entries and read current count (no increment yet)
         const multi = redisClient.multi();
-        
-        // Remove old entries
         multi.zremrangebyscore(key, 0, windowStart);
-        
-        // Count current requests in window
         multi.zcard(key);
-        
-        // Add current request
-        multi.zadd(key, now, `${now}-${Math.random()}`);
-        
-        // Set expiry
-        multi.expire(key, Math.ceil(this.config.windowMs / 1000));
+        const readResults = await multi.exec();
 
-        const results = await multi.exec();
-
-        // Handle null responses
-        if (!results) {
-           console.error('[RateLimit] Redis multi returned null');
-           return next(); // fail open
+        if (!readResults) {
+          console.error('[RateLimit] Redis multi returned null');
+          return next(); // fail open
         }
 
-        // ZCARD result → second item in multi command pipeline
-        // Validate structure
-          const zcardResult = results[1];
-
+        const zcardResult = readResults[1];
         if (!zcardResult || zcardResult[0] !== null) {
-         console.error('[RateLimit] ZCARD failed:', zcardResult?.[0]);
-         return next(); // fail open
+          console.error('[RateLimit] ZCARD failed:', zcardResult?.[0]);
+          return next(); // fail open
         }
 
-        // Extract count
         const count = Number(zcardResult[1] ?? 0);
-
 
         // Set rate limit headers
         res.setHeader('X-RateLimit-Limit', this.config.max);
         res.setHeader('X-RateLimit-Remaining', Math.max(0, this.config.max - count - 1));
         res.setHeader('X-RateLimit-Reset', new Date(now + this.config.windowMs).toISOString());
 
-        // Check if limit exceeded
+        // Check if limit exceeded — do NOT increment counter for blocked requests
         if (count >= this.config.max) {
           console.log(`[RateLimit] Limit exceeded for ${key}: ${count}/${this.config.max}`);
           return this.config.handler(req, res);
         }
+
+        // Step 2: only increment if request is allowed
+        const addMulti = redisClient.multi();
+        addMulti.zadd(key, now, `${now}-${Math.random()}`);
+        addMulti.expire(key, Math.ceil(this.config.windowMs / 1000));
+        await addMulti.exec();
 
         next();
       } catch (error) {
@@ -154,7 +143,17 @@ export const strictRateLimit = new RateLimiter({
   message: 'Too many attempts, please try again after 15 minutes.',
 });
 
-// Authentication rate limiter (5 attempts/15min)
+// Credential routes that should be rate limited (login/register/verify attempts)
+const CREDENTIAL_ROUTES = [
+  '/login',
+  '/phone/login',
+  '/phone/magic-code/verify',
+  '/magic-link/verify',
+  '/register',
+  '/phone/register',
+];
+
+// Authentication rate limiter (5 attempts/15min) — credential-based routes only
 export const authRateLimit = new RateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -166,6 +165,16 @@ export const authRateLimit = new RateLimiter({
     }
     return `ratelimit:auth:${req.ip}`;
   },
+  // Only apply to credential-based routes — skip /me, /refresh, /logout, OAuth, etc.
+  skip: (req) => !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
+});
+
+// Token refresh rate limiter (60 req/15min) — allows normal multi-tab usage
+export const refreshRateLimit = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: 'Too many token refresh attempts, please try again later.',
+  keyGenerator: (req) => `ratelimit:refresh:${req.ip}`,
 });
 
 // Premium user rate limiter (500 req/15min)

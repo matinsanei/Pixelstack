@@ -7,7 +7,8 @@ export const fromGlobalId = (globalId) => {
   try {
     const decoded = Buffer.from(globalId, 'base64').toString('utf8');
     const [, id] = decoded.split(':');
-    return parseInt(id, 10);
+    const parsed = parseInt(id, 10);
+    return isNaN(parsed) ? null : parsed;
   } catch {
     return null;
   }

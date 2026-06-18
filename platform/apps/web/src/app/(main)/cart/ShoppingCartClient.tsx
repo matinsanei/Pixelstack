@@ -6,6 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
 import { useCart } from '@/core/providers/CartContext';
+import { useAuth } from '@/core/providers/AuthContext';
 import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 import CartBenefits from './components/CartBenefits';
@@ -18,6 +19,7 @@ import { CartLine } from '@/shared/types';
 
 export default function ShoppingCartClient() {
   const router = useRouter();
+  const { user } = useAuth();
   const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
   const [processingItems, setProcessingItems] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
@@ -211,13 +213,23 @@ export default function ShoppingCartClient() {
                   </div>
                 </div>
 
-                <button
-                  onClick={handleCheckout}
-                  className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
-                >
-                  Proceed to Checkout
-                  <Icon name="ArrowRight" size={20} />
-                </button>
+                {user ? (
+                  <button
+                    onClick={handleCheckout}
+                    className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
+                  >
+                    Proceed to Checkout
+                    <Icon name="ArrowRight" size={20} />
+                  </button>
+                ) : (
+                  <Link
+                    href={`/auth?redirect=/cart`}
+                    className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
+                  >
+                    Sign in to Checkout
+                    <Icon name="LogIn" size={20} />
+                  </Link>
+                )}
 
                 <Link
                   href="/products"
