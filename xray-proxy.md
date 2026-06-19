@@ -9,9 +9,10 @@ Phone (v2rayNG) ──WiFi──▶ Laptop (Xray :31238) ──▶ Internet / lo
 ```
 
 - Xray runs a **VLESS** proxy on port `31238` (no encryption overhead on LAN).
+- **Config is auto-generated** on every `start` with the laptop's current IP — no hardcoded IPs.
 - DNS queries from the phone are resolved **on the laptop** (reads `/etc/hosts`).
 - `sniffing` extracts the real domain from HTTP/TLS headers for proper routing.
-- `*.pixelstack.cloud` domains resolve to the laptop's LAN IP (`10.x.x.x`), so the phone reaches Traefik, MinIO, APIs, etc. directly.
+- `*.pixelstack.cloud` domains resolve to the laptop's current LAN IP, so the phone reaches Traefik, MinIO, APIs, etc. directly.
 
 ## Prerequisites
 

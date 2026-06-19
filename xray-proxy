@@ -36,25 +36,117 @@ generate_link() {
     echo "vless://${VLESS_UUID}@${ip}:${VLESS_PORT}?security=none&type=tcp&headerType=none#${SERVER_NAME}"
 }
 
+generate_config() {
+    local ip
+    ip=$(get_ip)
+    mkdir -p "${SCRIPT_DIR}/.xray"
+    cat > "$CONFIG" <<ENDJSON
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "dns": {
+    "hosts": {
+      "domain:pixelstack.cloud": "${ip}",
+      "domain:pixelstack.local": "192.168.49.2"
+    },
+    "servers": [
+      {
+        "address": "localhost",
+        "domains": [
+          "geosite:private"
+        ],
+        "skipFallback": true
+      },
+      "8.8.8.8"
+    ],
+    "queryStrategy": "UseIPv4",
+    "disableCache": true
+  },
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "inboundTag": ["vless-in"],
+        "outboundTag": "dns-out",
+        "type": "field",
+        "port": "53"
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "vless-in",
+      "port": ${VLESS_PORT},
+      "listen": "0.0.0.0",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "${VLESS_UUID}",
+            "flow": ""
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "tcpSettings": {}
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls"],
+        "routeOnly": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "AsIs"
+      }
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns",
+      "settings": {}
+    }
+  ]
+}
+ENDJSON
+}
+
 do_start() {
     mkdir -p "${SCRIPT_DIR}/.xray"
 
     if is_running; then
         echo -e "${YELLOW}⚠  Already running (PID $(cat "$PIDFILE"))${NC}"
+    fi
+
+    # Always regenerate config with current IP
+    generate_config
+
+    if is_running; then
+        echo -e "${CYAN}▶ IP changed, restarting Xray...${NC}"
+        kill "$(cat "$PIDFILE")" 2>/dev/null
+        sleep 1
     else
         echo -e "${CYAN}▶ Starting Xray...${NC}"
-        nohup "$XRAY_BIN" run -c "$CONFIG" > "$LOGFILE" 2>&1 &
-        echo $! > "$PIDFILE"
-        sleep 1
-
-        if ! is_running; then
-            echo -e "${RED}✗ Failed. Check logs:${NC}"
-            tail -5 "$LOGFILE"
-            rm -f "$PIDFILE"
-            return 1
-        fi
-        echo -e "${GREEN}✓ Started (PID $(cat "$PIDFILE"))${NC}"
     fi
+
+    nohup "$XRAY_BIN" run -c "$CONFIG" > "$LOGFILE" 2>&1 &
+    echo $! > "$PIDFILE"
+    sleep 1
+
+    if ! is_running; then
+        echo -e "${RED}✗ Failed. Check logs:${NC}"
+        tail -5 "$LOGFILE"
+        rm -f "$PIDFILE"
+        return 1
+    fi
+    echo -e "${GREEN}✓ Started (PID $(cat "$PIDFILE"))${NC}"
 
     local ip link
     ip=$(get_ip)
@@ -71,10 +163,7 @@ do_start() {
     echo ""
     echo -e "  ${BOLD}4.${NC} Tap ${GREEN}≡${NC} menu (top left) → ${GREEN}Settings${NC}"
     echo -e "  ${BOLD}5.${NC} Set ${GREEN}Routing rules${NC} → ${GREEN}Global${NC}"
-    echo -e "     ${RED}!!! IMPORTANT: must be Global, NOT Bypass private !!!${NC}"
-    echo -e "     ${RED}(Bypass private skips 127.0.0.1 traffic → images break)${NC}"
     echo -e "  ${BOLD}6.${NC} Still in Settings → ${GREEN}Enable DNS routing${NC} = ON"
-    echo -e "     ${RED}(DNS must go through tunnel so pixelstack.cloud resolves correctly)${NC}"
     echo -e "  ${BOLD}7.${NC} Go back → Select profile → Tap ${GREEN}V${NC} to connect"
     echo ""
     echo -e "  ${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
@@ -94,10 +183,7 @@ do_start() {
     fi
 
     echo ""
-    echo -e "  ${GREEN}✓ After connecting:${NC}"
-    echo -e "    All traffic (DNS + HTTP/HTTPS) routes through this laptop"
-    echo -e "    pixelstack.cloud, media.pixelstack.cloud, api.* → all work"
-    echo -e "    Exactly like opening the site on this laptop's browser"
+    echo -e "${GREEN}✓ All traffic routes through this laptop (IP: ${ip})${NC}"
 }
 
 do_stop() {
