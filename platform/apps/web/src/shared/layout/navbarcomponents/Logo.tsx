@@ -2,6 +2,7 @@
 
 import React, { memo } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 interface LogoProps {
   showText?: boolean;
@@ -18,18 +19,17 @@ const Logo: React.FC<LogoProps> = ({ showText = true, size = 48 }) => {
       aria-label="PixelStack Home"
     >
       <div
-        className="rounded-lg bg-transparent flex items-center justify-center transition-transform hover:scale-105 overflow-hidden"
+        className="rounded-lg bg-transparent flex items-center justify-center transition-transform hover:scale-105 overflow-hidden relative"
         style={{ width: size, height: size }}
       >
-        <img
-          src="/images/1logo.svg"
+        <Image
+          src="/images/1logo.webp"
           alt="PixelStack Logo"
           width={size}
           height={size}
-          loading="eager"
+          priority
           fetchPriority="high"
-          decoding="async"
-          className="w-full h-full object-contain"
+          className="object-contain"
         />
       </div>
       {showText && (

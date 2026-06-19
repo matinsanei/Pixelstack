@@ -62,9 +62,9 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
   if (!media) return null;
 
   return (
-    <section ref={sectionRef} className="relative mt-8 overflow-hidden py-20 text-white">
+    <section ref={sectionRef} className="relative overflow-hidden py-20 text-white">
       <div
-        className={`absolute inset-0 bg-cover bg-center bg-fixed opacity-90 transition-all duration-700 ${isHighQuality ? 'blur-0' : 'blur-sm'}`}
+        className={`absolute inset-0 bg-cover bg-center opacity-90 transition-all duration-700 ${isHighQuality ? 'blur-0' : 'blur-sm'}`}
         style={{ backgroundImage: bgSrc ? `url(${bgSrc})` : undefined }}
         aria-hidden="true"
       />
@@ -82,8 +82,6 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
             bg-white/35 dark:bg-white/10
             border-white/30 dark:border-white/10"
             style={{
-              backdropFilter: "blur(30px) saturate(160%)",
-              WebkitBackdropFilter: "blur(30px) saturate(160%)",
               boxShadow: "0 12px 50px rgba(0,0,0,0.28)",
             }}
           >

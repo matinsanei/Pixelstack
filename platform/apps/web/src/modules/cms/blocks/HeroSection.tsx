@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
-import useEmblaCarousel from 'embla-carousel-react';
-import Autoplay from 'embla-carousel-autoplay';
+import { useKeenSlider } from 'keen-slider/react';
+import 'keen-slider/keen-slider.min.css';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
+// ─── Types ────────────────────────────────────────────────────────────────
 interface Media extends StrapiMedia {}
 
 interface Slide {
@@ -25,170 +26,160 @@ interface HeroSectionProps {
   heroslider: Slide[];
 }
 
-// ─────────────────────────────────────────────────────────────────
-// SlideContent — text overlay only
-// ─────────────────────────────────────────────────────────────────
-const SlideContent: React.FC<{ slide: Slide; isVisible: boolean }> = ({ slide, isVisible }) => (
-  <>
-    <div
-      className={`hidden md:flex relative z-10 h-full w-full items-start justify-start text-white transition-all duration-700 ${
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'
-      }`}
-    >
-      <div className="w-full lg:w-1/2 flex flex-col items-start px-8 lg:px-16 xl:px-24 2xl:px-32 pt-12">
-        {slide.title && (
-          <h2 className="text-4xl lg:text-5xl xl:text-6xl font-bold mt-12 [text-wrap:balance] animate-fade-in-up">
-            {slide.title}
-          </h2>
-        )}
-        {slide.subtitle && (
-          <p className="max-w-xl mb-6 text-lg lg:text-xl xl:text-2xl animate-fade-in-up animation-delay-100">
-            {slide.subtitle}
-          </p>
-        )}
-        {slide.ctaText && (
-          <button className="bg-white text-gray-900 font-semibold px-8 py-3 rounded-full transition-transform hover:scale-105 shadow-md hover:shadow-xl animate-fade-in-up animation-delay-200">
-            {slide.ctaText}
-          </button>
-        )}
-      </div>
-    </div>
+// ─── Hook: useMediaQuery ────────────────────────────────────────────────
+const useMediaQuery = (query: string): boolean => {
+  const [matches, setMatches] = useState(false);
 
-    <div
-      className={`md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-right text-white p-4 z-10 transition-all duration-700 ${
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'
-      }`}
-    >
-      {slide.title && (
-        <h2 className="text-2xl sm:text-3xl font-bold mb-2 [text-wrap:balance]">{slide.title}</h2>
-      )}
-      {slide.subtitle && (
-        <p className="text-sm sm:text-base mb-4 max-w-xs sm:max-w-sm">{slide.subtitle}</p>
-      )}
-      {slide.ctaText && (
-        <button className="bg-white text-gray-900 font-semibold px-4 py-1.5 sm:px-6 sm:py-2 rounded-full shadow-md transition-all duration-300 hover:scale-105">
-          {slide.ctaText}
-        </button>
-      )}
-    </div>
-  </>
-);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
 
-// ─────────────────────────────────────────────────────────────────
-// SlideImage — uses useProgressiveImage with LOD ladder
-// ─────────────────────────────────────────────────────────────────
+  return matches;
+};
+
+// ─── Hook: useProgressiveSlide ──────────────────────────────────────────
+const useProgressiveSlide = (
+  media: Media | undefined,
+  alt: string,
+  priority: boolean,
+  isActive: boolean
+) => {
+  const { src, setRef, imgStyle, forceUpgrade, isFullQuality } = useProgressiveImage(media, {
+    priority,
+    rootMargin: priority ? '0px' : '400px',
+    maxQuality: 'large',
+  });
+
+  const hasUpgraded = useRef(false);
+
+  useEffect(() => {
+    if (isActive && !priority && !hasUpgraded.current) {
+      hasUpgraded.current = true;
+      forceUpgrade();
+    }
+  }, [isActive, priority, forceUpgrade]);
+
+  return { src, setRef, imgStyle, isFullQuality };
+};
+
+// ─── SlideImage ───────────────────────────────────────────────────────────
 const SlideImage: React.FC<{
   media: Media | undefined;
   alt: string;
   priority: boolean;
   isActive: boolean;
   className?: string;
-}> = ({ media, alt, priority, isActive, className = '' }) => {
-  const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
-    priority,
-    rootMargin: priority ? '0px' : '400px',
-  });
+  sizes?: string;
+}> = ({ media, alt, priority, isActive, className = '', sizes = '100vw' }) => {
+  const { src, setRef, imgStyle } = useProgressiveSlide(media, alt, priority, isActive);
 
-  useEffect(() => {
-    if (isActive && !priority) {
-      forceUpgrade();
-    }
-  }, [isActive, priority, forceUpgrade]);
+  if (!src) return null;
 
   return (
-    <div
-      ref={setRef as React.RefCallback<HTMLDivElement>}
-      className={`absolute inset-0 ${className}`}
-    >
+    <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`absolute inset-0 ${className}`}>
       <Image
         src={src}
         alt={alt}
         fill
-        className={`object-cover`}
+        className="object-cover"
         priority={priority}
-        sizes="100vw"
+        sizes={sizes}
         style={imgStyle}
       />
     </div>
   );
 };
 
-// ─────────────────────────────────────────────────────────────────
-// SlideComponent — art-direction: mobile + desktop images
-// ─────────────────────────────────────────────────────────────────
-const SlideComponent: React.FC<{
-  slide: Slide;
-  isVisible: boolean;
-  isPriority: boolean;
-}> = React.memo(({ slide, isVisible, isPriority }) => {
-  const mobileMedia = slide.image?.[0];
-  const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
+// ─── SlideContent ────────────────────────────────────────────────────────
+const SlideContent: React.FC<{ slide: Slide; isVisible: boolean }> = React.memo(
+  ({ slide, isVisible }) => {
+    const baseClass = `transition-opacity duration-700 ${
+      isVisible ? 'opacity-100' : 'opacity-0'
+    }`;
 
-  const mobileAlt = mobileMedia?.alternativeText || slide.title || 'Hero';
-  const desktopAlt = desktopMedia?.alternativeText || slide.title || 'Hero';
-
-  return (
-    <div className="relative w-full h-full">
-      <Link href={slide.link ?? '#'} className="block w-full h-full relative">
-        {/* Mobile image */}
-        <SlideImage
-          media={mobileMedia}
-          alt={mobileAlt}
-          priority={isPriority}
-          isActive={isVisible}
-          className="md:hidden"
-        />
-        {/* Desktop image */}
-        <SlideImage
-          media={desktopMedia}
-          alt={desktopAlt}
-          priority={isPriority}
-          isActive={isVisible}
-          className="hidden md:block"
-        />
-
-        <div className="absolute inset-0 md:bg-black/10 bg-gradient-to-t from-black/70 via-black/30 to-transparent z-[1]" />
-        <div className="absolute inset-0 z-[2]">
-          <SlideContent slide={slide} isVisible={isVisible} />
+    return (
+      <>
+        {/* Desktop */}
+        <div
+          className={`hidden md:flex relative z-10 h-full w-full items-start justify-start text-white ${baseClass}`}
+        >
+          <div className="w-full lg:w-1/2 flex flex-col items-start px-8 lg:px-16 xl:px-24 2xl:px-32 pt-12">
+            {slide.title && (
+              <h2 className="text-4xl lg:text-5xl xl:text-6xl font-bold mt-12 [text-wrap:balance]">
+                {slide.title}
+              </h2>
+            )}
+            {slide.subtitle && (
+              <p className="max-w-xl mb-6 text-lg lg:text-xl xl:text-2xl">{slide.subtitle}</p>
+            )}
+            {slide.ctaText && (
+              <button className="bg-white text-gray-900 font-semibold px-8 py-3 rounded-full transition-transform hover:scale-105 shadow-md hover:shadow-xl">
+                {slide.ctaText}
+              </button>
+            )}
+          </div>
         </div>
-      </Link>
-    </div>
-  );
-});
-SlideComponent.displayName = 'SlideComponent';
 
-// ─────────────────────────────────────────────────────────────────
-// Main carousel
-// ─────────────────────────────────────────────────────────────────
+        {/* Mobile */}
+        <div
+          className={`md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-right text-white p-4 z-10 ${baseClass}`}
+        >
+          {slide.title && (
+            <h2 className="text-2xl sm:text-3xl font-bold mb-2 [text-wrap:balance]">{slide.title}</h2>
+          )}
+          {slide.subtitle && (
+            <p className="text-sm sm:text-base mb-4 max-w-xs sm:max-w-sm">{slide.subtitle}</p>
+          )}
+          {slide.ctaText && (
+            <button className="bg-white text-gray-900 font-semibold px-4 py-1.5 sm:px-6 sm:py-2 rounded-full shadow-md transition-transform hover:scale-105">
+              {slide.ctaText}
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
+);
+SlideContent.displayName = 'SlideContent';
+
+// ─── Main Component ──────────────────────────────────────────────────────
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [showNavigation, setShowNavigation] = useState(false);
-  const [emblaRef, emblaApi] = useEmblaCarousel(
-    { loop: true, direction: 'ltr', skipSnaps: false },
-    [Autoplay({ delay: 8000, stopOnInteraction: false })]
-  );
-
+  const [currentSlide, setCurrentSlide] = useState(0);
+  const [showNav, setShowNav] = useState(false);
+  const isMobile = useMediaQuery('(max-width: 768px)');
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [sliderRef, instanceRef] = useKeenSlider({
+    loop: true,
+    mode: 'snap',
+    slides: { perView: 1 },
+    created: (s) => {
+      s.on('slideChanged', (s) => setCurrentSlide(s.track.details.rel));
+    },
+  });
+
   const handleMouseEnter = useCallback(() => {
     if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-    setShowNavigation(true);
+    setShowNav(true);
   }, []);
-  const handleMouseLeave = useCallback(() => {
-    hideTimeoutRef.current = setTimeout(() => setShowNavigation(false), 300);
-  }, []);
-  useEffect(() => () => { if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current); }, []);
 
-  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
-  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
-  const scrollTo = useCallback((i: number) => emblaApi?.scrollTo(i), [emblaApi]);
+  const handleMouseLeave = useCallback(() => {
+    hideTimeoutRef.current = setTimeout(() => setShowNav(false), 300);
+  }, []);
 
   useEffect(() => {
-    if (!emblaApi) return;
-    const onSelect = () => setSelectedIndex(emblaApi.selectedScrollSnap());
-    emblaApi.on('select', onSelect);
-    onSelect();
-    return () => { emblaApi.off('select', onSelect); };
-  }, [emblaApi]);
+    return () => {
+      if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+    };
+  }, []);
+
+  const scrollPrev = useCallback(() => instanceRef.current?.prev(), [instanceRef]);
+  const scrollNext = useCallback(() => instanceRef.current?.next(), [instanceRef]);
+  const scrollTo = useCallback((idx: number) => instanceRef.current?.moveToIdx(idx), [instanceRef]);
 
   if (!slides.length) return null;
 
@@ -199,58 +190,72 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       onMouseLeave={handleMouseLeave}
     >
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
-        <div className="embla" ref={emblaRef}>
-          <div className="embla__container flex">
-            {slides.map((slide, index) => (
+        <div ref={sliderRef} className="keen-slider">
+          {slides.map((slide, index) => {
+            const isActive = currentSlide === index;
+            const isPriority = index === 0;
+
+            // ── Art‑direction: one image only ──
+            const media = isMobile
+              ? slide.image?.[0]
+              : (slide.desktopImage?.[0] ?? slide.image?.[0]);
+
+            const altText = media?.alternativeText || slide.title || 'Hero';
+
+            return (
               <div
                 key={slide.id ?? index}
-                className="embla__slide flex-[0_0_100%] min-w-0 aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1]"
+                className="keen-slider__slide relative aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1]"
               >
-                <SlideComponent
-                  slide={slide}
-                  isVisible={selectedIndex === index}
-                  isPriority={index === 0}
-                />
+                <Link href={slide.link ?? '#'} className="block w-full h-full relative">
+                  <SlideImage
+                    media={media}
+                    alt={altText}
+                    priority={isPriority}
+                    isActive={isActive}
+                    sizes="100vw"
+                  />
+
+                  <div className="absolute inset-0 md:bg-black/10 bg-gradient-to-t from-black/70 via-black/30 to-transparent z-[1]" />
+                  <div className="absolute inset-0 z-[2]">
+                    <SlideContent slide={slide} isVisible={isActive} />
+                  </div>
+                </Link>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </div>
 
+      {/* Navigation Buttons (Desktop) */}
       <div className="hidden md:block">
         {[
-          { pos: 'right-6', label: 'Previous slide', action: scrollPrev, Icon: ArrowRightCircle },
-          { pos: 'left-6', label: 'Next slide', action: scrollNext, Icon: ArrowLeftCircle },
+          { pos: 'right-6', label: 'Previous', action: scrollPrev, Icon: ArrowRightCircle },
+          { pos: 'left-6', label: 'Next', action: scrollNext, Icon: ArrowLeftCircle },
         ].map(({ pos, label, action, Icon }) => (
-          <div
+          <button
             key={label}
-            className={`absolute top-1/2 -translate-y-1/2 ${pos} z-10 transition-all duration-500`}
-            style={{
-              opacity: showNavigation ? 1 : 0,
-              transform: `translateY(-50%) scale(${showNavigation ? 1 : 0.9})`,
-              pointerEvents: showNavigation ? 'auto' : 'none',
-            }}
+            onClick={action}
+            className={`absolute top-1/2 -translate-y-1/2 ${pos} z-10 flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50 ${
+              showNav ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            }`}
+            aria-label={label}
           >
-            <button
-              onClick={action}
-              className="group flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50"
-              aria-label={label}
-            >
-              <Icon className="w-7 h-7 stroke-[2.5] transition-transform group-hover:scale-110" />
-            </button>
-          </div>
+            <Icon className="w-7 h-7 stroke-[2.5]" />
+          </button>
         ))}
       </div>
 
+      {/* Dots (Mobile) */}
       <div className="md:hidden absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1.5 bg-black/30 backdrop-blur-md border border-white/10">
-        {slides.map((_, i) => (
+        {slides.map((_, idx) => (
           <button
-            key={i}
-            onClick={() => scrollTo(i)}
+            key={idx}
+            onClick={() => scrollTo(idx)}
             className={`transition-all duration-300 ${
-              selectedIndex === i ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
+              currentSlide === idx ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
             }`}
-            aria-label={`Go to slide ${i + 1}`}
+            aria-label={`Go to slide ${idx + 1}`}
           />
         ))}
       </div>
@@ -258,4 +263,4 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
   );
 };
 
-export default HeroSection;
+export default React.memo(HeroSection);

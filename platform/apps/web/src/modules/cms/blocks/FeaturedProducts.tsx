@@ -104,7 +104,7 @@ const ProductCard: React.FC<{
           src={src}
           alt={thumbnail?.alt || name}
           fill
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          sizes="(max-width: 640px) 160px, (max-width: 768px) 180px, 240px"
           className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-105`}
           style={imgStyle}
         />
@@ -173,7 +173,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   /**
    * Scrolls the horizontal product list.
    */
-  const scroll = (direction: "next" | "prev") => {
+  const scroll = useCallback((direction: "next" | "prev") => {
     if (scrollContainerRef.current) {
       const scrollAmount = scrollContainerRef.current.offsetWidth;
 
@@ -182,7 +182,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         behavior: "smooth",
       });
     }
-  };
+  }, []);
 
   /**
    * Prevent rendering when no products exist.

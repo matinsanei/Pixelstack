@@ -55,11 +55,12 @@ const extractMedia = (
 const PromoCard: React.FC<{
   card: PromoCardData;
   variant?: "side" | "bottom";
-}> = ({ card, variant = "bottom" }) => {
+}> = React.memo(({ card, variant = "bottom" }) => {
   const media = extractMedia(card.image);
   const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, {
     priority: false,
     rootMargin: "200px",
+    maxQuality: 'medium',
   });
   const alt = media?.alternativeText || card.title || "Image";
   const aspect = variant === "side" ? "aspect-square" : "aspect-[4/3]";
@@ -98,7 +99,9 @@ const PromoCard: React.FC<{
       </div>
     </Link>
   );
-};
+});
+
+PromoCard.displayName = 'PromoCard';
 
 // =============================================================================
 // MAIN HERO PANEL (ENTERPRISE REFACTORED)
@@ -110,9 +113,9 @@ const MainHeroPanel: React.FC<{
   buttonText?: string;
   buttonLink?: string;
   image?: MediaObject[] | MediaObject | null;
-}> = ({ title, subtitle, buttonText, buttonLink, image }) => {
+}> = React.memo(({ title, subtitle, buttonText, buttonLink, image }) => {
   const media = extractMedia(image);
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true });
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'large' });
   const alt = media?.alternativeText || title;
 
   return (
@@ -170,7 +173,9 @@ const MainHeroPanel: React.FC<{
       </div>
     </div>
   );
-};
+});
+
+MainHeroPanel.displayName = 'MainHeroPanel';
 
 // =============================================================================
 // HERO GRID (GRID STRUCTURE UNCHANGED — ONLY UI REFINEMENT)

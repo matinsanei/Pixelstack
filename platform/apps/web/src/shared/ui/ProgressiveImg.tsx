@@ -4,10 +4,12 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import Image, { ImageProps } from 'next/image';
 import {
   StrapiMedia,
+  QualityLevel,
   getQualityUrl,
   walkQualityLadder,
   LADDER_IN_VIEW,
   LADDER_OUT_OF_VIEW,
+  getCappedLadder,
 } from '@/lib/progressive-image';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -18,12 +20,12 @@ import {
 //   - Enters viewport  → full ladder: thumbnail → small → medium → large → original
 //   - priority=true    → full ladder immediately on mount
 //
-// Blur progressively decreases as each quality step loads (not binary).
-// isFullQuality is guaranteed true once the ladder completes.
+// No CSS filter:blur — uses opacity fade instead (zero GPU recomposition cost).
+// The quality ladder itself provides smooth visual improvement.
 // ─────────────────────────────────────────────────────────────────────────────
 export function useProgressiveImage(
   media: StrapiMedia | null | undefined,
-  { priority = false, rootMargin = '200px' } = {}
+  { priority = false, rootMargin = '200px', maxQuality = 'original' as QualityLevel } = {}
 ) {
   const mediaUrl = media?.url ?? null;
   const hasFormats = !!(media?.formats && Object.keys(media.formats).length > 0);
@@ -31,8 +33,8 @@ export function useProgressiveImage(
   const [src, setSrc] = useState<string>(() =>
     mediaUrl ? getQualityUrl(media!, priority ? 'small' : 'thumbnail') : '/fallback.jpg'
   );
-  const [blurLevel, setBlurLevel] = useState<number>(() =>
-    !mediaUrl || !hasFormats ? 0 : priority ? 1 : 4
+  const [isFullQuality, setIsFullQuality] = useState<boolean>(() =>
+    !mediaUrl || !hasFormats ? true : priority ? false : false
   );
 
   const mediaRef = useRef(media);
@@ -42,23 +44,27 @@ export function useProgressiveImage(
   const fullStarted = useRef(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const mountedRef = useRef(false);
+  const maxQualityRef = useRef(maxQuality);
+  useEffect(() => { maxQualityRef.current = maxQuality; }, [maxQuality]);
 
   const startFullLadder = useCallback(() => {
     if (fullStarted.current || !mediaRef.current) return;
     fullStarted.current = true;
     cancelRef.current?.();
 
+    const ladder = maxQualityRef.current === 'original'
+      ? LADDER_IN_VIEW
+      : getCappedLadder(maxQualityRef.current);
+
     cancelRef.current = walkQualityLadder(
       mediaRef.current,
-      LADDER_IN_VIEW,
-      (url, _quality, stepIndex, totalSteps) => {
+      ladder,
+      (url) => {
         setSrc(url);
-        const remaining = totalSteps - stepIndex - 1;
-        setBlurLevel(Math.min(remaining, 4));
       },
       80,
       () => {
-        setBlurLevel(0);
+        setIsFullQuality(true);
       }
     );
   }, []);
@@ -80,11 +86,11 @@ export function useProgressiveImage(
 
     if (!hasFormats) {
       setSrc(mediaUrl);
-      setBlurLevel(0);
+      setIsFullQuality(true);
       return;
     }
 
-    setBlurLevel(4);
+    setIsFullQuality(false);
 
     if (priority) {
       setSrc(getQualityUrl(mediaRef.current!, 'thumbnail'));
@@ -127,13 +133,10 @@ export function useProgressiveImage(
     [priority, rootMargin, startFullLadder]
   );
 
-  const isFullQuality = blurLevel === 0;
-
   const imgStyle: React.CSSProperties = useMemo(() => ({
-    filter: `blur(${blurLevel}px)`,
-    opacity: blurLevel === 0 ? 1 : 0.92,
-    transition: 'filter 0.6s ease-out, opacity 0.6s ease-out',
-  }), [blurLevel]);
+    opacity: isFullQuality ? 1 : 0.92,
+    transition: 'opacity 0.4s ease-out',
+  }), [isFullQuality]);
 
   return { src, isFullQuality, setRef, imgStyle, forceUpgrade };
 }

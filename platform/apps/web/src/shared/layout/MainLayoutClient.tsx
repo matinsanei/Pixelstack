@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import FooterVisibility from '@/shared/system/FooterVisibility';
 
 const HeaderFallback = () => (
-  <div className="fixed inset-x-0 top-0 z-50 h-[56px] bg-white/70 dark:bg-[#0c0c0e]/90 backdrop-blur-xl" aria-hidden="true" />
+  <div className="fixed inset-x-0 top-0 z-50 h-14 bg-white dark:bg-[#0c0c0e] border-b border-gray-200 dark:border-white/10" aria-hidden="true" />
 );
 
 const MainHeader = dynamic(() => import('@/shared/layout/Mainheader'), {

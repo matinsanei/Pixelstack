@@ -31,6 +31,7 @@ const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = React
   const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
     priority: false,
     rootMargin: '300px',
+    maxQuality: 'medium',
   });
 
   const prevTrigger = useRef(upgradeTrigger);

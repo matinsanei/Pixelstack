@@ -28,6 +28,7 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
   const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
     priority: false,
     rootMargin: '300px',
+    maxQuality: 'medium',
   });
 
   return (
@@ -65,4 +66,4 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
   );
 };
 
-export default PromoCard;
+export default React.memo(PromoCard);

@@ -15,6 +15,9 @@
 
 export type QualityLevel = 'thumbnail' | 'small' | 'medium' | 'large' | 'original';
 
+/** All quality levels in order */
+const ALL_LEVELS: QualityLevel[] = ['thumbnail', 'small', 'medium', 'large', 'original'];
+
 export interface StrapiMedia {
   url: string;
   alternativeText?: string | null;
@@ -43,6 +46,15 @@ export function getQualityUrl(
 /** The full quality ladder: out-of-view gets thumbnail only */
 export const LADDER_IN_VIEW: QualityLevel[] = ['thumbnail', 'small', 'medium', 'large', 'original'];
 export const LADDER_OUT_OF_VIEW: QualityLevel[] = ['thumbnail'];
+
+/**
+ * Get quality ladder capped at a maximum level.
+ * Prevents loading unnecessarily large images (e.g., original 2559x1439 for a 412x232 display).
+ */
+export function getCappedLadder(maxQuality: QualityLevel): QualityLevel[] {
+  const maxIdx = ALL_LEVELS.indexOf(maxQuality);
+  return ALL_LEVELS.slice(0, maxIdx + 1);
+}
 
 /**
  * Walk the quality ladder, loading each level in sequence.

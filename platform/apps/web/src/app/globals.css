@@ -429,14 +429,10 @@ nav,
 [class*="transition-transform"] {
   transform: translateZ(0);
   backface-visibility: hidden;
-  perspective: 1000px;
 }
 
 /* ===== SCROLL PERFORMANCE OPTIMIZATION ===== */
-/* CSS Containment for better scroll performance */
-.grid > * {
-  content-visibility: auto;
-}
+/* Removed content-visibility: auto — causes re-render on every scroll */
 
 
 /* HIGH QUALITY font rendering for all elements */
@@ -472,8 +468,6 @@ img,
 picture,
 canvas,
 video {
-  content-visibility: auto;
-  contain: layout paint;
   /* Force smooth anti-aliased rendering - NO pixelation */
   image-rendering: auto !important;
   image-rendering: -webkit-optimize-contrast !important;

@@ -59,7 +59,7 @@ const formatPrice = (amount: number) => {
 const ProductCard: React.FC<{
   product: ProductData;
   onAddToCart?: (id: string | number) => void;
-}> = ({ product, onAddToCart }) => {
+}> = React.memo(({ product, onAddToCart }) => {
   const { name, slug, thumbnail, pricing } = product;
   const priceObj = pricing?.priceRange?.start?.gross;
 
@@ -150,7 +150,9 @@ const ProductCard: React.FC<{
       </article>
     </Link>
   );
-};
+});
+
+ProductCard.displayName = 'ProductCard';
 
 // ============================================================================
 // Main Component

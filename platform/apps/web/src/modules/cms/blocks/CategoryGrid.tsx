@@ -76,6 +76,7 @@ const CategoryCard = memo(
     const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
       priority: false,
       rootMargin: "300px",
+      maxQuality: 'medium',
     });
 
     const prevTrigger = useRef(upgradeTrigger);

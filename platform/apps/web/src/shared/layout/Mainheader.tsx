@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
@@ -11,7 +11,6 @@ import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
 import UserMenu from "./navbarcomponents/UserMenu";
 import useIsMobile from "@/shared/hooks/useIsMobile";
 import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
-import Image from "next/image";
 import api from "@/services/api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 
@@ -21,16 +20,6 @@ interface MenuItem {
   action?: () => Promise<void>;
   icon: string;
 }
-
-const SCROLL_CONFIG = {
-  TRANSFORM_THRESHOLD: 500,
-  TRANSFORM_DURATION: 300,
-  STICKY_DURATION: 1200,
-};
-
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Suggestion {
   id: string | number;
@@ -60,7 +49,8 @@ interface MainHeaderProps {
   variant?: "dynamic" | "sticky" | "floating";
 }
 
-const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
+// ─── Desktop Header (with scroll transforms, search suggestions, etc.) ───
+const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const { user, logout } = useAuth();
   const cartBump = useCartBump();
   const [cartItemsCount] = useState(0);
@@ -74,103 +64,57 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const isMobile = useIsMobile();
   const debouncedSearch = useDebounce(searchValue, 300);
 
-  const effectiveVariant = isMobile ? "sticky" : variant;
-
-  // Scroll-based state
   const [scrollY, setScrollY] = useState(0);
   const [isHidden, setIsHidden] = useState(false);
   const lastScrollY = useRef(0);
-  const HIDE_THRESHOLD =
-    SCROLL_CONFIG.TRANSFORM_THRESHOLD +
-    SCROLL_CONFIG.TRANSFORM_DURATION +
-    SCROLL_CONFIG.STICKY_DURATION;
 
-  // Calculate transform values based on scroll
-  const calculateTransform = (
-    scroll: number,
-    start: number,
-    end: number,
-    fromValue: number,
-    toValue: number,
-  ) => {
-    if (scroll <= start) return fromValue;
-    if (scroll >= end) return toValue;
-    const progress = (scroll - start) / (end - start);
-    return fromValue + (toValue - fromValue) * progress;
-  };
+  const TRANSFORM_THRESHOLD = 500;
+  const TRANSFORM_DURATION = 300;
+  const STICKY_DURATION = 1200;
+  const HIDE_THRESHOLD = TRANSFORM_THRESHOLD + TRANSFORM_DURATION + STICKY_DURATION;
 
-  const transformStart = SCROLL_CONFIG.TRANSFORM_THRESHOLD;
-  const transformEnd =
-    SCROLL_CONFIG.TRANSFORM_THRESHOLD + SCROLL_CONFIG.TRANSFORM_DURATION;
+  const calculateTransform = useCallback(
+    (scroll: number, start: number, end: number, fromValue: number, toValue: number) => {
+      if (scroll <= start) return fromValue;
+      if (scroll >= end) return toValue;
+      const progress = (scroll - start) / (end - start);
+      return fromValue + (toValue - fromValue) * progress;
+    },
+    []
+  );
+
+  const transformStart = TRANSFORM_THRESHOLD;
+  const transformEnd = TRANSFORM_THRESHOLD + TRANSFORM_DURATION;
 
   const top = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
-  const leftRight = calculateTransform(
-    scrollY,
-    transformStart,
-    transformEnd,
-    16,
-    0,
-  );
-  const height = calculateTransform(
-    scrollY,
-    transformStart,
-    transformEnd,
-    64,
-    56,
-  );
-  const borderRadius = calculateTransform(
-    scrollY,
-    transformStart,
-    transformEnd,
-    8,
-    0,
-  );
-  const innerPadding = calculateTransform(
-    scrollY,
-    transformStart,
-    transformEnd,
-    6,
-    2,
-  );
+  const leftRight = calculateTransform(scrollY, transformStart, transformEnd, 16, 0);
+  const height = calculateTransform(scrollY, transformStart, transformEnd, 64, 56);
+  const borderRadius = calculateTransform(scrollY, transformStart, transformEnd, 8, 0);
+  const innerPadding = calculateTransform(scrollY, transformStart, transformEnd, 6, 2);
 
-  // Handle scroll events
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
       setScrollY(currentScrollY);
 
-      if (effectiveVariant === "dynamic") {
-        if (
-          currentScrollY > lastScrollY.current &&
-          currentScrollY > HIDE_THRESHOLD
-        ) {
-          setIsHidden(true);
-        } else {
-          setIsHidden(false);
-        }
-      } else {
-        setIsHidden(false);
+      if (variant === "dynamic") {
+        setIsHidden(currentScrollY > lastScrollY.current && currentScrollY > HIDE_THRESHOLD);
       }
-
       lastScrollY.current = currentScrollY;
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [effectiveVariant, HIDE_THRESHOLD]);
+  }, [variant, HIDE_THRESHOLD]);
 
   const handleSuggestionClick = useCallback(
     (sugg: Suggestion) => {
       setSearchOpen(false);
       setSearchValue("");
-      if (sugg.type === "product") {
-        router.push(`/product/${sugg.slug}`);
-      } else {
-        router.push(`/products?category=${sugg.slug}`);
-      }
+      if (sugg.type === "product") router.push(`/product/${sugg.slug}`);
+      else router.push(`/products?category=${sugg.slug}`);
     },
     [router],
   );
@@ -179,40 +123,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
     (e: React.FormEvent) => {
       e.preventDefault();
       if (suggestions.length === 1) handleSuggestionClick(suggestions[0]);
-      else if (searchValue.trim())
-        router.push(`/search?q=${encodeURIComponent(searchValue)}`);
+      else if (searchValue.trim()) router.push(`/search?q=${encodeURIComponent(searchValue)}`);
       setSearchOpen(false);
     },
     [suggestions, searchValue, router, handleSuggestionClick],
-  );
-
-  const handleMobileSearchKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (!isMobile || !suggestions.length) return;
-
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        if (suggestions.length > 0) {
-          setSelectedIndex((i: number) => (i + 1) % suggestions.length);
-        }
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        if (suggestions.length > 0) {
-          setSelectedIndex((i: number) => {
-            const newIndex = (i - 1 + suggestions.length) % suggestions.length;
-            return newIndex;
-          });
-        }
-      } else if (
-        e.key === "Enter" &&
-        selectedIndex > -1 &&
-        suggestions[selectedIndex]
-      ) {
-        e.preventDefault();
-        handleSuggestionClick(suggestions[selectedIndex]);
-      }
-    },
-    [suggestions, selectedIndex, handleSuggestionClick, isMobile],
   );
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -224,22 +138,18 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
 
   const handleClickOutside = useCallback(
     (e: MouseEvent) => {
-      if (
-        !isMobile &&
-        searchContainerRef.current &&
-        !searchContainerRef.current.contains(e.target as Node)
-      ) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
         setSearchOpen(false);
       }
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
     },
-    [isMobile],
+    [],
   );
 
   useEffect(() => {
-    if (menuOpen || (!isMobile && searchOpen)) {
+    if (menuOpen || searchOpen) {
       document.addEventListener("mousedown", handleClickOutside);
       document.addEventListener("keydown", handleKeyDown);
       return () => {
@@ -247,10 +157,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
         document.removeEventListener("keydown", handleKeyDown);
       };
     }
-  }, [menuOpen, searchOpen, handleClickOutside, handleKeyDown, isMobile]);
+  }, [menuOpen, searchOpen, handleClickOutside, handleKeyDown]);
 
   useEffect(() => {
-    if (!isMobile && debouncedSearch.length > 1) {
+    if (debouncedSearch.length > 1) {
       let cancelled = false;
       setSearchLoading(true);
       api
@@ -261,19 +171,15 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
             setSelectedIndex(-1);
           }
         })
-        .catch(() => {
-          if (!cancelled) setSuggestions([]);
-        })
-        .finally(() => {
-          if (!cancelled) setSearchLoading(false);
-        });
+        .catch(() => { if (!cancelled) setSuggestions([]); })
+        .finally(() => { if (!cancelled) setSearchLoading(false); });
       return () => { cancelled = true; };
-    } else if (!isMobile) {
+    } else {
       setSuggestions([]);
     }
-  }, [debouncedSearch, isMobile]);
+  }, [debouncedSearch]);
 
-  const menuItems: MenuItem[] = [
+  const menuItems: MenuItem[] = useMemo(() => [
     { title: "Dashboard", path: "/dashboard", icon: "LayoutDashboard" },
     { title: "Orders", path: "/orders", icon: "ShoppingBag" },
     { title: "Addresses", path: "/addresses", icon: "MapPin" },
@@ -281,346 +187,180 @@ const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
     { title: "Settings", path: "/settings", icon: "Settings" },
     {
       title: "Logout",
-      action: async () => {
-        try {
-          await logout();
-        } catch (error) {
-          console.error("Logout error:", error);
-        }
-      },
+      action: async () => { try { await logout(); } catch (error) { console.error("Logout error:", error); } },
       icon: "LogOut",
     },
-  ];
+  ], [logout]);
 
-  // Improved: Check for user existence and information
   const userName = user
     ? user.authMethods?.email?.email?.split("@")[0] || user.username || "User"
     : null;
 
-  let headerStyle: React.CSSProperties = {
-    willChange: "top, left, right, height, transform, opacity, borderRadius",
-  };
-
-  switch (effectiveVariant) {
-    case "sticky":
-      headerStyle = {
-        ...headerStyle,
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 56,
-        borderRadius: 0,
-      };
-      break;
-    case "floating":
-      headerStyle = {
-        ...headerStyle,
-        top: 8,
-        left: 16,
-        right: 16,
-        height: 64,
-        borderRadius: 8,
-      };
-      break;
-    case "dynamic":
-    default:
-      headerStyle = { ...headerStyle };
-      break;
-  }
+  const headerStyle: React.CSSProperties = variant === "dynamic"
+    ? {
+        top: `${top}px`,
+        left: `${leftRight}px`,
+        right: `${leftRight}px`,
+        height: `${height}px`,
+        borderRadius: `${borderRadius}px`,
+        paddingTop: `${innerPadding}px`,
+        paddingBottom: `${innerPadding}px`,
+        transform: isHidden ? "translateY(-110%)" : "translateY(0)",
+        transition: "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
+      }
+    : { top: 0, left: 0, right: 0, height: 56, borderRadius: 0 };
 
   return (
-    <>
-      <header
-        className="fixed z-50 backdrop-blur-xl backdrop-saturate-150 bg-white/70 dark:bg-[#0c0c0e]/90 border-b border-white/10 dark:border-white/10 shadow-sm shadow-black/30 dark:shadow-black/50 transition-all duration-300"
-        style={{
-          ...headerStyle,
-          borderWidth: 0,
-          top: effectiveVariant === "dynamic" ? `${top}px` : headerStyle.top,
-          left:
-            effectiveVariant === "dynamic"
-              ? `${leftRight}px`
-              : headerStyle.left,
-          right:
-            effectiveVariant === "dynamic"
-              ? `${leftRight}px`
-              : headerStyle.right,
-          height:
-            effectiveVariant === "dynamic" ? `${height}px` : headerStyle.height,
-          borderRadius:
-            effectiveVariant === "dynamic"
-              ? `${borderRadius}px`
-              : headerStyle.borderRadius,
-          paddingTop:
-            effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
-          paddingBottom:
-            effectiveVariant === "dynamic" ? `${innerPadding}px` : undefined,
-          transform:
-            effectiveVariant === "dynamic" && isHidden
-              ? "translateY(-110%)"
-              : "translateY(0)",
-          transition: prefersReducedMotion()
-            ? "all 0.05s ease"
-            : "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
-        }}
-        role="banner"
-      >
-        <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
-          {/* Logo — rendered once regardless of mobile state to avoid double image load */}
-          <div className="flex items-center flex-shrink-0">
-            <Logo showText={!isMobile} size={48} />
-          </div>
+    <header
+      className="fixed z-50 backdrop-blur-sm bg-white/80 dark:bg-[#0c0c0e]/95 border-b border-white/10 dark:border-white/10 shadow-sm shadow-black/30 dark:shadow-black/50 transition-all duration-300"
+      style={headerStyle}
+      role="banner"
+    >
+      <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
+        <div className="flex items-center flex-shrink-0">
+          <Logo showText size={48} />
+        </div>
 
-          {!isMobile && (
-            <>
-              {/* Navigation Section */}
-              <div className="flex items-center flex-grow">
-                <NavBar />
-              </div>
+        <div className="flex items-center flex-grow">
+          <NavBar />
+        </div>
 
-              {/* Actions Section */}
-              <div className="flex items-center gap-2.5 flex-shrink-0">
-                {/* Search Bar */}
-                <div className="relative" ref={searchContainerRef}>
-                  <div
-                    className={`relative transition-all duration-300 ${searchOpen ? "w-[380px]" : "w-[240px]"}`}
-                  >
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={searchValue}
-                      onChange={(e) => setSearchValue(e.target.value)}
-                      onFocus={() => setSearchOpen(true)}
-                      placeholder="Search products..."
-                      className="w-full h-10 pl-11 pr-3.5 text-sm 
-                               bg-gray-100/90 dark:bg-gray-900/90 
-                               border border-gray-300/60 dark:border-gray-700/60 
-                               text-gray-900 dark:text-gray-100
-                               placeholder:text-gray-500 dark:placeholder:text-gray-400
-                               rounded-xl transition-all duration-200 outline-none
-                               hover:bg-gray-50 dark:hover:bg-gray-900 
-                               hover:border-gray-400 dark:hover:border-gray-600
-                               focus:bg-white dark:focus:bg-gray-900 
-                               focus:border-blue-500 dark:focus:border-blue-400 
-                               focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
-                    />
-                    <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                      <Icon
-                        name="Search"
-                        size={17}
-                        className="text-gray-500 dark:text-gray-400"
-                      />
-                      {searchValue && (
-                        <button
-                          onClick={() => setSearchValue("")}
-                          className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors"
-                        >
-                          <Icon
-                            name="X"
-                            size={13}
-                            className="text-gray-500 dark:text-gray-400"
-                          />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Suggestions Dropdown */}
-                  {searchOpen && (searchLoading || suggestions.length > 0) && (
-                    <div
-                      className="absolute top-full left-0 right-0 mt-2 py-2 
-                                  bg-white dark:bg-gray-900 
-                                  rounded-xl border border-gray-200 dark:border-gray-700 
-                                  shadow-xl backdrop-blur-xl backdrop-saturate-150 z-50 max-h-80 overflow-y-auto"
-                    >
-                      {searchLoading ? (
-                        <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
-                          <Icon name="LoaderCircle" size={16} className="animate-spin" />
-                          <span className="text-sm">Searching...</span>
-                        </div>
-                      ) : (
-                        <>
-                          {suggestions.filter(s => s.type === "category").length > 0 && (
-                            <div className="px-3 pt-2 pb-1">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Categories</span>
-                            </div>
-                          )}
-                          {suggestions.filter(s => s.type === "category").map((sugg, idx) => (
-                            <div
-                              key={`cat-${sugg.id}`}
-                              onClick={() => handleSuggestionClick(sugg)}
-                              className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors
-                                        ${
-                                          selectedIndex === idx
-                                            ? "bg-blue-50 dark:bg-blue-900/20"
-                                            : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                                        }`}
-                            >
-                              <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
-                                <Icon name="Folder" size={16} className="text-blue-500 dark:text-blue-400" />
-                              </div>
-                              <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.name}</span>
-                            </div>
-                          ))}
-                          {suggestions.filter(s => s.type === "product").length > 0 && (
-                            <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Products</span>
-                            </div>
-                          )}
-                          {suggestions.filter(s => s.type === "product").map((sugg, idx) => (
-                            <div
-                              key={`prod-${sugg.id}`}
-                              onClick={() => handleSuggestionClick(sugg)}
-                              className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors
-                                        ${
-                                          selectedIndex === idx
-                                            ? "bg-blue-50 dark:bg-blue-900/20"
-                                            : "hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                                        }`}
-                            >
-                              {sugg.image ? (
-                                <Image
-                                  src={sugg.image}
-                                  alt={sugg.name}
-                                  width={40}
-                                  height={40}
-                                  className="rounded-lg object-cover border border-gray-200 dark:border-gray-700"
-                                  unoptimized
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                                  <Icon name="Package" size={16} className="text-gray-400" />
-                                </div>
-                              )}
-                              <div className="flex-grow min-w-0">
-                                <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
-                              </div>
-                              {sugg.price != null && (
-                                <span className="text-sm font-bold text-primary-600 dark:text-primary-400">${sugg.price}</span>
-                              )}
-                            </div>
-                          ))}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Cart Button - Always Visible */}
-                <CartButton
-                  cartBump={cartBump}
-                  cartItemsCount={cartItemsCount}
-                />
-
-                {/* Theme Switcher */}
-                <ThemeSwitcher />
-
-                {/* User Menu / Login */}
-                {user && userName ? (
-                  <div className="relative" ref={menuRef}>
-                    <button
-                      onClick={() => setMenuOpen(!menuOpen)}
-                      className="flex items-center gap-2 px-3.5 py-2 
-                               bg-gray-900 dark:bg-gray-100 
-                               text-white dark:text-gray-900 
-                               hover:bg-gray-800 dark:hover:bg-gray-200 
-                               rounded-xl transition-all duration-200 
-                               font-medium text-sm shadow-sm
-                               border border-gray-800 dark:border-gray-200
-                               animate-fade-in"
-                      aria-expanded={menuOpen}
-                      aria-controls="user-menu"
-                    >
-                      <Icon name="User" size={16} />
-                      <span className="whitespace-nowrap max-w-[120px] truncate">
-                        {userName}
-                      </span>
-                    </button>
-                    <UserMenu
-                      menuOpen={menuOpen}
-                      setMenuOpen={setMenuOpen}
-                      menuItems={menuItems}
-                    />
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => router.push("/auth")}
-                    className="flex items-center gap-2 px-3.5 py-2 
-                             bg-gray-900 dark:bg-gray-100 
-                             text-white dark:text-gray-900 
-                             hover:bg-gray-800 dark:hover:bg-gray-200 
-                             rounded-xl transition-all duration-200 
-                             font-medium text-sm shadow-sm
-                             border border-gray-800 dark:border-gray-200"
-                  >
-                    <Icon name="User" size={16} />
-                    <span>Login</span>
+        <div className="flex items-center gap-2.5 flex-shrink-0">
+          <div className="relative" ref={searchContainerRef}>
+            <div className={`relative transition-all duration-300 ${searchOpen ? "w-[380px]" : "w-[240px]"}`}>
+              <input
+                ref={inputRef}
+                type="text"
+                value={searchValue}
+                onChange={(e) => setSearchValue(e.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                placeholder="Search products..."
+                className="w-full h-10 pl-11 pr-3.5 text-sm bg-gray-100/90 dark:bg-gray-900/90 border border-gray-300/60 dark:border-gray-700/60 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-gray-900 hover:border-gray-400 dark:hover:border-gray-600 focus:bg-white dark:focus:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
+              />
+              <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
+                {searchValue && (
+                  <button onClick={() => setSearchValue("")} className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors">
+                    <Icon name="X" size={13} className="text-gray-500 dark:text-gray-400" />
                   </button>
                 )}
               </div>
-            </>
-          )}
-
-          {isMobile && (
-            <div className="flex items-center w-full py-2 px-3 gap-2">
-              {/* Search Bar */}
-              <form
-                onSubmit={handleSearchSubmit}
-                className="flex-grow relative"
-              >
-                <input
-                  ref={inputRef}
-                  type="text"
-                  placeholder="Search..."
-                  className="w-full h-10 pl-10 pr-3 outline-none text-sm 
-                           bg-gray-100 dark:bg-gray-900 
-                           text-gray-900 dark:text-gray-100
-                           placeholder:text-gray-500 dark:placeholder:text-gray-400
-                           rounded-xl transition-all duration-200 
-                           border border-gray-300/60 dark:border-gray-700/60
-                           focus:bg-white dark:focus:bg-gray-900 
-                           focus:border-blue-500 dark:focus:border-blue-400 
-                           focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
-                  value={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
-                  onFocus={() => setSearchOpen(true)}
-                  onKeyDown={handleMobileSearchKeyDown}
-                />
-                <button
-                  type={searchValue ? "button" : "submit"}
-                  onClick={searchValue ? () => setSearchValue("") : undefined}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1.5 
-                           text-gray-500 dark:text-gray-400 
-                           hover:bg-gray-200 dark:hover:bg-gray-700 
-                           rounded-lg transition-colors"
-                  aria-label={searchValue ? "Clear text" : "Search"}
-                >
-                  {searchValue ? (
-                    <Icon name="X" size={16} />
-                  ) : (
-                    <Icon name="Search" size={16} />
-                  )}
-                </button>
-              </form>
-
-              {/* Cart Button */}
-              <div className="flex-shrink-0">
-                <CartButton
-                  cartBump={cartBump}
-                  cartItemsCount={cartItemsCount}
-                />
-              </div>
             </div>
+
+            {searchOpen && (searchLoading || suggestions.length > 0) && (
+              <div className="absolute top-full left-0 right-0 mt-2 py-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xl z-50 max-h-80 overflow-y-auto">
+                {searchLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
+                    <Icon name="LoaderCircle" size={16} className="animate-spin" />
+                    <span className="text-sm">Searching...</span>
+                  </div>
+                ) : (
+                  <>
+                    {suggestions.filter(s => s.type === "category").length > 0 && (
+                      <div className="px-3 pt-2 pb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Categories</span>
+                      </div>
+                    )}
+                    {suggestions.filter(s => s.type === "category").map((sugg, idx) => (
+                      <div key={`cat-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
+                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
+                          <Icon name="Folder" size={16} className="text-blue-500 dark:text-blue-400" />
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.name}</span>
+                      </div>
+                    ))}
+                    {suggestions.filter(s => s.type === "product").length > 0 && (
+                      <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Products</span>
+                      </div>
+                    )}
+                    {suggestions.filter(s => s.type === "product").map((sugg, idx) => (
+                      <div key={`prod-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
+                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                          <Icon name="Package" size={16} className="text-gray-400" />
+                        </div>
+                        <div className="flex-grow min-w-0">
+                          <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
+                        </div>
+                        {sugg.price != null && (
+                          <span className="text-sm font-bold text-primary-600 dark:text-primary-400">${sugg.price}</span>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+          <ThemeSwitcher />
+
+          {user && userName ? (
+            <div className="relative" ref={menuRef}>
+              <button onClick={() => setMenuOpen(!menuOpen)}
+                className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-200 rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-gray-800 dark:border-gray-200"
+                aria-expanded={menuOpen} aria-controls="user-menu">
+                <Icon name="User" size={16} />
+                <span className="whitespace-nowrap max-w-[120px] truncate">{userName}</span>
+              </button>
+              <UserMenu menuOpen={menuOpen} setMenuOpen={setMenuOpen} menuItems={menuItems} />
+            </div>
+          ) : (
+            <button onClick={() => router.push("/auth")}
+              className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-200 rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-gray-800 dark:border-gray-200">
+              <Icon name="User" size={16} />
+              <span>Login</span>
+            </button>
           )}
         </div>
-        {isMobile && (
-          <MobileSearchOverlay
-            searchOpen={searchOpen}
-            setSearchOpen={setSearchOpen}
-          />
-        )}
-      </header>
-    </>
+      </div>
+    </header>
   );
+};
+
+// ─── Mobile Header (simple sticky, no transforms, no lag) ───
+const MobileHeader: React.FC = () => {
+  const cartBump = useCartBump();
+  const [cartItemsCount] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  return (
+    <header
+      className="fixed top-0 inset-x-0 z-50 h-14 bg-white dark:bg-[#0c0c0e] border-b border-gray-200 dark:border-white/10"
+      role="banner"
+    >
+      <div className="flex items-center h-full px-3 gap-2">
+        <div className="flex items-center flex-shrink-0">
+          <Logo showText={false} size={36} />
+        </div>
+
+        <button
+          onClick={() => setSearchOpen(true)}
+          className="flex-grow flex items-center h-10 px-3 gap-2 bg-gray-100 dark:bg-gray-900 rounded-xl text-gray-500 dark:text-gray-400 text-sm"
+        >
+          <Icon name="Search" size={16} />
+          <span>Search...</span>
+        </button>
+
+        <div className="flex-shrink-0">
+          <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+        </div>
+      </div>
+
+      <MobileSearchOverlay searchOpen={searchOpen} setSearchOpen={setSearchOpen} />
+    </header>
+  );
+};
+
+// ─── Main Export ───
+const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
+  const isMobile = useIsMobile();
+
+  if (isMobile) return <MobileHeader />;
+  return <DesktopHeader variant={variant} />;
 };
 
 export default MainHeader;

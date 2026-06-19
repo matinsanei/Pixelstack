@@ -13,7 +13,7 @@ interface MobileMenuLink {
 const mobileMenuLinks: MobileMenuLink[] = [
   { title: "Home", path: "/", icon: "Home" },
   { title: "Categories", path: "/categories", icon: "Grid" },
-  { title: "Cart", path: "/cart", icon: "ShoppingCart" },
+  { title: "Products", path: "/products", icon: "Package" }, 
   { title: "Profile", path: "/dashboard", icon: "User" },
 ];
 
@@ -64,9 +64,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     if (isDarkMode) {
       return {
         background:
-          "linear-gradient(135deg, rgba(20,20,30,0.85) 0%, rgba(30,30,40,0.75) 100%)",
-        backdropFilter: "blur(24px) saturate(180%) contrast(120%)",
-        WebkitBackdropFilter: "blur(24px) saturate(180%) contrast(120%)",
+          "linear-gradient(135deg, rgba(20,20,30,0.95) 0%, rgba(30,30,40,0.92) 100%)",
         boxShadow: `
           0 8px 32px rgba(0,0,0,0.5),
           0 2px 8px rgba(0,0,0,0.4),
@@ -79,9 +77,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
 
     return {
       background:
-        "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.75) 100%)",
-      backdropFilter: "blur(24px) saturate(180%) contrast(120%)",
-      WebkitBackdropFilter: "blur(24px) saturate(180%) contrast(120%)",
+        "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.93) 100%)",
       boxShadow: `
         0 8px 32px rgba(31,38,135,0.12),
         0 4px 16px rgba(31,38,135,0.08),
