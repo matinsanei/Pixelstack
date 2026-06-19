@@ -1,12 +1,9 @@
-// src/app/(main)/page.tsx
-
 import React, { memo } from 'react';
-import ReactDOM from 'react-dom';
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
-import { extractHeroPreloadUrls } from "@/lib/hero-preload";
+import { extractHeroInfo } from "@/lib/hero-preload";
 import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 
 export const revalidate = 0;
@@ -16,20 +13,15 @@ const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
   : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
-// ------------------------------------------------------------------
-// Fallback component – Server-Compatible (no event handlers)
-// ------------------------------------------------------------------
 const LayoutErrorFallback = memo(function LayoutErrorFallback() {
   return (
     <div className="min-h-screen bg-black flex items-center justify-center relative overflow-hidden">
       <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
-
       <div className="relative z-10 text-center px-4 max-w-md">
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/5 border border-white/10 mb-8 backdrop-blur-sm">
           <FiAlertTriangle className="w-8 h-8 text-red-400" />
         </div>
-
         <h1 className="text-2xl sm:text-3xl font-semibold text-white mb-3 tracking-tight">
           Unable to Load Page
         </h1>
@@ -37,20 +29,11 @@ const LayoutErrorFallback = memo(function LayoutErrorFallback() {
           We couldn&apos;t fetch the layout for this page. Please check your connection
           or try again in a moment.
         </p>
-
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          {/* Homepage link */}
-          <a
-            href="/"
-            className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20"
-          >
+          <a href="/" className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20">
             Go to Homepage
           </a>
-          {/* Retry link – reloads the same page (server refresh) */}
-          <a
-            href="/"
-            className="px-6 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-300 rounded-xl text-sm font-medium transition-colors inline-flex items-center gap-2"
-          >
+          <a href="/" className="px-6 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-300 rounded-xl text-sm font-medium transition-colors inline-flex items-center gap-2">
             <FiRefreshCw className="w-4 h-4" />
             Retry
           </a>
@@ -60,9 +43,6 @@ const LayoutErrorFallback = memo(function LayoutErrorFallback() {
   );
 });
 
-// ------------------------------------------------------------------
-// Data fetching (unchanged)
-// ------------------------------------------------------------------
 async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
@@ -79,9 +59,6 @@ async function getPageLayout(slug: string) {
   }
 }
 
-// ------------------------------------------------------------------
-// Main Page
-// ------------------------------------------------------------------
 export default async function HomePage() {
   const baseLayout = await getPageLayout("homepage");
 
@@ -91,15 +68,7 @@ export default async function HomePage() {
 
   const enrichedLayout = await enrichLayoutWithArtemisCode(baseLayout);
 
-  // Emit <link rel="preload"> for hero image so the browser can start
-  // downloading before any JS executes — the single biggest LCP win.
-  const heroUrls = extractHeroPreloadUrls(enrichedLayout);
-  if (heroUrls.desktop) {
-    ReactDOM.preload(heroUrls.desktop, { as: 'image', fetchPriority: 'high' });
-  }
-  if (heroUrls.mobile && heroUrls.mobile !== heroUrls.desktop) {
-    ReactDOM.preload(heroUrls.mobile, { as: 'image', fetchPriority: 'high' });
-  }
+  const hero = extractHeroInfo(enrichedLayout);
 
   return (
     <>
@@ -113,6 +82,35 @@ export default async function HomePage() {
           "https://twitter.com/ghaemplastic",
         ]}
       />
+
+      {/* Server-rendered hero LCP image — painted instantly, no JS needed.
+          Absolutely positioned behind the client hero carousel. */}
+      {hero.mobileUrl && (
+        <div
+          className="absolute inset-0 z-0 pointer-events-none pt-[56px] overflow-hidden"
+          aria-hidden="true"
+        >
+          <picture>
+            {hero.desktopUrl && hero.desktopUrl !== hero.mobileUrl && (
+              <source
+                media="(min-width: 768px)"
+                srcSet={hero.desktopUrl}
+              />
+            )}
+            <img
+              src={hero.mobileUrl}
+              alt=""
+              width={hero.mobileWidth}
+              height={hero.mobileHeight}
+              fetchPriority="high"
+              decoding="async"
+              className="w-full h-auto object-cover"
+              style={{ aspectRatio: '16/9' }}
+            />
+          </picture>
+        </div>
+      )}
+
       <DynamicPageClient initialLayout={enrichedLayout} />
     </>
   );

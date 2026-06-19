@@ -87,6 +87,7 @@ const SlideImage: React.FC<{
         fill
         className="object-cover"
         priority={priority}
+        fetchPriority={priority ? 'high' : undefined}
         sizes={sizes}
         style={imgStyle}
       />
