@@ -30,11 +30,18 @@ export function useProgressiveImage(
   const mediaUrl = media?.url ?? null;
   const hasFormats = !!(media?.formats && Object.keys(media.formats).length > 0);
 
-  const [src, setSrc] = useState<string>(() =>
-    mediaUrl ? getQualityUrl(media!, priority ? 'small' : 'thumbnail') : '/fallback.jpg'
-  );
+  // Priority images: load final quality directly (1 request, not 4)
+  const [src, setSrc] = useState<string>(() => {
+    if (!mediaUrl) return '/fallback.jpg';
+    if (!hasFormats) return mediaUrl;
+    if (priority) {
+      const targetQuality = maxQuality === 'original' ? 'large' : maxQuality;
+      return getQualityUrl(media!, targetQuality);
+    }
+    return getQualityUrl(media!, 'thumbnail');
+  });
   const [isFullQuality, setIsFullQuality] = useState<boolean>(() =>
-    !mediaUrl || !hasFormats ? true : priority ? false : false
+    !mediaUrl || !hasFormats ? true : priority ? true : false
   );
 
   const mediaRef = useRef(media);
@@ -93,8 +100,10 @@ export function useProgressiveImage(
     setIsFullQuality(false);
 
     if (priority) {
-      setSrc(getQualityUrl(mediaRef.current!, 'thumbnail'));
-      startFullLadder();
+      // Priority: load final quality directly, no progressive ladder
+      const targetQuality = maxQualityRef.current === 'original' ? 'large' : maxQualityRef.current;
+      setSrc(getQualityUrl(mediaRef.current!, targetQuality));
+      setIsFullQuality(true);
       return;
     }
 

@@ -27,6 +27,7 @@ const Logo: React.FC<LogoProps> = ({ showText = true, size = 48 }) => {
           alt="PixelStack Logo"
           width={size}
           height={size}
+          sizes={`${size}px`}
           priority
           fetchPriority="high"
           className="object-contain"
