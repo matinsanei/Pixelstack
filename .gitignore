@@ -347,3 +347,7 @@ web@0.1.0
 # Docker compose backups (local only)
 docker-compose.yml.bak
 docker-compose.yml.ssl-backup
+
+# Xray local proxy
+.xray/
+xray-qr.png
