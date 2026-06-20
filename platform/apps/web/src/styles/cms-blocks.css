@@ -1,0 +1,257 @@
+/**
+ * CMS Blocks Shared Theme
+ *
+ * کلاس‌های مشترک برای تمام بلوک‌های CMS در src/modules/cms/blocks/
+ * به‌جای تکرار کلاس‌های Tailwind در هر کامپوننت، از این کلاس‌ها استفاده کنید.
+ *
+ * استفاده: import این فایل در globals.css نیست - فقط در cms-blocks import می‌شه
+ * globals.css این فایل رو @import می‌کنه.
+ */
+
+/* ─────────────────────────────────────────────
+   SECTION WRAPPER
+   استفاده: <section className="cms-section">
+   ───────────────────────────────────────────── */
+.cms-section {
+  position: relative;
+  padding-top: 3rem;
+  padding-bottom: 3rem;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .cms-section {
+    padding-top: 4rem;
+    padding-bottom: 4rem;
+  }
+}
+
+/* ─────────────────────────────────────────────
+   CONTAINER
+   استفاده: <div className="cms-container">
+   ───────────────────────────────────────────── */
+.cms-container {
+  width: 100%;
+  max-width: 80rem; /* 1280px */
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .cms-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .cms-container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* ─────────────────────────────────────────────
+   SECTION HEADER
+   استفاده: <div className="cms-header">
+   ───────────────────────────────────────────── */
+.cms-header {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.cms-header-title {
+  font-size: clamp(1.25rem, 3vw, 1.875rem);
+  font-weight: 700;
+  color: #1F2937;
+  margin-bottom: 0.5rem;
+}
+
+:root.dark .cms-header-title {
+  color: #F3F4F6;
+}
+
+.cms-header-subtitle {
+  font-size: 1rem;
+  color: #6B7280;
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+:root.dark .cms-header-subtitle {
+  color: #D1D5DB;
+}
+
+/* ─────────────────────────────────────────────
+   CARD — کارت پایه
+   استفاده: <div className="cms-card">
+   ───────────────────────────────────────────── */
+.cms-card {
+  background-color: #ffffff;
+  border: 1px solid #E5E7EB;
+  border-radius: 1rem;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+:root.dark .cms-card {
+  background-color: #1F2937;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.cms-card:hover {
+  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.12);
+  border-color: #BFDBFE;
+  transform: translateY(-2px);
+}
+
+:root.dark .cms-card:hover {
+  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.4);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+/* ─────────────────────────────────────────────
+   CARD GLASS — کارت شیشه‌ای برای Hero/Banner
+   استفاده: <div className="cms-card-glass">
+   ───────────────────────────────────────────── */
+.cms-card-glass {
+  background-color: rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 1.5rem;
+  backdrop-filter: blur(30px) saturate(160%);
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: 0 12px 50px rgba(0, 0, 0, 0.28);
+}
+
+:root.dark .cms-card-glass {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* ─────────────────────────────────────────────
+   ICON BOX — آیکون در کارت Feature
+   استفاده: <div className="cms-icon-box">
+   ───────────────────────────────────────────── */
+.cms-icon-box {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #EFF6FF;
+  color: #2563EB;
+  transition: background-color 0.3s, color 0.3s, transform 0.3s;
+  flex-shrink: 0;
+}
+
+:root.dark .cms-icon-box {
+  background-color: rgba(37, 99, 235, 0.15);
+  color: #60A5FA;
+}
+
+/* ─────────────────────────────────────────────
+   REVEAL — fade-in هنگام اسکرول
+   استفاده: <div className="cms-reveal">
+   توسط IntersectionObserver کلاس cms-reveal--visible اضافه می‌شه
+   ───────────────────────────────────────────── */
+.cms-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.4s ease-out, transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.cms-reveal--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* استفاده در کامپوننت‌هایی که از animate-fade-in استفاده می‌کنن */
+.cms-reveal-fade {
+  opacity: 0;
+  animation: fadeIn 0.3s ease-out forwards;
+}
+
+/* ─────────────────────────────────────────────
+   VIEW ALL LINK
+   استفاده: <a className="cms-view-all">
+   ───────────────────────────────────────────── */
+.cms-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1D4ED8;
+  transition: color 0.2s, gap 0.2s;
+}
+
+:root.dark .cms-view-all {
+  color: #60A5FA;
+}
+
+.cms-view-all:hover {
+  color: #1E40AF;
+  gap: 0.625rem;
+}
+
+:root.dark .cms-view-all:hover {
+  color: #93C5FD;
+}
+
+/* ─────────────────────────────────────────────
+   OVERLAY — برای Banner/Hero با تصویر پس‌زمینه
+   استفاده: <div className="cms-overlay">
+   ───────────────────────────────────────────── */
+.cms-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+:root.dark .cms-overlay {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/* ─────────────────────────────────────────────
+   GRID LAYOUTS
+   ───────────────────────────────────────────── */
+.cms-grid-2 {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .cms-grid-2 { grid-template-columns: repeat(2, 1fr); }
+}
+
+.cms-grid-3 {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .cms-grid-3 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 1024px) {
+  .cms-grid-3 { grid-template-columns: repeat(3, 1fr); }
+}
+
+.cms-grid-4 {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .cms-grid-4 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 1024px) {
+  .cms-grid-4 { grid-template-columns: repeat(4, 1fr); }
+}

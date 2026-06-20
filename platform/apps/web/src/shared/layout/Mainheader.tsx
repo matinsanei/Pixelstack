@@ -346,6 +346,10 @@ const MobileHeader: React.FC = () => {
         </button>
 
         <div className="flex-shrink-0">
+          <ThemeSwitcher />
+        </div>
+
+        <div className="flex-shrink-0">
           <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
         </div>
       </div>

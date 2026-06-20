@@ -5,7 +5,7 @@ import { AuthProvider } from "@/core/providers/AuthContext";
 import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
-import { inter, estedad } from "./fonts";
+import { inter } from "./fonts";
 
 // ✅ Server-side session retrieval
 import { getServerSession } from "@/lib/auth";
@@ -61,9 +61,13 @@ export default async function RootLayout({
     <html
       lang={language}
       dir={direction}
-      className={`${inter.variable} ${estedad.variable} ${theme === "light" ? "" : "dark"}`}
+      className={`${inter.variable} ${theme === "light" ? "" : "dark"}`}
       suppressHydrationWarning
     >
+      {/* React 19 hoists these <link> tags to <head> automatically */}
+      <link rel="preconnect" href="https://media.pixelstack.cloud" />
+      <link rel="preconnect" href="https://api.pixelstack.cloud" />
+      <link rel="dns-prefetch" href="https://cms.pixelstack.cloud" />
       <body className="font-body bg-background text-text-primary">
         {/* 
           This inline script prevents theme flicker 

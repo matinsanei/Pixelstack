@@ -86,7 +86,8 @@ function LoginForm() {
           alt="Authentication background"
           fill
           className="object-cover opacity-80"
-          priority
+          loading="lazy"
+          sizes="(min-width: 1024px) 50vw, 0px"
         />
         <div className="absolute inset-0 gradient-place-holder-replacer" />
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">

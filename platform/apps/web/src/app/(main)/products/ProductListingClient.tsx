@@ -308,41 +308,42 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           )}
 
 {/* Toolbar */}
-<div className="relative z-30 flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg max-w-full overflow-hidden">
-  <div className="flex items-center gap-3 sm:gap-4">
-    {/* Filter Button - روی موبایل فقط آیکن + بج */}
+<div className="relative z-30 flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-2 sm:p-3 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg max-w-full overflow-hidden">
+  
+  {/* ========== LEFT SIDE ========== */}
+  <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 min-w-0">
+    {/* Filter Button – icon only on mobile, text on desktop */}
     <Button
       variant="outline"
       size="sm"
       onClick={() => setSidebarOpen(true)}
       iconName="Filter"
       iconPosition="right"
-      className="lg:hidden font-bold border-white/15 bg-white/5 hover:bg-white/10 text-white px-2.5 sm:px-3.5"
+      className="lg:hidden font-bold border-white/15 bg-white/5 hover:bg-white/10 text-white px-2 sm:px-3.5 h-8 sm:h-9 flex-shrink-0"
       aria-label="Open filters"
     >
-      {/* متن Filter فقط در sm به بالا نمایش داده بشه */}
       <span className="hidden sm:inline">Filters</span>
       {getActiveFiltersCount() > 0 && (
-        <span className="ml-2 bg-purple-500/20 text-purple-300 text-xs font-bold px-2.5 py-1 rounded-full">
+        <span className="ml-1 sm:ml-2 bg-purple-500/20 text-purple-300 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
           {getActiveFiltersCount()}
         </span>
       )}
     </Button>
 
-    {/* تعداد محصولات */}
-    <div className="text-xs sm:text-sm font-semibold text-gray-300 light:text-gray-700 whitespace-nowrap">
+    {/* Product count – always inline with filter */}
+    <div className="text-xs sm:text-sm font-semibold text-gray-300 light:text-gray-700 whitespace-nowrap flex-shrink-0">
       {isFetching && !products.length ? (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-1.5">
           <Icon name="LoaderCircle" className="animate-spin" size={14} />
           <span className="hidden sm:inline">Loading...</span>
           <span className="sm:hidden">...</span>
         </span>
       ) : (
-        <span className="flex items-center gap-1.5">
-          <span className="text-purple-400 text-base sm:text-lg font-black">
+        <span className="flex items-baseline gap-1">
+          <span className="text-purple-400 text-base sm:text-lg font-black leading-none">
             {new Intl.NumberFormat('en-US').format(products.length)}
           </span>
-          <span className="text-gray-400 light:text-gray-500">
+          <span className="text-gray-400 light:text-gray-500 text-[10px] sm:text-sm whitespace-nowrap leading-none">
             <span className="hidden sm:inline">products found</span>
             <span className="sm:hidden">found</span>
           </span>
@@ -351,31 +352,33 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     </div>
   </div>
 
-  <div className="flex items-center gap-3 sm:gap-4">
+  {/* ========== RIGHT SIDE ========== */}
+  <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
     <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
-    {/* Grid/List Toggle - فقط در md به بالا */}
-    <div className="hidden md:flex items-center gap-2 bg-white/5 dark:bg-white/5 light:bg-gray-100 p-1 rounded-xl">
+
+    {/* Grid/List Toggle – desktop only */}
+    <div className="hidden md:flex items-center gap-0.5 bg-white/5 dark:bg-white/5 light:bg-gray-100 p-1 rounded-xl">
       <button
         onClick={() => handleViewModeChange('grid')}
-        className={`p-2.5 rounded-lg transition-all duration-200 ${
+        className={`p-1.5 sm:p-2 rounded-lg transition-all duration-200 ${
           viewMode === 'grid'
             ? 'bg-purple-500/20 text-purple-400 shadow-sm'
             : 'text-gray-400 hover:text-purple-400'
         }`}
         title="Grid View"
       >
-        <Icon name="Grid3X3" size={20} />
+        <Icon name="Grid3X3" size={16} />
       </button>
       <button
         onClick={() => handleViewModeChange('list')}
-        className={`p-2.5 rounded-lg transition-all duration-200 ${
+        className={`p-1.5 sm:p-2 rounded-lg transition-all duration-200 ${
           viewMode === 'list'
             ? 'bg-purple-500/20 text-purple-400 shadow-sm'
             : 'text-gray-400 hover:text-purple-400'
         }`}
         title="List View"
       >
-        <Icon name="List" size={20} />
+        <Icon name="List" size={16} />
       </button>
     </div>
   </div>

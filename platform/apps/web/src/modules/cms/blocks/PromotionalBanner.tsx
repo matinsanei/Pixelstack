@@ -62,29 +62,21 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
   if (!media) return null;
 
   return (
-    <section ref={sectionRef} className="relative overflow-hidden py-20 text-white">
+    <section ref={sectionRef} className="relative mt-8 overflow-hidden py-20 text-white">
       <div
-        className={`absolute inset-0 bg-cover bg-center opacity-90 transition-all duration-700 ${isHighQuality ? 'blur-0' : 'blur-sm'}`}
+        className={`absolute inset-0 bg-cover bg-center bg-fixed opacity-90 transition-all duration-700 ${isHighQuality ? 'blur-0' : 'blur-sm'}`}
         style={{ backgroundImage: bgSrc ? `url(${bgSrc})` : undefined }}
         aria-hidden="true"
       />
 
-      {/* Dark overlay for contrast */}
-      <div className="absolute inset-0 bg-black/40 dark:bg-black/60" aria-hidden="true" />
+      <div className="cms-overlay absolute inset-0" aria-hidden="true" />
 
       <div className="relative z-10 flex items-center justify-center lg:items-end lg:justify-end">
         <div className="relative mx-4 w-full max-w-2xl text-center md:mx-auto lg:text-left 
                         lg:mr-12 lg:mb-12 lg:w-[32rem]">
 
           {/* Content container */}
-          <div
-            className="relative z-10 rounded-3xl border px-6 py-10 shadow-2xl md:px-12 md:py-14
-            bg-white/35 dark:bg-white/10
-            border-white/30 dark:border-white/10"
-            style={{
-              boxShadow: "0 12px 50px rgba(0,0,0,0.28)",
-            }}
-          >
+          <div className="cms-card-glass relative z-10 px-6 py-10 md:px-12 md:py-14">
             <h2 className="animate-fade-in mb-4 text-3xl font-extrabold text-gray-100 dark:text-white opacity-0 md:text-5xl">
               {title}
             </h2>

@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
+import useEmblaCarousel from 'embla-carousel-react';
+import Autoplay from 'embla-carousel-autoplay';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
-import { useKeenSlider } from 'keen-slider/react';
-import 'keen-slider/keen-slider.min.css';
-import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
-// ─── Types ────────────────────────────────────────────────────────────────
+// ============================================================================
+// Types
+// ============================================================================
+
 interface Media extends StrapiMedia {}
 
 interface Slide {
@@ -26,151 +28,75 @@ interface HeroSectionProps {
   heroslider: Slide[];
 }
 
-// ─── Hook: useMediaQuery ────────────────────────────────────────────────
-const useMediaQuery = (query: string): boolean => {
-  const [matches, setMatches] = useState(false);
+// ============================================================================
+// کامپوننت اصلی
+// ============================================================================
 
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatches(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, [query]);
-
-  return matches;
-};
-
-// ─── Hook: useProgressiveSlide ──────────────────────────────────────────
-const useProgressiveSlide = (
-  media: Media | undefined,
-  alt: string,
-  priority: boolean,
-  isActive: boolean
-) => {
-  const { src, setRef, imgStyle, forceUpgrade, isFullQuality } = useProgressiveImage(media, {
-    priority,
-    rootMargin: priority ? '0px' : '400px',
-    maxQuality: 'large',
-  });
-
-  const hasUpgraded = useRef(false);
-
-  useEffect(() => {
-    if (isActive && !priority && !hasUpgraded.current) {
-      hasUpgraded.current = true;
-      forceUpgrade();
-    }
-  }, [isActive, priority, forceUpgrade]);
-
-  return { src, setRef, imgStyle, isFullQuality };
-};
-
-// ─── SlideImage ───────────────────────────────────────────────────────────
-const SlideImage: React.FC<{
-  media: Media | undefined;
-  alt: string;
-  priority: boolean;
-  isActive: boolean;
-  className?: string;
-  sizes?: string;
-}> = ({ media, alt, priority, isActive, className = '', sizes = '100vw' }) => {
-  const { src, setRef, imgStyle } = useProgressiveSlide(media, alt, priority, isActive);
-
-  if (!src) return null;
-
-  return (
-    <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`absolute inset-0 ${className}`}>
-      <Image
-        src={src}
-        alt={alt}
-        fill
-        className="object-cover"
-        priority={priority}
-        fetchPriority={priority ? 'high' : undefined}
-        sizes={sizes}
-        style={imgStyle}
-      />
-    </div>
-  );
-};
-
-// ─── SlideContent ────────────────────────────────────────────────────────
-const SlideContent: React.FC<{ slide: Slide; isVisible: boolean }> = React.memo(
-  ({ slide, isVisible }) => {
-    const baseClass = `transition-opacity duration-700 ${
-      isVisible ? 'opacity-100' : 'opacity-0'
-    }`;
-
-    return (
-      <>
-        {/* Desktop */}
-        <div
-          className={`hidden md:flex relative z-10 h-full w-full items-start justify-start text-white ${baseClass}`}
-        >
-          <div className="w-full lg:w-1/2 flex flex-col items-start px-8 lg:px-16 xl:px-24 2xl:px-32 pt-12">
-            {slide.title && (
-              <h2 className="text-4xl lg:text-5xl xl:text-6xl font-bold mt-12 [text-wrap:balance]">
-                {slide.title}
-              </h2>
-            )}
-            {slide.subtitle && (
-              <p className="max-w-xl mb-6 text-lg lg:text-xl xl:text-2xl">{slide.subtitle}</p>
-            )}
-            {slide.ctaText && (
-              <button className="bg-white text-gray-900 font-semibold px-8 py-3 rounded-full transition-transform hover:scale-105 shadow-md hover:shadow-xl">
-                {slide.ctaText}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Mobile */}
-        <div
-          className={`md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-right text-white p-4 z-10 ${baseClass}`}
-        >
-          {slide.title && (
-            <h2 className="text-2xl sm:text-3xl font-bold mb-2 [text-wrap:balance]">{slide.title}</h2>
-          )}
-          {slide.subtitle && (
-            <p className="text-sm sm:text-base mb-4 max-w-xs sm:max-w-sm">{slide.subtitle}</p>
-          )}
-          {slide.ctaText && (
-            <button className="bg-white text-gray-900 font-semibold px-4 py-1.5 sm:px-6 sm:py-2 rounded-full shadow-md transition-transform hover:scale-105">
-              {slide.ctaText}
-            </button>
-          )}
-        </div>
-      </>
-    );
-  }
-);
-SlideContent.displayName = 'SlideContent';
-
-// ─── Main Component ──────────────────────────────────────────────────────
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
-  const [currentSlide, setCurrentSlide] = useState(0);
+  // ============================================================
+  // State & Refs
+  // ============================================================
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [showNav, setShowNav] = useState(false);
-  const isMobile = useMediaQuery('(max-width: 768px)');
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoveredRef = useRef(false);
 
-  const [sliderRef, instanceRef] = useKeenSlider({
-    loop: true,
-    mode: 'snap',
-    slides: { perView: 1 },
-    created: (s) => {
-      s.on('slideChanged', (s) => setCurrentSlide(s.track.details.rel));
+  // ============================================================
+  // Embla Carousel تنظیمات
+  // ============================================================
+  const [emblaRef, emblaApi] = useEmblaCarousel(
+    {
+      loop: true,              // حلقه بی‌نهایت
+      skipSnaps: false,        // اسنپ نرم
+      duration: 30,            // سرعت حرکت (عدد کمتر = سریع‌تر)
+      align: 'center',         // اسلایدها در مرکز قرار گیرند
+      containScroll: 'trimSnaps', // اسنپ‌های اضافی حذف شوند
     },
-  });
+    [
+      Autoplay({
+        delay: 4000,
+        stopOnInteraction: true,  // با تعامل کاربر، اتوپلی متوقف شود
+        stopOnMouseEnter: true,   // با ورود ماوس، اتوپلی متوقف شود (بهبود برای فایرفاکس)
+      }),
+    ]
+  );
 
+  // ============================================================
+  // کنترل‌های ناوبری
+  // ============================================================
+  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
+  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
+
+  const onSelect = useCallback(() => {
+    if (!emblaApi) return;
+    setSelectedIndex(emblaApi.selectedScrollSnap());
+  }, [emblaApi]);
+
+  // ============================================================
+  // مدیریت نمایش دکمه‌ها (هاور)
+  // ============================================================
   const handleMouseEnter = useCallback(() => {
+    hoveredRef.current = true;
     if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
     setShowNav(true);
   }, []);
 
   const handleMouseLeave = useCallback(() => {
+    hoveredRef.current = false;
     hideTimeoutRef.current = setTimeout(() => setShowNav(false), 300);
   }, []);
+
+  // ============================================================
+  // Effects
+  // ============================================================
+  useEffect(() => {
+    if (!emblaApi) return;
+    onSelect();
+    emblaApi.on('select', onSelect);
+    return () => {
+      emblaApi.off('select', onSelect);
+    };
+  }, [emblaApi, onSelect]);
 
   useEffect(() => {
     return () => {
@@ -178,12 +104,14 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     };
   }, []);
 
-  const scrollPrev = useCallback(() => instanceRef.current?.prev(), [instanceRef]);
-  const scrollNext = useCallback(() => instanceRef.current?.next(), [instanceRef]);
-  const scrollTo = useCallback((idx: number) => instanceRef.current?.moveToIdx(idx), [instanceRef]);
-
+  // ============================================================
+  // اگر اسلایدی وجود نداشته باشد
+  // ============================================================
   if (!slides.length) return null;
 
+  // ============================================================
+  // رندر
+  // ============================================================
   return (
     <section
       className="relative w-full flex flex-col items-center pt-[56px] lg:pt-0"
@@ -191,53 +119,106 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       onMouseLeave={handleMouseLeave}
     >
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
-        <div ref={sliderRef} className="keen-slider">
-          {slides.map((slide, index) => {
-            const isActive = currentSlide === index;
-            const isPriority = index === 0;
+        {/* ============================================================
+            ویوپورت امبلا
+            ============================================================ */}
+        <div className="relative aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] overflow-hidden">
+          <div className="w-full h-full" ref={emblaRef}>
+            <div className="flex h-full">
+              {slides.map((slide, index) => {
+                const mobileMedia = slide.image?.[0];
+                const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
+                const imageUrl = desktopMedia?.url;
+                const altText = desktopMedia?.alternativeText ?? slide.title ?? 'Hero';
 
-            // ── Art‑direction: one image only ──
-            const media = isMobile
-              ? slide.image?.[0]
-              : (slide.desktopImage?.[0] ?? slide.image?.[0]);
+                return (
+                  <div
+                    key={slide.id ?? index}
+                    className="relative flex-[0_0_100%] min-w-0 h-full"
+                  >
+                    <Link
+                      href={slide.link ?? '#'}
+                      className="block w-full h-full relative"
+                    >
+                      {/* تصویر با next/image */}
+                      {imageUrl && (
+                        <Image
+                          src={imageUrl}
+                          alt={altText}
+                          fill
+                          priority={index === 0}
+                          sizes="100vw"
+                          className="object-cover"
+                          draggable={false} // ⚡ رفع مشکل درگ در فایرفاکس
+                        />
+                      )}
 
-            const altText = media?.alternativeText || slide.title || 'Hero';
+                      {/* ============================================================
+                          محتوای متنی (دسکتاپ)
+                          ============================================================ */}
+                      <div className="hidden md:flex absolute inset-0 z-10 items-start justify-start text-white p-8 lg:p-16 xl:p-24 2xl:p-32 pt-12">
+                        <div className="w-full lg:w-1/2 flex flex-col items-start">
+                          {slide.title && (
+                            <h2 className="text-4xl lg:text-5xl xl:text-6xl font-bold [text-wrap:balance]">
+                              {slide.title}
+                            </h2>
+                          )}
+                          {slide.subtitle && (
+                            <p className="max-w-xl mt-4 mb-6 text-lg lg:text-xl xl:text-2xl">
+                              {slide.subtitle}
+                            </p>
+                          )}
+                          {slide.ctaText && slide.link && (
+                            <span className="bg-white text-gray-900 font-semibold px-8 py-3 rounded-full transition-transform hover:scale-105 shadow-md hover:shadow-xl">
+                              {slide.ctaText}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-            return (
-              <div
-                key={slide.id ?? index}
-                className="keen-slider__slide relative aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1]"
-              >
-                <Link href={slide.link ?? '#'} className="block w-full h-full relative">
-                  <SlideImage
-                    media={media}
-                    alt={altText}
-                    priority={isPriority}
-                    isActive={isActive}
-                    sizes="100vw"
-                  />
-
-                  <div className="absolute inset-0 md:bg-black/10 bg-gradient-to-t from-black/70 via-black/30 to-transparent z-[1]" />
-                  <div className="absolute inset-0 z-[2]">
-                    <SlideContent slide={slide} isVisible={isActive} />
+                      {/* ============================================================
+                          محتوای متنی (موبایل)
+                          ============================================================ */}
+                      <div className="md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-right text-white p-4 z-10">
+                        {slide.title && (
+                          <h2 className="text-2xl sm:text-3xl font-bold mb-2 [text-wrap:balance]">
+                            {slide.title}
+                          </h2>
+                        )}
+                        {slide.subtitle && (
+                          <p className="text-sm sm:text-base mb-4 max-w-xs sm:max-w-sm">
+                            {slide.subtitle}
+                          </p>
+                        )}
+                        {slide.ctaText && slide.link && (
+                          <span className="bg-white text-gray-900 font-semibold px-4 py-1.5 sm:px-6 sm:py-2 rounded-full shadow-md transition-transform hover:scale-105">
+                            {slide.ctaText}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
                   </div>
-                </Link>
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Navigation Buttons (Desktop) */}
+      {/* ============================================================
+          دکمه‌های ناوبری (دسکتاپ)
+          ============================================================ */}
       <div className="hidden md:block">
-        {[
-          { pos: 'right-6', label: 'Previous', action: scrollPrev, Icon: ArrowRightCircle },
-          { pos: 'left-6', label: 'Next', action: scrollNext, Icon: ArrowLeftCircle },
-        ].map(({ pos, label, action, Icon }) => (
+        {(
+          [
+            { pos: 'left-6', label: 'Previous', Icon: ArrowLeftCircle, action: scrollPrev },
+            { pos: 'right-6', label: 'Next', Icon: ArrowRightCircle, action: scrollNext },
+          ] as const
+        ).map(({ pos, label, Icon, action }) => (
           <button
             key={label}
             onClick={action}
-            className={`absolute top-1/2 -translate-y-1/2 ${pos} z-10 flex h-14 w-14 items-center justify-center bg-white/10 backdrop-blur-md border border-white/20 text-white shadow-2xl transition-all duration-300 hover:bg-white/20 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50 ${
+            className={`absolute top-1/2 -translate-y-1/2 ${pos} z-20 flex h-14 w-14 items-center justify-center bg-black/35 border border-white/25 text-white shadow-2xl transition-all duration-300 hover:bg-black/50 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50 rounded-full ${
               showNav ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
             aria-label={label}
@@ -247,19 +228,34 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
         ))}
       </div>
 
-      {/* Dots (Mobile) */}
-      <div className="md:hidden absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1.5 bg-black/30 backdrop-blur-md border border-white/10">
+      {/* ============================================================
+          نقاط ناوبری (موبایل و دسکتاپ کوچک)
+          ============================================================ */}
+      <div className="md:hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-2 bg-black/55 border border-white/10 rounded-full">
         {slides.map((_, idx) => (
           <button
             key={idx}
-            onClick={() => scrollTo(idx)}
+            onClick={() => emblaApi?.scrollTo(idx)}
             className={`transition-all duration-300 ${
-              currentSlide === idx ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
-            }`}
+              selectedIndex === idx ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
+            } rounded-full`}
             aria-label={`Go to slide ${idx + 1}`}
           />
         ))}
       </div>
+
+      {/* ============================================================
+          استایل مخفی‌سازی دکمه‌ها (در صورت نیاز)
+          ============================================================ */}
+      <style jsx>{`
+        .scrollbar-hide::-webkit-scrollbar {
+          display: none;
+        }
+        .scrollbar-hide {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+      `}</style>
     </section>
   );
 };

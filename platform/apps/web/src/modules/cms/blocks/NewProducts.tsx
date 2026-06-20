@@ -1,3 +1,5 @@
+'use client';
+
 import React, { memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -83,7 +85,7 @@ const ProductCard: React.FC<{
             alt={thumbnail?.alt || name}
             className={`object-cover object-center transition-all duration-700 group-hover:scale-110`}
             fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 17vw"
             style={imgStyle}
           />
 

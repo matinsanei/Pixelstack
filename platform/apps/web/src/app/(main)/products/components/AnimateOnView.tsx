@@ -8,19 +8,6 @@ interface AnimateOnViewProps {
   style?: React.CSSProperties;
 }
 
-/**
- * AnimateOnView
- * --------------------------------------------------
- * A lightweight visibility-based animation wrapper.
- * Uses the IntersectionObserver API to detect when
- * an element enters the viewport and triggers a
- * one-time animation by toggling CSS classes.
- *
- * Key Features:
- * - Optimized observer configuration for early trigger
- * - Runs only once per element (unobserves after visible)
- * - Minimal overhead and fully client-side
- */
 const AnimateOnView: React.FC<AnimateOnViewProps> = ({
   children,
   className = "",
@@ -33,33 +20,27 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({
     const element = ref.current;
     if (!element) return;
 
-    /**
-     * IntersectionObserver configuration
-     * - threshold: very low to trigger quickly
-     * - rootMargin: triggers slightly before the element
-     *   fully enters the viewport for smoother UX
-     */
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
+          // will-change فقط لحظه قبل از انیمیشن — نه از ابتدا روی همه کارت‌ها
+          element.style.willChange = "opacity, transform";
           setIsVisible(true);
           observer.unobserve(element);
+
+          // بعد از اتمام انیمیشن will-change را پاک می‌کنیم
+          element.addEventListener(
+            "transitionend",
+            () => { element.style.willChange = "auto"; },
+            { once: true }
+          );
         }
       },
-      {
-        threshold: 0.01,
-        rootMargin: "50px",
-      }
+      { threshold: 0.01, rootMargin: "50px" }
     );
 
     observer.observe(element);
-
-    // Cleanup observer on unmount
-    return () => {
-      if (element) {
-        observer.unobserve(element);
-      }
-    };
+    return () => observer.unobserve(element);
   }, []);
 
   return (

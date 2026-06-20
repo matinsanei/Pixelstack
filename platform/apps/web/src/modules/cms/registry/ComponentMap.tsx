@@ -23,9 +23,7 @@ export const FallbackComponent: FC<FallbackComponentProps> = ({ componentName })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const COMPONENT_MAP: Record<string, React.ComponentType<any>> = {
   "blocks.hero-carousel": dynamic(() => import("@/modules/cms/blocks/HeroSection"), {
-    loading: () => (
-      <div className="w-full aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] bg-gray-100 animate-pulse" />
-    ),
+    loading: () => <Loader />,
   }),
 
   "blocks.featured-products": dynamic(() => import("@/modules/cms/blocks/FeaturedProducts"), {

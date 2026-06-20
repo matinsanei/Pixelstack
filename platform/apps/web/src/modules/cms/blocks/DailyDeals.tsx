@@ -1,3 +1,5 @@
+'use client';
+
 import React, { FC, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -61,7 +63,7 @@ const DealCard: FC<{ deal: DealData }> = React.memo(({ deal }) => {
         bg-white dark:bg-[#1e1e27]
         shadow-sm dark:shadow-none
         hover:shadow-xl dark:hover:shadow-lg
-        transition-shadow duration-300 hover:-translate-y-1 transition-transform duration-300
+        transition-[box-shadow,transform] duration-300 ease-out hover:-translate-y-1
         p-3 sm:p-4 relative
         will-change-transform transform-gpu
       "

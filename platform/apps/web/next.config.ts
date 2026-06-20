@@ -133,7 +133,17 @@ const nextConfig: NextConfig = {
     },
     
     // Optimized Package Imports
-    optimizePackageImports: ['lucide-react', 'date-fns'],
+    // Each entry transforms barrel-file imports into direct file imports so
+    // only the used symbols are bundled — not the entire package.
+    // Critical for react-icons: without this every block that imports even one
+    // icon pulls in all ~700 icons from that sub-package into its own chunk.
+    optimizePackageImports: [
+      'lucide-react',
+      'date-fns',
+      'react-icons',
+      'embla-carousel-react',
+      'embla-carousel-autoplay',
+    ],
   },
   
   // Allow dev access from local network IPs (suppresses cross-origin warning)

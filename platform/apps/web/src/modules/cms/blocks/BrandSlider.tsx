@@ -3,8 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import useEmblaCarousel from 'embla-carousel-react';
-import Autoplay from 'embla-carousel-autoplay';
+import { useAutoCarousel, useSlidesInView } from '@/shared/hooks/useBlockCarousel';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -65,10 +64,10 @@ const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = React
 BrandItem.displayName = 'BrandItem';
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {
-  const [emblaRef, emblaApi] = useEmblaCarousel(
-    { loop: true, align: 'center', direction: 'rtl', slidesToScroll: 1, skipSnaps: false },
-    [Autoplay({ delay: 3000, stopOnInteraction: false })]
-  );
+  const [emblaRef, emblaApi] = useAutoCarousel({
+    align: 'center', direction: 'rtl', slidesToScroll: 1, skipSnaps: false,
+    delay: 3000, stopOnInteraction: false,
+  });
 
   const [upgradeMap, setUpgradeMap] = useState<Record<string | number, number>>({});
 
@@ -87,17 +86,7 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
     });
   }, [brands]);
 
-  useEffect(() => {
-    if (!emblaApi) return;
-    const onSlidesInView = () => triggerUpgrade(emblaApi.slidesInView());
-    emblaApi.on('slidesInView', onSlidesInView);
-    emblaApi.on('reInit', onSlidesInView);
-    onSlidesInView();
-    return () => {
-      emblaApi.off('slidesInView', onSlidesInView);
-      emblaApi.off('reInit', onSlidesInView);
-    };
-  }, [emblaApi, triggerUpgrade]);
+  useSlidesInView(emblaApi, triggerUpgrade);
 
   if (!brands || brands.length === 0) return null;
 

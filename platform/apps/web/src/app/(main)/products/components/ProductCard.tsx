@@ -267,7 +267,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 <span className="text-base font-bold text-gray-800 dark:text-gray-50">
                   {formatPrice(product.price)}
                   <span className="text-xs font-normal mr-1 text-gray-600 dark:text-gray-400">
-                    Toman
+                    USD
                   </span>
                 </span>
               ) : (

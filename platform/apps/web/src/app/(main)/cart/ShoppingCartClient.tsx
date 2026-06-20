@@ -91,36 +91,43 @@ export default function ShoppingCartClient() {
       <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-20 pb-4 sm:pb-3">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
+          {/* ============================================================================
+              MOBILE CART HEADER – Optimized Enterprise Edition
+              ============================================================================ */}
           <div className="sm:hidden">
-            <div className="relative bg-white/70 dark:bg-[#141419]/70 backdrop-blur-md rounded-2xl border border-gray-200/80 dark:border-white/5 p-4 shadow-sm">
-              <div className="flex items-center gap-3 ">
-                <div className="p-2 bg-purple-100 dark:bg-purple-500/10 rounded-lg flex-shrink-0">
-                  <Icon name="ShoppingCart" size={24} className="text-purple-600 dark:text-[#C084FC]" />
+            <div className="relative bg-white/80 dark:bg-[#141419]/80 rounded-2xl border border-gray-200/80 dark:border-white/5 p-3 shadow-sm">
+              {/* Header Row: Icon + Title + Item Count */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 bg-purple-100 dark:bg-purple-500/10 rounded-lg flex-shrink-0">
+                    <Icon name="ShoppingCart" size={20} className="text-purple-600 dark:text-[#C084FC]" />
+                  </div>
+                  <h1 className="text-lg font-extrabold tracking-tight text-gray-900 dark:text-[#E6E6E6] leading-tight">
+                    Cart
+                  </h1>
                 </div>
-                <h1 className="text-xl font-extrabold tracking-tight text-gray-900 dark:text-[#E6E6E6] leading-tight">
-                  Shopping Cart
-                </h1>
+
+                {!isCartEmpty && (
+                  <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-2.5 py-1 rounded-full border border-purple-200 dark:border-white/5">
+                    <Icon name="Package" size={12} className="text-purple-600 dark:text-[#C084FC]" />
+                    <span className="text-xs font-bold text-purple-700 dark:text-[#C084FC]">
+                      {cart.lines.length}
+                    </span>
+                  </div>
+                )}
               </div>
 
+              {/* Action Row: Clear Cart Button (only when not empty) */}
               {!isCartEmpty && (
-                <>
-                  <div className="flex items-center justify-start gap-2 flex-wrap mb-3">
-                    <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-3 py-1.5 rounded-full border border-purple-200 dark:border-white/5">
-                      <Icon name="Package" size={14} className="text-purple-600 dark:text-[#C084FC]" />
-                      <span className="text-xs font-bold text-purple-700 dark:text-[#C084FC]">
-                        {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
-                      </span>
-                    </div>
-                  </div>
-
+                <div className="mt-2.5">
                   <button
                     onClick={handleClearCart}
-                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20"
+                    className="flex items-center justify-center gap-2 w-full px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-colors border border-red-200 dark:border-red-500/20"
                   >
-                    <Icon name="Trash2" size={16} />
+                    <Icon name="Trash2" size={14} />
                     Clear Cart
                   </button>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -269,7 +276,7 @@ export default function ShoppingCartClient() {
 }
 
 // ===============================================================================
-// CART ITEM CARD
+// CART ITEM CARD - Mobile Optimized Enterprise Edition
 // ===============================================================================
 
 interface CartItemCardProps {
@@ -287,81 +294,129 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
 
   return (
     <div className={`
-      group relative bg-white dark:bg-[#141419] rounded-2xl border border-gray-200 dark:border-white/10 
-      hover:border-purple-300 dark:hover:border-purple-500/30 hover:shadow-lg dark:hover:shadow-purple-500/5
-      transition-all duration-300 p-4 md:p-5
+      group relative bg-white dark:bg-[#141419] rounded-2xl 
+      border border-gray-200 dark:border-white/10 
+      hover:border-purple-300 dark:hover:border-purple-500/30 
+      hover:shadow-lg dark:hover:shadow-purple-500/5
+      transition-all duration-300 p-3 sm:p-4 md:p-5
       ${isProcessing ? 'opacity-50 pointer-events-none' : ''}
     `}>
-      <div className="flex gap-4 md:gap-5">
-        <Link
-          href={product?.slug ? `/product/${product.slug}` : '#'}
-          className="relative w-24 h-24 md:w-28 md:h-28 flex-shrink-0 bg-gray-100 dark:bg-[#0c0c0e] rounded-xl overflow-hidden group/image"
-        >
-          <Image
-            src={product?.image || '/no-image.png'}
-            alt={product?.name || 'Product'}
-            fill
-            className="object-contain p-2 group-hover/image:scale-105 transition-transform duration-300"
-            sizes="128px"
-          />
-        </Link>
+      {/* Mobile-optimized layout: flex column on small screens */}
+      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 md:gap-5">
+        {/* Top row: Image + Title + Remove button (mobile: side by side) */}
+        <div className="flex items-start gap-3 sm:gap-4 md:gap-5">
+          <Link
+            href={product?.slug ? `/product/${product.slug}` : '#'}
+            className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 flex-shrink-0 
+              bg-gray-100 dark:bg-[#0c0c0e] rounded-xl overflow-hidden group/image"
+          >
+            <Image
+              src={product?.image || '/no-image.png'}
+              alt={product?.name || 'Product'}
+              fill
+              className="object-contain p-1.5 sm:p-2 group-hover/image:scale-105 transition-transform duration-300"
+              sizes="(max-width: 640px) 80px, 112px"
+            />
+          </Link>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex justify-between gap-4 mb-1">
-            <Link
-              href={product?.slug ? `/product/${product.slug}` : '#'}
-              className="font-semibold text-gray-900 dark:text-[#E6E6E6] hover:text-purple-600 dark:hover:text-[#C084FC] transition-colors line-clamp-2 text-base md:text-lg"
-            >
-              {product?.name || 'Unknown Product'}
-            </Link>
-            <button
-              onClick={() => onRemove(item.variantId)}
-              className="text-gray-400 dark:text-[#9CA3AF] hover:text-red-500 dark:hover:text-red-400 transition-colors flex-shrink-0 p-1"
-              aria-label="Remove item"
-            >
-              <Icon name="Trash2" size={18} />
-            </button>
-          </div>
+          <div className="flex-1 min-w-0 pt-0.5">
+            <div className="flex items-start justify-between gap-2">
+              <Link
+                href={product?.slug ? `/product/${product.slug}` : '#'}
+                className="font-semibold text-gray-900 dark:text-[#E6E6E6] 
+                  hover:text-purple-600 dark:hover:text-[#C084FC] 
+                  transition-colors line-clamp-2 text-sm sm:text-base md:text-lg
+                  break-words"
+              >
+                {product?.name || 'Unknown Product'}
+              </Link>
+              
+              {/* Remove button - top right on mobile, stays with title on desktop */}
+              <button
+                onClick={() => onRemove(item.variantId)}
+                className="text-gray-400 dark:text-[#9CA3AF] hover:text-red-500 dark:hover:text-red-400 
+                  transition-colors flex-shrink-0 p-1 -mt-1 sm:mt-0"
+                aria-label="Remove item"
+              >
+                <Icon name="Trash2" size={18} />
+              </button>
+            </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 mt-2">
-            <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
+            {/* Price - visible on mobile under title */}
+            <div className="mt-1 sm:hidden">
+              <span className="text-base font-bold text-gray-900 dark:text-[#E6E6E6]">
                 {formatPrice(price)}
               </span>
             </div>
+          </div>
+        </div>
 
-            <div className="flex items-center gap-3 bg-gray-100 light dark:bg-[#0c0c0e] rounded-full border border-gray-200 dark:border-white/10 p-1">
-              <button
-                onClick={() => onQuantityChange(item.variantId, item.quantity - 1)}
-                disabled={item.quantity <= 1 || isProcessing}
-                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-purple-100 dark:hover:bg-purple-500/20 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 transition-colors"
-                aria-label="Decrease quantity"
-              >
-                <Icon name="Minus" size={14} />
-              </button>
-              <span className="w-8 text-center font-mono text-sm font-medium text-gray-900 dark:text-[#E6E6E6]">
-                {item.quantity}
-              </span>
-              <button
-                onClick={() => onQuantityChange(item.variantId, item.quantity + 1)}
-                disabled={isProcessing}
-                className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-purple-100 dark:hover:bg-purple-500/20 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 transition-colors"
-                aria-label="Increase quantity"
-              >
-                <Icon name="Plus" size={14} />
-              </button>
+        {/* Bottom section: Price (desktop) + Quantity + Line Total */}
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 
+          sm:ml-auto sm:flex-nowrap
+          border-t border-gray-100 dark:border-white/5 pt-3 sm:pt-0 sm:border-t-0
+          mt-1 sm:mt-0"
+        >
+          {/* Price - hidden on mobile (shown above), visible on desktop */}
+          <div className="hidden sm:flex items-baseline gap-2 flex-wrap">
+            <span className="text-lg md:text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
+              {formatPrice(price)}
+            </span>
+          </div>
+
+          {/* Quantity controls */}
+          <div className="flex items-center gap-2 sm:gap-3 
+            bg-gray-100 dark:bg-[#0c0c0e] 
+            rounded-full border border-gray-200 dark:border-white/10 p-1"
+          >
+            <button
+              onClick={() => onQuantityChange(item.variantId, item.quantity - 1)}
+              disabled={item.quantity <= 1 || isProcessing}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
+                hover:bg-purple-100 dark:hover:bg-purple-500/20 
+                text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 
+                transition-colors"
+              aria-label="Decrease quantity"
+            >
+              <Icon name="Minus" size={14} />
+            </button>
+            
+            <span className="w-7 sm:w-8 text-center font-mono text-sm font-medium 
+              text-gray-900 dark:text-[#E6E6E6]"
+            >
+              {item.quantity}
+            </span>
+            
+            <button
+              onClick={() => onQuantityChange(item.variantId, item.quantity + 1)}
+              disabled={isProcessing}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
+                hover:bg-purple-100 dark:hover:bg-purple-500/20 
+                text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 
+                transition-colors"
+              aria-label="Increase quantity"
+            >
+              <Icon name="Plus" size={14} />
+            </button>
+          </div>
+
+          {/* Line Total */}
+          <div className="text-right min-w-[70px] sm:min-w-[80px]">
+            <div className="text-[10px] sm:text-xs text-gray-400 dark:text-[#9CA3AF] uppercase tracking-wide">
+              Total
             </div>
-
-            <div className="text-right min-w-[80px]">
-              <div className="text-xs text-gray-400 dark:text-[#9CA3AF] uppercase tracking-wide">Line total</div>
-              <div className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6]">
-                {formatPrice(lineTotal)}
-              </div>
+            <div className="text-sm sm:text-base md:text-lg font-bold text-gray-900 dark:text-[#E6E6E6]">
+              {formatPrice(lineTotal)}
             </div>
           </div>
         </div>
       </div>
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+      {/* Hover underline effect */}
+      <div className="absolute bottom-0 left-0 right-0 h-px 
+        bg-gradient-to-r from-transparent via-purple-500/50 to-transparent 
+        opacity-0 group-hover:opacity-100 transition-opacity duration-500" 
+      />
     </div>
   );
 }

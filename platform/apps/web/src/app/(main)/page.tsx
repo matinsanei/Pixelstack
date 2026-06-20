@@ -1,12 +1,15 @@
 import React, { memo } from 'react';
+import ReactDOM from 'react-dom';
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
-import { extractHeroInfo } from "@/lib/hero-preload";
+import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 
-export const revalidate = 0;
+// ISR: serve cached HTML for 30s, then regenerate on next request.
+// Avoids an API round-trip on every pageview → lower TTFB → better LCP.
+export const revalidate = 30;
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
@@ -47,7 +50,7 @@ async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
     const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
-      cache: "no-store",
+      next: { revalidate: 30 },
     });
     if (!response.ok) {
       throw new Error(`Failed to fetch layout data for slug: ${slug}, status: ${response.status}`);
@@ -68,7 +71,15 @@ export default async function HomePage() {
 
   const enrichedLayout = await enrichLayoutWithArtemisCode(baseLayout);
 
-  const hero = extractHeroInfo(enrichedLayout);
+  // Inject <link rel="preload"> for hero LCP images into the HTML head.
+  // The browser starts downloading before any JS executes — biggest LCP win.
+  const heroUrls = extractHeroPreloadUrls(enrichedLayout);
+  if (heroUrls.desktop) {
+    ReactDOM.preload(heroUrls.desktop, { as: 'image', fetchPriority: 'high' });
+  }
+  if (heroUrls.mobile && heroUrls.mobile !== heroUrls.desktop) {
+    ReactDOM.preload(heroUrls.mobile, { as: 'image', fetchPriority: 'high' });
+  }
 
   return (
     <>
@@ -82,34 +93,6 @@ export default async function HomePage() {
           "https://twitter.com/ghaemplastic",
         ]}
       />
-
-      {/* Server-rendered hero LCP image — painted instantly, no JS needed.
-          Absolutely positioned behind the client hero carousel. */}
-      {hero.mobileUrl && (
-        <div
-          className="absolute inset-0 z-0 pointer-events-none pt-[56px] overflow-hidden"
-          aria-hidden="true"
-        >
-          <picture>
-            {hero.desktopUrl && hero.desktopUrl !== hero.mobileUrl && (
-              <source
-                media="(min-width: 768px)"
-                srcSet={hero.desktopUrl}
-              />
-            )}
-            <img
-              src={hero.mobileUrl}
-              alt=""
-              width={hero.mobileWidth}
-              height={hero.mobileHeight}
-              fetchPriority="high"
-              decoding="async"
-              className="w-full h-auto object-cover"
-              style={{ aspectRatio: '16/9' }}
-            />
-          </picture>
-        </div>
-      )}
 
       <DynamicPageClient initialLayout={enrichedLayout} />
     </>

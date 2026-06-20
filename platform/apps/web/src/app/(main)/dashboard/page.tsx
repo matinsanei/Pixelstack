@@ -44,7 +44,7 @@ export default async function DashboardPage() {
   if (!session?.accessToken) {
     return (
       <DashboardLayoutClient>
-        <div className="w-full max-w-[1600px] mx-auto pt-2 lg:pt-24 pb-20 lg:pb-8 px-4 lg:px-8 md:pt-4">
+        <div className="w-full max-w-[1600px] mx-auto  lg:pt-24 pb-20 lg:pb-8  md:pt-4">
           <DashboardSkeleton />
         </div>
       </DashboardLayoutClient>
@@ -105,7 +105,7 @@ export default async function DashboardPage() {
 
   return (
     <DashboardLayoutClient>
-      <div className="w-full max-w-[1600px] mx-auto pt-2 lg:pt-24 pb-20 lg:pb-8 px-4 lg:px-8 md:pt-4">
+      <div className="w-full max-w-[1600px] mx-auto lg:pt-24 pb-20 lg:pb-8  md:pt-4">
         <Suspense fallback={<DashboardSkeleton />}>
           <DashboardClient initialData={dashboardData} />
         </Suspense>

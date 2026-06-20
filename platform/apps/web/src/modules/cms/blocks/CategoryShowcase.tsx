@@ -1,11 +1,10 @@
-"use client";
+'use client';
 
 import React, { memo, useRef, useState, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
-import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
-import type { StrapiMedia } from '@/lib/progressive-image';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 // ============================================================================
 // Types
@@ -30,51 +29,7 @@ interface CategoryShowcaseProps {
   categories: CategoryItem[];
   fallbackImage?: string;
   isLoading?: boolean;
-}
-
-// ============================================================================
-// Shared ResizeObserver for overflow detection
-// ============================================================================
-
-const overflowCallbacks = new Map<Element, (overflow: boolean) => void>();
-let resizeObserver: ResizeObserver | null = null;
-
-function getResizeObserver() {
-  if (!resizeObserver && typeof window !== 'undefined') {
-    resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const el = entry.target;
-        const cb = overflowCallbacks.get(el);
-        if (cb) {
-          const isOverflow = el.scrollWidth > el.clientWidth;
-          cb(isOverflow);
-        }
-      }
-    });
-  }
-  return resizeObserver;
-}
-
-/** Ultra‑lightweight hook: observes overflow using a single shared observer */
-function useOverflowDetector(ref: React.RefObject<HTMLElement | null>) {
-  const [overflow, setOverflow] = useState(false);
-  const observerRef = useRef(getResizeObserver());
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !observerRef.current) return;
-    const cb = (val: boolean) => setOverflow(val);
-    overflowCallbacks.set(el, cb);
-    observerRef.current.observe(el);
-    // initial check
-    setOverflow(el.scrollWidth > el.clientWidth);
-    return () => {
-      overflowCallbacks.delete(el);
-      observerRef.current?.unobserve(el);
-    };
-  }, [ref]);
-
-  return overflow;
+  loop?: boolean; // امکان فعال‌سازی حلقه بی‌نهایت
 }
 
 // ============================================================================
@@ -92,20 +47,28 @@ const SkeletonLoader = memo(() => (
 SkeletonLoader.displayName = 'SkeletonLoader';
 
 // ============================================================================
-// Marquee Text – smooth GPU‑accelerated animation
+// Marquee Text – با همان منطق قبلی، اما با بهینه‌سازی
 // ============================================================================
 
-interface MarqueeTextProps {
-  text: string;
-}
-
-const MarqueeText = memo(({ text }: MarqueeTextProps) => {
+const MarqueeText = memo(({ text }: { text: string }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const isOverflowing = useOverflowDetector(containerRef);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const checkOverflow = () => {
+      setIsOverflowing(el.scrollWidth > el.clientWidth);
+    };
+    checkOverflow();
+    const ro = new ResizeObserver(checkOverflow);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
 
   return (
     <div className="relative group/tooltip w-full">
-      {/* Tooltip – pure CSS, no re‑renders */}
+      {/* Tooltip */}
       <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover/tooltip:block z-10">
         <div className="bg-gray-900 text-white text-xs rounded-md px-3 py-1.5 shadow-lg max-w-[12rem] break-words whitespace-normal">
           {text}
@@ -113,7 +76,6 @@ const MarqueeText = memo(({ text }: MarqueeTextProps) => {
         </div>
       </div>
 
-      {/* Text container */}
       <div
         ref={containerRef}
         className="overflow-hidden whitespace-nowrap rounded-md border-b-2 border-gray-300/70 dark:border-purple-500 bg-gray-50/70 dark:bg-white/5 backdrop-blur-md"
@@ -141,59 +103,33 @@ const MarqueeText = memo(({ text }: MarqueeTextProps) => {
 MarqueeText.displayName = 'MarqueeText';
 
 // ============================================================================
-// CategoryShowcaseItem – progressive image per item
+// CategoryShowcaseItem – با next/image و بدون useProgressiveImage اضافی
+// (چون next/image خودش lazy loading و بهینه‌سازی دارد)
 // ============================================================================
 
 const CategoryShowcaseItem = memo(({
   category,
-  imageObj,
-  fallbackImage,
-  upgradeTrigger,
+  imageUrl,
+  altText,
 }: {
   category: CategoryItem;
-  imageObj: StrapiImage | null;
-  fallbackImage?: string;
-  upgradeTrigger?: number;
+  imageUrl: string;
+  altText: string;
 }) => {
-  const media: StrapiMedia | null = imageObj
-    ? { url: imageObj.url, alternativeText: imageObj.alternativeText ?? undefined }
-    : fallbackImage
-    ? { url: fallbackImage }
-    : null;
-
-  const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
-    priority: false,
-    rootMargin: '300px',
-    maxQuality: 'medium',
-  });
-
-  const prevTrigger = useRef(upgradeTrigger);
-  useEffect(() => {
-    if (upgradeTrigger !== undefined && upgradeTrigger !== prevTrigger.current) {
-      prevTrigger.current = upgradeTrigger;
-      forceUpgrade();
-    }
-  }, [upgradeTrigger, forceUpgrade]);
-
-  const altText = imageObj?.alternativeText || category.title;
-
   return (
     <Link
       href={category.link || '/'}
-      aria-label={category.title ? `View ${category.title}` : 'View category'}
+      aria-label={`مشاهده دسته‌بندی ${category.title}`}
       className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 rounded-lg"
     >
-      <div
-        ref={setRef as React.RefCallback<HTMLDivElement>}
-        className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg"
-      >
+      <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg">
         <Image
-          src={src}
+          src={imageUrl}
           alt={altText}
           fill
           sizes="128px"
-          className={`object-cover transition-all duration-700 group-hover:scale-110`}
-          style={imgStyle}
+          className="object-cover transition-all duration-700 group-hover:scale-110"
+          loading="lazy"
         />
       </div>
       {category.title && (
@@ -207,7 +143,7 @@ const CategoryShowcaseItem = memo(({
 CategoryShowcaseItem.displayName = 'CategoryShowcaseItem';
 
 // ============================================================================
-// Main Component – Embla for smooth mouse & touch scrolling
+// Main Component – با Embla Carousel و کنترل‌های ناوبری
 // ============================================================================
 
 const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
@@ -215,62 +151,101 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   categories,
   fallbackImage,
   isLoading = false,
+  loop = false, // پیش‌فرض حلقه غیرفعال
 }) => {
   if (!categories?.length) return null;
 
+  // ============================================================
+  // Embla Carousel تنظیمات
+  // ============================================================
   const [emblaRef, emblaApi] = useEmblaCarousel({
-    loop: false,
+    loop,
     align: 'start',
     dragFree: true,
     direction: 'ltr',
     containScroll: 'trimSnaps',
     skipSnaps: false,
+    duration: 30, // سرعت حرکت
   });
 
-  const [upgradeMap, setUpgradeMap] = useState<Record<number, number>>({});
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [scrollSnaps, setScrollSnaps] = useState<number[]>([]);
 
-  const triggerUpgrade = useCallback((indices: number[]) => {
-    setUpgradeMap((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const idx of indices) {
-        const id = categories[idx]?.id;
-        if (id != null) {
-          next[id] = (next[id] || 0) + 1;
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [categories]);
+  const onSelect = useCallback(() => {
+    if (!emblaApi) return;
+    setSelectedIndex(emblaApi.selectedScrollSnap());
+  }, [emblaApi]);
+
+  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
+  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
+  const scrollTo = useCallback((index: number) => emblaApi?.scrollTo(index), [emblaApi]);
 
   useEffect(() => {
     if (!emblaApi) return;
-    const onSlidesInView = () => triggerUpgrade(emblaApi.slidesInView());
-    emblaApi.on('slidesInView', onSlidesInView);
-    emblaApi.on('reInit', onSlidesInView);
-    onSlidesInView();
+    onSelect();
+    setScrollSnaps(emblaApi.scrollSnapList());
+    emblaApi.on('select', onSelect);
     return () => {
-      emblaApi.off('slidesInView', onSlidesInView);
-      emblaApi.off('reInit', onSlidesInView);
+      emblaApi.off('select', onSelect);
     };
-  }, [emblaApi, triggerUpgrade]);
+  }, [emblaApi, onSelect]);
 
+  // ============================================================
+  // پشتیبانی از prefers-reduced-motion
+  // ============================================================
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mediaQuery.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
+  }, []);
+
+  // اگر حرکت کاهش یافته، duration را صفر می‌کنیم تا بدون انیمیشن حرکت کند
+  useEffect(() => {
+    if (emblaApi && reducedMotion) {
+      emblaApi.reInit({ duration: 0 });
+    }
+  }, [emblaApi, reducedMotion]);
+
+  // ============================================================
+  // رندر
+  // ============================================================
   return (
     <section className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
       <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
         {title && (
-          <header className="mb-6">
+          <header className="mb-6 flex items-center justify-between">
             <h2
               id="category-title"
               className="text-xl font-semibold text-gray-900 dark:text-gray-100"
             >
               {title}
             </h2>
+            {/* دکمه‌های ناوبری در دسکتاپ */}
+            <div className="hidden md:flex gap-2">
+              <button
+                onClick={scrollPrev}
+                className="p-2 rounded-full bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="قبلی"
+                disabled={!emblaApi?.canScrollPrev()}
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+              <button
+                onClick={scrollNext}
+                className="p-2 rounded-full bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="بعدی"
+                disabled={!emblaApi?.canScrollNext()}
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            </div>
           </header>
         )}
 
-        {/* Embla viewport – replaces overflow-x-auto */}
+        {/* Embla Viewport */}
         <div className="overflow-hidden" ref={emblaRef}>
           <div className="flex py-2">
             {isLoading
@@ -285,30 +260,50 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                     imageObj = category.image as StrapiImage;
                   }
 
-                  if (!imageObj?.url && !fallbackImage) return null;
+                  const imageUrl = imageObj?.url || fallbackImage;
+                  if (!imageUrl) return null;
+
+                  const altText = imageObj?.alternativeText || category.title;
 
                   return (
                     <CategoryShowcaseItem
                       key={category.id}
                       category={category}
-                      imageObj={imageObj}
-                      fallbackImage={fallbackImage}
-                      upgradeTrigger={upgradeMap[category.id]}
+                      imageUrl={imageUrl}
+                      altText={altText}
                     />
                   );
                 })}
           </div>
         </div>
+
+        {/* نقاط ناوبری (موبایل و دسکتاپ) */}
+        {scrollSnaps.length > 1 && (
+          <div className="flex justify-center gap-2 mt-4">
+            {scrollSnaps.map((_, index) => (
+              <button
+                key={index}
+                onClick={() => scrollTo(index)}
+                className={`w-2 h-2 rounded-full transition-all ${
+                  index === selectedIndex
+                    ? 'bg-purple-600 dark:bg-purple-400 w-6'
+                    : 'bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500'
+                }`}
+                aria-label={`رفتن به اسلاید ${index + 1}`}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Hide scrollbar (Embla doesn't show one, but kept for safety) */}
+      {/* استایل انیمیشن marquee (همان قبلی) */}
       <style jsx>{`
-        .scrollbar-hide::-webkit-scrollbar {
-          display: none;
+        @keyframes marquee {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
         }
-        .scrollbar-hide {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
+        .animate-marquee {
+          animation: marquee 8s linear infinite;
         }
         .backface-hidden {
           backface-visibility: hidden;

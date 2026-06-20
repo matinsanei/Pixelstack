@@ -1,10 +1,11 @@
 @import '../styles/animations.css';
+@import '../styles/cms-blocks.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Base Styles from index.css */
+/* ===== BASE ===== */
 body {
   margin: 0;
   padding: 0;
@@ -17,24 +18,10 @@ body {
   @apply border-border;
 }
 
-/* Custom Keyframes & Animations */
+/* Shimmer skeleton */
 @keyframes shimmer {
-  0% {
-    background-position: -500px 0;
-  }
-
-  100% {
-    background-position: 500px 0;
-  }
-}
-
-@keyframes shimmer-effect {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
+  0% { background-position: -500px 0; }
+  100% { background-position: 500px 0; }
 }
 
 .animate-shimmer {
@@ -44,24 +31,21 @@ body {
 
 /* Grid Pattern for Dashboard Background */
 .bg-grid-pattern {
-  background-image: 
+  background-image:
     linear-gradient(to right, rgba(0, 0, 0, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
 :root.dark .bg-grid-pattern {
-  background-image: 
+  background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
 }
 
-
-
-/* Base styles defined in tailwind.css */
+/* ===== THEME VARIABLES ===== */
 @layer base {
 
-  /* Color variables for the light theme (default) */
   :root {
     --color-background: #FAFAFA;
     --color-background-secondary: #F5F5F5;
@@ -78,17 +62,15 @@ body {
     --color-accent-50: #EFF6FF;
     --color-accent-700: #1D4ED8;
     --color-success-600: #2ECC71;
-    /* ... define additional color variables here */
   }
 
-  /* Color variables for the dark theme */
   :root.dark {
-    --color-background: #111827; /* Dark background */
+    --color-background: #111827;
     --color-background-secondary: #1F2937;
     --color-background-tertiary: #374151;
-    --color-surface: #1F2937; /* Dark surface */
+    --color-surface: #1F2937;
     --color-surface-secondary: #1F2937;
-    --color-text-primary: #F3F4F6; /* Light text for dark mode */
+    --color-text-primary: #F3F4F6;
     --color-text-secondary: #D1D5DB;
     --color-border: #4B5563;
     --color-primary-50: #31315b;
@@ -98,94 +80,55 @@ body {
     --color-accent-50: #31315b;
     --color-accent-700: #60A5FA;
     --color-success-600: #4ade80;
-    /* ... define additional dark theme variables here */
   }
 
   body {
     @apply bg-background text-text-primary transition-colors duration-300;
-    /* Smooth color transition when switching themes */
     font-feature-settings: 'rlig' 1, 'calt' 1;
     direction: ltr;
-  
-    /* Font smoothing for improved rendering across browsers */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    font-smooth: always;
-    -webkit-font-smoothing: subpixel-antialiased;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   html {
     scroll-behavior: smooth;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  h1, h2, h3, h4, h5, h6 {
     @apply font-semibold leading-tight;
   }
 
-  h1 {
-    @apply text-2xl lg:text-3xl;
-  }
+  h1 { @apply text-2xl lg:text-3xl; }
+  h2 { @apply text-xl lg:text-2xl; }
+  h3 { @apply text-lg lg:text-xl; }
+  h4 { @apply text-base lg:text-lg; }
+  h5 { @apply text-sm lg:text-base; }
+  h6 { @apply text-xs lg:text-sm; }
 
-  h2 {
-    @apply text-xl lg:text-2xl;
-  }
+  p { @apply leading-relaxed; }
 
-  h3 {
-    @apply text-lg lg:text-xl;
-  }
+  *:focus { @apply outline-none; }
 
-  h4 {
-    @apply text-base lg:text-lg;
-  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-background; }
+  ::-webkit-scrollbar-thumb { @apply bg-secondary-300 rounded-md; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-secondary-400; }
 
-  h5 {
-    @apply text-sm lg:text-base;
-  }
-
-  h6 {
-    @apply text-xs lg:text-sm;
-  }
-
-  p {
-    @apply leading-relaxed;
-  }
-
-  *:focus {
-    @apply outline-none;
-  }
-
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    @apply bg-background;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply bg-secondary-300 rounded-md;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    @apply bg-secondary-400;
-  }
-
-  ::selection {
-    @apply bg-primary-100 text-primary-900;
-  }
+  ::selection { @apply bg-primary-100 text-primary-900; }
 
   @media (prefers-reduced-motion: reduce) {
-
-    *,
-    *::before,
-    *::after {
+    *, *::before, *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
@@ -194,40 +137,8 @@ body {
   }
 }
 
-/* Components */
+/* ===== COMPONENTS ===== */
 @layer components {
-  .glass {
-    @apply bg-white/90 border border-white/20;
-  }
-
-  .dark .glass {
-    @apply bg-gray-900/60 border-gray-700/20;
-  }
-
-  .elevation-1 {
-    box-shadow: var(--shadow-sm);
-  }
-
-  .elevation-2 {
-    box-shadow: var(--shadow-md);
-  }
-
-  .elevation-3 {
-    box-shadow: var(--shadow-lg);
-  }
-
-  .spacing-xs {
-    @apply p-2 gap-2;
-  }
-
-  .spacing-sm {
-    @apply p-3 gap-3;
-  }
-
-  .spacing-md {
-    @apply p-4 gap-4;
-  }
-
   .skeleton {
     @apply animate-shimmer bg-gradient-to-r from-gray-200 via-gray-300 to-gray-200 bg-[length:200%_100%];
   }
@@ -237,47 +148,26 @@ body {
   }
 }
 
-/* Utilities */
+/* ===== UTILITIES ===== */
 @layer utilities {
-  .rtl {
-    direction: rtl;
-  }
-
-  .ltr {
-    direction: ltr;
-  }
-
-  .text-fluid-sm {
-    font-size: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
-  }
-
-  .text-fluid-base {
-    font-size: clamp(0.875rem, 0.8rem + 0.375vw, 1rem);
-  }
-
-  .text-fluid-lg {
-    font-size: clamp(1rem, 0.9rem + 0.5vw, 1.125rem);
-  }
-
-  .text-fluid-xl {
-    font-size: clamp(1.125rem, 1rem + 0.625vw, 1.25rem);
-  }
+  .rtl { direction: rtl; }
+  .ltr { direction: ltr; }
 }
 
+/* ===== CARD REVEAL ===== */
 .card-hidden {
   opacity: 0;
   transform: translateY(20px) scale(0.95);
   transition: opacity 0.3s ease-out, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: opacity, transform;
+  /* will-change حذف شد — روی 20+ کارت همزمان Layerize را 276ms می‌کند */
 }
 
 .card-visible {
   opacity: 1;
   transform: translateY(0) scale(1);
-  will-change: auto;
 }
 
-/* Custom scrollbar for filter sidebar */
+/* ===== SCROLLBARS ===== */
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: #DBEAFE #EFF6FF;
@@ -301,86 +191,44 @@ body {
   scrollbar-color: #4B5563 #1F2937;
 }
 
-.dark .custom-scrollbar::-webkit-scrollbar {
-  background: #1F2937;
+.dark .custom-scrollbar::-webkit-scrollbar { background: #1F2937; }
+.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #4B5563; }
+.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6B7280; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-.dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #4B5563;
-}
-
-.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #6B7280;
-}
-
-/* Prevent zooming and touch gestures on mobile */
-html,
-body {
+/* ===== TOUCH ===== */
+/* * { touch-action } حذف شد — روی همه DOM elements style recalc گران‌قیمتی ایجاد می‌کند */
+html, body {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Prevent pinch-to-zoom on all elements */
-* {
-  touch-action: manipulation;
-}
-
-/* Specific prevention for input fields to allow text selection */
-input,
-textarea,
-[contenteditable] {
+input, textarea, [contenteditable] {
   touch-action: auto;
   -webkit-user-select: text;
-  -khtml-user-select: text;
   -moz-user-select: text;
-  -ms-user-select: text;
   user-select: text;
 }
 
-/* Apply user-select: none ONLY to interactive elements (buttons, links, navigation) */
-button,
-a,
-nav,
-[role="button"],
-[role="navigation"] {
+button, a, [role="button"] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
-  -khtml-user-select: none;
   -moz-user-select: none;
-  -ms-user-select: none;
   user-select: none;
 }
 
-/* ===== FIREFOX & CROSS-BROWSER OPTIMIZATIONS ===== */
-/* Fix Firefox rendering issues on Linux */
+/* ===== FIREFOX OPTIMIZATIONS ===== */
 @supports (-moz-appearance: none) {
-
-  /* CRITICAL: Font smoothing for Firefox on Linux */
   * {
     -moz-osx-font-smoothing: grayscale !important;
     text-rendering: optimizeLegibility !important;
   }
 
-  body,
-  div,
-  p,
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  span,
-  a,
-  button,
-  input,
-  textarea {
-    -moz-osx-font-smoothing: grayscale !important;
-    text-rendering: optimizeLegibility !important;
-    font-smooth: always !important;
-  }
-
-  /* Fix backdrop-filter issues */
   [class*="backdrop-blur"] {
     background-color: rgba(255, 255, 255, 0.8);
   }
@@ -389,272 +237,21 @@ nav,
     background-color: rgba(31, 41, 55, 0.8);
   }
 
-  /* Optimize transform and transitions */
-  .card-hidden,
-  .card-visible,
-  [class*="transition-transform"] {
+  .card-hidden, .card-visible, [class*="transition-transform"] {
     backface-visibility: hidden;
     -moz-backface-visibility: hidden;
     transform: translateZ(0);
   }
 
-  /* Critical: Fix Firefox scroll lag */
-  body {
-    scroll-behavior: auto !important;
-  }
+  body { scroll-behavior: auto !important; }
 
-  /* CRITICAL: Smooth high-quality image rendering for Firefox */
-  img {
-    image-rendering: auto !important;
-    image-rendering: -webkit-optimize-contrast !important;
-    -ms-interpolation-mode: bicubic !important;
-  }
+  img { image-rendering: -webkit-optimize-contrast; }
 
-  /* Smooth SVG rendering */
-  svg {
-    shape-rendering: geometricPrecision;
-  }
+  svg { shape-rendering: geometricPrecision; }
 }
 
-/* Ensure smooth scrolling works in all browsers */
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
-/* Force GPU acceleration for better performance */
-.group:hover [class*="scale-"],
-[class*="hover:scale-"],
-[class*="transition-transform"] {
-  transform: translateZ(0);
+/* ===== GPU ACCELERATION ===== */
+/* [class*="transition-transform"] حذف شد — substring selector روی همه کلاس‌ها style recalc را کند می‌کند */
+.card-hidden, .card-visible {
   backface-visibility: hidden;
 }
-
-/* ===== SCROLL PERFORMANCE OPTIMIZATION ===== */
-/* Removed content-visibility: auto — causes re-render on every scroll */
-
-
-/* HIGH QUALITY font rendering for all elements */
-* {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  font-smooth: always;
-}
-
-/* Specific smoothing for text elements */
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-p,
-span,
-a,
-button,
-input,
-textarea,
-label {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  font-smooth: always;
-}
-
-/* HIGH QUALITY Image Rendering - CRITICAL FOR FIREFOX */
-img,
-picture,
-canvas,
-video {
-  /* Force smooth anti-aliased rendering - NO pixelation */
-  image-rendering: auto !important;
-  image-rendering: -webkit-optimize-contrast !important;
-  image-rendering: smooth !important;
-  image-rendering: high-quality !important;
-  -ms-interpolation-mode: bicubic !important;
-  /* GPU acceleration */
-  transform: translateZ(0);
-  backface-visibility: hidden;
-}
-
-/* Reduce paint complexity */
-* {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeSpeed;
-}
-
-/* Optimize transitions for scrolling */
-@media (prefers-reduced-motion: no-preference) {
-  * {
-    scroll-behavior: smooth;
-  }
-}
-
-/* Passive scroll optimization */
-body {
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-
-
-
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-.no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-
-
-/* ================================================================
-   Artemis Global Palette — Full Spectrum Auto-Inversion
-   ================================================================
-   تعریف مقادیر پیش‌فرض (حالت روشن)
-*/
-.artemis-root {
-  /* Slate */
-  --art-slate-50: #f8fafc;
-  --art-slate-100: #f1f5f9;
-  --art-slate-200: #e2e8f0;
-  --art-slate-300: #cbd5e1;
-  --art-slate-400: #94a3b8;
-  --art-slate-500: #64748b;
-  --art-slate-600: #475569;
-  --art-slate-700: #334155;
-  --art-slate-800: #1e293b;
-  --art-slate-900: #0f172a;
-
-  /* Gray */
-  --art-gray-50: #f9fafb;
-  --art-gray-100: #f3f4f6;
-  --art-gray-200: #e5e7eb;
-  --art-gray-300: #d1d5db;
-  --art-gray-400: #9ca3af;
-  --art-gray-500: #6b7280;
-  --art-gray-600: #4b5563;
-  --art-gray-700: #374151;
-  --art-gray-800: #1f2937;
-  --art-gray-900: #111827;
-
-  /* Indigo (نمونه‌ای که تست کردید) */
-  --art-indigo-50: #eef2ff;
-  --art-indigo-100: #e0e7ff;
-  --art-indigo-200: #c7d2fe;
-  --art-indigo-300: #a5b4fc;
-  --art-indigo-400: #818cf8;
-  --art-indigo-500: #6366f1;
-  --art-indigo-600: #4f46e5;
-  --art-indigo-700: #4338ca;
-  --art-indigo-800: #3730a3;
-  --art-indigo-900: #312e81;
-
-  /* Rose (نمونه‌ای که تست کردید) */
-  --art-rose-50: #fff1f2;
-  --art-rose-100: #ffe4e6;
-  --art-rose-200: #fecdd3;
-  --art-rose-300: #fda4af;
-  --art-rose-400: #fb7185;
-  --art-rose-500: #f43f5e;
-  --art-rose-600: #e11d48;
-  --art-rose-700: #be123c;
-  --art-rose-800: #9f1239;
-  --art-rose-900: #881337;
-
-  /* Purple */
-  --art-purple-50: #faf5ff;
-  --art-purple-100: #f3e8ff;
-  --art-purple-200: #e9d5ff;
-  --art-purple-300: #d8b4fe;
-  --art-purple-400: #c084fc;
-  --art-purple-500: #a855f7;
-  --art-purple-600: #9333ea;
-  --art-purple-700: #7e22ce;
-  --art-purple-800: #6b21a8;
-  --art-purple-900: #581c87;
-
-
-  /* White / Black */
-  --art-white: #ffffff;
-  --art-black: #000000;
-}
-
-/* ================================================================
-   حالت تاریک: معکوس‌سازی خودکار (Semantic Shade Inversion)
-   قاعده کلی: Shade در حالت تاریک = Shade 1000 - Shade در حالت روشن
-*/
-html.dark .artemis-root {
-  /* Slate (معکوس) */
-  --art-slate-50: #0f172a;
-  --art-slate-100: #1e293b;
-  --art-slate-200: #334155;
-  --art-slate-300: #475569;
-  --art-slate-400: #64748b;
-  --art-slate-500: #94a3b8;
-  --art-slate-600: #cbd5e1;
-  --art-slate-700: #e2e8f0;
-  --art-slate-800: #f1f5f9;
-  --art-slate-900: #f8fafc;
-
-  /* Gray (معکوس) */
-  --art-gray-50: #111827;
-  --art-gray-100: #1f2937;
-  --art-gray-200: #374151;
-  --art-gray-300: #4b5563;
-  --art-gray-400: #6b7280;
-  --art-gray-500: #9ca3af;
-  --art-gray-600: #d1d5db;
-  --art-gray-700: #e5e7eb;
-  --art-gray-800: #f3f4f6;
-  --art-gray-900: #f9fafb;
-
-  /* Indigo (معکوس) */
-  --art-indigo-50: #312e81;
-  --art-indigo-100: #3730a3;
-  --art-indigo-200: #4338ca;
-  --art-indigo-300: #4f46e5;
-  --art-indigo-400: #6366f1;
-  --art-indigo-500: #818cf8;
-  --art-indigo-600: #a5b4fc;
-  --art-indigo-700: #c7d2fe;
-  --art-indigo-800: #e0e7ff;
-  --art-indigo-900: #eef2ff;
-
-  /* Rose (معکوس) */
-  --art-rose-50: #881337;
-  --art-rose-100: #9f1239;
-  --art-rose-200: #be123c;
-  --art-rose-300: #e11d48;
-  --art-rose-400: #f43f5e;
-  --art-rose-500: #fb7185;
-  --art-rose-600: #fda4af;
-  --art-rose-700: #fecdd3;
-  --art-rose-800: #ffe4e6;
-  --art-rose-900: #fff1f2;
-
-
-    /* Purple (معکوس) */
-  --art-purple-50: #581c87;
-  --art-purple-100: #6b21a8;
-  --art-purple-200: #7e22ce;
-  --art-purple-300: #9333ea;
-  --art-purple-400: #a855f7;
-  --art-purple-500: #c084fc;
-  --art-purple-600: #d8b4fe;
-  --art-purple-700: #e9d5ff;
-  --art-purple-800: #f3e8ff;
-  --art-purple-900: #faf5ff;
-
-
-  /* White / Black */
-  --art-white: #000000;
-  --art-black: #ffffff;
-}
-
