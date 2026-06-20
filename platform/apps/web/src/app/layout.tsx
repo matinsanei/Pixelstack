@@ -5,6 +5,7 @@ import { AuthProvider } from "@/core/providers/AuthContext";
 import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
+import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
 import { inter } from "./fonts";
 
 // ✅ Server-side session retrieval
@@ -98,7 +99,7 @@ export default async function RootLayout({
             <CartProvider>
               <Toaster position="bottom-right" richColors duration={3000} />
               {children}
-              {/* <PerformanceDashboard /> */}
+              <PerformanceMonitor />
             </CartProvider>
           </AuthProvider>
         </ErrorBoundary>
