@@ -1,0 +1,37 @@
+
+> web@0.1.0 build /home/matin/Desktop/dev/PixelStack-Enterprise/platform/apps/web
+> next build --webpack
+
+⚠ Invalid next.config.ts options detected: 
+⚠     Unrecognized key(s) in object: 'devIndicators' at "experimental"
+⚠ See more info here: https://nextjs.org/docs/messages/invalid-next-config
+▲ Next.js 16.1.6 (webpack)
+- Environments: .env.local
+- Experiments (use with caution):
+  ? devIndicators (invalid experimental key)
+  · optimizePackageImports
+  · serverActions
+
+  Creating an optimized production build ...
+Webpack Bundle Analyzer saved report to /home/matin/Desktop/dev/PixelStack-Enterprise/platform/apps/web/.next/analyze/nodejs.html
+
+No bundles were parsed. Analyzer will show only original module sizes from stats file.
+
+Webpack Bundle Analyzer saved report to /home/matin/Desktop/dev/PixelStack-Enterprise/platform/apps/web/.next/analyze/edge.html
+Webpack Bundle Analyzer saved report to /home/matin/Desktop/dev/PixelStack-Enterprise/platform/apps/web/.next/analyze/client.html
+✓ Compiled successfully in 27.0s
+  Running TypeScript ...
+Failed to compile.
+
+./next.config.ts:139:5
+Type error: Object literal may only specify known properties, and 'devIndicators' does not exist in type 'ExperimentalConfig'.
+
+[0m [90m 137 |[39m
+ [90m 138 |[39m     [90m// Disable dev indicators and devtools overlay in production[39m
+[31m[1m>[22m[39m[90m 139 |[39m     devIndicators[33m:[39m [36mfalse[39m[33m,[39m
+ [90m     |[39m     [31m[1m^[22m[39m
+ [90m 140 |[39m   }[33m,[39m
+ [90m 141 |[39m   
+ [90m 142 |[39m   [90m// Allow dev access from local network IPs (suppresses cross-origin warning)[39m[0m
+Next.js build worker exited with code: 1 and signal: null
+ ELIFECYCLE  Command failed with exit code 1.

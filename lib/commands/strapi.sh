@@ -19,9 +19,9 @@ strapi_set_mode() {
   confirm_action "Switch Strapi mode to ${mode}?" || return 0
   set_env_value "STRAPI_PRODUCTION_MODE" "$value"
   log_success "STRAPI_PRODUCTION_MODE=${value} saved."
-  if confirm_action "Restart Strapi now?"; then
+  if confirm_action "Recreate Strapi now?"; then
     ensure_docker_running
-    dc restart strapi-enterprise
+    dc up -d --force-recreate strapi-enterprise
   fi
 }
 
