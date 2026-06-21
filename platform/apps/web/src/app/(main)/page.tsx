@@ -73,12 +73,19 @@ export default async function HomePage() {
 
   // Inject <link rel="preload"> for hero LCP images into the HTML head.
   // The browser starts downloading before any JS executes — biggest LCP win.
+  // Both mobile (?w=640) and desktop (?w=1920) variants are preloaded so
+  // whichever viewport matches, the image is already cached.
   const heroUrls = extractHeroPreloadUrls(enrichedLayout);
   if (heroUrls.desktop) {
-    ReactDOM.preload(heroUrls.desktop, { as: 'image', fetchPriority: 'high' });
-  }
-  if (heroUrls.mobile && heroUrls.mobile !== heroUrls.desktop) {
-    ReactDOM.preload(heroUrls.mobile, { as: 'image', fetchPriority: 'high' });
+    const desktopUrl = new URL(heroUrls.desktop);
+    desktopUrl.searchParams.set('w', '1920');
+    desktopUrl.searchParams.set('q', '85');
+    ReactDOM.preload(desktopUrl.toString(), { as: 'image', fetchPriority: 'high' });
+
+    const mobileUrl = new URL(heroUrls.desktop);
+    mobileUrl.searchParams.set('w', '640');
+    mobileUrl.searchParams.set('q', '85');
+    ReactDOM.preload(mobileUrl.toString(), { as: 'image', fetchPriority: 'high' });
   }
 
   return (

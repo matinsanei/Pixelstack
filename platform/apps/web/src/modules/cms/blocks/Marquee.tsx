@@ -155,6 +155,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         "bg-gradient-to-b from-white via-white/90 to-white dark:from-[#0c0c0e] dark:via-[#101015] dark:to-[#0c0c0e]",
         className
       )}
+      style={{ contain: 'layout style' }}
     >
       {/* 精简背景装饰，移除所有动画和模糊效果 */}
       <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.03]">
@@ -181,9 +182,10 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
           ============================================================ */}
       <Marquee
         speed={speed}
-        pauseOnHover={true} // 悬停暂停，提升用户体验
-        gradient={false} // 我们自己实现了渐变遮罩，所以关闭内置的
+        pauseOnHover={true}
+        gradient={false}
         className="relative z-10 max-w-[1920px] mx-auto"
+        style={{ contain: 'layout style' }}
       >
         {/* 只渲染一份数据，库内部会智能处理克隆 */}
         {tagList.map((tag, index) => (

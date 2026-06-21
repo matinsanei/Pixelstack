@@ -390,7 +390,7 @@ const nextConfig: NextConfig = {
     
     // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
     imageSizes: [32, 48, 64, 96, 128, 256, 384],
-    qualities: [30 ,75, 85],
+    qualities: [60, 75, 85],
     // فرمت‌های بهینه (WebP و AVIF)
     formats: ['image/webp', 'image/avif'],
     

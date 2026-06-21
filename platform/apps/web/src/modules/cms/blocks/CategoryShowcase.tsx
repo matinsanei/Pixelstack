@@ -326,6 +326,8 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
         }
         .animate-marquee {
           animation: marquee 8s linear infinite;
+          contain: layout style;
+          will-change: transform;
         }
         .backface-hidden {
           backface-visibility: hidden;

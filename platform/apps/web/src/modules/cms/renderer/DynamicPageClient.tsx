@@ -150,9 +150,9 @@ const LazyBlock: FC<{ children: React.ReactNode; index: number }> = ({
   }, [isVisible]);
 
   if (!isVisible) {
-    return (
-      <div ref={ref} className="w-full min-h-[200px]" aria-hidden="true" />
-    );
+      return (
+        <div ref={ref} className="w-full min-h-[200px]" aria-hidden="true" style={{ contain: 'layout' }} />
+      );
   }
 
   return <div ref={ref}>{children}</div>;

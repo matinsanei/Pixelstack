@@ -18,7 +18,7 @@ export default function imageLoader({ src, width, quality }: ImageLoaderProps): 
   try {
     const url = new URL(src);
     url.searchParams.set('w', String(width));
-    url.searchParams.set('q', String(quality ?? 75));
+    url.searchParams.set('q', String(quality ?? 85));
     return url.toString();
   } catch {
     return src;

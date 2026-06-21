@@ -65,9 +65,13 @@ export function extractHeroInfo(layout: any[]): HeroPreloadInfo {
   const mobileDims = bestDims(mobileMedia, 'medium');
   const desktopDims = bestDims(desktopMedia, 'large');
 
+  // HeroSection renders desktopMedia.url (the original full-resolution image).
+  // Preload must match exactly so the browser reuses the cached download.
+  const baseUrl = desktopMedia?.url ?? null;
+
   return {
-    mobileUrl: bestUrl(mobileMedia, 'medium'),
-    desktopUrl: bestUrl(desktopMedia, 'large'),
+    mobileUrl: baseUrl,
+    desktopUrl: baseUrl,
     mobileWidth: mobileDims?.w ?? 750,
     mobileHeight: mobileDims?.h ?? 422,
     desktopWidth: desktopDims?.w ?? 1000,

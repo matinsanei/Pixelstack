@@ -79,10 +79,15 @@ export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) 
   // 3. Preload hero image so browser starts downloading before JS executes
   const heroUrls = extractHeroPreloadUrls(enrichedLayout);
   if (heroUrls.desktop) {
-    ReactDOM.preload(heroUrls.desktop, { as: 'image', fetchPriority: 'high' });
-  }
-  if (heroUrls.mobile && heroUrls.mobile !== heroUrls.desktop) {
-    ReactDOM.preload(heroUrls.mobile, { as: 'image', fetchPriority: 'high' });
+    const desktopUrl = new URL(heroUrls.desktop);
+    desktopUrl.searchParams.set('w', '1920');
+    desktopUrl.searchParams.set('q', '85');
+    ReactDOM.preload(desktopUrl.toString(), { as: 'image', fetchPriority: 'high' });
+
+    const mobileUrl = new URL(heroUrls.desktop);
+    mobileUrl.searchParams.set('w', '640');
+    mobileUrl.searchParams.set('q', '85');
+    ReactDOM.preload(mobileUrl.toString(), { as: 'image', fetchPriority: 'high' });
   }
 
   // 4. Render client-side dynamic page
