@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React from 'react';
 import Icon from "@/shared/ui/AppIcon";
 
 // ============================================================================
@@ -77,4 +77,4 @@ const FeatureGrid: React.FC<FeatureGridProps> = ({ feature_items, items, Feature
   );
 };
 
-export default memo(FeatureGrid);
+export default FeatureGrid;

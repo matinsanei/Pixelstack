@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingCart, Eye } from 'lucide-react';
@@ -61,7 +61,7 @@ const formatPrice = (amount: number) => {
 const ProductCard: React.FC<{
   product: ProductData;
   onAddToCart?: (id: string | number) => void;
-}> = React.memo(({ product, onAddToCart }) => {
+}> = ({ product, onAddToCart }) => {
   const { name, slug, thumbnail, pricing } = product;
   const priceObj = pricing?.priceRange?.start?.gross;
 
@@ -153,9 +153,7 @@ const ProductCard: React.FC<{
       </article>
     </Link>
   );
-});
-
-ProductCard.displayName = 'ProductCard';
+};
 
 // ============================================================================
 // Main Component
@@ -218,4 +216,4 @@ const NewProducts: React.FC<NewProductsProps> = ({
   );
 };
 
-export default memo(NewProducts);
+export default NewProducts;

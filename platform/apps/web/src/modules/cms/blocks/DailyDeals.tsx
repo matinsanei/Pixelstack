@@ -45,7 +45,7 @@ interface DailyDealProps {
 /*                         Deal Card (Optimized for Mobile)                    */
 /* -------------------------------------------------------------------------- */
 
-const DealCard: FC<{ deal: DealData }> = React.memo(({ deal }) => {
+const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
   const p = deal.enrichedProduct;
   if (!p || !p.slug) return null;
 
@@ -63,7 +63,7 @@ const DealCard: FC<{ deal: DealData }> = React.memo(({ deal }) => {
         hover:shadow-xl dark:hover:shadow-lg
         transition-[box-shadow,transform] duration-300 ease-out hover:-translate-y-1
         p-3 sm:p-4 relative
-        will-change-transform transform-gpu
+        transform-gpu
       "
     >
       {/* Rank Badge */}
@@ -116,9 +116,7 @@ const DealCard: FC<{ deal: DealData }> = React.memo(({ deal }) => {
       </div>
     </Link>
   );
-});
-
-DealCard.displayName = 'DealCard';
+};
 
 /* -------------------------------------------------------------------------- */
 /*                         Daily Deals Section (Mobile-First)                  */
@@ -168,4 +166,4 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
   );
 };
 
-export default React.memo(DailyDeals);
+export default DailyDeals;

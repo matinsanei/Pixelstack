@@ -126,7 +126,6 @@ const CartRecommendations: React.FC = () => {
                     alt={product.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     style={{ 
-                      backfaceVisibility: 'hidden', 
                       transform: 'translateZ(0)',
                       imageRendering: 'auto'
                     }}

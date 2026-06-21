@@ -4,7 +4,7 @@
  * Enterprise Marquee Component
  * ========================================================================== */
 
-import React, { memo } from "react";
+import React from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import Marquee from "react-fast-marquee"; // 引入专用库
@@ -155,7 +155,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         "bg-gradient-to-b from-white via-white/90 to-white dark:from-[#0c0c0e] dark:via-[#101015] dark:to-[#0c0c0e]",
         className
       )}
-      style={{ contain: 'layout style' }}
+        style={{ contentVisibility: 'auto' }}
     >
       {/* 精简背景装饰，移除所有动画和模糊效果 */}
       <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.03]">
@@ -185,7 +185,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         pauseOnHover={true}
         gradient={false}
         className="relative z-10 max-w-[1920px] mx-auto"
-        style={{ contain: 'layout style' }}
+      style={{ contentVisibility: 'auto' }}
       >
         {/* 只渲染一份数据，库内部会智能处理克隆 */}
         {tagList.map((tag, index) => (
@@ -196,4 +196,4 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
   );
 };
 
-export default memo(MarqueeComponent);
+export default MarqueeComponent;

@@ -235,9 +235,7 @@ button, a, [role="button"] {
     background-color: rgba(31, 41, 55, 0.8);
   }
 
-  .card-hidden, .card-visible, [class*="transition-transform"] {
-    backface-visibility: hidden;
-    -moz-backface-visibility: hidden;
+  .card-hidden, .card-visible {
     transform: translateZ(0);
   }
 
@@ -249,7 +247,17 @@ button, a, [role="button"] {
 }
 
 /* ===== GPU ACCELERATION ===== */
-/* [class*="transition-transform"] حذف شد — substring selector روی همه کلاس‌ها style recalc را کند می‌کند */
 .card-hidden, .card-visible {
-  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+/* ===== FIREFOX GPU LAYER PROMOTION ===== */
+/* AI suggestion — force GPU layers on Firefox for carousels/sliders */
+@supports (-moz-appearance: none) {
+  .embla,
+  .embla__container,
+  .embla__slide {
+    transform: translateZ(0);
+    perspective: 1000px;
+  }
 }

@@ -121,4 +121,4 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
   );
 };
 
-export default React.memo(SearchHeroBlock);
+export default SearchHeroBlock;

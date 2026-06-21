@@ -55,7 +55,7 @@ const extractMedia = (
 const PromoCard: React.FC<{
   card: PromoCardData;
   variant?: "side" | "bottom";
-}> = React.memo(({ card, variant = "bottom" }) => {
+}> = ({ card, variant = "bottom" }) => {
   const media = extractMedia(card.image);
   const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, {
     priority: false,
@@ -129,9 +129,7 @@ const PromoCard: React.FC<{
       </div>
     </Link>
   );
-});
-
-PromoCard.displayName = 'PromoCard';
+};
 
 // =============================================================================
 // MAIN HERO PANEL
@@ -143,9 +141,9 @@ const MainHeroPanel: React.FC<{
   buttonText?: string;
   buttonLink?: string;
   image?: MediaObject[] | MediaObject | null;
-}> = React.memo(({ title, subtitle, buttonText, buttonLink, image }) => {
+}> = ({ title, subtitle, buttonText, buttonLink, image }) => {
   const media = extractMedia(image);
-  const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'medium' });
+  const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'original' });
   const alt = media?.alternativeText || title;
 
   return (
@@ -199,9 +197,7 @@ const MainHeroPanel: React.FC<{
       </div>
     </div>
   );
-});
-
-MainHeroPanel.displayName = 'MainHeroPanel';
+};
 
 // =============================================================================
 // HERO GRID

@@ -137,10 +137,10 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
-      <div className="w-full max-w-[2000px] mx-auto overflow-hidden" style={{ contain: 'layout style' }}>
+      <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
         <div className="relative aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] overflow-hidden">
           <div className="w-full h-full" ref={emblaRef}>
-            <div className="flex h-full">
+            <div className="flex h-full" style={{ transform: 'translateZ(0)' }}>
               {slides.map((slide, index) => {
                 const isFirst = index === 0;
                 const mobileMedia = slide.image?.[0];
@@ -152,6 +152,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                   <div
                     key={slide.id ?? index}
                     className="relative flex-[0_0_100%] min-w-0 h-full"
+                    style={{ transform: 'translateZ(0)' }}
                   >
                     <Link
                       href={slide.link ?? '#'}
@@ -265,4 +266,4 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
   );
 };
 
-export default React.memo(HeroSection);
+export default HeroSection;

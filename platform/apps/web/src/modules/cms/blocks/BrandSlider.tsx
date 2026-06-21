@@ -25,7 +25,7 @@ const extractMedia = (logo: MediaObject[] | MediaObject): MediaObject => {
   return Array.isArray(logo) ? logo[0] : logo;
 };
 
-const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = React.memo(({ brand, upgradeTrigger }) => {
+const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = ({ brand, upgradeTrigger }) => {
   const media = extractMedia(brand.logo);
   const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
     priority: false,
@@ -61,8 +61,7 @@ const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = React
       </Link>
     </div>
   );
-});
-BrandItem.displayName = 'BrandItem';
+};
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {
   const [emblaRef, emblaApi] = useAutoCarousel({
@@ -96,7 +95,7 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="text-3xl font-bold text-gray-800 text-center mb-8">{title}</h2>
         <div className="embla overflow-hidden rounded-3xl" ref={emblaRef}>
-          <div className="embla__container flex gap-0">
+          <div className="embla__container flex gap-0" style={{ transform: 'translateZ(0)' }}>
             {brands.map((brand) => (
               <BrandItem key={brand.id} brand={brand} upgradeTrigger={upgradeMap[brand.id]} />
             ))}
@@ -107,4 +106,4 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
   );
 };
 
-export default React.memo(BrandSlider);
+export default BrandSlider;

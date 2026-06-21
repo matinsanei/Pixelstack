@@ -20,7 +20,7 @@ export interface CategoryCardProps {
   backgroundColor?: string;
 }
 
-const CategoryCard = React.memo<CategoryCardProps>(({
+const CategoryCard: React.FC<CategoryCardProps> = ({
   title,
   link,
   buttonText,
@@ -49,7 +49,6 @@ const CategoryCard = React.memo<CategoryCardProps>(({
         shadow-md hover:shadow-xl
         transition-[box-shadow,transform] duration-300 ease-out
         hover:-translate-y-1
-        will-change-transform
         transform-gpu
       "
       style={{ aspectRatio: '4 / 3' }}
@@ -85,8 +84,6 @@ const CategoryCard = React.memo<CategoryCardProps>(({
       </div>
     </Link>
   );
-});
-
-CategoryCard.displayName = 'CategoryCard';
+};
 
 export default CategoryCard;

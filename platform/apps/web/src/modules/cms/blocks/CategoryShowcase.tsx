@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useRef, useState, useCallback, useEffect } from 'react';
+import React, { useRef, useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -35,21 +35,20 @@ interface CategoryShowcaseProps {
 // Skeleton Loader
 // ============================================================================
 
-const SkeletonLoader = memo(() => (
+const SkeletonLoader = () => (
   <div className="flex-shrink-0 w-32 mr-6 last:mr-0">
     <div className="animate-pulse">
       <div className="w-32 h-32 rounded-lg bg-gray-200 dark:bg-gray-800" />
       <div className="mt-2 h-4 w-24 mx-auto rounded bg-gray-200 dark:bg-gray-800" />
     </div>
   </div>
-));
-SkeletonLoader.displayName = 'SkeletonLoader';
+);
 
 // ============================================================================
 // Marquee Text – با همان منطق قبلی، اما با بهینه‌سازی
 // ============================================================================
 
-const MarqueeText = memo(({ text }: { text: string }) => {
+const MarqueeText = ({ text }: { text: string }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
 
@@ -86,11 +85,11 @@ const MarqueeText = memo(({ text }: { text: string }) => {
               : 'inline-block w-full text-center'
           }
         >
-          <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 will-change-transform backface-hidden">
+          <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100">
             {text}
           </span>
           {isOverflowing && (
-            <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 ml-4 will-change-transform backface-hidden">
+            <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 ml-4">
               {text}
             </span>
           )}
@@ -98,15 +97,14 @@ const MarqueeText = memo(({ text }: { text: string }) => {
       </div>
     </div>
   );
-});
-MarqueeText.displayName = 'MarqueeText';
+};
 
 // ============================================================================
 // CategoryShowcaseItem – با next/image و بدون useProgressiveImage اضافی
 // (چون next/image خودش lazy loading و بهینه‌سازی دارد)
 // ============================================================================
 
-const CategoryShowcaseItem = memo(({
+const CategoryShowcaseItem = ({
   category,
   imageUrl,
   altText,
@@ -161,8 +159,7 @@ const CategoryShowcaseItem = memo(({
       )}
     </Link>
   );
-});
-CategoryShowcaseItem.displayName = 'CategoryShowcaseItem';
+};
 
 // ============================================================================
 // Main Component – با Embla Carousel و کنترل‌های ناوبری
@@ -269,7 +266,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
 
         {/* Embla Viewport */}
         <div className="overflow-hidden" ref={emblaRef}>
-          <div className="flex py-2">
+          <div className="flex py-2" style={{ transform: 'translateZ(0)' }}>
             {isLoading
               ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
                   <SkeletonLoader key={i} />
@@ -318,7 +315,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
         )}
       </div>
 
-      {/* استایل انیمیشن marquee (همان قبلی) */}
+      {/* استایل انیمیشن marquee */}
       <style jsx>{`
         @keyframes marquee {
           0% { transform: translateX(0); }
@@ -326,15 +323,11 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
         }
         .animate-marquee {
           animation: marquee 8s linear infinite;
-          contain: layout style;
-          will-change: transform;
-        }
-        .backface-hidden {
-          backface-visibility: hidden;
+          transform: translateZ(0);
         }
       `}</style>
     </section>
   );
 };
 
-export default memo(CategoryShowcase);
+export default CategoryShowcase;

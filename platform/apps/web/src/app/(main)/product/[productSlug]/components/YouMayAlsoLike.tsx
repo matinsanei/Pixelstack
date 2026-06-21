@@ -118,7 +118,7 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
 
         {/* Product Carousel */}
         <div className="embla overflow-visible -mx-2 sm:-mx-3" ref={emblaRef}>
-          <div className="embla__container flex gap-3 md:gap-5 px-2 sm:px-3">
+          <div className="embla__container flex gap-3 md:gap-5 px-2 sm:px-3" style={{ transform: 'translateZ(0)' }}>
             {products.map((product: Product) => (
               <div
                 key={product.id}

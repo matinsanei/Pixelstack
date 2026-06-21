@@ -107,4 +107,4 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = (props) => {
   );
 };
 
-export default React.memo(PromotionalBanner);
+export default PromotionalBanner;

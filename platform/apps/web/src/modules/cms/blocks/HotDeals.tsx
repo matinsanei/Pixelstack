@@ -71,7 +71,7 @@ const SectionLogo = () => (
 /*                         Individual Product Card                            */
 /* -------------------------------------------------------------------------- */
 
-const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
+const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
   const { enrichedProduct: product, rank_text, deal_info } = deal;
 
   /**
@@ -148,9 +148,7 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
       </div>
     </Link>
   );
-});
-
-HotDealItem.displayName = "HotDealItem";
+};
 
 /* -------------------------------------------------------------------------- */
 /*                          Hot Deals Section                                 */
@@ -208,4 +206,4 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
   );
 };
 
-export default React.memo(HotDeals);
+export default HotDeals;

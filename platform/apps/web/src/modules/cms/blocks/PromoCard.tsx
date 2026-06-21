@@ -67,4 +67,4 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
   );
 };
 
-export default React.memo(PromoCard);
+export default PromoCard;

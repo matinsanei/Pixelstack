@@ -23,17 +23,8 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          // will-change فقط لحظه قبل از انیمیشن — نه از ابتدا روی همه کارت‌ها
-          element.style.willChange = "opacity, transform";
           setIsVisible(true);
           observer.unobserve(element);
-
-          // بعد از اتمام انیمیشن will-change را پاک می‌کنیم
-          element.addEventListener(
-            "transitionend",
-            () => { element.style.willChange = "auto"; },
-            { once: true }
-          );
         }
       },
       { threshold: 0.01, rootMargin: "50px" }
@@ -46,7 +37,7 @@ const AnimateOnView: React.FC<AnimateOnViewProps> = ({
   return (
     <div
       ref={ref}
-      className={`${className} ${isVisible ? "card-visible" : "card-hidden"}`}
+      className={`${className} transition-opacity duration-500 ${isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
       style={style}
     >
       {children}

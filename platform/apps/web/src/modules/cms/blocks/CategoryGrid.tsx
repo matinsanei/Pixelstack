@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FiArrowRight, FiGrid } from "react-icons/fi";
 import clsx from "clsx";
@@ -47,7 +47,7 @@ const extractMedia = (icon: CategoryItem["icon"] | undefined): StrapiMediaType |
    Skeleton Card
    =============================== */
 
-const SkeletonCard = memo(({ layout }: { layout: "carousel" | "grid" }) => (
+const SkeletonCard = ({ layout }: { layout: "carousel" | "grid" }) => (
   <div
     className={clsx(
       "flex-shrink-0 animate-pulse",
@@ -62,15 +62,13 @@ const SkeletonCard = memo(({ layout }: { layout: "carousel" | "grid" }) => (
       <div className="h-3 w-1/2 rounded bg-gray-200 dark:bg-neutral-800" />
     </div>
   </div>
-));
-SkeletonCard.displayName = "SkeletonCard";
+);
 
 /* ===============================
    Category Card – Enterprise, Text‑Below, Indigo Accent
    =============================== */
 
-const CategoryCard = memo(
-  ({ item, layout, upgradeTrigger }: { item: CategoryItem; layout: "carousel" | "grid"; upgradeTrigger?: number }) => {
+const CategoryCard = ({ item, layout, upgradeTrigger }: { item: CategoryItem; layout: "carousel" | "grid"; upgradeTrigger?: number }) => {
     const media = extractMedia(item.icon);
     const { src, setRef, imgStyle, forceUpgrade } = useProgressiveImage(media, {
       priority: false,
@@ -139,9 +137,7 @@ const CategoryCard = memo(
         </Link>
       </div>
     );
-  }
-);
-CategoryCard.displayName = "CategoryCard";
+};
 
 /* ===============================
    Main Showcase Component
@@ -241,7 +237,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
         {/* Content */}
         {layout === "carousel" ? (
           <div className="overflow-hidden" ref={emblaRef}>
-            <div className="flex gap-4 sm:gap-5 touch-pan-y select-none p-2">
+            <div className="flex gap-4 sm:gap-5 touch-pan-y select-none p-2" style={{ transform: 'translateZ(0)' }}>
               {isLoading
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <SkeletonCard key={i} layout="carousel" />
@@ -290,4 +286,4 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   );
 };
 
-export default memo(CategoryGrid);
+export default CategoryGrid;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { FC, memo, useEffect } from "react";
+import React, { FC, useEffect } from "react";
 import { useInView } from "react-intersection-observer";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
@@ -82,7 +82,6 @@ const FeatureItem: FC<{
       `}
       style={{
         transitionDelay: inView ? `${index * 100 + 150}ms` : "0ms",
-        willChange: "transform, opacity",
       }}
     >
       {/* Icon container */}
@@ -231,4 +230,4 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
   );
 };
 
-export default memo(ImageFeaturesSection);
+export default ImageFeaturesSection;

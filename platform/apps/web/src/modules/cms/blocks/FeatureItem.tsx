@@ -85,4 +85,4 @@ const IconGrid: React.FC<IconGridProps> = ({
   );
 };
 
-export default React.memo(IconGrid);
+export default IconGrid;

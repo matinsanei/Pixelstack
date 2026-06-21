@@ -78,7 +78,7 @@ const ProductCard: React.FC<{
   product: Product;
   onProductClick: (slug: string) => void;
   onAddToCart: (productId: string) => void;
-}> = React.memo(({ product, onProductClick, onAddToCart }) => {
+}> = ({ product, onProductClick, onAddToCart }) => {
   const { name, thumbnail, pricing } = product;
   const price = pricing?.priceRange?.start?.gross;
 
@@ -94,7 +94,6 @@ const ProductCard: React.FC<{
     <div
       onClick={() => onProductClick(product.slug)}
       className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1"
-      style={{ willChange: "transform, box-shadow" }}
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
@@ -144,9 +143,7 @@ const ProductCard: React.FC<{
       </div>
     </div>
   );
-});
-
-ProductCard.displayName = "ProductCard";
+};
 
 /* -------------------------------------------------------------------------- */
 /*                         Featured Products Component                        */

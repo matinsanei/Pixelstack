@@ -137,16 +137,15 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   return (
     <Link
       href={`/product/${product.slug || ""}`}
-      className="group relative flex flex-col h-full w-full bg-white rounded-xl overflow-hidden transition-all duration-300 hover:shadow-2xl hover:shadow-primary-500/10 dark:bg-gray-900 will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+      className="group relative flex flex-col h-full w-full bg-white rounded-xl overflow-hidden transition-all duration-300 hover:shadow-2xl hover:shadow-primary-500/10 dark:bg-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
       aria-label={`View details for ${product.name || "Unnamed Product"}`}
     >
       {/* Product Image Container - No gradient overlay, pure performance */}
 <div className="relative w-full aspect-square min-h-[240px] max-h-[340px] overflow-hidden bg-gray-100 dark:bg-[#18181f]">        <SmartImage
           src={imageUrl}
           alt={product.name || "Unnamed Product"}
-          className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-110 will-change-transform"
+          className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-110"
           style={{
-            backfaceVisibility: "hidden",
             transform: "translateZ(0)",
             imageRendering: "auto",
           }}
@@ -252,7 +251,7 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
           </div>
 
           {/* Quick view indicator with smooth animation */}
-          <div className="mt-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 will-change-transform">
+          <div className="mt-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
             <div className="w-full bg-gradient-to-r from-primary-600 to-primary-500 text-white text-center text-sm font-bold py-2.5 rounded-lg shadow-lg shadow-primary-500/30 transform transition-transform duration-200 hover:scale-[1.02] active:scale-98">
               Quick View
             </div>
