@@ -131,7 +131,7 @@ const UserAddresses: React.FC = () => {
     return (
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
         <div className="animate-pulse space-y-6">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
             <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
             <div className="h-9 bg-gray-200 dark:bg-gray-700 rounded-xl w-36"></div>
           </div>
@@ -161,14 +161,14 @@ const UserAddresses: React.FC = () => {
 
   return (
     <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
           <h3 className="text-xl font-bold text-gray-900 dark:text-white">My Addresses</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your saved addresses</p>
         </div>
         <button
           onClick={() => setShowCreateModal(!showCreateModal)}
-          className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-purple-500/30 hover:shadow-xl hover:shadow-purple-500/40 hover:scale-105 active:scale-95 transition-all duration-200"
+          className="flex items-center justify-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-purple-500/30 hover:shadow-xl hover:shadow-purple-500/40 hover:scale-105 active:scale-95 transition-all duration-200"
         >
           <Icon name={showCreateModal ? "X" : "Plus"} className="w-4 h-4" />
           {showCreateModal ? "Cancel" : "Add New Address"}
@@ -224,7 +224,7 @@ const UserAddresses: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                   State/Province
@@ -265,7 +265,7 @@ const UserAddresses: React.FC = () => {
               />
             </div>
 
-            <div className="flex gap-3 mt-2">
+            <div className="flex flex-col sm:flex-row gap-3 mt-2">
               <button
                 onClick={handleCreateAddress}
                 disabled={creating}
@@ -301,14 +301,14 @@ const UserAddresses: React.FC = () => {
               key={address.id}
               className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] transition-all duration-300"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3 flex-1">
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
                   <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-xl shrink-0">
                     <Icon name={address.title === "Home" ? "Home" : "Briefcase"} 
                           className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
                       {address.title}
                       {address.isDefault && (
                         <span className="text-xs px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full border border-purple-200 dark:border-purple-900/30">
@@ -316,11 +316,11 @@ const UserAddresses: React.FC = () => {
                         </span>
                       )}
                     </h4>
-                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">{address.fullAddress}</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 break-words">{address.fullAddress}</p>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Postal Code: {address.postalCode}</p>
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 sm:shrink-0">
                   <button
                     className="p-2 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:scale-110 active:scale-90 transition-all"
                   >

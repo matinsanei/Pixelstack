@@ -9,7 +9,7 @@ interface LogoProps {
   size?: number;
 }
 
-const Logo: React.FC<LogoProps> = ({ showText = true, size = 48 }) => {
+const Logo: React.FC<LogoProps> = ({ showText = true, size = 36 }) => {
   const router = useRouter();
 
   return (
@@ -28,8 +28,6 @@ const Logo: React.FC<LogoProps> = ({ showText = true, size = 48 }) => {
           width={size}
           height={size}
           sizes={`${size}px`}
-          priority
-          fetchPriority="high"
           className="object-contain"
         />
       </div>

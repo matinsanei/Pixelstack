@@ -9,7 +9,6 @@ import NavBar from "./navbarcomponents/navbar";
 import CartButton from "./navbarcomponents/CartButton";
 import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
 import UserMenu from "./navbarcomponents/UserMenu";
-import useIsMobile from "@/shared/hooks/useIsMobile";
 import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
 import api from "@/services/api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -218,7 +217,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
     >
       <div className="max-w-screen-2xl mx-auto px-4 md:px-6 flex items-center h-full gap-6">
         <div className="flex items-center flex-shrink-0">
-          <Logo showText size={48} />
+          <Logo showText size={36} />
         </div>
 
         <div className="flex items-center flex-grow">
@@ -361,10 +360,16 @@ const MobileHeader: React.FC = () => {
 
 // ─── Main Export ───
 const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
-  const isMobile = useIsMobile();
-
-  if (isMobile) return <MobileHeader />;
-  return <DesktopHeader variant={variant} />;
+  return (
+    <>
+      <div className="hidden lg:block">
+        <DesktopHeader variant={variant} />
+      </div>
+      <div className="lg:hidden">
+        <MobileHeader />
+      </div>
+    </>
+  );
 };
 
 export default MainHeader;
