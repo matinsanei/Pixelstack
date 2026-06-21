@@ -1,3 +1,5 @@
+'use client';
+
 import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
