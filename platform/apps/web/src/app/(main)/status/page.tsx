@@ -22,6 +22,7 @@ const incidents: Array<{ date: string; title: string; status: 'resolved' | 'moni
 
 const statusColors = {
   operational: { icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-50 dark:bg-green-900/10', label: 'Operational' },
+  resolved: { icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-50 dark:bg-green-900/10', label: 'Resolved' },
   monitoring: { icon: AlertTriangle, color: 'text-yellow-500', bg: 'bg-yellow-50 dark:bg-yellow-900/10', label: 'Monitoring' },
   investigating: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-50 dark:bg-red-900/10', label: 'Investigating' },
 };
