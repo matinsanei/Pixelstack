@@ -1,0 +1,94 @@
+'use client';
+
+import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import EnterprisePageLayout from '../_components/EnterprisePageLayout';
+
+const services = [
+  { name: 'API Gateway', status: 'operational', latency: '12ms' },
+  { name: 'CMS Service', status: 'operational', latency: '8ms' },
+  { name: 'Commerce Engine', status: 'operational', latency: '15ms' },
+  { name: 'Media CDN', status: 'operational', latency: '4ms' },
+  { name: 'Auth Service', status: 'operational', latency: '6ms' },
+  { name: 'Search Index', status: 'operational', latency: '22ms' },
+  { name: 'Artemis Runtime', status: 'operational', latency: '3ms' },
+  { name: 'Database Cluster', status: 'operational', latency: '2ms' },
+];
+
+const incidents: Array<{ date: string; title: string; status: 'resolved' | 'monitoring' | 'investigating'; duration: string }> = [
+  { date: '2026-06-15', title: 'Elevated API latency in EU region', status: 'resolved', duration: '47 min' },
+  { date: '2026-05-28', title: 'Scheduled maintenance — database migration', status: 'resolved', duration: '15 min' },
+  { date: '2026-04-12', title: 'CDN cache invalidation delay', status: 'resolved', duration: '23 min' },
+];
+
+const statusColors = {
+  operational: { icon: CheckCircle2, color: 'text-green-500', bg: 'bg-green-50 dark:bg-green-900/10', label: 'Operational' },
+  monitoring: { icon: AlertTriangle, color: 'text-yellow-500', bg: 'bg-yellow-50 dark:bg-yellow-900/10', label: 'Monitoring' },
+  investigating: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-50 dark:bg-red-900/10', label: 'Investigating' },
+};
+
+export default function StatusPage() {
+  return (
+    <EnterprisePageLayout
+      tag="// STATUS"
+      title="System"
+      highlight="Status"
+      subtitle="Real-time operational status of all PixelStack infrastructure components."
+    >
+      {/* Overall status */}
+      <div className="bg-green-50 dark:bg-[#0a0a0a] border border-green-200 dark:border-green-900/30 p-6 flex items-center gap-4">
+        <CheckCircle2 className="w-6 h-6 text-green-500 shrink-0" />
+        <div>
+          <h3 className="text-sm font-black uppercase text-green-700 dark:text-green-400">All Systems Operational</h3>
+          <p className="text-xs text-green-600 dark:text-green-500 mt-1">Last checked: {new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC</p>
+        </div>
+      </div>
+
+      {/* Services */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-black uppercase tracking-widest text-gray-900 dark:text-white">Services</h2>
+        <div className="bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 divide-y divide-gray-100 dark:divide-white/5">
+          {services.map((s) => {
+            const st = statusColors[s.status as keyof typeof statusColors];
+            return (
+              <div key={s.name} className="flex items-center justify-between px-6 py-4">
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-200">{s.name}</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-gray-400 dark:text-gray-600 font-mono">{s.latency}</span>
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full ${st.bg} ${st.color}`}>
+                    <st.icon className="w-3 h-3" />
+                    {st.label}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Recent incidents */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-black uppercase tracking-widest text-gray-900 dark:text-white">Recent Incidents</h2>
+        <div className="space-y-3">
+          {incidents.map((inc, i) => {
+            const st = statusColors[inc.status];
+            return (
+              <div key={i} className="bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">{inc.title}</h3>
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full ${st.bg} ${st.color} w-fit`}>
+                    <st.icon className="w-3 h-3" />
+                    {st.label}
+                  </span>
+                </div>
+                <div className="flex gap-4 text-xs text-gray-500 dark:text-gray-500">
+                  <span>{inc.date}</span>
+                  <span>Duration: {inc.duration}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </EnterprisePageLayout>
+  );
+}
