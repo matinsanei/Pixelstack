@@ -1,5 +1,3 @@
-'use client';
-
 import { Headphones, Mail, MessageSquare, Clock, FileText, Zap } from 'lucide-react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 

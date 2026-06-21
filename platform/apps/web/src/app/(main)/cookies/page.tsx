@@ -1,5 +1,3 @@
-'use client';
-
 import { Cookie, Settings, BarChart3, Shield } from 'lucide-react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 

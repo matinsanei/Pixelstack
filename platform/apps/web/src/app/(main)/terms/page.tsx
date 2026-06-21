@@ -1,5 +1,3 @@
-'use client';
-
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function TermsPage() {

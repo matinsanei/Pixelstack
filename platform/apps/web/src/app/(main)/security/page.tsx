@@ -1,5 +1,3 @@
-'use client';
-
 import { Shield, Lock, Eye, Bug, Key, Server } from 'lucide-react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 

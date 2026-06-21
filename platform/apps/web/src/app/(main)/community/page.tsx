@@ -1,5 +1,3 @@
-'use client';
-
 import { Users, MessageSquare, Github, ExternalLink } from 'lucide-react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 

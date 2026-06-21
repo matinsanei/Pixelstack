@@ -1,5 +1,3 @@
-'use client';
-
 import { Paintbrush, Globe, Layers, Settings } from 'lucide-react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
