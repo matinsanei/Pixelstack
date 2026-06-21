@@ -85,22 +85,20 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   return (
     <section className="py-8 md:py-12 w-full overflow-hidden bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header – Enterprise Style */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 md:gap-4 mb-6 md:mb-8">
-          <div className="flex items-center gap-3 md:gap-4">
-            {/* Accent bar */}
-            <div className="w-1 h-7 md:h-8 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
-            <h2 className="text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6]">
+        {/* Section Header */}
+        <div className="flex items-center justify-between gap-3 mb-6 md:mb-8">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-1 h-6 sm:h-7 md:h-8 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
+            <h2 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6] truncate">
               You May Also Like
             </h2>
-            {/* Enterprise badge */}
-            <span className="text-[11px] md:text-xs font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap">
+            <span className="hidden sm:inline text-[11px] md:text-xs font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap flex-shrink-0">
               AI Pick
             </span>
           </div>
 
-          {/* Carousel Controls – Glass/Subtle */}
-          <div className="flex items-center gap-3">
+          {/* Carousel Controls – hidden on mobile */}
+          <div className="hidden sm:flex items-center gap-3 flex-shrink-0">
             <button
               onClick={scrollPrev}
               className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#141419] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-purple-300 dark:hover:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10 hover:text-purple-600 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 active:scale-95 shadow-sm"

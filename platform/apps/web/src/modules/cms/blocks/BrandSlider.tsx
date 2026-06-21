@@ -54,6 +54,7 @@ const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = React
             className={`object-contain rounded-lg`}
             fill
             sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            fetchPriority="low"
             style={imgStyle}
           />
         </div>

@@ -87,6 +87,7 @@ const BlogPostCard: React.FC<BlogPostCardProps> = ({ post, priority = false }) =
           alt={title || 'Blog post image'}
           fill
           priority={priority}
+          fetchPriority="low"
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           style={imgStyle}
         />

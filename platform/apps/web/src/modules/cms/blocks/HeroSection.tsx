@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
-import Autoplay from 'embla-carousel-autoplay';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
@@ -29,41 +28,73 @@ interface HeroSectionProps {
 }
 
 // ============================================================================
-// کامپوننت اصلی
+// Lazy Slide Image — only loads when slide is visible
+// ============================================================================
+
+const LazySlideImage: React.FC<{
+  src: string;
+  alt: string;
+  priority?: boolean;
+  fetchPriority?: 'high' | 'low' | 'auto';
+}> = ({ src, alt, priority, fetchPriority }) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px', threshold: 0 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className="absolute inset-0">
+      {isVisible && (
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          priority={priority}
+          fetchPriority={fetchPriority}
+          sizes="100vw"
+          className="object-cover"
+          draggable={false}
+        />
+      )}
+    </div>
+  );
+};
+
+// ============================================================================
+// Main Component — no autoplay, user-driven navigation
 // ============================================================================
 
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
-  // ============================================================
-  // State & Refs
-  // ============================================================
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showNav, setShowNav] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredRef = useRef(false);
 
-  // ============================================================
-  // Embla Carousel تنظیمات
-  // ============================================================
-  const [emblaRef, emblaApi] = useEmblaCarousel(
-    {
-      loop: true,              // حلقه بی‌نهایت
-      skipSnaps: false,        // اسنپ نرم
-      duration: 30,            // سرعت حرکت (عدد کمتر = سریع‌تر)
-      align: 'center',         // اسلایدها در مرکز قرار گیرند
-      containScroll: 'trimSnaps', // اسنپ‌های اضافی حذف شوند
-    },
-    [
-      Autoplay({
-        delay: 4000,
-        stopOnInteraction: true,  // با تعامل کاربر، اتوپلی متوقف شود
-        stopOnMouseEnter: true,   // با ورود ماوس، اتوپلی متوقف شود (بهبود برای فایرفاکس)
-      }),
-    ]
-  );
+  // No Autoplay plugin — user controls navigation
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    loop: true,
+    skipSnaps: false,
+    duration: 30,
+    align: 'center',
+    containScroll: 'trimSnaps',
+  });
 
-  // ============================================================
-  // کنترل‌های ناوبری
-  // ============================================================
   const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
   const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
 
@@ -72,9 +103,6 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     setSelectedIndex(emblaApi.selectedScrollSnap());
   }, [emblaApi]);
 
-  // ============================================================
-  // مدیریت نمایش دکمه‌ها (هاور)
-  // ============================================================
   const handleMouseEnter = useCallback(() => {
     hoveredRef.current = true;
     if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
@@ -86,9 +114,6 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     hideTimeoutRef.current = setTimeout(() => setShowNav(false), 300);
   }, []);
 
-  // ============================================================
-  // Effects
-  // ============================================================
   useEffect(() => {
     if (!emblaApi) return;
     onSelect();
@@ -104,14 +129,8 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     };
   }, []);
 
-  // ============================================================
-  // اگر اسلایدی وجود نداشته باشد
-  // ============================================================
   if (!slides.length) return null;
 
-  // ============================================================
-  // رندر
-  // ============================================================
   return (
     <section
       className="relative w-full flex flex-col items-center pt-[56px] lg:pt-0"
@@ -119,9 +138,6 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       onMouseLeave={handleMouseLeave}
     >
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
-        {/* ============================================================
-            ویوپورت امبلا
-            ============================================================ */}
         <div className="relative aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] overflow-hidden">
           <div className="w-full h-full" ref={emblaRef}>
             <div className="flex h-full">
@@ -130,6 +146,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                 const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
                 const imageUrl = desktopMedia?.url;
                 const altText = desktopMedia?.alternativeText ?? slide.title ?? 'Hero';
+                const isFirst = index === 0;
 
                 return (
                   <div
@@ -140,22 +157,28 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                       href={slide.link ?? '#'}
                       className="block w-full h-full relative"
                     >
-                      {/* تصویر با next/image */}
                       {imageUrl && (
-                        <Image
-                          src={imageUrl}
-                          alt={altText}
-                          fill
-                          priority={index === 0}
-                          sizes="100vw"
-                          className="object-cover"
-                          draggable={false} // ⚡ رفع مشکل درگ در فایرفاکس
-                        />
+                        isFirst ? (
+                          <Image
+                            src={imageUrl}
+                            alt={altText}
+                            fill
+                            priority
+                            fetchPriority="high"
+                            sizes="100vw"
+                            className="object-cover"
+                            draggable={false}
+                          />
+                        ) : (
+                          <LazySlideImage
+                            src={imageUrl}
+                            alt={altText}
+                            fetchPriority="low"
+                          />
+                        )
                       )}
 
-                      {/* ============================================================
-                          محتوای متنی (دسکتاپ)
-                          ============================================================ */}
+                      {/* Desktop text */}
                       <div className="hidden md:flex absolute inset-0 z-10 items-start justify-start text-white p-8 lg:p-16 xl:p-24 2xl:p-32 pt-12">
                         <div className="w-full lg:w-1/2 flex flex-col items-start">
                           {slide.title && (
@@ -176,9 +199,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                         </div>
                       </div>
 
-                      {/* ============================================================
-                          محتوای متنی (موبایل)
-                          ============================================================ */}
+                      {/* Mobile text */}
                       <div className="md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-right text-white p-4 z-10">
                         {slide.title && (
                           <h2 className="text-2xl sm:text-3xl font-bold mb-2 [text-wrap:balance]">
@@ -205,9 +226,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
         </div>
       </div>
 
-      {/* ============================================================
-          دکمه‌های ناوبری (دسکتاپ)
-          ============================================================ */}
+      {/* Desktop nav buttons */}
       <div className="hidden md:block">
         {(
           [
@@ -228,9 +247,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
         ))}
       </div>
 
-      {/* ============================================================
-          نقاط ناوبری (موبایل و دسکتاپ کوچک)
-          ============================================================ */}
+      {/* Mobile dots */}
       <div className="md:hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-2 bg-black/55 border border-white/10 rounded-full">
         {slides.map((_, idx) => (
           <button
@@ -243,19 +260,6 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
           />
         ))}
       </div>
-
-      {/* ============================================================
-          استایل مخفی‌سازی دکمه‌ها (در صورت نیاز)
-          ============================================================ */}
-      <style jsx>{`
-        .scrollbar-hide::-webkit-scrollbar {
-          display: none;
-        }
-        .scrollbar-hide {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
-      `}</style>
     </section>
   );
 };

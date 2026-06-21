@@ -112,12 +112,12 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
         <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-white/5">
           <table className="min-w-full text-sm">
             <thead>
-              <tr className="bg-gray-50 dark:bg-[#2a2a30]">
-                <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">Date</th>
-                <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">Time</th>
-                <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">IP</th>
-                <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">Device</th>
-                <th className="p-4 text-left font-semibold text-gray-700 dark:text-gray-300">Action</th>
+              <tr className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20">
+                <th className="p-4 text-left font-semibold text-purple-700 dark:text-purple-300">Date</th>
+                <th className="p-4 text-left font-semibold text-purple-700 dark:text-purple-300 whitespace-nowrap">Time</th>
+                <th className="p-4 text-left font-semibold text-purple-700 dark:text-purple-300">IP</th>
+                <th className="p-4 text-left font-semibold text-purple-700 dark:text-purple-300">Device</th>
+                <th className="p-4 text-left font-semibold text-purple-700 dark:text-purple-300">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -132,12 +132,12 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                 filteredActivities.map((act, idx) => (
                   <tr 
                     key={act.id ?? `${act.ipAddress}-${idx}`}
-                    className="border-b border-gray-100 dark:border-white/5 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                    className={`border-b border-gray-100 dark:border-white/5 hover:bg-purple-50/50 dark:hover:bg-purple-900/10 transition-colors ${act.isCurrent ? 'bg-purple-50/30 dark:bg-purple-900/10' : ''}`}
                   >
                     <td className="p-4 text-gray-700 dark:text-gray-300">
                       {new Date(act.lastUsedAt).toLocaleDateString('en-US')}
                     </td>
-                    <td className="p-4 text-gray-700 dark:text-gray-300">
+                    <td className="p-4 text-gray-700 dark:text-gray-300 whitespace-nowrap font-mono text-xs">
                       {new Date(act.lastUsedAt).toLocaleTimeString('en-US')}
                     </td>
                     <td className="p-4 font-mono text-sm text-gray-600 dark:text-gray-400">{act.ipAddress}</td>
@@ -169,14 +169,14 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button 
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-purple-100 dark:bg-purple-900/20 hover:bg-purple-200 dark:hover:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-xl text-sm font-medium transition-colors border border-purple-200 dark:border-purple-900/30"
             onClick={() => setShowDevicesModal(!showDevicesModal)}
           >
             <Icon name="Monitor" className="w-4 h-4" />
             {showDevicesModal ? "Hide Devices" : "Manage Active Devices"}
           </button>
           <button 
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-purple-100 dark:bg-purple-900/20 hover:bg-purple-200 dark:hover:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-xl text-sm font-medium transition-colors border border-purple-200 dark:border-purple-900/30"
             onClick={() => setShowPermissionsModal(!showPermissionsModal)}
           >
             <Icon name="Shield" className="w-4 h-4" />

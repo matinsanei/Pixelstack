@@ -1,6 +1,4 @@
-'use client';
-
-import React, { FC, useMemo } from "react";
+import React, { FC } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Clock } from "lucide-react";
@@ -98,6 +96,7 @@ const DealCard: FC<{ deal: DealData }> = React.memo(({ deal }) => {
               height={80}
               loading="lazy"
               decoding="async"
+              fetchPriority="low"
               className="object-contain w-full h-full p-1 sm:p-2 transition-transform duration-500 hover:scale-110"
             />
           )}
@@ -127,7 +126,7 @@ DealCard.displayName = 'DealCard';
 
 const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
   const mainDeal = deals[0];
-  const restDeals = useMemo(() => deals.slice(1), [deals]);
+  const restDeals = deals.slice(1);
 
   return (
     <section className="w-full py-4 sm:py-8 my-4 sm:my-6">

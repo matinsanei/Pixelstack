@@ -25,11 +25,16 @@ const ProgressiveImage: FC<{
     if (activate) forceUpgrade();
   }, [activate, forceUpgrade]);
 
+  if (!activate) return null;
+
   return (
     <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative w-full h-full ${className ?? ''}`}>
       <img
         src={src}
         alt={alt}
+        loading="lazy"
+        decoding="async"
+        fetchPriority="low"
         className="w-full h-full object-cover"
         style={imgStyle}
       />

@@ -169,7 +169,12 @@ const ProductCard: React.FC<ProductCardProps> = ({
    */
   const formatPrice = useCallback((price?: number) => {
     if (typeof price !== "number") return "";
-    return new Intl.NumberFormat("fa-IR").format(price);
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(price);
   }, []);
 
   return (
@@ -266,9 +271,6 @@ const ProductCard: React.FC<ProductCardProps> = ({
               {hasValidPrice ? (
                 <span className="text-base font-bold text-gray-800 dark:text-gray-50">
                   {formatPrice(product.price)}
-                  <span className="text-xs font-normal mr-1 text-gray-600 dark:text-gray-400">
-                    USD
-                  </span>
                 </span>
               ) : (
                 <span className="text-sm font-normal text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">

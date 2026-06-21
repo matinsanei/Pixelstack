@@ -2,16 +2,6 @@ import React from "react";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 
-/**
- * ProductInfo
- * ----------------------------------------------------
- * Displays pricing, discount information, stock status,
- * and primary commerce actions (add to cart / wishlist)
- * for a product.
- *
- * Designed for RTL storefront environments.
- */
-
 interface ProductInfoProductType {
   id: string;
   price: number;
@@ -34,15 +24,14 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
   isInWishlist,
   isLoading,
 }) => {
-  /**
-   * Formats numeric price values using Persian locale.
-   */
-  const formatPrice = (price: number) => price.toLocaleString("fa-IR");
+  const formatPrice = (price: number) =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(price);
 
-  /**
-   * Calculates discount percentage when an original price exists
-   * and is higher than the current selling price.
-   */
   const discountPercent =
     product.originalPrice && product.originalPrice > product.price
       ? Math.round(
@@ -51,36 +40,31 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
       : 0;
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 space-y-4">
+    <div className="rounded-2xl border border-gray-100 dark:border-white/10 bg-white dark:bg-[#1c1c22] p-5 sm:p-6 space-y-5">
       {/* Pricing Section */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-gray-400">Final Price</span>
-
-          {discountPercent > 0 && (
-            <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-              {discountPercent}%
+      <div className="space-y-2">
+        {discountPercent > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-sm">
+              -{discountPercent}% OFF
             </span>
-          )}
-        </div>
+            {product.originalPrice && (
+              <span className="text-gray-400 line-through text-sm">
+                {formatPrice(product.originalPrice)}
+              </span>
+            )}
+          </div>
+        )}
 
-        <div className="flex items-baseline gap-2 justify-end">
-          {discountPercent > 0 && product.originalPrice && (
-            <span className="text-red-400 line-through text-sm">
-              {formatPrice(product.originalPrice)}
-            </span>
-          )}
-
-          <span className="text-2xl font-extrabold text-gray-900">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white tracking-tight">
             {formatPrice(product.price)}
           </span>
-
-          <span className="text-xs text-gray-400">Toman</span>
         </div>
       </div>
 
       {/* Divider */}
-      <div className="h-px bg-gray-100" />
+      <div className="h-px bg-gradient-to-r from-transparent via-gray-200 dark:via-white/10 to-transparent" />
 
       {/* Add To Cart */}
       <Button
@@ -92,7 +76,7 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
         loading={isLoading}
         iconName="ShoppingCart"
         iconPosition="right"
-        className="!rounded-xl !py-3 !font-bold"
+        className="!rounded-xl !py-3.5 !font-bold !text-sm sm:!text-base"
       >
         {product.stock === 0 ? "Out of Stock" : "Add to Cart"}
       </Button>
@@ -103,25 +87,25 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
         disabled={isLoading}
         className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all border ${
           isInWishlist
-            ? "bg-pink-50 text-pink-600 border-pink-200"
-            : "bg-white text-gray-600 border-gray-200 hover:border-gray-300"
+            ? "bg-pink-50 dark:bg-pink-900/20 text-pink-600 dark:text-pink-400 border-pink-200 dark:border-pink-900/30"
+            : "bg-gray-50 dark:bg-white/5 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
         }`}
       >
-        <Icon name="Heart" size={16} />
+        <Icon name="Heart" size={16} className={isInWishlist ? "fill-current" : ""} />
         <span>
           {isInWishlist ? "Remove from Wishlist" : "Add to Wishlist"}
         </span>
       </button>
 
-      {/* Stock Status Indicator */}
+      {/* Stock Status */}
       <div className="flex items-center justify-center gap-2 text-xs">
         <span
           className={`w-1.5 h-1.5 rounded-full ${
             product.stock > 0 ? "bg-emerald-500" : "bg-red-500"
-          } animate-pulse`}
+          } ${product.stock > 0 ? "animate-pulse" : ""}`}
         />
         <span
-          className={product.stock > 0 ? "text-emerald-600" : "text-red-600"}
+          className={product.stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}
         >
           {product.stock > 0
             ? `${product.stock} items available`

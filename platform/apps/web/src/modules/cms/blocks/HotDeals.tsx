@@ -1,5 +1,3 @@
-'use client';
-
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -57,14 +55,15 @@ interface HotDealsProps {
 const SectionLogo = () => (
   <div className="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 relative">
     {/* Ensure the logo file exists inside /public/images/logo.png */}
-    <Image
-      src="/images/logo.png"
-      alt="Hot Deals"
-      fill
-      priority
-      sizes="40px"
-      className="object-contain"
-    />
+          <Image
+            src="/images/logo.png"
+            alt="Hot Deals"
+            fill
+            priority
+            fetchPriority="low"
+            sizes="40px"
+            className="object-contain"
+          />
   </div>
 );
 
@@ -115,6 +114,8 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = React.memo(({ deal }) => {
             className="object-contain hover:scale-110 transition-transform duration-500"
             fill
             sizes="96px"
+            loading="lazy"
+            fetchPriority="low"
             placeholder="blur"
             blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
           />

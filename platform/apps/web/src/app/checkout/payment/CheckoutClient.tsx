@@ -3,7 +3,6 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import Button from '@/shared/ui/Button';
 import PhoneVerificationForm from '@/app/checkout/payment/PhoneVerificationForm';
 import { CartData, AddressData } from '@/shared/types';
@@ -12,9 +11,6 @@ import { useAuth } from '@/core/providers/AuthContext';
 import Icon from '@/shared/ui/AppIcon';
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { Progress } from '@/shared/ui/Progress';
-
-// Lazy load Confetti - only loads when needed (on success)
-const Confetti = dynamic(() => import('react-confetti'), { ssr: false });
 
 // --- Utility Functions ---
 
@@ -437,7 +433,6 @@ const CheckoutClient: React.FC = () => {
   const [deliveryUpdating, setDeliveryUpdating] = useState(false);
   const [addressUpdating, setAddressUpdating] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
-  const [showConfetti, setShowConfetti] = useState(false);
 
   const fetchCart = useCallback(async () => {
     setLoading(true);
@@ -581,7 +576,6 @@ const CheckoutClient: React.FC = () => {
       if (result.errors?.length > 0) {
         throw new Error(result.errors[0].message);
       }
-      setShowConfetti(true);
       setTimeout(() => {
         alert('Your order has been successfully placed! Thank you for your purchase.');
         router.push('/order-success');
@@ -640,8 +634,6 @@ const CheckoutClient: React.FC = () => {
 
   return (
     <div className="bg-white dark:bg-[#101015] min-h-screen relative pb-20 transition-colors duration-300">
-      {showConfetti && <Confetti width={window.innerWidth} height={window.innerHeight} recycle={false} />}
-      
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-4">
         <div className="text-center mb-8 mt-20">
           <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">

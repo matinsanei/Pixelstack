@@ -65,20 +65,42 @@ const PromoCard: React.FC<{
   const alt = media?.alternativeText || card.title || "Image";
   const aspect = variant === "side" ? "aspect-square" : "aspect-[4/3]";
 
+  const [isVisible, setIsVisible] = React.useState(false);
+  const itemRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const el = itemRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px', threshold: 0 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <Link
       href={card.link || "#"}
       className={`group relative overflow-hidden rounded-2xl bg-gray-100 dark:bg-neutral-900 ring-1 ring-gray-200 dark:ring-neutral-800 shadow-sm hover:shadow-lg transition-all duration-300 ${aspect}`}
     >
-      <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          className={`object-cover`}
-          sizes="(max-width: 1024px) 50vw, 25vw"
-          style={imgStyle}
-        />
+      <div ref={itemRef} className="absolute inset-0">
+        {isVisible && (
+          <Image
+            src={src}
+            alt={alt}
+            fill
+            className={`object-cover`}
+            sizes="(max-width: 1024px) 50vw, 25vw"
+            fetchPriority="low"
+            style={imgStyle}
+          />
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
       </div>
       <div className="relative h-full flex flex-col justify-between p-4 sm:p-5">
@@ -115,7 +137,7 @@ const MainHeroPanel: React.FC<{
   image?: MediaObject[] | MediaObject | null;
 }> = React.memo(({ title, subtitle, buttonText, buttonLink, image }) => {
   const media = extractMedia(image);
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'large' });
+  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'medium' });
   const alt = media?.alternativeText || title;
 
   return (
@@ -126,6 +148,7 @@ const MainHeroPanel: React.FC<{
           alt={alt}
           fill
           priority
+          fetchPriority="high"
           className={`object-cover`}
           sizes="(max-width: 1024px) 100vw, 66vw"
           style={imgStyle}

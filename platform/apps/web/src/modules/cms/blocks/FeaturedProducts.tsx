@@ -106,6 +106,7 @@ const ProductCard: React.FC<{
           fill
           sizes="(max-width: 640px) 160px, (max-width: 768px) 180px, 240px"
           className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-105`}
+          fetchPriority="low"
           style={imgStyle}
         />
       </div>

@@ -47,15 +47,16 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   return (
     <div className="relative h-96 bg-gray-200">
       <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
-        <Image
-          src={src}
-          alt={title}
-          className={`object-cover transition-all duration-700`}
-          fill
-          sizes="100vw"
-          priority
-          style={imgStyle}
-        />
+          <Image
+            src={src}
+            alt={title}
+            className={`object-cover transition-all duration-700`}
+            fill
+            sizes="100vw"
+            priority
+            fetchPriority="high"
+            style={imgStyle}
+          />
       </div>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 p-4 text-center text-white">

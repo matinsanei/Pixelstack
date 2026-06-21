@@ -42,6 +42,7 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
               className={`object-cover rounded-2xl transition-all duration-700`}
               fill
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              fetchPriority="low"
               style={imgStyle}
             />
           </div>

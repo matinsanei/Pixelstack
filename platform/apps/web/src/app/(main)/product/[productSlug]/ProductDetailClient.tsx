@@ -105,7 +105,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ initialProduc
   if (!initialProduct || !productSlug) return <ProductNotFound />;
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300 pt-10">
+    <div className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300 pt-16 md:pt-10">
       <Head>
         <title>{productInfoForDisplay?.name || initialProduct.name} | PixelStack</title>
         <meta name="description" content={initialProduct.seoDescription || initialProduct.description} />

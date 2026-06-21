@@ -110,9 +110,37 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   
   // ===========================================================================
-  // OPTIMIZATION
+  // OPTIMIZATION - WEBPACK CHUNK SPLITTING
   // ===========================================================================
-  
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.optimization = {
+        ...config.optimization,
+        splitChunks: {
+          chunks: 'all',
+          cacheGroups: {
+            default: false,
+            vendors: false,
+            // Vendor libs
+            vendor: {
+              filename: 'chunks/vendor-[hash].js',
+              test: /node_modules/,
+              priority: 10,
+              reuseExistingChunk: true,
+            },
+            // Shared code between chunks
+            common: {
+              minChunks: 2,
+              priority: 5,
+              reuseExistingChunk: true,
+            },
+          },
+        },
+      };
+    }
+    return config;
+  },
+
   // ===========================================================================
   // TURBOPACK CONFIG
   // ===========================================================================

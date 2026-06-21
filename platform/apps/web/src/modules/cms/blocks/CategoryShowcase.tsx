@@ -1,7 +1,6 @@
 'use client';
 
 import React, { memo, useRef, useState, useCallback, useEffect } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -116,21 +115,44 @@ const CategoryShowcaseItem = memo(({
   imageUrl: string;
   altText: string;
 }) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const itemRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = itemRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px', threshold: 0 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <Link
       href={category.link || '/'}
       aria-label={`مشاهده دسته‌بندی ${category.title}`}
       className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 rounded-lg"
     >
-      <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg">
-        <Image
-          src={imageUrl}
-          alt={altText}
-          fill
-          sizes="128px"
-          className="object-cover transition-all duration-700 group-hover:scale-110"
-          loading="lazy"
-        />
+      <div ref={itemRef} className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg">
+        {isVisible && (
+          <img
+            src={imageUrl}
+            alt={altText}
+            loading="lazy"
+            decoding="async"
+            fetchPriority="low"
+            className="absolute inset-0 w-full h-full object-cover transition-all duration-700 group-hover:scale-110"
+          />
+        )}
       </div>
       {category.title && (
         <div className="mt-2">

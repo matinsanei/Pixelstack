@@ -36,6 +36,7 @@ const StaticHero: React.FC<StaticHeroProps> = ({ title, subtitle, main_image, li
           alt={main_image.alternativeText || title}
           fill
           priority
+          fetchPriority="high"
           className={`object-cover rounded-3xl transition-all duration-700`}
           style={imgStyle}
           sizes="100vw"

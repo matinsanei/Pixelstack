@@ -308,10 +308,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           )}
 
 {/* Toolbar */}
-<div className="relative z-30 flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-2 sm:p-3 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg max-w-full overflow-hidden">
+<div className="relative z-30 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-2 sm:p-3 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg max-w-full">
   
   {/* ========== LEFT SIDE ========== */}
-  <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 min-w-0">
+  <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0 min-w-0">
     {/* Filter Button – icon only on mobile, text on desktop */}
     <Button
       variant="outline"
@@ -330,22 +330,22 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       )}
     </Button>
 
-    {/* Product count – always inline with filter */}
-    <div className="text-xs sm:text-sm font-semibold text-gray-300 light:text-gray-700 whitespace-nowrap flex-shrink-0">
+    {/* Product count */}
+    <div className="text-[11px] sm:text-sm font-semibold text-gray-300 light:text-gray-700 whitespace-nowrap flex-shrink-0">
       {isFetching && !products.length ? (
-        <span className="flex items-center gap-1.5">
-          <Icon name="LoaderCircle" className="animate-spin" size={14} />
-          <span className="hidden sm:inline">Loading...</span>
+        <span className="flex items-center gap-1">
+          <Icon name="LoaderCircle" className="animate-spin" size={12} />
           <span className="sm:hidden">...</span>
+          <span className="hidden sm:inline">Loading...</span>
         </span>
       ) : (
         <span className="flex items-baseline gap-1">
-          <span className="text-purple-400 text-base sm:text-lg font-black leading-none">
+          <span className="text-purple-400 text-sm sm:text-lg font-black leading-none">
             {new Intl.NumberFormat('en-US').format(products.length)}
           </span>
           <span className="text-gray-400 light:text-gray-500 text-[10px] sm:text-sm whitespace-nowrap leading-none">
             <span className="hidden sm:inline">products found</span>
-            <span className="sm:hidden">found</span>
+            <span className="sm:hidden">items</span>
           </span>
         </span>
       )}
@@ -353,7 +353,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   </div>
 
   {/* ========== RIGHT SIDE ========== */}
-  <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
+  <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
     <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
 
     {/* Grid/List Toggle – desktop only */}

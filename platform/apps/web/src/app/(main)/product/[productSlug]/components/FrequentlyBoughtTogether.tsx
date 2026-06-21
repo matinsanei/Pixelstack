@@ -73,20 +73,20 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
 
       <section className="py-10 w-full overflow-hidden bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Section Header with Purple Enterprise Accent */}
-          <div className="flex items-center justify-between mb-6 md:mb-8">
-            <div className="flex items-center gap-3">
-              <div className="w-1 h-7 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full" />
-              <h2 className="text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6]">
+          {/* Section Header */}
+          <div className="flex items-center justify-between gap-3 mb-6 md:mb-8">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="w-1 h-6 sm:h-7 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
+              <h2 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6] truncate">
                 Frequently Bought Together
               </h2>
-              <span className="text-[11px] font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 rounded-full">
+              <span className="hidden sm:inline text-[11px] font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 rounded-full flex-shrink-0">
                 Bundle & Save
               </span>
             </div>
 
-            {/* Carousel Buttons */}
-            <div className="flex items-center gap-2">
+            {/* Carousel Buttons – hidden on mobile, use swipe */}
+            <div className="hidden sm:flex items-center gap-2 flex-shrink-0">
               <button
                 onClick={scrollPrev}
                 className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#141419] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-purple-300 dark:hover:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10 hover:text-purple-600 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 active:scale-95 shadow-sm"

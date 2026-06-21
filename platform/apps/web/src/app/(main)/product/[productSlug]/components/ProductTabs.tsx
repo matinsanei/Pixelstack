@@ -75,11 +75,11 @@ const renderEditorJSContent = (raw: any): string => {
   }
 };
 
-// Tabs configuration
+// Tabs configuration — Reviews first for better UX
 const tabs = [
-  { id: "description", name: "Description", icon: "FileText" },
-  { id: "specifications", name: "Specifications", icon: "List" },
   { id: "reviews", name: "Reviews", icon: "MessageSquare" },
+  { id: "description", name: "Description", icon: "FileText" },
+  { id: "specifications", name: "Specs", icon: "List" },
   { id: "shipping", name: "Shipping", icon: "Truck" },
 ] as const;
 
@@ -112,7 +112,7 @@ const TabContent: React.FC<{ tabId: string; product: ProductTabsProductType }> =
 
       return (
         <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-white/10">
-          <table className="w-full text-sm md:text-base">
+          <table className="w-full text-xs sm:text-sm md:text-base">
             <tbody>
               {product.specifications.map((spec, i) => (
                 <tr
@@ -123,10 +123,10 @@ const TabContent: React.FC<{ tabId: string; product: ProductTabsProductType }> =
                       : "bg-white dark:bg-transparent"
                   }
                 >
-                  <td className="px-5 py-3 font-semibold text-gray-800 dark:text-[#E6E6E6] w-1/3 border-l border-gray-200 dark:border-white/10">
+                  <td className="px-3 sm:px-5 py-2.5 sm:py-3 font-semibold text-gray-800 dark:text-[#E6E6E6] w-2/5 sm:w-1/3 border-l border-gray-200 dark:border-white/10">
                     {spec.label}
                   </td>
-                  <td className="px-5 py-3 text-gray-600 dark:text-[#BDBDBD]">
+                  <td className="px-3 sm:px-5 py-2.5 sm:py-3 text-gray-600 dark:text-[#BDBDBD]">
                     {spec.value}
                   </td>
                 </tr>
@@ -204,7 +204,7 @@ const TabContent: React.FC<{ tabId: string; product: ProductTabsProductType }> =
 };
 
 const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
-  const [activeTab, setActiveTab] = useState<string>("description");
+  const [activeTab, setActiveTab] = useState<string>("reviews");
 
   if (!product) {
     return (
@@ -218,18 +218,18 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
     <div className="w-full">
       {/* Tab Header */}
       <div className="border-b border-gray-200 dark:border-white/10">
-        <div className="flex gap-1 overflow-x-auto scrollbar-hide">
+        <div className="flex gap-0.5 sm:gap-1 overflow-x-auto scrollbar-hide">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-6 py-4 text-sm md:text-base font-medium whitespace-nowrap border-b-2 transition-all duration-200 ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-base font-medium whitespace-nowrap border-b-2 transition-all duration-200 ${
                 activeTab === tab.id
                   ? "border-purple-600 dark:border-[#C084FC] text-purple-700 dark:text-[#C084FC]"
                   : "border-transparent text-gray-500 dark:text-[#9CA3AF] hover:text-gray-700 dark:hover:text-[#BDBDBD] hover:border-gray-300 dark:hover:border-white/20"
               }`}
             >
-              <Icon name={tab.icon} size={16} className="transition-colors" />
+              <Icon name={tab.icon} size={14} className="hidden sm:block transition-colors" />
               <span>{tab.name}</span>
             </button>
           ))}

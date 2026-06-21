@@ -1,113 +1,61 @@
 // ============================================================================
-// ENTERPRISE EDGE PROXY (Next.js 16)
-// High‑performance request boundary
+// ENTERPRISE EDGE PROXY (Optimized for Performance)
 // ============================================================================
 
-import { NextResponse } from 'next/server'
-import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 // ------------------------------
 // CONFIGURATION
 // ------------------------------
 
-const API_PREFIX = '/api/'
+const API_PREFIX = '/api/';
 
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
   'http://pixelstack.cloud',
   'https://pixelstack.cloud',
-]
+];
 
-const EXTRA_ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN
+const EXTRA_ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
 
-const RATE_LIMIT_WINDOW = 60
-const RATE_LIMIT_MAX = 100
-
-const MAX_REQUEST_SIZE_BYTES = 1_048_576
-
-const WAF_BLOCKED_PATHS = [
-  '/wp-admin',
-  '/phpmyadmin',
-  '/.env',
-  '/.git',
-]
-
-const BOT_USER_AGENTS = [
-  /bot/i,
-  /spider/i,
-  /curl/i,
-  /wget/i,
-  /python-requests/i,
-]
+const WAF_BLOCKED_PATHS = ['/wp-admin', '/phpmyadmin', '/.env', '/.git'];
 
 // ------------------------------
-// HELPERS
+// HELPERS (Lightweight)
 // ------------------------------
 
 function getClientIP(req: NextRequest): string {
-  const h = req.headers
   return (
-    h.get('cf-connecting-ip') ||
-    h.get('x-real-ip') ||
-    h.get('x-forwarded-for')?.split(',')[0].trim() ||
+    req.headers.get('cf-connecting-ip') ||
+    req.headers.get('x-real-ip') ||
+    req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
     'unknown'
-  )
+  );
 }
 
 function isAllowedOrigin(origin: string | null): boolean {
-  if (!origin) return false
-
-  if (ALLOWED_ORIGINS.includes(origin)) return true
-
-  if (EXTRA_ALLOWED_ORIGIN && origin === EXTRA_ALLOWED_ORIGIN) return true
-
-  return false
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  if (EXTRA_ALLOWED_ORIGIN && origin === EXTRA_ALLOWED_ORIGIN) return true;
+  return false;
 }
 
 function generateRequestId(): string {
   try {
-    return crypto.randomUUID()
+    return crypto.randomUUID();
   } catch {
-    return Math.random().toString(36).slice(2, 12)
+    return Math.random().toString(36).slice(2, 12);
   }
 }
+
+// ✅ لاگ فقط در حالت development (نه production)
+const isDev = process.env.NODE_ENV === 'development';
 
 function logRequest(data: object) {
-  console.log(JSON.stringify(data))
-}
-
-function isBot(userAgent: string | null): boolean {
-  if (!userAgent) return false
-  return BOT_USER_AGENTS.some((regex) => regex.test(userAgent))
-}
-
-// ------------------------------
-// RATE LIMIT (memory)
-// ------------------------------
-
-const rateLimiterStore: Map<string, { count: number; windowStart: number }> = new Map()
-
-function checkRateLimit(ip: string): boolean {
-
-  const now = Date.now()
-  const record = rateLimiterStore.get(ip)
-
-  if (!record) {
-    rateLimiterStore.set(ip, { count: 1, windowStart: now })
-    return true
+  if (isDev) {
+    console.log(JSON.stringify(data));
   }
-
-  if (now - record.windowStart > RATE_LIMIT_WINDOW * 1000) {
-    rateLimiterStore.set(ip, { count: 1, windowStart: now })
-    return true
-  }
-
-  if (record.count >= RATE_LIMIT_MAX) {
-    return false
-  }
-
-  record.count += 1
-  return true
 }
 
 // ------------------------------
@@ -115,223 +63,142 @@ function checkRateLimit(ip: string): boolean {
 // ------------------------------
 
 export async function proxy(request: NextRequest) {
-
-  const start = performance.now()
-  const requestId = generateRequestId()
-
-  const { pathname } = request.nextUrl
-  const method = request.method
-  const ip = getClientIP(request)
-  const origin = request.headers.get('origin')
-  const userAgent = request.headers.get('user-agent')
+  const start = performance.now();
+  const requestId = generateRequestId();
+  const { pathname } = request.nextUrl;
+  const method = request.method;
+  const ip = getClientIP(request);
+  const origin = request.headers.get('origin');
 
   // ------------------------------
-  // WAF
+  // WAF (سبک و سریع)
   // ------------------------------
-
   for (const blockedPath of WAF_BLOCKED_PATHS) {
-
     if (pathname.startsWith(blockedPath)) {
-
-      logRequest({
-        type: 'waf_block',
-        requestId,
-        ip,
-        path: pathname,
-      })
-
-      return new NextResponse('Forbidden', { status: 403 })
-
+      logRequest({ type: 'waf_block', requestId, ip, path: pathname });
+      return new NextResponse('Forbidden', { status: 403 });
     }
-
   }
 
   // ------------------------------
-  // Payload size
+  // Payload size (فقط درخواست‌های سنگین)
   // ------------------------------
-
   if (['POST', 'PUT', 'PATCH'].includes(method)) {
-
-    const contentLength = request.headers.get('content-length')
-
-    if (contentLength && Number(contentLength) > MAX_REQUEST_SIZE_BYTES) {
-
-      return new NextResponse('Payload Too Large', { status: 413 })
-
+    const contentLength = request.headers.get('content-length');
+    if (contentLength && Number(contentLength) > 1_048_576) {
+      return new NextResponse('Payload Too Large', { status: 413 });
     }
-
   }
 
   // ------------------------------
-  // Rate limit
+  // پاسخ اصلی
   // ------------------------------
-
-  if (!checkRateLimit(ip)) {
-
-    return new NextResponse('Too Many Requests', { status: 429 })
-
-  }
+  const response = NextResponse.next();
 
   // ------------------------------
-  // Bot detection
+  // Request ID
   // ------------------------------
-
-  if (isBot(userAgent)) {
-
-    return new NextResponse('Forbidden - Bot', { status: 403 })
-
-  }
-
-  const response = NextResponse.next()
+  response.headers.set('x-request-id', requestId);
+  response.headers.set('x-forwarded-for', ip);
 
   // ------------------------------
-  // Request headers
+  // Security Headers (فشرده‌تر)
   // ------------------------------
+  response.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.headers.set('X-DNS-Prefetch-Control', 'on');
 
-  response.headers.set('x-request-id', requestId)
-  response.headers.set('x-forwarded-for', ip)
-
-  // ------------------------------
-  // Security headers
-  // ------------------------------
-
-  response.headers.set('X-Frame-Options', 'SAMEORIGIN')
-  response.headers.set('X-Content-Type-Options', 'nosniff')
-  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
-
-  response.headers.set('X-DNS-Prefetch-Control', 'on')
-
-  const isHTTPS = request.nextUrl.protocol === 'https:'
-
-  if (isHTTPS) {
-
+  // HSTS (فقط HTTPS)
+  if (request.nextUrl.protocol === 'https:') {
     response.headers.set(
       'Strict-Transport-Security',
       'max-age=63072000; includeSubDomains; preload'
-    )
-
-    response.headers.set(
-      'Cross-Origin-Opener-Policy',
-      'same-origin'
-    )
-
+    );
+    response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   }
 
+  // ✅ CSP فشرده‌تر (یک خط)
   response.headers.set(
     'Content-Security-Policy',
-    [
-      "default-src 'self'",
-      "img-src 'self' data: https: http: *.pixelstack.cloud;",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-      "style-src 'self' 'unsafe-inline'",
-      "font-src 'self' data:",
-      "connect-src 'self' https: http:",
-      "frame-ancestors 'self'",
-      "base-uri 'self'",
-    ].join('; ')
-  )
+    "default-src 'self'; img-src 'self' data: https: http: *.pixelstack.cloud; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self'; base-uri 'self'"
+  );
 
   response.headers.set(
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=()'
-  )
+  );
 
   // ------------------------------
-  // CORS
+  // CORS (فقط برای API)
   // ------------------------------
-
   if (pathname.startsWith(API_PREFIX)) {
-
     if (isAllowedOrigin(origin)) {
-
-      response.headers.set('Access-Control-Allow-Origin', origin!)
-      response.headers.set('Access-Control-Allow-Credentials', 'true')
-
+      response.headers.set('Access-Control-Allow-Origin', origin!);
+      response.headers.set('Access-Control-Allow-Credentials', 'true');
     }
-
     response.headers.set(
       'Access-Control-Allow-Methods',
       'GET, POST, PUT, PATCH, DELETE, OPTIONS'
-    )
-
+    );
     response.headers.set(
       'Access-Control-Allow-Headers',
       'Content-Type, Authorization, x-device-id, x-request-id'
-    )
-
-    response.headers.set('Vary', 'Origin')
+    );
+    response.headers.set('Vary', 'Origin');
 
     if (method === 'OPTIONS') {
-
       return new NextResponse(null, {
         status: 204,
         headers: response.headers,
-      })
-
+      });
     }
-
   }
 
   // ------------------------------
-  // Cache
+  // Cache (بهینه)
   // ------------------------------
-
   if (pathname.match(/\.(jpg|jpeg|png|webp|avif|svg|ico|woff|woff2)$/)) {
-
-    response.headers.set(
-      'Cache-Control',
-      'public, max-age=31536000, immutable'
-    )
-
+    response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   }
 
   if (pathname === '/') {
-
     response.headers.set(
       'Cache-Control',
       'public, s-maxage=60, stale-while-revalidate=300'
-    )
-
+    );
   }
 
   // ------------------------------
-  // Logging
+  // Logging (فقط در dev)
   // ------------------------------
-
   logRequest({
     type: 'edge_request',
     requestId,
     ip,
     method,
     path: pathname,
-    ua: userAgent,
-  })
+  });
 
-  const duration = performance.now() - start
+  const duration = performance.now() - start;
+  response.headers.set('Server-Timing', `edge;dur=${duration.toFixed(1)}`);
 
-  response.headers.set(
-    'Server-Timing',
-    `edge;dur=${duration.toFixed(1)}`
-  )
-
-  return response
+  return response;
 }
 
 // ------------------------------
-// MATCHER (CRITICAL)
+// MATCHER (بهینه‌شده - فقط مسیرهای ضروری)
 // ------------------------------
-
 export const config = {
   matcher: [
     /*
-     * Match all request paths except for:
-     * - API routes are handled by their own logic
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * - health (Varnish health check endpoint)
-     * - Other static assets in /public
+     * ✅ فقط مسیرهایی که واقعاً نیاز به Middleware دارند:
+     * - صفحات اصلی (برای کش و هدرها)
+     * - API (برای CORS)
+     * - ❌ حذف فایل‌های استاتیک و تصاویر (برای کاهش بار)
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|health|robots.txt|sitemap.xml|manifest.json|public).*)',
+    '/',
+    '/api/:path*',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.json|public|health).*)',
   ],
 };

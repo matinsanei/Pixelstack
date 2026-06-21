@@ -43,15 +43,18 @@ const SortDropdown: React.FC<SortDropdownProps> = ({ currentSort, onSortChange }
     <div className="relative z-20" ref={dropdownRef}>  {/* ← Increased z-index to avoid being under cards */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-[#18181f] border border-gray-200 dark:border-white/10 rounded-xl hover:border-purple-400/50 dark:hover:border-purple-400/50 hover:shadow-lg transition-all duration-200 min-w-[200px] group backdrop-blur-sm"
+        className="flex items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 sm:py-2.5 bg-white dark:bg-[#18181f] border border-gray-200 dark:border-white/10 rounded-xl hover:border-purple-400/50 dark:hover:border-purple-400/50 hover:shadow-lg transition-all duration-200 min-w-0 sm:min-w-[200px] group backdrop-blur-sm"
         aria-label={`Sort by ${currentOption.label}`}
         aria-expanded={isOpen}
       >
         <div className="p-1.5 bg-purple-50 dark:bg-purple-900/30 rounded-lg group-hover:bg-purple-100 dark:group-hover:bg-purple-800/50 transition-colors">
           <Icon name={currentOption.icon} size={16} className="text-purple-600 dark:text-purple-400" />
         </div>
-        <span className="flex-1 text-left text-sm font-bold text-gray-800 dark:text-[#E6E6E6]">
+        <span className="hidden sm:flex flex-1 text-left text-sm font-bold text-gray-800 dark:text-[#E6E6E6]">
           {currentOption.label}
+        </span>
+        <span className="sm:hidden flex-1 text-left text-xs font-bold text-gray-800 dark:text-[#E6E6E6]">
+          {currentOption.label.split(':')[0] || currentOption.label}
         </span>
         <Icon 
           name="ChevronDown" 

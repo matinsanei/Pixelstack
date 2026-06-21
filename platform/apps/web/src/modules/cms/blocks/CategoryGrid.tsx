@@ -2,7 +2,6 @@
 
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { FiArrowRight, FiGrid } from "react-icons/fi";
 import clsx from "clsx";
 import useEmblaCarousel from "embla-carousel-react";
@@ -87,21 +86,40 @@ const CategoryCard = memo(
       }
     }, [upgradeTrigger, forceUpgrade]);
 
+    const [isVisible, setIsVisible] = useState(false);
+    const itemRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+      const el = itemRef.current;
+      if (!el) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            setIsVisible(true);
+            observer.disconnect();
+          }
+        },
+        { rootMargin: '200px', threshold: 0 }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, []);
+
     return (
       <div className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[160px] sm:w-[180px] md:w-[240px]" : "w-full")}>
         <Link href={item.link || "#"} className="block focus:outline-none">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-gray-200 dark:ring-neutral-800 group-hover:ring-2 group-hover:ring-indigo-500/60 shadow-sm group-hover:shadow-xl transition-all duration-300 bg-gray-100 dark:bg-neutral-900">
-            <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
-              <Image
+          <div ref={itemRef} className="relative aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-gray-200 dark:ring-neutral-800 group-hover:ring-2 group-hover:ring-indigo-500/60 shadow-sm group-hover:shadow-xl transition-all duration-300 bg-gray-100 dark:bg-neutral-900">
+            {isVisible && (
+              <img
                 src={src}
                 alt={item.label}
-                fill
-                className={`object-cover`}
-                sizes="(max-width:640px) 160px, (max-width:768px) 180px, 240px"
+                loading="lazy"
+                decoding="async"
+                fetchPriority="low"
                 draggable={false}
-                style={imgStyle}
+                className="w-full h-full object-cover"
               />
-            </div>
+            )}
             <div className="absolute inset-0 rounded-2xl ring-2 ring-transparent group-hover:ring-indigo-500/40 transition-all duration-300 pointer-events-none" />
           </div>
 
