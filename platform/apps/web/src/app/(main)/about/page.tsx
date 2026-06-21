@@ -27,17 +27,17 @@ export default function AboutEnterprise() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // محاسبه پارالاکس لایه‌ها به صورت کاملاً بومی و عملکردی
-  // هیرو فیدوت میشه و بالا میره
+  // Parallax calculations — native scroll-driven, GPU-free
+  // Hero fades and moves up
   const heroY = Math.min(scrollY * 0.3, 150);
   const heroOpacity = Math.max(1 - scrollY / 400, 0);
 
-  // بخش مانیفست با اسکرول فعال میشه
+  // Manifesto section fades in on scroll
   const manifestoProgress = Math.max(0, Math.min((scrollY - 200) / 400, 1));
   const manifestoY = 80 - manifestoProgress * 80;
   const manifestoOpacity = manifestoProgress;
 
-  // کارت‌های توپولوژی لایه‌ها با سرعت‌های مختلف حرکت میکنن (3D Depth Effect)
+  // Topology cards move at different speeds (3D Depth Effect)
   const topologyTrigger = Math.max(0, scrollY - 600);
   const topoY1 = Math.max(-40, 60 - topologyTrigger * 0.08);
   const topoY2 = Math.max(-70, 90 - topologyTrigger * 0.12);
@@ -46,7 +46,7 @@ export default function AboutEnterprise() {
   return (
     <main ref={containerRef} className="relative min-h-[220vh] bg-[#050505] text-gray-200 font-mono selection:bg-purple-600 selection:text-white overflow-hidden">
       
-      {/* پترن گرید پس‌زمینه پایدار (CSS Pure) */}
+      {/* Persistent background grid pattern (Pure CSS) */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <div 
           className="absolute inset-0 opacity-[0.03]"
@@ -104,15 +104,15 @@ export default function AboutEnterprise() {
             </div>
             <div className="space-y-6 text-gray-400 text-sm leading-relaxed border-l-2 border-purple-600 pl-6 font-bold">
               <p>
-                صنعت نرم‌افزار فاز Build را به عنوان یک مشکل همیشگی پذیرفته بود؛ اما ما کل این فرضیه را رد کردیم. با طراحی ران‌تایم اختصاصی Artemis، پارادایم توسعه را از کامپایل استاتیک به تزریق داینامیک نودهای AST در لحظه اجرا تغییر دادیم.
+                The software industry accepted the build phase as an inherent tax. We rejected that premise entirely. By architecting the Artemis Runtime, we shifted the paradigm from static compilation to dynamic AST node injection at execution time.
               </p>
               <p className="text-gray-500 font-normal">
-                بروتالیسم در عملکرد یعنی: لود صفر میلی‌ثانیه‌ای، ایزولاسیون کامل ساختار کامپوننت‌ها و مقیاس‌پذیری انترپرایز بدون وابستگی به فریمورک‌های سنگین قدیمی.
+                Brutalist performance means: zero cold starts, complete structural component isolation, and enterprise scalability without legacy framework dependencies.
               </p>
             </div>
           </div>
           
-          {/* شبیه‌ساز ترمینال مکانیکی */}
+          {/* Terminal simulator */}
           <div className="relative bg-[#050505] border border-white/10 p-6 shadow-[0_0_40px_rgba(124,58,237,0.05)] backdrop-blur-md">
             <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-4">
               <div className="flex gap-2 text-xs text-gray-500">
@@ -145,7 +145,7 @@ export default function AboutEnterprise() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-10 pt-12">
             
-            {/* کارت اول: کامرس */}
+            {/* Card 1: Commerce */}
             <div 
               className="bg-[#0a0a0a] border border-white/10 p-8 hover:border-purple-500 transition-colors group"
               style={{ transform: `translateY(${topoY1}px)`, willChange: 'transform' }}
@@ -155,7 +155,7 @@ export default function AboutEnterprise() {
               <p className="text-xs text-gray-400 leading-relaxed font-bold">Edge-native transaction engines decoupled from the visual layer. Absolute logic separation.</p>
             </div>
 
-            {/* کارت دوم: دپلویمنت (لایه میانی با سرعت حرکتی متفاوت) */}
+            {/* Card 2: Deployment (mid-layer with different motion speed) */}
             <div 
               className="bg-[#0a0a0a] border border-white/10 p-8 hover:border-purple-500 transition-colors group md:-mt-6"
               style={{ transform: `translateY(${topoY2}px)`, willChange: 'transform' }}
@@ -165,7 +165,7 @@ export default function AboutEnterprise() {
               <p className="text-xs text-gray-400 leading-relaxed font-bold">Orchestrated multi-tenant scaling without manual provisioning. Infinite horizontal power.</p>
             </div>
 
-            {/* کارت سوم: هوش مصنوعی */}
+            {/* Card 3: AI */}
             <div 
               className="bg-[#0a0a0a] border border-white/10 p-8 hover:border-purple-500 transition-colors group"
               style={{ transform: `translateY(${topoY3}px)`, willChange: 'transform' }}
