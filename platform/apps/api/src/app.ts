@@ -14,6 +14,7 @@ import {
   refreshRateLimit,
   blockMiddleware,
   searchRateLimit,
+  browsingRateLimit,
 } from './middleware/rate-limiter.middleware.js';
 import { performanceMiddleware } from './services/performance-monitor.service.js';
 
@@ -138,10 +139,10 @@ export const createApp = (): Express => {
   apiRouter.use('/sessions', sessionRoutes);
   apiRouter.use('/me', userRoutes);
 
-  // Public data routes
-  apiRouter.use('/layout', layoutRoutes);
-  apiRouter.use('/filters', filterRoutes);
-  apiRouter.use('/products', productRoutes);
+  // Public data routes (browsing-specific rate limit: 200 req/min)
+  apiRouter.use('/layout', browsingRateLimit.middleware(), layoutRoutes);
+  apiRouter.use('/filters', browsingRateLimit.middleware(), filterRoutes);
+  apiRouter.use('/products', browsingRateLimit.middleware(), productRoutes);
   apiRouter.use('/search', searchRateLimit.middleware(), searchRoutes);
   apiRouter.use('/reviews', reviewRoutes);
   apiRouter.use('/recommendations', recommendationRoutes);

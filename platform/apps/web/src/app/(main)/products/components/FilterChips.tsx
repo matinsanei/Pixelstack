@@ -71,35 +71,35 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
   };
 
   return (
-    <div className="bg-white dark:bg-[#141419]/80 backdrop-blur-md border border-gray-200 dark:border-white/10 rounded-xl shadow-sm dark:shadow-md mx-4 sm:mx-6 lg:mx-8 mb-6 py-3 px-4">
+    <div className="bg-white dark:bg-[#16161a] border border-gray-100 dark:border-white/[0.04] rounded-xl shadow-sm mb-4 py-2.5 px-4 mx-4 sm:mx-6 lg:mx-8">
       <div className="max-w-7xl mx-auto flex items-center gap-3 flex-wrap">
-        <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 whitespace-nowrap">
-          Active Filters
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 whitespace-nowrap">
+          Active
         </span>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {chips.map((chip) => (
             <div
               key={chip.id}
-              className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 px-3 py-1 rounded-full text-sm font-medium border border-purple-200 dark:border-purple-400/30"
+              className="flex items-center gap-1 bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 px-2.5 py-1 rounded-md text-xs font-medium border border-gray-200 dark:border-white/[0.06]"
             >
               <button
                 onClick={() => handleRemoveChip(chip)}
-                className="p-0.5 hover:bg-purple-100 dark:hover:bg-purple-500/20 rounded-full transition-colors"
+                className="p-0.5 hover:bg-gray-200 dark:hover:bg-white/10 rounded transition-colors"
                 aria-label={`Remove ${chip.label}`}
               >
-                <Icon name="X" size={12} />
+                <Icon name="X" size={11} />
               </button>
-              <span className="max-w-[200px] truncate">{chip.label}</span>
+              <span className="max-w-[180px] truncate">{chip.label}</span>
             </div>
           ))}
         </div>
 
         <button
           onClick={onClearAll}
-          className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium transition-colors ml-auto"
+          className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 font-medium transition-colors ml-auto"
         >
-          <Icon name="Trash2" size={14} />
+          <Icon name="X" size={12} />
           <span>Clear All</span>
         </button>
       </div>

@@ -62,6 +62,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const [isSidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [wishlistItems, setWishlistItems] = useState<string[]>([]);
   const [isClient, setIsClient] = useState(false);
+  const hasHydratedRef = useRef(false);
 
   useEffect(() => {
     setIsClient(true);
@@ -164,7 +165,12 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     setSort(newSort);
     setSearchQuery(newSearchQuery);
     setViewMode(newViewMode);
-    fetchProducts(newFilters, newSort, newSearchQuery, 1);
+
+    // Skip the first run — SSR already provided initialProducts
+    if (hasHydratedRef.current) {
+      fetchProducts(newFilters, newSort, newSearchQuery, 1);
+    }
+    hasHydratedRef.current = true;
   }, [searchParams, fetchProducts]);
 
   const updateQueryString = useCallback((key: string, value: string | string[] | null) => {
@@ -297,41 +303,39 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         <div className="relative min-w-0">
           {/* Loading Overlay */}
           {isFetching && !products.length && (
-            <div className="absolute inset-0 bg-black/60 dark:bg-black/60 light:bg-white/80 backdrop-blur-md flex flex-col items-center justify-center z-20 rounded-2xl animate-in fade-in duration-300">
+            <div className="absolute inset-0 bg-black/40 dark:bg-black/60 light:bg-white/80 backdrop-blur-md flex flex-col items-center justify-center z-20 rounded-2xl animate-in fade-in duration-300">
               <div className="relative">
-                <div className="absolute inset-0 bg-purple-500/30 blur-3xl rounded-full" />
-                <Icon name="LoaderCircle" className="relative animate-spin text-purple-400 mb-6" size={56} />
+                <div className="absolute inset-0 bg-gray-500/20 blur-3xl rounded-full" />
+                <Icon name="LoaderCircle" className="relative animate-spin text-gray-300 mb-6" size={48} />
               </div>
-              <p className="text-gray-100 dark:text-gray-100 light:text-gray-800 text-xl font-bold text-center px-4 mb-2">{currentFact}</p>
-              <p className="text-sm text-purple-300 dark:text-purple-300 light:text-purple-600 font-medium">Applying filters...</p>
+              <p className="text-gray-100 dark:text-gray-100 light:text-gray-800 text-lg font-semibold text-center px-4 mb-1">{currentFact}</p>
+              <p className="text-xs text-gray-400 dark:text-gray-400 light:text-gray-500 font-medium tracking-wide uppercase">Applying filters...</p>
             </div>
           )}
 
 {/* Toolbar */}
-<div className="relative z-30 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-[#141419]/80 dark:bg-[#141419]/80 light:bg-white/80 backdrop-blur-sm p-2 sm:p-3 rounded-xl border border-white/10 dark:border-white/10 light:border-gray-200 shadow-lg max-w-full">
+<div className="relative z-30 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
   
   {/* ========== LEFT SIDE ========== */}
   <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0 min-w-0">
-    {/* Filter Button – icon only on mobile, text on desktop */}
     <Button
       variant="outline"
       size="sm"
       onClick={() => setSidebarOpen(true)}
       iconName="Filter"
       iconPosition="right"
-      className="lg:hidden font-bold border-white/15 bg-white/5 hover:bg-white/10 text-white px-2 sm:px-3.5 h-8 sm:h-9 flex-shrink-0"
+      className="lg:hidden font-semibold border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 px-2 sm:px-3.5 h-8 sm:h-9 flex-shrink-0"
       aria-label="Open filters"
     >
       <span className="hidden sm:inline">Filters</span>
       {getActiveFiltersCount() > 0 && (
-        <span className="ml-1 sm:ml-2 bg-purple-500/20 text-purple-300 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
+        <span className="ml-1 sm:ml-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
           {getActiveFiltersCount()}
         </span>
       )}
     </Button>
 
-    {/* Product count */}
-    <div className="text-[11px] sm:text-sm font-semibold text-gray-300 light:text-gray-700 whitespace-nowrap flex-shrink-0">
+    <div className="text-[11px] sm:text-sm font-medium text-gray-400 dark:text-gray-500 whitespace-nowrap flex-shrink-0">
       {isFetching && !products.length ? (
         <span className="flex items-center gap-1">
           <Icon name="LoaderCircle" className="animate-spin" size={12} />
@@ -340,10 +344,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         </span>
       ) : (
         <span className="flex items-baseline gap-1">
-          <span className="text-purple-400 text-sm sm:text-lg font-black leading-none">
+          <span className="text-gray-900 dark:text-white text-sm sm:text-base font-bold leading-none">
             {new Intl.NumberFormat('en-US').format(products.length)}
           </span>
-          <span className="text-gray-400 light:text-gray-500 text-[10px] sm:text-sm whitespace-nowrap leading-none">
+          <span className="text-[10px] sm:text-sm whitespace-nowrap leading-none">
             <span className="hidden sm:inline">products found</span>
             <span className="sm:hidden">items</span>
           </span>
@@ -356,14 +360,13 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
     <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
 
-    {/* Grid/List Toggle – desktop only */}
-    <div className="hidden md:flex items-center gap-0.5 bg-white/5 dark:bg-white/5 light:bg-gray-100 p-1 rounded-xl">
+    <div className="hidden md:flex items-center gap-0.5 bg-gray-100 dark:bg-white/5 p-1 rounded-lg">
       <button
         onClick={() => handleViewModeChange('grid')}
-        className={`p-1.5 sm:p-2 rounded-lg transition-all duration-200 ${
+        className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
           viewMode === 'grid'
-            ? 'bg-purple-500/20 text-purple-400 shadow-sm'
-            : 'text-gray-400 hover:text-purple-400'
+            ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm'
+            : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
         }`}
         title="Grid View"
       >
@@ -371,10 +374,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       </button>
       <button
         onClick={() => handleViewModeChange('list')}
-        className={`p-1.5 sm:p-2 rounded-lg transition-all duration-200 ${
+        className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
           viewMode === 'list'
-            ? 'bg-purple-500/20 text-purple-400 shadow-sm'
-            : 'text-gray-400 hover:text-purple-400'
+            ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm'
+            : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
         }`}
         title="List View"
       >
@@ -399,9 +402,9 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           {/* Load More Indicator */}
           {isLoadingMore && (
             <div className="flex justify-center py-8">
-              <div className="flex flex-col items-center gap-3 bg-white/5 backdrop-blur-sm px-6 py-4 rounded-2xl border border-white/10">
-                <Icon name="LoaderCircle" className="animate-spin text-purple-400" size={32} />
-                <p className="text-sm font-medium text-gray-300">Loading more products...</p>
+              <div className="flex flex-col items-center gap-3 bg-gray-50 dark:bg-white/5 backdrop-blur-sm px-6 py-4 rounded-xl border border-gray-100 dark:border-white/[0.04]">
+                <Icon name="LoaderCircle" className="animate-spin text-gray-400 dark:text-gray-500" size={28} />
+                <p className="text-xs font-medium text-gray-400 dark:text-gray-500 tracking-wide uppercase">Loading more...</p>
               </div>
             </div>
           )}

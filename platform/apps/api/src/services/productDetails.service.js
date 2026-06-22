@@ -37,12 +37,18 @@ const transformFromView = (row) => {
   }));
 
   // تبدیل variants
-  const variants = variantsArray.map(v => ({
-    id: v.id,
-    name: v.name,
-    stock: v.quantity_available,
-    price: v.price ? parseFloat(v.price) : 0,
-  }));
+  const variants = variantsArray.map(v => {
+    let variantName = v.name;
+    if (!variantName || variantName.match(/^[A-Za-z0-9+/=]{20,}$/)) {
+      variantName = row.name;
+    }
+    return {
+      id: v.id,
+      name: variantName,
+      stock: v.quantity_available,
+      price: v.price ? parseFloat(v.price) : 0,
+    };
+  });
 
   // 🔧 استخراج sku معتبر (همیشه رشته)
   const sku = (variantsArray?.[0]?.sku && typeof variantsArray[0].sku === 'string')

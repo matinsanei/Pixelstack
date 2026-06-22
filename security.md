@@ -234,7 +234,38 @@ In the browser, `ArtemisRuntimeGuard` activates **before** the plugin runs:
 
 ---
 
-## 11. Current Status
+## 11. Security Audit (2026-06-23)
+
+A comprehensive security audit was conducted on the Custom API authentication and authorization layer.
+
+**Full report:** [`docs/security-audit-report.md`](docs/security-audit-report.md)
+
+### Summary
+
+| Severity | Count | Status |
+|----------|-------|--------|
+| CRITICAL | 4 | Open — Remediation planned |
+| HIGH | 2 | Open — Remediation planned |
+| MEDIUM | 2 | Open — Remediation planned |
+| LOW | 2 | Open — Remediation planned |
+| **Passed Tests** | **13** | **All passing** |
+
+### Critical Findings
+- **C1:** Hardcoded superuser password bypass (`config/index.ts`)
+- **C2:** Refresh token cookie missing `Secure` flag
+- **C3:** Registration activates accounts without email verification
+- **C4:** Race condition on concurrent registration (no mutex)
+
+### High Findings
+- **H1:** Timing attack enables email enumeration via login
+- **H2:** Superuser token `userId: "superuser"` causes DB query failure
+
+### Passed Tests
+SQL Injection, NoSQL Injection, JWT alg:none, XSS, Path Traversal, CORS, Security Headers, Rate Limiting, GraphQL Access Control, HTTP Method Tampering, Brute Force Protection — all **passing**.
+
+---
+
+## 12. Current Status
 
 | Component | Status |
 |-----------|--------|
@@ -252,7 +283,7 @@ In the browser, `ArtemisRuntimeGuard` activates **before** the plugin runs:
 
 ---
 
-## 12. Future Security Roadmap
+## 13. Future Security Roadmap
 
 - **mTLS** between internal services (e.g., custom‑api → postgres, custom‑api → redis).
 - **DDoS mitigation** via CDN (Cloudflare) or dedicated service.
@@ -262,5 +293,5 @@ In the browser, `ArtemisRuntimeGuard` activates **before** the plugin runs:
 
 ---
 
-*Last updated: 2026-06-08  
+*Last updated: 2026-06-23  
 Built with perseverance and zero budget by Matin Sanei.*

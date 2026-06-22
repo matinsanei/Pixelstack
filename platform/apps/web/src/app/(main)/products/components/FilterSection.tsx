@@ -16,19 +16,6 @@ interface FilterSectionProps {
   children?: React.ReactNode;
 }
 
-/**
- * FilterSection
- *
- * A reusable UI component responsible for rendering a single filter block
- * within the product filtering sidebar.
- *
- * Features:
- * - Displays a section title.
- * - Supports checkbox-based filters for array filter types.
- * - Supports custom content via `children` (for complex filters such as ranges).
- * - Displays optional item counts.
- * - Handles loading state by disabling interaction and reducing opacity.
- */
 const FilterSection: React.FC<FilterSectionProps> = ({
   title,
   isLoading,
@@ -38,15 +25,14 @@ const FilterSection: React.FC<FilterSectionProps> = ({
   onFilterToggle,
   children,
 }) => {
-  const sectionClasses = `border-b border-gray-200 dark:border-gray-700 pb-4 transition-opacity duration-300 ${
+  const sectionClasses = `border-b border-gray-100 dark:border-white/[0.04] pb-4 transition-opacity duration-300 ${
     isLoading ? "opacity-50 cursor-not-allowed" : "opacity-100"
   }`;
 
-  // If custom children are provided, render them instead of the default checkbox list
   if (children) {
     return (
       <div className={sectionClasses}>
-        <h3 className="font-medium text-gray-800 dark:text-gray-200 py-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 py-2">
           {title}
         </h3>
         <div className="mt-3">{children}</div>
@@ -54,14 +40,13 @@ const FilterSection: React.FC<FilterSectionProps> = ({
     );
   }
 
-  // Guard clause: if required filter data is missing, do not render the section
   if (!items.length || !filterType || !onFilterToggle) {
     return null;
   }
 
   return (
     <div className={sectionClasses}>
-      <h3 className="font-medium text-gray-800 dark:text-gray-200 py-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 py-2">
         {title}
       </h3>
 
@@ -75,15 +60,15 @@ const FilterSection: React.FC<FilterSectionProps> = ({
               <span
                 className={`text-sm transition-colors duration-200 ${
                   activeFilters.some((f) => f.id === item.id)
-                    ? "text-primary-700 dark:text-primary-400 font-medium"
-                    : "text-gray-700 dark:text-gray-300 group-hover:text-primary-700 dark:group-hover:text-primary-400"
+                    ? "text-gray-900 dark:text-white font-medium"
+                    : "text-gray-600 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-white"
                 }`}
               >
                 {item.name}
               </span>
 
               {item.count != null && item.count > 0 && (
-                <span className="text-xs text-gray-500 dark:text-gray-400">
+                <span className="text-xs text-gray-400 dark:text-gray-500">
                   ({item.count})
                 </span>
               )}

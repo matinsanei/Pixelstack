@@ -3,42 +3,46 @@ import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 
-// آدرس پایه برای تصاویر (از متغیر محیطی یا مقدار پیش‌فرض)
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
-const MEDIA_BUCKET = 'saleor-media'; // bucket name in MinIO
+const MEDIA_BUCKET = 'saleor-media';
 
 /**
- * کوئری مستقیم به Materialized View با فیلتر و جستجو
+ * Product search via Materialized View with filtering and cursor pagination.
  */
 export async function searchProducts(params) {
   const {
     search = '',
     categorySlug = null,
+    categories = null,
     minPrice = null,
     maxPrice = null,
-    attributes = {},       // { brand: 'Saleor Loom', material: 'Cotton' }
+    attributes = {},
     sortBy = 'created_at',
     sortDir = 'DESC',
     first = 20,
-    after = null,          // cursor (created_at, id)
+    after = null,
   } = params;
 
-  // --- ساخت WHERE شرط‌ها ---
   const conditions = [];
 
-  // جستجوی متنی
+  // Text search
   if (search) {
     conditions.push(
       sql`search_vector @@ plainto_tsquery('english', ${search})`
     );
   }
 
-  // فیلتر دسته‌بندی
-  if (categorySlug) {
-    conditions.push(sql`category_slug = ${categorySlug}`);
+  // Category filter — supports single slug or array of slugs
+  const catSlugs = categories || (categorySlug ? [categorySlug] : null);
+  if (catSlugs && catSlugs.length > 0) {
+    if (catSlugs.length === 1) {
+      conditions.push(sql`category_slug = ${catSlugs[0]}`);
+    } else {
+      conditions.push(sql`category_slug = ANY(${catSlugs})`);
+    }
   }
 
-  // فیلتر قیمت
+  // Price filter
   if (minPrice != null) {
     conditions.push(sql`min_price >= ${minPrice}`);
   }
@@ -46,37 +50,46 @@ export async function searchProducts(params) {
     conditions.push(sql`max_price <= ${maxPrice}`);
   }
 
-  // فیلتر ویژگی‌های داینامیک (jsonb contains)
+  // Dynamic attribute filters (JSONB)
   if (Object.keys(attributes).length > 0) {
-    conditions.push(
-      sql`dynamic_attributes @> ${JSON.stringify(attributes)}::jsonb`
-    );
+    for (const [attrKey, attrValues] of Object.entries(attributes)) {
+      if (Array.isArray(attrValues) && attrValues.length > 0) {
+        // Filter: at least one of the selected values matches
+        const valueConditions = attrValues.map(v =>
+          sql`dynamic_attributes -> ${attrKey} @> ${JSON.stringify([v])}::jsonb`
+        );
+        conditions.push(sql`(${sql.join(valueConditions, sql` OR `)})`);
+      }
+    }
   }
 
-  // صفحه‌بندی Cursor-based (اختیاری)
+  // Cursor pagination
   if (after) {
-    const [afterCreated, afterId] = after.split('_');
-    conditions.push(
-      sql`(created_at, id) < (${afterCreated}, ${afterId})`
-    );
+    const parsed = after.match(/^(\d{4}-\d{2}-\d{2}T[\d:.Z]+)_(\d+)$/);
+    if (parsed) {
+      const [, afterCreated, afterId] = parsed;
+      conditions.push(
+        sql`(created_at, id) < (${afterCreated}::timestamptz, ${Number(afterId)})`
+      );
+    }
   }
 
-  // ساخت صحیح عبارت WHERE (با template literal خالص Drizzle)
+  // Build WHERE
   const whereClause = conditions.length > 0
     ? sql` WHERE ${sql.join(conditions, sql` AND `)}`
     : sql``;
 
-  // --- ساخت ORDER BY ---
-  const orderDir = sortDir === 'ASC' ? sql`ASC` : sql`DESC`;
-  const orderClause = sql` ORDER BY created_at ${orderDir}, id ${orderDir}`;
+  // Sort column validation
+  const allowedSort = ['created_at', 'min_price', 'rating', 'name'];
+  const sortCol = allowedSort.includes(sortBy) ? sortBy : 'created_at';
+  const orderDir = sortDir === 'ASC' ? 'ASC' : 'DESC';
+  const orderClause = sql.raw(`ORDER BY ${sortCol} ${orderDir}, id ${orderDir}`);
 
-  // --- LIMIT ---
   const limitClause = sql` LIMIT ${first}`;
 
-  // کوئری اصلی
   const query = sql`
-    SELECT 
-      id, name, slug, rating, 
+    SELECT
+      id, name, slug, rating,
       total_stock, is_available,
       min_price, max_price, currency,
       thumbnail_url, thumbnail_alt,
@@ -87,9 +100,9 @@ export async function searchProducts(params) {
     ${limitClause}
   `;
 
+  logger.debug('Products query:', query);
   const result = await saleorDb.execute(query);
 
-  // --- تبدیل نتیجه به فرمت API (با آدرس کامل تصاویر) ---
   const products = result.rows.map((row) => {
     const imagePath = row.thumbnail_url;
     const fullImageUrl = imagePath
@@ -103,7 +116,7 @@ export async function searchProducts(params) {
       rating: row.rating,
       price: row.min_price,
       originalPrice: row.max_price,
-      image: fullImageUrl,                     // آدرس کامل
+      image: fullImageUrl,
       thumbnail: {
         url: fullImageUrl,
         alt: row.thumbnail_alt || row.name,
@@ -114,7 +127,7 @@ export async function searchProducts(params) {
     };
   });
 
-  // شمارش کل (با همان WHERE برای محاسبه hasNextPage)
+  // Count with same WHERE
   const countQuery = sql`
     SELECT COUNT(*) as total FROM products_search_view ${whereClause}
   `;

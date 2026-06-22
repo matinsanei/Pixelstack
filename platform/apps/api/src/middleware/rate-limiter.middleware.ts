@@ -131,8 +131,10 @@ export const generalRateLimit = new RateLimiter({
   max: 500,
   message: 'Too many requests from this IP, please try again after 15 minutes.',
   skip: (req) => {
-    // Skip for admin users
-    return (req as any).user?.role === 'admin';
+    // Skip for admin users and public browsing routes (they have their own limit)
+    if ((req as any).user?.role === 'admin') return true;
+    const browsingPaths = ['/products', '/filters', '/layout', '/search', '/blog', '/seo', '/reviews', '/recommendations', '/suggestions', '/product-metadata'];
+    return browsingPaths.some(p => req.path.startsWith(p));
   },
 });
 
@@ -196,6 +198,18 @@ export const searchRateLimit = new RateLimiter({
   keyGenerator: (req) => {
     const userId = (req as any).user?.id;
     return `ratelimit:search:${userId || req.ip}`;
+  },
+});
+
+// Browsing rate limiter — public catalog routes (products, filters, layout)
+// These are hit on every page load + filter change, so needs generous limits.
+export const browsingRateLimit = new RateLimiter({
+  windowMs: 60 * 1000, // 1 minute
+  max: 200,
+  message: 'Too many requests, please slow down.',
+  keyGenerator: (req) => {
+    const userId = (req as any).user?.id;
+    return `ratelimit:browsing:${userId || req.ip}`;
   },
 });
 

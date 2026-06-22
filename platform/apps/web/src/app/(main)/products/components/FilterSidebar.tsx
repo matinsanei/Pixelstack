@@ -14,10 +14,6 @@ import type {
   FilterData,
 } from "@/shared/types/filters";
 
-// ================================================================
-//  Enterprise Filter Sidebar – Dark & Light, Collapsible Price
-// ================================================================
-
 interface SidebarContentProps {
   filterData: FilterData;
   filters: ActiveFilters;
@@ -64,28 +60,23 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
 
     return (
       <>
-        {/* Collapsible Price Range */}
         <FilterSection title="Price Range" isLoading={isLoading}>
           <button
             onClick={() => setPriceOpen(!priceOpen)}
-            className="w-full flex items-center justify-between text-sm font-medium text-gray-700 dark:text-white/80 hover:text-purple-600 dark:hover:text-purple-400 transition-colors"
+            className="w-full flex items-center justify-between text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
           >
             <span>Price Range</span>
             <Icon
               name={priceOpen ? "ChevronUp" : "ChevronDown"}
               size={16}
-              className="text-gray-400 dark:text-white/40"
+              className="text-gray-400 dark:text-gray-500"
             />
           </button>
           {priceOpen && (
             <div className="mt-3 flex flex-col gap-3 px-2">
-              <div className="flex justify-between items-center text-xs text-gray-500 dark:text-white/50">
-                <span>
-                  ${localMinPrice.toLocaleString()}
-                </span>
-                <span>
-                  ${localMaxPrice.toLocaleString()}
-                </span>
+              <div className="flex justify-between items-center text-xs text-gray-400 dark:text-gray-500">
+                <span>${localMinPrice.toLocaleString()}</span>
+                <span>${localMaxPrice.toLocaleString()}</span>
               </div>
               <Slider
                 range
@@ -95,22 +86,28 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
                 onChange={handleSliderChange}
                 onAfterChange={handleSliderAfterChange}
                 disabled={isLoading}
-                trackStyle={[{ backgroundColor: "#a855f7", height: 6 }]}
+                trackStyle={[{ backgroundColor: "#404040", height: 4 }]}
                 handleStyle={[
                   {
-                    borderColor: "#a855f7",
+                    borderColor: "#404040",
                     backgroundColor: "#fff",
-                    boxShadow: "0 0 10px rgba(168,85,247,0.6)",
+                    boxShadow: "0 1px 4px rgba(0,0,0,0.2)",
+                    width: 16,
+                    height: 16,
+                    marginTop: -6,
                   },
                   {
-                    borderColor: "#a855f7",
+                    borderColor: "#404040",
                     backgroundColor: "#fff",
-                    boxShadow: "0 0 10px rgba(168,85,247,0.6)",
+                    boxShadow: "0 1px 4px rgba(0,0,0,0.2)",
+                    width: 16,
+                    height: 16,
+                    marginTop: -6,
                   },
                 ]}
                 railStyle={{
-                  backgroundColor: "rgba(255,255,255,0.1)",
-                  height: 6,
+                  backgroundColor: "rgba(0,0,0,0.06)",
+                  height: 4,
                 }}
               />
             </div>
@@ -167,9 +164,6 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     filters.priceRange?.max ?? 10000000
   );
 
-  // ================================================================
-  //  Fetch metadata only ONCE (no dependency on filters)
-  // ================================================================
   useEffect(() => {
     let cancelled = false;
     const fetchFilterData = async () => {
@@ -177,7 +171,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       setError(null);
       try {
         const response = await api.post("/api/filters/metadata", {
-          currentFilters: {}, // ← empty to get baseline
+          currentFilters: {},
         });
         const metadata = response.data;
         if (!cancelled && metadata.success && metadata.data) {
@@ -213,9 +207,8 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []); // ← only on mount
+  }, []);
 
-  // Sync local slider with external changes (e.g., clear all)
   useEffect(() => {
     setLocalMinPrice(
       filters.priceRange?.min ?? filterData?.priceRange?.min ?? 0
@@ -254,32 +247,19 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     [onPriceRangeChange]
   );
 
-  // ================================================================
-  //  Embedded slider styles – no external CSS file needed
-  // ================================================================
-  const sliderStyles = `
-    .rc-slider { position:relative; height:14px; padding:5px 0; width:100%; border-radius:6px; touch-action:none; }
-    .rc-slider-rail { position:absolute; width:100%; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; }
-    .rc-slider-track { position:absolute; height:6px; background:#a855f7; border-radius:3px; }
-    .rc-slider-handle { position:absolute; width:18px; height:18px; margin-top:-6px; background:#fff; border:2px solid #a855f7; border-radius:50%; box-shadow:0 0 10px rgba(168,85,247,0.6); cursor:pointer; }
-    .rc-slider-handle:hover, .rc-slider-handle:focus-visible { box-shadow:0 0 14px rgba(168,85,247,0.8); transform:scale(1.1); }
-    .rc-slider-disabled { opacity:0.4; cursor:not-allowed; }
-  `;
-
-  // Loading state
   if (isLoading) {
     return (
-      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl bg-gray-50 dark:bg-[#141419] border border-gray-200 dark:border-white/10 animate-pulse">
-        <div className="h-6 bg-gray-200 dark:bg-white/10 rounded w-1/3" />
-        <div className="h-24 bg-gray-200 dark:bg-white/10 rounded" />
-        <div className="h-32 bg-gray-200 dark:bg-white/10 rounded" />
+      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl bg-gray-50 dark:bg-[#16161a] border border-gray-100 dark:border-white/[0.04] animate-pulse">
+        <div className="h-5 bg-gray-200 dark:bg-white/[0.06] rounded w-1/3" />
+        <div className="h-20 bg-gray-200 dark:bg-white/[0.06] rounded" />
+        <div className="h-28 bg-gray-200 dark:bg-white/[0.06] rounded" />
       </div>
     );
   }
 
   if (error || !filterData) {
     return (
-      <div className="hidden lg:block w-72 p-4 text-red-600 dark:text-red-400 bg-gray-50 dark:bg-[#141419] rounded-2xl border border-gray-200 dark:border-white/10">
+      <div className="hidden lg:block w-72 p-4 text-red-500 dark:text-red-400 bg-gray-50 dark:bg-[#16161a] rounded-2xl border border-gray-100 dark:border-white/[0.04]">
         Failed to load filters.
       </div>
     );
@@ -287,18 +267,16 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
   return (
     <>
-      <style>{sliderStyles}</style>
-
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-[#141419] border border-gray-200 dark:border-white/10 rounded-2xl shadow-lg dark:shadow-2xl dark:shadow-black/50 max-h-[calc(100vh-6rem)]">
-        <div className="p-4 border-b border-gray-200 dark:border-white/10">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Icon name="Sliders" size={20} className="text-purple-500" />
+      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-[#16161a] border border-gray-100 dark:border-white/[0.04] rounded-2xl max-h-[calc(100vh-6rem)]">
+        <div className="p-4 border-b border-gray-100 dark:border-white/[0.04]">
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+            <Icon name="Sliders" size={16} className="text-gray-400 dark:text-gray-500" />
             Filters
           </h2>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto p-4 space-y-5 custom-scrollbar">
           <SidebarContent
             filterData={filterData}
             filters={filters}
@@ -311,14 +289,13 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
           />
         </div>
 
-        <div className="p-4 border-t border-gray-200 dark:border-white/10 bg-gray-50/80 dark:bg-[#141419]/90 backdrop-blur-sm sticky bottom-0 z-10">
-          <Button
-            variant="ghost"
-            className="w-full text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-500/10 border border-purple-200 dark:border-purple-400/30"
+        <div className="p-4 border-t border-gray-100 dark:border-white/[0.04] bg-gray-50/50 dark:bg-[#16161a] sticky bottom-0 z-10">
+          <button
             onClick={onClearFilters}
+            className="w-full text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white py-2.5 rounded-lg border border-gray-200 dark:border-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
           >
             Clear All Filters
-          </Button>
+          </button>
         </div>
       </aside>
 
@@ -326,24 +303,24 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       {isOpen && (
         <>
           <div
-            className="fixed inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm z-[1000] lg:hidden"
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[1000] lg:hidden"
             onClick={onClose}
           />
-          <aside className="fixed top-0 right-0 h-full w-80 bg-white dark:bg-[#141419]/95 backdrop-blur-xl shadow-2xl transform transition-transform duration-300 z-[1100] flex flex-col lg:hidden translate-x-0 border-l border-gray-200 dark:border-white/10">
-            <div className="p-4 border-b border-gray-200 dark:border-white/10 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+          <aside className="fixed top-0 right-0 h-full w-80 bg-white dark:bg-[#16161a] shadow-2xl transform transition-transform duration-300 z-[1100] flex flex-col lg:hidden translate-x-0 border-l border-gray-100 dark:border-white/[0.04]">
+            <div className="p-4 border-b border-gray-100 dark:border-white/[0.04] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
                 Filters
               </h2>
               <button
                 onClick={onClose}
-                className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
                 aria-label="Close filters"
               >
-                <Icon name="X" size={20} className="text-gray-500 dark:text-gray-300" />
+                <Icon name="X" size={18} className="text-gray-400 dark:text-gray-500" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-4 space-y-5 custom-scrollbar">
               <SidebarContent
                 filterData={filterData}
                 filters={filters}
@@ -356,14 +333,13 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
               />
             </div>
 
-            <div className="p-4 border-t border-gray-200 dark:border-white/10">
-              <Button
-                variant="ghost"
-                className="w-full text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-500/10 border border-purple-200 dark:border-purple-400/30"
+            <div className="p-4 border-t border-gray-100 dark:border-white/[0.04]">
+              <button
                 onClick={onClearFilters}
+                className="w-full text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white py-2.5 rounded-lg border border-gray-200 dark:border-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
               >
                 Clear All Filters
-              </Button>
+              </button>
             </div>
           </aside>
         </>
