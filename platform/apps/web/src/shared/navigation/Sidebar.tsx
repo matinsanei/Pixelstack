@@ -3,7 +3,7 @@
 import SidebarNav from "./SidebarNav";
 import SidebarBottomSection from "./SidebarBottomSection";
 import SidebarFooter from "./SidebarFooter";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from "@phosphor-icons/react";
 
 interface SidebarProps {
   isMinimized: boolean;
@@ -24,7 +24,6 @@ export default function Sidebar({ isMinimized, onToggle }: SidebarProps) {
         ${isMinimized ? "w-[72px]" : "w-64"}
       `}
     >
-      {/* بخش بالا: لوگو و دکمه Toggle (ثابت) */}
       <div className="flex items-center justify-between h-16 px-4 border-b border-white/5 shrink-0">
         <div
           className={`
@@ -47,21 +46,15 @@ export default function Sidebar({ isMinimized, onToggle }: SidebarProps) {
         </button>
       </div>
 
-      {/* بخش میانی با قابلیت اسکرول و اسکرول‌بار مخفی */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide pt-4">
-        {/*
-          خطا رفع شد: پراپ onToggle از اینجا حذف شده است
-        */}
         <SidebarNav isMinimized={isMinimized} />
       </div>
 
-      {/* بخش پایین: همیشه چسبیده به کف سایدبار (ثابت) */}
       <div className="border-t border-white/5 bg-[#141419]/50 shrink-0">
         <SidebarBottomSection isMinimized={isMinimized} />
         <SidebarFooter isMinimized={isMinimized} />
       </div>
 
-      {/* استایل برای مخفی کردن اسکرول‌بار */}
       <style jsx global>{`
         .scrollbar-hide::-webkit-scrollbar {
           display: none;

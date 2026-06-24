@@ -1,4 +1,6 @@
-import { Users, MessageSquare, Github, ExternalLink } from 'lucide-react';
+'use client';
+
+import { Users, ChatCircle as MessageSquare, GithubLogo as Github, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function CommunityPage() {

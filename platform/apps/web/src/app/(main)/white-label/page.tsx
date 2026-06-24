@@ -1,4 +1,6 @@
-import { Paintbrush, Globe, Layers, Settings } from 'lucide-react';
+'use client';
+
+import { PaintBrush as Paintbrush, Globe, Stack as Layers, GearSix as Settings } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function WhiteLabelPage() {

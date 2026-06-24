@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Plus, User, Volume2, Headphones } from "lucide-react"; // Headphones را اضافه کردیم
+import { CaretDown as ChevronDown, Plus, User, SpeakerSimpleHigh as Volume2, Headphones } from "@phosphor-icons/react";
 
-// داده‌های ماکاپ غنی‌تر، شامل کاربران متصل به هر کانال
 const mockVoiceChannels = [
   { 
     id: 1, 
@@ -26,7 +25,6 @@ const mockVoiceChannels = [
   }
 ];
 
-// کامپوننت آواتار کاربر (بدون تغییر)
 const UserAvatar = ({ name }: { name: string }) => {
   const colors = ["bg-red-500", "bg-blue-500", "bg-green-500", "bg-yellow-500", "bg-purple-500", "bg-pink-500", "bg-indigo-500"];
   const color = colors[name.length % colors.length];
@@ -52,17 +50,13 @@ export default function SidebarVoiceSection({ isMinimized }: SidebarVoiceSection
 
   return (
     <div className="pt-2">
-      {/* === بخش هدر کاملاً بازطراحی شده === */}
       <div className="px-3 mb-2 h-8 flex items-center">
         {isMinimized ? (
-          // حالت مینیمایز: نمایش یک آیکون
           <div className="w-full flex justify-center items-center" title="Voice Channels">
             <Headphones size={20} className="text-gray-400" />
           </div>
         ) : (
-          // حالت عادی: نمایش عنوان و دکمه‌ها
           <div className="w-full flex items-center justify-between">
-            {/* دکمه برای باز/بسته کردن لیست */}
             <button
               onClick={() => setIsExpanded((prev) => !prev)}
               className="flex-1 flex items-center gap-1 text-left group"
@@ -75,7 +69,6 @@ export default function SidebarVoiceSection({ isMinimized }: SidebarVoiceSection
                 Voice Channels
               </span>
             </button>
-            {/* دکمه مجزا برای ایجاد کانال جدید */}
             <button title="Create Channel" className="p-1 text-gray-400 rounded hover:bg-white/10 hover:text-white transition-colors">
               <Plus size={16} />
             </button>
@@ -83,7 +76,6 @@ export default function SidebarVoiceSection({ isMinimized }: SidebarVoiceSection
         )}
       </div>
 
-      {/* لیست کانال‌ها (بدون تغییر) */}
       <div
         className={`
           overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out
@@ -130,6 +122,3 @@ export default function SidebarVoiceSection({ isMinimized }: SidebarVoiceSection
     </div>
   );
 }
-
-
-

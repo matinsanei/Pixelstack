@@ -1,6 +1,4 @@
-// ./icons/ChatIcon.tsx
-
-import { MessagesSquare } from "lucide-react";
+import { Chats } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -9,9 +7,9 @@ interface IconProps {
 
 export default function ChatIcon({ className, onClick }: IconProps) {
   return (
-    <MessagesSquare
+    <Chats
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

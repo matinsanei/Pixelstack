@@ -1,6 +1,4 @@
-// ./icons/SocialFeedIcon.tsx
-
-import { Newspaper } from "lucide-react";
+import { Newspaper } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -11,7 +9,7 @@ export default function SocialFeedIcon({ className, onClick }: IconProps) {
   return (
     <Newspaper
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

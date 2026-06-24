@@ -1,4 +1,6 @@
-import { Headphones, Mail, MessageSquare, Clock, FileText, Zap } from 'lucide-react';
+'use client';
+
+import { Headphones, Envelope as Mail, ChatCircle as MessageSquare, Clock, FileText, Lightning as Zap } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function SupportPage() {

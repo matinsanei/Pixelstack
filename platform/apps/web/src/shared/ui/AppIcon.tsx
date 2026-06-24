@@ -2,43 +2,48 @@
 
 import React, { Suspense } from "react";
 import {
-  // ── Tier 1: Layout-critical icons (above the fold) ──────────────────
-  // These render instantly — zero LCP penalty.
-  // Tree-shaken by the bundler: only the symbols actually used are included.
-  Search,
-  SearchX,
-  LoaderCircle,
+  Pulse as Activity,
+  WarningCircle as AlertCircle,
   ArrowRight,
   ArrowLeft,
   User,
-  ChevronDown,
+  CaretDown as ChevronDown,
   ShoppingCart,
   Heart,
-  Mail,
+  Envelope as Mail,
   Package,
   Star,
   Sun,
   Folder,
-  Zap,
-  Loader2,
+  Lightning as Zap,
+  SpinnerGap as Loader2,
   Check,
   CheckCircle,
-  AlertCircle,
-  AlertTriangle,
-  Trash2,
+  WarningCircle,
+  Warning as AlertTriangle,
+  Trash,
   Plus,
   Minus,
-  Shield,
-  ChevronLeft,
-  ChevronRight,
+  ShieldCheck as Shield,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
   X,
   Truck,
-  Home,
-} from "lucide-react";
-import { getLazyIcon, type LucideIcon } from "@/icon-library";
+  House as Home,
+  MagnifyingGlass as Search,
+  WarningCircle as SearchX,
+  Spinner as LoaderCircle,
+} from "@phosphor-icons/react";
+import { getLazyIcon, type PhosphorIcon } from "@/icon-library";
 
-// ── Static map: icon name → component (sync, instant) ───────────────
-const CRITICAL: Record<string, LucideIcon> = {
+function strokeWidthToWeight(strokeWidth?: number): "thin" | "light" | "regular" | "bold" {
+  if (!strokeWidth || strokeWidth <= 1) return "light";
+  if (strokeWidth <= 1.5) return "light";
+  if (strokeWidth <= 2) return "regular";
+  return "bold";
+}
+
+const CRITICAL: Record<string, PhosphorIcon> = {
   Search,
   SearchX,
   LoaderCircle,
@@ -57,9 +62,9 @@ const CRITICAL: Record<string, LucideIcon> = {
   Loader2,
   Check,
   CheckCircle,
-  AlertCircle,
+  WarningCircle,
   AlertTriangle,
-  Trash2,
+  Trash,
   Plus,
   Minus,
   Shield,
@@ -68,8 +73,7 @@ const CRITICAL: Record<string, LucideIcon> = {
   Home,
 };
 
-// ── Aliases resolved for the static map ─────────────────────────────
-const STATIC_ALIASES: Record<string, LucideIcon> = {
+const STATIC_ALIASES: Record<string, PhosphorIcon> = {
   Close: X,
   TruckFast: Truck,
 };
@@ -97,21 +101,20 @@ const AppIcon: React.FC<AppIconProps> = ({
   className = "",
 }) => {
   const pascal = toPascalCase(name);
+  const weight = strokeWidthToWeight(strokeWidth);
 
-  // ── Tier 1: Static (instant render, above the fold) ──
   const StaticIcon = CRITICAL[pascal] || STATIC_ALIASES[pascal];
   if (StaticIcon) {
     return (
       <StaticIcon
         size={size}
         color={color}
-        strokeWidth={strokeWidth}
+        weight={weight}
         className={className}
       />
     );
   }
 
-  // ── Tier 2: Lazy (on-demand, page content) ──
   const LazyIcon = getLazyIcon(name);
   if (!LazyIcon) {
     if (process.env.NODE_ENV === "development") {
@@ -125,7 +128,7 @@ const AppIcon: React.FC<AppIconProps> = ({
       <LazyIcon
         size={size}
         color={color}
-        strokeWidth={strokeWidth}
+        weight={weight}
         className={className}
       />
     </Suspense>

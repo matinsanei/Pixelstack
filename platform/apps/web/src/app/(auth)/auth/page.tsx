@@ -5,9 +5,9 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { FiCheckCircle, FiArrowLeft } from 'react-icons/fi';
-import { FcGoogle } from 'react-icons/fc';
 import api from '@/services/api';
 import toast from 'react-hot-toast';
+import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
 
 type AuthStep = 'input' | 'submitted_email' | 'awaiting_otp';
 type ApiError = { response?: { data?: { message?: string } } };
@@ -25,22 +25,6 @@ SkeletonForm.displayName = 'SkeletonForm';
 const OtpForm = dynamic(() => import('@/shared/forms/OtpForm'), {
   loading: () => <SkeletonForm />,
 });
-
-const GoogleLoginButton = memo(() => (
-  <button
-    type="button"
-    onClick={() =>
-      (window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`)
-    }
-    className="w-full flex items-center justify-center gap-3 bg-[#18181f] rounded-xl py-3 px-4
-             text-gray-100 font-medium border border-white/10
-             hover:bg-white/5 transition-colors"
-  >
-    <FcGoogle size={22} />
-    <span className="text-sm sm:text-base">Continue with Google</span>
-  </button>
-));
-GoogleLoginButton.displayName = 'GoogleLoginButton';
 
 // ---------- Main page component (memoised) ----------
 
@@ -117,20 +101,20 @@ const UnifiedAuthPage: React.FC = () => {
       default:
         return (
           <div>
-            <div className="text-center mb-6 sm:mb-8">
-              <h2 className="text-2xl sm:text-3xl font-bold text-white mb-1 sm:mb-2">
+            <div className="text-center mb-5 sm:mb-6">
+              <h2 className="text-xl sm:text-2xl font-bold text-white mb-1 sm:mb-2">
                 Welcome back
               </h2>
-              <p className="text-sm sm:text-base text-gray-400">
+              <p className="text-xs sm:text-sm text-gray-400">
                 Sign in to your account to continue
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
               <div>
                 <label
                   htmlFor="identifier"
-                  className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2"
+                  className="block text-xs sm:text-sm font-medium text-gray-300 mb-1"
                 >
                   Email or Phone
                 </label>
@@ -140,11 +124,11 @@ const UnifiedAuthPage: React.FC = () => {
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="Enter your email or phone"
-                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f]
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f]
                            border border-white/10
                            text-gray-100 placeholder-gray-500
                            focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
-                           transition-all text-sm sm:text-base"
+                           transition-all text-sm"
                   required
                   autoFocus
                 />
@@ -165,9 +149,9 @@ const UnifiedAuthPage: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full rounded-xl py-2.5 sm:py-3 px-4 bg-purple-600 hover:bg-purple-700
+                className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700
                          text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)]
-                         transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
+                         transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -184,7 +168,7 @@ const UnifiedAuthPage: React.FC = () => {
               </button>
             </form>
 
-            <div className="my-6 flex items-center">
+            <div className="my-4 sm:my-5 flex items-center">
               <div className="flex-1 border-t border-white/10"></div>
               <span className="px-4 text-sm text-gray-400">or</span>
               <div className="flex-1 border-t border-white/10"></div>
@@ -275,21 +259,20 @@ const UnifiedAuthPage: React.FC = () => {
       </div>
 
       {/* Right side – form, now fully responsive */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-[#101015]">
-        <div className="w-full max-w-md">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#101015]">
+        <div className="w-full max-w-sm sm:max-w-md">
           {/* Mobile header */}
           <div className="lg:hidden mb-6 sm:mb-8 text-center">
             <h1 className="text-3xl font-bold text-white">PixelStack</h1>
             <p className="text-gray-400 mt-2 text-sm">Enterprise E-Commerce</p>
           </div>
 
-          {/* Card – responsive padding */}
-          <div className="bg-[#141419] rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] p-5 sm:p-8 border border-white/10">
+          <div className="bg-[#141419] rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] p-5 sm:p-6 border border-white/10">
             {renderContent()}
           </div>
 
           {/* Footer links */}
-          <div className="mt-6 sm:mt-8 text-center text-sm text-gray-500">
+          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500">
             <p className="text-sm">
               Don&apos;t have an account?{' '}
               <Link href="/auth/register" className="text-purple-400 hover:underline font-medium">

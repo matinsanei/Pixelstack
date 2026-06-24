@@ -1,4 +1,6 @@
-import { FileText, ExternalLink } from 'lucide-react';
+'use client';
+
+import { FileText, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function LicensePage() {

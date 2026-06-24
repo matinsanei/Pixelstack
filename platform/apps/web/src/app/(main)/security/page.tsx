@@ -1,4 +1,6 @@
-import { Shield, Lock, Eye, Bug, Key, Server } from 'lucide-react';
+'use client';
+
+import { Shield, Lock, Eye, Bug, Key, HardDrive as Server } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function SecurityPage() {

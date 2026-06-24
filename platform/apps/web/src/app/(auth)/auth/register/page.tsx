@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { FiArrowLeft, FiEye, FiEyeOff, FiCheck, FiX } from 'react-icons/fi';
 import { useAuth } from '@/core/providers/AuthContext';
+import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -172,8 +173,8 @@ function RegisterPage() {
       </div>
 
       {/* Right side – form, now responsive */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-[#101015]">
-        <div className="w-full max-w-md">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#101015]">
+        <div className="w-full max-w-sm sm:max-w-md">
           {/* Mobile back link */}
           <div className="lg:hidden mb-4 sm:mb-6">
             <Link
@@ -185,12 +186,12 @@ function RegisterPage() {
             </Link>
           </div>
 
-          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-8">
-            <div className="text-center mb-6 sm:mb-8">
-              <h2 className="text-2xl sm:text-3xl font-bold text-white mb-1 sm:mb-2">
+          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-6">
+            <div className="text-center mb-5 sm:mb-6">
+              <h2 className="text-xl sm:text-2xl font-bold text-white mb-1 sm:mb-2">
                 Create Account
               </h2>
-              <p className="text-sm sm:text-base text-gray-400">
+              <p className="text-xs sm:text-sm text-gray-400">
                 Fill in the details below to get started
               </p>
             </div>
@@ -201,9 +202,9 @@ function RegisterPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
               <div>
-                <label htmlFor="full_name" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
+                <label htmlFor="full_name" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   Full Name
                 </label>
                 <input
@@ -215,12 +216,12 @@ function RegisterPage() {
                   placeholder="John Doe"
                   autoComplete="name"
                   required
-                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
                 />
               </div>
 
               <div>
-                <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
+                <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   Username
                 </label>
                 <input
@@ -232,12 +233,12 @@ function RegisterPage() {
                   placeholder="johndoe"
                   autoComplete="username"
                   required
-                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
                 />
               </div>
 
               <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
+                <label htmlFor="email" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   Email
                 </label>
                 <input
@@ -249,12 +250,12 @@ function RegisterPage() {
                   placeholder="your@email.com"
                   autoComplete="email"
                   required
-                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
                 />
               </div>
 
               <div>
-                <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
+                <label htmlFor="password" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   Password
                 </label>
                 <div className="relative">
@@ -267,7 +268,7 @@ function RegisterPage() {
                     placeholder="Create a strong password"
                     autoComplete="new-password"
                     required
-                    className="w-full px-4 py-2.5 sm:py-3 pr-12 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
                   />
                   <button
                     type="button"
@@ -275,7 +276,7 @@ function RegisterPage() {
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? <FiEyeOff size={20} /> : <FiEye size={20} />}
+                    {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
                   </button>
                 </div>
                 {form.password && (
@@ -288,7 +289,7 @@ function RegisterPage() {
               </div>
 
               <div>
-                <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">
+                <label htmlFor="confirmPassword" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   Confirm Password
                 </label>
                 <div className="relative">
@@ -301,7 +302,7 @@ function RegisterPage() {
                     placeholder="Repeat your password"
                     autoComplete="new-password"
                     required
-                    className={`w-full px-4 py-2.5 sm:py-3 pr-12 rounded-xl bg-[#18181f] border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all text-sm sm:text-base ${
+                    className={`w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all text-sm ${
                       form.confirmPassword && form.password !== form.confirmPassword
                         ? 'border-red-400 focus:ring-red-500'
                         : 'border-white/10 focus:ring-purple-500'
@@ -313,7 +314,7 @@ function RegisterPage() {
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors"
                     aria-label={showConfirm ? 'Hide password' : 'Show password'}
                   >
-                    {showConfirm ? <FiEyeOff size={20} /> : <FiEye size={20} />}
+                    {showConfirm ? <FiEyeOff size={18} /> : <FiEye size={18} />}
                   </button>
                 </div>
                 {form.confirmPassword && form.password !== form.confirmPassword && (
@@ -324,7 +325,7 @@ function RegisterPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full rounded-xl py-2.5 sm:py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm sm:text-base"
+                className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -351,6 +352,14 @@ function RegisterPage() {
                 )}
               </button>
             </form>
+
+            <div className="my-4 sm:my-5 flex items-center">
+              <div className="flex-1 border-t border-white/10"></div>
+              <span className="px-4 text-sm text-gray-400">or</span>
+              <div className="flex-1 border-t border-white/10"></div>
+            </div>
+
+            <GoogleLoginButton />
           </div>
 
           <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500">

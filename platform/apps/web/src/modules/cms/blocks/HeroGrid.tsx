@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowRight, Sparkle as Sparkles, TrendUp as TrendingUp } from "@phosphor-icons/react";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 

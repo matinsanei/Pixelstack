@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Activity, X, ChevronUp, ChevronDown, AlertCircle } from 'lucide-react';
+import { Pulse as Activity, X, CaretUp as ChevronUp, CaretDown as ChevronDown, WarningCircle as AlertCircle } from '@phosphor-icons/react';
 
 interface ResourceEntry extends PerformanceResourceTiming {
   name: string;

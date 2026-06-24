@@ -1,6 +1,4 @@
-// ./icons/AIAnalysisIcon.tsx
-
-import { Brain } from "lucide-react";
+import { Brain } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -11,7 +9,7 @@ export default function AIAnalysisIcon({ className, onClick }: IconProps) {
   return (
     <Brain
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

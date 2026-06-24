@@ -1,6 +1,4 @@
-// ./icons/MentorshipIcon.tsx
-
-import { GraduationCap } from "lucide-react";
+import { GraduationCap } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -11,7 +9,7 @@ export default function MentorshipIcon({ className, onClick }: IconProps) {
   return (
     <GraduationCap
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

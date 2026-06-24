@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { CheckCircle as CheckCircle2, Warning as AlertTriangle, XCircle } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 const services = [

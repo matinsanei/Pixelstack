@@ -1,6 +1,4 @@
-// ./icons/ResearchIcon.tsx
-
-import { Search } from "lucide-react";
+import { MagnifyingGlass as Search } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -11,7 +9,7 @@ export default function ResearchIcon({ className, onClick }: IconProps) {
   return (
     <Search
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

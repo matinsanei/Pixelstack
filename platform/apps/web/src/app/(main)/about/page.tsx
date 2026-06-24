@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { 
   Terminal, Cpu, Network, Database, 
   ShieldCheck, ArrowUpRight, Binary 
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 
 export default function AboutEnterprise() {
   const containerRef = useRef<HTMLDivElement>(null);

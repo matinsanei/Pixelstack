@@ -10,17 +10,17 @@ import clsx from "clsx";
 import Marquee from "react-fast-marquee"; // 引入专用库
 
 import {
-  Sparkles,
-  Zap,
-  TrendingUp,
-  Award,
+  Sparkle as Sparkles,
+  Lightning as Zap,
+  TrendUp as TrendingUp,
+  Trophy as Award,
   Star,
   Crown,
   Flame,
   Rocket,
   Target,
-  Shield,
-} from "lucide-react";
+  ShieldCheck as Shield,
+} from "@phosphor-icons/react";
 
 // ============================================================================
 // Types (保持不变)

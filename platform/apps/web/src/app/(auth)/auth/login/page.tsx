@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FiArrowLeft, FiEye, FiEyeOff } from 'react-icons/fi';
 import { useAuth } from '@/core/providers/AuthContext';
+import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -109,8 +110,8 @@ function LoginForm() {
       </div>
 
       {/* Right side – form container */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-[#101015]">
-        <div className="w-full max-w-md">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#101015]">
+        <div className="w-full max-w-sm sm:max-w-md">
           {/* Mobile back link */}
           <div className="lg:hidden mb-4 sm:mb-6">
             <Link
@@ -122,10 +123,10 @@ function LoginForm() {
             </Link>
           </div>
 
-          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-8">
-            <div className="text-center mb-6 sm:mb-8">
-              <h2 className="text-2xl sm:text-3xl font-bold text-white mb-2">Sign In</h2>
-              <p className="text-sm sm:text-base text-gray-400">
+          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-6">
+            <div className="text-center mb-5 sm:mb-6">
+              <h2 className="text-xl sm:text-2xl font-bold text-white mb-1 sm:mb-2">Sign In</h2>
+              <p className="text-xs sm:text-sm text-gray-400">
                 Enter your credentials to access your account
               </p>
             </div>
@@ -136,12 +137,12 @@ function LoginForm() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
               {/* EMAIL */}
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2"
+                  className="block text-xs sm:text-sm font-medium text-gray-300 mb-1"
                 >
                   Email
                 </label>
@@ -153,7 +154,7 @@ function LoginForm() {
                   required
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="your@email.com"
-                  className="w-full px-4 py-2.5 sm:py-3 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
                 />
               </div>
 
@@ -161,7 +162,7 @@ function LoginForm() {
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-sm font-medium text-gray-300 mb-1.5 sm:mb-2"
+                  className="block text-xs sm:text-sm font-medium text-gray-300 mb-1"
                 >
                   Password
                 </label>
@@ -174,14 +175,14 @@ function LoginForm() {
                     required
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full px-4 py-2.5 sm:py-3 pr-12 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm sm:text-base"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors"
                   >
-                    {showPassword ? <FiEyeOff size={20} /> : <FiEye size={20} />}
+                    {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
                   </button>
                 </div>
               </div>
@@ -190,7 +191,7 @@ function LoginForm() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full rounded-xl py-2.5 sm:py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
+                className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -218,7 +219,15 @@ function LoginForm() {
               </button>
             </form>
 
-            <div className="mt-5 sm:mt-6 text-center">
+            <div className="my-4 sm:my-5 flex items-center">
+              <div className="flex-1 border-t border-white/10"></div>
+              <span className="px-4 text-sm text-gray-400">or</span>
+              <div className="flex-1 border-t border-white/10"></div>
+            </div>
+
+            <GoogleLoginButton />
+
+            <div className="mt-4 sm:mt-5 text-center">
               <Link
                 href="/auth"
                 className="text-sm text-purple-400 hover:underline font-medium"

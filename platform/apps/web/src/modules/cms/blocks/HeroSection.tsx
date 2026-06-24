@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
+import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@phosphor-icons/react';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
 // ============================================================================

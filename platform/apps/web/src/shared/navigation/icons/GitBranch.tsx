@@ -1,6 +1,4 @@
-// ./icons/IdeaGraphEditorIcon.tsx
-
-import { Workflow } from "lucide-react";
+import { GitBranch } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -9,9 +7,9 @@ interface IconProps {
 
 export default function IdeaGraphEditorIcon({ className, onClick }: IconProps) {
   return (
-    <Workflow
+    <GitBranch
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

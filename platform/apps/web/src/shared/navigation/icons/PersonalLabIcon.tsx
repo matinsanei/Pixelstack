@@ -1,6 +1,4 @@
-// ./icons/PersonalLabIcon.tsx
-
-import { FlaskConical } from "lucide-react";
+import { Flask } from "@phosphor-icons/react";
 
 interface IconProps {
   className?: string;
@@ -9,9 +7,9 @@ interface IconProps {
 
 export default function PersonalLabIcon({ className, onClick }: IconProps) {
   return (
-    <FlaskConical
+    <Flask
       className={`h-5 w-5 ${className ?? ""}`}
-      strokeWidth={1.5}
+      weight="light"
       onClick={onClick}
     />
   );

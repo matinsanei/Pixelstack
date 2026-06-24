@@ -1,4 +1,6 @@
-import { Cookie, Settings, BarChart3, Shield } from 'lucide-react';
+'use client';
+
+import { Cookie, GearSix as Settings, ChartBar as BarChart3, Shield } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function CookiesPage() {
