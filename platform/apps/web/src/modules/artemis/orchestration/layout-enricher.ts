@@ -10,16 +10,41 @@ import {
 import { logger } from '@/lib/logger';
 
 // -------------------------
-// Type guard اصلاح شده
+// Type guard
 // -------------------------
 function isArtemisSlot(block: AnyCmsBlock): block is ArtemisSlotBlock {
   return block.type === 'blocks.artemis-block' || 
          (block as any).__component === 'blocks.artemis-block';
 }
 
+async function getArtemisManifest(
+  componentId: string
+): Promise<Record<string, any> | null> {
+  const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
+  const endpoint = `${artemisApiUrl}/api/manifest/${componentId}`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      logger.warn(`No manifest for '${componentId}' (status ${response.status})`);
+      return null;
+    }
+
+    return await response.json();
+  } catch (error: any) {
+    logger.warn(`Manifest fetch failed for '${componentId}': ${error.message}`);
+    return null;
+  }
+}
+
 /**
- * Enriches Artemis blocks by fetching their source code and CSS.
- * Runs on the server only.
+ * Enriches Artemis blocks by fetching their source code, CSS, and manifest.
+ * Runs on the server only — client receives everything pre-loaded.
  */
 export async function enrichLayoutWithArtemisCode(
   layout: AnyCmsBlock[]
@@ -35,27 +60,31 @@ export async function enrichLayoutWithArtemisCode(
   }
 
   // --------------------------------------------------------------
-  // STEP 2 - Create promises for fetching each component
+  // STEP 2 - Create promises for fetching each component + manifest
   // --------------------------------------------------------------
   const fetchPromises = artemisBlocks.map(async (block) => {
     const componentId = (block as any).data?.componentId || (block as any).componentId;
     if (!componentId) {
       logger.warn(`Artemis block missing componentId: ${JSON.stringify(block)}`);
-      return { componentId: 'unknown', code: '', css: '', success: false };
+      return { componentId: 'unknown', code: '', css: '', manifest: null, success: false };
     }
     
     try {
-      // 🔥 getArtemisComponentCode now returns { code, css? }
-      const result = await getArtemisComponentCode(componentId);
+      const [codeResult, manifest] = await Promise.all([
+        getArtemisComponentCode(componentId),
+        getArtemisManifest(componentId),
+      ]);
+
       return { 
         componentId, 
-        code: typeof result === 'string' ? result : result.code,
-        css: typeof result === 'string' ? undefined : result.css,
+        code: typeof codeResult === 'string' ? codeResult : codeResult.code,
+        css: typeof codeResult === 'string' ? undefined : codeResult.css,
+        manifest,
         success: true 
       };
     } catch (error) {
       logger.warn(`Failed fetching Artemis component '${componentId}': ${error}`);
-      return { componentId, code: '', css: '', success: false };
+      return { componentId, code: '', css: '', manifest: null, success: false };
     }
   });
 
@@ -65,10 +94,11 @@ export async function enrichLayoutWithArtemisCode(
   const results = await Promise.allSettled(fetchPromises);
 
   // --------------------------------------------------------------
-  // STEP 4 - Build maps of componentId → code and css
+  // STEP 4 - Build maps of componentId → code, css, manifest
   // --------------------------------------------------------------
   const codeMap = new Map<string, string>();
   const cssMap = new Map<string, string>();
+  const manifestMap = new Map<string, Record<string, any>>();
 
   results.forEach((result) => {
     if (result.status === 'fulfilled' && result.value.success) {
@@ -77,6 +107,9 @@ export async function enrichLayoutWithArtemisCode(
       }
       if (result.value.css) {
         cssMap.set(result.value.componentId, result.value.css);
+      }
+      if (result.value.manifest) {
+        manifestMap.set(result.value.componentId, result.value.manifest);
       }
     }
   });
@@ -90,6 +123,7 @@ export async function enrichLayoutWithArtemisCode(
       const props = (block as any).props || (block as any).data?.props || {};
       const fetchedCode = codeMap.get(componentId);
       const fetchedCss = cssMap.get(componentId);
+      const fetchedManifest = manifestMap.get(componentId);
 
       if (fetchedCode) {
         return {
@@ -99,7 +133,8 @@ export async function enrichLayoutWithArtemisCode(
             componentId: componentId,
             props: props,
             initialCode: fetchedCode,
-            initialCss: fetchedCss || undefined,   // 🔥 CSS if available
+            initialCss: fetchedCss || undefined,
+            manifest: fetchedManifest || undefined,
           },
         } as EnrichedArtemisSlotBlock;
       } else {

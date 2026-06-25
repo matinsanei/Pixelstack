@@ -22,7 +22,8 @@ export interface EnrichedArtemisSlotBlock {
     componentId: string;
     props: Record<string, any>;
     initialCode: string;
-    initialCss?: string;   // 🔥 NEW
+    initialCss?: string;
+    manifest?: Record<string, any>;
   };
 }
 

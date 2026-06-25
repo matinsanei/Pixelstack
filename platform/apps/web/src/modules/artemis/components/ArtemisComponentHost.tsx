@@ -1,7 +1,7 @@
 // File: src/modules/artemis/components/ArtemisComponentHost.tsx
 "use client";
 
-import React, { useState, useEffect, useMemo, FC, ComponentType, useRef, createContext } from "react";
+import React, { useState, useEffect, useMemo, useCallback, FC, ComponentType, useRef, createContext } from "react";
 
 export const ArtemisContext = createContext<{
   rootRef: React.RefObject<HTMLDivElement> | null;
@@ -11,9 +11,10 @@ export const ArtemisContext = createContext<{
 
 interface ArtemisComponentHostProps {
   initialCode: string;
+  initialCss?: string;
   props: Record<string, any>;
   componentId: string;
-  manifest?: any; // 🔥 NEW: Support for external dependencies
+  manifest?: Record<string, any>;
   onAddToCart?: (productId: string, quantity?: number) => void;
 }
 
@@ -35,7 +36,7 @@ const ErrorBoundary: FC<{ message: string }> = ({ message }) => (
   </div>
 );
 
-// ===== FNV‑1a hash for cache‑busting =====
+// ===== FNV-1a hash for cache-busting =====
 function generateContentHash(str: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
@@ -45,11 +46,38 @@ function generateContentHash(str: string): string {
   return hash.toString(36);
 }
 
-// ===== Component extraction (unchanged) =====
+async function loadDependencies(
+  dependencies: Record<string, any>
+): Promise<Record<string, any>> {
+  const registry = (window as any).__artemis_registry__;
+  const deps: Record<string, any> = {};
+
+  const promises = Object.entries(dependencies).map(async ([importName, version]) => {
+    try {
+      const safeName = (importName as string).replace(/\//g, '__');
+      const moduleUrl = `/api/modules/${safeName}@${version}/index.mjs`;
+
+      if (!registry.has(moduleUrl)) {
+        const loadModule = new Function('url', 'return import(url)');
+        registry.set(moduleUrl, loadModule(moduleUrl));
+      }
+      
+      const mod = await registry.get(moduleUrl);
+      deps[importName] = mod.default && Object.keys(mod).length === 1 ? mod.default : mod;
+    } catch (depError: any) {
+      console.error(`[Artemis Host] Failed to load dependency '${importName}':`, depError);
+    }
+  });
+
+  await Promise.all(promises);
+  return deps;
+}
+
+// ===== Component extraction =====
 function extractComponentFromCode(code: string, React: any, deps: Record<string, any> = {}): any {
   console.group(`[Artemis Extraction] Starting extraction...`);
 
-  // 🚀 Enterprise Path for Challenger output with external deps
+  // Enterprise Path for Challenger output with external deps
   if (code.indexOf('__artemis_deps__') !== -1 || code.indexOf('__modules__') !== -1) {
     try {
       const wrapper = new Function('React', '__artemis_deps__', `
@@ -172,16 +200,15 @@ function extractComponentFromCode(code: string, React: any, deps: Record<string,
 // ===== Main Host Component =====
 const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   initialCode,
+  initialCss,
   props,
   componentId,
-  manifest: initialManifest,
+  manifest: serverManifest,
   ...restProps
 }) => {
   const [DynamicComponent, setDynamicComponent] = useState<ComponentType<any> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [manifest, setManifest] = useState<any>(initialManifest);
-  const [isManifestLoading, setIsManifestLoading] = useState(!initialManifest);
   const rootRef = useRef<HTMLDivElement>(null!);
 
   // ── Provide React to window for the Bridges ─────
@@ -203,105 +230,73 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // ── Manifest Fetching ──────────────────────────
-  useEffect(() => {
-    if (initialManifest) {
-      setManifest(initialManifest);
-      setIsManifestLoading(false);
-      return;
-    }
-
-    const fetchManifest = async () => {
-      setIsManifestLoading(true);
-      const url = `/api/artemis/manifest/${componentId}`;
-      console.log(`[Artemis Host] Fetching manifest from proxy: ${url}`);
-
-      try {
-        const response = await fetch(url);
-        const data = await response.json();
-
-        if (!data || !response.ok) {
-          console.log(`[Artemis Host] No manifest for '${componentId}' — continuing without external deps.`);
-          setManifest(null);
-          return;
-        }
-
-        console.log('[Artemis Host] ✅ Manifest received:', data);
-        setManifest(data);
-      } catch (error: any) {
-        console.warn('[Artemis Host] Manifest fetch failed, continuing without external deps:', error.message);
-        setManifest(null);
-      } finally {
-        setIsManifestLoading(false);
-      }
-    };
-
-    fetchManifest();
-  }, [componentId, initialManifest]);
-
   // ── CSS Delivery ──────────────────────────────
-  // Replace inline <style> injection with an external, cacheable, hoisted <link>
   const cssHash = useMemo(() => generateContentHash(initialCode), [initialCode]);
-  const cssUrl = `/api/artemis/css/${componentId}?v=${cssHash}`;
+  const hasServerCss = Boolean(initialCss);
 
   // ── Component Loading ─────────────────────────
-  useEffect(() => {
-    // CRITICAL: If manifest is still loading, do NOT proceed.
-    // This avoids the race condition where we try to render the code 
-    // before the dependencies are identified and preloaded.
-    if (isManifestLoading) {
-      console.log('[Artemis Host] Manifest is loading, skipping component extraction for now.');
-      return;
-    }
+  const loadComponent = useCallback(async (deps: Record<string, any> = {}) => {
+    let js = initialCode;
+    if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
+    return extractComponentFromCode(js, React, deps);
+  }, [initialCode]);
 
-    setDynamicComponent(null);
-    setError(null);
+  useEffect(() => {
+    let cancelled = false;
 
     (async () => {
       try {
-        let js = initialCode;
-        if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
+        // Strategy 1: Try extraction without external dependencies (fast path)
+        const component = await loadComponent({});
+        if (cancelled) return;
 
-        // Preload external dependencies from manifest.
-        // This is now resilient to a missing manifest.
-        const deps: Record<string, any> = {};
-        if (manifest?.dependencies) {
-           console.log(`[Artemis Host] Preloading ${Object.keys(manifest.dependencies).length} dependencies...`);
-           const registry = (window as any).__artemis_registry__;
-           const promises = Object.entries(manifest.dependencies).map(async ([importName, version]) => {
-              try {
-                // Convert import name back to folder-friendly name (@scope/pkg -> @scope__pkg)
-                const safeName = (importName as string).replace(/\//g, '__');
-                const moduleUrl = `/api/modules/${safeName}@${version}/index.mjs`;
-
-                if (!registry.has(moduleUrl)) {
-                   // Use new Function to bypass Next.js/Turbopack static analysis for runtime dynamic imports
-                   const loadModule = new Function('url', 'return import(url)');
-                   registry.set(moduleUrl, loadModule(moduleUrl));
-                }
-                
-                const mod = await registry.get(moduleUrl);
-                // Handle esbuild's { default: ... } wrapper for CJS modules (e.g., three)
-                deps[importName] = mod.default && Object.keys(mod).length === 1 ? mod.default : mod;
-                console.log(`[Artemis Host] ✅ Dependency '${importName}' loaded.`);
-              } catch (depError: any) {
-                console.error(`[Artemis Host] ❌ Failed to load dependency '${importName}':`, depError);
-                // Don't add to deps, let the component fail if it tries to use it.
-              }
-           });
-           await Promise.all(promises);
-        } else {
-          console.log('[Artemis Host] No manifest or dependencies found, continuing without external deps.');
+        if (component) {
+          setDynamicComponent(() => component);
+          return;
         }
 
-        const component = extractComponentFromCode(js, React, deps);
-        if (!component) throw new Error("No valid React component found.");
-        setDynamicComponent(() => component);
+        // Strategy 2: If extraction failed, we may need external deps.
+        // Use server-provided manifest first, then try fetching client-side.
+        let manifest = serverManifest;
+
+        if (!manifest) {
+          console.log(`[Artemis Host] No server manifest, fetching client-side...`);
+          try {
+            const response = await fetch(`/api/artemis/manifest/${componentId}`);
+            if (response.ok) {
+              manifest = await response.json();
+            }
+          } catch (e: any) {
+            console.warn(`[Artemis Host] Manifest fetch failed: ${e.message}`);
+          }
+        }
+
+        if (cancelled) return;
+
+        if (manifest?.dependencies) {
+          console.log(`[Artemis Host] Loading ${Object.keys(manifest.dependencies).length} dependencies...`);
+          const deps = await loadDependencies(manifest.dependencies);
+          if (cancelled) return;
+
+          const componentWithDeps = await loadComponent(deps);
+          if (cancelled) return;
+
+          if (componentWithDeps) {
+            setDynamicComponent(() => componentWithDeps);
+            return;
+          }
+        }
+
+        throw new Error("No valid React component found.");
       } catch (err: any) {
-        setError(err.message);
+        if (!cancelled) {
+          setError(err.message);
+        }
       }
     })();
-  }, [initialCode, componentId, manifest, isManifestLoading]);
+
+    return () => { cancelled = true; };
+  }, [initialCode, componentId, serverManifest, loadComponent]);
 
   const contextValue = useMemo(() => ({ rootRef, theme, pluginId: componentId }), [theme, componentId]);
   const componentProps = useMemo(() => ({ ...props, ...restProps }), [props, restProps]);
@@ -309,8 +304,8 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   const wrapperClass = `artemis-root artemis-root artemis-scoped-${componentId} relative w-full`;
 
   const externalStylesheets = useMemo(() => {
-    if (!manifest?.stylesheets) return null;
-    return manifest.stylesheets.map((url: string) => (
+    if (!serverManifest?.stylesheets) return null;
+    return serverManifest.stylesheets.map((url: string) => (
       <link 
         key={url}
         rel="stylesheet" 
@@ -318,20 +313,24 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         precedence="high" 
       />
     ));
-  }, [manifest]);
+  }, [serverManifest]);
 
   return (
     <ArtemisContext.Provider value={contextValue}>
-      {/* 
-        React 19 Native Hoisted Link – Suspends rendering until CSS is loaded,
-        eliminating FOUC and keeping CLS at zero.
-      */}
-      <link 
-        rel="stylesheet" 
-        href={cssUrl} 
-        precedence="high" 
-      />
-      
+      {/* CSS: use server-injected styles when available, else fetch via API */}
+      {hasServerCss ? (
+        <style
+          dangerouslySetInnerHTML={{ __html: initialCss! }}
+          data-artemis-css={componentId}
+        />
+      ) : (
+        <link 
+          rel="stylesheet" 
+          href={`/api/artemis/css/${componentId}?v=${cssHash}`}
+          precedence="high" 
+        />
+      )}
+
       {externalStylesheets}
 
       <div
