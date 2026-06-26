@@ -65,6 +65,7 @@ scripts/
 clickhouse/
 database-infrastructure/
 cms-enterprise/
+!cms-enterprise/src/components
 
 # Keep only cms-middleware
 platform/

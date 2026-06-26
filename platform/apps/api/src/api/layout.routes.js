@@ -1,5 +1,5 @@
 import express from 'express';
-import { getPageLayout, getProductLayout } from './layout.controller.js';
+import { getPageLayout, getProductLayout, getAnimatedBadge } from './layout.controller.js';
 import { cacheMiddleware } from '../middleware/cache.middleware.js';
 
 const router = express.Router();
@@ -8,6 +8,11 @@ const router = express.Router();
 router.get('/product/:productSlug',
   cacheMiddleware({ ttl: 300, keyPrefix: 'layout:product', varyBy: ['productSlug'] }),
   getProductLayout
+);
+
+router.get('/animated-badge/:cardSlug',
+  cacheMiddleware({ ttl: 600, keyPrefix: 'layout:badge', varyBy: ['cardSlug'] }),
+  getAnimatedBadge
 );
 
 router.get('/:slug',

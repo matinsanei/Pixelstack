@@ -2,6 +2,7 @@
 import { searchProducts } from '../services/productsSearch.service.js';
 import { fetchProductDetails } from '../services/productDetails.service.js';
 import { compareProductsService } from '../services/compareProducts.service.js';
+import { fetchAnimatedBadgesMap } from '../services/layout.service.js';
 
 /**
  * Normalize frontend filter payload into the flat format
@@ -86,6 +87,18 @@ export const getProducts = async (req, res, next) => {
   try {
     const params = normalizeProductParams(req.body);
     const result = await searchProducts(params);
+
+    // Enrich products with animated badges (matched by slug)
+    if (result.data?.products?.length) {
+      const badgesMap = await fetchAnimatedBadgesMap();
+      if (Object.keys(badgesMap).length > 0) {
+        result.data.products = result.data.products.map(p => ({
+          ...p,
+          animatedBadge: badgesMap[p.slug] || null,
+        }));
+      }
+    }
+
     res.status(200).json(result);
   } catch (error) {
     next(error);

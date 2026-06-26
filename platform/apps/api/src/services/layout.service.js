@@ -8,7 +8,7 @@ import { createClient } from 'redis';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL, STRAPI_API_TOKEN, SALEOR_API_URL, SALEOR_ADMIN_AUTH_TOKEN, CHANNEL } from '../config/index.js';
-import fs from 'fs';
+import { StrapiSchemaResolver } from '../utils/strapi-schema-resolver.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -17,8 +17,9 @@ import { fileURLToPath } from 'url';
 // =================================================================================
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const configPath = process.env.COMPONENT_POPULATE_CONFIG_PATH || path.join(__dirname, '../../../../../component-populate-config.json');
-const COMPONENT_POPULATE_CONFIG = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+const schemasDir = process.env.STRAPI_SCHEMAS_DIR || path.join(__dirname, '../../../../../cms-enterprise/src/components');
+const schemaResolver = new StrapiSchemaResolver(schemasDir);
+schemaResolver.init();
 
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || 'default-channel';
 const CACHE_TTL = parseInt(process.env.LAYOUT_CACHE_TTL) || 600; // 10 minutes default
@@ -146,10 +147,10 @@ async function withRetry(fn, retries = 3, delay = 1000, context = {}) {
 // =================================================================================
 async function fetchLayoutFromStrapi(slug) {
   const context = { slug, function: 'fetchLayoutFromStrapi' };
-  
+
   const dynamicPopulate = {
     layout: {
-      on: { ...COMPONENT_POPULATE_CONFIG }
+      on: { ...schemaResolver.getPopulateConfig() }
     }
   };
 
@@ -366,7 +367,7 @@ export async function fetchProductLayout(productSlug) {
     // Fetch from Strapi – collection type "product-page" → API plural "product-pages"
     const dynamicPopulate = {
       layout: {
-        on: { ...COMPONENT_POPULATE_CONFIG }
+        on: { ...schemaResolver.getPopulateConfig() }
       }
     };
 
@@ -401,6 +402,93 @@ export async function fetchProductLayout(productSlug) {
   } catch (error) {
     logger.error('Failed to fetch product layout', { error: error.message, stack: error.stack, ...context });
     throw new Error('Failed to fetch product layout');
+  }
+}
+
+/**
+ * Fetches an animated-badge from Strapi by its card_slug.
+ */
+export async function fetchAnimatedBadge(cardSlug) {
+  const context = { cardSlug, function: 'fetchAnimatedBadge' };
+
+  const cacheKey = `layout:badge:${cardSlug}`;
+  try {
+    const cached = await redisClient.get(cacheKey);
+    if (cached) {
+      logger.info(`[CACHE HIT] Found animated badge for slug: ${cardSlug}`);
+      return JSON.parse(cached);
+    }
+  } catch (error) {
+    logger.warn('Redis cache check failed for animated badge', { ...context, error: error.message });
+  }
+
+  try {
+    const response = await withRetry(
+      () => strapiClient.get('/api/animated-badges', {
+        params: {
+          'filters[card_slug][$eq]': cardSlug,
+          'populate': { lottie_file: true },
+        }
+      }),
+      3,
+      1000,
+      { ...context, function: 'fetchAnimatedBadge' }
+    );
+
+    const badge = response.data?.data?.[0] || null;
+
+    if (!badge) {
+      logger.warn(`No animated badge found for slug: ${cardSlug}`);
+      return null;
+    }
+
+    await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(badge));
+    return badge;
+  } catch (error) {
+    logger.error('Failed to fetch animated badge', { error: error.message, stack: error.stack, ...context });
+    throw new Error('Failed to fetch animated badge');
+  }
+}
+
+
+/**
+ * Fetches all animated-badges from Strapi and returns a slug→badge map.
+ */
+export async function fetchAnimatedBadgesMap() {
+  const cacheKey = 'layout:badges:all';
+  try {
+    const cached = await redisClient.get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch {}
+
+  try {
+    const response = await withRetry(
+      () => strapiClient.get('/api/animated-badges', {
+        params: { 'populate': { lottie_file: true }, 'pagination[pageSize]': 100 },
+      }),
+      3,
+      1000,
+      { function: 'fetchAnimatedBadgesMap' }
+    );
+
+    const badges = response.data?.data || [];
+    const map = {};
+    for (const badge of badges) {
+      if (badge.card_slug) {
+        map[badge.card_slug] = {
+          titleh1: badge.titleh1 || '',
+          titleh2: badge.titleh2 || '',
+          titleh3: badge.titleh3 || '',
+          lottie_file: badge.lottie_file ? { url: badge.lottie_file.url } : undefined,
+        };
+      }
+    }
+
+    await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(map));
+    return map;
+  } catch (error) {
+    logger.error('Failed to fetch animated badges map', { error: error.message });
+    return {};
   }
 }
 

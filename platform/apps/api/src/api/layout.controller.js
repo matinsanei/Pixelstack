@@ -1,7 +1,7 @@
 // Controller for page layout endpoints
 
 // Note: Ensure `layout.service.js` is available and exported correctly
-import { fetchPageLayout, fetchProductLayout } from '../services/layout.service.js';
+import { fetchPageLayout, fetchProductLayout, fetchAnimatedBadge } from '../services/layout.service.js';
 import { logger } from '../utils/logger.js';
 
 export const getPageLayout = async (req, res, next) => {
@@ -25,6 +25,20 @@ export const getProductLayout = async (req, res, next) => {
     res.status(200).json(layout);
   } catch (error) {
     logger.error(`Error in getProductLayout for productSlug: ${req.params.productSlug}`, {
+      message: error.message,
+      stack: error.stack,
+    });
+    next(error);
+  }
+};
+
+export const getAnimatedBadge = async (req, res, next) => {
+  try {
+    const { cardSlug } = req.params;
+    const badge = await fetchAnimatedBadge(cardSlug);
+    res.status(200).json(badge);
+  } catch (error) {
+    logger.error(`Error in getAnimatedBadge for cardSlug: ${req.params.cardSlug}`, {
       message: error.message,
       stack: error.stack,
     });

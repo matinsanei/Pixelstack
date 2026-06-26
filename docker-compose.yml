@@ -891,7 +891,7 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
       # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
       - WORKERS=4
-      - COMPONENT_POPULATE_CONFIG_PATH=/app/component-populate-config.json
+      - STRAPI_SCHEMAS_DIR=/app/strapi-components
       # ✅ OpenTelemetry → Jaeger
       - OTEL_SERVICE_NAME=custom-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
@@ -908,8 +908,8 @@ services:
       - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
       - SALEOR_DB_NAME=saleor
     volumes:
-      - ./component-populate-config.json:/app/component-populate-config.json:ro
       - ./platform/apps/api/src:/app/src:rw
+      - ./cms-enterprise/src/components:/app/strapi-components:ro
     networks:
       - pixelstack-network
     depends_on:

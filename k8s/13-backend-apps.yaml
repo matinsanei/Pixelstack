@@ -40,8 +40,8 @@ spec:
           value: "3000"
         - name: NODE_ENV
           value: "production"
-        - name: COMPONENT_POPULATE_CONFIG_PATH
-          value: "/app/component-populate-config.json"
+        - name: STRAPI_SCHEMAS_DIR
+          value: "/app/strapi-components"
         - name: REDIS_URL
           value: "redis://:$(REDIS_PASSWORD)@redis-master:6379"
         - name: DB_HOST
@@ -59,11 +59,6 @@ spec:
             secretKeyRef:
               name: pixelstack-secrets
               key: SALEOR_ADMIN_AUTH_TOKEN
-        volumeMounts:
-        - name: populate-config
-          mountPath: /app/component-populate-config.json
-          subPath: component-populate-config.json
-          readOnly: true
         resources:
           requests:
             cpu: "100m"
@@ -87,10 +82,6 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3
-      volumes:
-      - name: populate-config
-        configMap:
-          name: component-populate-config
 ---
 # Strapi Enterprise Deployment
 apiVersion: apps/v1

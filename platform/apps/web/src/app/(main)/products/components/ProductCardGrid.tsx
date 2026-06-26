@@ -5,6 +5,7 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import SmartImage from "@/shared/ui/SmartImage";
+import LottieBadge from "@/shared/ui/LottieBadge";
 import Icon from "@/shared/ui/AppIcon";
 import type { Product } from "@/shared/types/filters";
 
@@ -164,7 +165,36 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
             </span>
           </div>
         )}
+
+        {product.animatedBadge?.lottie_file?.url && (
+          <div className="absolute bottom-0 left-0 z-10">
+            <LottieBadge
+              animationUrl={product.animatedBadge.lottie_file.url}
+              className="w-24 h-24 sm:w-28 sm:h-28"
+            />
+          </div>
+        )}
       </div>
+
+      {product.animatedBadge && (
+        <div className="px-4 sm:px-5 pt-3 pb-1 bg-white dark:bg-[#16161a]">
+          {product.animatedBadge.titleh1 && (
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400 leading-tight">
+              {product.animatedBadge.titleh1}
+            </p>
+          )}
+          {product.animatedBadge.titleh2 && (
+            <p className="text-[11px] text-gray-400 dark:text-gray-500 leading-tight">
+              {product.animatedBadge.titleh2}
+            </p>
+          )}
+          {product.animatedBadge.titleh3 && (
+            <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-tight">
+              {product.animatedBadge.titleh3}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col flex-grow p-4 sm:p-5 bg-white dark:bg-[#16161a]">
         <h3 className="text-sm sm:text-[15px] font-semibold text-gray-900 dark:text-gray-50 line-clamp-2 leading-snug mb-2.5 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors duration-200">
@@ -221,6 +251,7 @@ const arePropsEqual = (
     prevProduct.slug === nextProduct.slug &&
     prevProduct.isNew === nextProduct.isNew &&
     prevProduct.rating === nextProduct.rating &&
+    prevProduct.animatedBadge === nextProduct.animatedBadge &&
     prevProps.isInWishlist === nextProps.isInWishlist &&
     prevProps.onToggleWishlist === nextProps.onToggleWishlist &&
     prevProps.onAddToCart === nextProps.onAddToCart

@@ -81,5 +81,12 @@
     "populate": {
       "banner": true
     }
+  },
+  "api::product.product": {
+    "populate": {
+      "animated_badge": {
+        "populate": "lottie_file"
+      }
+    }
   }
 }

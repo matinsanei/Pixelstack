@@ -440,6 +440,41 @@ export interface AdminUser extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiAnimatedBadgeAnimatedBadge
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'animated_badges';
+  info: {
+    displayName: 'animated-badge';
+    pluralName: 'animated-badges';
+    singularName: 'animated-badge';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    card_slug: Schema.Attribute.UID<'titleh1'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::animated-badge.animated-badge'
+    > &
+      Schema.Attribute.Private;
+    lottie_file: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    titleh1: Schema.Attribute.String;
+    titleh2: Schema.Attribute.String;
+    titleh3: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiAuthorAuthor extends Struct.CollectionTypeSchema {
   collectionName: 'authors';
   info: {
@@ -1145,6 +1180,7 @@ declare module '@strapi/strapi' {
       'admin::transfer-token': AdminTransferToken;
       'admin::transfer-token-permission': AdminTransferTokenPermission;
       'admin::user': AdminUser;
+      'api::animated-badge.animated-badge': ApiAnimatedBadgeAnimatedBadge;
       'api::author.author': ApiAuthorAuthor;
       'api::information-page.information-page': ApiInformationPageInformationPage;
       'api::page.page': ApiPagePage;

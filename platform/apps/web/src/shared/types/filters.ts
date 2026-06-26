@@ -206,4 +206,14 @@ export interface Product {
 
   /** Product variants */
   variants?: Variant[];
+
+  /** Animated badge from Strapi (optional, shown on product card) */
+  animatedBadge?: {
+    titleh1: string;
+    titleh2: string;
+    titleh3: string;
+    lottie_file?: {
+      url: string;
+    };
+  } | null;
 }
