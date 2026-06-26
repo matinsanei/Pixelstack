@@ -45,7 +45,7 @@ PixelStack competes in the **composable DXP** segment (Contentful + Commercetool
 
 The Artemis Plugin Runtime is not a feature addition on top of an existing product. It required building:
 
-- A **custom 9-pass Babel AST compiler** (Challenger) — because no existing bundler (esbuild, Rollup, Webpack) can produce `new Function`-safe output
+- A **custom Babel AST compiler** (Challenger) — because no existing bundler (esbuild, Rollup, Webpack) can produce `new Function`-safe output
 - A **Universal Dependency System** with JIT ESM bundling — allowing plugins to use any npm package without duplicating libraries
 - A **React Bridge** that solves the canonical micro-frontend failure (the "Invalid Hook Call" caused by multiple React instances)
 
@@ -70,7 +70,7 @@ An enterprise buyer attempting to assemble this infrastructure themselves would 
 
 | What | Numbers |
 |---|---|
-| Total commits | 450 |
+| Total commits | 486 |
 | Active development period | 281 days (Sep 8, 2025 → Jun 16, 2026) |
 | Engineers | 1 |
 | Total services shipped | 47 |
@@ -236,6 +236,28 @@ Three forces converge in 2026:
 2. **The composable commerce trend is mainstream but fragmented.** Every analyst report recommends composable architecture; few vendors actually deliver it as a unified, working platform.
 
 3. **AI-generated UI is emerging.** Artemis is uniquely positioned for AI-generated component deployment — an AI writes a React component and it's live in 10 seconds, with no human in the deployment loop. This is a natural second product.
+
+---
+
+## Everything Is Editable — That's the Point
+
+PixelStack doesn't render hardcoded pages. Strapi CMS defines every page as an **ordered array of typed blocks** — hero carousels, product grids, promotional banners, category showcases, blog sections. The Custom API enriches this layout in real time. Next.js renders whatever the CMS says.
+
+| Element | How It Changes | Who Changes It |
+|---|---|---|
+| Product cards | Edit layout, typography, colors, images in Strapi | Marketing / CMS admin |
+| Product pages | Swap block types, reorder sections, change data sources | Marketing / CMS admin |
+| Hero banners | Replace slides, CTAs, links — no code deployment needed | Marketing team |
+| Entire page layouts | Drag, reorder, add/remove blocks in the CMS | Anyone with CMS access |
+| Custom components | Build in Artemis, publish, live in seconds | Developers / Artemis |
+
+**If it's on the screen, it's a block. If it's a block, it's editable. If it's editable, it doesn't need a developer.**
+
+### Artemis Architecture
+
+**Current state: Client-Side Rendering.** Components are pre-transpiled React code executed via `new Function()` in the browser. Zero rebuild cycle. Full interactivity.
+
+**Roadmap: Server-Side Rendering.** The same component code will execute server-side during Next.js SSR/SSG — enabling SEO, faster FCP, and better performance on low-powered devices. The transition is architecturally clean: Artemis components are pure `React.createElement` calls.
 
 ---
 
