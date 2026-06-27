@@ -45,7 +45,189 @@ print_help() {
   echo -e "  ${GREEN}pixelstack k8s status${NC}"
 }
 
-if [ $# -eq 0 ] || [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
+# ── Interactive Menu ────────────────────────────────────────────────
+run_interactive() {
+  ui_print_banner
+
+  # Main menu
+  local options=(
+    "Start Services"
+    "Stop Services"
+    "Restart Services"
+    "Service Status"
+    "View Logs"
+    "Database"
+    "Strapi"
+    "Security"
+    "SSL"
+    "Kubernetes"
+    "Utilities"
+    "Help"
+  )
+
+  while true; do
+    ui_select "Main Menu" "${options[@]}" || exit 0
+
+    case "$UI_SELECTED_INDEX" in
+      0) # Start Services
+        ui_print_banner "Starting services..."
+        local up_options=("All Services" "Custom API" "Web Frontend" "Admin Panel" "Strapi CMS" "Saleor" "Artemis" "PostgreSQL" "Redis" "Traefik" "Custom...")
+        ui_select "Select services to start" "${up_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) ensure_docker_running; ensure_compose_file; ensure_resources_file; confirm_action "Start all services?" && dc up -d ;;
+          1) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d custom-api ;;
+          2) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d web-frontend ;;
+          3) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d admin-frontend ;;
+          4) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d strapi-enterprise ;;
+          5) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d saleor-api saleor-worker ;;
+          6) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d artemis-api artemis-frontend ;;
+          7) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d postgres-primary ;;
+          8) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d redis-master ;;
+          9) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d traefik ;;
+          10)
+            echo ""
+            read -rp "  Service name: " custom_svc
+            [ -n "$custom_svc" ] && { ensure_docker_running; ensure_compose_file; ensure_resources_file; dc up -d "$custom_svc"; }
+            ;;
+        esac
+        ;;
+      1) # Stop Services
+        ui_print_banner "Stopping services..."
+        local down_options=("All Services" "Custom API" "Web Frontend" "Admin Panel" "Strapi CMS" "Saleor" "Artemis" "Custom...")
+        ui_select "Select services to stop" "${down_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) ensure_docker_running; ensure_compose_file; confirm_action "Stop all services?" && dc down ;;
+          1) ensure_docker_running; ensure_compose_file; dc stop custom-api ;;
+          2) ensure_docker_running; ensure_compose_file; dc stop web-frontend ;;
+          3) ensure_docker_running; ensure_compose_file; dc stop admin-frontend ;;
+          4) ensure_docker_running; ensure_compose_file; dc stop strapi-enterprise ;;
+          5) ensure_docker_running; ensure_compose_file; dc stop saleor-api saleor-worker ;;
+          6) ensure_docker_running; ensure_compose_file; dc stop artemis-api artemis-frontend ;;
+          7)
+            echo ""
+            read -rp "  Service name: " custom_svc
+            [ -n "$custom_svc" ] && { ensure_docker_running; ensure_compose_file; dc stop "$custom_svc"; }
+            ;;
+        esac
+        ;;
+      2) # Restart Services
+        ui_print_banner "Restarting services..."
+        local restart_options=("All Services" "Custom API" "Web Frontend" "Admin Panel" "Strapi CMS" "Saleor" "Artemis" "Custom...")
+        ui_select "Select services to restart" "${restart_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart ;;
+          1) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart custom-api ;;
+          2) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart web-frontend ;;
+          3) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart admin-frontend ;;
+          4) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart strapi-enterprise ;;
+          5) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart saleor-api saleor-worker ;;
+          6) ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart artemis-api artemis-frontend ;;
+          7)
+            echo ""
+            read -rp "  Service name: " custom_svc
+            [ -n "$custom_svc" ] && { ensure_docker_running; ensure_compose_file; ensure_resources_file; dc restart "$custom_svc"; }
+            ;;
+        esac
+        ;;
+      3) # Service Status
+        ui_print_banner "Service Status"
+        ensure_docker_running; ensure_compose_file
+        dc ps
+        echo ""
+        read -rp "  Press Enter to continue..."
+        ;;
+      4) # View Logs
+        ui_print_banner "View Logs"
+        local log_services=("All Services" "Custom API" "Web Frontend" "Admin Panel" "Strapi CMS" "Saleor API" "Artemis API" "PostgreSQL")
+        ui_select "Select service" "${log_services[@]}" || continue
+        ensure_docker_running; ensure_compose_file
+        case "$UI_SELECTED_INDEX" in
+          0) dc logs -f ;;
+          1) dc logs -f custom-api ;;
+          2) dc logs -f web-frontend ;;
+          3) dc logs -f admin-frontend ;;
+          4) dc logs -f strapi-enterprise ;;
+          5) dc logs -f saleor-api ;;
+          6) dc logs -f artemis-api ;;
+          7) dc logs -f postgres-primary ;;
+        esac
+        ;;
+      5) # Database
+        ui_print_banner "Database"
+        local db_options=("Cluster Status" "Simulate Failover" "Add Replica")
+        ui_select "Database Operations" "${db_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) database_failover_status ;;
+          1) database_failover_simulate ;;
+          2) database_replica_add ;;
+        esac
+        ;;
+      6) # Strapi
+        ui_print_banner "Strapi CMS"
+        local strapi_options=("Status" "Restart" "Switch to Dev Mode" "Switch to Production Mode")
+        ui_select "Strapi Operations"   "${strapi_options[@]}"   || continue
+        case "$UI_SELECTED_INDEX" in
+          0) strapi_status ;;
+          1) strapi_restart ;;
+          2) strapi_set_mode "dev" ;;
+          3) strapi_set_mode "prod" ;;
+        esac
+        ;;
+      7) # Security
+        ui_print_banner "Security"
+        local sec_options=("Rotate Secrets" "Generate Secrets" "Security Audit")
+        ui_select "Security Operations" "${sec_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) security_rotate_secrets 2>/dev/null || log_warn "Security module not loaded" ;;
+          1) security_generate_secrets 2>/dev/null || log_warn "Security module not loaded" ;;
+          2) security_audit 2>/dev/null || log_warn "Security module not loaded" ;;
+        esac
+        ;;
+      8) # SSL
+        ui_print_banner "SSL/TLS"
+        local ssl_options=("Enable Let's Encrypt" "Disable SSL" "SSL Status")
+        ui_select "SSL Operations" "${ssl_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) ssl_enable_letsencrypt 2>/dev/null || log_warn "SSL module not loaded" ;;
+          1) ssl_disable 2>/dev/null || log_warn "SSL module not loaded" ;;
+          2) ssl_status 2>/dev/null || log_warn "SSL module not loaded" ;;
+        esac
+        ;;
+      9) # Kubernetes
+        ui_print_banner "Kubernetes"
+        local k8s_options=("Status" "Deploy" "Scale" "Logs")
+        ui_select "Kubernetes Operations" "${k8s_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) k8s_status 2>/dev/null || log_warn "K8s module not loaded" ;;
+          1) k8s_deploy 2>/dev/null || log_warn "K8s module not loaded" ;;
+          2) k8s_scale 2>/dev/null || log_warn "K8s module not loaded" ;;
+          3) k8s_logs 2>/dev/null || log_warn "K8s module not loaded" ;;
+        esac
+        ;;
+      10) # Utilities
+        ui_print_banner "Utilities"
+        local util_options=("Doctor (System Check)" "Regenerate Resources" "Version")
+        ui_select "Utility Operations" "${util_options[@]}" || continue
+        case "$UI_SELECTED_INDEX" in
+          0) utils_doctor ;;
+          1) utils_resources "regen" ;;
+          2) print_version ;;
+        esac
+        ;;
+      11) # Help
+        print_help
+        ;;
+    esac
+  done
+}
+
+# ── Entry Point ─────────────────────────────────────────────────────
+if [ $# -eq 0 ]; then
+  run_interactive
+  exit 0
+fi
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
   print_help
   exit 0
 fi

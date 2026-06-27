@@ -1186,6 +1186,10 @@ services:
       # Production Mode Control (set STRAPI_PRODUCTION_MODE=true for production)
       # This variable is used by docker-entrypoint.sh to decide which mode to run
       - STRAPI_PRODUCTION_MODE=${STRAPI_PRODUCTION_MODE:-false}
+      - PUBLIC_URL=https://cms.pixelstack.cloud
+      - PROXY_ENABLED=true
+      - COOKIE_DOMAIN=cms.pixelstack.cloud
+      - COOKIE_SECURE=true
       - APP_KEYS=grFkMXq7YBF5tTushk4K1w==,OKsi7b8wIT96Fiyzdc8PWA==,JyrHky7ZfQzbya109Wqdkw==,7S4cvClgDBNGw6IQdFkKdA==
       - API_TOKEN_SALT=bTVF09e9IGX+DClZMV7jD3CdIS6aTUAWX47ZgjIgnvI=
       - ADMIN_JWT_SECRET=MXTYCk05uPaqhm+JSy8gC/LclluHLb2GiBvEoLq0ZEZApj1lBX9n20KLSoLrEY/R
@@ -1200,10 +1204,9 @@ services:
     networks:
       - pixelstack-network
     volumes:
-      - ./cms-enterprise:/opt/app            
       - /opt/app/node_modules                 
+      - /opt/app/.strapi
       - strapi_data:/opt/app/public/uploads   
-      - strapi_config:/opt/app/.strapi
     depends_on:
       postgres-primary:
          condition: service_healthy

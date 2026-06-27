@@ -2,7 +2,10 @@
 
 set -euo pipefail
 
-PIXELSTACK_CLI_VERSION="${PIXELSTACK_CLI_VERSION:-2.0.0-enterprise}"
+PIXELSTACK_CLI_VERSION="${PIXELSTACK_CLI_VERSION:-3.0.0-enterprise}"
+
+# Source UI library (PIXELSTACK_ROOT must be set before this)
+[ -n "${PIXELSTACK_ROOT:-}" ] && [ -f "$PIXELSTACK_ROOT/lib/ui.sh" ] && source "$PIXELSTACK_ROOT/lib/ui.sh"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'

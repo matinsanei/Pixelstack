@@ -1,13 +1,20 @@
 module.exports = ({ env }) => ({
   host: env('HOST', '0.0.0.0'),
   port: env.int('PORT', 1337),
+  url: env('PUBLIC_URL', 'https://cms.pixelstack.cloud'),
   app: {
     keys: env.array('APP_KEYS'),
+  },
+  proxy: {
+    enabled: env.bool('PROXY_ENABLED', true),
+    ip: {
+      enabled: true,
+      children: 2,
+    },
   },
   webhooks: {
     populateRelations: env.bool('WEBHOOKS_POPULATE_RELATIONS', false),
   },
-  // Add Content Security Policy for MinIO
   csp: {
     directives: {
       'img-src': [
@@ -16,7 +23,7 @@ module.exports = ({ env }) => ({
         'blob:',
         'https://market-assets.strapi.io',
         'http://media.pixelstack.cloud',
-        'http://localhost:9005', // For local development
+        'http://localhost:9005',
       ],
     },
   },
