@@ -16,9 +16,6 @@ COPY platform/package.json ./package.json
 COPY platform/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY platform/pnpm-workspace.yaml ./pnpm-workspace.yaml
 
-# Copy packages
-COPY platform/packages ./packages
-
 # Copy admin-vip package.json
 COPY platform/apps/admin-vip/package.json ./apps/admin-vip/package.json
 

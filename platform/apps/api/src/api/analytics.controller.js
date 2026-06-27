@@ -3,8 +3,7 @@
 import { eventsRepository } from '../repositories/events.repository.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError } from '../utils/ApiError.js';
-// ✅ 1. Import the new service we created
-import { updateUserInterestProfile } from '@ghaem-plastic/identity-logic/core/recommendation.service.js';
+
 
 
 
@@ -63,11 +62,7 @@ export const handleTrackEvents = async (req, res, next) => {
 
     logger.info(`Tracked ${eventsToInsert.length} event(s) for user ${userId || 'anonymous'}`);
     
-    // If the user is logged in, update their interest profile in the background
-    if (userId) {
-      updateUserInterestProfile(userId, eventsToInsert)
-        .catch(err => logger.error(`[InterestProfile] Failed to update for user ${userId}:`, err));
-    }
+
     
     res.status(200).json({
       success: true,

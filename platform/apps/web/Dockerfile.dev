@@ -16,7 +16,6 @@ ENV WATCHPACK_POLLING=true
 COPY ./platform/package.json ./platform/
 COPY ./platform/pnpm-lock.yaml ./platform/
 COPY ./platform/pnpm-workspace.yaml ./platform/
-COPY ./platform/packages ./platform/packages
 COPY ./platform/apps ./platform/apps
 
 # Install dependencies

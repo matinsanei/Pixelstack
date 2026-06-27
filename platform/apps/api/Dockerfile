@@ -19,7 +19,6 @@ COPY platform/package.json ./package.json
 COPY platform/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY platform/pnpm-workspace.yaml ./pnpm-workspace.yaml
 
-COPY platform/packages ./packages
 COPY platform/apps/api/package.json ./apps/api/package.json
 
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
@@ -52,7 +51,6 @@ COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/apps/api/src ./src
 COPY --from=builder /app/apps/api/drizzle.config.ts ./drizzle.config.ts
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages ./packages
 COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY cms-enterprise/src/components ./strapi-components

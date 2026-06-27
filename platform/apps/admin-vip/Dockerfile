@@ -16,7 +16,6 @@ COPY package.json ./package.json
 COPY pnpm-lock.yaml ./pnpm-lock.yaml
 COPY pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY .npmrc ./.npmrc
-COPY packages ./packages
 COPY apps/admin-vip ./apps/admin-vip
 
 RUN pnpm install --filter admin-vip... --no-frozen-lockfile

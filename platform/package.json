@@ -3,8 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "workspaces": [
-    "platform/apps/*",
-    "platform/packages/*"
+    "platform/apps/*"
   ],
   "scripts": {
     "dev": "echo \"⚠️  Root-level dev command is disabled.\" && echo \"➡️  Please run 'pnpm dev' inside each app folder:\" && echo \"   - platform/apps/api\" && echo \"   - platform/apps/web\" && echo \"   - platform/apps/admin-vip\"",

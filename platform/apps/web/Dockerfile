@@ -18,12 +18,10 @@ COPY ./platform/package.json ./platform/
 COPY ./platform/pnpm-lock.yaml ./platform/
 COPY ./platform/pnpm-workspace.yaml ./platform/
 
-# Copy only package.json files for packages and apps
-COPY ./platform/packages/*/package.json ./platform/packages/
+# Copy package.json files for apps
 COPY ./platform/apps/*/package.json ./platform/apps/
 
-# Copy remaining files (required for local workspace packages)
-COPY ./platform/packages ./platform/packages
+# Copy app source code
 COPY ./platform/apps ./platform/apps
 
 # ⚡ Install dependencies using BuildKit cache mount
