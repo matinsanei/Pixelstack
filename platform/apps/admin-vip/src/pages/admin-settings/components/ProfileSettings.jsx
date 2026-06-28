@@ -42,15 +42,15 @@ const ProfileSettings = () => {
     .toUpperCase();
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-semibold text-white tracking-tight">Public Profile</h2>
+        <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">Public Profile</h2>
         <p className="text-neutral-500 text-sm mt-1">Update your profile information visible to others.</p>
       </div>
 
       {/* Avatar Section */}
-      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-6">
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row items-start gap-6">
           {/* Avatar preview */}
           <div className="relative group flex-shrink-0">
@@ -92,7 +92,7 @@ const ProfileSettings = () => {
       </div>
 
       {/* Profile Information */}
-      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-6">
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-white mb-1">Profile information</h3>
         <p className="text-neutral-500 text-sm mb-6">Update your public profile details.</p>
 
@@ -188,7 +188,7 @@ const ProfileSettings = () => {
       </div>
 
       {/* Save Section */}
-      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h4 className="font-medium text-white">Save changes</h4>
           <p className="text-sm text-neutral-500">Your profile changes will be visible to others immediately.</p>
@@ -196,7 +196,7 @@ const ProfileSettings = () => {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-500/20"
+          className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-500/20 self-start sm:self-auto"
         >
           {saving ? (
             <>

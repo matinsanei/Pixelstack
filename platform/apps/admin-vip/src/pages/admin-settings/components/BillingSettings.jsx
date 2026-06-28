@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
-import Button from '../../../components/ui/Button';
-import Icon from '../../../components/AppIcon';
-import { Container, Network, Zap, FileText, Settings, Mail, CheckCircle, AlertTriangle } from 'lucide-react';
+import { CreditCard, Users, HardDrive, Zap, FileText, Settings, Mail, Shield, CheckCircle, Info, Calendar, Bell, Key, RefreshCw, Download, Eye, Check } from 'lucide-react';
 
 const BillingSettings = () => {
-  const [billingInfo, setBillingInfo] = useState({
+  const [billingInfo] = useState({
     plan: 'Docker Edition',
     billingCycle: 'yearly',
     nextBilling: '2026-02-15',
     paymentMethod: '**** **** **** 4242',
     usage: {
       users: { current: 12, limit: 25 },
-      storage: { current: 2.4, limit: 10 }, // GB
+      storage: { current: 2.4, limit: 10 },
       apiCalls: { current: 45000, limit: 100000 }
     }
   });
 
-  const [invoices, setInvoices] = useState([
+  const [invoices] = useState([
     { id: 'INV-001', date: '2026-01-15', amount: '$29.99', status: 'paid' },
     { id: 'INV-002', date: '2025-12-15', amount: '$29.99', status: 'paid' },
     { id: 'INV-003', date: '2025-11-15', amount: '$29.99', status: 'paid' },
@@ -25,491 +23,425 @@ const BillingSettings = () => {
   const plans = [
     {
       name: 'Docker Edition',
-      icon: Container,
+      Icon: Zap,
       price: '$5,000/year',
-      buttonText: 'Get Started Instantly →',
-      buttonVariant: 'primary',
+      buttonText: 'Get Started Instantly',
+      buttonPrimary: true,
       available: true,
       features: [
         { icon: Zap, text: 'Instant delivery — Automatic' },
         { icon: Settings, text: 'Install Script' },
-        { icon: Network, text: 'HA: Lite (1 replica)' },
+        { icon: Shield, text: 'HA: Lite (1 replica)' },
         { icon: Mail, text: 'Email support' },
         { icon: CheckCircle, text: 'Zero effort (after script creation)' },
-        { icon: null, text: 'Target: Startups / Agencies' }
+        { text: 'Target: Startups / Agencies' }
       ],
       popular: true,
-      color: 'blue'
     },
     {
       name: 'Kubernetes Edition',
-      icon: Network,
+      icon: Shield,
       price: 'Custom Pricing',
-      buttonText: 'Contact Sales →',
-      buttonVariant: 'outline',
+      buttonText: 'Contact Sales',
+      buttonPrimary: false,
       available: false,
       features: [
         { icon: FileText, text: 'Contractual — 1 day delay' },
         { icon: Settings, text: 'Manual setup (hands-on/remote)' },
-        { icon: Network, text: 'HA: Full (multi-node)' },
+        { icon: Shield, text: 'HA: Full (multi-node)' },
         { icon: Mail, text: 'Priority + Onboarding Call support' },
-        { icon: AlertTriangle, text: 'Each customer = 1 day work' },
-        { icon: null, text: 'Target: Large companies' }
+        { icon: Info, text: 'Each customer = 1 day work' },
+        { text: 'Target: Large companies' }
       ],
       popular: false,
-      color: 'gold'
     },
   ];
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'paid': return 'text-green-600 bg-green-100 dark:text-green-400 dark:bg-green-900/30';
-      case 'pending': return 'text-yellow-600 bg-yellow-100 dark:text-yellow-400 dark:bg-yellow-900/30';
-      case 'failed': return 'text-red-600 bg-red-100 dark:text-red-400 dark:bg-red-900/30';
-      default: return 'text-gray-600 bg-gray-100 dark:text-gray-400 dark:bg-gray-700';
+      case 'paid': return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      case 'pending': return 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      case 'failed': return 'bg-red-500/20 text-red-300 border border-red-500/30';
+      default: return 'bg-white/5 text-neutral-400 border border-white/10';
     }
   };
 
+  const UsageMeter = ({ icon: Icon, label, current, limit, unit, color }) => (
+    <div className="text-center p-4 bg-white/[0.03] border border-white/10 rounded-xl">
+      <div className="flex items-center justify-center gap-2 mb-2">
+        <Icon size={20} className={color} />
+        <span className="text-xl sm:text-2xl font-bold text-white">{current}{unit || ''}</span>
+      </div>
+      <div className="text-sm text-neutral-500">of {limit}{unit || ''} {label}</div>
+      <div className="w-full bg-white/5 rounded-full h-2 mt-2">
+        <div
+          className={`h-2 rounded-full transition-all duration-300 ${color.replace('text-', 'bg-')}`}
+          style={{ width: `${(current / limit) * 100}%` }}
+        ></div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="p-6">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-text-primary mb-2">Billing & Subscription</h2>
-        <p className="text-text-secondary">Manage your subscription and billing information</p>
+    <div className="space-y-6 sm:space-y-8">
+      <div>
+        <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">Billing & Subscription</h2>
+        <p className="text-neutral-500 text-sm mt-1">Manage your subscription and billing information</p>
       </div>
 
-      {/* Tab Content - Only Subscription for Docker Mode */}
-      <div className="space-y-8">
-        {/* Current Plan */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <Icon name="CreditCard" size={20} className="text-primary" />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-text-primary">Current plan</h3>
-              <p className="text-sm text-text-secondary">Your active subscription and usage details</p>
-            </div>
+      {/* Current Plan */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 bg-indigo-500/10 rounded-lg">
+            <CreditCard size={20} className="text-indigo-400" />
           </div>
-
-          <div className="bg-gradient-to-r from-primary/5 to-accent/5 border border-primary/20 rounded-xl p-6 mb-6">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h4 className="text-2xl font-bold text-text-primary">{billingInfo.plan} Plan</h4>
-                <p className="text-text-secondary">
-                  ${billingInfo.billingCycle === 'monthly' ? '417' : '5,000'} per {billingInfo.billingCycle}
-                </p>
-              </div>
-              <div className="flex items-center space-x-3">
-                <span className="inline-flex items-center px-4 py-2 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-                  <div className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse"></div>
-                  Active
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-              <div className="text-center p-4 bg-background/50 rounded-lg border border-border/50">
-                <div className="flex items-center justify-center space-x-2 mb-2">
-                  <Icon name="Users" size={20} className="text-primary" />
-                  <span className="text-2xl font-bold text-text-primary">{billingInfo.usage.users.current}</span>
-                </div>
-                <div className="text-sm text-text-secondary">of {billingInfo.usage.users.limit} users</div>
-                <div className="w-full bg-border rounded-full h-2 mt-2">
-                  <div
-                    className="bg-primary h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${(billingInfo.usage.users.current / billingInfo.usage.users.limit) * 100}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              <div className="text-center p-4 bg-background/50 rounded-lg border border-border/50">
-                <div className="flex items-center justify-center space-x-2 mb-2">
-                  <Icon name="HardDrive" size={20} className="text-accent" />
-                  <span className="text-2xl font-bold text-text-primary">{billingInfo.usage.storage.current}GB</span>
-                </div>
-                <div className="text-sm text-text-secondary">of {billingInfo.usage.storage.limit}GB storage</div>
-                <div className="w-full bg-border rounded-full h-2 mt-2">
-                  <div
-                    className="bg-accent h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${(billingInfo.usage.storage.current / billingInfo.usage.storage.limit) * 100}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              <div className="text-center p-4 bg-background/50 rounded-lg border border-border/50">
-                <div className="flex items-center justify-center space-x-2 mb-2">
-                  <Icon name="Zap" size={20} className="text-success" />
-                  <span className="text-2xl font-bold text-text-primary">{billingInfo.usage.apiCalls.current.toLocaleString()}</span>
-                </div>
-                <div className="text-sm text-text-secondary">of {billingInfo.usage.apiCalls.limit.toLocaleString()} API calls</div>
-                <div className="w-full bg-border rounded-full h-2 mt-2">
-                  <div
-                    className="bg-success h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${(billingInfo.usage.apiCalls.current / billingInfo.usage.apiCalls.limit) * 100}%` }}
-                  ></div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-4 border-t border-border">
-              <div className="flex items-center space-x-4">
-                <div className="text-sm text-text-secondary">
-                  Next billing: <span className="font-medium text-text-primary">{new Date(billingInfo.nextBilling).toLocaleDateString()}</span>
-                </div>
-                <div className="text-sm text-text-secondary">
-                  Payment method: <span className="font-medium text-text-primary">{billingInfo.paymentMethod}</span>
-                </div>
-              </div>
-              <div className="flex space-x-3">
-                <Button variant="outline" className="hover:bg-primary/5 hover:border-primary/50">
-                  Change plan
-                </Button>
-                <Button variant="outline" className="hover:bg-red-50 hover:border-red-200 dark:hover:bg-red-900/20">
-                  Cancel subscription
-                </Button>
-              </div>
-            </div>
+          <div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">Current plan</h3>
+            <p className="text-sm text-neutral-500">Your active subscription and usage details</p>
           </div>
         </div>
 
-        {/* Available Plans */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-success/10 rounded-lg">
-              <Icon name="Zap" size={20} className="text-success" />
-            </div>
+        <div className="bg-gradient-to-r from-indigo-500/5 to-violet-500/5 border border-indigo-500/20 rounded-xl p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
             <div>
-              <h3 className="text-lg font-semibold text-text-primary">Choose your plan</h3>
-              <p className="text-sm text-text-secondary">Select the perfect plan for your business needs</p>
+              <h4 className="text-xl sm:text-2xl font-bold text-white">{billingInfo.plan} Plan</h4>
+              <p className="text-neutral-400">
+                ${billingInfo.billingCycle === 'monthly' ? '417' : '5,000'} per {billingInfo.billingCycle}
+              </p>
+            </div>
+            <div className="self-start sm:self-auto">
+              <span className="inline-flex items-center px-4 py-2 rounded-full text-sm font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <div className="w-2 h-2 bg-emerald-400 rounded-full mr-2 animate-pulse"></div>
+                Active
+              </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {plans.map((plan) => (
-              <div
-                key={plan.name}
-                className={`relative border rounded-xl p-6 transition-all duration-300 hover:shadow-lg flex flex-col h-full ${
-                  plan.popular
-                    ? 'border-primary bg-gradient-to-br from-primary/5 to-accent/5 shadow-primary/10 scale-105'
-                    : 'border-border bg-background hover:border-primary/50'
-                }`}
-              >
-                {plan.popular && (
-                  <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 z-10">
-                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gradient-to-r from-primary to-accent text-white shadow-lg">
-                      Most Popular
-                    </span>
-                  </div>
-                )}
-
-                <div className="text-center mb-6">
-                  <div className="flex items-center justify-center mb-4">
-                    {plan.icon && <plan.icon className={`w-8 h-8 mr-3 ${
-                      plan.color === 'gold' ? 'text-yellow-600 dark:text-yellow-400' : 'text-blue-600 dark:text-blue-400'
-                    }`} />}
-                    <h4 className={`text-xl font-bold text-text-primary ${
-                      plan.color === 'gold' ? 'text-yellow-600 dark:text-yellow-400' : ''
-                    }`}>
-                      {plan.name}
-                    </h4>
-                  </div>
-                  <div className="text-2xl font-bold text-text-primary mb-4">
-                    {plan.price}
-                  </div>
-                </div>
-
-                <ul className="space-y-3 mb-6 flex-1">
-                  {plan.features.map((feature, index) => (
-                    <li key={index} className="flex items-start space-x-3 text-sm text-text-secondary">
-                      <div className={`p-1 rounded-full mt-0.5 flex-shrink-0 ${
-                        plan.color === 'gold'
-                          ? 'bg-yellow-100 dark:bg-yellow-900/30'
-                          : plan.color === 'purple'
-                          ? 'bg-purple-100 dark:bg-purple-900/30'
-                          : 'bg-blue-100 dark:bg-blue-900/30'
-                      }`}>
-                        {feature.icon ? (
-                          <feature.icon size={12} className={
-                            plan.color === 'gold'
-                              ? 'text-yellow-600 dark:text-yellow-400'
-                              : plan.color === 'purple'
-                              ? 'text-purple-600 dark:text-purple-400'
-                              : 'text-blue-600 dark:text-blue-400'
-                          } />
-                        ) : (
-                          <Icon name="Check" size={12} className={
-                            plan.color === 'gold'
-                              ? 'text-yellow-600 dark:text-yellow-400'
-                              : plan.color === 'purple'
-                              ? 'text-purple-600 dark:text-purple-400'
-                              : 'text-blue-600 dark:text-blue-400'
-                          } />
-                        )}
-                      </div>
-                      <span>{feature.text}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-auto pt-4 border-t border-border/50">
-                  <Button
-                    variant={plan.buttonVariant}
-                    className={`w-full py-3 transition-all duration-200 ${
-                      plan.buttonVariant === 'primary'
-                        ? 'hover:shadow-lg hover:scale-105'
-                        : 'hover:bg-primary hover:text-white hover:border-primary'
-                    }`}
-                    disabled={!plan.available}
-                  >
-                    {plan.buttonText}
-                  </Button>
-                </div>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mb-6">
+            <UsageMeter icon={Users} label="users" current={billingInfo.usage.users.current} limit={billingInfo.usage.users.limit} color="text-indigo-400" />
+            <UsageMeter icon={HardDrive} label="storage" current={billingInfo.usage.storage.current} limit={billingInfo.usage.storage.limit} unit="GB" color="text-violet-400" />
+            <UsageMeter icon={Zap} label="API calls" current={billingInfo.usage.apiCalls.current} limit={billingInfo.usage.apiCalls.limit} color="text-emerald-400" />
           </div>
 
-          <div className="mt-6 p-4 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-            <div className="flex items-center space-x-3">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-lg">
-                <Icon name="Info" size={16} className="text-blue-600 dark:text-blue-400" />
-              </div>
-              <div>
-                <h4 className="font-medium text-blue-900 dark:text-blue-200">Enterprise Licensing</h4>
-                <p className="text-sm text-blue-700 dark:text-blue-300">
-                  Choose the deployment model that best fits your infrastructure needs and scale requirements.
-                </p>
-              </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-4 border-t border-white/10 gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-neutral-500">
+              <span>Next billing: <span className="font-medium text-white">{new Date(billingInfo.nextBilling).toLocaleDateString()}</span></span>
+              <span>Payment: <span className="font-medium text-white">{billingInfo.paymentMethod}</span></span>
+            </div>
+            <div className="flex flex-wrap gap-3 self-start sm:self-auto">
+              <button className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors">
+                Change plan
+              </button>
+              <button className="inline-flex items-center gap-2 px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-xl text-sm text-red-300 hover:bg-red-500/20 transition-colors">
+                Cancel subscription
+              </button>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Payment Method */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-warning/10 rounded-lg">
-              <Icon name="CreditCard" size={20} className="text-warning" />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-text-primary">Payment method</h3>
-              <p className="text-sm text-text-secondary">Manage your payment information</p>
-            </div>
+      {/* Available Plans */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 bg-emerald-500/10 rounded-lg">
+            <Zap size={20} className="text-emerald-400" />
           </div>
-
-          <div className="flex items-center justify-between p-4 border border-border rounded-lg bg-background/50 hover:bg-background transition-colors duration-200">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg">
-                <Icon name="CreditCard" size={24} className="text-white" />
-              </div>
-              <div>
-                <p className="font-medium text-text-primary">•••• •••• •••• 4242</p>
-                <p className="text-sm text-text-secondary">Visa ending in 4242 • Expires 12/26</p>
-              </div>
-            </div>
-            <div className="flex space-x-2">
-              <Button variant="outline" className="hover:bg-primary/5 hover:border-primary/50">
-                Update
-              </Button>
-              <Button variant="ghost" className="hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20">
-                Remove
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-            <div className="flex items-center space-x-3">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-lg">
-                <Icon name="Shield" size={16} className="text-blue-600 dark:text-blue-400" />
-              </div>
-              <div>
-                <h4 className="font-medium text-blue-900 dark:text-blue-200">Secure payments</h4>
-                <p className="text-sm text-blue-700 dark:text-blue-300">
-                  Your payment information is encrypted and secure. We never store your full card details.
-                </p>
-              </div>
-            </div>
+          <div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">Choose your plan</h3>
+            <p className="text-sm text-neutral-500">Select the perfect plan for your business needs</p>
           </div>
         </div>
 
-        {/* Billing History */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-info/10 rounded-lg">
-              <Icon name="Receipt" size={20} className="text-info" />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-text-primary">Billing history</h3>
-              <p className="text-sm text-text-secondary">View and download your past invoices</p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {invoices.map((invoice) => (
-              <div key={invoice.id} className="flex items-center justify-between p-4 border border-border rounded-lg bg-background/50 hover:bg-background transition-colors duration-200">
-                <div className="flex items-center space-x-4">
-                  <div className="p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                    <Icon name="FileText" size={16} className="text-text-secondary" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-text-primary">{invoice.id}</p>
-                    <p className="text-sm text-text-secondary">{new Date(invoice.date).toLocaleDateString()}</p>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-4">
-                  <span className="font-medium text-text-primary">{invoice.amount}</span>
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(invoice.status)}`}>
-                    {invoice.status}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          {plans.map((plan) => (
+            <div
+              key={plan.name}
+              className={`relative border rounded-xl p-4 sm:p-6 transition-all duration-300 hover:shadow-lg flex flex-col h-full ${
+                plan.popular
+                  ? 'border-indigo-500/50 bg-gradient-to-br from-indigo-500/10 to-violet-500/10'
+                  : 'border-white/10 bg-white/[0.02] hover:border-white/20'
+              }`}
+            >
+              {plan.popular && (
+                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 z-10">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow-lg">
+                    Most Popular
                   </span>
-                  <Button variant="ghost" size="sm" className="hover:bg-primary/5">
-                    <Icon name="Download" size={16} />
-                  </Button>
+                </div>
+              )}
+
+              <div className="text-center mb-6">
+                <div className="flex items-center justify-center gap-3 mb-4">
+                  <plan.Icon className="w-8 h-8 text-indigo-400" />
+                  <h4 className="text-lg sm:text-xl font-bold text-white">
+                    {plan.name}
+                  </h4>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold text-white mb-4">
+                  {plan.price}
                 </div>
               </div>
-            ))}
-          </div>
 
-          <div className="mt-6 text-center">
-            <Button variant="outline" className="hover:bg-primary/5 hover:border-primary/50">
-              <Icon name="Eye" size={16} className="mr-2" />
-              View all invoices
-            </Button>
-          </div>
+              <ul className="space-y-3 mb-6 flex-1">
+                {plan.features.map((feature, index) => (
+                  <li key={index} className="flex items-start gap-3 text-sm text-neutral-400">
+                    <div className="p-1 rounded-full mt-0.5 flex-shrink-0 bg-indigo-500/10">
+                      {feature.icon ? (
+                        <feature.icon size={12} className="text-indigo-400" />
+                      ) : (
+                        <Check size={12} className="text-indigo-400" />
+                      )}
+                    </div>
+                    <span>{feature.text}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-auto pt-4 border-t border-white/10">
+                <button
+                  disabled={!plan.available}
+                  className={`w-full py-3 rounded-xl text-sm font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
+                    plan.buttonPrimary
+                      ? 'bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/20'
+                      : 'bg-white/5 border border-white/10 text-neutral-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {plan.buttonText}
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
 
-        {/* Billing Settings */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-secondary/10 rounded-lg">
-              <Icon name="Settings" size={20} className="text-secondary" />
+        <div className="mt-6 p-4 bg-gradient-to-r from-blue-500/5 to-violet-500/5 rounded-xl border border-blue-500/20">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-500/10 rounded-lg">
+              <Info size={16} className="text-blue-400" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-text-primary">Billing settings</h3>
-              <p className="text-sm text-text-secondary">Configure your billing preferences</p>
-            </div>
-          </div>
-
-          <div className="space-y-6">
-            <div className="flex items-center justify-between p-4 border border-border rounded-lg">
-              <div className="flex-1">
-                <label className="flex items-center space-x-2 text-sm font-medium text-text-primary mb-1">
-                  <Icon name="Calendar" size={16} className="text-text-muted" />
-                  <span>Billing cycle</span>
-                </label>
-                <p className="text-xs text-text-secondary">
-                  Change how often you're billed. Yearly saves you money!
-                </p>
-              </div>
-              <div className="px-4 py-2 border border-border rounded-lg bg-background text-text-primary">
-                Yearly (Enterprise License)
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between p-4 border border-border rounded-lg">
-              <div className="flex-1">
-                <label className="flex items-center space-x-2 text-sm font-medium text-text-primary mb-1">
-                  <Icon name="Mail" size={16} className="text-text-muted" />
-                  <span>Email receipts</span>
-                </label>
-                <p className="text-xs text-text-secondary">
-                  Receive email receipts for all payments and billing updates
-                </p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  defaultChecked
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary/25 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-between p-4 border border-border rounded-lg">
-              <div className="flex-1">
-                <label className="flex items-center space-x-2 text-sm font-medium text-text-primary mb-1">
-                  <Icon name="Bell" size={16} className="text-text-muted" />
-                  <span>Billing notifications</span>
-                </label>
-                <p className="text-xs text-text-secondary">
-                  Get notified about upcoming charges and billing issues
-                </p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  defaultChecked
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary/25 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-              </label>
+              <h4 className="font-medium text-white">Enterprise Licensing</h4>
+              <p className="text-sm text-neutral-500">
+                Choose the deployment model that best fits your infrastructure needs and scale requirements.
+              </p>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* License Validation */}
-        <div className="bg-surface rounded-xl border border-border p-6 shadow-sm">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 bg-success/10 rounded-lg">
-              <Icon name="Key" size={20} className="text-success" />
+      {/* Payment Method */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 bg-amber-500/10 rounded-lg">
+            <CreditCard size={20} className="text-amber-400" />
+          </div>
+          <div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">Payment method</h3>
+            <p className="text-sm text-neutral-500">Manage your payment information</p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/10 rounded-xl gap-4">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-gradient-to-br from-blue-500 to-violet-600 rounded-xl">
+              <CreditCard size={24} className="text-white" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-text-primary">License validation</h3>
-              <p className="text-sm text-text-secondary">Verify your license status and validity</p>
+              <p className="font-medium text-white">&#8226;&#8226;&#8226;&#8226; &#8226;&#8226;&#8226;&#8226; &#8226;&#8226;&#8226;&#8226; 4242</p>
+              <p className="text-sm text-neutral-500">Visa ending in 4242 &middot; Expires 12/26</p>
             </div>
           </div>
+          <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+            <button className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors">
+              Update
+            </button>
+            <button className="px-4 py-2 text-sm text-neutral-600 hover:text-red-400 transition-colors">
+              Remove
+            </button>
+          </div>
+        </div>
 
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 border border-border rounded-lg bg-background/50">
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-green-100 dark:bg-green-900/50 rounded-lg">
-                  <Icon name="CheckCircle" size={16} className="text-green-600 dark:text-green-400" />
+        <div className="mt-4 p-4 bg-blue-500/5 rounded-xl border border-blue-500/20">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-500/10 rounded-lg">
+              <Shield size={16} className="text-blue-400" />
+            </div>
+            <div>
+              <h4 className="font-medium text-white">Secure payments</h4>
+              <p className="text-sm text-neutral-500">
+                Your payment information is encrypted and secure. We never store your full card details.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Billing History */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 bg-blue-500/10 rounded-lg">
+            <FileText size={20} className="text-blue-400" />
+          </div>
+          <div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">Billing history</h3>
+            <p className="text-sm text-neutral-500">View and download your past invoices</p>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {invoices.map((invoice) => (
+            <div key={invoice.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/10 rounded-xl gap-4">
+              <div className="flex items-center gap-4">
+                <div className="p-2 bg-white/5 rounded-lg">
+                  <FileText size={16} className="text-neutral-500" />
                 </div>
                 <div>
-                  <h4 className="font-medium text-text-primary">License status</h4>
-                  <p className="text-sm text-text-secondary">Valid until December 31, 2026</p>
+                  <p className="font-medium text-white">{invoice.id}</p>
+                  <p className="text-sm text-neutral-500">{new Date(invoice.date).toLocaleDateString()}</p>
                 </div>
               </div>
-              <div className="flex items-center space-x-2">
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-                  Active
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 self-start sm:self-auto">
+                <span className="font-medium text-white">{invoice.amount}</span>
+                <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(invoice.status)}`}>
+                  {invoice.status}
                 </span>
+                <button className="p-1 text-neutral-600 hover:text-white transition-colors">
+                  <Download size={16} />
+                </button>
               </div>
             </div>
+          ))}
+        </div>
 
-            <div className="flex items-center justify-between p-4 border border-border rounded-lg">
-              <div className="flex-1">
-                <label className="flex items-center space-x-2 text-sm font-medium text-text-primary mb-1">
-                  <Icon name="Shield" size={16} className="text-text-muted" />
-                  <span>License key</span>
-                </label>
-                <p className="text-xs text-text-secondary">
-                  Enter your license key to validate or update your license
+        <div className="mt-6 text-center">
+          <button className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors">
+            <Eye size={16} />
+            View all invoices
+          </button>
+        </div>
+      </div>
+
+      {/* Billing Settings */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 bg-violet-500/10 rounded-lg">
+            <Settings size={20} className="text-violet-400" />
+          </div>
+          <div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">Billing settings</h3>
+            <p className="text-sm text-neutral-500">Configure your billing preferences</p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/10 rounded-xl gap-4">
+            <div className="flex-1">
+              <label className="flex items-center gap-2 text-sm font-medium text-white mb-1">
+                <Calendar size={16} className="text-neutral-500" />
+                <span>Billing cycle</span>
+              </label>
+              <p className="text-xs text-neutral-500">
+                Change how often you're billed. Yearly saves you money!
+              </p>
+            </div>
+            <div className="px-4 py-2 border border-white/10 rounded-xl bg-white/5 text-sm text-white self-start sm:self-auto">
+              Yearly (Enterprise License)
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/10 rounded-xl gap-4">
+            <div className="flex-1">
+              <label className="flex items-center gap-2 text-sm font-medium text-white mb-1">
+                <Mail size={16} className="text-neutral-500" />
+                <span>Email receipts</span>
+              </label>
+              <p className="text-xs text-neutral-500">
+                Receive email receipts for all payments and billing updates
+              </p>
+            </div>
+            <button className="relative inline-flex h-6 w-11 flex-shrink-0 rounded-full bg-indigo-500 transition-colors self-start sm:self-auto">
+              <span className="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition-transform translate-x-5 ml-5 mt-0.5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/10 rounded-xl gap-4">
+            <div className="flex-1">
+              <label className="flex items-center gap-2 text-sm font-medium text-white mb-1">
+                <Bell size={16} className="text-neutral-500" />
+                <span>Billing notifications</span>
+              </label>
+              <p className="text-xs text-neutral-500">
+                Get notified about upcoming charges and billing issues
+              </p>
+            </div>
+            <button className="relative inline-flex h-6 w-11 flex-shrink-0 rounded-full bg-indigo-500 transition-colors self-start sm:self-auto">
+              <span className="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition-transform translate-x-5 ml-5 mt-0.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* License Validation */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4 sm:p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 bg-emerald-500/10 rounded-lg">
+            <Key size={20} className="text-emerald-400" />
+          </div>
+          <div>
+            <h3 className="text-base sm:text-lg font-semibold text-white">License validation</h3>
+            <p className="text-sm text-neutral-500">Verify your license status and validity</p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/10 rounded-xl bg-white/[0.02] gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-emerald-500/10 rounded-lg">
+                <CheckCircle size={16} className="text-emerald-400" />
+              </div>
+              <div>
+                <h4 className="font-medium text-white">License status</h4>
+                <p className="text-sm text-neutral-500">Valid until December 31, 2026</p>
+              </div>
+            </div>
+            <div className="self-start sm:self-auto">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Active
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium text-white mb-1">
+              <Key size={16} className="text-neutral-500" />
+              <span>License key</span>
+            </label>
+            <p className="text-xs text-neutral-500 mb-3">
+              Enter your license key to validate or update your license
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              placeholder="XXXX-XXXX-XXXX-XXXX"
+              className="flex-1 px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
+            />
+            <button className="inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors self-start sm:self-auto">
+              <RefreshCw size={16} />
+              Validate
+            </button>
+          </div>
+
+          <div className="p-4 bg-blue-500/5 rounded-xl border border-blue-500/20">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-500/10 rounded-lg">
+                <Info size={16} className="text-blue-400" />
+              </div>
+              <div>
+                <h4 className="font-medium text-white">License information</h4>
+                <p className="text-sm text-neutral-500">
+                  Your license is automatically validated. If you encounter issues, contact support.
                 </p>
-              </div>
-            </div>
-
-            <div className="flex space-x-3">
-              <input
-                type="text"
-                placeholder="XXXX-XXXX-XXXX-XXXX"
-                className="flex-1 px-4 py-3 border border-border rounded-lg bg-background text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
-              />
-              <Button variant="outline" className="px-6 hover:bg-primary/5 hover:border-primary/50">
-                <Icon name="RefreshCw" size={16} className="mr-2" />
-                Validate
-              </Button>
-            </div>
-
-            <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-lg">
-                  <Icon name="Info" size={16} className="text-blue-600 dark:text-blue-400" />
-                </div>
-                <div>
-                  <h4 className="font-medium text-blue-900 dark:text-blue-200">License information</h4>
-                  <p className="text-sm text-blue-700 dark:text-blue-300">
-                    Your license is automatically validated. If you encounter issues, contact support.
-                  </p>
-                </div>
               </div>
             </div>
           </div>

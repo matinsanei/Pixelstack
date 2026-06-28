@@ -27,8 +27,8 @@ const Header = () => {
   const handleNavClick = () => setMobileMenuOpen(false);
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 bg-black/80 backdrop-blur-lg border-b border-white/10">
-      <div className="flex items-center justify-between px-6 py-3 h-16">
+    <header className="fixed top-0 inset-x-0 z-50 bg-black border-b border-white/10">
+      <div className="flex items-center justify-between px-4 sm:px-6 py-3 h-16">
         {/* Logo / Home */}
         <Link to="/" className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center">
@@ -81,7 +81,7 @@ const Header = () => {
 
       {/* Mobile Menu Overlay */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col">
+        <div className="md:hidden fixed inset-0 z-50 bg-black flex flex-col">
           {/* Top bar */}
           <div className="flex items-center justify-between px-6 py-3 h-16 border-b border-white/10">
             <Link to="/" onClick={handleNavClick} className="flex items-center gap-3">
