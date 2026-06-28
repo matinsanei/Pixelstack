@@ -10,29 +10,29 @@ export default function PluginsTab({ settings, onChange }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-foreground mb-2">Plugin Management</h2>
-        <p className="text-sm text-muted-foreground">Configure plugin behavior and preferences</p>
+        <h2 className="text-xl font-bold text-white mb-2">Plugin Management</h2>
+        <p className="text-sm text-neutral-500">Configure plugin behavior and preferences</p>
       </div>
 
-      <div className="space-y-4 bg-card p-6 rounded-lg border border-border">
+      <div className="space-y-4 bg-white/[0.03] p-6 rounded-lg border border-white/10">
         <div className="flex items-center justify-between">
           <div>
-            <label className="block text-sm font-medium text-foreground">Auto Update Plugins</label>
-            <p className="text-xs text-muted-foreground">Automatically update plugins to latest version</p>
+            <label className="block text-sm font-medium text-white">Auto Update Plugins</label>
+            <p className="text-xs text-neutral-500">Automatically update plugins to latest version</p>
           </div>
           <ToggleSwitch checked={settings.autoUpdate} onChange={(e) => onChange('autoUpdate', e.target.checked)} label="Auto Update Plugins" />
         </div>
 
         <div className="flex items-center justify-between">
           <div>
-            <label className="block text-sm font-medium text-foreground">Allow Beta Plugins</label>
-            <p className="text-xs text-muted-foreground">Enable installation of beta/experimental plugins</p>
+            <label className="block text-sm font-medium text-white">Allow Beta Plugins</label>
+            <p className="text-xs text-neutral-500">Enable installation of beta/experimental plugins</p>
           </div>
           <ToggleSwitch checked={settings.allowBeta} onChange={(e) => onChange('allowBeta', e.target.checked)} label="Allow Beta Plugins" />
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2 text-foreground">Plugin Directory</label>
+          <label className="block text-sm font-medium mb-2 text-white">Plugin Directory</label>
           <Input value={settings.pluginDirectory} onChange={(e) => onChange('pluginDirectory', e.target.value)} placeholder="./plugins" />
         </div>
 

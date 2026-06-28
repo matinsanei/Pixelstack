@@ -173,35 +173,27 @@ const Settings = () => {
   const ActiveTabComponent = TABS[activeTab] || GeneralTab;
 
   return (
-    <div className="min-h-screen bg-[var(--color-background)] relative">
-      {/* Ambient Background Orbs */}
-      <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-blue-600/10 to-purple-600/10 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-emerald-500/10 to-blue-500/10 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
-
+    <div className="h-screen bg-[#050505] relative overflow-hidden">
       <div className="relative z-10 flex flex-col h-full">
         <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
 
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={spring}
-        >
-          <SettingsHeader
-            hasChanges={hasChanges}
-            saveStatus={saveStatus}
-            onSave={handleSave}
-            onReset={() => setShowResetConfirm(true)}
-          />
-        </motion.div>
+        <SettingsHeader
+          hasChanges={hasChanges}
+          saveStatus={saveStatus}
+          onSave={handleSave}
+          onReset={() => setShowResetConfirm(true)}
+        />
 
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-          <motion.div
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ ...spring, delay: 0.1 }}
-          >
+        {/* Mobile: dropdown above content */}
+        <div className="md:hidden">
+          <SettingsSidebar activeTab={activeTab} onTabChange={setActiveTab} />
+        </div>
+
+        <div className="flex-1 flex overflow-hidden">
+          {/* Desktop: sidebar panel */}
+          <div className="hidden md:block">
             <SettingsSidebar activeTab={activeTab} onTabChange={setActiveTab} />
-          </motion.div>
+          </div>
 
           <div className="flex-1 overflow-y-auto">
             <div className="max-w-4xl mx-auto p-4 sm:p-6 md:p-8">
@@ -212,7 +204,7 @@ const Settings = () => {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
                   transition={spring}
-                  className="bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] rounded-2xl p-6 sm:p-8"
+                  className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 sm:p-6 md:p-8"
                 >
                   <Suspense
                     fallback={

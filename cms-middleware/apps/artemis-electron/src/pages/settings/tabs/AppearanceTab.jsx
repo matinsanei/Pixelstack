@@ -33,13 +33,13 @@ export default function AppearanceTab({ settings, onChange }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-foreground mb-2">Appearance</h2>
-        <p className="text-sm text-muted-foreground">Choose a theme for Artemis</p>
+        <h2 className="text-xl font-bold text-white mb-2">Appearance</h2>
+        <p className="text-sm text-neutral-500">Choose a theme for Artemis</p>
       </div>
 
-      <div className="space-y-4 bg-card p-6 rounded-lg border border-border">
+      <div className="space-y-4 bg-white/[0.03] p-6 rounded-lg border border-white/10">
         <div>
-          <label className="block text-sm font-medium mb-3 text-foreground">Theme</label>
+          <label className="block text-sm font-medium mb-3 text-white">Theme</label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {themes.map((theme) => {
               const isActive = currentThemeId === theme.id;
@@ -55,7 +55,7 @@ export default function AppearanceTab({ settings, onChange }) {
                   className={`relative flex flex-col items-center justify-center p-4 rounded-lg border-2 transition-all ${
                     isActive
                       ? 'border-primary ring-2 ring-primary/20'
-                      : 'border-border hover:border-primary/50'
+                      : 'border-white/10 hover:border-primary/50'
                   }`}
                   style={{
                     backgroundColor: bgColor,
@@ -81,9 +81,9 @@ export default function AppearanceTab({ settings, onChange }) {
         </div>
 
         {/* بقیه تنظیمات ظاهری */}
-        <div className="mt-6 border-t border-border pt-4 space-y-4">
+        <div className="mt-6 border-t border-white/10 pt-4 space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-2 text-foreground">Font Size</label>
+            <label className="block text-sm font-medium mb-2 text-white">Font Size</label>
             <Select
               value={settings.fontSize}
               onChange={(e) => onChange('fontSize', e.target.value)}
@@ -120,7 +120,7 @@ export default function AppearanceTab({ settings, onChange }) {
 
           {settings.snapToGrid && (
             <div>
-              <label className="block text-sm font-medium mb-2 text-foreground">
+              <label className="block text-sm font-medium mb-2 text-white">
                 Grid Size (pixels)
               </label>
               <Input
@@ -140,10 +140,10 @@ export default function AppearanceTab({ settings, onChange }) {
 
 function SettingRow({ label, description, children }) {
   return (
-    <div className="flex items-center justify-between py-3 border-b border-border last:border-0">
+    <div className="flex items-center justify-between py-3 border-b border-white/10 last:border-0">
       <div>
-        <label className="block text-sm font-medium text-foreground">{label}</label>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <label className="block text-sm font-medium text-white">{label}</label>
+        <p className="text-xs text-neutral-500">{description}</p>
       </div>
       {children}
     </div>

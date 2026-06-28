@@ -6,9 +6,9 @@ export default function RequestStatistics({ metrics }) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-6 shadow-xl"
+      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl"
     >
-      <h2 className="text-lg font-bold text-[var(--color-foreground)] mb-4">Request Statistics</h2>
+      <h2 className="text-base sm:text-lg font-bold text-[var(--color-foreground)] mb-3 sm:mb-4">Request Statistics</h2>
       <div className="space-y-4">
         <div className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-500/10 to-blue-600/5 rounded-lg border border-blue-500/20">
           <div>

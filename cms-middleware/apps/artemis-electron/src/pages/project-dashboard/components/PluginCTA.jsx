@@ -6,12 +6,12 @@ export default function PluginCTA({ navigate }) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 rounded-2xl p-6 text-white shadow-xl overflow-hidden relative"
+      className="bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-600 rounded-2xl p-4 sm:p-6 text-white shadow-xl overflow-hidden relative"
     >
       <div className="relative z-10">
-        <Package className="w-10 h-10 mb-4" />
-        <h3 className="text-xl font-bold mb-2">Unlock More Power</h3>
-        <p className="text-sm opacity-90 mb-4">Browse 100+ plugins to extend your development environment</p>
+        <Package className="w-8 h-8 sm:w-10 sm:h-10 mb-3 sm:mb-4" />
+        <h3 className="text-lg sm:text-xl font-bold mb-2">Unlock More Power</h3>
+        <p className="text-xs sm:text-sm opacity-90 mb-3 sm:mb-4">Browse 100+ plugins to extend your development environment</p>
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}

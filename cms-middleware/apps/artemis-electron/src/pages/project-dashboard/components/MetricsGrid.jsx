@@ -8,15 +8,15 @@ function MetricCard({ icon: Icon, value, unit, sub, gradient, progress, colorCla
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, type: 'spring', stiffness: 100 }}
-      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-6 shadow-xl hover:shadow-2xl transition-shadow"
+      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl hover:shadow-2xl transition-shadow"
     >
       <div className="flex items-center justify-between mb-3">
-        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${colorClass?.bg || 'bg-blue-500/15'}`}>
-          <Icon className={`w-6 h-6 ${colorClass?.icon || 'text-blue-400'}`} />
+        <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center ${colorClass?.bg || 'bg-blue-500/15'}`}>
+          <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${colorClass?.icon || 'text-blue-400'}`} />
         </div>
         <span className="text-xs font-bold text-[var(--color-muted-foreground)] uppercase">{unit}</span>
       </div>
-      <div className="text-3xl font-bold text-[var(--color-foreground)] mb-1">
+      <div className="text-2xl sm:text-3xl font-bold text-[var(--color-foreground)] mb-1">
         {value}
         {unit === 'OPTIMAL' && '%'}
         {unit === 'SPEED' && 'ms'}
@@ -43,13 +43,13 @@ export default function MetricsGrid({ metrics }) {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="lg:col-span-2 bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden"
+        className="lg:col-span-2 bg-gradient-to-br from-blue-600 to-blue-700 rounded-2xl p-4 sm:p-6 text-white shadow-xl relative overflow-hidden"
       >
         <div className="relative z-10">
           <div className="flex items-start justify-between mb-4">
             <div>
-              <div className="text-sm font-medium opacity-90 mb-2">Total Requests (24h)</div>
-              <div className="text-4xl font-bold tracking-tight">
+              <div className="text-xs sm:text-sm font-medium opacity-90 mb-2">Total Requests (24h)</div>
+              <div className="text-3xl sm:text-4xl font-bold tracking-tight">
                 {metrics.requests ? (metrics.requests / 1000000).toFixed(2) + 'M' : '0M'}
               </div>
               <div className="text-xs opacity-75 mt-2 flex items-center gap-1">
@@ -58,7 +58,7 @@ export default function MetricsGrid({ metrics }) {
             </div>
             <Activity className="w-10 h-10 opacity-80" />
           </div>
-          <div className="h-16 flex items-end gap-1 mt-4">
+          <div className="h-12 sm:h-16 flex items-end gap-1 mt-4">
             {[65, 72, 58, 82, 71, 88, 76, 95, 84, 91, 87, 100].map((h, i) => (
               <motion.div
                 key={i}

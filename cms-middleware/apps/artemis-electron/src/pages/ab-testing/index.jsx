@@ -72,29 +72,25 @@ export default function ABTesting() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] relative overflow-hidden">
-      {/* ========================================== */}
-      {/* Ambient Background Orbs – Enterprise Grade */}
-      {/* ========================================== */}
-      <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
-      
-      {/* Secondary subtle orb for depth */}
-      <div className="absolute top-1/2 left-1/2 w-[500px] h-[500px] bg-gradient-to-r from-emerald-500/5 to-indigo-500/5 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
+    <div className="w-full min-h-screen bg-[#050505] relative overflow-hidden">
+      {/* Ambient Background Orbs */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
+        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2" />
+        <div className="absolute top-1/2 left-1/2 w-[500px] h-[500px] bg-gradient-to-r from-emerald-500/5 to-indigo-500/5 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
+      </div>
 
-      {/* Circuit Pattern Overlay */}
       <svg className="absolute inset-0 w-full h-full opacity-[0.03] pointer-events-none" viewBox="0 0 1200 800" fill="none">
         <path d="M0 400 Q300 200, 600 400 T1200 200" stroke="#a855f7" strokeWidth="1" />
         <path d="M0 500 Q300 350, 600 500 T1200 350" stroke="#3b82f6" strokeWidth="0.5" />
         <circle cx="1000" cy="150" r="30" stroke="#a855f7" strokeWidth="0.5" />
         <circle cx="200" cy="650" r="25" stroke="#3b82f6" strokeWidth="0.5" />
-        <circle cx="1100" cy="700" r="40" stroke="#a855f7" strokeWidth="0.5" />
       </svg>
 
       <div className="relative z-10">
-        <Toaster 
-          position="top-right" 
-          toastOptions={{ 
+        <Toaster
+          position="top-right"
+          toastOptions={{
             duration: 4000,
             style: {
               background: '#0a0a0a',
@@ -102,47 +98,47 @@ export default function ABTesting() {
               border: '1px solid rgba(168,85,247,0.2)',
               backdropFilter: 'blur(20px)',
             }
-          }} 
+          }}
         />
-        <div className="max-w-[1800px] mx-auto p-6 sm:p-8">
-          {/* Header – Glassmorphism */}
+        <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+          {/* Header */}
           <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={spring}
-            className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-10"
+            className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-10"
           >
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 sm:gap-4">
               <motion.div
                 whileHover={{ rotate: 15, scale: 1.1 }}
-                className="w-14 h-14 bg-white/[0.03] backdrop-blur-xl border border-purple-500/30 rounded-2xl flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.2)]"
+                className="w-12 h-12 sm:w-14 sm:h-14 bg-white/[0.03] backdrop-blur-xl border border-purple-500/30 rounded-2xl flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.2)]"
               >
-                <Target className="w-7 h-7 text-purple-400" />
+                <Target className="w-6 h-6 sm:w-7 sm:h-7 text-purple-400" />
               </motion.div>
               <div>
-                <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-2">
-                  A/B Testing Center
-                  <Sparkles className="w-5 h-5 text-purple-400" />
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight flex items-center gap-2">
+                  A/B Testing
+                  <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
                 </h1>
-                <p className="text-sm text-white/50 mt-1">
-                  Manage experiments, analyze variants, and optimize conversions
+                <p className="text-xs sm:text-sm text-white/50 mt-1">
+                  Manage experiments & optimize conversions
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
               <motion.button
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/plugins')}
-                className="px-4 py-2.5 bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.06] transition-all flex items-center gap-2"
+                className="px-3 py-2 sm:px-4 sm:py-2.5 bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 rounded-xl text-xs sm:text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.06] transition-all flex items-center gap-2"
               >
-                <Package className="w-4 h-4" /> Plugin Hub
+                <Package className="w-4 h-4" /> <span className="hidden sm:inline">Plugin Hub</span>
               </motion.button>
               <motion.button
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={exportReport}
-                className="px-4 py-2.5 bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.06] transition-all flex items-center gap-2"
+                className="px-3 py-2 sm:px-4 sm:py-2.5 bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 rounded-xl text-xs sm:text-sm font-medium text-white/80 hover:text-white hover:bg-white/[0.06] transition-all flex items-center gap-2"
               >
                 <Download className="w-4 h-4" /> Export
               </motion.button>
@@ -150,9 +146,10 @@ export default function ABTesting() {
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setShowCreateModal(true)}
-                className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-bold shadow-lg shadow-purple-500/25 hover:shadow-xl hover:shadow-purple-500/30 transition-all flex items-center gap-2 text-sm"
+                className="px-3 py-2 sm:px-5 sm:py-2.5 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-bold shadow-lg shadow-purple-500/25 hover:shadow-xl hover:shadow-purple-500/30 transition-all flex items-center gap-2 text-xs sm:text-sm"
               >
-                <Plus className="w-4 h-4" /> New Experiment
+                <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New Experiment</span>
+                <span className="sm:hidden">New</span>
               </motion.button>
             </div>
           </motion.div>
@@ -190,7 +187,7 @@ export default function ABTesting() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, ...spring }}
-            className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-3xl p-6 min-h-[400px] relative overflow-hidden"
+            className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-2xl sm:rounded-3xl p-4 sm:p-6 min-h-[300px] sm:min-h-[400px] relative overflow-hidden"
           >
             {/* Card Top Highlight */}
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent" />

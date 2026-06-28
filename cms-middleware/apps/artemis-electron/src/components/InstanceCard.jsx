@@ -9,7 +9,7 @@ export default function InstanceCard({ instance, onToggle, onUninstall, onEditCo
   return (
     <motion.div
       whileHover={{ y: -2 }}
-      className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] backdrop-blur-xl p-5 shadow-lg hover:shadow-xl transition-shadow duration-300"
+      className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] backdrop-blur-xl p-4 sm:p-5 shadow-lg hover:shadow-xl transition-shadow duration-300"
     >
       {/* Ambient glow on hover */}
       <div className="absolute inset-0 bg-gradient-to-br from-white/[0.04] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />

@@ -110,50 +110,46 @@ export default function ComponentVault() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] relative overflow-hidden">
-      {/* ========================================== */}
-      {/* Ambient Background Orbs – Enterprise Grade */}
-      {/* ========================================== */}
-      <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
-      
-      {/* Secondary subtle orb for depth */}
-      <div className="absolute top-1/2 left-1/2 w-[500px] h-[500px] bg-gradient-to-r from-emerald-500/5 to-indigo-500/5 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
+    <div className="w-full min-h-screen bg-[#050505] relative overflow-hidden">
+      {/* Ambient Background Orbs */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
+        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2" />
+        <div className="absolute top-1/2 left-1/2 w-[500px] h-[500px] bg-gradient-to-r from-emerald-500/5 to-indigo-500/5 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
+      </div>
 
-      {/* Circuit Pattern Overlay */}
       <svg className="absolute inset-0 w-full h-full opacity-[0.03] pointer-events-none" viewBox="0 0 1200 800" fill="none">
         <path d="M0 400 Q300 200, 600 400 T1200 200" stroke="#a855f7" strokeWidth="1" />
         <path d="M0 500 Q300 350, 600 500 T1200 350" stroke="#3b82f6" strokeWidth="0.5" />
         <circle cx="1000" cy="150" r="30" stroke="#a855f7" strokeWidth="0.5" />
         <circle cx="200" cy="650" r="25" stroke="#3b82f6" strokeWidth="0.5" />
-        <circle cx="1100" cy="700" r="40" stroke="#a855f7" strokeWidth="0.5" />
       </svg>
 
-      <div className="relative z-10 w-full max-w-5xl mx-auto p-6 sm:p-8">
-        {/* ========== Header – Glassmorphism ========== */}
+      <div className="relative z-10 w-full max-w-5xl mx-auto p-4 sm:p-6 lg:p-8">
+        {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={spring}
-          className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-10"
+          className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-10"
         >
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <motion.div
               whileHover={{ rotate: 15, scale: 1.1 }}
-              className="w-14 h-14 bg-white/[0.03] backdrop-blur-xl border border-purple-500/30 rounded-2xl flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.2)]"
+              className="w-12 h-12 sm:w-14 sm:h-14 bg-white/[0.03] backdrop-blur-xl border border-purple-500/30 rounded-2xl flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.2)]"
             >
-              <Box className="w-7 h-7 text-purple-400" />
+              <Box className="w-6 h-6 sm:w-7 sm:h-7 text-purple-400" />
             </motion.div>
             <div>
-              <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-2">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight flex items-center gap-2">
                 Component Vault
-                <Sparkles className="w-5 h-5 text-purple-400" />
+                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
               </h1>
-              <div className="flex items-center gap-2 mt-1.5">
-                <p className="text-sm text-white/50">
+              <div className="flex items-center gap-2 mt-1">
+                <p className="text-xs sm:text-sm text-white/50">
                   {instances.length} active instances
                 </p>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 border border-purple-500/20 text-xs font-mono text-white/60">
+                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 border border-purple-500/20 text-xs font-mono text-white/60">
                   {CURRENT_PROJECT_ID}
                 </span>
               </div>
@@ -164,19 +160,19 @@ export default function ComponentVault() {
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
             onClick={() => setShowInstallModal(true)}
-            className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-xl hover:shadow-purple-500/30 transition-all font-bold text-sm"
+            className="inline-flex items-center gap-2 px-4 py-2.5 sm:px-5 sm:py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl shadow-lg shadow-purple-500/25 hover:shadow-xl hover:shadow-purple-500/30 transition-all font-bold text-xs sm:text-sm"
           >
             <Plus className="w-4 h-4" />
             Add Instance
           </motion.button>
         </motion.div>
 
-        {/* ========== Content – Glass Card Container ========== */}
+        {/* Content */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1, ...spring }}
-          className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-3xl p-6 min-h-[400px] relative overflow-hidden"
+          className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-2xl sm:rounded-3xl p-4 sm:p-6 min-h-[300px] sm:min-h-[400px] relative overflow-hidden"
         >
           {/* Card Top Highlight */}
           <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent" />
@@ -285,14 +281,13 @@ export default function ComponentVault() {
                 className="w-full max-w-lg bg-[#0a0a0a] border border-purple-500/30 rounded-2xl shadow-2xl shadow-purple-500/10 overflow-hidden backdrop-blur-xl"
               >
                 {/* Modal Header */}
-                <div className="relative px-6 py-4 border-b border-purple-500/20 bg-white/[0.02]">
-                  {/* Header Highlight */}
+                <div className="relative px-4 sm:px-6 py-4 border-b border-purple-500/20 bg-white/[0.02]">
                   <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent" />
-                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                  <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
                     <Zap className="w-5 h-5 text-purple-400" />
                     Install Plugin Instance
                   </h2>
-                  <p className="text-sm text-white/50 mt-1 flex items-center gap-2">
+                  <p className="text-xs sm:text-sm text-white/50 mt-1 flex items-center gap-2">
                     Project
                     <span className="font-mono bg-white/5 border border-purple-500/20 px-2 py-0.5 rounded text-xs text-purple-300">
                       {CURRENT_PROJECT_ID}
@@ -301,7 +296,7 @@ export default function ComponentVault() {
                 </div>
 
                 {/* Modal Body */}
-                <div className="p-6 space-y-4">
+                <div className="p-4 sm:p-6 space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-white/80 mb-1.5">Plugin ID</label>
                     <input

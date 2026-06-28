@@ -200,13 +200,15 @@ const Instructions = () => {
   };
 
   return (
-    <div className="w-full bg-[#050505]">
+    <div className="w-full min-h-screen bg-[#050505] relative">
       {/* Ambient Background Orbs */}
-      <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
+        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2" />
+      </div>
 
       <div className="relative z-10">
-        <div className="w-full max-w-[1800px] mx-auto p-4 sm:p-6 lg:p-8 mt-4">
+        <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 mt-4">
           {/* Header */}
           <motion.div
             initial={{ opacity: 0, y: -16 }}
@@ -228,10 +230,10 @@ const Instructions = () => {
             </div>
           </motion.div>
 
-          {/* Main Grid with Sidebar */}
-          <div className="lg:grid lg:grid-cols-12 lg:gap-6">
+          {/* Main Content with Sidebar */}
+          <div className="flex flex-col lg:flex-row gap-6">
             {/* Sidebar - hidden on mobile */}
-            <div className="hidden lg:block lg:col-span-3">
+            <div className="hidden lg:block lg:w-64 flex-shrink-0">
               <div className="sticky top-8">
                 <motion.div
                   initial={{ opacity: 0, x: -12 }}
@@ -252,7 +254,7 @@ const Instructions = () => {
             </div>
 
             {/* Main Content */}
-            <div className="lg:col-span-9">
+            <div className="flex-1 min-w-0">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeSection}
@@ -263,12 +265,12 @@ const Instructions = () => {
                 >
                   {/* Quick Actions (Bento Grid Layout) */}
                   {activeSection === 'overview' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                       {quickActions.map((action, i) => {
                         const Icon = action.icon;
                         const layoutClasses = action.isLarge
-                          ? 'sm:col-span-2 lg:col-span-3 lg:row-span-3'
-                          : 'sm:col-span-1 lg:col-span-3';
+                          ? 'sm:col-span-2'
+                          : '';
 
                         return (
                           <BentoCard

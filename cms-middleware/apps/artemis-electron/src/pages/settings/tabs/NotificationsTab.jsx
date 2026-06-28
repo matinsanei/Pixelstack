@@ -5,11 +5,11 @@ export default function NotificationsTab({ settings, onChange }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-foreground mb-2">Notifications</h2>
-        <p className="text-sm text-muted-foreground">Control notification preferences</p>
+        <h2 className="text-xl font-bold text-white mb-2">Notifications</h2>
+        <p className="text-sm text-neutral-500">Control notification preferences</p>
       </div>
 
-      <div className="space-y-4 bg-card p-6 rounded-lg border border-border">
+      <div className="space-y-4 bg-white/[0.03] p-6 rounded-lg border border-white/10">
         <SettingRow label="Enable Notifications" description="Show notifications in app">
           <ToggleSwitch checked={settings.enabled} onChange={(e) => onChange('enabled', e.target.checked)} label="Enable Notifications" />
         </SettingRow>
@@ -39,8 +39,8 @@ function SettingRow({ label, description, children }) {
   return (
     <div className="flex items-center justify-between">
       <div>
-        <label className="block text-sm font-medium text-foreground">{label}</label>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <label className="block text-sm font-medium text-white">{label}</label>
+        <p className="text-xs text-neutral-500">{description}</p>
       </div>
       {children}
     </div>

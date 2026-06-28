@@ -12,10 +12,10 @@ export default function ActiveProjects() {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-6 shadow-xl"
+      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl"
     >
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-bold text-[var(--color-foreground)]">Active Projects</h2>
+      <div className="flex items-center justify-between mb-4 sm:mb-6">
+        <h2 className="text-lg sm:text-xl font-bold text-[var(--color-foreground)]">Active Projects</h2>
         <button className="text-sm text-blue-400 font-semibold hover:underline transition-colors">
           View All →
         </button>
@@ -26,23 +26,23 @@ export default function ActiveProjects() {
           <motion.div
             key={project.id}
             whileHover={{ scale: 1.01 }}
-            className="group flex items-center justify-between p-5 bg-[var(--color-muted)]/50 rounded-xl border border-[var(--color-border)] hover:shadow-lg transition-all cursor-pointer"
+            className="group flex items-center justify-between p-3 sm:p-5 bg-[var(--color-muted)]/50 rounded-xl border border-[var(--color-border)] hover:shadow-lg transition-all cursor-pointer"
           >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-xl flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-lg flex-shrink-0">
                 {project.name[0]}
               </div>
-              <div>
-                <div className="font-bold text-[var(--color-foreground)] group-hover:text-blue-400 transition-colors">
+              <div className="min-w-0">
+                <div className="font-bold text-[var(--color-foreground)] group-hover:text-blue-400 transition-colors truncate">
                   {project.name}
                 </div>
-                <div className="text-sm text-[var(--color-muted-foreground)]">
-                  {project.components} components · Last deploy: {project.lastDeploy}
+                <div className="text-xs sm:text-sm text-[var(--color-muted-foreground)] truncate">
+                  {project.components} components · {project.lastDeploy}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
               <span
                 className={`px-3 py-1.5 rounded-full text-xs font-bold ${
                   project.status === 'healthy'

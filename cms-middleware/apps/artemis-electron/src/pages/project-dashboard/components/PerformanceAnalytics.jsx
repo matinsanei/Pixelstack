@@ -13,10 +13,9 @@ export default function PerformanceAnalytics({ metrics }) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: 'easeOut' }}
-      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-6 shadow-xl"
+      className="bg-[var(--color-card)]/80 backdrop-blur-xl border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl"
     >
-      {/* هدر با آیکن */}
-      <div className="flex items-center gap-2.5 mb-6">
+      <div className="flex items-center gap-2.5 mb-4 sm:mb-6">
         <motion.div
           initial={{ rotate: -10, scale: 0.8, opacity: 0 }}
           animate={{ rotate: 0, scale: 1, opacity: 1 }}
@@ -28,7 +27,7 @@ export default function PerformanceAnalytics({ metrics }) {
       </div>
 
       {/* بخش نمودار - حذف overflow-hidden */}
-      <div className="relative h-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/50 p-6">
+      <div className="relative h-48 sm:h-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]/50 p-4 sm:p-6">
         {/* شِمِر لودینگ - محدود شده داخل همین container با overflow-hidden جدا */}
         <div className="absolute inset-0 rounded-xl overflow-hidden pointer-events-none z-0">
           <motion.div
@@ -64,7 +63,7 @@ export default function PerformanceAnalytics({ metrics }) {
         </motion.div>
 
         {/* بارها - z-10 برای نمایش زیر تولتیپ */}
-        <div className="flex items-end justify-around h-full ml-5 gap-1 relative z-10">
+        <div className="flex items-end justify-around h-full ml-5 gap-0.5 sm:gap-1 relative z-10">
           {barValues.map((value, i) => {
             const isHovered = hoveredBar === i;
             const isHighest = value === Math.max(...barValues);
@@ -151,8 +150,8 @@ export default function PerformanceAnalytics({ metrics }) {
         </motion.div>
       </div>
 
-      {/* کارت‌های متریک */}
-      <div className="grid grid-cols-4 gap-3 mt-6">
+      {/* Metric cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mt-4 sm:mt-6">
         <MetricCard
           label="Success Rate"
           value={`${metrics.successRate?.toFixed(1)}%`}
@@ -202,18 +201,18 @@ function MetricCard({ label, value, icon: Icon, color, bgColor, delay }) {
       }}
       whileHover={{ y: -2, scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
-      className="bg-[var(--color-card)]/40 border border-white/[0.05] rounded-xl p-4 flex flex-col gap-2 hover:bg-[var(--color-card)]/60 hover:border-white/[0.1] transition-all duration-200 cursor-default"
+      className="bg-[var(--color-card)]/40 border border-white/[0.05] rounded-xl p-3 sm:p-4 flex flex-col gap-2 hover:bg-[var(--color-card)]/60 hover:border-white/[0.1] transition-all duration-200 cursor-default"
     >
-      <div className="flex items-center gap-3">
-        <div className={`w-8 h-8 rounded-lg ${bgColor} flex items-center justify-center`}>
-          <Icon className={`w-4 h-4 ${color}`} strokeWidth={2.5} />
+      <div className="flex items-center gap-2 sm:gap-3">
+        <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${bgColor} flex items-center justify-center`}>
+          <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${color}`} strokeWidth={2.5} />
         </div>
         <div className="flex flex-col">
           <motion.span
             initial={{ opacity: 0, x: -5 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: delay + 0.1, duration: 0.3 }}
-            className={`text-lg font-bold ${color} tabular-nums tracking-tight`}
+            className={`text-base sm:text-lg font-bold ${color} tabular-nums tracking-tight`}
           >
             {value}
           </motion.span>

@@ -3,25 +3,25 @@ import { AlertCircle, Trash2 } from 'lucide-react';
 
 export default function ResetConfirmModal({ onCancel, onConfirm }) {
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-card p-6 rounded-xl max-w-md w-full mx-4 border border-border">
-        <div className="flex items-center gap-3 text-error mb-4">
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+      <div className="bg-[#111] border border-white/10 p-6 rounded-2xl max-w-md w-full">
+        <div className="flex items-center gap-3 text-red-400 mb-4">
           <AlertCircle className="w-6 h-6" />
-          <h3 className="text-lg font-semibold">Reset Settings</h3>
+          <h3 className="text-lg font-semibold text-white">Reset Settings</h3>
         </div>
-        <p className="text-muted-foreground mb-6">
+        <p className="text-neutral-400 mb-6">
           Are you sure you want to reset all settings to their default values? You'll need to save to apply changes.
         </p>
         <div className="flex justify-end gap-3">
           <button
             onClick={onCancel}
-            className="px-4 py-2 border border-border rounded-lg hover:bg-muted transition-colors"
+            className="px-4 py-2 border border-white/10 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5 transition-all text-sm"
           >
             Cancel
           </button>
           <button
             onClick={onConfirm}
-            className="px-4 py-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-lg transition-colors flex items-center gap-2"
+            className="px-4 py-2 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl hover:bg-red-500/20 transition-all flex items-center gap-2 text-sm font-medium"
           >
             <Trash2 className="w-4 h-4" /> Reset All
           </button>

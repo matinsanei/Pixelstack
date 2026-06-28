@@ -33,7 +33,7 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
   }, [location.pathname]);
 
   return (
-    <>
+    <div>
       <motion.header
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -180,6 +180,6 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </div>
   );
 }

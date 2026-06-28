@@ -6,13 +6,13 @@ export default function EditorTab({ settings, onChange }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-foreground mb-2">Code Editor</h2>
-        <p className="text-sm text-muted-foreground">Configure code editor preferences</p>
+        <h2 className="text-xl font-bold text-white mb-2">Code Editor</h2>
+        <p className="text-sm text-neutral-500">Configure code editor preferences</p>
       </div>
 
-      <div className="space-y-4 bg-card p-6 rounded-lg border border-border">
+      <div className="space-y-4 bg-white/[0.03] p-6 rounded-lg border border-white/10">
         <div>
-          <label className="block text-sm font-medium mb-2 text-foreground">Tab Size</label>
+          <label className="block text-sm font-medium mb-2 text-white">Tab Size</label>
           <Select value={settings.tabSize} onChange={(e) => onChange('tabSize', parseInt(e.target.value))}>
             <option value={2}>2 spaces</option>
             <option value={4}>4 spaces</option>
@@ -48,8 +48,8 @@ function SettingRow({ label, description, children }) {
   return (
     <div className="flex items-center justify-between">
       <div>
-        <label className="block text-sm font-medium text-foreground">{label}</label>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <label className="block text-sm font-medium text-white">{label}</label>
+        <p className="text-xs text-neutral-500">{description}</p>
       </div>
       {children}
     </div>

@@ -7,38 +7,38 @@ export default function ApiTab({ settings, onChange }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-foreground mb-2">API & Backend</h2>
-        <p className="text-sm text-muted-foreground">Configure backend connection and API settings</p>
+        <h2 className="text-xl font-bold text-white mb-2">API & Backend</h2>
+        <p className="text-sm text-neutral-500">Configure backend connection and API settings</p>
       </div>
 
-      <div className="space-y-4 bg-card p-6 rounded-lg border border-border">
+      <div className="space-y-4 bg-white/[0.03] p-6 rounded-lg border border-white/10">
         <div>
-          <label className="block text-sm font-medium mb-2 text-foreground">Base URL</label>
+          <label className="block text-sm font-medium mb-2 text-white">Base URL</label>
           <Input value={settings.baseUrl} onChange={(e) => onChange('baseUrl', e.target.value)} placeholder="http://localhost:3100" />
-          <p className="text-xs text-muted-foreground mt-1">The base URL for the Artemis API server</p>
+          <p className="text-xs text-neutral-500 mt-1">The base URL for the Artemis API server</p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2 text-foreground">Request Timeout (ms)</label>
+          <label className="block text-sm font-medium mb-2 text-white">Request Timeout (ms)</label>
           <Input type="number" value={settings.timeout} onChange={(e) => onChange('timeout', parseInt(e.target.value))} min={1000} max={120000} />
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2 text-foreground">Retry Attempts</label>
+          <label className="block text-sm font-medium mb-2 text-white">Retry Attempts</label>
           <Input type="number" value={settings.retryAttempts} onChange={(e) => onChange('retryAttempts', parseInt(e.target.value))} min={0} max={10} />
         </div>
 
         <div className="flex items-center justify-between">
           <div>
-            <label className="block text-sm font-medium text-foreground">Enable Caching</label>
-            <p className="text-xs text-muted-foreground">Cache API responses for better performance</p>
+            <label className="block text-sm font-medium text-white">Enable Caching</label>
+            <p className="text-xs text-neutral-500">Cache API responses for better performance</p>
           </div>
           <ToggleSwitch checked={settings.enableCaching} onChange={(e) => onChange('enableCaching', e.target.checked)} label="Enable Caching" />
         </div>
 
         {settings.enableCaching && (
           <div>
-            <label className="block text-sm font-medium mb-2 text-foreground">Cache Expiry (seconds)</label>
+            <label className="block text-sm font-medium mb-2 text-white">Cache Expiry (seconds)</label>
             <Input type="number" value={settings.cacheExpiry} onChange={(e) => onChange('cacheExpiry', parseInt(e.target.value))} min={60} max={3600} />
           </div>
         )}
