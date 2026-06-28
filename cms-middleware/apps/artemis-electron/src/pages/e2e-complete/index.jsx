@@ -40,8 +40,8 @@ import {
   uninstallInstance,
 } from '../../services/e2eApi';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3100';
-const WS_URL = import.meta.env.VITE_WEBSOCKET_URL || 'http://localhost:3100';
+const API_BASE = import.meta.env.VITE_API_URL || '';
+const WS_URL = import.meta.env.VITE_WEBSOCKET_URL || '';
 
 // ---------------------------------------------------------------------------
 // FNV-1a hash — mirrors the backend implementation
@@ -193,7 +193,7 @@ export default function E2EComplete() {
 
     const connectSocket = () => {
       try {
-        socket = io('http://localhost:3100', {
+        socket = io('', {
           path: '/socket.io/',
           transports: ['websocket', 'polling'],
           reconnection: true,

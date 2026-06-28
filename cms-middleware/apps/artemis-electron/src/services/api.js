@@ -3,7 +3,7 @@
  * Frontend service for communicating with Artemis Backend
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3100';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 class ArtemisAPI {
   constructor(baseURL = API_BASE_URL) {

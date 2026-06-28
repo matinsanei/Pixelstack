@@ -1,5 +1,5 @@
 // src/services/abTestingApi.js
-const API_BASE = 'http://localhost:3100/api';
+const API_BASE = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
 
 export async function fetchABTests(projectId, pluginId, status) {
   const params = new URLSearchParams();

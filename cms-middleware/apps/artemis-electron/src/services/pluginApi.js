@@ -1,5 +1,5 @@
 // src/services/pluginApi.js
-const API_BASE = 'http://localhost:3100/api';
+const API_BASE = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
 
 /**
  * Normalize a plugin object: bring manifest fields to root level

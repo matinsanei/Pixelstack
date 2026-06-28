@@ -1,5 +1,5 @@
 // src/pages/ai-generator/index.jsx
-import React, { useRef, useCallback, useState, useMemo } from 'react';
+import React, { useRef, useCallback, useState, useMemo, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Brain, Sparkles, Trash2, PanelLeft, PanelRight, Rocket } from 'lucide-react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
@@ -278,14 +278,14 @@ export default function AiGenerator() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3 }}
-            className="h-full w-full"
+            className="h-full w-full relative overflow-hidden"
           >
             <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
             <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
-            <div className="relative z-10 mx-auto h-[calc(100vh-4.5rem)] flex flex-col">
-              <div className="flex-1 min-h-0">
-                <Group orientation="horizontal" defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
+            <div className="relative z-10 h-full flex flex-col w-full">
+              <div className="flex-1 min-h-0 w-full h-full">
+                <Group className="h-full" orientation="horizontal" defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
                   {isLeftPanelOpen && (
                     <>
                       <Panel defaultSize="15%" minSize="15%" maxSize="40%">

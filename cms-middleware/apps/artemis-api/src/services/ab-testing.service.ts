@@ -6,19 +6,21 @@ import type { ABTest, ABTestStats } from '../types/ab-testing.types.js';
 
 class ABTestingService {
   private testsFilePath: string;
+  private statsFilePath: string;
   private testsCache: ABTest[] = [];
   private statsMap: Map<string, ABTestStats> = new Map();
 
   constructor() {
     this.testsFilePath = path.join(process.cwd(), '.artemis', 'ab-tests.json');
+    this.statsFilePath = path.join(process.cwd(), '.artemis', 'ab-test-stats.json');
     this.init();
-    // لاگ برای بررسی instance
     logger.info(`ABTestingService instance created with file path: ${this.testsFilePath}`);
   }
 
   private async init() {
     await fs.mkdir(path.dirname(this.testsFilePath), { recursive: true });
     await this.loadTests();
+    await this.loadStats();
     logger.info('ABTestingService initialized');
   }
 
@@ -48,6 +50,32 @@ class ABTestingService {
       } else {
         logger.info('No AB tests file found, starting fresh');
       }
+    }
+  }
+
+  private async loadStats() {
+    try {
+      const data = await fs.readFile(this.statsFilePath, 'utf-8');
+      const parsed: ABTestStats[] = JSON.parse(data);
+      for (const stat of parsed) {
+        this.statsMap.set(stat.testId, stat);
+      }
+      logger.info({ count: parsed.length }, 'AB test stats loaded from file');
+    } catch (err: any) {
+      if (err.code !== 'ENOENT') {
+        logger.error({ err }, 'Failed to load AB test stats');
+      } else {
+        logger.info('No AB test stats file found, starting fresh');
+      }
+    }
+  }
+
+  private async persistStats() {
+    try {
+      const allStats = Array.from(this.statsMap.values());
+      await fs.writeFile(this.statsFilePath, JSON.stringify(allStats, null, 2));
+    } catch (err) {
+      logger.error({ err }, 'Failed to persist AB test stats');
     }
   }
 
@@ -194,6 +222,7 @@ class ABTestingService {
     variantStat.rate = variantStat.impressions > 0 ? (variantStat.conversions / variantStat.impressions) * 100 : 0;
     stats.lastUpdated = new Date().toISOString();
     this.statsMap.set(testId, stats);
+    await this.persistStats();
     logger.debug({ testId, variantId, conversion, impressions: variantStat.impressions }, 'Tracked');
   }
 

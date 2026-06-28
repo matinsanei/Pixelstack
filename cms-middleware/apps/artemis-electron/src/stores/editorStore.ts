@@ -523,7 +523,8 @@ export const useEditorStore = create<EditorState & EditorActions>()(
       
       connectHMR: () => {
         // Connect to HMR WebSocket
-        const ws = new WebSocket(`ws://localhost:3100/hmr`);
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${wsProtocol}//${window.location.host}/hmr`);
         
         ws.onopen = () => {
           set({ hmrConnected: true });

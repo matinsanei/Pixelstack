@@ -34,7 +34,7 @@ const DEFAULT_SETTINGS = {
     gridSize: 8,
   },
   api: {
-    baseUrl: 'http://localhost:3100',
+    baseUrl: import.meta.env.VITE_API_URL || '',
     timeout: 30000,
     retryAttempts: 3,
     enableCaching: true,

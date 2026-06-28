@@ -1310,6 +1310,7 @@ services:
       - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
       - ./cms-middleware/apps/artemis-api/logs:/app/logs
       - ./cms-middleware/apps/artemis-api/plugins:/app/plugins:rw
+      - ./cms-middleware/apps/artemis-api/.artemis:/app/.artemis:rw
     depends_on:
       pgbouncer:
         condition: service_healthy

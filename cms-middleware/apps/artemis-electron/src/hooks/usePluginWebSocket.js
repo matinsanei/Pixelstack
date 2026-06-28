@@ -11,7 +11,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { io } from 'socket.io-client';
 
-const WEBSOCKET_URL = import.meta.env.VITE_WEBSOCKET_URL || 'http://localhost:3100';
+const WEBSOCKET_URL = import.meta.env.VITE_WEBSOCKET_URL || '';
 
 export const usePluginWebSocket = (options = {}) => {
   const {

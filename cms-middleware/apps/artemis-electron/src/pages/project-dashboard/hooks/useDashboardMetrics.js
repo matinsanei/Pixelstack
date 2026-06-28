@@ -17,7 +17,7 @@ export function useDashboardMetrics() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3100';
+    const apiUrl = import.meta.env.VITE_API_URL || '';
     const fetchMetrics = async () => {
       try {
         const response = await fetch(`${apiUrl}/api/dashboard/metrics`);

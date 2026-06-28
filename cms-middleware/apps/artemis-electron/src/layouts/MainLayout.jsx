@@ -6,7 +6,7 @@ export default function MainLayout({ children, toggleDarkMode, isDarkMode }) {
   return (
     <div className="h-screen bg-[#050505] flex flex-col">
       <Navbar toggleDarkMode={toggleDarkMode} isDarkMode={isDarkMode} />
-      <main className="flex-1">
+      <main className="flex-1 min-h-0 overflow-hidden">
         {children}
       </main>
     </div>

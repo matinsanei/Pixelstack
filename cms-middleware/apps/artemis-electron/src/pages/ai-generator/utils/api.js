@@ -5,7 +5,7 @@ import { SYSTEM_PROMPT } from './prompt.js';
 // ═══════════════════════════════════════════════════════════════
 // Artemis API base URL – point directly to the Artemis backend
 // ═══════════════════════════════════════════════════════════════
-const ARTEMIS_API = 'http://localhost:3100';
+const ARTEMIS_API = import.meta.env.VITE_API_URL || '';
 
 /**
  * Generate a component (or multiple files) from a prompt or image.

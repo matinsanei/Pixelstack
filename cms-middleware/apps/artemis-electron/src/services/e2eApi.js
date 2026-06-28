@@ -1,5 +1,5 @@
 // src/services/e2eApi.js
-const API_BASE = 'http://localhost:3100';
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
 export async function healthCheck() {
   const res = await fetch(`${API_BASE}/e2e/health`);
