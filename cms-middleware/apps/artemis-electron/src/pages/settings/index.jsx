@@ -173,7 +173,7 @@ const Settings = () => {
   const ActiveTabComponent = TABS[activeTab] || GeneralTab;
 
   return (
-    <div className="min-h-screen bg-[var(--color-background)] relative overflow-hidden">
+    <div className="min-h-screen bg-[var(--color-background)] relative">
       {/* Ambient Background Orbs */}
       <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-blue-600/10 to-purple-600/10 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-emerald-500/10 to-blue-500/10 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
@@ -194,7 +194,7 @@ const Settings = () => {
           />
         </motion.div>
 
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
           <motion.div
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
@@ -204,7 +204,7 @@ const Settings = () => {
           </motion.div>
 
           <div className="flex-1 overflow-y-auto">
-            <div className="max-w-4xl mx-auto p-6 sm:p-8">
+            <div className="max-w-4xl mx-auto p-4 sm:p-6 md:p-8">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeTab}

@@ -1,5 +1,5 @@
 // src/pages/instructions/index.jsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen, ChevronRight, Zap, Layers,
@@ -130,8 +130,6 @@ function BentoCard({ children, className = '', span = '', gradient = 'from-purpl
 // ==========================================
 const Instructions = () => {
   const [activeSection, setActiveSection] = useState('overview');
-  const mainContentRef = useRef(null);
-  const sidebarRef = useRef(null);
 
   const sections = [
     { id: 'overview', title: 'Quick Links', icon: BookOpen },
@@ -199,66 +197,42 @@ const Instructions = () => {
 
   const handleSectionChange = (id) => {
     setActiveSection(id);
-    // اسکرول به بالای محتوای اصلی
-    if (mainContentRef.current) {
-      mainContentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   };
 
   return (
-    // کانتینر اصلی با ارتفاع کامل صفحه و overflow پنهان
-    <div className="absolute inset-0 w-full bg-[#050505] overflow-hidden ">
+    <div className="w-full bg-[#050505]">
       {/* Ambient Background Orbs */}
       <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
-      {/* 
-        لایه اسکرول اصلی - فقط این لایه overflow-y-auto داره
-        نکته مهم: sticky فقط توی کانتینری کار میکنه که overflow visible باشه
-        و parent مستقیمش اسکرول داشته باشه
-      */}
-      <div className="h-full w-full overflow-y-auto relative z-10  " ref={mainContentRef}>
-        <div className="w-full max-w-[1800px] mx-auto p-6 sm:p-8 min-h-full mt-18">
+      <div className="relative z-10">
+        <div className="w-full max-w-[1800px] mx-auto p-4 sm:p-6 lg:p-8 mt-4">
           {/* Header */}
           <motion.div
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={spring}
-            className="flex items-center gap-4 mb-8"
+            className="flex items-center gap-4 mb-6 sm:mb-8"
           >
-            <div className="w-14 h-14 bg-white/[0.03] border border-purple-500/30 rounded-2xl flex items-center justify-center backdrop-blur-md shadow-[0_0_20px_rgba(168,85,247,0.2)]">
-              <BookOpen className="w-7 h-7 text-purple-400" />
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/[0.03] border border-purple-500/30 rounded-2xl flex items-center justify-center backdrop-blur-md shadow-[0_0_20px_rgba(168,85,247,0.2)]">
+              <BookOpen className="w-6 h-6 sm:w-7 sm:h-7 text-purple-400" />
             </div>
             <div>
-              <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-2">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight flex items-center gap-2">
                 Instructions
                 <Sparkles className="w-5 h-5 text-purple-400" />
               </h1>
-              <p className="text-sm text-white/60 mt-1">
-                Enterprise Platform Documentation — Complete guides, tutorials & API references
+              <p className="text-xs sm:text-sm text-white/60 mt-1">
+                Enterprise Platform Documentation
               </p>
             </div>
           </motion.div>
 
-          <div className="mb-8" />
-
-          {/* Main Grid with Sticky Sidebar */}
-          <div className="grid grid-cols-12 gap-6">
-            {/* 
-              سایدبار استیکی
-              - parent مستقیم (grid container) نباید overflow hidden باشه
-              - top-8 فاصله از بالای صفحه موقع اسکرول
-              - align-self-start لازمه برای sticky توی grid
-            */}
-            <div className="col-span-3">
-              <div 
-                ref={sidebarRef}
-                className="sticky top-8"
-                style={{ 
-                  position: 'sticky',
-                  alignSelf: 'start'
-                }}
-              >
+          {/* Main Grid with Sidebar */}
+          <div className="lg:grid lg:grid-cols-12 lg:gap-6">
+            {/* Sidebar - hidden on mobile */}
+            <div className="hidden lg:block lg:col-span-3">
+              <div className="sticky top-8">
                 <motion.div
                   initial={{ opacity: 0, x: -12 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -278,7 +252,7 @@ const Instructions = () => {
             </div>
 
             {/* Main Content */}
-            <div className="col-span-9">
+            <div className="lg:col-span-9">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeSection}
@@ -289,13 +263,13 @@ const Instructions = () => {
                 >
                   {/* Quick Actions (Bento Grid Layout) */}
                   {activeSection === 'overview' && (
-                    <div className="grid grid-cols-6 gap-4 mb-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
                       {quickActions.map((action, i) => {
                         const Icon = action.icon;
                         const layoutClasses = action.isLarge
-                          ? 'col-span-3 row-span-3'
-                          : 'col-span-3';
-                        
+                          ? 'sm:col-span-2 lg:col-span-3 lg:row-span-3'
+                          : 'sm:col-span-1 lg:col-span-3';
+
                         return (
                           <BentoCard
                             key={i}
@@ -345,7 +319,7 @@ const Instructions = () => {
                   )}
 
                   {/* Content Card */}
-                  <div className="bg-white/[0.01] backdrop-blur-xl border border-purple-500/20 rounded-2xl p-8 min-h-[600px] mb-10">
+                  <div className="bg-white/[0.01] backdrop-blur-xl border border-purple-500/20 rounded-2xl p-4 sm:p-6 lg:p-8 min-h-[400px] sm:min-h-[600px] mb-10">
                     {renderContent()}
                   </div>
                 </motion.div>
