@@ -89,7 +89,7 @@ const Footer: React.FC = () => {
 
   return (
 <footer 
-  className="relative bg-[#0c0f13] text-gray-300 pb-20 lg:pb-0 border-t border-white/[0.07] overflow-hidden"
+  className="hidden lg:block relative bg-[#0c0f13] text-gray-300 border-t border-white/[0.07] overflow-hidden"
   role="contentinfo"
 >
   {/* Background depth layers */}

@@ -4,8 +4,8 @@ import { usePathname } from 'next/navigation';
 
 export default function FooterVisibility() {
   const pathname = usePathname();
-  if (!pathname.includes('categories') && !pathname.includes('dashboard')) {
-    return <Footer />;
+  if (pathname?.startsWith('/dashboard')) {
+    return null;
   }
-  return null;
+  return <Footer />;
 }

@@ -1,0 +1,36 @@
+{
+  "kind": "collectionType",
+  "collectionName": "bento_categories",
+  "info": {
+    "singularName": "bento-category",
+    "pluralName": "bento-categories",
+    "displayName": "BentoCategory"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "hero_title": {
+      "type": "string"
+    },
+    "hero_subtitle": {
+      "type": "string"
+    },
+    "hero_image": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    },
+    "items": {
+      "type": "component",
+      "component": "bento.category-item",
+      "repeatable": true
+    }
+  }
+}

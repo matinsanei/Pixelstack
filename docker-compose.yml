@@ -16,7 +16,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
   traefik:
     image: "traefik:v3.6.8"
-#    container_name: "pixelstack_traefik_proxy"
+    #    container_name: "pixelstack_traefik_proxy"
     command:
       # ── API / Dashboard ──────────────────────────────────────────────────────
       - "--api=true"
@@ -43,9 +43,9 @@ services:
       # ── Let's Encrypt (ACME TLS Challenge) ────────────────────────────────────
       # Requires: DNS A record *.pixelstack.cloud → this server's IP
       # Set LETSENCRYPT_EMAIL in .env before enabling
-#      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-#      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@pixelstack.cloud}"
-#      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      #      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+      #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@pixelstack.cloud}"
+      #      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
       # ── Logging ───────────────────────────────────────────────────────────────
       - "--log.level=INFO"
       - "--accesslog=true"
@@ -62,15 +62,15 @@ services:
       - "--tracing.otlp=true"
       - "--tracing.otlp.http.endpoint=http://jaeger:4318"
     ports:
-      - "80:80"        # Traefik HTTP
-      - "443:443"      # Traefik HTTPS
-      - "8089:8080"    # Traefik Dashboard
-      - "8082:8082"    # Prometheus Metrics
-      - "15432:5432"   # PostgreSQL TCP Router (external: 15432)
-      - "16379:6379"   # Redis TCP Router (external: 16379)
+      - "80:80" # Traefik HTTP
+      - "443:443" # Traefik HTTPS
+      - "8089:8080" # Traefik Dashboard
+      - "8082:8082" # Prometheus Metrics
+      - "15432:5432" # PostgreSQL TCP Router (external: 15432)
+      - "16379:6379" # Redis TCP Router (external: 16379)
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
-     # - "./traefik/letsencrypt:/letsencrypt"
+      # - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/logs:/logs"
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
@@ -84,10 +84,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${TRAEFIK_CPU_LIMIT:-1.0}'
+          cpus: "${TRAEFIK_CPU_LIMIT:-1.0}"
           memory: ${TRAEFIK_MEM_LIMIT:-256M}
         reservations:
-          cpus: '${TRAEFIK_CPU_RESERVE:-0.25}'
+          cpus: "${TRAEFIK_CPU_RESERVE:-0.25}"
           memory: ${TRAEFIK_MEM_RESERVE:-64M}
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
@@ -101,7 +101,6 @@ services:
       - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.pixelstack.cloud`)"
       - "traefik.http.routers.traefik-dashboard.entrypoints=websecure"
       - "traefik.http.routers.traefik-dashboard.tls=true"
-      
 
       - "traefik.http.routers.traefik-dashboard.service=api@internal"
       - "traefik.http.routers.traefik-dashboard.middlewares=authelia@docker,monitoring-headers@file"
@@ -129,12 +128,20 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${AUTHELIA_CPU_LIMIT:-0.5}'
+          cpus: "${AUTHELIA_CPU_LIMIT:-0.5}"
           memory: ${AUTHELIA_MEM_LIMIT:-256M}
         reservations:
           memory: ${AUTHELIA_MEM_RESERVE:-64M}
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9091/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:9091/api/health",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -143,8 +150,8 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.authelia.rule=Host(`auth.pixelstack.cloud`)"
       - "traefik.http.routers.authelia.entrypoints=websecure"
-      - "traefik.http.routers.authelia.tls=true"                     # ← فعال شود
-      - "traefik.http.routers.authelia.service=authelia"             # ← صریحاً سرویس را مشخص کن
+      - "traefik.http.routers.authelia.tls=true" # ← فعال شود
+      - "traefik.http.routers.authelia.service=authelia" # ← صریحاً سرویس را مشخص کن
       - "traefik.http.services.authelia.loadbalancer.server.port=9091"
       # middlewareها (برای سایر روترها) دست‌نخورده بمانند
       - "traefik.http.middlewares.authelia.forwardauth.address=http://authelia:9091/api/authz/forward-auth"
@@ -159,19 +166,19 @@ services:
     container_name: pixelstack_nexus
     hostname: nexus
     ports:
-      - "4873:8081"  # استفاده از پورت قبلی Verdaccio
+      - "4873:8081" # استفاده از پورت قبلی Verdaccio
     volumes:
-      - nexus-data:/nexus-data  # استفاده از یک named volume
+      - nexus-data:/nexus-data # استفاده از یک named volume
     networks:
       - pixelstack-network
     restart: unless-stopped
     environment:
-      - NEXUS_CONTEXT=/  # حذف مسیر context اضافی برای npm proxy
+      - NEXUS_CONTEXT=/ # حذف مسیر context اضافی برای npm proxy
       - INSTALL4J_ADD_VM_PARAMS=-Xms1024m -Xmx1024m -XX:MaxDirectMemorySize=2g
     deploy:
       resources:
         limits:
-          cpus: '${NEXUS_CPU_LIMIT:-2.0}'  # می‌توانید در .env تنظیم کنید
+          cpus: "${NEXUS_CPU_LIMIT:-2.0}" # می‌توانید در .env تنظیم کنید
           memory: ${NEXUS_MEM_LIMIT:-2G}
         reservations:
           memory: ${NEXUS_MEM_RESERVE:-1024M}
@@ -180,7 +187,7 @@ services:
       interval: 60s
       timeout: 10s
       retries: 3
-      start_period: 120s  # Nexus برای راه‌اندازی اولیه کمی زمان نیاز دارد
+      start_period: 120s # Nexus برای راه‌اندازی اولیه کمی زمان نیاز دارد
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1.2. Operations Center (Rust-based Management & Troubleshooting CLI/API)
@@ -212,7 +219,6 @@ services:
       - "traefik.http.routers.ops-center.rule=Host(`ops.pixelstack.cloud`)"
       - "traefik.http.routers.ops-center.entrypoints=websecure"
       - "traefik.http.routers.ops-center.tls=true"
-      
 
       - "traefik.http.routers.ops-center.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.ops-center.loadbalancer.server.port=10101"
@@ -221,14 +227,14 @@ services:
       resources:
         limits:
           memory: ${OPS_CENTER_MEM_LIMIT:-256M}
-          cpus: '${OPS_CENTER_CPU_LIMIT:-0.5}'
+          cpus: "${OPS_CENTER_CPU_LIMIT:-0.5}"
         reservations:
           memory: ${OPS_CENTER_MEM_RESERVE:-64M}
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 2. PostgreSQL Cluster (Infrastructure DB)
   # ═══════════════════════════════════════════════════════════════════════════════
-  
+
   # --- Primary Node ---
   postgres-primary:
     image: postgres:16-alpine
@@ -257,7 +263,11 @@ services:
       - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -265,10 +275,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${POSTGRES_PRIMARY_CPU_LIMIT:-1.5}'
+          cpus: "${POSTGRES_PRIMARY_CPU_LIMIT:-1.5}"
           memory: ${POSTGRES_PRIMARY_MEM_LIMIT:-3G}
         reservations:
-          cpus: '${POSTGRES_PRIMARY_CPU_RESERVE:-0.8}'
+          cpus: "${POSTGRES_PRIMARY_CPU_RESERVE:-0.8}"
           memory: ${POSTGRES_PRIMARY_MEM_RESERVE:-1G}
     labels:
       - "traefik.enable=true"
@@ -306,13 +316,17 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${POSTGRES_REPLICA_CPU_LIMIT:-1.5}'
+          cpus: "${POSTGRES_REPLICA_CPU_LIMIT:-1.5}"
           memory: ${POSTGRES_REPLICA_MEM_LIMIT:-2G}
         reservations:
-          cpus: '${POSTGRES_REPLICA_CPU_RESERVE:-0.5}'
+          cpus: "${POSTGRES_REPLICA_CPU_RESERVE:-0.5}"
           memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -348,13 +362,17 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${POSTGRES_REPLICA_CPU_LIMIT:-1.5}'
+          cpus: "${POSTGRES_REPLICA_CPU_LIMIT:-1.5}"
           memory: ${POSTGRES_REPLICA_MEM_LIMIT:-2G}
         reservations:
-          cpus: '${POSTGRES_REPLICA_CPU_RESERVE:-0.5}'
+          cpus: "${POSTGRES_REPLICA_CPU_RESERVE:-0.5}"
           memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -386,7 +404,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${PGBOUNCER_CPU_LIMIT:-0.5}'
+          cpus: "${PGBOUNCER_CPU_LIMIT:-0.5}"
           memory: ${PGBOUNCER_MEM_LIMIT:-128M}
         reservations:
           memory: ${PGBOUNCER_MEM_RESERVE:-32M}
@@ -397,13 +415,10 @@ services:
       retries: 5
       start_period: 20s
 
-
-
-
   # ═══════════════════════════════════════════════════════════════════════════════
   # 3. Redis Sentinel Cluster (Cache & Session)
   # ═══════════════════════════════════════════════════════════════════════════════
-  
+
   # --- Redis Master ---
   redis-master:
     image: redis:7.2-alpine
@@ -428,14 +443,22 @@ services:
       - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--no-auth-warning",
+          "-a",
+          "${REDIS_PASSWORD:-redis_secure_password_2025}",
+          "ping",
+        ]
       interval: 5s
       timeout: 3s
       retries: 5
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_MASTER_CPU_LIMIT:-0.8}'
+          cpus: "${REDIS_MASTER_CPU_LIMIT:-0.8}"
           memory: ${REDIS_MASTER_MEM_LIMIT:-1G}
     labels:
       - "traefik.enable=true"
@@ -469,12 +492,20 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_REPLICA_CPU_LIMIT:-0.5}'
+          cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
           memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
         reservations:
           memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--no-auth-warning",
+          "-a",
+          "${REDIS_PASSWORD:-redis_secure_password_2025}",
+          "ping",
+        ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -505,12 +536,20 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_REPLICA_CPU_LIMIT:-0.5}'
+          cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
           memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
         reservations:
           memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--no-auth-warning",
+          "-a",
+          "${REDIS_PASSWORD:-redis_secure_password_2025}",
+          "ping",
+        ]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -534,7 +573,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_SENTINEL_CPU_LIMIT:-0.2}'
+          cpus: "${REDIS_SENTINEL_CPU_LIMIT:-0.2}"
           memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
         reservations:
           memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
@@ -562,7 +601,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_SENTINEL_CPU_LIMIT:-0.2}'
+          cpus: "${REDIS_SENTINEL_CPU_LIMIT:-0.2}"
           memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
         reservations:
           memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
@@ -590,7 +629,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_SENTINEL_CPU_LIMIT:-0.2}'
+          cpus: "${REDIS_SENTINEL_CPU_LIMIT:-0.2}"
           memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
         reservations:
           memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
@@ -603,7 +642,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
   # 4. ClickHouse Cluster (Analytics)
   # ═══════════════════════════════════════════════════════════════════════════════
-  
+
   clickhouse-shard1:
     image: clickhouse/clickhouse-server:23.12-alpine
     container_name: pixelstack_clickhouse_shard1
@@ -631,7 +670,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${CLICKHOUSE_CPU_LIMIT:-1.0}'
+          cpus: "${CLICKHOUSE_CPU_LIMIT:-1.0}"
           memory: ${CLICKHOUSE_MEM_LIMIT:-1G}
         reservations:
           memory: ${CLICKHOUSE_MEM_RESERVE:-256M}
@@ -663,7 +702,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${CLICKHOUSE_CPU_LIMIT:-1.0}'
+          cpus: "${CLICKHOUSE_CPU_LIMIT:-1.0}"
           memory: ${CLICKHOUSE_MEM_LIMIT:-1G}
         reservations:
           memory: ${CLICKHOUSE_MEM_RESERVE:-256M}
@@ -675,7 +714,7 @@ services:
   minio-1:
     image: minio/minio:latest
     container_name: pixelstack_minio_1
-#    hostname: minio-1
+    #    hostname: minio-1
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
@@ -694,7 +733,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
           memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
           memory: ${MINIO_NODE_MEM_RESERVE:-128M}
@@ -708,7 +747,7 @@ services:
   minio-2:
     image: minio/minio:latest
     container_name: pixelstack_minio_2
-#    hostname: minio-2
+    #    hostname: minio-2
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
@@ -727,7 +766,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
           memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
           memory: ${MINIO_NODE_MEM_RESERVE:-128M}
@@ -741,7 +780,7 @@ services:
   minio-3:
     image: minio/minio:latest
     container_name: pixelstack_minio_3
- #   hostname: minio-3
+    #   hostname: minio-3
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
@@ -760,7 +799,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
           memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
           memory: ${MINIO_NODE_MEM_RESERVE:-128M}
@@ -774,7 +813,7 @@ services:
   minio-4:
     image: minio/minio:latest
     container_name: pixelstack_minio_4
-#    hostname: minio-4
+    #    hostname: minio-4
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
@@ -793,7 +832,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${MINIO_NODE_CPU_LIMIT:-1.0}'
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
           memory: ${MINIO_NODE_MEM_LIMIT:-512M}
         reservations:
           memory: ${MINIO_NODE_MEM_RESERVE:-128M}
@@ -825,7 +864,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${MINIO_LB_CPU_LIMIT:-0.5}'
+          cpus: "${MINIO_LB_CPU_LIMIT:-0.5}"
           memory: ${MINIO_LB_MEM_LIMIT:-128M}
         reservations:
           memory: ${MINIO_LB_MEM_RESERVE:-32M}
@@ -899,9 +938,7 @@ services:
       # ✅ Artemis API URL (docker service name, not localhost)
       - ARTEMIS_API_URL=http://artemis-api:3100
 
-
-
-            # ✅ اتصال Read-Only به دیتابیس Saleor
+        # ✅ اتصال Read-Only به دیتابیس Saleor
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
       - SALEOR_DB_USER=saleor
@@ -925,14 +962,19 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_healthy
-    command: ["sh", "-c", "if [ \"$NODE_ENV\" = \"development\" ]; then pnpm --filter api dev; else node --max-old-space-size=512 --import ./dist/instrumentation.js dist/server.js; fi"]
+    command:
+      [
+        "sh",
+        "-c",
+        'if [ "$NODE_ENV" = "development" ]; then pnpm --filter api dev; else node --max-old-space-size=512 --import ./dist/instrumentation.js dist/server.js; fi',
+      ]
     deploy:
       resources:
         limits:
-          cpus: '${CUSTOM_API_CPU_LIMIT:-2.0}'
+          cpus: "${CUSTOM_API_CPU_LIMIT:-2.0}"
           memory: ${CUSTOM_API_MEM_LIMIT:-1G}
         reservations:
-          cpus: '${CUSTOM_API_CPU_RESERVE:-0.5}'
+          cpus: "${CUSTOM_API_CPU_RESERVE:-0.5}"
           memory: ${CUSTOM_API_MEM_RESERVE:-256M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
@@ -942,144 +984,140 @@ services:
       start_period: 60s
     labels:
       - "traefik.enable=true"
-      
+
       # Main API router
       - "traefik.http.routers.custom-api.rule=Host(`api.pixelstack.cloud`)"
       - "traefik.http.routers.custom-api.entrypoints=websecure"
       - "traefik.http.routers.custom-api.tls=true"
-      
 
       - "traefik.http.routers.custom-api.priority=50"
       - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file"
-      
+
       # Admin Panel API router
       - "traefik.http.routers.admin-api-backend.rule=Host(`admin.pixelstack.cloud`) && PathPrefix(`/api/`)"
       - "traefik.http.routers.admin-api-backend.entrypoints=websecure"
       - "traefik.http.routers.admin-api-backend.tls=true"
-      
 
       - "traefik.http.routers.admin-api-backend.priority=100"
       - "traefik.http.routers.admin-api-backend.middlewares=api-compress"
-      
+
       # Middlewares
       - "traefik.http.middlewares.api-compress.compress=true"
-      
+
       # Service configuration
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
-
-
-
   web-frontend:
-      image: pixelstack-web-frontend:latest
-      build:
-        context: .
-        dockerfile: ./platform/apps/web/Dockerfile
-        args:
-        - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud          # این کلید ماجراست
+    image: pixelstack-web-frontend:latest
+    build:
+      context: .
+      dockerfile: ./platform/apps/web/Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud # این کلید ماجراست
         - NEXT_PUBLIC_MEDIA_URL=https://media.pixelstack.cloud
         - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
-        - NPM_REGISTRY=http://pixelstack.cloud:4873/repository/npm-proxy/ 
-        
-      container_name: pixelstack_web_frontend
-      volumes:
-        - plugins-shared:/app/src/components/plugins:ro
-      
-      # DNS to solve package download issues in build (optional but good to have)
-      dns:
-        - 8.8.8.8
-        - 1.1.1.1
-      
-      # Map domains to host machine for Traefik routing
-      extra_hosts:
-        - "media.pixelstack.cloud:host-gateway"
-        - "api-saleor.pixelstack.cloud:host-gateway"
-        - "api.pixelstack.cloud:host-gateway"
-        - "cms.pixelstack.cloud:host-gateway"
-  
-      environment:
-        - NODE_ENV=production
-        - HOST=0.0.0.0
-        # Performance Optimization
-        - UV_THREADPOOL_SIZE=32
-        - NODE_OPTIONS=--max-old-space-size=2048
-  
-        # ================== Client Side Settings ==================
-        # Addresses that the user's browser sees and requests.
-        # Since the main domain is set to 80, no need for port.
-        
-        # 1. Your dedicated backend address (Custom API)
-        - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
-        
-        # 2. Public Strapi address (for loading images in browser)
-        - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
-  
-        # ================== Server Side Settings (Server Side / Docker) ==================
-        # Addresses that Next.js itself uses from inside the container.
-        # These connect directly to the names of Docker services.
-  
-        # 3. Internal connection to Custom API
-        - API_BASE_URL=http://custom-api:3000
-        
-        # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
-        - SALEOR_API_URL=https://saleor-api:8000/graphql/
-  
-        # 5. Internal connection to Strapi (very important for SSR)
-        # Direct reference to the Strapi container name
-        - STRAPI_API_URL=https://strapi-enterprise:1337
-        
-        # 6. MinIO Media Server URLs
-        # Public URL (for client-side image requests)
-        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.pixelstack.cloud}
-        # Internal URL (for server-side image optimization - CRITICAL FIX)
-        - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
-  
-      env_file:
-        - .env
-      
-      # Waiting for main API and MinIO to come up
-      depends_on:
-        custom-api:
-          condition: service_healthy
-        minio-lb:
-          condition: service_started
-      
-      restart: unless-stopped
-      
-      # Resource limits for Performance
-      deploy:
-        resources:
-          limits:
-            cpus: '${WEB_FRONTEND_CPU_LIMIT:-4.0}'
-            memory: ${WEB_FRONTEND_MEM_LIMIT:-3G}
-          reservations:
-            cpus: '${WEB_FRONTEND_CPU_RESERVE:-2.0}'
-            memory: ${WEB_FRONTEND_MEM_RESERVE:-1536M}
+        - NPM_REGISTRY=http://pixelstack.cloud:4873/repository/npm-proxy/
 
-      healthcheck:
-        test: ["CMD-SHELL", "node -e \"const http=require('http');const os=require('os');const host=os.hostname();const url='http://'+host+':3000/health';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});\""]
-        interval: 30s
-        timeout: 10s
-        retries: 5
-        start_period: 120s
-      
-      # ------------------- Traefik Settings -------------------
-      # ✅ ENABLED: Direct Traefik routing (HTTP only)
-      labels:
-        - "traefik.enable=false"
-#        - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
-#        - "traefik.http.routers.web-frontend.entrypoints=websecure"
-#        - "traefik.http.routers.web-frontend.tls=true"
-#        - "traefik.http.routers.web-frontend.middlewares=web-compress"
-#        - "traefik.http.middlewares.web-compress.compress=true"
-#        - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
-#        - "traefik.docker.network=pixelstack-network"
-  
-      networks:
-        - pixelstack-network
+    container_name: pixelstack_web_frontend
+    volumes:
+      - plugins-shared:/app/src/components/plugins:ro
 
+    # DNS to solve package download issues in build (optional but good to have)
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
 
+    # Map domains to host machine for Traefik routing
+    extra_hosts:
+      - "media.pixelstack.cloud:host-gateway"
+      - "api-saleor.pixelstack.cloud:host-gateway"
+      - "api.pixelstack.cloud:host-gateway"
+      - "cms.pixelstack.cloud:host-gateway"
 
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      # Performance Optimization
+      - UV_THREADPOOL_SIZE=32
+      - NODE_OPTIONS=--max-old-space-size=2048
+
+      # ================== Client Side Settings ==================
+      # Addresses that the user's browser sees and requests.
+      # Since the main domain is set to 80, no need for port.
+
+      # 1. Your dedicated backend address (Custom API)
+      - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
+
+      # 2. Public Strapi address (for loading images in browser)
+      - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
+
+      # ================== Server Side Settings (Server Side / Docker) ==================
+      # Addresses that Next.js itself uses from inside the container.
+      # These connect directly to the names of Docker services.
+
+      # 3. Internal connection to Custom API
+      - API_BASE_URL=http://custom-api:3000
+
+      # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
+      - SALEOR_API_URL=https://saleor-api:8000/graphql/
+
+      # 5. Internal connection to Strapi (very important for SSR)
+      # Direct reference to the Strapi container name
+      - STRAPI_API_URL=https://strapi-enterprise:1337
+
+      # 6. MinIO Media Server URLs
+      # Public URL (for client-side image requests)
+      - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.pixelstack.cloud}
+      # Internal URL (for server-side image optimization - CRITICAL FIX)
+      - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
+
+    env_file:
+      - .env
+
+    # Waiting for main API and MinIO to come up
+    depends_on:
+      custom-api:
+        condition: service_healthy
+      minio-lb:
+        condition: service_started
+
+    restart: unless-stopped
+
+    # Resource limits for Performance
+    deploy:
+      resources:
+        limits:
+          cpus: "${WEB_FRONTEND_CPU_LIMIT:-4.0}"
+          memory: ${WEB_FRONTEND_MEM_LIMIT:-3G}
+        reservations:
+          cpus: "${WEB_FRONTEND_CPU_RESERVE:-2.0}"
+          memory: ${WEB_FRONTEND_MEM_RESERVE:-1536M}
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "const http=require(''http'');const os=require(''os'');const host=os.hostname();const url=''http://''+host+'':3000/health'';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on(''error'',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+    # ------------------- Traefik Settings -------------------
+    # ✅ ENABLED: Direct Traefik routing (HTTP only)
+    labels:
+      - "traefik.enable=false"
+    #        - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
+    #        - "traefik.http.routers.web-frontend.entrypoints=websecure"
+    #        - "traefik.http.routers.web-frontend.tls=true"
+    #        - "traefik.http.routers.web-frontend.middlewares=web-compress"
+    #        - "traefik.http.middlewares.web-compress.compress=true"
+    #        - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
+    #        - "traefik.docker.network=pixelstack-network"
+
+    networks:
+      - pixelstack-network
 
   admin-frontend:
     image: pixelstack-admin-frontend:latest
@@ -1112,7 +1150,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${ADMIN_FRONTEND_CPU_LIMIT:-1.0}'
+          cpus: "${ADMIN_FRONTEND_CPU_LIMIT:-1.0}"
           memory: ${ADMIN_FRONTEND_MEM_LIMIT:-512M}
         reservations:
           memory: ${ADMIN_FRONTEND_MEM_RESERVE:-128M}
@@ -1165,19 +1203,19 @@ services:
   strapi-enterprise:
     image: pixelstack-strapi-enterprise:latest
     container_name: pixelstack_cms
-    hostname: strapi  
+    hostname: strapi
     build:
       context: ./cms-enterprise
       dockerfile: Dockerfile
     # Important note: network host removed. Now it's in pixelstack network
     ports:
-      - "1337:1337" 
+      - "1337:1337"
       - "5173:5173"
     restart: unless-stopped
     environment:
       - DATABASE_CLIENT=postgres
       # Reference to the main database cluster
-      - DATABASE_HOST=postgres-primary 
+      - DATABASE_HOST=postgres-primary
       - DATABASE_PORT=5432
       - DATABASE_NAME=strapi_core_db
       - DATABASE_USERNAME=pixelstack
@@ -1204,23 +1242,26 @@ services:
     networks:
       - pixelstack-network
     volumes:
-      - /opt/app/node_modules                 
-      - /opt/app/.strapi
-      - strapi_data:/opt/app/public/uploads   
+      # Runtime data — named volumes, never bind-mounted from host.
+      # Docker initialises an empty named volume from the image layer,
+      # so ownership (node:node) is inherited automatically.
+      - strapi_config:/opt/app/.strapi
+      - strapi_data:/opt/app/public/uploads
+      - strapi_db:/opt/app/database/migrations
     depends_on:
       postgres-primary:
-         condition: service_healthy
+        condition: service_healthy
       minio-lb:
-         condition: service_started
+        condition: service_started
       createbuckets:
-         condition: service_completed_successfully
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:
-          cpus: '${STRAPI_CPU_LIMIT:-2.0}'
+          cpus: "${STRAPI_CPU_LIMIT:-2.0}"
           memory: ${STRAPI_MEM_LIMIT:-1G}
         reservations:
-          cpus: '${STRAPI_CPU_RESERVE:-0.5}'
+          cpus: "${STRAPI_CPU_RESERVE:-0.5}"
           memory: ${STRAPI_MEM_RESERVE:-256M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:1337/"]
@@ -1252,7 +1293,7 @@ services:
       - "traefik.http.routers.cms-dev-http.rule=Host(`dev-cms.pixelstack.cloud`)"
       - "traefik.http.routers.cms-dev-http.entrypoints=web"
       - "traefik.http.routers.cms-dev-http.service=cms-development"
-      #//FIXME: Add and fix vite setting for dev mode ! 
+      #//FIXME: Add and fix vite setting for dev mode !
       # HTTPS (HTTP/2)
       - "traefik.http.routers.cms-dev-https.rule=Host(`dev-cms.pixelstack.cloud`)"
       - "traefik.http.routers.cms-dev-https.entrypoints=websecure"
@@ -1278,27 +1319,27 @@ services:
       - NODE_ENV=production
       - PORT=3100
       - LOG_LEVEL=info
-      
+
       # Database (PostgreSQL via PgBouncer for 700k users)
       - DATABASE_URL=postgres://pixelstack:pixelstack_secure_password_2025@postgres-primary:5432/pixelstack_db
       - DATABASE_POOL_MIN=2
       - DATABASE_POOL_MAX=10
-      
+
       # Saleor Integration
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - SALEOR_CHANNEL=default-channel
-      
+
       # File Storage
       - COMPONENTS_DIR=/app/generated-components
       - PLUGINS_DIR=/app/plugins
-      
+
       # WebSocket HMR
       - WEBSOCKET_ENABLED=true
       - WEBSOCKET_PORT=3100
-      
+
       # Logging
       - PRETTY_LOGS=true
-      
+
       # Security
       - CORS_ORIGIN=http://cms.pixelstack.cloud,https://cms.pixelstack.cloud,http://localhost:1337
       - REDIS_HOST=redis-master
@@ -1319,10 +1360,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${ARTEMIS_API_CPU_LIMIT:-1.0}'
+          cpus: "${ARTEMIS_API_CPU_LIMIT:-1.0}"
           memory: ${ARTEMIS_API_MEM_LIMIT:-512M}
         reservations:
-          cpus: '${ARTEMIS_API_CPU_RESERVE:-0.25}'
+          cpus: "${ARTEMIS_API_CPU_RESERVE:-0.25}"
           memory: ${ARTEMIS_API_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
@@ -1351,7 +1392,7 @@ services:
       # مسیر داخل کانتینر: /usr/share/nginx/html/pixelstack-logo.png
       # با این کار، لوگوی شما در کنار سایر فایل‌های build شده (index.html, css, js) قرار می‌گیرد.
       - ./public/pixelstack-logo.png:/usr/share/nginx/html/pixelstack-logo.png:ro
-      
+
       # اگر فایل favicon هم دارید، آن را نیز به همین شکل اضافه کنید
       # - ./public/favicon.ico:/usr/share/nginx/html/favicon.ico:ro
     environment:
@@ -1366,13 +1407,12 @@ services:
       - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.pixelstack.cloud`)"
       - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
       - "traefik.http.routers.artemis-frontend.tls=true"
-      
 
       - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
     deploy:
       resources:
         limits:
-          cpus: '${ARTEMIS_FRONTEND_CPU_LIMIT:-0.5}'
+          cpus: "${ARTEMIS_FRONTEND_CPU_LIMIT:-0.5}"
           memory: ${ARTEMIS_FRONTEND_MEM_LIMIT:-256M}
         reservations:
           memory: ${ARTEMIS_FRONTEND_MEM_RESERVE:-64M}
@@ -1411,7 +1451,13 @@ services:
       createbuckets:
         condition: service_completed_successfully # This line ensures that the bucket is also created
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request, sys; response = urllib.request.urlopen('http://localhost:8000/graphql/', timeout=3); sys.exit(0 if response.status < 500 else 1)"]
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request, sys; response = urllib.request.urlopen('http://localhost:8000/graphql/', timeout=3); sys.exit(0 if response.status < 500 else 1)",
+        ]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -1419,10 +1465,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${SALEOR_API_CPU_LIMIT:-2.0}'
+          cpus: "${SALEOR_API_CPU_LIMIT:-2.0}"
           memory: ${SALEOR_API_MEM_LIMIT:-2G}
         reservations:
-          cpus: '${SALEOR_API_CPU_RESERVE:-0.5}'
+          cpus: "${SALEOR_API_CPU_RESERVE:-0.5}"
           memory: ${SALEOR_API_MEM_RESERVE:-512M}
     volumes:
       - saleor-media:/app/media
@@ -1472,27 +1518,25 @@ services:
       - OTEL_PROPAGATORS=tracecontext,baggage
     labels:
       - "traefik.enable=true"
-      
+
       # HTTPS Routers
       - "traefik.http.routers.saleor-api.rule=Host(`api.pixelstack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
       - "traefik.http.routers.saleor-api.entrypoints=websecure"
       - "traefik.http.routers.saleor-api.tls=true"
-      
 
       - "traefik.http.routers.saleor-api.service=saleor-api"
-      
+
       # Dedicated API domain with CORS
       - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.pixelstack.cloud`)"
       - "traefik.http.routers.saleor-api-dedicated.entrypoints=websecure"
       - "traefik.http.routers.saleor-api-dedicated.tls=true"
-      
 
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
       - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
-      
+
       # Service
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
-      
+
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
@@ -1513,7 +1557,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${SALEOR_DASHBOARD_CPU_LIMIT:-0.5}'
+          cpus: "${SALEOR_DASHBOARD_CPU_LIMIT:-0.5}"
           memory: ${SALEOR_DASHBOARD_MEM_LIMIT:-256M}
         reservations:
           memory: ${SALEOR_DASHBOARD_MEM_RESERVE:-64M}
@@ -1528,7 +1572,6 @@ services:
       - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.pixelstack.cloud`)"
       - "traefik.http.routers.saleor-dashboard.entrypoints=websecure"
       - "traefik.http.routers.saleor-dashboard.tls=true"
-      
 
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
 
@@ -1558,10 +1601,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${SALEOR_DB_CPU_LIMIT:-1.0}'
+          cpus: "${SALEOR_DB_CPU_LIMIT:-1.0}"
           memory: ${SALEOR_DB_MEM_LIMIT:-1G}
         reservations:
-          cpus: '${SALEOR_DB_CPU_RESERVE:-0.25}'
+          cpus: "${SALEOR_DB_CPU_RESERVE:-0.25}"
           memory: ${SALEOR_DB_MEM_RESERVE:-256M}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saleor"]
@@ -1580,7 +1623,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${SALEOR_REDIS_CPU_LIMIT:-0.5}'
+          cpus: "${SALEOR_REDIS_CPU_LIMIT:-0.5}"
           memory: ${SALEOR_REDIS_MEM_LIMIT:-512M}
         reservations:
           memory: ${SALEOR_REDIS_MEM_RESERVE:-64M}
@@ -1603,10 +1646,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${SALEOR_WORKER_CPU_LIMIT:-1.5}'
+          cpus: "${SALEOR_WORKER_CPU_LIMIT:-1.5}"
           memory: ${SALEOR_WORKER_MEM_LIMIT:-1G}
         reservations:
-          cpus: '${SALEOR_WORKER_CPU_RESERVE:-0.25}'
+          cpus: "${SALEOR_WORKER_CPU_RESERVE:-0.25}"
           memory: ${SALEOR_WORKER_MEM_RESERVE:-256M}
     depends_on:
       - saleor-redis
@@ -1686,21 +1729,29 @@ services:
     image: jaegertracing/jaeger:2.15.1
     container_name: pixelstack_jaeger
     ports:
-      - "16686:16686"   # Jaeger UI
-      - "4317:4317"     # OTLP gRPC receiver
-      - "4318:4318"     # OTLP HTTP receiver
+      - "16686:16686" # Jaeger UI
+      - "4317:4317" # OTLP gRPC receiver
+      - "4318:4318" # OTLP HTTP receiver
     restart: unless-stopped
     deploy:
       resources:
         limits:
-          cpus: '${JAEGER_CPU_LIMIT:-1.0}'
+          cpus: "${JAEGER_CPU_LIMIT:-1.0}"
           memory: ${JAEGER_MEM_LIMIT:-1G}
         reservations:
           memory: ${JAEGER_MEM_RESERVE:-128M}
     networks:
       - pixelstack-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:16686/api/services"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:16686/api/services",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -1710,7 +1761,6 @@ services:
       - "traefik.http.routers.jaeger.rule=Host(`tracing.pixelstack.cloud`)"
       - "traefik.http.routers.jaeger.entrypoints=websecure"
       - "traefik.http.routers.jaeger.tls=true"
-      
 
       - "traefik.http.routers.jaeger.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
@@ -1725,14 +1775,22 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${MAILPIT_CPU_LIMIT:-0.2}'
+          cpus: "${MAILPIT_CPU_LIMIT:-0.2}"
           memory: ${MAILPIT_MEM_LIMIT:-128M}
         reservations:
           memory: ${MAILPIT_MEM_RESERVE:-32M}
     networks:
       - pixelstack-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8025/"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8025/",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -1742,11 +1800,10 @@ services:
       - "traefik.http.routers.mailpit.rule=Host(`mail.pixelstack.cloud`)"
       - "traefik.http.routers.mailpit.entrypoints=websecure"
       - "traefik.http.routers.mailpit.tls=true"
-      
 
       - "traefik.http.routers.mailpit.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
-  
+
   # MongoDB removed - migrated to PostgreSQL/Drizzle ORM
   # See: productMetadata.repository.ts, filters.service.js, products.service.js
 
@@ -1754,15 +1811,15 @@ services:
   # 9. Performance Layer - HAProxy + Varnish + NGINX Cluster
   # ENTERPRISE MODE: Main entry point for pixelstack.cloud traffic
   # ═══════════════════════════════════════════════════════════════════════════════
-  
+
   haproxy-lb:
     image: haproxy:3.0-alpine
     container_name: haproxy-lb
     restart: always
     ports:
-      - "8080:80"      # HAProxy HTTP - Alternative direct access
-      - "8443:443"     # HAProxy HTTPS
-      - "8404:8404"    # Stats + Prometheus metrics
+      - "8080:80" # HAProxy HTTP - Alternative direct access
+      - "8443:443" # HAProxy HTTPS
+      - "8404:8404" # Stats + Prometheus metrics
     volumes:
       - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - haproxy_logs:/var/log/haproxy
@@ -1770,7 +1827,7 @@ services:
     # Access directly via port 8080 (HTTP) or 8404 (stats) if needed
     labels:
       - "traefik.enable=true"
-      
+
       # ── سایت اصلی ─────────────────────────────────────
       - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
       - "traefik.http.routers.web-frontend.entrypoints=websecure"
@@ -1780,14 +1837,14 @@ services:
       - "traefik.http.services.web-frontend.loadbalancer.server.port=80"
       # این خط کلیدیه – سرویس رو صریح به روتر می‌چسبونه
       - "traefik.http.routers.web-frontend.service=web-frontend"
-      
+
       # ── داشبورد HAProxy ───────────────────────────────
       - "traefik.http.routers.haproxy-stats.rule=Host(`haproxy.pixelstack.cloud`)"
       - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
       - "traefik.http.routers.haproxy-stats.tls=true"
       - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
       - "traefik.http.routers.haproxy-stats.service=haproxy-stats"
-      
+
       # ── شبکه ──────────────────────────────────────────
       - "traefik.docker.network=pixelstack-network"
 
@@ -1796,10 +1853,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${HAPROXY_CPU_LIMIT:-4.0}'
+          cpus: "${HAPROXY_CPU_LIMIT:-4.0}"
           memory: ${HAPROXY_MEM_LIMIT:-2G}
         reservations:
-          cpus: '${HAPROXY_CPU_RESERVE:-2.0}'
+          cpus: "${HAPROXY_CPU_RESERVE:-2.0}"
           memory: ${HAPROXY_MEM_RESERVE:-1G}
     sysctls:
       net.core.somaxconn: 65535
@@ -1867,10 +1924,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${VARNISH_CPU_LIMIT:-8.0}'
+          cpus: "${VARNISH_CPU_LIMIT:-8.0}"
           memory: ${VARNISH_MEM_LIMIT:-12G}
         reservations:
-          cpus: '${VARNISH_CPU_RESERVE:-4.0}'
+          cpus: "${VARNISH_CPU_RESERVE:-4.0}"
           memory: ${VARNISH_MEM_RESERVE:-10G}
     ulimits:
       nofile:
@@ -1880,7 +1937,15 @@ services:
         soft: -1
         hard: -1
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:80/health",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -1904,10 +1969,10 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${NGINX_CPU_LIMIT:-4.0}'
+          cpus: "${NGINX_CPU_LIMIT:-4.0}"
           memory: ${NGINX_MEM_LIMIT:-4G}
         reservations:
-          cpus: '${NGINX_CPU_RESERVE:-2.0}'
+          cpus: "${NGINX_CPU_RESERVE:-2.0}"
           memory: ${NGINX_MEM_RESERVE:-2G}
     sysctls:
       net.core.somaxconn: 65535
@@ -1917,7 +1982,15 @@ services:
         soft: 65536
         hard: 65536
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/nginx-health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:80/nginx-health",
+        ]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -1940,20 +2013,28 @@ services:
       - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
       - prometheus_data:/prometheus
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=30d'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
-      - '--web.enable-lifecycle'
-      - '--web.enable-admin-api'
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.console.libraries=/etc/prometheus/console_libraries"
+      - "--web.console.templates=/etc/prometheus/consoles"
+      - "--web.enable-lifecycle"
+      - "--web.enable-admin-api"
     networks:
       - pixelstack-network
     depends_on:
       - traefik
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:9090/-/healthy",
+        ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -1962,13 +2043,12 @@ services:
       resources:
         limits:
           memory: ${PROMETHEUS_MEM_LIMIT:-2G}
-          cpus: '${PROMETHEUS_CPU_LIMIT:-1.0}'
+          cpus: "${PROMETHEUS_CPU_LIMIT:-1.0}"
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.prometheus.rule=Host(`prometheus.pixelstack.cloud`)"
       - "traefik.http.routers.prometheus.entrypoints=websecure"
       - "traefik.http.routers.prometheus.tls=true"
-      
 
       - "traefik.http.routers.prometheus.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
@@ -1999,7 +2079,15 @@ services:
       - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:3000/api/health",
+        ]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -2008,13 +2096,12 @@ services:
       resources:
         limits:
           memory: ${GRAFANA_MEM_LIMIT:-512M}
-          cpus: '${GRAFANA_CPU_LIMIT:-0.5}'
+          cpus: "${GRAFANA_CPU_LIMIT:-0.5}"
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.grafana.rule=Host(`monitor.pixelstack.cloud`)"
       - "traefik.http.routers.grafana.entrypoints=websecure"
       - "traefik.http.routers.grafana.tls=true"
-      
 
       - "traefik.http.routers.grafana.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
@@ -2034,7 +2121,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${POSTGRES_EXPORTER_CPU_LIMIT:-0.2}'
+          cpus: "${POSTGRES_EXPORTER_CPU_LIMIT:-0.2}"
           memory: ${POSTGRES_EXPORTER_MEM_LIMIT:-64M}
         reservations:
           memory: ${POSTGRES_EXPORTER_MEM_RESERVE:-16M}
@@ -2045,36 +2132,32 @@ services:
       retries: 3
       start_period: 15s
 
-
-
-
-
-# =========================================================================
-#  PGAdmin Service: Simplified & Debug-Ready Configuration
-# =========================================================================
+  # =========================================================================
+  #  PGAdmin Service: Simplified & Debug-Ready Configuration
+  # =========================================================================
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: pixelstack_pgadmin
     restart: unless-stopped
-    
+
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@pixelstack.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-pgadmin_secure_password}
-      PGADMIN_CONFIG_SERVER_MODE: 'True'
-      
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+
       # ---------------------------------------------------------------------
       # Try these specific formats for pgAdmin's internal config.
       # Some versions of pgAdmin are very picky about quoting.
       # ---------------------------------------------------------------------
       PGADMIN_CONFIG_X_FRAME_OPTIONS: "'SAMEORIGIN'"
-      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: 'False'
-    
+      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: "False"
+
     # Port 5050 is removed for security
-    
+
     volumes:
       - pgadmin_data:/var/lib/pgadmin
       - ./database-infrastructure/postgres/pgadmin/servers.json:/pgadmin4/servers.json
-    
+
     networks:
       - pixelstack-network
     depends_on:
@@ -2082,40 +2165,37 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${PGADMIN_CPU_LIMIT:-0.5}'
+          cpus: "${PGADMIN_CPU_LIMIT:-0.5}"
           memory: ${PGADMIN_MEM_LIMIT:-256M}
         reservations:
           memory: ${PGADMIN_MEM_RESERVE:-64M}
-          
+
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:80/misc/ping"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 30s
-      
+
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=pixelstack-network"
       - "traefik.http.routers.pgadmin.rule=Host(`db.pixelstack.cloud`)"
       - "traefik.http.routers.pgadmin.entrypoints=websecure"
       - "traefik.http.routers.pgadmin.tls=true"
-      
 
-      
       # -----------------------------------------------------------------
       # THE KEY FIX: Order of Middlewares & Explicit Headers
       # We define a dedicated middleware for pgadmin to ensure NO interference.
       # -----------------------------------------------------------------
       - "traefik.http.routers.pgadmin.middlewares=pgadmin-headers,authelia@docker"
-      
+
       # Define pgadmin-headers inline to ensure it works regardless of the external file
       - "traefik.http.middlewares.pgadmin-headers.headers.frameDeny=false"
       - "traefik.http.middlewares.pgadmin-headers.headers.customResponseHeaders.X-Frame-Options=SAMEORIGIN"
-      
+
       - "traefik.http.routers.pgadmin.service=pgadmin-svc"
       - "traefik.http.services.pgadmin-svc.loadbalancer.server.port=80"
-
 
   # --- PostgreSQL Backup Service ---
   postgres-backup:
@@ -2196,7 +2276,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${POSTGRES_BACKUP_CPU_LIMIT:-0.5}'
+          cpus: "${POSTGRES_BACKUP_CPU_LIMIT:-0.5}"
           memory: ${POSTGRES_BACKUP_MEM_LIMIT:-256M}
         reservations:
           memory: ${POSTGRES_BACKUP_MEM_RESERVE:-32M}
@@ -2222,7 +2302,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '${REDIS_COMMANDER_CPU_LIMIT:-0.2}'
+          cpus: "${REDIS_COMMANDER_CPU_LIMIT:-0.2}"
           memory: ${REDIS_COMMANDER_MEM_LIMIT:-128M}
         reservations:
           memory: ${REDIS_COMMANDER_MEM_RESERVE:-32M}
@@ -2237,7 +2317,6 @@ services:
       - "traefik.http.routers.redis.rule=Host(`redis.pixelstack.cloud`)"
       - "traefik.http.routers.redis.entrypoints=websecure"
       - "traefik.http.routers.redis.tls=true"
-      
 
       - "traefik.http.routers.redis.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.redis.loadbalancer.server.port=8081"
@@ -2262,16 +2341,16 @@ services:
       resources:
         limits:
           memory: ${REDIS_EXPORTER_MEM_LIMIT:-128M}
-          cpus: '${REDIS_EXPORTER_CPU_LIMIT:-0.1}'
+          cpus: "${REDIS_EXPORTER_CPU_LIMIT:-0.1}"
 
   node-exporter:
     image: prom/node-exporter:latest
     container_name: pixelstack_node_exporter
     command:
-      - '--path.procfs=/host/proc'
-      - '--path.sysfs=/host/sys'
-      - '--path.rootfs=/rootfs'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -2289,9 +2368,9 @@ services:
       resources:
         limits:
           memory: ${NODE_EXPORTER_MEM_LIMIT:-256M}
-          cpus: '${NODE_EXPORTER_CPU_LIMIT:-0.25}'
+          cpus: "${NODE_EXPORTER_CPU_LIMIT:-0.25}"
 
-#//FIXME: zram oom kill this part 
+  #//FIXME: zram oom kill this part
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     container_name: pixelstack_cadvisor
@@ -2317,13 +2396,13 @@ services:
       resources:
         limits:
           memory: ${CADVISOR_MEM_LIMIT:-512M}
-          cpus: '${CADVISOR_CPU_LIMIT:-0.5}'
-#//FIXME: 
+          cpus: "${CADVISOR_CPU_LIMIT:-0.5}"
+  #//FIXME:
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
     container_name: pixelstack_blackbox_exporter
     command:
-      - '--config.file=/etc/blackbox_exporter/blackbox.yml'
+      - "--config.file=/etc/blackbox_exporter/blackbox.yml"
     volumes:
       - ./database-infrastructure/monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml
     networks:
@@ -2339,7 +2418,7 @@ services:
       resources:
         limits:
           memory: ${BLACKBOX_MEM_LIMIT:-128M}
-          cpus: '${BLACKBOX_CPU_LIMIT:-0.1}'
+          cpus: "${BLACKBOX_CPU_LIMIT:-0.1}"
 
   alertmanager:
     image: prom/alertmanager:latest
@@ -2347,9 +2426,9 @@ services:
     ports:
       - "9093:9093"
     command:
-      - '--config.file=/etc/alertmanager/alertmanager.yml'
-      - '--storage.path=/alertmanager'
-      - '--cluster.listen-address='
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+      - "--cluster.listen-address="
     volumes:
       - ./database-infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml
       - alertmanager_data:/alertmanager
@@ -2368,13 +2447,12 @@ services:
       resources:
         limits:
           memory: ${ALERTMANAGER_MEM_LIMIT:-256M}
-          cpus: '${ALERTMANAGER_CPU_LIMIT:-0.25}'
+          cpus: "${ALERTMANAGER_CPU_LIMIT:-0.25}"
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.alertmanager.rule=Host(`alerts.pixelstack.cloud`)"
       - "traefik.http.routers.alertmanager.entrypoints=websecure"
       - "traefik.http.routers.alertmanager.tls=true"
-      
 
       - "traefik.http.routers.alertmanager.middlewares=authelia@docker,monitoring-headers@file"
       - "traefik.http.services.alertmanager.loadbalancer.server.port=9093"
@@ -2408,12 +2486,12 @@ volumes:
   grafana_data:
   alertmanager_data:
   pgadmin_data:
-  
+
   # --- Performance Layer ---
   varnish_cache:
   nginx_cache:
   haproxy_logs:
-  
+
   # --- Application Specific ---
   # mongodb_data: Removed - migrated to PostgreSQL
   saleor_db_data:
@@ -2422,10 +2500,10 @@ volumes:
   minio_data:
   strapi_data:
   strapi_config:
+  strapi_db:
   custom_redis_data:
   # serverfrontend_node_modules:
-  plugins-shared:  # Artemis Plugins Hot-Sync Volume
-
+  plugins-shared: # Artemis Plugins Hot-Sync Volume
 
   nexus-data:
 
@@ -2435,7 +2513,7 @@ volumes:
 
 networks:
   pixelstack-network:
-    name: pixelstack-network   
+    name: pixelstack-network
     driver: bridge
     external: true
     ipam:

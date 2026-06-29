@@ -38,6 +38,7 @@ import productMetadataRoutes from './api/productMetadata.routes.js';
 import webhookRoutes from './api/webhook.routes.js';
 import dockerRoutes from './api/docker.routes.js';
 import paymentRoutes from './api/payment.routes.js';
+import bentoCategoriesRoutes from './api/bento-categories.routes.js';
 
 // --- Module Routes ---
 import addressRoutes from './modules/addresses/addresses.routes.js';
@@ -150,6 +151,7 @@ export const createApp = (): Express => {
   apiRouter.use('/seo', seoRoutes);
   apiRouter.use('/suggestions', suggestionsRoutes);
   apiRouter.use('/product-metadata', productMetadataRoutes);
+  apiRouter.use('/bento-categories', browsingRateLimit.middleware(), bentoCategoriesRoutes);
   apiRouter.use('/webhooks', webhookRoutes);
 
   // Authenticated user routes
