@@ -4,37 +4,50 @@
 // to a higher-level enricher service, keeping this service focused on
 // fetching the base layout from Strapi and enriching it with Saleor data.
 
-import { createClient } from 'redis';
-import axios from 'axios';
-import { logger } from '../utils/logger.js';
-import { STRAPI_API_URL, STRAPI_API_TOKEN, SALEOR_API_URL, SALEOR_ADMIN_AUTH_TOKEN, CHANNEL } from '../config/index.js';
-import { StrapiSchemaResolver } from '../utils/strapi-schema-resolver.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { createClient } from "redis";
+import axios from "axios";
+import { logger } from "../utils/logger.js";
+import {
+  STRAPI_API_URL,
+  STRAPI_API_TOKEN,
+  SALEOR_API_URL,
+  SALEOR_ADMIN_AUTH_TOKEN,
+  CHANNEL,
+} from "../config/index.js";
+import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
+import path from "path";
+import { fileURLToPath } from "url";
 
 // =================================================================================
 // INITIALIZATION AND CONFIG
 // =================================================================================
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const schemasDir = process.env.STRAPI_SCHEMAS_DIR || path.join(__dirname, '../../../../../cms-enterprise/src/components');
+const schemasDir =
+  process.env.STRAPI_SCHEMAS_DIR ||
+  path.join(__dirname, "../../../../../cms-enterprise/src/components");
 const schemaResolver = new StrapiSchemaResolver(schemasDir);
 schemaResolver.init();
 
-const DEFAULT_SALEOR_CHANNEL = CHANNEL || 'default-channel';
+const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
 const CACHE_TTL = parseInt(process.env.LAYOUT_CACHE_TTL) || 600; // 10 minutes default
 
 // =================================================================================
 // REDIS CLIENT SETUP
 // =================================================================================
-const redisClient = createClient({ url: process.env.REDIS_URL || 'redis://localhost:6379' });
-redisClient.on('error', (err) => logger.error('Redis Client Error', err));
-redisClient.connect().catch((err) => logger.error('Failed to connect to Redis', err));
+const redisClient = createClient({
+  url: process.env.REDIS_URL || "redis://localhost:6379",
+});
+redisClient.on("error", (err) => logger.error("Redis Client Error", err));
+redisClient
+  .connect()
+  .catch((err) => logger.error("Failed to connect to Redis", err));
 
-if (process.env.NODE_ENV !== 'production') {
-  redisClient.flushAll()
-    .then(() => logger.info('[DEV] Redis cache cleared on server restart'))
-    .catch((err) => logger.error('[DEV] Failed to clear Redis cache', err));
+if (process.env.NODE_ENV !== "production") {
+  redisClient
+    .flushAll()
+    .then(() => logger.info("[DEV] Redis cache cleared on server restart"))
+    .catch((err) => logger.error("[DEV] Failed to clear Redis cache", err));
 }
 
 // =================================================================================
@@ -42,7 +55,7 @@ if (process.env.NODE_ENV !== 'production') {
 // =================================================================================
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
-  headers: { 'Authorization': `Bearer ${STRAPI_API_TOKEN}` },
+  headers: { Authorization: `Bearer ${STRAPI_API_TOKEN}` },
   timeout: 5000,
 });
 
@@ -50,44 +63,49 @@ const saleorClient = axios.create({
   baseURL: SALEOR_API_URL,
   timeout: 5000,
   headers: {
-    'Content-Type': 'application/json',
-    'Authorization': SALEOR_ADMIN_AUTH_TOKEN ? `Bearer ${SALEOR_ADMIN_AUTH_TOKEN}` : undefined,
-    'Saleor-Channel': DEFAULT_SALEOR_CHANNEL
-  }
+    "Content-Type": "application/json",
+    Authorization: SALEOR_ADMIN_AUTH_TOKEN
+      ? `Bearer ${SALEOR_ADMIN_AUTH_TOKEN}`
+      : undefined,
+    "Saleor-Channel": DEFAULT_SALEOR_CHANNEL,
+  },
 });
 
 // =================================================================================
 // COMPONENT PROCESSORS
 // =================================================================================
 const componentProcessors = {
-  'blocks.featured-products': {
-    getProductIds: (block) => block.prod_id?.map(p => p.saleor_id).filter(Boolean) || [],
+  "blocks.featured-products": {
+    getProductIds: (block) =>
+      block.prod_id?.map((p) => p.saleor_id).filter(Boolean) || [],
     enrich: (block, productsMap) => {
       const enrichedBlock = { ...block };
       if (Array.isArray(enrichedBlock.prod_id)) {
         enrichedBlock.products = enrichedBlock.prod_id
-          .map(p => productsMap[p.saleor_id])
+          .map((p) => productsMap[p.saleor_id])
           .filter(Boolean);
       }
       return enrichedBlock;
-    }
+    },
   },
-  
-  'blocks.new-products': {
-    getProductIds: (block) => block.products?.map(p => p.saleor_id).filter(Boolean) || [],
+
+  "blocks.new-products": {
+    getProductIds: (block) =>
+      block.products?.map((p) => p.saleor_id).filter(Boolean) || [],
     enrich: (block, productsMap) => {
       const enrichedBlock = { ...block };
       if (Array.isArray(enrichedBlock.products)) {
         enrichedBlock.enrichedProducts = enrichedBlock.products
-          .map(p => productsMap[p.saleor_id])
+          .map((p) => productsMap[p.saleor_id])
           .filter(Boolean);
       }
       return enrichedBlock;
-    }
+    },
   },
-  
-  'blocks.daily-deal': {
-    getProductIds: (block) => block.product?.map(p => p.saleor_id).filter(Boolean) || [],
+
+  "blocks.daily-deal": {
+    getProductIds: (block) =>
+      block.product?.map((p) => p.saleor_id).filter(Boolean) || [],
     enrich: (block, productsMap) => {
       const enrichedBlock = { ...block };
       if (Array.isArray(enrichedBlock.product)) {
@@ -95,32 +113,35 @@ const componentProcessors = {
           id: `${block.id}-${index}`,
           rank_text: `#${index + 1}`,
           product: [p],
-          enrichedProduct: productsMap[p.saleor_id] || null
+          enrichedProduct: productsMap[p.saleor_id] || null,
         }));
       }
       return enrichedBlock;
-    }
+    },
   },
 
-  'blocks.hot-deals': {
-    getProductIds: (block) => block.deals?.map(deal => deal.product?.[0]?.saleor_id).filter(Boolean) || [],
+  "blocks.hot-deals": {
+    getProductIds: (block) =>
+      block.deals
+        ?.map((deal) => deal.product?.[0]?.saleor_id)
+        .filter(Boolean) || [],
     enrich: (block, productsMap) => {
       const enrichedBlock = { ...block };
       if (Array.isArray(enrichedBlock.deals)) {
-        enrichedBlock.deals = enrichedBlock.deals.map(deal => {
+        enrichedBlock.deals = enrichedBlock.deals.map((deal) => {
           const saleorId = deal.product?.[0]?.saleor_id;
           if (saleorId) {
             return {
               ...deal,
-              enrichedProduct: productsMap[saleorId] || null
+              enrichedProduct: productsMap[saleorId] || null,
             };
           }
           return deal;
         });
       }
       return enrichedBlock;
-    }
-  }
+    },
+  },
 };
 
 // =================================================================================
@@ -131,10 +152,18 @@ async function withRetry(fn, retries = 3, delay = 1000, context = {}) {
     try {
       return await fn();
     } catch (error) {
-      const errorMessage = error.response ? JSON.stringify(error.response.data) : error.message;
-      logger.warn(`Attempt ${attempt} failed for ${context.function || 'unknown'}`, { ...context, error: errorMessage });
+      const errorMessage = error.response
+        ? JSON.stringify(error.response.data)
+        : error.message;
+      logger.warn(
+        `Attempt ${attempt} failed for ${context.function || "unknown"}`,
+        { ...context, error: errorMessage },
+      );
       if (attempt === retries) {
-        logger.error(`All ${retries} attempts failed`, { ...context, error: errorMessage });
+        logger.error(`All ${retries} attempts failed`, {
+          ...context,
+          error: errorMessage,
+        });
         throw new Error(`Failed after ${retries} attempts: ${errorMessage}`);
       }
       await new Promise((resolve) => setTimeout(resolve, delay * attempt));
@@ -146,30 +175,38 @@ async function withRetry(fn, retries = 3, delay = 1000, context = {}) {
 // DATA FETCHING
 // =================================================================================
 async function fetchLayoutFromStrapi(slug) {
-  const context = { slug, function: 'fetchLayoutFromStrapi' };
+  const context = { slug, function: "fetchLayoutFromStrapi" };
 
   const dynamicPopulate = {
     layout: {
-      on: { ...schemaResolver.getPopulateConfig() }
-    }
+      on: { ...schemaResolver.getPopulateConfig() },
+    },
   };
 
   const requestParams = {
-    'filters[slug][$eq]': slug,
-    'populate': dynamicPopulate,
+    "filters[slug][$eq]": slug,
+    populate: dynamicPopulate,
   };
 
-  const response = await withRetry(() => strapiClient.get('/api/pages', { params: requestParams }), 3, 1000, context);
+  const response = await withRetry(
+    () => strapiClient.get("/api/pages", { params: requestParams }),
+    3,
+    1000,
+    context,
+  );
   const layout = response.data?.data?.[0]?.layout || [];
 
   if (layout.length === 0) {
-    logger.warn('No layout components found in Strapi', { slug });
+    logger.warn("No layout components found in Strapi", { slug });
   }
-  
+
   return layout;
 }
 
-async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHANNEL) {
+async function fetchProductsFromSaleor(
+  productIds,
+  channel = DEFAULT_SALEOR_CHANNEL,
+) {
   if (!productIds || productIds.length === 0) {
     return {};
   }
@@ -179,28 +216,36 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
   //   • URL-encoded: UHJvZHVjdDoxNTU%3D  → UHJvZHVjdDoxNTU=
   //   • Missing base64 padding: UHJvZHVjdDoxNjM  → UHJvZHVjdDoxNjM=
   //   • Already clean IDs: UHJvZHVjdDoxNTU=  → unchanged
-  const normalizedIds = productIds.map(id => {
+  const normalizedIds = productIds.map((id) => {
     if (!id) return id;
     // If it looks like a URL, grab the last non-empty path segment
-    if (id.includes('://') || id.startsWith('/')) {
+    if (id.includes("://") || id.startsWith("/")) {
       try {
-        const url = new URL(id.includes('://') ? id : `http://x${id}`);
-        const segments = url.pathname.split('/').filter(Boolean);
+        const url = new URL(id.includes("://") ? id : `http://x${id}`);
+        const segments = url.pathname.split("/").filter(Boolean);
         id = segments[segments.length - 1] || id;
       } catch {
         // not a valid URL — keep as-is
       }
     }
     // URL-decode (%3D → =, %2B → +, etc.)
-    try { id = decodeURIComponent(id); } catch { /* already decoded */ }
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      /* already decoded */
+    }
     // Fix missing base64 padding
     const remainder = id.length % 4;
-    if (remainder !== 0) id = id + '='.repeat(4 - remainder);
+    if (remainder !== 0) id = id + "=".repeat(4 - remainder);
     return id;
   });
 
-  const context = { productIdsCount: normalizedIds.length, channel, function: 'fetchProductsFromSaleor' };
-  
+  const context = {
+    productIdsCount: normalizedIds.length,
+    channel,
+    function: "fetchProductsFromSaleor",
+  };
+
   const query = `query GetProductsByIds($ids: [ID!]!, $channel: String) {
     products(first: 100, filter: {ids: $ids}, channel: $channel) {
       edges {
@@ -218,22 +263,28 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
       }
     }
   }`;
-  
+
   const variables = { ids: normalizedIds };
   if (channel) {
     variables.channel = channel;
   }
 
-  const response = await withRetry(() => saleorClient.post('', { query, variables }), 3, 1000, context);
+  const response = await withRetry(
+    () => saleorClient.post("", { query, variables }),
+    3,
+    1000,
+    context,
+  );
 
   if (response.data?.errors) {
-    logger.error('Saleor GraphQL errors', { errors: response.data.errors });
+    logger.error("Saleor GraphQL errors", { errors: response.data.errors });
   }
 
-  const products = response.data?.data?.products?.edges?.map((edge) => edge.node) || [];
-  const productMap = products.reduce((map, product) => { 
-    map[product.id] = product; 
-    return map; 
+  const products =
+    response.data?.data?.products?.edges?.map((edge) => edge.node) || [];
+  const productMap = products.reduce((map, product) => {
+    map[product.id] = product;
+    return map;
   }, {});
 
   return productMap;
@@ -248,11 +299,11 @@ async function fetchProductsFromSaleor(productIds, channel = DEFAULT_SALEOR_CHAN
 function collectProductIds(layout) {
   const productIds = new Set();
 
-  layout.forEach(block => {
+  layout.forEach((block) => {
     const processor = componentProcessors[block.__component];
     if (processor?.getProductIds) {
       const ids = processor.getProductIds(block);
-      ids.forEach(id => productIds.add(id));
+      ids.forEach((id) => productIds.add(id));
     }
   });
 
@@ -260,7 +311,7 @@ function collectProductIds(layout) {
 }
 
 function enrichLayout(layout, productsMap) {
-  return layout.map(block => {
+  return layout.map((block) => {
     const processor = componentProcessors[block.__component];
     return processor?.enrich ? processor.enrich(block, productsMap) : block;
   });
@@ -277,12 +328,12 @@ function enrichLayout(layout, productsMap) {
  * 3. Fetching product data from Saleor in a single batch call.
  * 4. Enriching the layout with the fetched product data.
  * 5. Caching the final, enriched base layout in Redis.
- * 
+ *
  * NOTE: This function deliberately does NOT handle Artemis blocks.
  * It returns a layout where Artemis blocks are still simple pointers (`{ __component: 'blocks.artemis-block', ... }`).
  * A higher-level service is responsible for consuming this base layout and
  * performing visitor-specific enrichment (like A/B testing).
- * 
+ *
  * @param {string} pageSlug The slug of the page to fetch.
  * @returns {Promise<Array<object>>} A promise that resolves to the enriched base layout.
  */
@@ -290,8 +341,8 @@ export async function fetchPageLayout(pageSlug) {
   // MODIFIED: The visitorId parameter has been removed. This function is now visitor-agnostic.
   const context = { pageSlug };
 
-  if (typeof pageSlug !== 'string' || !pageSlug.trim()) {
-    throw new Error('Invalid page slug provided');
+  if (typeof pageSlug !== "string" || !pageSlug.trim()) {
+    throw new Error("Invalid page slug provided");
   }
 
   const baseCacheKey = `layout:base:${pageSlug}`;
@@ -305,11 +356,13 @@ export async function fetchPageLayout(pageSlug) {
       return JSON.parse(cachedLayout);
     }
   } catch (error) {
-    logger.warn('Redis cache check failed', { ...context, error: error.message });
+    logger.warn("Redis cache check failed", {
+      ...context,
+      error: error.message,
+    });
   }
-  
-  logger.info(`[CACHE MISS] Fetching fresh base layout for slug: ${pageSlug}`);
 
+  logger.info(`[CACHE MISS] Fetching fresh base layout for slug: ${pageSlug}`);
 
   try {
     const strapiLayout = await fetchLayoutFromStrapi(pageSlug);
@@ -319,22 +372,31 @@ export async function fetchPageLayout(pageSlug) {
     }
 
     const productIds = collectProductIds(strapiLayout);
-    const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
+    const productsMap = await fetchProductsFromSaleor(
+      productIds,
+      DEFAULT_SALEOR_CHANNEL,
+    );
     baseLayout = enrichLayout(strapiLayout, productsMap);
 
-      // Cache result
-    await redisClient.setEx(baseCacheKey, CACHE_TTL, JSON.stringify(baseLayout));
+    // Cache result
+    await redisClient.setEx(
+      baseCacheKey,
+      CACHE_TTL,
+      JSON.stringify(baseLayout),
+    );
 
     // MODIFIED: The final step of loading Artemis blocks is removed.
     // We now return the pure, enriched base layout.
     return baseLayout;
-
   } catch (error) {
-    logger.error('Failed to fetch page layout', { error: error.message, stack: error.stack, ...context });
-    throw new Error('Failed to fetch page layout');
+    logger.error("Failed to fetch page layout", {
+      error: error.message,
+      stack: error.stack,
+      ...context,
+    });
+    throw new Error("Failed to fetch page layout");
   }
 }
-
 
 /**
  * Fetches and enriches the product page layout.
@@ -344,8 +406,8 @@ export async function fetchPageLayout(pageSlug) {
 export async function fetchProductLayout(productSlug) {
   const context = { productSlug };
 
-  if (typeof productSlug !== 'string' || !productSlug.trim()) {
-    throw new Error('Invalid product slug provided');
+  if (typeof productSlug !== "string" || !productSlug.trim()) {
+    throw new Error("Invalid product slug provided");
   }
 
   const cacheKey = `layout:product:${productSlug}`;
@@ -358,50 +420,69 @@ export async function fetchProductLayout(productSlug) {
       return JSON.parse(cachedLayout);
     }
   } catch (error) {
-    logger.warn('Redis cache check failed for product layout', { ...context, error: error.message });
+    logger.warn("Redis cache check failed for product layout", {
+      ...context,
+      error: error.message,
+    });
   }
 
-  logger.info(`[CACHE MISS] Fetching fresh product layout for slug: ${productSlug}`);
+  logger.info(
+    `[CACHE MISS] Fetching fresh product layout for slug: ${productSlug}`,
+  );
 
   try {
     // Fetch from Strapi – collection type "product-page" → API plural "product-pages"
     const dynamicPopulate = {
       layout: {
-        on: { ...schemaResolver.getPopulateConfig() }
-      }
+        on: { ...schemaResolver.getPopulateConfig() },
+      },
     };
 
     const response = await withRetry(
-      () => strapiClient.get('/api/product-pages', {
-        params: {
-          'filters[slug][$eq]': productSlug,
-          'populate': dynamicPopulate,
-        }
-      }),
+      () =>
+        strapiClient.get("/api/product-pages", {
+          params: {
+            "filters[slug][$eq]": productSlug,
+            populate: dynamicPopulate,
+          },
+        }),
       3,
       1000,
-      { function: 'fetchProductLayout', productSlug }
+      { function: "fetchProductLayout", productSlug },
     );
 
     const strapiLayout = response.data?.data?.[0]?.layout || [];
 
     if (strapiLayout.length === 0) {
-      logger.warn(`No custom layout for product ${productSlug}, returning empty array`);
+      logger.warn(
+        `No custom layout for product ${productSlug}, returning empty array`,
+      );
       return [];
     }
 
     // Enrich with Saleor products (reuses same logic)
     const productIds = collectProductIds(strapiLayout);
-    const productsMap = await fetchProductsFromSaleor(productIds, DEFAULT_SALEOR_CHANNEL);
+    const productsMap = await fetchProductsFromSaleor(
+      productIds,
+      DEFAULT_SALEOR_CHANNEL,
+    );
     const enrichedLayout = enrichLayout(strapiLayout, productsMap);
 
     // Cache result
-    await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(enrichedLayout));
+    await redisClient.setEx(
+      cacheKey,
+      CACHE_TTL,
+      JSON.stringify(enrichedLayout),
+    );
 
     return enrichedLayout;
   } catch (error) {
-    logger.error('Failed to fetch product layout', { error: error.message, stack: error.stack, ...context });
-    throw new Error('Failed to fetch product layout');
+    logger.error("Failed to fetch product layout", {
+      error: error.message,
+      stack: error.stack,
+      ...context,
+    });
+    throw new Error("Failed to fetch product layout");
   }
 }
 
@@ -409,7 +490,7 @@ export async function fetchProductLayout(productSlug) {
  * Fetches an animated-badge from Strapi by its card_slug.
  */
 export async function fetchAnimatedBadge(cardSlug) {
-  const context = { cardSlug, function: 'fetchAnimatedBadge' };
+  const context = { cardSlug, function: "fetchAnimatedBadge" };
 
   const cacheKey = `layout:badge:${cardSlug}`;
   try {
@@ -419,20 +500,24 @@ export async function fetchAnimatedBadge(cardSlug) {
       return JSON.parse(cached);
     }
   } catch (error) {
-    logger.warn('Redis cache check failed for animated badge', { ...context, error: error.message });
+    logger.warn("Redis cache check failed for animated badge", {
+      ...context,
+      error: error.message,
+    });
   }
 
   try {
     const response = await withRetry(
-      () => strapiClient.get('/api/animated-badges', {
-        params: {
-          'filters[card_slug][$eq]': cardSlug,
-          'populate': { lottie_file: true },
-        }
-      }),
+      () =>
+        strapiClient.get("/api/animated-badges", {
+          params: {
+            "filters[card_slug][$eq]": cardSlug,
+            populate: { lottie_file: true },
+          },
+        }),
       3,
       1000,
-      { ...context, function: 'fetchAnimatedBadge' }
+      { ...context, function: "fetchAnimatedBadge" },
     );
 
     const badge = response.data?.data?.[0] || null;
@@ -445,17 +530,20 @@ export async function fetchAnimatedBadge(cardSlug) {
     await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(badge));
     return badge;
   } catch (error) {
-    logger.error('Failed to fetch animated badge', { error: error.message, stack: error.stack, ...context });
-    throw new Error('Failed to fetch animated badge');
+    logger.error("Failed to fetch animated badge", {
+      error: error.message,
+      stack: error.stack,
+      ...context,
+    });
+    throw new Error("Failed to fetch animated badge");
   }
 }
-
 
 /**
  * Fetches all animated-badges from Strapi and returns a slug→badge map.
  */
 export async function fetchAnimatedBadgesMap() {
-  const cacheKey = 'layout:badges:all';
+  const cacheKey = "layout:badges:all";
   try {
     const cached = await redisClient.get(cacheKey);
     if (cached) return JSON.parse(cached);
@@ -463,12 +551,16 @@ export async function fetchAnimatedBadgesMap() {
 
   try {
     const response = await withRetry(
-      () => strapiClient.get('/api/animated-badges', {
-        params: { 'populate': { lottie_file: true }, 'pagination[pageSize]': 100 },
-      }),
+      () =>
+        strapiClient.get("/api/animated-badges", {
+          params: {
+            populate: { lottie_file: true },
+            "pagination[pageSize]": 100,
+          },
+        }),
       3,
       1000,
-      { function: 'fetchAnimatedBadgesMap' }
+      { function: "fetchAnimatedBadgesMap" },
     );
 
     const badges = response.data?.data || [];
@@ -476,10 +568,12 @@ export async function fetchAnimatedBadgesMap() {
     for (const badge of badges) {
       if (badge.card_slug) {
         map[badge.card_slug] = {
-          titleh1: badge.titleh1 || '',
-          titleh2: badge.titleh2 || '',
-          titleh3: badge.titleh3 || '',
-          lottie_file: badge.lottie_file ? { url: badge.lottie_file.url } : undefined,
+          titleh1: badge.titleh1 || "",
+          titleh2: badge.titleh2 || "",
+          titleh3: badge.titleh3 || "",
+          lottie_file: badge.lottie_file
+            ? { url: badge.lottie_file.url }
+            : undefined,
         };
       }
     }
@@ -487,15 +581,57 @@ export async function fetchAnimatedBadgesMap() {
     await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(map));
     return map;
   } catch (error) {
-    logger.error('Failed to fetch animated badges map', { error: error.message });
+    logger.error("Failed to fetch animated badges map", {
+      error: error.message,
+    });
     return {};
   }
 }
 
-
-process.on('SIGTERM', async () => {
+process.on("SIGTERM", async () => {
   if (redisClient.isOpen) {
     await redisClient.quit();
-    logger.info('Redis client disconnected');
+    logger.info("Redis client disconnected");
   }
 });
+
+/**
+ * Clears all Redis layout cache entries for a given slug, or all layout
+ * entries if no slug is provided. Called by the cache-purge controller.
+ *
+ * This clears the keys written by layout.service.js itself (layout:base:*,
+ * layout:product:*, layout:badge:*). The route-level multi-tier cache keys
+ * are cleared separately via multiTierInvalidate.
+ */
+export async function clearLayoutCache(slug) {
+  try {
+    if (slug) {
+      const deleted = await redisClient.del(
+        `layout:base:${slug}`,
+        `layout:product:${slug}`,
+        `layout:badge:${slug}`,
+      );
+      logger.info(
+        `[CACHE PURGE] Deleted ${deleted} Redis keys for slug: ${slug}`,
+      );
+    } else {
+      const patterns = ["layout:base:*", "layout:product:*", "layout:badge:*"];
+      let total = 0;
+      for (const pattern of patterns) {
+        const keys = await redisClient.keys(pattern);
+        if (keys.length > 0) {
+          total += await redisClient.del(keys);
+        }
+      }
+      logger.info(
+        `[CACHE PURGE] Deleted ${total} Redis layout keys (all slugs)`,
+      );
+    }
+  } catch (err) {
+    logger.error(
+      "[CACHE PURGE] Failed to clear layout Redis cache:",
+      err.message,
+    );
+    throw err;
+  }
+}

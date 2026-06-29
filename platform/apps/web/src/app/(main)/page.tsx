@@ -1,11 +1,11 @@
-import React, { memo } from 'react';
-import ReactDOM from 'react-dom';
+import React, { memo } from "react";
+import ReactDOM from "react-dom";
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
-import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
+import { FiAlertTriangle, FiRefreshCw } from "react-icons/fi";
 
 // ISR: serve cached HTML for 30s, then regenerate on next request.
 // Avoids an API round-trip on every pageview → lower TTFB → better LCP.
@@ -29,14 +29,20 @@ const LayoutErrorFallback = memo(function LayoutErrorFallback() {
           Unable to Load Page
         </h1>
         <p className="text-sm sm:text-base text-neutral-400 mb-8 leading-relaxed">
-          We couldn&apos;t fetch the layout for this page. Please check your connection
-          or try again in a moment.
+          We couldn&apos;t fetch the layout for this page. Please check your
+          connection or try again in a moment.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <a href="/" className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20">
+          <a
+            href="/"
+            className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20"
+          >
             Go to Homepage
           </a>
-          <a href="/" className="px-6 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-300 rounded-xl text-sm font-medium transition-colors inline-flex items-center gap-2">
+          <a
+            href="/"
+            className="px-6 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-300 rounded-xl text-sm font-medium transition-colors inline-flex items-center gap-2"
+          >
             <FiRefreshCw className="w-4 h-4" />
             Retry
           </a>
@@ -50,10 +56,12 @@ async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
     const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
-      next: { revalidate: 30 },
+      cache: "no-store",
     });
     if (!response.ok) {
-      throw new Error(`Failed to fetch layout data for slug: ${slug}, status: ${response.status}`);
+      throw new Error(
+        `Failed to fetch layout data for slug: ${slug}, status: ${response.status}`,
+      );
     }
     return await response.json();
   } catch (error) {
@@ -78,14 +86,20 @@ export default async function HomePage() {
   const heroUrls = extractHeroPreloadUrls(enrichedLayout);
   if (heroUrls.desktop) {
     const desktopUrl = new URL(heroUrls.desktop);
-    desktopUrl.searchParams.set('w', '1920');
-    desktopUrl.searchParams.set('q', '85');
-    ReactDOM.preload(desktopUrl.toString(), { as: 'image', fetchPriority: 'high' });
+    desktopUrl.searchParams.set("w", "1920");
+    desktopUrl.searchParams.set("q", "85");
+    ReactDOM.preload(desktopUrl.toString(), {
+      as: "image",
+      fetchPriority: "high",
+    });
 
     const mobileUrl = new URL(heroUrls.desktop);
-    mobileUrl.searchParams.set('w', '640');
-    mobileUrl.searchParams.set('q', '85');
-    ReactDOM.preload(mobileUrl.toString(), { as: 'image', fetchPriority: 'high' });
+    mobileUrl.searchParams.set("w", "640");
+    mobileUrl.searchParams.set("q", "85");
+    ReactDOM.preload(mobileUrl.toString(), {
+      as: "image",
+      fetchPriority: "high",
+    });
   }
 
   return (

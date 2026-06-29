@@ -937,6 +937,10 @@ services:
       - OTEL_ENABLED=true
       # ✅ Artemis API URL (docker service name, not localhost)
       - ARTEMIS_API_URL=http://artemis-api:3100
+      # ✅ Cache purge — internal URLs for Next.js ISR revalidation and Varnish BAN/PURGE
+      - NEXTJS_INTERNAL_URL=http://web-frontend:3001
+      - VARNISH_INTERNAL_URL=http://varnish-cache:80
+      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
 
         # ✅ اتصال Read-Only به دیتابیس Saleor
       - SALEOR_DB_HOST=saleor-db
@@ -1057,6 +1061,8 @@ services:
 
       # 3. Internal connection to Custom API
       - API_BASE_URL=http://custom-api:3000
+      # ✅ Next.js ISR on-demand revalidation secret (must match custom-api REVALIDATE_SECRET)
+      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
 
       # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
       - SALEOR_API_URL=https://saleor-api:8000/graphql/

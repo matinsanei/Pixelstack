@@ -845,6 +845,29 @@ Access common maintenance tasks through the canonical CLI:
 ./pixelstack logs custom-api
 ```
 
+**Purge All Cache Layers (Artemis / Strapi content update):**
+
+After publishing a new Artemis component or updating page layout in Strapi, run this to instantly invalidate Redis, Next.js ISR, and Varnish — no manual FLUSHALL needed:
+
+```bash
+# Purge a specific page (fastest)
+curl -X POST https://api.pixelstack.cloud/api/cache/purge \
+  -H "Authorization: Bearer <admin_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"slug": "homepage"}'
+
+# Purge all layout caches
+curl -X POST https://api.pixelstack.cloud/api/cache/purge \
+  -H "Authorization: Bearer <admin_token>" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+
+# Apply Varnish config changes (after editing default.vcl)
+docker compose restart varnish-cache
+```
+
+> **Note:** `REVALIDATE_SECRET` must be set in `.env` and is shared between `custom-api` and `web-frontend`. Default value: `pixelstack_revalidate_secret_2025` — change before production.
+
 ---
 
 ## ✅ Operational Tests & Production Fixes (Feb 2026)

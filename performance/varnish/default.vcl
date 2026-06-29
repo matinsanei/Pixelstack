@@ -8,6 +8,19 @@ vcl 4.1;
 import std;
 import directors;
 
+# ── ACL: hosts allowed to PURGE or BAN ────────────────────────────────────────
+# Includes localhost and the full Docker private-network ranges so that
+# services inside the pixelstack-network (e.g. custom-api) can invalidate
+# Varnish without going through the public network.
+acl purge_acl {
+    "localhost";
+    "127.0.0.1";
+    "::1";
+    "10.0.0.0"/8;       # Docker / VPN / private class A
+    "172.16.0.0"/12;    # Docker user-defined networks (172.16–172.31)
+    "192.168.0.0"/16;   # Docker default bridge / LAN
+}
+
 # Backend definitions - Next.js cluster
 backend nextjs1 {
     .host = "web-frontend";
@@ -91,12 +104,28 @@ sub vcl_init {
 
 sub vcl_recv {
 
-    # PURGE support
+    # ── PURGE: exact-URL cache invalidation ───────────────────────────────────
     if (req.method == "PURGE") {
-        if (client.ip != "127.0.0.1" && client.ip != "::1") {
-            return (synth(403, "Access denied"));
+        if (!client.ip ~ purge_acl) {
+            return (synth(403, "Purge access denied"));
         }
         return (purge);
+    }
+
+    # ── BAN: pattern-based cache invalidation ─────────────────────────────────
+    # Caller sends:  BAN /  with header  X-Ban-Pattern: <regex>
+    # Example: X-Ban-Pattern: ^/_next/data/
+    if (req.method == "BAN") {
+        if (!client.ip ~ purge_acl) {
+            return (synth(403, "Ban access denied"));
+        }
+        if (req.http.X-Ban-Pattern) {
+            ban("req.url ~ " + req.http.X-Ban-Pattern);
+        } else {
+            # No pattern → ban everything
+            ban("req.url ~ .");
+        }
+        return (synth(200, "Ban added"));
     }
 
     # Set backend
@@ -161,20 +190,20 @@ sub vcl_recv {
 
 sub vcl_hash {
     hash_data(req.url);
-    
+
     if (req.http.host) {
         hash_data(req.http.host);
     } else {
         hash_data(server.ip);
     }
-    
+
     # Include device type in hash (mobile vs desktop)
     if (req.http.User-Agent ~ "(?i)(mobile|android|iphone)") {
         hash_data("mobile");
     } else {
         hash_data("desktop");
     }
-    
+
     return (lookup);
 }
 
@@ -184,55 +213,57 @@ sub vcl_hash {
 
 sub vcl_backend_response {
     # Set grace period (serve stale content if backend is down)
-    set beresp.grace = 6h;
-    
+    set beresp.grace = 1m;
+
     # Static assets - cache for 1 year
     if (bereq.url ~ "\.(js|css|jpg|jpeg|png|gif|ico|svg|woff|woff2|ttf|eot|webp|avif)$") {
         set beresp.ttl = 365d;
         set beresp.http.Cache-Control = "public, max-age=31536000, immutable";
         unset beresp.http.Set-Cookie;
     }
-    
+
     # _next/static - cache for 1 year (Next.js has content hashing)
     if (bereq.url ~ "^/_next/static/") {
         set beresp.ttl = 365d;
         set beresp.http.Cache-Control = "public, max-age=31536000, immutable";
         unset beresp.http.Set-Cookie;
     }
-    
-    # _next/data - cache for 1 hour
+
+    # _next/data - MUST match Next.js ISR revalidation window (30s).
+    # Previously 1h — this caused Artemis components to appear stale for up to
+    # an hour after publishing a new component + flushing Redis.
     if (bereq.url ~ "^/_next/data/") {
-        set beresp.ttl = 1h;
-        set beresp.http.Cache-Control = "public, max-age=3600, s-maxage=3600";
+        set beresp.ttl = 30s;
+        set beresp.http.Cache-Control = "public, max-age=30, s-maxage=30";
         unset beresp.http.Set-Cookie;
     }
-    
+
     # Product pages - cache for 5 minutes
     if (bereq.url ~ "^/products") {
         set beresp.ttl = 5m;
         set beresp.http.Cache-Control = "public, max-age=300, s-maxage=300";
         unset beresp.http.Set-Cookie;
     }
-    
-    # Homepage - cache for 1 minute
-    if (bereq.url == "/" || bereq.url == "") {
-        set beresp.ttl = 1m;
-        set beresp.http.Cache-Control = "public, max-age=60, s-maxage=60";
+
+    # Homepage - cache for 30s (matches Next.js ISR revalidate = 30)
+    if (beresp.url == "/" || beresp.url == "") {
+        set beresp.ttl = 30s;
+        set beresp.http.Cache-Control = "public, max-age=30, s-maxage=30";
     }
-    
+
     # Don't cache errors
     if (beresp.status >= 500) {
         set beresp.ttl = 0s;
         set beresp.uncacheable = true;
         return (deliver);
     }
-    
+
     # Enable ESI (Edge Side Includes) if needed
     if (beresp.http.Surrogate-Control ~ "ESI/1.0") {
         unset beresp.http.Surrogate-Control;
         set beresp.do_esi = true;
     }
-    
+
     return (deliver);
 }
 
@@ -248,16 +279,16 @@ sub vcl_deliver {
     } else {
         set resp.http.X-Cache = "MISS";
     }
-    
+
     # Remove backend headers (security)
     unset resp.http.X-Powered-By;
     unset resp.http.Server;
     unset resp.http.X-Varnish;
     unset resp.http.Via;
-    
+
     # Add custom headers
     set resp.http.X-Served-By = "Varnish-PixelStack";
-    
+
     return (deliver);
 }
 
@@ -266,7 +297,6 @@ sub vcl_deliver {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 sub vcl_backend_error {
-    # Set proper content type for error pages
     synthetic({"
 <!DOCTYPE html>
 <html>
@@ -283,7 +313,6 @@ sub vcl_backend_error {
 </body>
 </html>
 "});
-    
+
     return (deliver);
 }
-
