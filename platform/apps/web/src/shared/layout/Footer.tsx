@@ -13,7 +13,7 @@ const BRAND_CONFIG = {
   accentColor: "#1f6feb",
 };
 
-const Footer: React.FC = () => {
+const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const router = useRouter();
   const currentYear = useMemo(() => new Date().getFullYear(), []);
 
@@ -89,7 +89,7 @@ const Footer: React.FC = () => {
 
   return (
 <footer 
-  className="hidden lg:block relative bg-[#0c0f13] text-gray-300 border-t border-white/[0.07] overflow-hidden"
+  className={`relative bg-[#0c0f13] text-gray-300 border-t border-white/[0.07] overflow-hidden ${className}`}
   role="contentinfo"
 >
   {/* Background depth layers */}

@@ -7,5 +7,6 @@ export default function FooterVisibility() {
   if (pathname?.startsWith('/dashboard')) {
     return null;
   }
-  return <Footer />;
+  const isCategories = pathname?.startsWith('/categories');
+  return <Footer className={isCategories ? 'hidden lg:block' : ''} />;
 }
