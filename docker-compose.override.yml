@@ -7,7 +7,6 @@
 # ══════════════════════════════════════════════════════════════════════
 
 services:
-
   # ─────────────────────────────────────────────────────────────────────
   # Traefik — HTTP only, no Let's Encrypt, no HTTP→HTTPS redirect
   # dashboard: http://localhost:8089/dashboard/
@@ -57,9 +56,9 @@ services:
   # ─────────────────────────────────────────────────────────────────────
   # Authelia — disabled in dev (requires HTTPS)
   # ─────────────────────────────────────────────────────────────────────
-#  authelia:
-#    profiles:
-#      - production
+  #  authelia:
+  #    profiles:
+  #      - production
 
   # ─────────────────────────────────────────────────────────────────────
   # Main services — switch to HTTP (web entrypoint, no TLS)
@@ -86,12 +85,14 @@ services:
       traefik.http.routers.admin-frontend.tls: "true"
       traefik.http.routers.admin-frontend.tls.certresolver: ""
 
-
   strapi-enterprise:
-    labels:
-  #    traefik.http.routers.cms.entrypoints: "websecure"
-  #    traefik.http.routers.cms.tls: "true"
-  #    traefik.http.routers.cms.tls.certresolver: ""
+    # Dev: bind-mount only source code directories so editors see live changes.
+    # Runtime dirs (.strapi, public/uploads, database) stay as named volumes
+    # to avoid root-owned files appearing on the host.
+    volumes:
+      - ./cms-enterprise/src:/opt/app/src:rw
+      - ./cms-enterprise/config:/opt/app/config:rw
+    labels: {}
 
   saleor-api:
     labels:
@@ -107,7 +108,6 @@ services:
       traefik.http.routers.saleor-dashboard.entrypoints: "websecure"
       traefik.http.routers.saleor-dashboard.tls: "true"
       traefik.http.routers.saleor-dashboard.tls.certresolver: ""
-
 
   minio-lb:
     labels:
@@ -132,4 +132,3 @@ services:
       traefik.http.routers.ops-center.entrypoints: "websecure"
       traefik.http.routers.ops-center.tls: "true"
       traefik.http.routers.ops-center.tls.certresolver: ""
-
