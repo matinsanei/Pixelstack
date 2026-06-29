@@ -254,7 +254,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const currentFact = useMemo(() => filterFacts[Math.floor(Math.random() * filterFacts.length)], []);
 
   return (
-    <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative z-0 mt-10">
+    <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative mt-10">
 
       {/* ================================================================ */}
       {/* +++ DYNAMIC CMS BLOCKS (HERO, SEARCH, BANNERS, ETC.) +++         */}
@@ -271,34 +271,14 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[288px_1fr] lg:gap-6 items-start">
-        {/* Desktop Sidebar */}
-        <div className="hidden lg:block sticky top-18">
-          <FilterSidebar
-            isOpen={isSidebarOpen}
-            onClose={() => setSidebarOpen(false)}
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onClearFilters={handleClearFilters}
-            onPriceRangeChange={handlePriceRangeChange}
-          />
-        </div>
-
-        {/* Mobile Sidebar Drawer */}
-        {isSidebarOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-            <div className="absolute right-0 top-0 h-full w-80 max-w-full bg-[#141419] dark:bg-[#141419] light:bg-white shadow-2xl border-l border-white/10">
-              <FilterSidebar
-                isOpen={true}
-                onClose={() => setSidebarOpen(false)}
-                filters={filters}
-                onFilterChange={handleFilterChange}
-                onClearFilters={handleClearFilters}
-                onPriceRangeChange={handlePriceRangeChange}
-              />
-            </div>
-          </div>
-        )}
+        <FilterSidebar
+          isOpen={isSidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          onClearFilters={handleClearFilters}
+          onPriceRangeChange={handlePriceRangeChange}
+        />
 
         <div className="relative min-w-0">
           {/* Loading Overlay */}

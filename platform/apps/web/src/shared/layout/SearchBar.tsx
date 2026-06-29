@@ -171,7 +171,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
           {/* دکمه Search – فشرده در موبایل، با متن در دسکتاپ */}
           <button
             type="submit"
-            className="m-1 sm:m-1.5 px-2.5 sm:px-6 py-1.5 sm:py-2.5 bg-gradient-to-r from-primary-600 to-primary-500 text-white font-bold rounded-xl hover:from-primary-700 hover:to-primary-600 active:scale-95 transition-all duration-200 shadow-lg shadow-primary-500/30 text-xs sm:text-base flex items-center justify-center gap-1 flex-shrink-0"
+            className="m-1 sm:m-1.5 px-2.5 sm:px-6 py-1.5 sm:py-2.5 bg-gradient-to-r from-purple-600 to-purple-500 text-white font-bold rounded-xl hover:from-purple-700 hover:to-purple-600 active:scale-95 transition-all duration-200 shadow-lg shadow-purple-500/30 text-xs sm:text-base flex items-center justify-center gap-1 flex-shrink-0"
             aria-label="Search"
           >
             <span className="hidden sm:inline">Search</span>

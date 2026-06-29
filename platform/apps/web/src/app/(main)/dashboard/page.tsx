@@ -8,7 +8,7 @@ import DashboardSkeleton from "./components/DashboardSkeleton";
 import { DashboardLayoutClient } from "./dashboard-layout.client";
 
 // Server-side authentication utility
-import { getServerSession } from "@/lib/auth";
+import { requireAuthentication } from "@/modules/cms/renderer/DynamicPage";
 
 import type { DashboardData } from "@/shared/types";
 
@@ -39,17 +39,7 @@ const API_BASE_URL = IS_SERVER
   : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
 
 export default async function DashboardPage() {
-  const session = await getServerSession();
-
-  if (!session?.accessToken) {
-    return (
-      <DashboardLayoutClient>
-        <div className="w-full max-w-[1600px] mx-auto  lg:pt-24 pb-20 lg:pb-8  md:pt-4">
-          <DashboardSkeleton />
-        </div>
-      </DashboardLayoutClient>
-    );
-  }
+  const session = await requireAuthentication();
 
   let dashboardData: DashboardData;
 

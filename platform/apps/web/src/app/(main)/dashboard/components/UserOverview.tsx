@@ -38,21 +38,21 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
   return (
     <section className="space-y-6 opacity-0 animate-fade-in">
       {/* User Profile Header */}
-      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 transition-colors duration-300">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-6">
-            <div className="relative group">
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-4 sm:p-6 transition-colors duration-300">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            <div className="relative group shrink-0">
               {profile?.avatarUrl ? (
                 <Image
                   src={profile.avatarUrl}
                   alt="User avatar"
                   width={96}
                   height={96}
-                  className="w-24 h-24 rounded-2xl object-cover border-2 border-gray-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300 ring-1 ring-purple-500/30"
+                  className="w-16 h-16 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-gray-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300 ring-1 ring-purple-500/30"
                 />
               ) : (
-                <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center border-2 border-gray-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300 ring-1 ring-purple-500/30">
-                  <Icon name="User" className="w-12 h-12 text-white" />
+                <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center border-2 border-gray-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300 ring-1 ring-purple-500/30">
+                  <Icon name="User" className="w-8 h-8 sm:w-12 sm:h-12 text-white" />
                 </div>
               )}
               <button
@@ -63,12 +63,12 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               </button>
             </div>
 
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-1 tracking-tight">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-1 tracking-tight truncate">
                 {displayName}
               </h2>
 
-              <p className="text-sm text-gray-500 dark:text-gray-400">
+              <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                 {profile?.role || user?.roles?.[0] || "User"}
               </p>
 
@@ -85,37 +85,37 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
 
       {/* Account Information */}
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl overflow-hidden transition-colors duration-300">
-        <div className="px-6 py-4 border-b border-gray-200 dark:border-white/5">
+        <div className="px-4 sm:px-6 py-4 border-b border-gray-200 dark:border-white/5">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
             Account Information
           </h3>
         </div>
 
         <div className="divide-y divide-gray-200 dark:divide-white/5">
-          <div className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center">
+          <div className="px-4 sm:px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center shrink-0">
                 <Icon name="User" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-gray-400">Username</p>
-                <p className="text-base font-medium text-gray-900 dark:text-white">
+                <p className="text-base font-medium text-gray-900 dark:text-white truncate">
                   {profile?.username || user?.firstName || profile?.email?.split("@")[0] || "Not set"}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center">
+          <div className="px-4 sm:px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center shrink-0">
                 <Icon name="Calendar" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-gray-400">Member Since</p>
-                <p className="text-base font-medium text-gray-900 dark:text-white">
+                <p className="text-base font-medium text-gray-900 dark:text-white truncate">
                   {profile?.createdAt
                     ? new Date(profile.createdAt).toLocaleDateString("en-US", { month: 'long', day: 'numeric', year: 'numeric' })
                     : "Unknown"}
@@ -124,15 +124,15 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
             </div>
           </div>
 
-          <div className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center">
+          <div className="px-4 sm:px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center shrink-0">
                 <Icon name="Award" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm text-gray-500 dark:text-gray-400">Role</p>
-                <p className="text-base font-medium text-gray-900 dark:text-white capitalize">
+                <p className="text-base font-medium text-gray-900 dark:text-white capitalize truncate">
                   {profile?.role || user?.roles?.[0] || "User"}
                 </p>
               </div>

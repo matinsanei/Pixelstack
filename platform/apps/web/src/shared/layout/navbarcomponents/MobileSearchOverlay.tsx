@@ -251,14 +251,15 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                 <Icon
                   name="Search"
                   size={18}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 pointer-events-none"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 pointer-events-none"
                 />
 
                 <input
                   ref={inputRef}
                   type="text"
                   placeholder="Search products..."
-                  className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl outline-none pr-11 pl-4 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/20"
+                  dir="auto"
+                  className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl outline-none ps-11 pe-10 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/20"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -271,7 +272,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                 {searchValue && (
                   <button
                     type="button"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors active:scale-95"
+                    className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors active:scale-95"
                     onClick={() => setSearchValue("")}
                     aria-label="Clear search"
                   >
