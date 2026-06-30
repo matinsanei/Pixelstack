@@ -58,15 +58,15 @@ jobs:
           - name: admin-frontend
             path: ./platform/apps/admin-vip
             dockerfile: Dockerfile
-            context: ./platform
+            context: ./
           - name: web-frontend
             path: ./platform/apps/web
             dockerfile: Dockerfile
-            context: ./platform
+            context: ./
           - name: custom-api
             path: ./platform/apps/api
             dockerfile: Dockerfile
-            context: ./platform
+            context: ./
           - name: strapi
             path: ./cms-enterprise
             dockerfile: Dockerfile
