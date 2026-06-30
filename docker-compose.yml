@@ -894,10 +894,11 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   custom-api:
-    image: pixelstack-custom-api:latest
     build:
       context: .
       dockerfile: ./platform/apps/api/Dockerfile
+      args:
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -1020,6 +1021,7 @@ services:
         - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud # این کلید ماجراست
         - NEXT_PUBLIC_MEDIA_URL=https://media.pixelstack.cloud
         - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
         - NPM_REGISTRY=http://pixelstack.cloud:4873/repository/npm-proxy/
 
     container_name: pixelstack_web_frontend
@@ -1133,6 +1135,7 @@ services:
       args:
         - VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
         - VITE_ADMIN_API_URL=https://api.pixelstack.cloud
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
     container_name: pixelstack_admin_frontend
     dns:
       - 8.8.8.8
@@ -1213,6 +1216,8 @@ services:
     build:
       context: ./cms-enterprise
       dockerfile: Dockerfile
+      args:
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
     # Important note: network host removed. Now it's in pixelstack network
     ports:
       - "1337:1337"
@@ -1317,6 +1322,8 @@ services:
     build:
       context: ./cms-middleware
       dockerfile: apps/artemis-api/Dockerfile
+      args:
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
     ports:
       - "3100:3100"
     restart: unless-stopped

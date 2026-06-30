@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 WORKDIR /opt/app
 
-COPY package.json ./
+COPY package.json .npmrc ./
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
@@ -56,7 +56,8 @@ ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=2048"
 
-RUN pnpm run build
+# Reinstall with shamefully-hoist to flatten node_modules for Strapi 5
+RUN pnpm install --no-frozen-lockfile && pnpm run build
 
 # ── Stage 3: Production Runner ────────────────────────────────────
 FROM node:22-slim AS runner
