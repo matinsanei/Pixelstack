@@ -67,10 +67,6 @@ jobs:
             path: ./platform/apps/api
             dockerfile: Dockerfile
             context: ./platform
-          - name: serverfrontend
-            path: ./serverfrontend
-            dockerfile: Dockerfile
-            context: ./serverfrontend
           - name: strapi
             path: ./cms-enterprise
             dockerfile: Dockerfile
