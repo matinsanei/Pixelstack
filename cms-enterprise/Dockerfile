@@ -95,7 +95,8 @@ COPY --from=builder --chown=node:node /opt/app/favicon.ico  ./favicon.ico
 # Pre-create runtime directories with correct ownership so named volumes
 # inherit the right uid/gid on first mount (Docker copies ownership from
 # the image layer when initialising an empty named volume).
-RUN mkdir -p /opt/app/public/uploads \
+RUN mkdir -p /opt/app/.strapi/client \
+             /opt/app/public/uploads \
              /opt/app/database/migrations \
     && chown -R node:node /opt/app
 
