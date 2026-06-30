@@ -95,9 +95,6 @@ jobs:
 
       - name: 🐳 Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-        env:
-          DOCKER_CLIENT_TIMEOUT: 300
-          COMPOSE_HTTP_TIMEOUT: 300
 
       - name: 🔑 Login to GitHub Container Registry
         uses: docker/login-action@v3
@@ -118,29 +115,39 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: 🔨 Build Docker Image
-        uses: nick-fields/retry@v3
+        uses: docker/build-push-action@v5
+        id: build
+        continue-on-error: true
         with:
-          timeout_minutes: 15
-          max_attempts: 3
-          retry_wait_seconds: 30
-          command: |
-            TAGS=""
-            while IFS= read -r tag; do
-              [ -n "$tag" ] && TAGS="$TAGS --tag $tag"
-            done <<< "${{ steps.meta.outputs.tags }}"
-            eval docker buildx build \
-              --pull \
-              --build-arg BUILD_DATE=${{ github.event.head_commit.timestamp }} \
-              --build-arg VCS_REF=${{ github.sha }} \
-              --build-arg VERSION=${{ github.ref_name }} \
-              --cache-from type=gha \
-              --cache-to type=gha,mode=max \
-              --file ./${{ matrix.service.path }}/${{ matrix.service.dockerfile }} \
-              $TAGS \
-              --label '${{ steps.meta.outputs.labels }}' \
-              --provenance=false \
-              ${{ github.event_name != 'pull_request' && '--push' || '' }} \
-              ${{ matrix.service.context }}
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.path }}/${{ matrix.service.dockerfile }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          build-args: |
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+            VCS_REF=${{ github.sha }}
+            VERSION=${{ github.ref_name }}
+
+      - name: 🔨 Retry Build (on failure)
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.path }}/${{ matrix.service.dockerfile }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          build-args: |
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+            VCS_REF=${{ github.sha }}
+            VERSION=${{ github.ref_name }}
 
   # ═══════════════════════════════════════════════════════════
   # 🧪 Integration Tests
