@@ -57,7 +57,8 @@ ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=2048"
 
 # Reinstall with shamefully-hoist to flatten node_modules for Strapi 5
-RUN pnpm install --no-frozen-lockfile && pnpm run build
+RUN pnpm config set registry $NPM_CONFIG_REGISTRY \
+ && pnpm install --no-frozen-lockfile && pnpm run build
 
 # ── Stage 3: Production Runner ────────────────────────────────────
 FROM node:22-slim AS runner
