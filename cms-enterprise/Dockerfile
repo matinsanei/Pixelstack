@@ -53,13 +53,15 @@ COPY --from=deps /opt/app/node_modules ./node_modules
 COPY . .
 
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
-ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=2048"
 
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
-# Reinstall with shamefully-hoist to flatten node_modules for Strapi 5
+# Install without NODE_ENV=production so pnpm resolves all dependencies correctly,
+# then build with NODE_ENV=production for optimized output.
 RUN echo "registry=${NPM_CONFIG_REGISTRY}" >> .npmrc \
- && pnpm install --no-frozen-lockfile && pnpm run build
+ && pnpm install --no-frozen-lockfile
+ENV NODE_ENV=production
+RUN pnpm run build
 
 # ── Stage 3: Production Runner ────────────────────────────────────
 FROM node:22-slim AS runner
