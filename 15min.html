@@ -1,1091 +1,1583 @@
-2<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PixelStack Enterprise — The End of the Developer Bottleneck</title>
-    <style>
-        :root {
-            --bg: #0a0a0f;
-            --surface: #111119;
-            --surface-2: #161622;
-            --gold: #d4a853;
-            --gold-bright: #f0cc6e;
-            --cyan: #4ec9b0;
-            --cyan-dim: #2a7d6a;
-            --red-accent: #e0556a;
-            --text: #d0d0d8;
-            --text-bright: #f0f0f5;
-            --text-dim: #8888a0;
-            --border: #1e1e2e;
-            --glow-gold: rgba(212, 168, 83, 0.25);
-            --glow-cyan: rgba(78, 201, 176, 0.2);
-            --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-            --font-heading: 'Georgia', 'Times New Roman', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
-            --font-mono: 'SF Mono', 'Cascadia Code', 'Consolas', 'Monaco', 'Courier New', monospace;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        html {
-            scroll-behavior: smooth;
-            scrollbar-width: thin;
-            scrollbar-color: #2a2a3a #0a0a0f;
-        }
-        ::-webkit-scrollbar {
-            width: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0a0a0f;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #2a2a3a;
-            border-radius: 3px;
-        }
-
-        body {
-            background: var(--bg);
-            color: var(--text);
-            font-family: var(--font-body);
-            line-height: 1.85;
-            font-size: 1.05rem;
-            letter-spacing: -0.01em;
-            font-weight: 400;
-            overflow-x: hidden;
-            -webkit-font-smoothing: antialiased;
-            -moz-osx-font-smoothing: grayscale;
-            text-rendering: optimizeLegibility;
-        }
-
-        /* ─── CANVAS PARTICLES ─── */
-        #particles-canvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 0;
-            opacity: 0.55;
-        }
-
-        /* ─── MAIN CONTAINER ─── */
-        .main-container {
-            position: relative;
-            z-index: 1;
-            max-width: 820px;
-            margin: 0 auto;
-            padding: 3rem 2rem 6rem;
-        }
-
-        /* ─── HERO SECTION ─── */
-        .hero {
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: flex-start;
-            padding: 2rem 0;
-            position: relative;
-        }
-        .hero-badge {
-            display: inline-block;
-            font-family: var(--font-mono);
-            font-size: 0.7rem;
-            letter-spacing: 0.25em;
-            text-transform: uppercase;
-            color: var(--gold);
-            border: 1px solid rgba(212, 168, 83, 0.35);
-            padding: 0.4em 1.2em;
-            border-radius: 999px;
-            margin-bottom: 2.5rem;
-            animation: fadeInUp 0.9s ease forwards;
-            backdrop-filter: blur(4px);
-            background: rgba(212, 168, 83, 0.04);
-            font-weight: 600;
-        }
-        .hero-title {
-            font-family: var(--font-heading);
-            font-size: clamp(2.2rem, 5vw, 3.6rem);
-            font-weight: 900;
-            color: var(--text-bright);
-            line-height: 1.25;
-            letter-spacing: -0.03em;
-            margin-bottom: 1.8rem;
-            animation: fadeInUp 0.9s 0.15s ease forwards;
-            opacity: 0;
-            animation-fill-mode: forwards;
-        }
-        .hero-title .highlight-gold {
-            color: var(--gold-bright);
-            position: relative;
-            white-space: nowrap;
-        }
-        .hero-title .highlight-gold::after {
-            content: '';
-            position: absolute;
-            bottom: -2px;
-            left: 0;
-            width: 100%;
-            height: 3px;
-            background: var(--gold);
-            border-radius: 2px;
-            opacity: 0.5;
-        }
-        .hero-subtitle {
-            font-family: var(--font-body);
-            font-weight: 300;
-            font-size: 1.3rem;
-            color: var(--text-dim);
-            max-width: 600px;
-            animation: fadeInUp 0.9s 0.3s ease forwards;
-            opacity: 0;
-            animation-fill-mode: forwards;
-            font-style: italic;
-        }
-        .hero-meta {
-            margin-top: 3rem;
-            font-family: var(--font-mono);
-            font-size: 0.8rem;
-            color: var(--cyan);
-            letter-spacing: 0.08em;
-            font-weight: 600;
-            animation: fadeInUp 0.9s 0.45s ease forwards;
-            opacity: 0;
-            animation-fill-mode: forwards;
-        }
-
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(28px);
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>
+            PixelStack Enterprise — Runtime Digital Experience Platform
+        </title>
+        <meta
+            name="description"
+            content="A production-grade headless DXP with a browser-side plugin runtime. Deploy new UI components to production in seconds — no rebuild, no redeploy."
+        />
+        <style>
+            :root {
+                --bg: #09090f;
+                --surface: #0f0f18;
+                --surface-2: #141420;
+                --surface-3: #1a1a28;
+                --border: rgba(255, 255, 255, 0.07);
+                --border-hover: rgba(255, 255, 255, 0.14);
+                --gold: #c9984a;
+                --gold-bright: #e8b96a;
+                --gold-dim: rgba(201, 152, 74, 0.15);
+                --cyan: #4ec9b0;
+                --cyan-dim: rgba(78, 201, 176, 0.12);
+                --text: #b0b0c0;
+                --text-bright: #eeeef5;
+                --text-dim: #606075;
+                --radius: 10px;
+                --radius-lg: 16px;
+                --font:
+                    -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI",
+                    sans-serif;
+                --mono:
+                    "SF Mono", "Cascadia Code", "Consolas", "Monaco", monospace;
             }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
 
-        /* ─── SECTION DIVIDERS ─── */
-        .section-divider {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            margin: 3.5rem 0 2rem;
-            opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.7s ease;
-        }
-        .section-divider.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        .section-divider .line {
-            flex: 1;
-            height: 1px;
-            background: linear-gradient(to right, transparent, var(--border), transparent);
-        }
-        .section-divider .diamond {
-            width: 8px;
-            height: 8px;
-            background: var(--gold);
-            transform: rotate(45deg);
-            border-radius: 1px;
-            flex-shrink: 0;
-            box-shadow: 0 0 16px var(--glow-gold);
-        }
-        .section-label {
-            font-family: var(--font-mono);
-            font-size: 0.7rem;
-            letter-spacing: 0.25em;
-            text-transform: uppercase;
-            color: var(--text-dim);
-            font-weight: 600;
-            flex-shrink: 0;
-        }
-
-        /* ─── PARAGRAPHS ─── */
-        p {
-            margin-bottom: 1.5rem;
-            opacity: 0;
-            transform: translateY(18px);
-            transition: all 0.65s ease;
-        }
-        p.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        p strong {
-            color: var(--text-bright);
-            font-weight: 700;
-        }
-
-        /* ─── EMPHASIS BLOCK ─── */
-        .emphasis-block {
-            background: var(--surface);
-            border-left: 3px solid var(--gold);
-            padding: 1.5rem 2rem;
-            margin: 2.5rem 0;
-            border-radius: 0 8px 8px 0;
-            color: var(--text-bright);
-            font-size: 1.05rem;
-            position: relative;
-            overflow: hidden;
-            opacity: 0;
-            transform: translateX(-20px);
-            transition: all 0.7s ease;
-        }
-        .emphasis-block.visible {
-            opacity: 1;
-            transform: translateX(0);
-        }
-        .emphasis-block::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: radial-gradient(ellipse at left center, var(--glow-gold), transparent 70%);
-            pointer-events: none;
-            z-index: 0;
-        }
-        .emphasis-block>* {
-            position: relative;
-            z-index: 1;
-        }
-        .emphasis-block p {
-            font-family: var(--font-heading);
-            font-weight: 500;
-            font-style: italic;
-        }
-        .emphasis-block strong {
-            font-family: var(--font-body);
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            font-style: normal;
-        }
-        .emphasis-block.cyan {
-            border-left-color: var(--cyan);
-        }
-        .emphasis-block.cyan::before {
-            background: radial-gradient(ellipse at left center, var(--glow-cyan), transparent 70%);
-        }
-
-        /* ─── TECH TERM INLINE ─── */
-        .tech-term {
-            font-family: var(--font-mono);
-            font-size: 0.85em;
-            font-weight: 500;
-            color: var(--cyan);
-            background: rgba(78, 201, 176, 0.08);
-            padding: 0.15em 0.45em;
-            border-radius: 4px;
-            letter-spacing: 0.03em;
-            white-space: nowrap;
-        }
-        .tech-term.gold {
-            color: var(--gold-bright);
-            background: rgba(212, 168, 83, 0.1);
-        }
-
-        /* ─── STAT BLOCK ─── */
-        .stat-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 2rem;
-            margin: 2.5rem 0;
-            justify-content: center;
-            opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.7s ease;
-        }
-        .stat-row.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        .stat-item {
-            text-align: center;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 1.5rem 2rem;
-            min-width: 150px;
-            flex: 1;
-            transition: border-color 0.4s, box-shadow 0.4s;
-        }
-        .stat-item:hover {
-            border-color: rgba(212, 168, 83, 0.5);
-            box-shadow: 0 0 30px var(--glow-gold);
-        }
-        .stat-number {
-            font-family: var(--font-heading);
-            font-size: 2.4rem;
-            font-weight: 900;
-            color: var(--gold-bright);
-            line-height: 1;
-        }
-        .stat-label {
-            font-family: var(--font-mono);
-            font-size: 0.75rem;
-            font-weight: 600;
-            color: var(--text-dim);
-            margin-top: 0.4rem;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        /* ─── CLOSING SECTION ─── */
-        .closing-block {
-            text-align: center;
-            margin: 4rem 0 2rem;
-            padding: 3rem 2rem;
-            background: var(--surface-2);
-            border-radius: 16px;
-            border: 1px solid var(--border);
-            opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.7s ease;
-            position: relative;
-            overflow: hidden;
-        }
-        .closing-block.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        .closing-block::after {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: radial-gradient(ellipse at center, rgba(212, 168, 83, 0.06), transparent 60%);
-            pointer-events: none;
-        }
-        .closing-divider {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.6rem;
-            margin-bottom: 2rem;
-            position: relative;
-            z-index: 1;
-        }
-        .closing-dot {
-            width: 6px;
-            height: 6px;
-            background: var(--gold);
-            border-radius: 50%;
-            animation: dotPulse 1.8s ease-in-out infinite;
-        }
-        .closing-dot:nth-child(2) {
-            animation-delay: 0.3s;
-        }
-        .closing-dot:nth-child(3) {
-            animation-delay: 0.6s;
-        }
-
-        @keyframes dotPulse {
-            0%,
-            100% {
-                opacity: 0.3;
-                transform: scale(1);
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
             }
-            50% {
-                opacity: 1;
-                transform: scale(1.5);
-            }
-        }
 
-        .closing-text {
-            font-family: var(--font-body);
-            font-size: 1.1rem;
-            color: var(--text-dim);
-            margin-bottom: 0.3rem;
-            letter-spacing: 0.02em;
-            position: relative;
-            z-index: 1;
-        }
-        .closing-name {
-            font-family: var(--font-heading);
-            font-size: 2rem;
-            font-weight: 900;
-            color: var(--text-bright);
-            display: inline-block;
-            background: linear-gradient(135deg, var(--gold-bright), #e2c97e, var(--gold-bright));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            letter-spacing: 0.02em;
-        }
-        .closing-subtitle {
-            font-family: var(--font-body);
-            font-size: 1rem;
-            color: var(--text-dim);
-            margin-bottom: 1.8rem;
-            letter-spacing: 0.04em;
-            position: relative;
-            z-index: 1;
-        }
-        .signature-line {
-            width: 60px;
-            height: 2px;
-            background: linear-gradient(to right, transparent, var(--gold), transparent);
-            margin: 0 auto 1rem;
-            position: relative;
-            z-index: 1;
-        }
-        .signature {
-            font-family: 'Brush Script MT', 'Great Vibes', 'Pacifico', 'Dancing Script', cursive;
-            font-size: 2.2rem;
-            color: var(--gold-bright);
-            opacity: 0.85;
-            letter-spacing: 0.04em;
-            text-shadow: 0 0 30px var(--glow-gold);
-            transition: all 0.4s ease;
-            position: relative;
-            z-index: 1;
-        }
-        .signature:hover {
-            opacity: 1;
-            text-shadow: 0 0 50px var(--glow-gold), 0 0 80px rgba(212, 168, 83, 0.3);
-        }
+            html {
+                scroll-behavior: smooth;
+                scrollbar-width: thin;
+                scrollbar-color: #222230 var(--bg);
+            }
+            ::-webkit-scrollbar {
+                width: 5px;
+            }
+            ::-webkit-scrollbar-track {
+                background: var(--bg);
+            }
+            ::-webkit-scrollbar-thumb {
+                background: #222230;
+                border-radius: 3px;
+            }
 
-        /* ─── CALL TO ACTION BOX ─── */
-        .cta-box {
-            background: var(--surface);
-            border: 1px solid rgba(212, 168, 83, 0.3);
-            border-radius: 12px;
-            padding: 2rem;
-            text-align: center;
-            margin: 3rem 0;
-            position: relative;
-            overflow: hidden;
-            opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.7s ease;
-        }
-        .cta-box.visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        .cta-box::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: radial-gradient(ellipse at center, rgba(240, 204, 110, 0.08), transparent 70%);
-            pointer-events: none;
-        }
-        .cta-text {
-            font-family: var(--font-heading);
-            font-size: 1.3rem;
-            font-weight: 700;
-            color: var(--gold-bright);
-            position: relative;
-            z-index: 1;
-            letter-spacing: 0.02em;
-        }
+            body {
+                background: var(--bg);
+                color: var(--text);
+                font-family: var(--font);
+                font-size: 1rem;
+                line-height: 1.75;
+                -webkit-font-smoothing: antialiased;
+                overflow-x: hidden;
+            }
 
-        /* ─── PULSE GLOW KEYFRAME ─── */
-        @keyframes subtlePulse {
-            0%,
-            100% {
-                box-shadow: 0 0 8px var(--glow-gold);
+            /* ── UTILS ── */
+            .container {
+                max-width: 1100px;
+                margin: 0 auto;
+                padding: 0 1.5rem;
             }
-            50% {
-                box-shadow: 0 0 22px var(--glow-gold), 0 0 40px rgba(212, 168, 83, 0.15);
+            .container-narrow {
+                max-width: 760px;
+                margin: 0 auto;
+                padding: 0 1.5rem;
             }
-        }
-        .pulse-glow {
-            animation: subtlePulse 3s ease-in-out infinite;
-        }
+            .mono {
+                font-family: var(--mono);
+            }
+            .gold {
+                color: var(--gold-bright);
+            }
+            .cyan {
+                color: var(--cyan);
+            }
+            .dim {
+                color: var(--text-dim);
+            }
+            .tag {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.4rem;
+                font-family: var(--mono);
+                font-size: 0.7rem;
+                font-weight: 600;
+                letter-spacing: 0.15em;
+                text-transform: uppercase;
+                color: var(--gold);
+                border: 1px solid rgba(201, 152, 74, 0.3);
+                border-radius: 999px;
+                padding: 0.3em 0.9em;
+                background: var(--gold-dim);
+            }
+            .tag.cyan-tag {
+                color: var(--cyan);
+                border-color: rgba(78, 201, 176, 0.3);
+                background: var(--cyan-dim);
+            }
 
-        /* ─── FLOATING ORB DECORATION ─── */
-        .orb {
-            position: fixed;
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 0;
-            filter: blur(80px);
-            opacity: 0.12;
-            animation: floatOrb 20s ease-in-out infinite;
-        }
-        .orb-1 {
-            width: 350px;
-            height: 350px;
-            background: #d4a853;
-            top: 10%;
-            left: -10%;
-            animation-delay: 0s;
-        }
-        .orb-2 {
-            width: 280px;
-            height: 280px;
-            background: #4ec9b0;
-            bottom: 15%;
-            right: -8%;
-            animation-delay: -7s;
-            animation-duration: 24s;
-        }
-        .orb-3 {
-            width: 200px;
-            height: 200px;
-            background: #e0556a;
-            top: 50%;
-            left: 50%;
-            animation-delay: -14s;
-            animation-duration: 28s;
-            opacity: 0.06;
-        }
-        @keyframes floatOrb {
-            0%,
-            100% {
-                transform: translate(0, 0) scale(1);
+            /* ── NAV ── */
+            nav {
+                position: sticky;
+                top: 0;
+                z-index: 100;
+                border-bottom: 1px solid var(--border);
+                background: rgba(9, 9, 15, 0.85);
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
             }
-            25% {
-                transform: translate(40px, -30px) scale(1.1);
+            .nav-inner {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                max-width: 1100px;
+                margin: 0 auto;
+                padding: 0 1.5rem;
+                height: 60px;
             }
-            50% {
-                transform: translate(-20px, 25px) scale(0.9);
+            .nav-logo {
+                font-family: var(--mono);
+                font-size: 0.9rem;
+                font-weight: 700;
+                color: var(--text-bright);
+                letter-spacing: 0.04em;
+                text-decoration: none;
             }
-            75% {
-                transform: translate(-35px, -15px) scale(1.05);
+            .nav-logo span {
+                color: var(--gold-bright);
             }
-        }
+            .nav-links {
+                display: flex;
+                align-items: center;
+                gap: 2rem;
+                list-style: none;
+            }
+            .nav-links a {
+                font-size: 0.875rem;
+                color: var(--text-dim);
+                text-decoration: none;
+                transition: color 0.2s;
+            }
+            .nav-links a:hover {
+                color: var(--text-bright);
+            }
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.5rem;
+                font-size: 0.875rem;
+                font-weight: 600;
+                text-decoration: none;
+                padding: 0.55em 1.3em;
+                border-radius: var(--radius);
+                transition: all 0.2s;
+                cursor: pointer;
+                border: none;
+                white-space: nowrap;
+            }
+            .btn-primary {
+                background: var(--gold);
+                color: #0a0a0f;
+            }
+            .btn-primary:hover {
+                background: var(--gold-bright);
+                transform: translateY(-1px);
+            }
+            .btn-ghost {
+                background: transparent;
+                color: var(--text);
+                border: 1px solid var(--border);
+            }
+            .btn-ghost:hover {
+                border-color: var(--border-hover);
+                color: var(--text-bright);
+            }
+            .nav-mobile-hide {
+                display: flex;
+            }
 
-        /* ─── RESPONSIVE ─── */
-        @media (max-width: 600px) {
-            .main-container {
-                padding: 2rem 1.2rem 4rem;
+            /* ── HERO ── */
+            .hero {
+                padding: 7rem 0 5rem;
+                text-align: center;
+                position: relative;
+                overflow: hidden;
             }
-            .hero-title {
-                font-size: 1.8rem;
+            .hero::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                background:
+                    radial-gradient(
+                        ellipse 80% 50% at 50% -10%,
+                        rgba(201, 152, 74, 0.1),
+                        transparent
+                    ),
+                    radial-gradient(
+                        ellipse 60% 40% at 80% 80%,
+                        rgba(78, 201, 176, 0.05),
+                        transparent
+                    );
+                pointer-events: none;
             }
-            .emphasis-block {
-                padding: 1.2rem 1.4rem;
+            .hero-tag {
+                margin-bottom: 1.8rem;
             }
-            .stat-row {
+            .hero h1 {
+                font-size: clamp(2rem, 5vw, 3.5rem);
+                font-weight: 800;
+                color: var(--text-bright);
+                line-height: 1.2;
+                letter-spacing: -0.03em;
+                margin-bottom: 1.4rem;
+            }
+            .hero h1 em {
+                font-style: normal;
+                background: linear-gradient(
+                    135deg,
+                    var(--gold-bright),
+                    var(--gold)
+                );
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                background-clip: text;
+            }
+            .hero-sub {
+                font-size: 1.15rem;
+                color: var(--text-dim);
+                max-width: 560px;
+                margin: 0 auto 2.5rem;
+                line-height: 1.7;
+            }
+            .hero-actions {
+                display: flex;
+                gap: 1rem;
+                justify-content: center;
+                flex-wrap: wrap;
+                margin-bottom: 3.5rem;
+            }
+            .hero-meta {
+                display: flex;
+                gap: 2.5rem;
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+            .hero-meta-item {
+                display: flex;
                 flex-direction: column;
+                align-items: center;
+                gap: 0.2rem;
+            }
+            .hero-meta-number {
+                font-family: var(--mono);
+                font-size: 1.6rem;
+                font-weight: 700;
+                color: var(--text-bright);
+                line-height: 1;
+            }
+            .hero-meta-label {
+                font-size: 0.75rem;
+                color: var(--text-dim);
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+            }
+            .hero-meta-sep {
+                width: 1px;
+                height: 36px;
+                background: var(--border);
+                align-self: center;
+            }
+
+            /* ── FLOW DIAGRAM ── */
+            .flow-section {
+                padding: 4rem 0;
+                border-top: 1px solid var(--border);
+            }
+            .section-label-row {
+                display: flex;
+                align-items: center;
+                gap: 1rem;
+                margin-bottom: 2.5rem;
+            }
+            .section-label-row .line {
+                flex: 1;
+                height: 1px;
+                background: linear-gradient(
+                    to right,
+                    var(--border),
+                    transparent
+                );
+            }
+            .section-label-row .line.r {
+                background: linear-gradient(
+                    to left,
+                    var(--border),
+                    transparent
+                );
+            }
+            .section-label-text {
+                font-family: var(--mono);
+                font-size: 0.7rem;
+                font-weight: 600;
+                letter-spacing: 0.2em;
+                text-transform: uppercase;
+                color: var(--text-dim);
+                white-space: nowrap;
+            }
+            .flow-box {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                padding: 1.2rem 1.6rem;
+                font-size: 0.9rem;
+                position: relative;
+            }
+            .flow-box-title {
+                font-family: var(--mono);
+                font-size: 0.78rem;
+                font-weight: 700;
+                color: var(--gold-bright);
+                letter-spacing: 0.08em;
+                margin-bottom: 0.3rem;
+            }
+            .flow-box-desc {
+                color: var(--text-dim);
+                font-size: 0.85rem;
+                line-height: 1.5;
+            }
+            .flow-arrow {
+                text-align: center;
+                color: var(--border);
+                font-size: 1.2rem;
+                padding: 0.3rem 0;
+                user-select: none;
+            }
+            .flow-grid {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 0;
+                max-width: 640px;
+                margin: 0 auto;
+            }
+            .flow-highlight {
+                border-color: rgba(201, 152, 74, 0.4);
+            }
+            .flow-highlight .flow-box-title {
+                color: var(--gold-bright);
+            }
+
+            /* ── FEATURES ── */
+            .features-section {
+                padding: 5rem 0;
+                border-top: 1px solid var(--border);
+            }
+            .section-header {
+                text-align: center;
+                margin-bottom: 3rem;
+            }
+            .section-header h2 {
+                font-size: clamp(1.6rem, 3vw, 2.2rem);
+                font-weight: 700;
+                color: var(--text-bright);
+                letter-spacing: -0.02em;
+                margin-bottom: 0.6rem;
+            }
+            .section-header p {
+                color: var(--text-dim);
+                max-width: 500px;
+                margin: 0 auto;
+            }
+            .features-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+                gap: 1px;
+                background: var(--border);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                overflow: hidden;
+            }
+            .feature-card {
+                background: var(--surface);
+                padding: 1.8rem;
+                transition: background 0.2s;
+            }
+            .feature-card:hover {
+                background: var(--surface-2);
+            }
+            .feature-icon {
+                width: 36px;
+                height: 36px;
+                background: var(--gold-dim);
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 1rem;
+                font-size: 1rem;
+            }
+            .feature-icon.cyan-icon {
+                background: var(--cyan-dim);
+            }
+            .feature-card h3 {
+                font-size: 0.95rem;
+                font-weight: 700;
+                color: var(--text-bright);
+                margin-bottom: 0.5rem;
+            }
+            .feature-card p {
+                font-size: 0.875rem;
+                color: var(--text-dim);
+                line-height: 1.65;
+            }
+
+            /* ── ARCHITECTURE ── */
+            .arch-section {
+                padding: 5rem 0;
+                border-top: 1px solid var(--border);
+            }
+            .arch-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
                 gap: 1rem;
             }
+            .arch-card {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius);
+                padding: 1.4rem;
+            }
+            .arch-card-label {
+                font-family: var(--mono);
+                font-size: 0.65rem;
+                font-weight: 700;
+                letter-spacing: 0.2em;
+                text-transform: uppercase;
+                color: var(--text-dim);
+                margin-bottom: 0.8rem;
+            }
+            .arch-card h4 {
+                font-size: 0.95rem;
+                font-weight: 700;
+                color: var(--text-bright);
+                margin-bottom: 0.5rem;
+            }
+            .arch-card ul {
+                list-style: none;
+                display: flex;
+                flex-direction: column;
+                gap: 0.3rem;
+            }
+            .arch-card li {
+                font-size: 0.825rem;
+                color: var(--text-dim);
+                display: flex;
+                align-items: flex-start;
+                gap: 0.5rem;
+            }
+            .arch-card li::before {
+                content: "—";
+                color: var(--border);
+                flex-shrink: 0;
+                margin-top: 0.1rem;
+            }
+            .arch-highlight {
+                border-color: rgba(201, 152, 74, 0.3);
+            }
+
+            /* ── STATS ── */
+            .stats-section {
+                padding: 4rem 0;
+                border-top: 1px solid var(--border);
+                border-bottom: 1px solid var(--border);
+                background: var(--surface);
+            }
+            .stats-grid {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 2rem;
+            }
             .stat-item {
-                padding: 1.2rem 1.5rem;
+                text-align: center;
             }
-            .closing-name {
-                font-size: 1.5rem;
+            .stat-number {
+                font-family: var(--mono);
+                font-size: 2.2rem;
+                font-weight: 800;
+                color: var(--text-bright);
+                line-height: 1;
+                display: block;
             }
-            .signature {
-                font-size: 1.8rem;
+            .stat-number.gold {
+                color: var(--gold-bright);
             }
-        }
-    </style>
-</head>
-<body>
+            .stat-number.cyan {
+                color: var(--cyan);
+            }
+            .stat-label {
+                font-size: 0.8rem;
+                color: var(--text-dim);
+                margin-top: 0.35rem;
+                display: block;
+            }
 
-    <!-- Floating orbs for ambient glow -->
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
+            /* ── ARTEMIS DETAIL ── */
+            .artemis-section {
+                padding: 5rem 0;
+                border-top: 1px solid var(--border);
+            }
+            .artemis-layout {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 4rem;
+                align-items: start;
+            }
+            .artemis-layout h2 {
+                font-size: clamp(1.5rem, 2.5vw, 2rem);
+                font-weight: 700;
+                color: var(--text-bright);
+                letter-spacing: -0.02em;
+                margin-bottom: 1rem;
+                line-height: 1.3;
+            }
+            .artemis-layout p {
+                font-size: 0.9rem;
+                color: var(--text-dim);
+                margin-bottom: 1rem;
+                line-height: 1.75;
+            }
+            .artemis-points {
+                list-style: none;
+                display: flex;
+                flex-direction: column;
+                gap: 0.75rem;
+            }
+            .artemis-points li {
+                display: flex;
+                align-items: flex-start;
+                gap: 0.75rem;
+                font-size: 0.875rem;
+                color: var(--text);
+            }
+            .artemis-points .bullet {
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: var(--gold);
+                flex-shrink: 0;
+                margin-top: 0.45rem;
+            }
+            .code-block {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius);
+                padding: 1.4rem 1.6rem;
+                font-family: var(--mono);
+                font-size: 0.8rem;
+                line-height: 1.8;
+                color: var(--text);
+                overflow-x: auto;
+            }
+            .code-block .c {
+                color: var(--text-dim);
+            }
+            .code-block .kw {
+                color: #569cd6;
+            }
+            .code-block .fn {
+                color: var(--gold-bright);
+            }
+            .code-block .s {
+                color: #ce9178;
+            }
+            .code-block .ok {
+                color: var(--cyan);
+            }
 
-    <!-- Particle canvas -->
-    <canvas id="particles-canvas"></canvas>
+            /* ── DEPENDENCY TABLE ── */
+            .dep-compare {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                overflow: hidden;
+            }
+            .dep-table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 0.85rem;
+            }
+            .dep-table th {
+                background: var(--surface-2);
+                padding: 0.75rem 1.2rem;
+                text-align: left;
+                font-family: var(--mono);
+                font-size: 0.7rem;
+                font-weight: 700;
+                letter-spacing: 0.1em;
+                text-transform: uppercase;
+                color: var(--text-dim);
+                border-bottom: 1px solid var(--border);
+            }
+            .dep-table td {
+                padding: 0.8rem 1.2rem;
+                border-bottom: 1px solid var(--border);
+                vertical-align: top;
+                color: var(--text);
+            }
+            .dep-table tr:last-child td {
+                border-bottom: none;
+            }
+            .dep-table td:first-child {
+                font-family: var(--mono);
+                color: var(--text-dim);
+                font-size: 0.8rem;
+            }
+            .dep-table .bad {
+                color: #e06c75;
+            }
+            .dep-table .good {
+                color: var(--cyan);
+            }
 
-    <!-- Main Content -->
-    <div class="main-container">
+            /* ── STATUS ── */
+            .status-section {
+                padding: 4rem 0;
+                border-top: 1px solid var(--border);
+            }
+            .status-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                gap: 1rem;
+            }
+            .status-item {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: var(--radius);
+                padding: 1.2rem 1.4rem;
+            }
+            .status-name {
+                font-size: 0.875rem;
+                color: var(--text-bright);
+                font-weight: 600;
+                margin-bottom: 0.6rem;
+            }
+            .status-bar {
+                height: 4px;
+                background: var(--surface-3);
+                border-radius: 999px;
+                overflow: hidden;
+                margin-bottom: 0.4rem;
+            }
+            .status-fill {
+                height: 100%;
+                border-radius: 999px;
+            }
+            .status-pct {
+                font-family: var(--mono);
+                font-size: 0.75rem;
+                color: var(--text-dim);
+            }
 
-        <!-- HERO -->
+            /* ── CTA ── */
+            .cta-section {
+                padding: 6rem 0;
+                text-align: center;
+                position: relative;
+                overflow: hidden;
+            }
+            .cta-section::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                background: radial-gradient(
+                    ellipse 60% 60% at 50% 50%,
+                    rgba(201, 152, 74, 0.07),
+                    transparent
+                );
+                pointer-events: none;
+            }
+            .cta-section h2 {
+                font-size: clamp(1.6rem, 3vw, 2.4rem);
+                font-weight: 700;
+                color: var(--text-bright);
+                letter-spacing: -0.02em;
+                margin-bottom: 1rem;
+            }
+            .cta-section p {
+                color: var(--text-dim);
+                margin-bottom: 2rem;
+                font-size: 1rem;
+            }
+            .cta-actions {
+                display: flex;
+                gap: 1rem;
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+            .cta-note {
+                margin-top: 1.5rem;
+                font-size: 0.8rem;
+                color: var(--text-dim);
+            }
+
+            /* ── FOOTER ── */
+            footer {
+                border-top: 1px solid var(--border);
+                padding: 2rem 0;
+            }
+            .footer-inner {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 1rem;
+            }
+            .footer-copy {
+                font-size: 0.8rem;
+                color: var(--text-dim);
+            }
+            .footer-links {
+                display: flex;
+                gap: 1.5rem;
+            }
+            .footer-links a {
+                font-size: 0.8rem;
+                color: var(--text-dim);
+                text-decoration: none;
+            }
+            .footer-links a:hover {
+                color: var(--text);
+            }
+
+            /* ── SCROLL REVEAL ── */
+            [data-reveal] {
+                opacity: 0;
+                transform: translateY(20px);
+                transition:
+                    opacity 0.6s ease,
+                    transform 0.6s ease;
+            }
+            [data-reveal].visible {
+                opacity: 1;
+                transform: none;
+            }
+            [data-reveal="left"] {
+                transform: translateX(-20px);
+            }
+            [data-reveal="left"].visible {
+                transform: none;
+            }
+            [data-reveal="right"] {
+                transform: translateX(20px);
+            }
+            [data-reveal="right"].visible {
+                transform: none;
+            }
+
+            /* ── RESPONSIVE ── */
+            @media (max-width: 768px) {
+                .nav-links {
+                    display: none;
+                }
+                .hero {
+                    padding: 5rem 0 4rem;
+                }
+                .artemis-layout {
+                    grid-template-columns: 1fr;
+                    gap: 2.5rem;
+                }
+                .stats-grid {
+                    grid-template-columns: repeat(2, 1fr);
+                    gap: 1.5rem;
+                }
+                .hero-meta {
+                    gap: 1.5rem;
+                }
+                .hero-meta-sep {
+                    display: none;
+                }
+                .dep-table {
+                    font-size: 0.8rem;
+                }
+                .dep-table th,
+                .dep-table td {
+                    padding: 0.65rem 0.9rem;
+                }
+            }
+            @media (max-width: 480px) {
+                .hero h1 {
+                    font-size: 1.8rem;
+                }
+                .hero-meta {
+                    flex-direction: column;
+                    gap: 1rem;
+                    align-items: center;
+                }
+                .stats-grid {
+                    grid-template-columns: 1fr 1fr;
+                }
+                .hero-actions {
+                    flex-direction: column;
+                    align-items: center;
+                }
+                .hero-actions .btn {
+                    width: 100%;
+                    max-width: 280px;
+                    justify-content: center;
+                }
+                .cta-actions {
+                    flex-direction: column;
+                    align-items: center;
+                }
+                .cta-actions .btn {
+                    width: 100%;
+                    max-width: 280px;
+                    justify-content: center;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <!-- ── NAV ── -->
+        <nav>
+            <div class="nav-inner">
+                <a class="nav-logo" href="#"><span>Pixel</span>Stack</a>
+                <ul class="nav-links nav-mobile-hide">
+                    <li><a href="#how-it-works">How it works</a></li>
+                    <li><a href="#features">Features</a></li>
+                    <li><a href="#architecture">Architecture</a></li>
+                    <li><a href="#status">Status</a></li>
+                </ul>
+                <a class="btn btn-primary" href="#contact">Request Access</a>
+            </div>
+        </nav>
+
+        <!-- ── HERO ── -->
         <section class="hero">
-            <div class="hero-badge">PixelStack Enterprise</div>
-            <h1 class="hero-title">
-                Remove the<br><span class="highlight-gold">Developer Bottleneck</span>
-            </h1>
-            <p class="hero-subtitle">
-                A system built from first principles. Forged in constraint. Ready for scale.
-            </p>
-            <div class="hero-meta">~15 MINUTES &nbsp;|&nbsp; CONFIDENT &nbsp;|&nbsp; VISIONARY</div>
+            <div class="container">
+                <div class="hero-tag">
+                    <span class="tag"
+                        >Production-Ready Core · 88% Complete</span
+                    >
+                </div>
+                <h1>
+                    Deploy UI components<br />
+                    <em>without rebuilding your frontend.</em>
+                </h1>
+                <p class="hero-sub">
+                    PixelStack is a headless Digital Experience Platform with a
+                    browser-side plugin runtime. Ship new React components to
+                    production in seconds — no build step, no redeploy, no
+                    downtime.
+                </p>
+                <div class="hero-actions">
+                    <a class="btn btn-primary" href="#contact"
+                        >Request Access →</a
+                    >
+                    <a class="btn btn-ghost" href="#how-it-works"
+                        >See How It Works</a
+                    >
+                </div>
+                <div class="hero-meta">
+                    <div class="hero-meta-item">
+                        <span class="hero-meta-number gold">281</span>
+                        <span class="hero-meta-label">Days in development</span>
+                    </div>
+                    <div class="hero-meta-sep"></div>
+                    <div class="hero-meta-item">
+                        <span class="hero-meta-number">450+</span>
+                        <span class="hero-meta-label">Commits</span>
+                    </div>
+                    <div class="hero-meta-sep"></div>
+                    <div class="hero-meta-item">
+                        <span class="hero-meta-number cyan">&lt;10ms</span>
+                        <span class="hero-meta-label">Cached response</span>
+                    </div>
+                    <div class="hero-meta-sep"></div>
+                    <div class="hero-meta-item">
+                        <span class="hero-meta-number">1</span>
+                        <span class="hero-meta-label">Engineer</span>
+                    </div>
+                </div>
+            </div>
         </section>
 
-        <!-- OPENING -->
-        <div class="section-divider" data-animate>
-            <span class="line"></span><span class="section-label">Opening</span><span class="line"></span>
-        </div>
+        <!-- ── HOW IT WORKS ── -->
+        <section class="flow-section" id="how-it-works">
+            <div class="container-narrow">
+                <div class="section-label-row" data-reveal>
+                    <span class="line"></span>
+                    <span class="section-label-text">How Artemis Works</span>
+                    <span class="line r"></span>
+                </div>
 
-        <p data-animate>
-            <strong>Imagine waking up one morning, and the internet is just… gone.</strong><br>
-            Not for an hour. Not for a day. For months.
-        </p>
+                <p
+                    style="
+                        text-align: center;
+                        color: var(--text-dim);
+                        margin-bottom: 2.5rem;
+                        font-size: 0.9rem;
+                    "
+                    data-reveal
+                >
+                    Artemis is the plugin runtime at the core of PixelStack. A
+                    developer writes standard React. Artemis transforms and
+                    deploys it — live.
+                </p>
 
-        <p data-animate>
-            In that silence, there's no Google. No GitHub. No Stack Overflow.<br>
-            You're stranded on a digital island, and nobody is coming to help.
-        </p>
+                <div class="flow-grid" data-reveal>
+                    <div
+                        class="flow-box"
+                        style="border-color: rgba(201, 152, 74, 0.3)"
+                    >
+                        <div class="flow-box-title">
+                            ① Developer writes React
+                        </div>
+                        <div class="flow-box-desc">
+                            Standard JSX, TypeScript, ES modules, local imports
+                            — no restrictions on how you write.
+                        </div>
+                    </div>
+                    <div class="flow-arrow">↓</div>
 
-        <p data-animate>
-            That wasn't a thought experiment for me.<br>
-            For a long stretch during the past year, while I was building what I'm about to show you, that was my reality.
-        </p>
+                    <div class="flow-box">
+                        <div class="flow-box-title mono">
+                            ② Transformation Engine
+                        </div>
+                        <div class="flow-box-desc">
+                            A custom AST pipeline converts the component into a
+                            <span class="mono cyan">new Function</span>-safe
+                            JavaScript string with a built-in module system.
+                            Existing bundlers (esbuild, Rollup, webpack) cannot
+                            produce this output — they leave
+                            <span class="mono">require()</span> calls that fail
+                            in a function context.
+                        </div>
+                    </div>
+                    <div class="flow-arrow">↓</div>
 
-        <div class="emphasis-block" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                But here's what I discovered:<br>
-                <strong>When you can't Google an answer, you start thinking from first principles.</strong><br>
-                And when you think from first principles, you don't accept the way things are — because the usual solutions aren't available to you.
-            </p>
-        </div>
+                    <div class="flow-box">
+                        <div class="flow-box-title">③ Component Vault</div>
+                        <div class="flow-box-desc">
+                            The compiled bundle is stored and served via a
+                            versioned API endpoint. External npm dependencies
+                            are pre-bundled once, cached forever, and shared
+                            across all plugins.
+                        </div>
+                    </div>
+                    <div class="flow-arrow">↓</div>
 
-        <p data-animate>
-            So I started asking a question that had bothered me for years:
-        </p>
+                    <div class="flow-box">
+                        <div class="flow-box-title">④ CMS Layout Reference</div>
+                        <div class="flow-box-desc">
+                            The CMS page layout contains only a
+                            <span class="mono gold">componentId</span>. The
+                            Next.js BFF fetches and injects the compiled code
+                            server-side before the page reaches the browser.
+                        </div>
+                    </div>
+                    <div class="flow-arrow">↓</div>
 
-        <p data-animate>
-            <strong>Why, in 2026, does a marketer still have to beg a developer just to change a button color?</strong><br>
-            Why does a simple campaign update take 48 hours — when the change itself takes two seconds?
-        </p>
-
-        <p data-animate>
-            I realized this wasn't just bad process. It's a structural flaw in how we build for the web.<br>
-            I call it the <strong>developer bottleneck</strong>. And it's the single greatest speed-killer in digital commerce.
-        </p>
-
-        <p data-animate>
-            Today, I want to show you the system I built to remove that bottleneck completely.
-        </p>
-
-        <p data-animate>
-            Its name is <span class="tech-term gold">PixelStack</span>.
-        </p>
-
-        <!-- PART 1: THE MAGIC -->
-        <div class="section-divider" data-animate>
-            <span class="line"></span><span class="section-label">Part 1 — The Magic</span><span class="line"></span>
-        </div>
-
-        <p data-animate>
-            What you see on my screen is a live online store.<br>
-            Behind it is a headless CMS — <span class="tech-term">Strapi</span> — that gives the marketing team direct control over the page layout.
-        </p>
-
-        <p data-animate>
-            Let me walk you through a real scenario.
-        </p>
-
-        <p data-animate>
-            It's Black Friday morning. The team wants to change this promotional banner from "20% off" to "50% off".<br>
-            In a traditional setup, that means a ticket, a pull request, a build, a deploy — and a lot of waiting.
-        </p>
-
-        <p data-animate>
-            Here? I just edit the text in the CMS and save.
-        </p>
-
-        <p data-animate>
-            Now I'll refresh the storefront. Look: <strong>the new banner is live.</strong><br>
-            No build. No deploy. No downtime.<br>
-            A two-second change didn't need a 48-hour process.
-        </p>
-
-        <p data-animate>
-            But that's just content tweaking. Let me show you something more radical.
-        </p>
-
-        <p data-animate>
-            In the same CMS, I can add a <strong>completely new component</strong> to the page.<br>
-            Say, a countdown timer for a flash sale. This component didn't exist on the site before.
-        </p>
-
-        <p data-animate>
-            I pick it from a component library, configure its settings, and save. Refresh the storefront again.<br>
-            There it is. A live, ticking countdown timer. I wrote exactly <strong>zero lines of code</strong> to make that happen.
-        </p>
-
-        <p data-animate>
-            Now let me show you one of the most powerful features we baked directly into the platform:<br>
-            <strong>Built-in A/B testing.</strong>
-        </p>
-
-        <p data-animate>
-            From the same admin panel, I can create two variants of this timer — one with a blue background, one with red.<br>
-            The system automatically splits traffic between them using a deterministic hash.<br>
-            No Optimizely. No Google Optimize. No external scripts. It's all native.
-        </p>
-
-        <div class="emphasis-block" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                Under the hood, all of this is powered by a plugin runtime we call <strong>Artemis</strong>.<br>
-                Components live in a secure vault. When needed, a custom transformation engine converts them into a safe, self-contained format.<br>
-                Then they're executed right in the user's browser — at runtime.<br>
-                <strong>No compilation. No deployment pipeline. Just install and run.</strong>
-            </p>
-        </div>
-
-        <p data-animate>
-            And the remarkable part?<br>
-            The core of this runtime wasn't built by a 50-person team with unlimited resources.<br>
-            I built it alone, during a period when the internet was often unavailable and constraints forced me to design something simpler, faster, and more resilient than what I'd have built with a perfect connection.
-        </p>
-
-        <!-- PART 2: THE TRUST -->
-        <div class="section-divider" data-animate>
-            <span class="line"></span><span class="section-label">Part 2 — The Trust</span><span class="line"></span>
-        </div>
-
-        <p data-animate>
-            Now, you've seen the demo. But the real question is:<br>
-            <strong>Can this system operate at scale, in a real enterprise environment?</strong>
-        </p>
-
-        <p data-animate>
-            Yes. Because it was designed from the start for resilience.
-        </p>
-
-        <p data-animate>
-            Behind this storefront, there's an entire orchestrated infrastructure — <strong>47 services</strong>, all running in Docker.
-        </p>
-
-        <p data-animate>
-            At the outer edge, an intelligent router handles all incoming traffic and enforces security before any request reaches the application.<br>
-            Behind it, a centralized authentication layer with two-factor authentication and role-based access control. Critical infrastructure is locked behind encrypted channels.
-        </p>
-
-        <div class="emphasis-block cyan" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                Then comes a multi-layer caching architecture:<br>
-                a high-throughput load balancer, an in-memory page cache that serves dynamic content from RAM, and a static asset server that uses Brotli compression.<br>
-                <strong>Result: pages load in under two seconds, even with 40 megabytes of media.</strong>
-            </p>
-        </div>
-
-        <p data-animate>
-            The compute layer is built on a distributed Node.js architecture, connected to a GraphQL commerce engine.
-        </p>
-
-        <p data-animate>
-            And the data layer? It's a self-healing database cluster with automatic failover.<br>
-            If one node fails, another takes over without a single dropped request.<br>
-            Beside it, a dedicated caching layer with its own high-availability mechanism.<br>
-            For file storage, a distributed object storage cluster with its own internal load balancer.
-        </p>
-
-        <p data-animate>
-            <strong>Zero single points of failure.</strong>
-        </p>
-
-        <p data-animate>
-            On the security side, we didn't stack a few rules. We built layered defenses:<br>
-            from kernel-level firewall and container isolation, up to a web application firewall that blocks sophisticated attacks.<br>
-            An intrusion detection system automatically identifies and blocks threats.
-        </p>
-
-        <p data-animate>
-            And scalability? I tested this system on a single server under heavy load.<br>
-            Even with partial caching enabled, it handled peak traffic without downtime.<br>
-            When all optimization layers are active, it can scale far beyond what a single business would ever need.
-        </p>
-
-        <div class="stat-row" data-animate>
-            <div class="stat-item pulse-glow">
-                <div class="stat-number">47</div>
-                <div class="stat-label">Docker Services</div>
+                    <div
+                        class="flow-box"
+                        style="border-color: rgba(78, 201, 176, 0.3)"
+                    >
+                        <div class="flow-box-title cyan">
+                            ⑤ Runtime Execution
+                        </div>
+                        <div class="flow-box-desc">
+                            The browser receives a fully enriched layout. The
+                            component executes inside
+                            <span class="mono">ArtemisComponentHost</span> via
+                            <span class="mono cyan">new Function()</span>. The
+                            component is
+                            <strong style="color: var(--text-bright)"
+                                >live</strong
+                            >. No rebuild. No deploy. ~10 seconds total.
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="stat-item">
-                <div class="stat-number">1</div>
-                <div class="stat-label">Solo Builder</div>
+        </section>
+
+        <!-- ── FEATURES ── -->
+        <section class="features-section" id="features">
+            <div class="container">
+                <div class="section-header" data-reveal>
+                    <h2>What PixelStack includes</h2>
+                    <p>
+                        A complete platform — not a collection of disconnected
+                        tools.
+                    </p>
+                </div>
+
+                <div class="features-grid">
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon">⚡</div>
+                        <h3>Plugin Runtime (Artemis)</h3>
+                        <p>
+                            Deploy React components to a live production site
+                            without a frontend rebuild. Components are isolated,
+                            versioned, and backward-compatible. Supports hooks,
+                            fragments, TypeScript, and multi-file local imports.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon cyan-icon">🧩</div>
+                        <h3>Server-Driven UI</h3>
+                        <p>
+                            Page layouts are defined in the CMS as ordered
+                            arrays of typed blocks. The API orchestrator fetches
+                            the layout, enriches product references via GraphQL,
+                            and injects Artemis component code — all server-side
+                            before rendering.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon">🔀</div>
+                        <h3>Built-in A/B Testing</h3>
+                        <p>
+                            Deterministic variant assignment using FNV-1a hash
+                            of visitor ID. No external scripts, no Optimizely,
+                            no cookies required. Full experiment CRUD,
+                            impression tracking, and conversion analytics in the
+                            admin panel.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon cyan-icon">🛒</div>
+                        <h3>Hybrid Cart Architecture</h3>
+                        <p>
+                            Cart operations bypass the commerce GraphQL engine
+                            entirely on the hot path — stored locally in
+                            PostgreSQL JSONB, synced to Saleor at checkout.
+                            Result: 20–50ms cart updates, not 300ms+ GraphQL
+                            calls.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon">🔒</div>
+                        <h3>Layered Security</h3>
+                        <p>
+                            SSO with TOTP two-factor authentication at the edge.
+                            Role-based access control per service tier.
+                            Automatic TLS certificate management. Intrusion
+                            detection and container isolation baked into the
+                            infrastructure.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon cyan-icon">📊</div>
+                        <h3>Full Observability</h3>
+                        <p>
+                            Distributed tracing across every service via
+                            OpenTelemetry. Prometheus metrics, Grafana
+                            dashboards, and Alertmanager configured out of the
+                            box. Jaeger traces every API call end-to-end.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon">🗃️</div>
+                        <h3>HA Database Cluster</h3>
+                        <p>
+                            PostgreSQL primary with two streaming replicas.
+                            Writes routed through PgBouncer (transaction
+                            pooling). Reads go direct to replica. Measured
+                            replication lag: 0 bytes. Automatic failover on
+                            primary loss.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon cyan-icon">🚀</div>
+                        <h3>3-Layer Cache</h3>
+                        <p>
+                            Varnish in-memory page cache sits in front of
+                            Next.js. NGINX serves static assets with Brotli.
+                            Redis Sentinel with automatic failover backs session
+                            storage and API caching. Pages cached in under 10ms.
+                        </p>
+                    </div>
+
+                    <div class="feature-card" data-reveal>
+                        <div class="feature-icon">📦</div>
+                        <h3>Shared Dependency Deduplication</h3>
+                        <p>
+                            External npm packages used by plugins (e.g. charting
+                            libraries, animation engines) are bundled once,
+                            versioned, and cached with immutable headers.
+                            Plugins reference them by variable — not by bundling
+                            their own copy.
+                        </p>
+                    </div>
+                </div>
             </div>
-            <div class="stat-item">
-                <div class="stat-number">&lt;2s</div>
-                <div class="stat-label">Page Load Time</div>
+        </section>
+
+        <!-- ── ARCHITECTURE ── -->
+        <section class="arch-section" id="architecture">
+            <div class="container">
+                <div class="section-header" data-reveal>
+                    <h2>Infrastructure architecture</h2>
+                    <p>
+                        Designed for zero single points of failure from the
+                        start.
+                    </p>
+                </div>
+
+                <div class="arch-grid">
+                    <div class="arch-card" data-reveal>
+                        <div class="arch-card-label">Edge Layer</div>
+                        <h4>Traffic & Identity</h4>
+                        <ul>
+                            <li>Reverse proxy with automatic TLS</li>
+                            <li>SSO gateway with 2FA enforcement</li>
+                            <li>HAProxy: 1M connection capacity</li>
+                            <li>Rate limiting per service tier</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-card" data-reveal>
+                        <div class="arch-card-label">Performance Layer</div>
+                        <h4>Cache & Static</h4>
+                        <ul>
+                            <li>In-memory page cache (Varnish)</li>
+                            <li>NGINX static asset server</li>
+                            <li>Brotli compression</li>
+                            <li>CDN-friendly immutable asset headers</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-card arch-highlight" data-reveal>
+                        <div class="arch-card-label">Application Layer</div>
+                        <h4>API & Frontend</h4>
+                        <ul>
+                            <li>Node.js cluster (4 workers)</li>
+                            <li>Next.js 16 storefront (SSR + ISR)</li>
+                            <li>Strapi v5 headless CMS</li>
+                            <li>Saleor GraphQL commerce engine</li>
+                            <li>Artemis plugin runtime</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-card" data-reveal>
+                        <div class="arch-card-label">Data Layer</div>
+                        <h4>Storage & Cache</h4>
+                        <ul>
+                            <li>PostgreSQL: 1 primary + 2 replicas</li>
+                            <li>PgBouncer connection pooler</li>
+                            <li>Redis Sentinel (auto-failover)</li>
+                            <li>MinIO 4-node object storage</li>
+                            <li>ClickHouse for analytics</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-card" data-reveal>
+                        <div class="arch-card-label">Observability</div>
+                        <h4>Monitoring</h4>
+                        <ul>
+                            <li>Prometheus + Grafana</li>
+                            <li>Jaeger distributed tracing</li>
+                            <li>Alertmanager with PagerDuty hooks</li>
+                            <li>Container resource tracking</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-card" data-reveal>
+                        <div class="arch-card-label">Ops</div>
+                        <h4>Delivery & Tooling</h4>
+                        <ul>
+                            <li>GitHub Actions CI/CD pipeline</li>
+                            <li>Kubernetes manifests ready</li>
+                            <li>Private NPM registry (Verdaccio)</li>
+                            <li>Single CLI for all operations</li>
+                        </ul>
+                    </div>
+                </div>
             </div>
-            <div class="stat-item">
-                <div class="stat-number">0</div>
-                <div class="stat-label">Single Points of Failure</div>
+        </section>
+
+        <!-- ── ARTEMIS DEEP DIVE ── -->
+        <section class="artemis-section">
+            <div class="container">
+                <div class="artemis-layout">
+                    <div data-reveal="left">
+                        <span class="tag" style="margin-bottom: 1.2rem"
+                            >Artemis — Plugin Runtime</span
+                        >
+                        <h2>Why existing bundlers don't solve this</h2>
+                        <p>
+                            esbuild, Rollup, and webpack all produce output that
+                            contains
+                            <span class="mono">require()</span> or ES
+                            <span class="mono">import</span> statements. A
+                            browser's
+                            <span class="mono">new Function</span> execution
+                            context has no module system — these calls fail
+                            immediately at runtime.
+                        </p>
+                        <p>
+                            Artemis includes a purpose-built transformation
+                            engine that converts standard React/TypeScript/JSX
+                            into a self-contained JavaScript string with its own
+                            module registry. React is provided as a host
+                            variable — plugins share the same React instance as
+                            the host application, eliminating the "Invalid Hook
+                            Call" failure that breaks every standard
+                            micro-frontend approach.
+                        </p>
+                        <ul class="artemis-points">
+                            <li>
+                                <span class="bullet"></span>Full JSX,
+                                TypeScript, and ES module support
+                            </li>
+                            <li>
+                                <span class="bullet"></span>Multi-file plugins
+                                with local import resolution
+                            </li>
+                            <li>
+                                <span class="bullet"></span>React hooks work out
+                                of the box (useState, useEffect, useMemo…)
+                            </li>
+                            <li>
+                                <span class="bullet"></span>Backward-compatible
+                                with legacy plugin formats
+                            </li>
+                            <li>
+                                <span class="bullet"></span>External
+                                dependencies loaded once, shared across all
+                                plugins
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div data-reveal="right">
+                        <div class="code-block">
+                            <span class="c"
+                                >// Developer writes standard React:</span
+                            >
+                            <span class="kw">import</span> { useState }
+                            <span class="kw">from</span>
+                            <span class="s">'react'</span>
+                            <span class="kw">import</span> Card
+                            <span class="kw">from</span>
+                            <span class="s">'./Card'</span>
+
+                            <span class="kw">export default function</span>
+                            <span class="fn">PromoSection</span>({ items }) {
+                            <span class="kw">const</span> [active, setActive] =
+                            <span class="fn">useState</span>(0)
+                            <span class="kw">return</span> ( &lt;div
+                            className=<span class="s">"promo"</span>&gt;
+                            {items.<span class="fn">map</span>((item, i) =&gt; (
+                            &lt;Card key={i} {...item} active={i === active}
+                            onClick={() =&gt;
+                            <span class="fn">setActive</span>(i)} /&gt; ))}
+                            &lt;/div&gt; ) }
+                        </div>
+
+                        <div
+                            style="
+                                margin-top: 1rem;
+                                padding: 1rem 1.4rem;
+                                background: var(--surface);
+                                border: 1px solid rgba(78, 201, 176, 0.25);
+                                border-radius: var(--radius);
+                            "
+                        >
+                            <div
+                                style="
+                                    font-family: var(--mono);
+                                    font-size: 0.7rem;
+                                    font-weight: 700;
+                                    letter-spacing: 0.12em;
+                                    text-transform: uppercase;
+                                    color: var(--cyan);
+                                    margin-bottom: 0.5rem;
+                                "
+                            >
+                                After transformation
+                            </div>
+                            <div
+                                style="
+                                    font-size: 0.825rem;
+                                    color: var(--text-dim);
+                                    line-height: 1.65;
+                                "
+                            >
+                                A self-contained bundle with
+                                <span class="mono" style="color: var(--cyan)"
+                                    >__artemis_require__</span
+                                >
+                                for local imports, React provided by the host,
+                                and
+                                <span
+                                    class="mono"
+                                    style="color: var(--gold-bright)"
+                                    >module.exports</span
+                                >
+                                for the default export. No import statements. No
+                                require calls. Executes cleanly inside
+                                <span class="mono" style="color: var(--cyan)"
+                                    >new Function()</span
+                                >.
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 1rem">
+                            <table
+                                class="dep-table"
+                                style="
+                                    background: var(--surface);
+                                    border: 1px solid var(--border);
+                                    border-radius: var(--radius);
+                                    overflow: hidden;
+                                "
+                            >
+                                <thead>
+                                    <tr>
+                                        <th>Scenario</th>
+                                        <th>Standard</th>
+                                        <th>Artemis</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Plugin + Three.js</td>
+                                        <td class="bad">1.2 MB / plugin</td>
+                                        <td class="good">15 KB + shared</td>
+                                    </tr>
+                                    <tr>
+                                        <td>5 plugins, same lib</td>
+                                        <td class="bad">5 × bundled</td>
+                                        <td class="good">1 request, shared</td>
+                                    </tr>
+                                    <tr>
+                                        <td>React version conflict</td>
+                                        <td class="bad">Invalid Hook Call</td>
+                                        <td class="good">Host React, always</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
+        </section>
 
-        <p data-animate>
-            All of this — the infrastructure, the runtime, the security model — was built by one person.<br>
-            Not in a perfect lab with gigabit internet.<br>
-            But during a year where connectivity was, at times, a luxury.<br>
-            Those constraints forced discipline. And that discipline is now baked into the platform.
-        </p>
-
-        <!-- PART 3: THE VISION -->
-        <div class="section-divider" data-animate>
-            <span class="line"></span><span class="section-label">Part 3 — The Vision</span><span class="line"></span>
-        </div>
-
-        <p data-animate>
-            Now, a bigger question: <strong>What is this platform actually for? Just online stores?</strong>
-        </p>
-
-        <p data-animate>
-            No. PixelStack is an operating system for digital experiences.
-        </p>
-
-        <p data-animate>
-            The same architecture you just saw can power:
-        </p>
-
-        <p data-animate>
-            A <strong>trading platform</strong> with thousands of dynamic widgets updating in real time.
-        </p>
-
-        <p data-animate>
-            A <strong>content hub</strong> where writers compose interactive pages without technical help.
-        </p>
-
-        <p data-animate>
-            A <strong>banking application</strong> where complex forms change instantly, with zero redeploy.
-        </p>
-
-        <p data-animate>
-            And this is where the model gets interesting:
-        </p>
-
-        <p data-animate>
-            When you remove the deploy bottleneck, roles change.<br>
-            Developers stop being firefighters and become <strong>plugin producers</strong>.<br>
-            They build functional blocks that hundreds of businesses can install and use.<br>
-            Marketers, designers, and content teams finally get the freedom to run campaigns in real time.
-        </p>
-
-        <p data-animate>
-            This creates a <strong>plugin economy</strong>.<br>
-            Think of it like an App Store for the web.<br>
-            Anyone can build a plugin, register it in the Artemis Vault, and sell it to dozens or thousands of stores.<br>
-            No server downtime required.
-        </p>
-
-        <div class="emphasis-block" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                There's also a longer-term direction — an idea I've archived for now.<br>
-                A deterministic code engine that could one day generate plugins from pure logic, not AI hallucination.<br>
-                But that story is for another day. Right now, the runtime is solid, and it's ready.
-            </p>
-        </div>
-
-        <p data-animate>
-            PixelStack today can handle massive traffic on a single machine.<br>
-            It has multiple security layers. Intelligent caching. Built-in A/B testing.<br>
-            And it's built around one simple principle:
-        </p>
-
-        <div class="emphasis-block" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                <strong>"The system shouldn't need to understand everything. It just needs to do its job — and do it reliably."</strong>
-            </p>
-        </div>
-
-        <!-- CLOSING -->
-        <div class="section-divider" data-animate>
-            <span class="line"></span><span class="section-label">Closing</span><span class="line"></span>
-        </div>
-
-        <p data-animate>
-            So, what have we seen today?
-        </p>
-
-        <p data-animate>
-            <strong>First, a problem.</strong><br>
-            The web has a bottleneck: every creative change still depends on a developer.<br>
-            That makes businesses slow and fragile.
-        </p>
-
-        <div class="emphasis-block" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                <strong>Second, a solution.</strong><br>
-                PixelStack. A system where components run at runtime — no build, no deploy, no downtime.<br>
-                A self-healing database. Layered caching. Built-in A/B testing.
-            </p>
-        </div>
-
-        <p data-animate>
-            <strong>And third, a truth.</strong><br>
-            This was forged in constraint, not in comfort.<br>
-            When the internet was gone, I couldn't rely on external answers.<br>
-            I had to build new ones. And that mindset is now part of the product.
-        </p>
-
-        <p data-animate>
-            I'm here today not just to show a demo, but to ask:
-        </p>
-
-        <p data-animate>
-            <strong>Who will define the next digital world?</strong><br>
-            Will it be the old, slow systems — where innovation suffocates under bureaucracy and deploy cycles?
-        </p>
-
-        <div class="emphasis-block" data-animate>
-            <p data-animate style="opacity:1; transform:none; margin-bottom:0;">
-                Or will it be a system where a marketer can add a live component in 60 seconds?<br>
-                Where a developer can build a plugin and sell it to thousands?<br>
-                Where A/B testing is a basic right, not a premium feature?
-            </p>
-        </div>
-
-        <p data-animate>
-            PixelStack is my answer.
-        </p>
-
-        <p data-animate>
-            I started this alone. But I can't continue alone.
-        </p>
-
-        <p data-animate>
-            The foundation is ready.<br>
-            Now I'm looking for people who see what I see — a faster, fairer, more creative web.
-        </p>
-
-        <p data-animate>
-            If you're an investor. A developer. A company that wants to be first on this platform.<br>
-            <strong>Let's talk.</strong>
-        </p>
-
-        <!-- CALL TO ACTION -->
-        <div class="visible  gold" data-animate style="opacity: 1; transform: none;">
-            <p class="cta-text gold">Not next month. Not next week. <strong>Today.</strong></p>
-        </div>
-
-        <!-- CLOSING BLOCK -->
-        <div class="closing-block visible" data-animate style="opacity: 1; transform: none;">
-            <div class="closing-divider">
-                <span class="closing-dot"></span>
-                <span class="closing-dot"></span>
-                <span class="closing-dot"></span>
+        <!-- ── STATS ── -->
+        <section class="stats-section">
+            <div class="container">
+                <div class="stats-grid">
+                    <div class="stat-item" data-reveal>
+                        <span class="stat-number gold">47</span>
+                        <span class="stat-label"
+                            >Orchestrated Docker services</span
+                        >
+                    </div>
+                    <div class="stat-item" data-reveal>
+                        <span class="stat-number cyan">&lt;10ms</span>
+                        <span class="stat-label"
+                            >Varnish cache hit response</span
+                        >
+                    </div>
+                    <div class="stat-item" data-reveal>
+                        <span class="stat-number">20–50ms</span>
+                        <span class="stat-label"
+                            >Cart add / update / remove</span
+                        >
+                    </div>
+                    <div class="stat-item" data-reveal>
+                        <span class="stat-number gold">0</span>
+                        <span class="stat-label">Single points of failure</span>
+                    </div>
+                    <div class="stat-item" data-reveal>
+                        <span class="stat-number">~10s</span>
+                        <span class="stat-label"
+                            >Plugin deploy to production</span
+                        >
+                    </div>
+                    <div class="stat-item" data-reveal>
+                        <span class="stat-number cyan">0</span>
+                        <span class="stat-label"
+                            >Frontend rebuilds to ship a plugin</span
+                        >
+                    </div>
+                </div>
             </div>
-            <p class="closing-text" style="opacity: 1; transform: none;">
-                My name is <strong class="closing-name">Matin</strong>
-            </p>
-            <p class="closing-subtitle" style="opacity: 1; transform: none;">
-                This was <span class="tech-term gold">PixelStack</span>
-            </p>
-            <div class="signature-line"></div>
-            <div class="signature">Matin</div>
-        </div>
+        </section>
 
-    </div>
+        <!-- ── STATUS ── -->
+        <section class="status-section" id="status">
+            <div class="container">
+                <div class="section-header" data-reveal>
+                    <h2>Current status</h2>
+                    <p>Honest completion state. No vaporware.</p>
+                </div>
 
-    <script>
-        // ─── PARTICLES ───
-        (function() {
-            const canvas = document.getElementById('particles-canvas');
-            const ctx = canvas.getContext('2d');
-            let particles = [];
-            const maxParticles = 70;
-            let animationId;
+                <div class="status-grid">
+                    <div class="status-item" data-reveal>
+                        <div class="status-name">Artemis Plugin Runtime</div>
+                        <div class="status-bar">
+                            <div
+                                class="status-fill"
+                                style="width: 90%; background: var(--gold)"
+                            ></div>
+                        </div>
+                        <div class="status-pct">
+                            90% — Production core ready
+                        </div>
+                    </div>
+                    <div class="status-item" data-reveal>
+                        <div class="status-name">Admin Panel</div>
+                        <div class="status-bar">
+                            <div
+                                class="status-fill"
+                                style="width: 92%; background: var(--cyan)"
+                            ></div>
+                        </div>
+                        <div class="status-pct">92% — Fully operational</div>
+                    </div>
+                    <div class="status-item" data-reveal>
+                        <div class="status-name">SSL / Authelia SSO</div>
+                        <div class="status-bar">
+                            <div
+                                class="status-fill"
+                                style="width: 98%; background: var(--gold)"
+                            ></div>
+                        </div>
+                        <div class="status-pct">98% — Complete</div>
+                    </div>
+                    <div class="status-item" data-reveal>
+                        <div class="status-name">API Orchestrator</div>
+                        <div class="status-bar">
+                            <div
+                                class="status-fill"
+                                style="width: 85%; background: var(--cyan)"
+                            ></div>
+                        </div>
+                        <div class="status-pct">85% — Stable</div>
+                    </div>
+                    <div class="status-item" data-reveal>
+                        <div class="status-name">Storefront (Next.js)</div>
+                        <div class="status-bar">
+                            <div
+                                class="status-fill"
+                                style="width: 80%; background: var(--gold)"
+                            ></div>
+                        </div>
+                        <div class="status-pct">80% — Core flows complete</div>
+                    </div>
+                    <div class="status-item" data-reveal>
+                        <div class="status-name">Production Hardening</div>
+                        <div class="status-bar">
+                            <div
+                                class="status-fill"
+                                style="width: 85%; background: var(--cyan)"
+                            ></div>
+                        </div>
+                        <div class="status-pct">
+                            85% — Security layer in progress
+                        </div>
+                    </div>
+                </div>
 
-            function resize() {
-                canvas.width = window.innerWidth;
-                canvas.height = document.documentElement.scrollHeight;
-            }
-            resize();
-            window.addEventListener('resize', () => {
-                resize();
-                initParticles();
-            });
+                <div
+                    style="
+                        margin-top: 2rem;
+                        padding: 1.2rem 1.6rem;
+                        background: var(--surface);
+                        border: 1px solid var(--border);
+                        border-radius: var(--radius);
+                        font-size: 0.85rem;
+                        color: var(--text-dim);
+                    "
+                    data-reveal
+                >
+                    <strong style="color: var(--text-bright)"
+                        >Known remaining work:</strong
+                    >
+                    Tailwind-to-inline compiler for plugins (architecture
+                    complete) · Full security layer staging validation · Saleor
+                    pub/sub webhook handler · Full-text search (PostgreSQL
+                    tsvector — service designed)
+                </div>
+            </div>
+        </section>
 
-            function initParticles() {
-                particles = [];
-                const count = Math.min(maxParticles, Math.floor((canvas.width * canvas.height) / 18000));
-                for (let i = 0; i < count; i++) {
-                    particles.push({
-                        x: Math.random() * canvas.width,
-                        y: Math.random() * canvas.height,
-                        vx: (Math.random() - 0.5) * 0.35,
-                        vy: (Math.random() - 0.5) * 0.35,
-                        r: Math.random() * 1.6 + 0.4,
-                        alpha: Math.random() * 0.5 + 0.2,
-                        pulse: Math.random() * Math.PI * 2,
-                        pulseSpeed: Math.random() * 0.015 + 0.005,
+        <!-- ── CTA ── -->
+        <section class="cta-section" id="contact">
+            <div class="container-narrow">
+                <div data-reveal>
+                    <h2>This is not open source.<br />It is available.</h2>
+                    <p>
+                        Enterprise license, managed deployment, or white-label.
+                        If you want to see a live demo or discuss a deployment,
+                        reach out directly.
+                    </p>
+                    <div class="cta-actions">
+                        <a
+                            class="btn btn-primary"
+                            href="mailto:contact@pixelstack.cloud"
+                        >
+                            Get in touch →
+                        </a>
+                        <a class="btn btn-ghost" href="#how-it-works">
+                            Read the architecture
+                        </a>
+                    </div>
+                    <p class="cta-note">
+                        Available as: Enterprise License · Managed Deployment ·
+                        OEM / White-Label
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── FOOTER ── -->
+        <footer>
+            <div class="container">
+                <div class="footer-inner">
+                    <div class="footer-copy">
+                        © 2026 PixelStack Development Group. Proprietary
+                        software — all rights reserved.
+                    </div>
+                    <div class="footer-links">
+                        <a href="mailto:contact@pixelstack.cloud">Contact</a>
+                    </div>
+                </div>
+            </div>
+        </footer>
+
+        <script>
+            // Scroll reveal
+            (function () {
+                const els = document.querySelectorAll("[data-reveal]");
+                const io = new IntersectionObserver(
+                    (entries) => {
+                        entries.forEach((e) => {
+                            if (e.isIntersecting) {
+                                e.target.classList.add("visible");
+                                io.unobserve(e.target);
+                            }
+                        });
+                    },
+                    { threshold: 0.1, rootMargin: "0px 0px -40px 0px" },
+                );
+
+                els.forEach((el) => io.observe(el));
+
+                // Reveal elements already in viewport on load
+                setTimeout(() => {
+                    els.forEach((el) => {
+                        const r = el.getBoundingClientRect();
+                        if (r.top < window.innerHeight * 0.9)
+                            el.classList.add("visible");
                     });
-                }
-            }
-            initParticles();
-
-            function animate() {
-                canvas.height = document.documentElement.scrollHeight;
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-                particles.forEach(p => {
-                    p.x += p.vx;
-                    p.y += p.vy;
-                    p.pulse += p.pulseSpeed;
-
-                    if (p.x < -20) p.x = canvas.width + 20;
-                    if (p.x > canvas.width + 20) p.x = -20;
-                    if (p.y < -20) p.y = canvas.height + 20;
-                    if (p.y > canvas.height + 20) p.y = -20;
-
-                    const alphaMod = 0.5 + 0.5 * Math.sin(p.pulse);
-                    const currentAlpha = p.alpha * alphaMod;
-
-                    ctx.beginPath();
-                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-                    ctx.fillStyle = `rgba(212,168,83,${currentAlpha})`;
-                    ctx.fill();
-
-                    if (Math.random() < 0.003) {
-                        ctx.fillStyle = `rgba(78,201,176,${currentAlpha * 0.7})`;
-                        ctx.fill();
-                    }
-                });
-
-                for (let i = 0; i < particles.length; i++) {
-                    for (let j = i + 1; j < particles.length; j++) {
-                        const dx = particles[i].x - particles[j].x;
-                        const dy = particles[i].y - particles[j].y;
-                        const dist = Math.sqrt(dx * dx + dy * dy);
-                        if (dist < 120) {
-                            ctx.beginPath();
-                            ctx.moveTo(particles[i].x, particles[i].y);
-                            ctx.lineTo(particles[j].x, particles[j].y);
-                            ctx.strokeStyle = `rgba(212,168,83,${0.04 * (1 - dist / 120)})`;
-                            ctx.lineWidth = 0.5;
-                            ctx.stroke();
-                        }
-                    }
-                }
-
-                animationId = requestAnimationFrame(animate);
-            }
-            animate();
-
-            let scrollTimeout;
-            window.addEventListener('scroll', () => {
-                clearTimeout(scrollTimeout);
-                scrollTimeout = setTimeout(() => {
-                    canvas.height = document.documentElement.scrollHeight;
-                }, 200);
-            });
-        })();
-
-        // ─── SCROLL REVEAL ───
-        (function() {
-            const animatedElements = document.querySelectorAll('[data-animate]');
-
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('visible');
-                    }
-                });
-            }, {
-                threshold: 0.12,
-                rootMargin: '0px 0px -40px 0px'
-            });
-
-            animatedElements.forEach(el => observer.observe(el));
-
-            setTimeout(() => {
-                animatedElements.forEach(el => {
-                    const rect = el.getBoundingClientRect();
-                    if (rect.top < window.innerHeight * 0.85) {
-                        el.classList.add('visible');
-                    }
-                });
-            }, 300);
-        })();
-    </script>
-</body>
+                }, 100);
+            })();
+        </script>
+    </body>
 </html>
