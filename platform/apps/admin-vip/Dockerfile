@@ -19,7 +19,8 @@ COPY pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY .npmrc ./.npmrc
 COPY apps/admin-vip ./apps/admin-vip
 
-RUN pnpm install --filter admin-vip... --no-frozen-lockfile
+RUN pnpm config set registry $NPM_CONFIG_REGISTRY \
+ && pnpm install --filter admin-vip... --no-frozen-lockfile
 
 ARG VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
 ARG VITE_ADMIN_API_URL=https://api.pixelstack.cloud

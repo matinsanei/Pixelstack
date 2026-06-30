@@ -28,7 +28,9 @@ COPY ./platform/apps ./platform/apps
 # ⚡ Install dependencies using BuildKit cache mount
 # 🔁 pnpm به زور از NPM_CONFIG_REGISTRY استفاده می‌کند
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    cd platform && pnpm install --filter web... --no-frozen-lockfile
+    pnpm config set store-dir /root/.local/share/pnpm/store \
+ && pnpm config set registry $NPM_CONFIG_REGISTRY \
+ && cd platform && pnpm install --filter web... --no-frozen-lockfile
 
 # ===== STAGE 2: Builder =====
 FROM node:20-alpine AS builder
@@ -57,7 +59,8 @@ COPY --from=deps /app .
 COPY ./platform/apps/web/public ./platform/apps/web/public
 
 # Build the Next.js application
-RUN cd platform && pnpm --filter web build
+RUN pnpm config set registry $NPM_CONFIG_REGISTRY \
+ && cd platform && pnpm --filter web build
 
 # ===== STAGE 3: Runner =====
 FROM node:20-alpine AS runner
