@@ -29,7 +29,7 @@ COPY ./platform/apps ./platform/apps
 # 🔁 pnpm به زور از NPM_CONFIG_REGISTRY استفاده می‌کند
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm config set store-dir /root/.local/share/pnpm/store \
- && pnpm config set registry $NPM_CONFIG_REGISTRY \
+ && echo "registry=$NPM_CONFIG_REGISTRY" >> platform/.npmrc \
  && cd platform && pnpm install --filter web... --no-frozen-lockfile
 
 # ===== STAGE 2: Builder =====
@@ -59,7 +59,7 @@ COPY --from=deps /app .
 COPY ./platform/apps/web/public ./platform/apps/web/public
 
 # Build the Next.js application
-RUN pnpm config set registry $NPM_CONFIG_REGISTRY \
+RUN echo "registry=$NPM_CONFIG_REGISTRY" >> platform/.npmrc \
  && cd platform && pnpm --filter web build
 
 # ===== STAGE 3: Runner =====

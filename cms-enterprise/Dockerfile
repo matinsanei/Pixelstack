@@ -26,7 +26,7 @@ ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm config set store-dir /root/.local/share/pnpm/store \
-    && pnpm config set registry ${NPM_CONFIG_REGISTRY} \
+    && echo "registry=${NPM_CONFIG_REGISTRY}" >> .npmrc \
     && pnpm config set fetch-retries 5 \
     && pnpm config set fetch-retry-mintimeout 300000 \
     && pnpm config set fetch-retry-maxtimeout 300000 \
@@ -57,7 +57,7 @@ ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=2048"
 
 # Reinstall with shamefully-hoist to flatten node_modules for Strapi 5
-RUN pnpm config set registry $NPM_CONFIG_REGISTRY \
+RUN echo "registry=${NPM_CONFIG_REGISTRY}" >> .npmrc \
  && pnpm install --no-frozen-lockfile && pnpm run build
 
 # ── Stage 3: Production Runner ────────────────────────────────────

@@ -21,7 +21,7 @@ RUN npm install -g pnpm@9 --registry=https://registry.npmjs.org
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN pnpm config set store-dir /pnpm/store
-RUN pnpm config set registry $NPM_CONFIG_REGISTRY
+RUN echo "registry=$NPM_CONFIG_REGISTRY" >> .npmrc
 
 # Copy workspace config
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.json ./
