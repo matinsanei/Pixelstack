@@ -9,7 +9,8 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # تنظیم Nexus registry برای npm (برای پروژه)
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 # Install git
 RUN apk add --no-cache git
@@ -51,7 +52,8 @@ RUN apk add --no-cache dumb-init curl ca-certificates
 RUN npm install -g pnpm@9 --registry=https://registry.npmjs.org
 
 # تنظیم Nexus registry (در صورت نیاز)
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 RUN pnpm config set registry $NPM_CONFIG_REGISTRY
 
 # ایجاد کاربر غیر روت

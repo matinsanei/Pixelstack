@@ -6,7 +6,8 @@
 FROM node:18-alpine AS builder
 
 # 🔥 حذف کامل ArvanCloud و تنظیم مستقیم Nexus registry
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 RUN apk add --no-cache python3 make g++ libc6-compat curl
 
@@ -45,7 +46,8 @@ ENV NODE_ENV=production
 ENV PORT=3000
 
 # 🔥 تنظیم مجدد Nexus registry برای مرحله runner (در صورت نیاز)
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/apps/api/src ./src

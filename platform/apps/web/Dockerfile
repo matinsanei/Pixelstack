@@ -11,7 +11,8 @@ RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 
 # 🔥 FORCE Nexus registry for ALL package managers
 # این متغیر محیطی روی npm, pnpm, yarn تأثیر می‌گذارد
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 # ⚡ Copy only package files to leverage Docker layer caching
 COPY ./platform/package.json ./platform/
@@ -35,7 +36,8 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 
 # 🔥 تنظیم مجدد Nexus برای مرحله بیلد (در صورت نیاز به نصب بسته اضافی)
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 ARG NEXT_PUBLIC_API_URL
 

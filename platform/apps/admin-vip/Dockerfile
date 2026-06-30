@@ -5,7 +5,8 @@
 # ===== STAGE 1: Builder Stage =====
 FROM node:20-alpine AS builder
 
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 WORKDIR /app
 

@@ -10,7 +10,8 @@ WORKDIR /app
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 # 🔥 حذف کامل ArvanCloud و تنظیم Nexus registry برای npm و pnpm
-ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 # Install git (required by electron-builder dependencies)
 RUN apk add --no-cache git
