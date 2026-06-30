@@ -56,6 +56,7 @@ ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=2048"
 
+ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 # Reinstall with shamefully-hoist to flatten node_modules for Strapi 5
 RUN echo "registry=${NPM_CONFIG_REGISTRY}" >> .npmrc \
  && pnpm install --no-frozen-lockfile && pnpm run build
