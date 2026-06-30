@@ -2222,70 +2222,25 @@ services:
       - /opt/pixelstack/backups/postgres:/opt/backups:rw
       - ./scripts:/scripts:ro
     environment:
-      - DEFAULT_FROM_EMAIL=noreply@pixelstack.com
-      - STRAPI_API_TOKEN=338b862962afa53d800fda3e9e823012b50cd5316611bf6f942876140119fbf474a21955a3280d7d220f7e166c3f5120961dcc180b3c237616fecf3b4312a0084d94d559b452d09182b94e2da01bb00e6a8732eb69bf42c1a9c6d85867bc6def0548652a2b8add8921a3a558f863b47f1f5c5c9ae9e3b3ec1d30703587360119
-      - NEXT_PUBLIC_MEDIA_URL=http://media.pixelstack.cloud
-      - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
-      - SALEOR_DB_PASSWORD=strongSaleorPassword123
-      - VITE_ADMIN_API_URL=https://api.pixelstack.cloud/api
-      - SERVER_API_URL=http://custom-api:3000
-      - PORT=3000
-      - STRAPI_ADMIN_JWT_SECRET=your-admin-jwt-secret-key-here
-      - JWT_ACCESS_SECRET=super_secret_access_key
-      - VITE_API_URL=https://api.pixelstack.cloud/graphql/
-      - API_BASE_URL=http://custom-api:3000
-      - STRAPI_DB_PASSWORD=pixelstack_secure_password_2025
-      - JWT_REFRESH_SECRET=super_secret_refresh_key
-      - STRAPI_API_URL=http://strapi-enterprise:1337
-      - NODE_ENV=production
-      # MongoDB removed - all services migrated to PostgreSQL
-      - REDIS_HOST=redis-master
-      - DOMAIN_NAME=pixelstack.cloud
-      - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
-      - NEXT_PUBLIC_SALEOR_URL=https://api-saleor.pixelstack.cloud/graphql/
-      - VITE_SALEOR_API_URL=https://api.pixelstack.cloud/graphql/
-      - REDIS_PORT=6379
-      # MongoDB credentials removed - migrated to PostgreSQL
-      - SMS_API_KEY=VY6r5DtiDTe6JAHRn0jpNgwS5bLvH0kxEeaSBINkGJwMRpTg
-      - UV_THREADPOOL_SIZE=128
-      - STRAPI_DB_NAME=strapi_core_db
-      - REDIS_URL=redis://redis-master:6379
-      - STRAPI_API_TOKEN_SALT=your-api-token-salt-here
-      - STRAPI_DB_USERNAME=pixelstack
-      - REDIS_SENTINEL_MASTER_NAME=mymaster
-      - STRAPI_DEPLOYMENT_DIR=cms-enterprise
-      - PGPASSWORD=pixelstack_secure_password_2025
-      - STRAPI_DB_PORT=5432
-      - PGUSER=pixelstack
-      - BACKUP_DIR=/opt/backups
-      - SALEOR_SECRET_KEY=your-very-long-secret-key-here
-      - REDIS_SENTINEL_HOSTS=redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379
-      - COMPOSE_PARALLEL_LIMIT=2
-      # MongoDB removed - migrated to PostgreSQL
-      - STRAPI_JWT_SECRET=your-jwt-secret-key-here
-      - CHANNEL=default-channel
-      - REDIS_MAX_CONNECTIONS=1000
-      - INTERNAL_MEDIA_URL=http://minio-lb:9000
-      - REDIS_CACHE_TTL=3600
-      - NODE_OPTIONS=--max-old-space-size=4096
-      - RETENTION_DAYS=7
-      - SMS_SENDER_NUMBER=30007732907350
-      - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - SALEOR_ADMIN_AUTH_TOKEN=dummy_token_for_now
+      # Primary PostgreSQL
       - PGHOST=postgres-primary
-      - DB_NAME=strapi_core_db
-      - REDIS_PASSWORD=redis_secure_password_2025
-      - STRAPI_DB_HOST=postgres-primary
-      - PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-      - GOSU_VERSION=1.19
-      - LANG=en_US.utf8
-      - PG_MAJOR=16
-      - PG_VERSION=16.11
-      - PG_SHA256=6deb08c23d03d77d8f8bd1c14049eeef64aef8968fd8891df2dfc0b42f178eac
-      - DOCKER_PG_LLVM_DEPS=llvm19-dev \t\tclang19
-      - PGDATA=/var/lib/postgresql/data
+      - PGPORT=5432
+      - PGUSER=pixelstack
+      - DB_NAMES=pixelstack_db strapi_core_db
+      # Saleor PostgreSQL
+      - SALEOR_HOST=saleor-db
+      - SALEOR_PORT=5432
+      - SALEOR_USER=saleor
+      - SALEOR_DB=saleor
+      # Backup settings
+      - BACKUP_DIR=/opt/backups
+      - RETENTION_DAYS=7
+      - INTERVAL=3600
     depends_on:
-      - postgres-primary
+      postgres-primary:
+        condition: service_healthy
+      saleor-db:
+        condition: service_healthy
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -2297,7 +2252,7 @@ services:
         reservations:
           memory: ${POSTGRES_BACKUP_MEM_RESERVE:-32M}
     healthcheck:
-      test: ["CMD-SHELL", "ls -la /opt/backups | grep -q postgres_backup"]
+      test: ["CMD-SHELL", "ls -la /opt/backups | grep -q _backup_"]
       interval: 60s
       timeout: 10s
       retries: 3
@@ -2375,7 +2330,7 @@ services:
       - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9100/metrics"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9100/metrics"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -2390,20 +2345,22 @@ services:
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     container_name: pixelstack_cadvisor
-    privileged: true
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
-      - /dev/disk/:/dev/disk:ro
-    devices:
-      - /dev/kmsg
+    command:
+      - "--housekeeping_interval=30s"
+      - "--docker_only=true"
+      - "--enable_metrics=cpu,memory,disk,diskIO,network"
+      - "--store_container_labels=false"
+      - "--disable_root_cgroup_stats=true"
     networks:
       - pixelstack-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -2411,8 +2368,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${CADVISOR_MEM_LIMIT:-512M}
-          cpus: "${CADVISOR_CPU_LIMIT:-0.5}"
+          memory: ${CADVISOR_MEM_LIMIT:-128M}
+          cpus: "${CADVISOR_CPU_LIMIT:-0.25}"
   #//FIXME:
   blackbox-exporter:
     image: prom/blackbox-exporter:latest
