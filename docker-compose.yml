@@ -1391,6 +1391,9 @@ services:
     build:
       context: ./cms-middleware
       dockerfile: apps/artemis-electron/Dockerfile
+      args:
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
+        - VITE_CUSTOM_API_URL=${VITE_CUSTOM_API_URL:-https://api.pixelstack.cloud}
     expose:
       - "80"
     volumes:

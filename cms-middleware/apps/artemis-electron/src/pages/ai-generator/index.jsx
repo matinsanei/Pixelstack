@@ -53,6 +53,13 @@ export default function AiGenerator() {
     updateActiveSessionCode,
   } = useAIChat();
 
+  const handleStart = useCallback((initialText) => {
+    setHasStarted(true);
+    if (initialText) {
+      setTimeout(() => setInput(initialText), 100);
+    }
+  }, [setInput]);
+
   const { isDrawingOpen, openDrawing, closeDrawing } = useDrawing();
 
   const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL);
@@ -270,7 +277,7 @@ export default function AiGenerator() {
     <div className="h-full w-full bg-[#09090b] overflow-hidden">
       <AnimatePresence mode="wait">
         {!hasStarted ? (
-          <Landing key="landing" onStart={() => setHasStarted(true)} />
+          <Landing key="landing" onStart={handleStart} />
         ) : (
           <motion.div
             key="app"
@@ -288,7 +295,7 @@ export default function AiGenerator() {
                 <Group className="h-full" orientation="horizontal" defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
                   {isLeftPanelOpen && (
                     <>
-                      <Panel defaultSize="15%" minSize="15%" maxSize="40%">
+                      <Panel defaultSize="15%" minSize="15%" maxSize="60%">
                         <div className="h-full">
                           <HistorySidebar
                             sessions={sessions}
@@ -305,15 +312,14 @@ export default function AiGenerator() {
 
                   <Panel defaultSize={isLeftPanelOpen && isRightPanelOpen ? "55%" : isLeftPanelOpen || isRightPanelOpen ? "70%" : "100%"} minSize="26%">
                     <div className="h-full flex flex-col min-h-0">
-                      <div className="flex-1 bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-2xl flex flex-col min-h-0 overflow-hidden">
-                        <div className="flex items-center gap-2 px-4 py-1.5 border-b border-purple-500/20 bg-white/[0.01] backdrop-blur-xl shrink-0">
+                      <div className="flex-1 bg-white/[0.02] backdrop-blur-2xl border border-white/[0.06] rounded-xl flex flex-col min-h-0 overflow-hidden">
+                        <div className="flex items-center gap-2 px-4 py-1.5 border-b border-white/[0.06] bg-white/[0.01] backdrop-blur-xl shrink-0">
                           <div className="flex items-center gap-2 flex-1 min-w-0">
-                            <div className="w-6 h-6 bg-white/[0.03] border border-purple-500/30 rounded-lg flex items-center justify-center">
-                              <Brain className="w-4 h-4 text-purple-400" />
+                            <div className="w-6 h-6 bg-white/[0.03] border border-white/10 rounded flex items-center justify-center">
+                              <Brain className="w-3.5 h-3.5 text-purple-400" />
                             </div>
-                            <h1 className="text-sm font-bold text-white flex items-center gap-1.5 truncate">
+                            <h1 className="text-xs font-semibold text-white/70 flex items-center gap-1.5 truncate uppercase tracking-wider">
                               AI Studio
-                              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
                             </h1>
                           </div>
                           <ModelSelector selectedModel={selectedModel} setSelectedModel={setSelectedModel} />
@@ -322,23 +328,23 @@ export default function AiGenerator() {
                           <button
                             onClick={handleDeploy}
                             disabled={isDeploying}
-                            className={`px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-500 to-blue-500 text-white text-xs font-semibold hover:from-purple-400 hover:to-blue-400 transition-all flex items-center gap-1.5 shadow-lg shadow-purple-500/20 ${isDeploying ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            className={`px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/20 text-purple-300 text-xs font-semibold hover:bg-purple-500/25 hover:text-purple-200 transition-all flex items-center gap-1.5 ${isDeploying ? 'opacity-50 cursor-not-allowed' : ''}`}
                             title="Deploy plugin to live site"
                           >
                             <Rocket className="w-3.5 h-3.5" />
                             {isDeploying ? 'Deploying...' : 'Deploy'}
                           </button>
 
-                          <button onClick={() => setIsLeftPanelOpen(!isLeftPanelOpen)} className={`p-1.5 rounded-lg border transition-colors ${isLeftPanelOpen ? 'bg-purple-500/20 border-purple-400/30 text-purple-300' : 'bg-white/[0.03] border-white/10 text-white/40 hover:text-white/70'}`}>
-                            <PanelLeft className="w-4 h-4" />
+                          <button onClick={() => setIsLeftPanelOpen(!isLeftPanelOpen)} className={`p-1.5 rounded border transition-colors ${isLeftPanelOpen ? 'bg-purple-500/15 border-purple-500/20 text-purple-300' : 'bg-white/[0.02] border-white/[0.06] text-white/30 hover:text-white/60'}`}>
+                            <PanelLeft className="w-3.5 h-3.5" />
                           </button>
 
-                          <button onClick={() => setIsRightPanelOpen(!isRightPanelOpen)} className={`p-1.5 rounded-lg border transition-colors ${isRightPanelOpen ? 'bg-purple-500/20 border-purple-400/30 text-purple-300' : 'bg-white/[0.03] border-white/10 text-white/40 hover:text-white/70'}`}>
-                            <PanelRight className="w-4 h-4" />
+                          <button onClick={() => setIsRightPanelOpen(!isRightPanelOpen)} className={`p-1.5 rounded border transition-colors ${isRightPanelOpen ? 'bg-purple-500/15 border-purple-500/20 text-purple-300' : 'bg-white/[0.02] border-white/[0.06] text-white/30 hover:text-white/60'}`}>
+                            <PanelRight className="w-3.5 h-3.5" />
                           </button>
 
-                          <button onClick={handleClear} className="p-1.5 rounded-lg bg-white/[0.03] border border-purple-500/20 text-white/60 hover:text-white/90 hover:bg-white/[0.06] transition-colors">
-                            <Trash2 className="w-4 h-4" />
+                          <button onClick={handleClear} className="p-1.5 rounded bg-white/[0.02] border border-white/[0.06] text-white/40 hover:text-white/70 hover:bg-white/[0.04] transition-colors">
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
 
@@ -371,7 +377,7 @@ export default function AiGenerator() {
                   {isRightPanelOpen && (
                     <>
                       <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize ms-1" />
-                      <Panel defaultSize="30%" minSize="55%" maxSize="90%">
+                      <Panel defaultSize="40%" minSize="30%" maxSize="90%">
                         <div className="h-full pl-1">
                           <CodeSandbox
                             key={activeSessionId}

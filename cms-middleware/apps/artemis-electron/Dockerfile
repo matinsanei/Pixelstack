@@ -40,6 +40,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 # Build Electron Frontend (SPA for Nginx)
 WORKDIR /app/apps/artemis-electron
+ARG VITE_CUSTOM_API_URL=https://api.pixelstack.cloud
 RUN pnpm build
 
 

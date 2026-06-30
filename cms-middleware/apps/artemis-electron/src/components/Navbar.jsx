@@ -38,7 +38,7 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={spring}
-        className="sticky top-0 z-50 bg-[#050505]/90 backdrop-blur-2xl border-b border-purple-500/20 shadow-[0_4px_30px_rgba(168,85,247,0.1)]"
+        className="shrink-0 z-50 bg-[#050505]/90 backdrop-blur-2xl border-b border-purple-500/20 shadow-[0_4px_30px_rgba(168,85,247,0.1)]"
       >
         <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent" />
 

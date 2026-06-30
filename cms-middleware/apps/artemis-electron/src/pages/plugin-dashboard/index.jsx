@@ -12,9 +12,10 @@ import {
 } from '../../services/pluginApi';
 import PluginCard from '../../components/PluginCard';
 import PluginDetailModal from '../../components/PluginDetailModal';
-import { Package, Database, Settings,ClipboardCheck , RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap ,Brain } from 'lucide-react';
+import { Package, Database, Settings,ClipboardCheck , RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap ,Brain, Eraser } from 'lucide-react';
 
 const SELECTED_PLUGIN_KEY = 'artemis_selected_plugin_id';
+const CUSTOM_API_BASE = import.meta.env.VITE_CUSTOM_API_URL || 'https://api.pixelstack.cloud';
 
 // ==========================================
 // کامپوننت‌های داخلی
@@ -163,6 +164,50 @@ const handlePluginCardClick = (plugin) => {
     });
 };
 
+  const [purging, setPurging] = useState(false);
+
+  const handlePurgeCache = async () => {
+    const token = localStorage.getItem('pixelstack_admin_token');
+    if (!token) {
+      const input = prompt('Enter your admin token:');
+      if (!input) return;
+      localStorage.setItem('pixelstack_admin_token', input);
+    }
+    const storedToken = localStorage.getItem('pixelstack_admin_token');
+    setPurging(true);
+    try {
+      const res = await fetch(`${CUSTOM_API_BASE}/api/cache/purge`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${storedToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          localStorage.removeItem('pixelstack_admin_token');
+          toast.error('Invalid token. Please re-enter your admin token.');
+          return;
+        }
+        throw new Error(data.error || 'Purge failed');
+      }
+      toast.success(
+        <span>Cache purged — Varnish, Redis & ISR invalidated</span>,
+        {
+          icon: <Eraser className="w-4 h-4 text-emerald-400" />,
+          className: '!bg-[#1a1a2e] !border !border-emerald-500/30 !text-white !rounded-xl !px-4 !py-3',
+          duration: 3000,
+        }
+      );
+    } catch (err) {
+      toast.error(`Cache purge failed: ${err.message}`);
+    } finally {
+      setPurging(false);
+    }
+  };
+
   const handleInstallFromModal = (pluginId) => navigate(`/plugin-installer?pluginId=${pluginId}`);
   const handleViewComponentVault = () => navigate('/component-vault');
   const handleViewSettings = () => navigate('/settings');
@@ -255,6 +300,15 @@ const handlePluginCardClick = (plugin) => {
               className="px-4 py-2.5 bg-white/[0.03] backdrop-blur-xl border border-purple-500/20 rounded-xl text-white/80 hover:text-white hover:bg-white/[0.06] transition-all text-sm font-medium flex items-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={handlePurgeCache}
+              disabled={purging}
+              className="px-4 py-2.5 bg-white/[0.03] backdrop-blur-xl border border-emerald-500/20 rounded-xl text-emerald-400/80 hover:text-emerald-300 hover:bg-emerald-500/10 transition-all text-sm font-medium flex items-center gap-2 disabled:opacity-50"
+            >
+              <Eraser className={`w-4 h-4 ${purging ? 'animate-spin' : ''}`} /> Purge Cache
             </motion.button>
             <motion.button 
               whileHover={{ scale: 1.03 }} 

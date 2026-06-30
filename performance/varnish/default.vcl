@@ -246,7 +246,7 @@ sub vcl_backend_response {
     }
 
     # Homepage - cache for 30s (matches Next.js ISR revalidate = 30)
-    if (beresp.url == "/" || beresp.url == "") {
+    if (bereq.url == "/" || bereq.url == "") {
         set beresp.ttl = 30s;
         set beresp.http.Cache-Control = "public, max-age=30, s-maxage=30";
     }

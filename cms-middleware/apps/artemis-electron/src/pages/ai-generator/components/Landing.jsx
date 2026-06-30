@@ -84,7 +84,7 @@ export default function Landing({ onStart }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (inputValue.trim()) {
-      onStart();
+      onStart(inputValue.trim());
     }
   };
 
@@ -147,8 +147,12 @@ export default function Landing({ onStart }) {
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             onMouseEnter={handleMouseEnter}
-            className={`relative z-10 flex items-center gap-2 p-2 rounded-full bg-transparent backdrop-blur-xl shadow-2xl shadow-black/50 transition-all duration-300
-              ${isFocused ? 'ring-2 ring-purple-500/50 shadow-purple-500/20' : 'ring-0'}`}
+            className="relative z-10 flex items-center gap-2 p-2 rounded-full bg-transparent backdrop-blur-xl transition-all duration-300"
+            style={{
+              boxShadow: isFocused
+                ? '0 0 0 2px rgba(168,85,247,0.35), 0 0 30px rgba(168,85,247,0.12)'
+                : '0 25px 50px -12px rgba(0,0,0,0.5)',
+            }}
           >
             {/* دکمه + */}
             <button
@@ -165,7 +169,8 @@ export default function Landing({ onStart }) {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder="Ask Runtime to create a landing page for my..."
-                className="w-full bg-transparent text-[15px] text-white placeholder:text-white/40 px-2 py-3 outline-none focus:ring-0"
+                style={{ outline: 'none', boxShadow: 'none', WebkitTapHighlightColor: 'transparent' }}
+                className="w-full bg-transparent text-[15px] text-white placeholder:text-white/40 px-2 py-3"
               />
             </div>
 
