@@ -81,9 +81,10 @@ ENV HOME=/home/node
 ENV PATH=/opt/app/node_modules/.bin:$PATH
 
 # Copy built application with correct ownership.
-# Strapi 5 has no dist/ — the build only compiles the admin panel into
-# node_modules/@strapi/admin/dist/. Runtime code lives in src/ and config/.
+# `strapi build` compiles the admin panel into /build/ via Vite.
+# Runtime code lives in src/ and config/.
 COPY --from=builder --chown=node:node /opt/app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /opt/app/build        ./build
 COPY --from=builder --chown=node:node /opt/app/src          ./src
 COPY --from=builder --chown=node:node /opt/app/config       ./config
 COPY --from=builder --chown=node:node /opt/app/package.json ./package.json
@@ -92,8 +93,7 @@ COPY --from=builder --chown=node:node /opt/app/favicon.ico  ./favicon.ico
 # Pre-create runtime directories with correct ownership so named volumes
 # inherit the right uid/gid on first mount (Docker copies ownership from
 # the image layer when initialising an empty named volume).
-RUN mkdir -p /opt/app/.strapi/client \
-             /opt/app/public/uploads \
+RUN mkdir -p /opt/app/public/uploads \
              /opt/app/database/migrations \
     && chown -R node:node /opt/app
 
