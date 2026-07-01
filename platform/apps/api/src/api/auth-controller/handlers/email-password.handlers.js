@@ -69,6 +69,16 @@ export const handleLogin = async (req, res, next) => {
         maxAge: 7 * 24 * 60 * 60 * 1000,
       });
 
+      // Set accessToken as httpOnly cookie for cross-app auth
+      res.cookie("accessToken", accessToken, {
+        httpOnly: true,
+        secure: false,
+        sameSite: "lax",
+        domain: ".pixelstack.cloud",
+        path: "/",
+        maxAge: 15 * 60 * 1000, // 15 minutes
+      });
+
       return res.status(200).json({ success: true, accessToken, isSuperuser: true });
     }
     // --- END SUPERUSER INTERCEPTION ---

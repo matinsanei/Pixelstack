@@ -18,7 +18,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-white dark:bg-[#101015] p-4 transition-colors duration-300">
+    <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#101015] p-4 transition-colors duration-300">
       {/* Enterprise-grade error card */}
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-2xl shadow-purple-500/10 dark:shadow-purple-500/10 rounded-2xl p-8 md:p-12 max-w-lg w-full text-center animate-in fade-in zoom-in duration-300">
         

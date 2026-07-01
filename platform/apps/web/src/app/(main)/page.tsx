@@ -7,9 +7,11 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { FiAlertTriangle, FiRefreshCw } from "react-icons/fi";
 
-// ISR: serve cached HTML for 30s, then regenerate on next request.
-// Avoids an API round-trip on every pageview → lower TTFB → better LCP.
-export const revalidate = 30;
+// Dynamic rendering: every request fetches fresh data from API.
+// API has its own multi-tier Redis cache (L1 in-memory + L2 Redis),
+// so there's no performance loss. This ensures cache purge works
+// correctly across all Node.js cluster workers (ISR was per-worker).
+export const dynamic = 'force-dynamic';
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER

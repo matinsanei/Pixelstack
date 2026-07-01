@@ -32,6 +32,12 @@ export async function createSessionAndSetCookie(res, user, sessionInfo, deviceId
 
   res.cookie("refreshToken", refreshToken, cookieOptions);
 
+  // Set accessToken as httpOnly cookie for cross-app auth (Artemis, Admin Panel)
+  res.cookie("accessToken", accessToken, {
+    ...cookieOptions,
+    maxAge: 15 * 60 * 1000, // 15 minutes (shorter than refresh)
+  });
+
   return { accessToken, refreshToken, newSession, isNewDevice };
 }
 

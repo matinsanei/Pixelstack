@@ -158,7 +158,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
 
   const [emblaRef, emblaApi] = useEmblaCarousel(
     {
-      loop: true,
+      loop: false,
       align: "start",
       dragFree: true,
       direction: "ltr",

@@ -1,7 +1,7 @@
 // File: src/modules/artemis/components/ArtemisComponentHost.tsx
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, FC, ComponentType, useRef, createContext } from "react";
+import React, { useState, useEffect, useMemo, FC, ComponentType, useRef, createContext } from "react";
 
 export const ArtemisContext = createContext<{
   rootRef: React.RefObject<HTMLDivElement> | null;
@@ -23,18 +23,32 @@ if (typeof window !== 'undefined') {
   (window as any).__artemis_registry__ = (window as any).__artemis_registry__ || new Map<string, Promise<any>>();
 }
 
-const LoadingSpinner: FC = () => (
-  <div className="flex items-center justify-center p-8 bg-gray-50/50 rounded-lg backdrop-blur-sm">
-    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
-  </div>
-);
-
-const ErrorBoundary: FC<{ message: string }> = ({ message }) => (
-  <div className="p-4 bg-red-50 border-l-4 border-red-500 rounded text-red-700 my-2">
-    <strong className="font-bold text-sm">Artemis Engine Failure:</strong>
-    <p className="text-xs mt-1 font-mono">{message}</p>
-  </div>
-);
+class ArtemisErrorBoundary extends React.Component<
+  { children: React.ReactNode; componentId: string },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode; componentId: string }) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error(`[Artemis] Component '${this.props.componentId}' crashed:`, error, info);
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="p-4 bg-red-50 border-l-4 border-red-500 rounded text-red-700 my-2">
+          <strong className="font-bold text-sm">Artemis Component Error:</strong>
+          <p className="text-xs mt-1 font-mono">{this.state.error.message}</p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // ===== FNV-1a hash for cache-busting =====
 function generateContentHash(str: string): string {
@@ -207,6 +221,10 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
   ...restProps
 }) => {
   const [DynamicComponent, setDynamicComponent] = useState<ComponentType<any> | null>(null);
+  const [extractionError, setExtractionError] = useState<string | null>(() => {
+    if (!initialCode || !initialCode.trim()) return 'No component code provided';
+    return null;
+  });
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const rootRef = useRef<HTMLDivElement>(null!);
@@ -230,73 +248,37 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
     return () => observer.disconnect();
   }, []);
 
+  // ── Component Loading (in useEffect, NOT useMemo) ─────
+  // Extraction MUST run after render via useEffect because extractComponentFromCode
+  // temporarily patches React.createElement (Method 3 proxy), which would break
+  // inline styles of ALL components if it ran during render in useMemo.
+  useEffect(() => {
+    if (extractionError) return;
+    let cancelled = false;
+
+    try {
+      let js = initialCode;
+      if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
+      const component = extractComponentFromCode(js, React, {});
+      if (cancelled) return;
+
+      if (component) {
+        setDynamicComponent(() => component);
+      } else {
+        setExtractionError('Failed to extract component from source code');
+      }
+    } catch {
+      if (!cancelled) {
+        setExtractionError('Failed to extract component from source code');
+      }
+    }
+
+    return () => { cancelled = true; };
+  }, [initialCode, extractionError]);
+
   // ── CSS Delivery ──────────────────────────────
   const cssHash = useMemo(() => generateContentHash(initialCode), [initialCode]);
   const hasServerCss = Boolean(initialCss);
-
-  // ── Component Loading ─────────────────────────
-  const loadComponent = useCallback(async (deps: Record<string, any> = {}) => {
-    let js = initialCode;
-    if (initialCode.startsWith('ZXhw')) js = atob(initialCode);
-    return extractComponentFromCode(js, React, deps);
-  }, [initialCode]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      try {
-        // Strategy 1: Try extraction without external dependencies (fast path)
-        const component = await loadComponent({});
-        if (cancelled) return;
-
-        if (component) {
-          setDynamicComponent(() => component);
-          return;
-        }
-
-        // Strategy 2: If extraction failed, we may need external deps.
-        // Use server-provided manifest first, then try fetching client-side.
-        let manifest = serverManifest;
-
-        if (!manifest) {
-          console.log(`[Artemis Host] No server manifest, fetching client-side...`);
-          try {
-            const response = await fetch(`/api/artemis/manifest/${componentId}`);
-            if (response.ok) {
-              manifest = await response.json();
-            }
-          } catch (e: any) {
-            console.warn(`[Artemis Host] Manifest fetch failed: ${e.message}`);
-          }
-        }
-
-        if (cancelled) return;
-
-        if (manifest?.dependencies) {
-          console.log(`[Artemis Host] Loading ${Object.keys(manifest.dependencies).length} dependencies...`);
-          const deps = await loadDependencies(manifest.dependencies);
-          if (cancelled) return;
-
-          const componentWithDeps = await loadComponent(deps);
-          if (cancelled) return;
-
-          if (componentWithDeps) {
-            setDynamicComponent(() => componentWithDeps);
-            return;
-          }
-        }
-
-        throw new Error("No valid React component found.");
-      } catch (err: any) {
-        if (!cancelled) {
-          setError(err.message);
-        }
-      }
-    })();
-
-    return () => { cancelled = true; };
-  }, [initialCode, componentId, serverManifest, loadComponent]);
 
   const contextValue = useMemo(() => ({ rootRef, theme, pluginId: componentId }), [theme, componentId]);
   const componentProps = useMemo(() => ({ ...props, ...restProps }), [props, restProps]);
@@ -340,11 +322,31 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
         style={{ isolation: 'isolate' } as React.CSSProperties}
       >
         {error ? (
-          <ErrorBoundary message={error} />
+          <div className="m-6 p-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 rounded-xl text-red-700 dark:text-red-400">
+            <div className="flex items-center gap-2 mb-2">
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <strong className="font-bold text-sm">Artemis Engine Failure</strong>
+            </div>
+            <p className="text-xs font-mono leading-relaxed">{error}</p>
+          </div>
+        ) : extractionError ? (
+          <div className="m-6 p-6 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 rounded-xl text-red-700 dark:text-red-400">
+            <div className="flex items-center gap-2 mb-2">
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <strong className="font-bold text-sm">Artemis Component Error</strong>
+            </div>
+            <p className="text-xs font-mono leading-relaxed">{extractionError}</p>
+          </div>
         ) : !DynamicComponent ? (
-          <LoadingSpinner />
+          <div className="w-full min-h-[200px] animate-pulse bg-gray-100 dark:bg-white/5 rounded-lg" />
         ) : (
-          <DynamicComponent {...componentProps} />
+          <ArtemisErrorBoundary componentId={componentId}>
+            <DynamicComponent {...componentProps} />
+          </ArtemisErrorBoundary>
         )}
       </div>
     </ArtemisContext.Provider>

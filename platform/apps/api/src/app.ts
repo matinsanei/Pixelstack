@@ -77,6 +77,8 @@ const ALLOWED_ORIGINS = [
   "https://www.pixelstack.cloud",
   "http://admin.pixelstack.cloud",
   "https://admin.pixelstack.cloud",
+  "http://artemis.pixelstack.cloud",
+  "https://artemis.pixelstack.cloud",
   "http://localhost:3000",
   "http://localhost:3001",
   "http://localhost:4028",
@@ -210,9 +212,9 @@ export const createApp = (): Express => {
   apiRouter.use("/tickets", ticketRoutes);
 
   // Internal ops (admin-gated)
-  apiRouter.use("/docker", adminAuthMiddleware, dockerRoutes);
-  apiRouter.use("/cache", adminAuthMiddleware, cachePurgeRoutes);
-  apiRouter.use("/db", adminAuthMiddleware, dbMonitoringRoutes);
+  apiRouter.use("/docker", authMiddleware, adminAuthMiddleware, dockerRoutes);
+  apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
+  apiRouter.use("/db", authMiddleware, adminAuthMiddleware, dbMonitoringRoutes);
 
   // Admin dashboard sub-router
   const adminRouter = express.Router();

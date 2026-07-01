@@ -26,7 +26,7 @@ interface SearchHeroBlockProps {
 const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
   title = "Discover Products",
   subtitle = "Find exactly what you're looking for",
-  backgroundClasses = "from-purple-600 via-purple-700 to-blue-700",
+  backgroundClasses = "from-gray-900 via-gray-800 to-gray-900",
   initialQuery = "",
   showTitle: rawShowTitle,
   showSubtitle: rawShowSubtitle,
@@ -92,7 +92,7 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
                 opacity: isFullQuality ? 1 : 0.85,
               }}
             />
-            <div className="absolute inset-0 bg-gradient-to-br from-purple-900/30 via-purple-800/50 to-blue-900/60" />
+            <div className="absolute inset-0 bg-gradient-to-br from-black/50 via-black/30 to-black/60" />
           </>
         ) : (
           <div className={`absolute inset-0 bg-gradient-to-br ${backgroundClasses}`} />
@@ -102,7 +102,7 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
       {/* Content */}
       <div className="relative z-20 px-4 py-12 sm:py-20 lg:py-28 text-center">
         {showTitle && title && (
-          <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black bg-gradient-to-r from-white via-purple-100 to-blue-100 bg-clip-text text-transparent drop-shadow-2xl mb-2 sm:mb-4">
+          <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white drop-shadow-2xl mb-2 sm:mb-4">
             {title}
           </h1>
         )}

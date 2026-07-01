@@ -165,30 +165,63 @@ const handlePluginCardClick = (plugin) => {
 };
 
   const [purging, setPurging] = useState(false);
+  const adminTokenRef = React.useRef(null);
+
+  const openAdminLoginPopup = () => {
+    return new Promise((resolve) => {
+      const adminUrl = import.meta.env.VITE_ADMIN_URL || 'https://admin.pixelstack.cloud';
+      const popup = window.open(
+        `${adminUrl}/login?returnTo=artemis`,
+        'adminLogin',
+        'width=500,height=600,left=200,top=100'
+      );
+
+      const handleMessage = (event) => {
+        if (event.data?.type === 'ADMIN_LOGIN_SUCCESS' && event.data?.accessToken) {
+          window.removeEventListener('message', handleMessage);
+          adminTokenRef.current = event.data.accessToken;
+          popup?.close();
+          resolve(event.data.accessToken);
+        }
+      };
+
+      window.addEventListener('message', handleMessage);
+
+      setTimeout(() => {
+        window.removeEventListener('message', handleMessage);
+        resolve(null);
+      }, 300000);
+    });
+  };
 
   const handlePurgeCache = async () => {
-    const token = localStorage.getItem('pixelstack_admin_token');
+    let token = adminTokenRef.current;
+
     if (!token) {
-      const input = prompt('Enter your admin token:');
-      if (!input) return;
-      localStorage.setItem('pixelstack_admin_token', input);
+      toast.loading('Please login to admin panel...', { id: 'login' });
+      token = await openAdminLoginPopup();
+      toast.dismiss('login');
+      if (!token) {
+        toast.error('Login cancelled or timed out');
+        return;
+      }
     }
-    const storedToken = localStorage.getItem('pixelstack_admin_token');
+
     setPurging(true);
     try {
       const res = await fetch(`${CUSTOM_API_BASE}/api/cache/purge`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${storedToken}`,
+          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({}),
       });
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
-          localStorage.removeItem('pixelstack_admin_token');
-          toast.error('Invalid token. Please re-enter your admin token.');
+          adminTokenRef.current = null;
+          toast.error('Session expired. Please try again.');
           return;
         }
         throw new Error(data.error || 'Purge failed');

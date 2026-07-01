@@ -30,6 +30,17 @@ const Login = () => {
           setError('Access denied. Administrator privileges required.');
           return;
         }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const isPopup = urlParams.get('returnTo') === 'artemis';
+
+        if (isPopup) {
+          if (window.opener) {
+            window.opener.postMessage({ type: 'ADMIN_LOGIN_SUCCESS', accessToken: json.accessToken }, '*');
+          }
+          return;
+        }
+
         localStorage.setItem('pixelstack_admin_token', json.accessToken);
         window.location.replace('/');
       } else {

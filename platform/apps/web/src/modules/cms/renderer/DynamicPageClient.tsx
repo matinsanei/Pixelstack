@@ -6,7 +6,6 @@ import React, {
   useEffect,
   createContext,
   useMemo,
-  useRef,
   FC,
 } from "react";
 
@@ -121,44 +120,6 @@ const EmptyLayout: FC = () => (
 );
 
 // ------------------------------------------------------------
-// LazyBlock — IntersectionObserver gate for below-fold blocks
-// Renders a lightweight placeholder until the block is near viewport.
-// ------------------------------------------------------------
-const LazyBlock: FC<{ children: React.ReactNode; index: number }> = ({
-  children,
-  index,
-}) => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [isVisible, setIsVisible] = useState(index < 2);
-
-  useEffect(() => {
-    if (isVisible) return;
-    const el = ref.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '300px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isVisible]);
-
-  if (!isVisible) {
-      return (
-        <div ref={ref} className="w-full min-h-[200px]" aria-hidden="true" style={{ contain: 'layout' }} />
-      );
-  }
-
-  return <div ref={ref}>{children}</div>;
-};
-
-// ------------------------------------------------------------
 // Main Component
 // ------------------------------------------------------------
 const DynamicPageClient: FC<DynamicPageClientProps> = ({
@@ -251,12 +212,11 @@ const DynamicPageClient: FC<DynamicPageClientProps> = ({
             }
 
             return (
-              <LazyBlock key={block.id} index={index}>
-                <Component
-                  {...componentProps}
-                  onAddToCart={handleAddToCart}
-                />
-              </LazyBlock>
+              <Component
+                key={block.id}
+                {...componentProps}
+                onAddToCart={handleAddToCart}
+              />
             );
           })}
         </main>

@@ -4,7 +4,6 @@ import BentoCategoryGrid from "./components/BentoCategoryGrid";
 import CategoriesHero from "./components/CategoriesHero";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 300;
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER

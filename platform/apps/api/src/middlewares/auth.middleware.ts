@@ -8,6 +8,7 @@ declare global {
     interface Request {
       user?: Record<string, any>;
       guestId?: string;
+      cookies?: Record<string, string>;
     }
   }
 }
@@ -16,11 +17,17 @@ export const authMiddleware = (req: Request, _res: Response, next: NextFunction)
   try {
     const authHeader = req.headers.authorization;
 
-    if (!authHeader?.startsWith('Bearer ')) {
-      return next(new UnauthorizedError('Authentication token is required.'));
+    // Support both Bearer token in header and accessToken cookie (for cross-app auth)
+    let token = '';
+    if (authHeader?.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1] ?? '';
+    } else if (req.cookies?.accessToken) {
+      token = req.cookies.accessToken;
     }
 
-    const token = authHeader.split(' ')[1] ?? '';
+    if (!token) {
+      return next(new UnauthorizedError('Authentication token is required.'));
+    }
     const secrets = {
       access: process.env.JWT_ACCESS_SECRET!,
       refresh: process.env.JWT_REFRESH_SECRET!,
