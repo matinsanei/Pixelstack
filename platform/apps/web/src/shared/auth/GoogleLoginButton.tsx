@@ -2,8 +2,10 @@
 
 import { memo } from 'react';
 import { FcGoogle } from 'react-icons/fc';
+import { useTranslations } from 'next-intl';
 
 const GoogleLoginButton = memo(function GoogleLoginButton({ className = '' }: { className?: string }) {
+  const t = useTranslations('auth.login');
   return (
     <button
       type="button"
@@ -20,7 +22,7 @@ const GoogleLoginButton = memo(function GoogleLoginButton({ className = '' }: { 
         group ${className}`}
     >
       <FcGoogle size={22} className="group-hover:scale-110 transition-transform duration-200" />
-      <span className="text-sm sm:text-base">Continue with Google</span>
+      <span className="text-sm sm:text-base">{t('continueWithGoogle')}</span>
     </button>
   );
 });

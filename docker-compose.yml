@@ -942,6 +942,7 @@ services:
       - NEXTJS_INTERNAL_URL=http://web-frontend:3001
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
+      - SALEOR_WEBHOOK_SECRET=${SALEOR_WEBHOOK_SECRET:-}
 
         # ✅ اتصال Read-Only به دیتابیس Saleor
       - SALEOR_DB_HOST=saleor-db
@@ -1532,6 +1533,7 @@ services:
       - OTEL_METRICS_EXPORTER=none
       - OTEL_LOGS_EXPORTER=none
       - OTEL_PROPAGATORS=tracecontext,baggage
+      - HTTP_IP_FILTER_ENABLED=false
     labels:
       - "traefik.enable=true"
 
@@ -1713,6 +1715,7 @@ services:
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_METRICS_EXPORTER=none
       - OTEL_LOGS_EXPORTER=none
+      - HTTP_IP_FILTER_ENABLED=false
 
   createbuckets:
     image: minio/mc:latest

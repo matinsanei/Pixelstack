@@ -10,8 +10,10 @@ import CartButton from "./navbarcomponents/CartButton";
 import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
 import UserMenu from "./navbarcomponents/UserMenu";
 import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
+import LanguageSwitcher from "./navbarcomponents/LanguageSwitcher";
 import api from "@/services/api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
+import { useTranslations } from "next-intl";
 
 interface MenuItem {
   title: string;
@@ -51,6 +53,7 @@ interface MainHeaderProps {
 // ─── Desktop Header (with scroll transforms, search suggestions, etc.) ───
 const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const { user, logout } = useAuth();
+  const t = useTranslations();
   const cartBump = useCartBump();
   const [cartItemsCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -179,17 +182,17 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   }, [debouncedSearch]);
 
   const menuItems: MenuItem[] = useMemo(() => [
-    { title: "Dashboard", path: "/dashboard", icon: "LayoutDashboard" },
-    { title: "Orders", path: "/orders", icon: "ShoppingBag" },
-    { title: "Addresses", path: "/addresses", icon: "MapPin" },
-    { title: "Profile", path: "/profile", icon: "User" },
-    { title: "Settings", path: "/settings", icon: "Settings" },
+    { title: t('dashboard.title'), path: "/dashboard", icon: "LayoutDashboard" },
+    { title: t('dashboard.orders.title'), path: "/orders", icon: "ShoppingBag" },
+    { title: t('dashboard.addresses.title'), path: "/addresses", icon: "MapPin" },
+    { title: t('common.profile'), path: "/profile", icon: "User" },
+    { title: t('common.settings'), path: "/settings", icon: "Settings" },
     {
-      title: "Logout",
+      title: t('common.logout'),
       action: async () => { try { await logout(); } catch (error) { console.error("Logout error:", error); } },
       icon: "LogOut",
     },
-  ], [logout]);
+  ], [logout, t]);
 
   const userName = user
     ? user.authMethods?.email?.email?.split("@")[0] || user.username || "User"
@@ -233,7 +236,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
                 onFocus={() => setSearchOpen(true)}
-                placeholder="Search products..."
+                placeholder={t('common.searchPlaceholder')}
                 className="w-full h-10 pl-11 pr-3.5 text-sm bg-gray-100/90 dark:bg-gray-900/90 border border-gray-300/60 dark:border-gray-700/60 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-gray-900 hover:border-gray-400 dark:hover:border-gray-600 focus:bg-white dark:focus:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
               />
               <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -251,13 +254,13 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                 {searchLoading ? (
                   <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
                     <Icon name="LoaderCircle" size={16} className="animate-spin" />
-                    <span className="text-sm">Searching...</span>
+                    <span className="text-sm">{t('common.searching')}</span>
                   </div>
                 ) : (
                   <>
                     {suggestions.filter(s => s.type === "category").length > 0 && (
                       <div className="px-3 pt-2 pb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Categories</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.categories')}</span>
                       </div>
                     )}
                     {suggestions.filter(s => s.type === "category").map((sugg, idx) => (
@@ -271,7 +274,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                     ))}
                     {suggestions.filter(s => s.type === "product").length > 0 && (
                       <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Products</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.products')}</span>
                       </div>
                     )}
                     {suggestions.filter(s => s.type === "product").map((sugg, idx) => (
@@ -295,6 +298,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
           </div>
 
           <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+          <LanguageSwitcher />
           <ThemeSwitcher />
 
           {user && userName ? (
@@ -311,7 +315,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
             <button onClick={() => router.push("/auth")}
               className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-200 rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-gray-800 dark:border-gray-200">
               <Icon name="User" size={16} />
-              <span>Login</span>
+              <span>{t('common.login')}</span>
             </button>
           )}
         </div>
@@ -325,6 +329,7 @@ const MobileHeader: React.FC = () => {
   const cartBump = useCartBump();
   const [cartItemsCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
+  const t = useTranslations();
 
   return (
     <header
@@ -341,8 +346,12 @@ const MobileHeader: React.FC = () => {
           className="flex-grow flex items-center h-10 px-3 gap-2 bg-gray-100 dark:bg-gray-900 rounded-xl text-gray-500 dark:text-gray-400 text-sm"
         >
           <Icon name="Search" size={16} />
-          <span>Search...</span>
+          <span>{t('common.searchPlaceholder')}</span>
         </button>
+
+        <div className="flex-shrink-0">
+          <LanguageSwitcher />
+        </div>
 
         <div className="flex-shrink-0">
           <ThemeSwitcher />

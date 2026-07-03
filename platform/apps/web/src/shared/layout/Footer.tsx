@@ -3,6 +3,7 @@
 import React, { useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
+import { useTranslations } from "next-intl";
 
 // White-label configuration - easily customizable
 const BRAND_CONFIG = {
@@ -22,6 +23,8 @@ const GithubIcon = ({ className }: { className?: string }) => (
 const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const router = useRouter();
   const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const t = useTranslations('footer');
+  const tc = useTranslations('common');
 
   const footerSections = useMemo(
     () => [
@@ -210,7 +213,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
         <div className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto mt-7">
           <input
             type="email"
-            placeholder="Enter your email"
+            placeholder={t('emailPlaceholder')}
             className="flex-1 px-4 py-2.5 bg-white dark:bg-[#0c0f13] border border-gray-200 dark:border-white/[0.08]
             focus:border-purple-500 dark:focus:border-[#1f6feb] focus:ring-2 focus:ring-purple-500/20 dark:focus:ring-[#1f6feb]/20 
             rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 transition-all outline-none"
@@ -220,7 +223,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
             className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 dark:bg-[#238636] dark:hover:bg-[#2ea043] text-white text-sm font-semibold
             rounded-lg shadow-lg shadow-purple-500/20 dark:shadow-[0_6px_25px_-10px_#238636] transition-all duration-200 inline-flex items-center justify-center gap-2"
           >
-            <span>Subscribe</span>
+            <span>{tc('subscribe')}</span>
             <Icon name="ArrowRight" size={16} />
           </button>
         </div>
@@ -252,9 +255,9 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
         {/* Built by badge */}
         <div className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#0f1116] border border-gray-200 dark:border-white/[0.08] rounded-lg backdrop-blur-sm">
-          <span className="text-xs text-gray-500">Built with</span>
+          <span className="text-xs text-gray-500">{tc('builtWith')}</span>
           <Icon name="Heart" size={14} className="text-red-500 animate-pulse" />
-          <span className="text-xs text-gray-500">by</span>
+          <span className="text-xs text-gray-500">{tc('by')}</span>
           <span className="text-xs font-semibold text-purple-600 dark:text-[#58a6ff]">Matin Sanei</span>
         </div>
       </div>

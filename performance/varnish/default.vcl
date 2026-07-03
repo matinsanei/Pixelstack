@@ -171,7 +171,7 @@ sub vcl_recv {
     }
 
     # Product pages
-    if (req.url ~ "^/products") {
+    if (req.url ~ "^/product/") {
         unset req.http.Cookie;
         return (hash);
     }
@@ -239,7 +239,7 @@ sub vcl_backend_response {
     }
 
     # Product pages - cache for 5 minutes
-    if (bereq.url ~ "^/products") {
+    if (bereq.url ~ "^/product/") {
         set beresp.ttl = 5m;
         set beresp.http.Cache-Control = "public, max-age=300, s-maxage=300";
         unset beresp.http.Set-Cookie;
