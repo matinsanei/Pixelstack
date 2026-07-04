@@ -35,6 +35,11 @@ RUN printf 'registry=%s\nshamefully-hoist=true\nnode-linker=hoisted\nfetch-retri
 
 RUN pnpm install --frozen-lockfile 2>/dev/null || pnpm install --no-frozen-lockfile
 
+# ── STAGE 2b: Production-only node_modules ────────────────
+FROM deps AS deps-prod
+
+RUN pnpm prune --prod
+
 # ── STAGE 3: Build API ────────────────────────────────────
 FROM deps AS build-api
 
@@ -75,7 +80,6 @@ RUN cd packages/artemis-frontend && pnpm build
 # ── STAGE 8: Production ──────────────────────────────────
 FROM base AS production
 
-# PostgreSQL
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gnupg lsb-release \
     && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
@@ -87,53 +91,56 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends postgresql-16 postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
-# Redis (from apt, no need for separate install)
-
-# User & directories
 RUN mkdir -p /var/lib/postgresql/data /var/run/postgresql /var/log/postgresql \
     && chown -R postgres:postgres /var/lib/postgresql /var/run/postgresql /var/log/postgresql \
     && mkdir -p /app/data/minio /var/log \
     && npm install -g serve
 
-# ── Copy built artifacts ──────────────────────────────────
+# ── Production node_modules (no devDeps) ──────────────────
+COPY --from=deps-prod /app/node_modules /app/node_modules
+COPY --from=deps-prod /app/packages/cms/node_modules /app/packages/cms/node_modules
+COPY --from=deps-prod /app/packages/cms/package.json /app/packages/cms/package.json
 
-# Root hoisted node_modules (shamefully-hoist=true)
-COPY --from=deps /app/node_modules /app/node_modules
-
-# Custom API
+# ── Custom API (built only) ───────────────────────────────
 COPY --from=build-api /app/packages/api/dist /app/packages/api/dist
-COPY --from=build-api /app/packages/api/node_modules /app/packages/api/node_modules
 COPY --from=build-api /app/packages/api/package.json /app/packages/api/package.json
+COPY packages/api/src/db/schema.ts /app/packages/api/src/db/schema.ts
 
-# Strapi CMS
+# ── Strapi CMS (built + runtime source) ──────────────────
 COPY --from=build-cms /app/packages/cms/.strapi /app/packages/cms/.strapi
-COPY --from=build-cms /app/packages/cms/node_modules /app/packages/cms/node_modules
-COPY --from=build-cms /app/packages/cms/package.json /app/packages/cms/package.json
 COPY --from=build-cms /app/packages/cms/config /app/packages/cms/config
 COPY --from=build-cms /app/packages/cms/src/api /app/packages/cms/src/api
 COPY --from=build-cms /app/packages/cms/src/components /app/packages/cms/src/components
 
-# Web Frontend (standalone)
+# ── Web Frontend (source + standalone — rebuildable) ──────
 COPY --from=build-web /app/packages/web/.next/standalone /app/packages/web
 COPY --from=build-web /app/packages/web/.next/static /app/packages/web/.next/static
 COPY --from=build-web /app/packages/web/public /app/packages/web/public
+COPY --from=build-web /app/packages/web/.next/BUILD_ID /app/packages/web/.next/BUILD_ID
+# Source files for potential rebuild
+COPY --from=build-web /app/packages/web/src /app/packages/web/src
+COPY --from=build-web /app/packages/web/next.config.ts /app/packages/web/next.config.ts
+COPY --from=build-web /app/packages/web/tsconfig.json /app/packages/web/tsconfig.json
+COPY --from=build-web /app/packages/web/tailwind.config.js /app/packages/web/tailwind.config.js
+COPY --from=build-web /app/packages/web/postcss.config.js /app/packages/web/postcss.config.js
+COPY --from=build-web /app/packages/web/package.json /app/packages/web/package.json
+COPY --from=deps-prod /app/packages/web/node_modules /app/packages/web/node_modules
 
-# Admin Panel
+# ── Admin Panel (built only) ──────────────────────────────
 COPY --from=build-admin /app/packages/admin/build /app/packages/admin/dist
+COPY --from=build-admin /app/packages/admin/package.json /app/packages/admin/package.json
 
-# Artemis Frontend
+# ── Artemis Frontend (built only) ─────────────────────────
 COPY --from=build-artemis-frontend /app/packages/artemis-frontend/dist /app/packages/artemis-frontend/dist
+COPY --from=build-artemis-frontend /app/packages/artemis-frontend/package.json /app/packages/artemis-frontend/package.json
 
-# Artemis API (runtime TS via tsx)
-COPY --from=deps /app/packages/artemis-api/node_modules /app/packages/artemis-api/node_modules
+# ── Artemis API (runtime TS via tsx — needs source) ───────
+COPY --from=deps-prod /app/packages/artemis-api/node_modules /app/packages/artemis-api/node_modules
 COPY packages/artemis-api/src/ /app/packages/artemis-api/src/
 COPY packages/artemis-api/package.json /app/packages/artemis-api/package.json
 COPY packages/artemis-api/tsconfig.json /app/packages/artemis-api/tsconfig.json
 
-# DB schema
-COPY packages/api/src/db/schema.ts /app/packages/api/src/db/schema.ts
-
-# Config & scripts
+# ── Config & scripts ──────────────────────────────────────
 COPY config/ /app/config/
 COPY scripts/ /app/scripts/
 COPY supervisord.conf /etc/supervisord.conf
