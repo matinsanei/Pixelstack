@@ -38,7 +38,29 @@ RUN pnpm install --frozen-lockfile 2>/dev/null || pnpm install --no-frozen-lockf
 # ── STAGE 2b: Production-only node_modules ────────────────
 FROM deps AS deps-prod
 
-RUN pnpm prune --prod
+RUN pnpm prune --prod \
+    && rm -rf \
+        node_modules/.cache \
+        node_modules/@swc/core \
+        node_modules/typescript \
+        node_modules/vite \
+        node_modules/esbuild \
+        node_modules/drizzle-kit \
+        node_modules/tsx \
+        node_modules/@types \
+        node_modules/tsc-alias \
+        node_modules/rimraf \
+        node_modules/@parcel/watcher \
+        node_modules/tailwindcss \
+        node_modules/autoprefixer \
+        node_modules/postcss \
+        node_modules/@next/bundle-analyzer \
+        packages/api/node_modules \
+        packages/web/node_modules \
+        packages/admin/node_modules \
+        packages/artemis-frontend/node_modules \
+        packages/artemis-api/node_modules \
+    && echo "Pruned node_modules:" && du -sh /app/node_modules
 
 # ── STAGE 3: Build API ────────────────────────────────────
 FROM deps AS build-api
