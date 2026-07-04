@@ -132,8 +132,8 @@ pluginsRouter.post('/parse', (req: Request, res: Response) => {
     success: true,
     data: {
       name: nameMatch?.[1] || 'AnonymousComponent',
-      props: propsMatch ? propsMatch[1].split(',').map((p) => p.trim().split(':')[0].trim()) : [],
-      imports: importMatches.map((m) => {
+      props: propsMatch ? propsMatch[1].split(',').map((p: string) => p.trim().split(':')[0].trim()) : [],
+      imports: importMatches.map((m: string) => {
         const match = m.match(/from\s+['"]([^'"]+)['"]/);
         return match?.[1] || '';
       }),
