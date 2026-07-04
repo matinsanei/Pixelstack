@@ -25,5 +25,3 @@ __tests__
 coverage
 .github
 start.sh
-pnpm-lock.yaml
-packages/admin

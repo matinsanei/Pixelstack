@@ -127,9 +127,8 @@ COPY packages/artemis-api/src/ /app/packages/artemis-api/src/
 COPY packages/artemis-api/package.json /app/packages/artemis-api/package.json
 COPY packages/artemis-api/tsconfig.json /app/packages/artemis-api/tsconfig.json
 
-# DB schema & migrations
+# DB schema
 COPY packages/api/src/db/schema.ts /app/packages/api/src/db/schema.ts
-COPY packages/api/src/db/migrations /app/packages/api/src/db/migrations
 
 # Config & scripts
 COPY config/ /app/config/
