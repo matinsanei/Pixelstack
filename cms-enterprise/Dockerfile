@@ -31,7 +31,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     && pnpm config set fetch-retry-mintimeout 300000 \
     && pnpm config set fetch-retry-maxtimeout 300000 \
     && pnpm config set strict-ssl false \
-    && pnpm install --no-frozen-lockfile
+    && pnpm install --frozen-lockfile
 
 # ── Stage 2: Build ────────────────────────────────────────────────
 FROM node:22-slim AS builder
@@ -59,7 +59,7 @@ ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 # Install without NODE_ENV=production so pnpm resolves all dependencies correctly,
 # then build with NODE_ENV=production for optimized output.
 RUN echo "registry=${NPM_CONFIG_REGISTRY}" >> .npmrc \
- && pnpm install --no-frozen-lockfile
+ && pnpm install --frozen-lockfile
 ENV NODE_ENV=production
 RUN pnpm run build
 
