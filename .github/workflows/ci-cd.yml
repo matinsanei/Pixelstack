@@ -1,10 +1,18 @@
-name: 🚀 PixelStack CI/CD Pipeline
+name: PixelStack CI/CD
 
 on:
   push:
     branches: [Reddy-Production, main, develop, contrib/matinsanei-verify]
   pull_request:
     branches: [Reddy-Production, main, contrib/matinsanei-verify]
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: 'Push images to GHCR'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
 
 env:
   REGISTRY: ghcr.io
@@ -12,42 +20,30 @@ env:
   COMPOSE_DOCKER_CLI_BUILD: 1
   ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   # ═══════════════════════════════════════════════════════════
-  # 📊 Code Quality & Security Scan
+  # STAGE 1: Code Quality & Security
   # ═══════════════════════════════════════════════════════════
   code-quality:
-    name: 🔍 Code Quality & Security
+    name: "1 | Code Quality & Security"
     runs-on: ubuntu-latest
     permissions:
       security-events: write
       contents: read
     steps:
-      - name: 📥 Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # - name: 🔐 Run Security Scan
-      #   uses: aquasecurity/trivy-action@v0.22.0
-      #   with:
-      #     scan-type: 'fs'
-      #     scan-ref: '.'
-      #     format: 'sarif'
-      #     output: 'trivy-results.sarif'
-      #     severity: 'CRITICAL,HIGH'
-
-      # - name: 📤 Upload Security Results
-      #   uses: github/codeql-action/upload-sarif@v3
-      #   if: always()
-      #   with:
-      #     sarif_file: 'trivy-results.sarif'
-
   # ═══════════════════════════════════════════════════════════
-  # 🏗️ Build & Test Services
+  # STAGE 2: Build Enterprise Services
   # ═══════════════════════════════════════════════════════════
-  build-and-test:
-    name: 🏗️ Build & Test
+  build-enterprise:
+    name: "2 | Build Enterprise"
     runs-on: ubuntu-latest
     needs: code-quality
     permissions:
@@ -90,10 +86,9 @@ jobs:
             context: ./saleor-core
 
     steps:
-      - name: 📥 Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: 🐳 Set up Docker Buildx
+      - name: Set up Docker Buildx
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 3
@@ -103,14 +98,14 @@ jobs:
             docker buildx create --name builder --driver docker-container --use 2>/dev/null || docker buildx use builder
             docker buildx inspect --bootstrap
 
-      - name: 🔑 Login to GitHub Container Registry
+      - name: Login to GHCR
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 🏷️ Extract Metadata
+      - name: Extract Metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -121,7 +116,7 @@ jobs:
             type=sha,prefix={{branch}}-
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: 🔨 Build Docker Image
+      - name: Build Docker Image
         uses: docker/build-push-action@v5
         id: build
         continue-on-error: true
@@ -139,7 +134,7 @@ jobs:
             VCS_REF=${{ github.sha }}
             VERSION=${{ github.ref_name }}
 
-      - name: 🔨 Retry Build (on failure)
+      - name: Retry Build (on failure)
         if: steps.build.outcome == 'failure'
         uses: docker/build-push-action@v5
         with:
@@ -157,14 +152,112 @@ jobs:
             VERSION=${{ github.ref_name }}
 
   # ═══════════════════════════════════════════════════════════
-  # 🧪 Integration Tests
+  # STAGE 3: Build PixelStack Lite
+  # ═══════════════════════════════════════════════════════════
+  lint-lite:
+    name: "3a | Lite Lint & Type Check"
+    runs-on: ubuntu-latest
+    needs: build-enterprise
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+          cache-dependency-path: pixelstack-lite/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: pixelstack-lite
+        run: |
+          echo "registry=https://registry.npmjs.org/" > .npmrc
+          echo "auto-install-peers=false" >> .npmrc
+          echo "shamefully-hoist=true" >> .npmrc
+          echo "node-linker=hoisted" >> .npmrc
+          pnpm install --frozen-lockfile
+
+      - name: API type check
+        working-directory: pixelstack-lite/packages/api
+        run: pnpm type-check
+
+      - name: Artemis API build check
+        working-directory: pixelstack-lite/packages/artemis-api
+        run: pnpm build
+
+  build-lite:
+    name: "3b | Build Lite Docker Image"
+    runs-on: ubuntu-latest
+    needs: lint-lite
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+      image_digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/pixelstack-lite
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: ./pixelstack-lite
+          file: ./pixelstack-lite/Dockerfile
+          push: ${{ github.event_name != 'pull_request' && (github.event.inputs.push_image != 'false') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NPM_REGISTRY=https://registry.npmjs.org/
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+
+      - name: Image size report
+        if: steps.build.outputs.digest != ''
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ github.repository_owner }}/pixelstack-lite@${{ steps.build.outputs.digest }}"
+          echo "## Lite Docker Build" >> $GITHUB_STEP_SUMMARY
+          echo "- **Image**: \`${IMAGE}\`" >> $GITHUB_STEP_SUMMARY
+          INSPECT=$(docker buildx imagetools inspect --raw "$IMAGE" 2>/dev/null || echo "")
+          if [ -n "$INSPECT" ]; then
+            TOTAL=$(echo "$INSPECT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(sum(l.get('size',0) for l in d.get('layers',[]))//1024//1024)" 2>/dev/null || echo "")
+            LAYERS=$(echo "$INSPECT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('layers',[])))" 2>/dev/null || echo "")
+            [ -n "$TOTAL" ] && echo "- **Compressed Size**: ${TOTAL}MB" >> $GITHUB_STEP_SUMMARY
+            [ -n "$LAYERS" ] && echo "- **Layers**: $LAYERS" >> $GITHUB_STEP_SUMMARY
+          fi
+
+  # ═══════════════════════════════════════════════════════════
+  # STAGE 4: Integration Tests (Enterprise)
   # ═══════════════════════════════════════════════════════════
   integration-tests:
-    name: 🧪 Integration Tests
+    name: "4 | Integration Tests"
     runs-on: ubuntu-latest
-    needs: build-and-test
+    needs: build-enterprise
     if: github.event_name == 'push' && (github.ref == 'refs/heads/Reddy-Production' || github.ref == 'refs/heads/contrib/matinsanei-verify')
-    
+
     services:
       postgres:
         image: postgres:15-alpine
@@ -176,7 +269,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
       redis:
         image: redis:7-alpine
         options: >-
@@ -186,25 +278,24 @@ jobs:
           --health-retries 5
 
     steps:
-      - name: 📥 Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: � Enable pnpm
+      - name: Enable pnpm
         run: corepack enable pnpm
 
-      - name: 🔧 Setup Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'pnpm'
           cache-dependency-path: 'platform/pnpm-lock.yaml'
 
-      - name: 📚 Install Dependencies
+      - name: Install Dependencies
         run: |
           cd platform
           pnpm install --no-frozen-lockfile
 
-      - name: 🧪 Run Tests
+      - name: Run Tests
         run: |
           cd platform
           pnpm test --if-present
@@ -213,154 +304,85 @@ jobs:
           REDIS_URL: redis://redis:6379
 
   # ═══════════════════════════════════════════════════════════
-  # 🚀 Deploy to Production
+  # STAGE 5: Deploy Production
   # ═══════════════════════════════════════════════════════════
   deploy-production:
-    name: 🚀 Deploy to Production
+    name: "5 | Deploy Production"
     runs-on: ubuntu-latest
-    needs: [build-and-test, integration-tests]
+    needs: [build-enterprise, integration-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
     environment:
       name: production
       url: http://192.168.183.128
 
     steps:
-      - name: 📥 Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: 🔐 Setup SSH
+      - name: Setup SSH
         uses: webfactory/ssh-agent@v0.8.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: 📝 Add Server to Known Hosts
+      - name: Add Server to Known Hosts
         run: |
           mkdir -p ~/.ssh
           ssh-keyscan -H 192.168.183.128 >> ~/.ssh/known_hosts
 
-      - name: 🚀 Deploy via SSH
+      - name: Deploy via SSH
         run: |
           ssh ${{ secrets.SSH_USER }}@192.168.183.128 << 'ENDSSH'
             set -e
-            
-            echo "════════════════════════════════════════════════════"
-            echo "   🚀 PixelStack Production Deployment"
-            echo "════════════════════════════════════════════════════"
-            
-            # Navigate to project
             cd /home/matin/PixelStack
-            
-            # Pull latest changes
-            echo "📥 Pulling latest code..."
             git pull origin Reddy-Production
-            
-            # Stop services gracefully
-            echo "⏸️  Stopping services..."
             docker compose down --remove-orphans
-            
-            # Pull latest images
-            echo "📦 Pulling latest images..."
             docker compose pull
-            
-            # Rebuild changed services
-            echo "🔨 Building services..."
             docker compose build --parallel
-            
-            # Start services
-            echo "🚀 Starting services..."
             docker compose up -d
-            
-            # Health check
-            echo "🏥 Running health checks..."
             sleep 10
-            
-            # Check service status
-            echo "📊 Service Status:"
             docker compose ps
-            
-            # Cleanup old images
-            echo "🧹 Cleaning up..."
             docker image prune -f
-            
-            echo ""
-            echo "════════════════════════════════════════════════════"
-            echo "   ✅ Deployment Complete!"
-            echo "════════════════════════════════════════════════════"
           ENDSSH
 
-      - name: 🏥 Verify Deployment
+      - name: Verify Deployment
         run: |
-          echo "🔍 Verifying services..."
-          
-          # Check Nginx
-          if curl -f -s http://192.168.183.128 > /dev/null; then
-            echo "✅ Nginx is responding"
-          else
-            echo "❌ Nginx health check failed"
-            exit 1
-          fi
-          
-          # Check Saleor API
-          if curl -f -s http://192.168.183.128:8000/graphql/ > /dev/null; then
-            echo "✅ Saleor API is responding"
-          else
-            echo "⚠️  Saleor API health check warning"
-          fi
-          
-          echo "✅ All critical services verified!"
-
-      - name: 📢 Deployment Notification
-        if: always()
-        uses: 8398a7/action-slack@v3
-        with:
-          status: ${{ job.status }}
-          text: |
-            🚀 PixelStack Deployment ${{ job.status }}
-            📦 Commit: ${{ github.event.head_commit.message }}
-            👤 By: ${{ github.actor }}
-            🌐 URL: http://192.168.183.128
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          curl -f -s http://192.168.183.128 > /dev/null && echo "Nginx OK" || exit 1
+          curl -f -s http://192.168.183.128:8000/graphql/ > /dev/null && echo "Saleor OK" || echo "Saleor warning"
 
   # ═══════════════════════════════════════════════════════════
-  # 🔄 Rollback on Failure
+  # STAGE 6: Rollback on Failure
   # ═══════════════════════════════════════════════════════════
   rollback:
-    name: 🔄 Rollback on Failure
+    name: "6 | Rollback"
     runs-on: ubuntu-latest
     needs: deploy-production
     if: failure()
-    
+
     steps:
-      - name: 🔐 Setup SSH
+      - name: Setup SSH
         uses: webfactory/ssh-agent@v0.8.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: 🔄 Rollback Deployment
+      - name: Rollback Deployment
         run: |
           ssh ${{ secrets.SSH_USER }}@192.168.183.128 << 'ENDSSH'
             cd /home/matin/PixelStack
-            
-            echo "🔄 Rolling back to previous version..."
             git reset --hard HEAD~1
             docker compose down
             docker compose up -d
-            
-            echo "✅ Rollback complete!"
           ENDSSH
 
   # ═══════════════════════════════════════════════════════════
-  # 📊 Performance & Monitoring
+  # STAGE 7: Performance & Report
   # ═══════════════════════════════════════════════════════════
-  performance-check:
-    name: 📊 Performance Analysis
+  performance:
+    name: "7a | Performance Analysis"
     runs-on: ubuntu-latest
     needs: deploy-production
     if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
-    
+
     steps:
-      - name: 🌐 Lighthouse Performance Test
+      - name: Lighthouse Performance Test
         uses: treosh/lighthouse-ci-action@v10
         with:
           urls: |
@@ -369,30 +391,29 @@ jobs:
           uploadArtifacts: true
           temporaryPublicStorage: true
 
-      - name: 📈 Generate Performance Report
-        run: |
-          echo "📊 Performance metrics collected"
-          echo "View detailed reports in artifacts"
-
-  # ═══════════════════════════════════════════════════════════
-  # 🎉 Integration Success Notification
-  # ═══════════════════════════════════════════════════════════
-  notify-integration-success:
-    name: 🎉 Integration Success
+  report:
+    name: "7b | Pipeline Report"
     runs-on: ubuntu-latest
-    needs: integration-tests
-    if: success()
-    
+    needs: [code-quality, build-enterprise, lint-lite, build-lite]
+    if: always()
+
     steps:
-      - name: 🎊 Celebrate Integration Success
+      - name: Generate report
         run: |
-          echo "════════════════════════════════════════════════════"
-          echo "   🎉 PixelStack Integration Tests Passed!"
-          echo "════════════════════════════════════════════════════"
-          echo ""
-          echo "✅ Code quality checks passed"
-          echo "✅ Docker builds successful"
-          echo "✅ Integration tests completed"
-          echo ""
-          echo "🚀 Ready for deployment!"
-          echo "════════════════════════════════════════════════════"
+          echo "## Pipeline Report" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Stage Flow" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "1. Code Quality ──→ 2. Build Enterprise ──→ 3. Build Lite ──→ 4. Test ──→ 5. Deploy" >> $GITHUB_STEP_SUMMARY
+          echo "                      │                    │                  │         │" >> $GITHUB_STEP_SUMMARY
+          echo "                      ▼                    ▼                  ▼         ▼" >> $GITHUB_STEP_SUMMARY
+          echo "                    8 services          lint+build        tests   production" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Results" >> $GITHUB_STEP_SUMMARY
+          echo "| Stage | Job | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|-----|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| 1 | Code Quality | ${{ needs.code-quality.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 2 | Build Enterprise (8 services) | ${{ needs.build-enterprise.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 3a | Lite Lint & Type Check | ${{ needs.lint-lite.result == 'success' && '✅' || needs.lint-lite.result == 'skipped' && '⏭️' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 3b | Build Lite Docker Image | ${{ needs.build-lite.result == 'success' && '✅' || needs.build-lite.result == 'skipped' && '⏭️' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
