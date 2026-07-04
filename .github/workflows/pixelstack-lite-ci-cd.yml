@@ -51,7 +51,10 @@ jobs:
       - name: Install dependencies
         working-directory: pixelstack-lite
         run: |
+          echo "registry=https://registry.npmjs.org/" > .npmrc
           echo "auto-install-peers=false" >> .npmrc
+          echo "shamefully-hoist=true" >> .npmrc
+          echo "node-linker=hoisted" >> .npmrc
           pnpm install --frozen-lockfile
 
       - name: API type check
