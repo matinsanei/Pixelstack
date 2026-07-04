@@ -50,7 +50,9 @@ jobs:
 
       - name: Install dependencies
         working-directory: pixelstack-lite
-        run: pnpm install --frozen-lockfile
+        run: |
+          echo "auto-install-peers=false" >> .npmrc
+          pnpm install --frozen-lockfile
 
       - name: API type check
         working-directory: pixelstack-lite/packages/api
