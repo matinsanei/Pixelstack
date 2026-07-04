@@ -68,7 +68,7 @@ pluginsRouter.get('/logic', (_req: Request, res: Response) => {
 
 pluginsRouter.get('/logic/:pluginId', (req: Request, res: Response) => {
   const plugin = pluginRegistry.get(req.params.pluginId);
-  if (!plugin) return res.status(404).json({ error: 'Plugin not found' });
+  if (!plugin) { res.status(404).json({ error: 'Plugin not found' }); return; }
   res.json({ success: true, data: plugin });
 });
 
@@ -82,9 +82,9 @@ pluginsRouter.get('/categories', (_req: Request, res: Response) => {
 
 pluginsRouter.get('/search-live', (req: Request, res: Response) => {
   const q = ((req.query.q as string) || '').toLowerCase();
-  if (!q) return res.json({ success: true, data: [] });
+  if (!q) { res.json({ success: true, data: [] }); return; }
   const results = Array.from(pluginRegistry.values()).filter(
-    (p) =>
+    (p: any) =>
       p.name?.toLowerCase().includes(q) ||
       p.description?.toLowerCase().includes(q) ||
       p.tags?.some((t: string) => t.toLowerCase().includes(q))
@@ -107,7 +107,7 @@ pluginsRouter.get('/watcher/status', (_req: Request, res: Response) => {
 
 pluginsRouter.get('/:pluginId', (req: Request, res: Response) => {
   const plugin = pluginRegistry.get(req.params.pluginId);
-  if (!plugin) return res.status(404).json({ error: 'Plugin not found' });
+  if (!plugin) { res.status(404).json({ error: 'Plugin not found' }); return; }
   res.json({ success: true, data: plugin });
 });
 
@@ -122,7 +122,7 @@ pluginsRouter.post('/bind', (req: Request, res: Response) => {
 
 pluginsRouter.post('/parse', (req: Request, res: Response) => {
   const { componentCode } = req.body;
-  if (!componentCode) return res.status(400).json({ error: 'componentCode is required' });
+  if (!componentCode) { res.status(400).json({ error: 'componentCode is required' }); return; }
 
   const nameMatch = componentCode.match(/(?:function|const|export default)\s+(\w+)/);
   const propsMatch = componentCode.match(/props\s*[:{]([^}]+)[}]/);
@@ -178,7 +178,7 @@ pluginsRouter.post('/upload', (req: Request, res: Response) => {
 
 pluginsRouter.delete('/:pluginId', (req: Request, res: Response) => {
   const plugin = pluginRegistry.get(req.params.pluginId);
-  if (!plugin) return res.status(404).json({ error: 'Plugin not found' });
+  if (!plugin) { res.status(404).json({ error: 'Plugin not found' }); return; }
   pluginRegistry.delete(req.params.pluginId);
   res.json({ success: true, data: { id: req.params.pluginId, deleted: true } });
 });
