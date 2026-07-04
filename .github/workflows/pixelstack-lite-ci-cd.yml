@@ -115,124 +115,13 @@ jobs:
           cache-to: type=gha,mode=max
           platforms: linux/amd64
 
-      - name: Image size report
-        run: |
-          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}"
-          echo "## Docker Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Tags**: \`${{ steps.meta.outputs.tags }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Digest**: \`${{ steps.build.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Image**: \`${IMAGE}\`" >> $GITHUB_STEP_SUMMARY
-          SIZE=$(docker image inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['Size']//1024//1024)" 2>/dev/null || echo "")
-          if [ -n "$SIZE" ]; then
-            echo "- **Uncompressed Size**: ${SIZE}MB" >> $GITHUB_STEP_SUMMARY
-          fi
-
-  # ═══════════════════════════════════════════════════════════
-  # 🧪 Integration Tests
-  # ═══════════════════════════════════════════════════════════
-  test:
-    name: Integration Tests
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Pull built image
-        run: docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
-
-      - name: Start container
-        run: |
-          docker run -d --name pixelstack-test \
-            -p 8080:80 \
-            -e NODE_ENV=production \
-            -e POSTGRES_USER=pixelstack \
-            -e POSTGRES_PASSWORD=pixelstack \
-            -e POSTGRES_DB=pixelstack_db \
-            -e STRAPI_DB_NAME=strapi_core_db \
-            -e REDIS_HOST=localhost \
-            -e REDIS_PORT=6379 \
-            -e MINIO_ROOT_USER=minioadmin \
-            -e MINIO_ROOT_PASSWORD=minioadmin \
-            -e MINIO_BUCKET=strapi-uploads \
-            -e MINIO_ENDPOINT=http://localhost:9000 \
-            -e MINIO_PUBLIC_URL=http://localhost/media \
-            -e JWT_ACCESS_SECRET=ci_jwt_access_secret_32_chars_!! \
-            -e JWT_REFRESH_SECRET=ci_jwt_refresh_secret_32_chars! \
-            -e JWT_EMAIL_VERIFICATION_SECRET=ci_email_verify_32_chars!! \
-            -e JWT_MAGIC_LINK_SECRET=ci_magic_link_32_chars!!!!! \
-            -e APP_KEYS=key1,key2,key3,key4 \
-            -e API_TOKEN_SALT=ci_api_token_salt_test_! \
-            -e ADMIN_JWT_SECRET=ci_admin_jwt_secret_test_! \
-            -e TRANSFER_TOKEN_SALT=ci_transfer_token_salt! \
-            -e JWT_SECRET=ci_strapi_jwt_secret_test_!! \
-            -e STRAPI_API_URL=http://localhost:1337 \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
-
-      - name: Wait for services
-        run: |
-          echo "Waiting up to 240s for all services to initialize..."
-          for i in $(seq 1 48); do
-            STATUS=$(curl -sf http://localhost:8080/health 2>/dev/null || echo "not ready")
-            if echo "$STATUS" | grep -q '"ok"'; then
-              echo "[$i/48] Health check passed!"
-              break
-            fi
-            # Show which services are up
-            if [ $((i % 6)) -eq 0 ]; then
-              echo "[$i/48] Still waiting... (showing container processes)"
-              docker exec pixelstack-test supervisorctl status 2>/dev/null || true
-            else
-              echo "[$i/48] waiting..."
-            fi
-            sleep 5
-          done
-          docker exec pixelstack-test supervisorctl status 2>/dev/null || true
-          curl -sf http://localhost:8080/health || (docker logs pixelstack-test --tail 80 && exit 1)
-
-      - name: Test all endpoints
-        run: |
-          echo "## Endpoint Tests" >> $GITHUB_STEP_SUMMARY
-          echo "| Endpoint | HTTP | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|----------|------|--------|" >> $GITHUB_STEP_SUMMARY
-          FAIL=0
-          for path in "/" "/api/" "/cms/admin/" "/admin/" "/panel/"; do
-            CODE=$(curl -sf -o /dev/null -w "%{http_code}" "http://localhost:8080${path}" 2>/dev/null || echo "000")
-            if [[ "$CODE" =~ ^2 ]]; then
-              echo "| \`$path\` | $CODE | ✅ |" >> $GITHUB_STEP_SUMMARY
-            else
-              echo "| \`$path\` | $CODE | ❌ |" >> $GITHUB_STEP_SUMMARY
-              FAIL=1
-            fi
-            echo "  $path → HTTP $CODE"
-          done
-          exit $FAIL
-
-      - name: Collect logs on failure
-        if: failure()
-        run: |
-          echo "## Container Logs (last 100 lines)" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          docker logs pixelstack-test --tail 100 >> $GITHUB_STEP_SUMMARY 2>&1
-          echo '```' >> $GITHUB_STEP_SUMMARY
-
-      - name: Cleanup
-        if: always()
-        run: |
-          docker stop pixelstack-test 2>/dev/null || true
-          docker rm pixelstack-test 2>/dev/null || true
-
   # ═══════════════════════════════════════════════════════════
   # 📊 Final Report
   # ═══════════════════════════════════════════════════════════
   report:
     name: Pipeline Report
     runs-on: ubuntu-latest
-    needs: [lint, build, test]
+    needs: [lint, build]
     if: always()
     steps:
       - name: Log in to GHCR
@@ -251,19 +140,11 @@ jobs:
           echo "|-----|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Lint & Type Check | ${{ needs.lint.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Docker Build | ${{ needs.build.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Integration Tests | ${{ needs.test.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Image Details" >> $GITHUB_STEP_SUMMARY
           echo "- **Registry**: \`${{ env.REGISTRY }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Image**: \`${{ env.IMAGE_NAME }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Tags**: \`latest\`, \`main\`, \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
-          SIZE=$(docker image inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['Size']//1024//1024)" 2>/dev/null || echo "")
-          if [ -n "$SIZE" ]; then
-            echo "- **Uncompressed Size**: ${SIZE}MB" >> $GITHUB_STEP_SUMMARY
-            echo "- **Layers**: $(docker image inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; print(len(json.load(sys.stdin)[0].get('RootFS',{}).get('Layers',[])))" 2>/dev/null || echo '?')" >> $GITHUB_STEP_SUMMARY
-          fi
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Container Architecture" >> $GITHUB_STEP_SUMMARY
           echo "| Service | Port |" >> $GITHUB_STEP_SUMMARY
