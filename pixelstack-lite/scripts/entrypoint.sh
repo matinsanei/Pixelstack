@@ -18,17 +18,21 @@ PG_DATA="/var/lib/postgresql/data"
 if [ ! -f "$PG_DATA/PG_VERSION" ]; then
     echo "Initializing PostgreSQL..."
     chown -R postgres:postgres "$PG_DATA"
-    su - postgres -c "/usr/lib/postgresql/16/bin/initdb -D $PG_DATA --encoding=UTF8"
+    su postgres -c "/usr/lib/postgresql/16/bin/initdb -D $PG_DATA --encoding=UTF8 --auth-local=trust --auth-host=trust"
+
+    # Copy our pg_hba.conf
+    cp /app/config/pg_hba.conf "$PG_DATA/pg_hba.conf"
+    chown postgres:postgres "$PG_DATA/pg_hba.conf"
 
     # Start PG temporarily for DB creation
-    su - postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA start -w -t 30"
+    su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA start -w -t 30"
 
     # Create databases
-    su - postgres -c "psql -c \"CREATE USER ${POSTGRES_USER:-pixelstack} WITH PASSWORD '${POSTGRES_PASSWORD:-pixelstack}' SUPERUSER;\""
-    su - postgres -c "psql -c \"CREATE DATABASE ${POSTGRES_DB:-pixelstack_db} OWNER ${POSTGRES_USER:-pixelstack};\""
-    su - postgres -c "psql -c \"CREATE DATABASE ${STRAPI_DB_NAME:-strapi_core_db} OWNER ${POSTGRES_USER:-pixelstack};\""
+    su postgres -c "psql -c \"CREATE USER ${POSTGRES_USER:-pixelstack} WITH PASSWORD '${POSTGRES_PASSWORD:-pixelstack}' SUPERUSER;\""
+    su postgres -c "psql -c \"CREATE DATABASE ${POSTGRES_DB:-pixelstack_db} OWNER ${POSTGRES_USER:-pixelstack};\""
+    su postgres -c "psql -c \"CREATE DATABASE ${STRAPI_DB_NAME:-strapi_core_db} OWNER ${POSTGRES_USER:-pixelstack};\""
 
-    su - postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA stop -w -t 30"
+    su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA stop -w -t 30"
 fi
 
 # Ensure correct ownership

@@ -97,6 +97,9 @@ RUN mkdir -p /var/lib/postgresql/data /var/run/postgresql /var/log/postgresql \
 
 # ── Copy built artifacts ──────────────────────────────────
 
+# Root hoisted node_modules (shamefully-hoist=true)
+COPY --from=deps /app/node_modules /app/node_modules
+
 # Custom API
 COPY --from=build-api /app/packages/api/dist /app/packages/api/dist
 COPY --from=build-api /app/packages/api/node_modules /app/packages/api/node_modules

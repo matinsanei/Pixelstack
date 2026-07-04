@@ -116,14 +116,16 @@ jobs:
           platforms: linux/amd64
 
       - name: Image size report
-        if: steps.build.outputs.digest != ''
         run: |
-          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}"
-          SIZE=$(docker manifest inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(sum(l['size'] for l in d.get('layers',[]))//1024//1024)" 2>/dev/null || echo "N/A")
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}"
           echo "## Docker Build Summary" >> $GITHUB_STEP_SUMMARY
           echo "- **Tags**: \`${{ steps.meta.outputs.tags }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Digest**: \`${{ steps.build.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Compressed Size**: ${SIZE}MB" >> $GITHUB_STEP_SUMMARY
+          echo "- **Image**: \`${IMAGE}\`" >> $GITHUB_STEP_SUMMARY
+          SIZE=$(docker image inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['Size']//1024//1024)" 2>/dev/null || echo "")
+          if [ -n "$SIZE" ]; then
+            echo "- **Uncompressed Size**: ${SIZE}MB" >> $GITHUB_STEP_SUMMARY
+          fi
 
   # ═══════════════════════════════════════════════════════════
   # 🧪 Integration Tests
@@ -250,11 +252,10 @@ jobs:
           echo "- **Tags**: \`latest\`, \`main\`, \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest"
-          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
-            LAYERS=$(docker manifest inspect "$IMAGE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('layers',[])))" 2>/dev/null || echo "?")
-            SIZE=$(docker manifest inspect "$IMAGE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(sum(l['size'] for l in d.get('layers',[]))//1024//1024)" 2>/dev/null || echo "?")
-            echo "- **Compressed Size**: ${SIZE}MB" >> $GITHUB_STEP_SUMMARY
-            echo "- **Layers**: ${LAYERS}" >> $GITHUB_STEP_SUMMARY
+          SIZE=$(docker image inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['Size']//1024//1024)" 2>/dev/null || echo "")
+          if [ -n "$SIZE" ]; then
+            echo "- **Uncompressed Size**: ${SIZE}MB" >> $GITHUB_STEP_SUMMARY
+            echo "- **Layers**: $(docker image inspect "$IMAGE" 2>/dev/null | python3 -c "import sys,json; print(len(json.load(sys.stdin)[0].get('RootFS',{}).get('Layers',[])))" 2>/dev/null || echo '?')" >> $GITHUB_STEP_SUMMARY
           fi
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Container Architecture" >> $GITHUB_STEP_SUMMARY
