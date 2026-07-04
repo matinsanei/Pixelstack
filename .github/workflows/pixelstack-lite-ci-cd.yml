@@ -115,6 +115,21 @@ jobs:
           cache-to: type=gha,mode=max
           platforms: linux/amd64
 
+      - name: Image size report
+        if: steps.build.outputs.digest != ''
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}"
+          echo "## Docker Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Image**: \`${IMAGE}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Digest**: \`${{ steps.build.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
+          INSPECT=$(docker buildx imagetools inspect "$IMAGE" 2>/dev/null || echo "")
+          if [ -n "$INSPECT" ]; then
+            SIZE=$(echo "$INSPECT" | grep -oP '\d+\.\d+\s*[GMTK]iB' | head -1 || echo "")
+            LAYERS=$(echo "$INSPECT" | grep -c 'MediaType' || echo "")
+            [ -n "$SIZE" ] && echo "- **Size**: $SIZE" >> $GITHUB_STEP_SUMMARY
+            [ "$LAYERS" -gt 0 ] 2>/dev/null && echo "- **Layers**: $LAYERS" >> $GITHUB_STEP_SUMMARY
+          fi
+
   # ═══════════════════════════════════════════════════════════
   # 📊 Final Report
   # ═══════════════════════════════════════════════════════════
