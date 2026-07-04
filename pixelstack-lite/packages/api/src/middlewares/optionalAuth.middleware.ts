@@ -1,0 +1,54 @@
+import { Request, Response, NextFunction } from 'express';
+import { randomUUID } from 'crypto';
+import * as tokenService from '../services/token.service.js';
+import { logger } from '../utils/logger.js';
+
+/**
+ * Tries to authenticate if a Bearer token is present.
+ * If missing/invalid, the request continues as guest — no error thrown.
+ * Always ensures req.guestId is set (from cookie or freshly generated).
+ */
+export const optionalAuthMiddleware = (req: Request, res: Response, next: NextFunction): void => {
+  try {
+    const authHeader = req.headers.authorization;
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1] ?? '';
+      const secrets = {
+        access: process.env.JWT_ACCESS_SECRET!,
+        refresh: process.env.JWT_REFRESH_SECRET!,
+      };
+
+      if (secrets.access && secrets.refresh) {
+        try {
+          const payload = tokenService.verifyToken(token, false, secrets as unknown as { access: string; refresh: string });
+          if (payload && payload.userId) {
+            req.user = payload;
+            logger.debug(`[OptionalAuth] Authenticated user: ${payload.userId}`);
+            return next();
+          }
+        } catch {
+          logger.warn('[OptionalAuth] Invalid token – proceeding as guest');
+        }
+      }
+    }
+
+    // Guest path: read or create guestSessionId cookie
+    let guestId = req.cookies?.guestSessionId as string | undefined;
+    if (!guestId) {
+      guestId = randomUUID();
+      res.cookie('guestSessionId', guestId, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+        maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      });
+    }
+    req.guestId = guestId;
+
+    next();
+  } catch (error) {
+    logger.warn('[OptionalAuth] Unexpected error – proceeding as guest');
+    next();
+  }
+};

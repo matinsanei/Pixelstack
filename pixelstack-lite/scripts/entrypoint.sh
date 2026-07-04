@@ -1,0 +1,48 @@
+#!/bin/bash
+set -e
+
+echo "=========================================="
+echo "     PixelStack Lite — Starting Up"
+echo "=========================================="
+
+# Load .env if present
+if [ -f /app/.env ]; then
+    set -a
+    source /app/.env
+    set +a
+    echo "Loaded .env"
+fi
+
+# Initialize PostgreSQL (first run)
+PG_DATA="/var/lib/postgresql/data"
+if [ ! -f "$PG_DATA/PG_VERSION" ]; then
+    echo "Initializing PostgreSQL..."
+    chown -R postgres:postgres "$PG_DATA"
+    su - postgres -c "/usr/lib/postgresql/16/bin/initdb -D $PG_DATA --encoding=UTF8"
+
+    # Start PG temporarily for DB creation
+    su - postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA start -w -t 30"
+
+    # Create databases
+    su - postgres -c "psql -c \"CREATE USER ${POSTGRES_USER:-pixelstack} WITH PASSWORD '${POSTGRES_PASSWORD:-pixelstack}' SUPERUSER;\""
+    su - postgres -c "psql -c \"CREATE DATABASE ${POSTGRES_DB:-pixelstack_db} OWNER ${POSTGRES_USER:-pixelstack};\""
+    su - postgres -c "psql -c \"CREATE DATABASE ${STRAPI_DB_NAME:-strapi_core_db} OWNER ${POSTGRES_USER:-pixelstack};\""
+
+    su - postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA stop -w -t 30"
+fi
+
+# Ensure correct ownership
+chown -R postgres:postgres "$PG_DATA"
+chown -R postgres:postgres /var/run/postgresql
+
+# Create MinIO data directory
+mkdir -p /app/data/minio
+
+# Create log files
+touch /var/log/supervisord.log /var/log/postgresql.log /var/log/redis.log \
+      /var/log/minio.log /var/log/custom-api.log /var/log/strapi.log \
+      /var/log/artemis-api.log /var/log/web-frontend.log /var/log/nginx.log \
+      /var/log/admin-panel.log /var/log/artemis-frontend.log
+
+echo "Starting all services..."
+exec /usr/bin/supervisord -c /etc/supervisord.conf

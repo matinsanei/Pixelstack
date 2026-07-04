@@ -1,0 +1,34 @@
+{
+  "name": "pixelstack-lite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PixelStack Lite - All-in-one single container DXP",
+  "scripts": {
+    "dev:api": "pnpm --filter @pixelstack/api dev",
+    "dev:web": "pnpm --filter @pixelstack/web dev",
+    "dev:cms": "pnpm --filter @pixelstack/cms develop",
+    "dev:artemis": "pnpm --filter @pixelstack/artemis dev:api",
+    "dev:admin": "pnpm --filter @pixelstack/admin dev",
+    "build": "pnpm --filter @pixelstack/api build && pnpm --filter @pixelstack/cms build && pnpm --filter @pixelstack/web build && pnpm --filter @pixelstack/admin build",
+    "build:api": "pnpm --filter @pixelstack/api build",
+    "build:cms": "pnpm --filter @pixelstack/cms build",
+    "build:web": "pnpm --filter @pixelstack/web build",
+    "build:admin": "pnpm --filter @pixelstack/admin build",
+    "build:artemis": "pnpm --filter @pixelstack/artemis build"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@parcel/watcher",
+      "@swc/core",
+      "better-sqlite3",
+      "core-js-pure",
+      "esbuild",
+      "sharp",
+      "unrs-resolver"
+    ]
+  }
+}

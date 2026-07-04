@@ -1,0 +1,558 @@
+/**
+ * Admin Panel API Service
+ * مدیریت تمام API calls به backend
+ */
+
+const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+
+// Log the API URL when the module is loaded
+console.log('🔧 Admin API Configuration:');
+console.log('   API_BASE_URL:', API_BASE_URL);
+console.log('   VITE_ADMIN_API_URL:', import.meta.env.VITE_ADMIN_API_URL);
+console.log('   Full API path example:', `${API_BASE_URL}/api/admin/sales/dashboard`);
+
+/**
+ * Build the full request URL from a relative endpoint path.
+ */
+function buildUrl(endpoint) {
+  const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
+  return `${API_BASE_URL}${fullEndpoint}`;
+}
+
+/**
+ * Generic API call handler with error handling
+ */
+async function apiCall(endpoint, options = {}) {
+  try {
+    const token = localStorage.getItem('pixelstack_admin_token');
+    const url = buildUrl(endpoint);
+    const response = await fetch(url, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...options.headers,
+      },
+      ...options,
+    });
+
+    // ✅ مدیریت 401 – هدایت به لاگین
+    if (response.status === 401) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    const data = await response.json();
+
+    // ✅ مدیریت 500 با پیام توکن منقضی – بک‌اند 401 نمی‌فرسته
+    if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    if (!response.ok) {
+      throw new Error(data.message || `API Error: ${response.status}`);
+    }
+
+    if (!data.success) {
+      throw new Error(data.message || 'API call failed');
+    }
+    return data.data;   // خروجی همیشه data.data است
+  } catch (error) {
+    console.error(`❌ API Call Failed [${endpoint}]:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Like apiCall but returns the full response body (useful when you need
+ * extra fields like `total` alongside `data`).
+ */
+async function apiCallFull(endpoint, options = {}) {
+  try {
+    const token = localStorage.getItem('pixelstack_admin_token');
+    const url = buildUrl(endpoint);
+
+    const response = await fetch(url, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { 'Authorization': `Bearer ${token}` }),
+        ...options.headers,
+      },
+      ...options,
+    });
+
+    if (response.status === 401) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    const data = await response.json();
+
+    if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
+      localStorage.removeItem('pixelstack_admin_token');
+      window.location.href = '/admin-panel/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    if (!response.ok) {
+      throw new Error(data.message || `API Error: ${response.status}`);
+    }
+
+    if (!data.success) {
+      throw new Error(data.message || 'API call failed');
+    }
+
+    return data;
+  } catch (error) {
+    console.error(`❌ API Call Failed [${endpoint}]:`, error);
+    throw error;
+  }
+}
+
+// ============================================
+// Sales Analytics APIs
+// ============================================
+
+export const salesApi = {
+  /**
+   * دریافت KPI های فروش
+   */
+  async getKPIs() {
+    return apiCall('/admin/sales/kpis');
+  },
+
+  /**
+   * دریافت داده‌های نمودار درآمد
+   */
+  async getRevenueData() {
+    return apiCall('/admin/sales/revenue');
+  },
+
+  /**
+   * دریافت داده‌های قیف فروش
+   */
+  async getSalesFunnel() {
+    return apiCall('/admin/sales/funnel');
+  },
+
+  /**
+   * دریافت محصولات برتر
+   * @param {number} limit - تعداد محصولات
+   */
+  async getTopProducts(limit = 5) {
+    return apiCall(`/admin/sales/top-products?limit=${limit}`);
+  },
+
+  /**
+   * دریافت عملکرد منطقه‌ای
+   */
+  async getRegionalPerformance() {
+    return apiCall('/admin/sales/regional');
+  },
+
+  /**
+   * دریافت کل داشبورد فروش (تمام داده‌ها یکجا)
+   */
+  async getDashboard() {
+    return apiCall('/admin/sales/dashboard');
+  },
+};
+
+// ============================================
+// Executive Overview APIs
+// ============================================
+
+export const executiveApi = {
+  /**
+   * دریافت KPI های مدیریتی
+   */
+  async getKPIs() {
+    return apiCall('/admin/executive/kpis');
+  },
+
+  /**
+   * دریافت معیارهای مقایسه‌ای
+   */
+  async getComparativeMetrics() {
+    return apiCall('/admin/executive/comparative');
+  },
+
+  /**
+   * دریافت هشدارهای عملکرد
+   * @param {string} type - نوع هشدار: 'all', 'critical', 'warning', 'info'
+   */
+  async getPerformanceAlerts(type = 'all') {
+    const query = type !== 'all' ? `?type=${type}` : '';
+    return apiCall(`/admin/executive/alerts${query}`);
+  },
+
+  /**
+   * دریافت تفکیک درآمد
+   */
+  async getRevenueBreakdown() {
+    return apiCall('/admin/executive/revenue-breakdown');
+  },
+
+  /**
+   * دریافت برترین عملکردها
+   */
+  async getTopPerformers() {
+    return apiCall('/admin/executive/top-performers');
+  },
+
+  /**
+   * دریافت کل داشبورد مدیریتی
+   */
+  async getDashboard() {
+    return apiCall('/admin/executive/dashboard');
+  },
+};
+
+// ============================================
+// Operations Center APIs
+// ============================================
+
+export const operationsApi = {
+  /**
+   * Get operational KPIs
+   */
+  async getKPIs() {
+    return apiCall('/admin/operations/kpis');
+  },
+
+  /**
+   * Get realtime orders
+   * @param {string} status - Status filter: 'all', 'pending', 'processing', 'completed'
+   */
+  async getRealtimeOrders(status = 'all') {
+    const query = status !== 'all' ? `?status=${status}` : '';
+    return apiCall(`/admin/operations/orders${query}`);
+  },
+
+  /**
+   * Get inventory alerts
+   */
+  async getInventoryAlerts() {
+    return apiCall('/admin/operations/inventory-alerts');
+  },
+
+  /**
+   * Get system health status
+   */
+  async getSystemHealth() {
+    return apiCall('/admin/operations/system-health');
+  },
+
+  /**
+   * Get performance metrics
+   */
+  async getPerformanceMetrics() {
+    return apiCall('/admin/operations/performance');
+  },
+
+  /**
+   * Get team activity
+   */
+  async getTeamActivity() {
+    return apiCall('/admin/operations/team-activity');
+  },
+
+  /**
+   * Get full operations dashboard
+   */
+  async getDashboard() {
+    return apiCall('/admin/operations/dashboard');
+  },
+};
+
+// ============================================
+// Customer Intelligence APIs
+// ============================================
+
+export const customerApi = {
+  /**
+   * دریافت بخش‌بندی مشتریان
+   */
+  async getSegments() {
+    return apiCall('/admin/customers/segments');
+  },
+
+  /**
+   * دریافت تحلیل کوهورت
+   */
+  async getCohortAnalysis() {
+    return apiCall('/admin/customers/cohort');
+  },
+
+  /**
+   * دریافت الگوهای رفتاری
+   */
+  async getBehaviorPatterns() {
+    return apiCall('/admin/customers/behavior');
+  },
+
+  /**
+   * دریافت ارزش طول عمر مشتری
+   */
+  async getLifetimeValue() {
+    return apiCall('/admin/customers/lifetime-value');
+  },
+
+  /**
+   * دریافت داده‌های ریزش مشتری
+   */
+  async getChurnData() {
+    return apiCall('/admin/customers/churn');
+  },
+
+  /**
+   * دریافت معیارهای تعامل
+   */
+  async getEngagementMetrics() {
+    return apiCall('/admin/customers/engagement');
+  },
+
+  /**
+   * دریافت کل داشبورد مشتری
+   */
+  async getDashboard() {
+    return apiCall('/admin/customers/dashboard');
+  },
+};
+
+// ============================================
+// Financial Performance APIs
+// ============================================
+
+export const financialApi = {
+  /**
+   * دریافت KPI های مالی
+   */
+  async getKPIs() {
+    return apiCall('/admin/financial/kpis');
+  },
+
+  /**
+   * دریافت داده‌های حاشیه سود
+   */
+  async getProfitMargin() {
+    return apiCall('/admin/financial/profit-margin');
+  },
+
+  /**
+   * دریافت جریان نقدی
+   */
+  async getCashFlow() {
+    return apiCall('/admin/financial/cash-flow');
+  },
+
+  /**
+   * دریافت تفکیک هزینه‌ها
+   */
+  async getExpenseBreakdown() {
+    return apiCall('/admin/financial/expenses');
+  },
+
+  /**
+   * دریافت جریان‌های درآمد
+   */
+  async getRevenueStreams() {
+    return apiCall('/admin/financial/revenue-streams');
+  },
+
+  /**
+   * دریافت نسبت‌های مالی
+   */
+  async getFinancialRatios() {
+    return apiCall('/admin/financial/ratios');
+  },
+
+  /**
+   * دریافت کل داشبورد مالی
+   */
+  async getDashboard() {
+    return apiCall('/admin/financial/dashboard');
+  },
+};
+
+// ============================================
+// Product Management APIs
+// ============================================
+
+export const productApi = {
+  /**
+   * دریافت لیست محصولات
+   */
+  async getProducts(params = {}) {
+    const queryString = new URLSearchParams(params).toString();
+    return apiCall(`/admin/products?${queryString}`);
+  },
+
+  /**
+   * دریافت محصول بر اساس ID
+   */
+  async getProduct(id) {
+    return apiCall(`/admin/products/${id}`);
+  },
+
+  /**
+   * ایجاد محصول جدید
+   */
+  async createProduct(productData) {
+    return apiCall('/admin/products', {
+      method: 'POST',
+      body: JSON.stringify(productData),
+    });
+  },
+
+  /**
+   * بروزرسانی محصول
+   */
+  async updateProduct(id, productData) {
+    return apiCall(`/admin/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(productData),
+    });
+  },
+
+  /**
+   * حذف محصول
+   */
+  async deleteProduct(id) {
+    return apiCall(`/admin/products/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /**
+   * دریافت دسته‌بندی‌های محصول
+   */
+  async getCategories() {
+    return apiCall('/admin/products/categories');
+  },
+
+  /**
+   * دریافت مجموعه‌های محصول
+   */
+  async getCollections() {
+    return apiCall('/admin/products/collections');
+  },
+};
+
+// ============================================
+// Utility Functions
+// ============================================
+
+/**
+ * دریافت همه داشبوردها به صورت موازی
+ */
+export async function getAllDashboards() {
+  try {
+    const [sales, executive, operations, customer, financial] = await Promise.all([
+      salesApi.getDashboard(),
+      executiveApi.getDashboard(),
+      operationsApi.getDashboard(),
+      customerApi.getDashboard(),
+      financialApi.getDashboard(),
+    ]);
+
+    return {
+      sales,
+      executive,
+      operations,
+      customer,
+      financial,
+    };
+  } catch (error) {
+    console.error('Failed to fetch all dashboards:', error);
+    throw error;
+  }
+}
+
+/**
+ * Health check برای API
+ */
+export async function checkApiHealth() {
+  try {
+    const response = await fetch(`${API_BASE_URL.replace('/api', '')}/health`);
+    return response.ok;
+  } catch (error) {
+    console.error('API health check failed:', error);
+    return false;
+  }
+}
+// ===========================
+// Review/Comment Management APIs (final – simple & unified)
+// ===========================
+
+export async function getPendingReviews() {
+  // فقط pending‌ها را از همان endpoint بگیر
+  return getAllReviews('pending');
+}
+
+export async function getAllReviews(status = 'all') {
+  const query = status !== 'all' ? `?status=${status}` : '';
+  // apiCall قبلاً response.data را برمی‌گرداند – اینجا هم همان را می‌خواهیم
+  return apiCall(`/reviews/admin${query}`, { method: 'GET' });
+}
+
+export async function updateReviewStatus(reviewId, status) {
+  return apiCall(`/reviews/admin/${reviewId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function deleteReview(reviewId) {
+  return apiCall(`/reviews/admin/${reviewId}`, { method: 'DELETE' });
+}
+// ===========================
+// Ticket Management APIs (Admin)
+// ===========================
+
+export const ticketApi = {
+  /**
+   * Get all tickets (admin view) — returns { data, total, limit, offset }
+   */
+  async getTickets(params = {}) {
+    const queryString = new URLSearchParams(params).toString();
+    return apiCallFull(`/admin/tickets?${queryString}`);
+  },
+
+  /**
+   * Get a single ticket by ID
+   */
+  async getTicket(id) {
+    return apiCall(`/admin/tickets/${id}`);
+  },
+
+  /**
+   * Update ticket (status, assignedTo, etc.)
+   */
+  async updateTicket(id, data) {
+    return apiCall(`/admin/tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Add a comment to a ticket
+   */
+  async addComment(id, content, isInternal = true) {
+    return apiCall(`/admin/tickets/${id}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ content, isInternal }),
+    });
+  },
+
+  /**
+   * Get comments for a ticket
+   */
+  async getComments(id) {
+    return apiCall(`/admin/tickets/${id}/comments`);
+  },
+};

@@ -1,0 +1,57 @@
+'use client';
+
+import React, { Suspense } from 'react';
+import { usePathname } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import FooterVisibility from '@/shared/system/FooterVisibility';
+
+const HeaderFallback = () => (
+  <div className="fixed inset-x-0 top-0 z-50 h-14 bg-white dark:bg-[#0c0c0e] border-b border-gray-200 dark:border-white/10" aria-hidden="true" />
+);
+
+const MainHeader = dynamic(() => import('@/shared/layout/Mainheader'), {
+  ssr: false,
+  loading: () => <HeaderFallback />,
+});
+
+const MobileFooter = dynamic(() => import('@/shared/layout/mobilefooter'), {
+  ssr: false,
+});
+
+export default function MainLayoutClient({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  const isDashboardPage = pathname?.startsWith('/dashboard');
+  const useStickyHeader = pathname !== '/';
+
+  return (
+    <>
+      {!isDashboardPage && (
+        <Suspense fallback={<HeaderFallback />}>
+          <MainHeader variant={useStickyHeader ? 'sticky' : 'dynamic'} />
+        </Suspense>
+      )}
+
+      {isDashboardPage && <div className="lg:hidden h-16" />}
+
+      {isDashboardPage && (
+        <div className="hidden lg:block">
+          <Suspense fallback={<HeaderFallback />}>
+            <MainHeader variant="sticky" />
+          </Suspense>
+        </div>
+      )}
+
+      <main className="bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
+        {children}
+      </main>
+
+      {!isDashboardPage && (
+        <>
+          <FooterVisibility />
+          <MobileFooter />
+        </>
+      )}
+    </>
+  );
+}

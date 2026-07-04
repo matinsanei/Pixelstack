@@ -1,0 +1,55 @@
+// src/types/cart.types.ts
+
+export type CartOwner =
+  | { type: 'user'; id: string }
+  | { type: 'guest'; id: string };
+
+export interface BaseCartItem {
+  variantId: string;
+  quantity: number;
+  addedAt?: string;
+  lineId?: string;
+}
+
+export interface EnrichedCartItem extends BaseCartItem {
+  product?: {
+    id: string;
+    name: string;
+    slug: string;
+    image?: string;
+    price: number;
+    currency: string;
+  } | null;
+}
+
+export interface SaleorCartLine {
+  variant?: {
+    id: string;
+    product: {
+      id: string;
+      name: string;
+      slug: string;
+      thumbnail?: { url: string };
+    };
+    pricing?: {
+      price?: {
+        gross?: {
+          amount: string;
+          currency: string;
+        };
+      };
+    };
+  };
+  quantity: number;
+  id: string;
+}
+
+export interface SaleorCart {
+  lines?: SaleorCartLine[];
+  checkoutId?: string;
+}
+
+export interface CheckoutResult {
+  checkoutId: string;
+  cart: any;
+}

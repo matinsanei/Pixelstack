@@ -1,0 +1,362 @@
+import type { NextConfig } from 'next';
+import path from 'path';
+import createNextIntlPlugin from 'next-intl/plugin';
+
+const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
+
+/** @type {import('next').NextConfig} */
+
+// ===========================================================================
+// NEXT.JS CONFIG - OPTIMIZED FOR 1M+ CONCURRENT USERS
+// ===========================================================================
+
+// Security Headers
+const securityHeaders = [
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+  { key: 'X-DNS-Prefetch-Control', value: 'on' },
+  { key: 'X-XSS-Protection', value: '1; mode=block' },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+  { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
+];
+
+// Content Security Policy
+const ContentSecurityPolicy = `
+  default-src 'self';
+  script-src 'self' 'unsafe-eval' 'unsafe-inline';
+  style-src 'self' 'unsafe-inline';
+  img-src 'self' data: blob: https://media.pixelstack.cloud https://api-saleor.pixelstack.cloud;
+  font-src 'self' data:;
+  connect-src 'self' https://api.pixelstack.cloud https://media.pixelstack.cloud http://api.pixelstack.cloud http://media.pixelstack.cloud;
+  frame-ancestors 'self';
+  base-uri 'self';
+  form-action 'self';
+`.replace(/\s{2,}/g, ' ').trim();
+
+interface ModularizeImportsConfig {
+  [packageName: string]: {
+    transform: string;
+  };
+}
+
+interface ServerActionsConfig {
+  allowedOrigins: string[];
+  bodySizeLimit: number;
+}
+
+interface ExperimentalConfig {
+  optimizePackageImports: string[];
+}
+
+interface HeaderConfig {
+  key: string;
+  value: string;
+}
+
+interface RouteHeaderConfig {
+  source: string;
+  headers: HeaderConfig[];
+}
+
+interface ImageRemotePattern {
+  protocol: 'http' | 'https';
+  hostname: string;
+  port?: string;
+  pathname: string;
+}
+
+interface ImagesConfig {
+  remotePatterns: ImageRemotePattern[];
+  deviceSizes: number[];
+  imageSizes: number[];
+  formats: ('image/avif' | 'image/webp')[];
+  minimumCacheTTL: number;
+  dangerouslyAllowSVG: boolean;
+  contentDispositionType: string;
+  contentSecurityPolicy: string;
+  unoptimized: boolean;
+}
+
+const nextConfig: NextConfig = {
+  // ===========================================================================
+  // ENVIRONMENT VARIABLES - INLINE AT BUILD TIME
+  // ===========================================================================
+  env: {
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost/api',
+    NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || 'http://localhost/media',
+    NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://localhost/cms',
+  },
+  
+  // ===========================================================================
+  // OUTPUT & BUILD
+  // ===========================================================================
+  output: 'standalone',
+  compress: true,
+  
+  // Power by header را حذف کن (امنیت)
+  poweredByHeader: false,
+  
+  // ===========================================================================
+  // OPTIMIZATION - WEBPACK CHUNK SPLITTING
+  // ===========================================================================
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.optimization = {
+        ...config.optimization,
+        splitChunks: {
+          chunks: 'all',
+          cacheGroups: {
+            default: false,
+            vendors: false,
+            // Vendor libs
+            vendor: {
+              filename: 'chunks/vendor-[hash].js',
+              test: /node_modules/,
+              priority: 10,
+              reuseExistingChunk: true,
+            },
+            // Shared code between chunks
+            common: {
+              minChunks: 2,
+              priority: 5,
+              reuseExistingChunk: true,
+            },
+          },
+        },
+      };
+    }
+    return config;
+  },
+
+  // ===========================================================================
+  // TURBOPACK CONFIG
+  // ===========================================================================
+  // In a pnpm monorepo, root must point to the workspace root (where pnpm-workspace.yaml is)
+  // platform/apps/web → platform/apps → platform (workspace root)
+  turbopack: {
+    root: path.resolve(process.cwd(), '../..'),
+  },
+
+  // ===========================================================================
+  // EXPERIMENTAL FEATURES
+  // ===========================================================================
+  experimental: {
+    // Server Actions (still experimental in Next.js 16)
+    serverActions: {
+      allowedOrigins: ['pixelstack.cloud', 'www.pixelstack.cloud', 'localhost:3000'],
+      bodySizeLimit: 2 * 1024 * 1024, // 2MB in bytes
+    },
+    
+    // Optimized Package Imports
+    // Each entry transforms barrel-file imports into direct file imports so
+    // only the used symbols are bundled — not the entire package.
+    // Critical for react-icons: without this every block that imports even one
+    // icon pulls in all ~700 icons from that sub-package into its own chunk.
+    optimizePackageImports: [
+      'lucide-react',
+      'date-fns',
+      'react-icons',
+      'embla-carousel-react',
+      'embla-carousel-autoplay',
+    ],
+  },
+  
+  // Allow dev access from local network IPs (suppresses cross-origin warning)
+  allowedDevOrigins: ['10.87.172.103'],
+
+  serverExternalPackages: ['@prisma/client'],
+  
+  typescript: {
+    ignoreBuildErrors: false, // در production باید false باشه
+  },
+
+  // ===========================================================================
+  // HEADERS - CACHING & SECURITY
+  // ===========================================================================
+  async headers(): Promise<RouteHeaderConfig[]> {
+    return [
+      // Security + CSP for all pages (without HSTS for development)
+      {
+        source: '/:path*',
+        headers: [
+          ...securityHeaders,
+          {
+            key: 'Content-Security-Policy',
+            value: ContentSecurityPolicy,
+          },
+        ],
+      },
+      
+      // Static Assets - Long Cache با versioning
+      {
+        source: '/_next/static/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      
+      // Images - Long Cache
+      {
+        source: '/(.*)\\.(ico|png|jpg|jpeg|gif|webp|avif|svg)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      
+      // Fonts - Long Cache
+      {
+        source: '/(.*)\\.(woff|woff2|ttf|eot|otf)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      
+      // Homepage - Short Cache با SWR
+      {
+        source: '/',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, s-maxage=60, stale-while-revalidate=300',
+          },
+          {
+            key: 'CDN-Cache-Control',
+            value: 'public, s-maxage=60',
+          },
+        ],
+      },
+      
+      // Product Pages - ISR با Stale-While-Revalidate
+      {
+        source: '/product/:slug*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, s-maxage=300, stale-while-revalidate=3600',
+          },
+          {
+            key: 'CDN-Cache-Control',
+            value: 'public, s-maxage=300, stale-while-revalidate=3600',
+          },
+          {
+            key: 'Vary',
+            value: 'Accept-Encoding',
+          },
+        ],
+      },
+      
+      // Category Pages
+      {
+        source: '/category/:slug*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, s-maxage=180, stale-while-revalidate=600',
+          },
+        ],
+      },
+      
+      // API Products - Medium Cache
+      {
+        source: '/api/products/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, s-maxage=180, stale-while-revalidate=600',
+          },
+          {
+            key: 'Vary',
+            value: 'Accept-Encoding',
+          },
+        ],
+      },
+      
+      // API Static Data
+      {
+        source: '/api/(layout|filters|recommendations)/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, s-maxage=300, stale-while-revalidate=1800',
+          },
+        ],
+      },
+      
+      // No Cache - Dynamic/Personal Data
+      {
+        source: '/api/(cart|auth|me|sessions|checkout)/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'private, no-cache, no-store, must-revalidate',
+          },
+          {
+            key: 'Pragma',
+            value: 'no-cache',
+          },
+          {
+            key: 'Expires',
+            value: '0',
+          },
+        ],
+      },
+    ];
+  },
+
+  // ===========================================================================
+  // IMAGE OPTIMIZATION
+  // ===========================================================================
+  images: {
+    remotePatterns: [
+      // Localhost (single container)
+      { protocol: 'http', hostname: 'localhost', pathname: '/**' },
+      // MinIO Media Server
+      { protocol: 'http', hostname: 'media.pixelstack.cloud', pathname: '/**' },
+      // API Domain
+      { protocol: 'http', hostname: 'api.pixelstack.cloud', pathname: '/**' },
+      { protocol: 'https', hostname: 'api.pixelstack.cloud', pathname: '/**' },
+      // CMS
+      { protocol: 'http', hostname: 'cms.pixelstack.cloud', pathname: '/uploads/**' },
+      // Unsplash - External Images
+      { protocol: 'https', hostname: 'images.unsplash.com', pathname: '/**' },
+    ],
+    
+    // Device Sizes برای Responsive Images
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
+    
+    // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
+    imageSizes: [32, 48, 64, 96, 128, 256, 384],
+    qualities: [60, 75, 85],
+    // فرمت‌های بهینه (WebP و AVIF)
+    formats: ['image/webp', 'image/avif'],
+    
+    // Cache TTL برای تصاویر optimize شده (4 ساعت - default در Next.js 16)
+    minimumCacheTTL: 14400,
+    
+    // SVG Support
+    dangerouslyAllowSVG: true,
+    contentDispositionType: 'attachment',
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+    
+    // Custom loader: returns src unchanged so the BROWSER fetches directly from
+    // media.pixelstack.cloud via Traefik — bypasses Next.js 16 SSRF private IP check.
+    // Strapi already generates large_/medium_/small_ variants, so no quality loss.
+    loaderFile: './src/lib/image-loader.ts',
+  },
+
+};
+
+export default withNextIntl(nextConfig);

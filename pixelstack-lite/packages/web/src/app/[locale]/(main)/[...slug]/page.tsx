@@ -1,0 +1,99 @@
+// src/app/(main)/[...slug]/page.tsx
+// PixelStack Enterprise – Dynamic Page Renderer with Artemis Integration
+// Production-ready, type-safe, and optimized for performance
+
+import ReactDOM from 'react-dom';
+import { notFound } from "next/navigation";
+import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
+import { logger } from "@/lib/logger";
+import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+import { extractHeroPreloadUrls } from "@/lib/hero-preload";
+
+const IS_SERVER = typeof window === "undefined";
+const API_BASE_URL = IS_SERVER
+  ? process.env.API_BASE_URL || "http://custom-api:3000"
+  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+
+// ------------------------------------------------------------------
+// Normalized layout fetching with robust error handling
+// ------------------------------------------------------------------
+async function fetchLayout(slug: string): Promise<any[] | null> {
+  const url = `${API_BASE_URL}/api/layout/${slug}`;
+
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} – ${response.statusText}`);
+    }
+
+    const data = await response.json();
+
+    // Normalize different API response shapes
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.data)) return data.data;
+    if (data && Array.isArray(data.layout)) return data.layout;
+    if (data && Array.isArray(data.blocks)) return data.blocks;
+
+    logger.warn(`Unexpected layout structure for slug: ${slug}`, {
+      type: typeof data,
+      keys: Object.keys(data ?? {}),
+    });
+    return [];
+  } catch (error) {
+    logger.error(`Layout fetch failed for slug: ${slug}`, error);
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------
+// Page component with typed params (Next.js 15+ Promise convention)
+// ------------------------------------------------------------------
+interface DynamicSlugPageProps {
+  params: Promise<{ slug: string[] }>;
+}
+
+export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) {
+  const { slug: slugArray } = await params;
+  const slug = slugArray.join("/");
+
+  // 1. Fetch raw layout from CMS
+  const rawLayout = await fetchLayout(slug);
+  if (!rawLayout || rawLayout.length === 0) {
+    notFound();
+  }
+
+  // 2. Enrich Artemis blocks (fetch component code + props)
+  let enrichedLayout = rawLayout;
+  try {
+    enrichedLayout = await enrichLayoutWithArtemisCode(rawLayout);
+  } catch (error) {
+    // Fallback: serve original layout without dynamic components
+    logger.error(`Artemis enrichment failed for slug: ${slug}`, error);
+  }
+
+  // 3. Preload hero image so browser starts downloading before JS executes
+  const heroUrls = extractHeroPreloadUrls(enrichedLayout);
+  if (heroUrls.desktop) {
+    const desktopUrl = new URL(heroUrls.desktop);
+    desktopUrl.searchParams.set('w', '1920');
+    desktopUrl.searchParams.set('q', '85');
+    ReactDOM.preload(desktopUrl.toString(), { as: 'image', fetchPriority: 'high' });
+
+    const mobileUrl = new URL(heroUrls.desktop);
+    mobileUrl.searchParams.set('w', '640');
+    mobileUrl.searchParams.set('q', '85');
+    ReactDOM.preload(mobileUrl.toString(), { as: 'image', fetchPriority: 'high' });
+  }
+
+  // 4. Render client-side dynamic page
+  return (
+    <main>
+      <DynamicPageClient initialLayout={enrichedLayout} />
+    </main>
+  );
+}

@@ -1,0 +1,263 @@
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===== BASE ===== */
+body {
+  margin: 0;
+  padding: 0;
+}
+
+* {
+  box-sizing: border-box;
+  line-height: normal;
+  margin: unset;
+  @apply border-border;
+}
+
+/* Shimmer skeleton */
+@keyframes shimmer {
+  0% { background-position: -500px 0; }
+  100% { background-position: 500px 0; }
+}
+
+.animate-shimmer {
+  background-size: 1000px 100%;
+  animation: shimmer 1.8s infinite linear;
+}
+
+/* Grid Pattern for Dashboard Background */
+.bg-grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+:root.dark .bg-grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+}
+
+/* ===== THEME VARIABLES ===== */
+@layer base {
+
+  :root {
+    --color-background: #FAFAFA;
+    --color-background-secondary: #F5F5F5;
+    --color-background-tertiary: #EEEEEE;
+    --color-surface: #FFFFFF;
+    --color-surface-secondary: #FEFEFE;
+    --color-text-primary: #1F2937;
+    --color-text-secondary: #6B7280;
+    --color-border: #E5E7EB;
+    --color-primary-50: #EFF6FF;
+    --color-primary-100: #DBEAFE;
+    --color-primary-700: #1D4ED8;
+    --color-error-600: #E84118;
+    --color-accent-50: #EFF6FF;
+    --color-accent-700: #1D4ED8;
+    --color-success-600: #2ECC71;
+  }
+
+  :root.dark {
+    --color-background: #111827;
+    --color-background-secondary: #1F2937;
+    --color-background-tertiary: #374151;
+    --color-surface: #1F2937;
+    --color-surface-secondary: #1F2937;
+    --color-text-primary: #F3F4F6;
+    --color-text-secondary: #D1D5DB;
+    --color-border: #4B5563;
+    --color-primary-50: #31315b;
+    --color-primary-100: #1d3369;
+    --color-primary-700: #60A5FA;
+    --color-error-600: #F87171;
+    --color-accent-50: #31315b;
+    --color-accent-700: #60A5FA;
+    --color-success-600: #4ade80;
+  }
+
+  body {
+    @apply bg-background text-text-primary transition-colors duration-300;
+    font-feature-settings: 'rlig' 1, 'calt' 1;
+    direction: ltr;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold leading-tight;
+  }
+
+  h1 { @apply text-2xl lg:text-3xl; }
+  h2 { @apply text-xl lg:text-2xl; }
+  h3 { @apply text-lg lg:text-xl; }
+  h4 { @apply text-base lg:text-lg; }
+  h5 { @apply text-sm lg:text-base; }
+  h6 { @apply text-xs lg:text-sm; }
+
+  p { @apply leading-relaxed; }
+
+  *:focus { @apply outline-none; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-background; }
+  ::-webkit-scrollbar-thumb { @apply bg-secondary-300 rounded-md; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-secondary-400; }
+
+  ::selection { @apply bg-primary-100 text-primary-900; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ===== COMPONENTS ===== */
+@layer components {
+  .skeleton {
+    @apply animate-shimmer bg-gradient-to-r from-gray-200 via-gray-300 to-gray-200 bg-[length:200%_100%];
+  }
+
+  .dark .skeleton {
+    @apply from-gray-700 via-gray-800 to-gray-700;
+  }
+}
+
+/* ===== UTILITIES ===== */
+@layer utilities {
+  .rtl { direction: rtl; }
+  .ltr { direction: ltr; }
+}
+
+/* ===== CARD REVEAL ===== */
+.card-hidden {
+  opacity: 0;
+  transform: translateY(20px) scale(0.95);
+  transition: opacity 0.3s ease-out, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* will-change حذف شد — روی 20+ کارت همزمان Layerize را 276ms می‌کند */
+}
+
+.card-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ===== SCROLLBARS ===== */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #DBEAFE #EFF6FF;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  background: #EFF6FF;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #DBEAFE;
+  border-radius: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #93C5FD;
+}
+
+.dark .custom-scrollbar {
+  scrollbar-color: #4B5563 #1F2937;
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar { background: #1F2937; }
+.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #4B5563; }
+.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6B7280; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+/* ===== TOUCH ===== */
+/* * { touch-action } حذف شد — روی همه DOM elements style recalc گران‌قیمتی ایجاد می‌کند */
+html, body {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input, textarea, [contenteditable] {
+  touch-action: auto;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+}
+
+button, a, [role="button"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
+
+/* ===== FIREFOX OPTIMIZATIONS ===== */
+@supports (-moz-appearance: none) {
+  * {
+    -moz-osx-font-smoothing: grayscale !important;
+    text-rendering: optimizeLegibility !important;
+  }
+
+  [class*="backdrop-blur"] {
+    background-color: rgba(255, 255, 255, 0.8);
+  }
+
+  .dark [class*="backdrop-blur"] {
+    background-color: rgba(31, 41, 55, 0.8);
+  }
+
+  .card-hidden, .card-visible {
+    transform: translateZ(0);
+  }
+
+  body { scroll-behavior: auto !important; }
+
+  img { image-rendering: -webkit-optimize-contrast; }
+
+  svg { shape-rendering: geometricPrecision; }
+}
+
+/* ===== GPU ACCELERATION ===== */
+.card-hidden, .card-visible {
+  transform: translateZ(0);
+}
+
+/* ===== FIREFOX GPU LAYER PROMOTION ===== */
+/* AI suggestion — force GPU layers on Firefox for carousels/sliders */
+@supports (-moz-appearance: none) {
+  .embla,
+  .embla__container,
+  .embla__slide {
+    transform: translateZ(0);
+    perspective: 1000px;
+  }
+}

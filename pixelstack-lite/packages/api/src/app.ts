@@ -1,0 +1,244 @@
+import express, { Express } from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import compression from "compression";
+import helmet from "helmet";
+import { logger } from "./utils/logger.js";
+import { errorHandler } from "./utils/errorHandler.js";
+import {
+  metricsMiddleware,
+  metricsHandler,
+} from "./services/metrics.service.js";
+import { adminAuthMiddleware } from "./middlewares/adminAuth.middleware.js";
+import { authMiddleware } from "./middlewares/auth.middleware.js";
+import {
+  generalRateLimit,
+  authRateLimit,
+  refreshRateLimit,
+  blockMiddleware,
+  searchRateLimit,
+  browsingRateLimit,
+} from "./middleware/rate-limiter.middleware.js";
+import { performanceMiddleware } from "./services/performance-monitor.service.js";
+
+// --- Core Routes ---
+import authRoutes from "./api/auth.routes.js";
+import sessionRoutes from "./api/session.routes.js";
+import userRoutes from "./api/user.routes.js";
+import layoutRoutes from "./api/layout.routes.js";
+import filterRoutes from "./api/filters.routes.js";
+import productRoutes from "./api/products.routes.js";
+import searchRoutes from "./api/search.routes.js";
+import reviewRoutes from "./api/review.routes.js";
+import recommendationRoutes from "./api/recommendations.routes.js";
+import blogRoutes from "./api/blog.routes.js";
+import cartRoutes from "./api/cartUnified.routes.js";
+import authConfirmRoutes from "./api/auth-confirm.routes.js";
+import analyticsRoutes from "./api/analytics.routes.js";
+import seoRoutes from "./api/seo.routes.js";
+import suggestionsRoutes from "./api/suggestions.routes.js";
+import productMetadataRoutes from "./api/productMetadata.routes.js";
+import webhookRoutes from "./api/webhook.routes.js";
+import dockerRoutes from "./api/docker.routes.js";
+import paymentRoutes from "./api/payment.routes.js";
+import bentoCategoriesRoutes from "./api/bento-categories.routes.js";
+
+// --- Module Routes ---
+import addressRoutes from "./modules/addresses/addresses.routes.js";
+import walletRoutes from "./modules/wallet/wallet.routes.js";
+import orderRoutes from "./modules/orders/orders.routes.js";
+import ticketRoutes from "./modules/tickets/tickets.routes.js";
+
+// --- Admin Routes ---
+import adminSalesRoutes from "./routes/admin/sales.routes.js";
+import adminExecutiveRoutes from "./routes/admin/executive.routes.js";
+import adminOperationsRoutes from "./routes/admin/operations.routes.js";
+import adminCustomerRoutes from "./routes/admin/customer.routes.js";
+import adminFinancialRoutes from "./routes/admin/financial.routes.js";
+import adminTicketsRoutes from "./routes/admin/tickets.routes.js";
+import adminPaymentsRoutes from "./routes/admin/payments.routes.js";
+
+// --- Monitoring Routes ---
+import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
+import healthRoutes from "./routes/health.routes.js";
+import metricsRoutes from "./routes/metrics.routes.js";
+import cachePurgeRoutes from "./api/cache-purge.routes.js";
+
+// --- Cache Monitoring Controller (mounted as router) ---
+import cacheMonitoringRouter from "./controllers/cache-monitoring.controller.js";
+
+import { startMetricsLogging } from "./services/cache-monitoring.service.js";
+
+const ALLOWED_ORIGINS = [
+  "http://pixelstack.cloud",
+  "http://www.pixelstack.cloud",
+  "https://pixelstack.cloud",
+  "https://www.pixelstack.cloud",
+  "http://admin.pixelstack.cloud",
+  "https://admin.pixelstack.cloud",
+  "http://artemis.pixelstack.cloud",
+  "https://artemis.pixelstack.cloud",
+  "http://localhost:3000",
+  "http://localhost:3001",
+  "http://localhost:4028",
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:3000",
+  "http://127.0.0.1:3001",
+  "http://127.0.0.1:4028",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  "http://192.168.183.128:3000",
+  "http://192.168.183.128:3001",
+  "http://192.168.183.128:4028",
+  "http://192.168.183.128:5173",
+  "http://192.168.183.128:5174",
+  "http://pixelstack.local:3000",
+  "http://pixelstack.local:3001",
+];
+
+export const createApp = (): Express => {
+  const app = express();
+
+  app.set("trust proxy", 1);
+
+  // 1. Security
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: process.env.NODE_ENV === "production" ? ALLOWED_ORIGINS : true,
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Requested-With",
+        "Accept",
+        "Origin",
+        "x-device-id",
+        "Cache-Control",
+        "Pragma",
+        "Expires",
+      ],
+      exposedHeaders: [
+        "X-Total-Count",
+        "X-Page-Count",
+        "X-Cache",
+        "X-Cache-Key",
+        "X-Response-Time",
+      ],
+      maxAge: 86400,
+    }),
+  );
+
+  // 2. Core Middlewares
+  app.use(compression({ level: 6 }));
+  app.use(cookieParser());
+  app.use(express.json({ limit: "10mb" }));
+
+  // 3. Observability (Prometheus HTTP metrics)
+  app.use(metricsMiddleware());
+  app.use(performanceMiddleware);
+  app.use((req, _res, next) => {
+    logger.info(`[HTTP] ${req.method} ${req.url}`);
+    next();
+  });
+
+  // 4. IP Block check (Redis-backed)
+  app.use(blockMiddleware());
+
+  // 5. Health probes — no auth, no rate limit (Kubernetes/load-balancer)
+  app.use("/health", healthRoutes);
+
+  // 6. Prometheus metrics scrape endpoint
+  app.get("/metrics", metricsHandler);
+
+  // 7. Extended metrics + performance (JSON, Prometheus)
+  // Protected: only internal / admin can scrape
+  app.use(
+    "/internal/metrics",
+    authMiddleware,
+    adminAuthMiddleware,
+    metricsRoutes,
+  );
+
+  // 8. Cache monitoring dashboard (admin-only)
+  app.use(
+    "/internal/cache",
+    authMiddleware,
+    adminAuthMiddleware,
+    cacheMonitoringRouter,
+  );
+
+  // 9. Main API router
+  const apiRouter = express.Router();
+
+  // Global rate limit on all /api routes
+  apiRouter.use(generalRateLimit.middleware());
+
+  // Auth (tighter limit on credential endpoints, separate limit on refresh)
+  apiRouter.use("/auth/refresh", refreshRateLimit.middleware());
+  apiRouter.use("/auth", authRateLimit.middleware(), authRoutes);
+  apiRouter.use("/auth/confirm", authConfirmRoutes);
+  apiRouter.use("/sessions", sessionRoutes);
+  apiRouter.use("/me", userRoutes);
+
+  // Public data routes (browsing-specific rate limit: 200 req/min)
+  apiRouter.use("/layout", browsingRateLimit.middleware(), layoutRoutes);
+  apiRouter.use("/filters", browsingRateLimit.middleware(), filterRoutes);
+  apiRouter.use("/products", browsingRateLimit.middleware(), productRoutes);
+  apiRouter.use("/search", searchRateLimit.middleware(), searchRoutes);
+  apiRouter.use("/reviews", reviewRoutes);
+  apiRouter.use("/recommendations", recommendationRoutes);
+  apiRouter.use("/blog", blogRoutes);
+  apiRouter.use("/seo", seoRoutes);
+  apiRouter.use("/suggestions", suggestionsRoutes);
+  apiRouter.use("/product-metadata", productMetadataRoutes);
+  apiRouter.use(
+    "/bento-categories",
+    browsingRateLimit.middleware(),
+    bentoCategoriesRoutes,
+  );
+  apiRouter.use("/webhooks", webhookRoutes);
+
+  // Authenticated user routes
+  apiRouter.use("/cart", cartRoutes);
+  apiRouter.use("/payments", paymentRoutes);
+  apiRouter.use("/analytics", analyticsRoutes);
+  apiRouter.use("/addresses", addressRoutes);
+  apiRouter.use("/wallet", walletRoutes);
+  apiRouter.use("/orders", orderRoutes);
+  apiRouter.use("/tickets", ticketRoutes);
+
+  // Internal ops (admin-gated)
+  apiRouter.use("/docker", authMiddleware, adminAuthMiddleware, dockerRoutes);
+  apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
+  apiRouter.use("/db", authMiddleware, adminAuthMiddleware, dbMonitoringRoutes);
+
+  // Admin dashboard sub-router
+  const adminRouter = express.Router();
+  adminRouter.use("/sales", adminSalesRoutes);
+  adminRouter.use("/executive", adminExecutiveRoutes);
+  adminRouter.use("/operations", adminOperationsRoutes);
+  adminRouter.use("/financial", adminFinancialRoutes);
+  adminRouter.use("/customers", adminCustomerRoutes);
+  adminRouter.use("/tickets", adminTicketsRoutes);
+  adminRouter.use("/payments", adminPaymentsRoutes);
+
+  apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
+
+  app.use("/api", apiRouter);
+  app.use("/", apiRouter); // legacy frontend compatibility
+
+  // 10. Error Handling
+  app.use((_req, res) => res.status(404).json({ error: "Endpoint Not Found" }));
+  app.use(errorHandler);
+
+  return app;
+};
+
+const app = createApp();
+
+startMetricsLogging(60_000);
+
+export default app;

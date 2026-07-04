@@ -1,0 +1,40 @@
+{
+  "kind": "collectionType",
+  "collectionName": "product_pages",
+  "info": {
+    "singularName": "product-page",
+    "pluralName": "product-pages",
+    "displayName": "Product Page"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "layout": {
+      "type": "dynamiczone",
+      "components": [
+        "blocks.promotional-banner",
+        "blocks.marquee",
+        "blocks.icon-grid",
+        "blocks.hero-grid",
+        "blocks.hero-carousel",
+        "blocks.artemis-block",
+        "blocks.brand-slider",
+        "blocks.card-showcase",
+        "mock-blocks.image-features",
+        "product-listing.searchbar",
+        "blocks.category-showcase",
+        "blocks.categories",
+        "blocks.card"
+      ]
+    },
+    "slug": {
+      "type": "uid",
+      "targetField": "title"
+    }
+  }
+}

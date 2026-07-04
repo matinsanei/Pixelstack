@@ -1,0 +1,38 @@
+{
+  "collectionName": "components_product_listing_searchbars",
+  "info": {
+    "displayName": "searchbar"
+  },
+  "options": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "backgroundClasses": {
+      "type": "string"
+    },
+    "showTitle": {
+      "type": "boolean"
+    },
+    "showSubtitle": {
+      "type": "boolean"
+    },
+    "initialQuery": {
+      "type": "text"
+    },
+    "banner": {
+      "type": "media",
+      "multiple": true,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    }
+  },
+  "config": {}
+}

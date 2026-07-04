@@ -1,0 +1,39 @@
+{
+  "nav": {
+    "dashboard": "داشبورد",
+    "docs": "مستندات",
+    "components": "کامپوننت‌ها",
+    "plugins": "پلاگین‌ها",
+    "settings": "تنظیمات"
+  },
+  "dashboard": {
+    "title": "داشبورد",
+    "subtitle": "وضعیت سیستم و سرویس‌ها",
+    "allServicesActive": "تمام سرویس‌ها فعال هستند",
+    "servicesDown": "مشکل در سرویس‌ها",
+    "cpu": "پردازنده",
+    "memory": "حافظه",
+    "latency": "تاخیر",
+    "uptime": "آپتایم",
+    "services": "سرویس‌ها",
+    "quickAccess": "دسترسی سریع",
+    "pluginManagement": "مدیریت پلاگین‌ها",
+    "pluginManagementDesc": "نصب و پیکربندی پلاگین‌ها",
+    "components": "کامپوننت‌ها",
+    "componentsDesc": "آرشیو کامپوننت‌ها",
+    "apiDocs": "مستندات API",
+    "apiDocsDesc": "راهنمای توسعه‌دهندگان",
+    "loading": "در حال بارگذاری...",
+    "connectionFailed": "اتصال به سرور برقرار نشد",
+    "retry": "تلاش مجدد"
+  },
+  "settings": {
+    "title": "تنظیمات",
+    "subtitle": "مدیریت حساب و تنظیمات پلتفرم"
+  },
+  "common": {
+    "online": "فعال",
+    "offline": "غیرفعال",
+    "active": "فعال"
+  }
+}

@@ -1,0 +1,171 @@
+  import fetch from 'node-fetch';
+  import { SALEOR_API_URL, SALEOR_ADMIN_AUTH_TOKEN } from '../config/index.js';
+  import { logger } from '../utils/logger.js';
+
+  /**
+   * یک تابع عمومی برای اجرای هر کوئری یا میوتیشن GraphQL در مقابل API Saleor.
+   * این تابع به صورت خودکار توکن احراز هویت ادمین را به درخواست‌ها اضافه می‌کند.
+   * @param {string} query - رشته کوئری GraphQL.
+   * @param {object} variables - متغیرهای کوئری GraphQL.
+   * @returns {Promise<object>} پاسخ JSON از API Saleor.
+   */
+  export const executeGraphQL = async (query, variables) => {
+    // چک می‌کنیم که توکن در متغیرهای محیطی تعریف شده باشد
+    if (!SALEOR_ADMIN_AUTH_TOKEN) {
+      logger.error('SALEOR_ADMIN_AUTH_TOKEN is not defined. The application cannot communicate with Saleor.');
+      throw new Error('Saleor admin token is not configured.');
+    }
+    
+    try {
+      const response = await fetch(SALEOR_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${SALEOR_ADMIN_AUTH_TOKEN}`,
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+
+      const jsonResponse = await response.json();
+
+      // اگر Saleor خطایی برگرداند، آن را در لاگ ثبت می‌کنیم
+      if (jsonResponse.errors) {
+        logger.error('Saleor API returned errors:', JSON.stringify(jsonResponse.errors, null, 2));
+      }
+
+      return jsonResponse;
+    } catch (error) {
+      logger.error('Failed to execute GraphQL query:', error);
+      throw new Error('Could not connect to the Saleor API.');
+    }
+  };
+
+  /**
+   * اطلاعات یک محصول را برای استفاده در ماژول سئو از Saleor واکشی می‌کند.
+   */
+  export const getProductByIdForSeo = async (productId) => {
+    try {
+      const response = await executeGraphQL(
+        `
+          query GetProductForSeo($id: ID!) {
+            product(id: $id) {
+              id
+              name
+              slug
+              description
+              seoDescription
+              thumbnail {
+                url
+              }
+              variants {
+                pricing {
+                  price {
+                    gross {
+                      amount
+                      currency
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `,
+        { id: productId }
+      );
+
+      if (!response.data || !response.data.product) {
+        return null;
+      }
+      
+      const product = response.data.product;
+      return {
+        id: product.id,
+        name: product.name,
+        slug: product.slug,
+        description: product.seoDescription || product.description,
+        imageUrl: product.thumbnail?.url,
+        price: product.variants?.[0]?.pricing?.price?.gross?.amount,
+        currency: product.variants?.[0]?.pricing?.price?.gross?.currency,
+      };
+
+    } catch (error) {
+      logger.error(`Error fetching product from Saleor: ${error.message}`);
+      throw new Error('Could not fetch product data from Saleor.');
+    }
+  };
+
+  /**
+   * اطلاعات یک مقاله را برای استفاده در ماژول سئو از Saleor واکشی می‌کند.
+   * این یک تابع placeholder برای آینده است تا خطای import برطرف شود.
+   */
+  export const getArticleBySlugForSeo = async (articleSlug) => {
+    try {
+      logger.info(`Fetching article with slug: ${articleSlug} for SEO...`);
+      // در آینده، کوئری GraphQL واقعی برای گرفتن اطلاعات مقاله در اینجا قرار می‌گیرد.
+      
+      // فعلاً یک نتیجه شبیه‌سازی شده برمی‌گردانیم.
+      return {
+          slug: articleSlug,
+          title: `مقاله نمونه: ${articleSlug}`,
+          imageUrl: '/images/fallback-article.jpg',
+          publishedAt: new Date().toISOString(),
+          author: 'تیم PixelStack'
+      };
+
+    } catch (error) {
+      logger.error(`Error fetching article from Saleor: ${error.message}`);
+      throw new Error('Could not fetch article data.');
+    }
+  };
+
+  // این توابع برای مدیریت کاربران مفید هستند و بهتر است باقی بمانند
+  const FIND_USER_BY_EMAIL_QUERY = `
+    query UserByEmail($email: String!) {
+      user(email: $email) { id email }
+    }
+  `;
+
+  export const saleorRegisterUser = async ({ email, channel, firstName, lastName }) => {
+      const randomPassword = `${Math.random().toString(36).slice(-8)}A1!`;
+      const registerResult = await executeGraphQL(
+        `mutation AccountRegister($input: AccountRegisterInput!) {
+          accountRegister(input: $input) {
+            errors: accountErrors { field, message, code }
+          }
+        }`,
+        { input: { email, password: randomPassword, channel, firstName, lastName } }
+      );
+    
+      if (registerResult.data?.accountRegister?.errors?.length > 0) {
+        throw new Error(registerResult.data.accountRegister.errors.map(e => e.message).join(', '));
+      }
+    
+      const findUserResult = await executeGraphQL(FIND_USER_BY_EMAIL_QUERY, { email });
+      const foundUser = findUserResult.data?.user;
+    
+      if (!foundUser?.id) {
+        throw new Error('Failed to create user in Saleor or retrieve their ID.');
+      }
+    
+      return { user: foundUser };
+  };
+
+  export const saleorUpdateUserMetadata = async (userId, metadata) => {
+      const result = await executeGraphQL(
+          `mutation UpdateMetadata($id: ID!, $input: [MetadataInput!]!) {
+              updateMetadata(id: $id, input: $input) {
+                  item { ... on User { id } }
+                  metadataErrors { field, message }
+              }
+          }`,
+          { id: userId, input: metadata }
+      );
+
+      const errors = result.data?.updateMetadata?.metadataErrors;
+      if (errors?.length > 0) {
+          logger.error('Saleor metadata update failed:', errors);
+          throw new Error(errors.map(e => e.message).join(', '));
+      }
+      logger.info(`Successfully updated metadata for user ${userId}`);
+      return true;
+  };

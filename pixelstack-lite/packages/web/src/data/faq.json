@@ -1,0 +1,230 @@
+{
+  "categories": [
+    {
+      "id": "all",
+      "name": "All",
+      "icon": "grid"
+    },
+    {
+      "id": "orders",
+      "name": "Orders",
+      "icon": "shopping-cart"
+    },
+    {
+      "id": "shipping",
+      "name": "Shipping",
+      "icon": "truck"
+    },
+    {
+      "id": "returns",
+      "name": "Returns",
+      "icon": "refresh"
+    },
+    {
+      "id": "support",
+      "name": "Support",
+      "icon": "headset"
+    },
+    {
+      "id": "account",
+      "name": "Account",
+      "icon": "user"
+    },
+    {
+      "id": "payment",
+      "name": "Payment",
+      "icon": "credit-card"
+    }
+  ],
+  "faqs": [
+    {
+      "id": "order-1",
+      "question": "How do I place an order?",
+      "answer": "To place an order, browse our catalog, add items to your cart, and proceed to checkout. You'll need to provide shipping information and payment details. Once confirmed, you'll receive an order confirmation email with tracking information.",
+      "category": "orders",
+      "tags": ["ordering", "checkout", "cart"]
+    },
+    {
+      "id": "order-2",
+      "question": "Can I modify my order after placing it?",
+      "answer": "Orders can be modified within 1 hour of placement. After that, the order enters our fulfillment process and cannot be changed. Contact our support team immediately if you need to make changes.",
+      "category": "orders",
+      "tags": ["modify", "change", "edit"]
+    },
+    {
+      "id": "order-3",
+      "question": "How do I cancel an order?",
+      "answer": "You can cancel your order from your account dashboard if it hasn't been shipped yet. Navigate to 'My Orders', select the order, and click 'Cancel Order'. If the order has already shipped, you'll need to initiate a return instead.",
+      "category": "orders",
+      "tags": ["cancel", "refund"]
+    },
+    {
+      "id": "order-4",
+      "question": "Do I need an account to place an order?",
+      "answer": "No, you can checkout as a guest. However, creating an account allows you to track orders, save addresses, view order history, and enjoy faster checkout on future purchases.",
+      "category": "orders",
+      "tags": ["account", "guest", "registration"]
+    },
+    {
+      "id": "order-5",
+      "question": "What payment methods do you accept?",
+      "answer": "We accept all major credit cards (Visa, Mastercard, American Express), PayPal, Apple Pay, Google Pay, and bank transfers for enterprise customers. All transactions are secured with industry-standard encryption.",
+      "category": "payment",
+      "tags": ["payment", "credit card", "paypal"]
+    },
+    {
+      "id": "shipping-1",
+      "question": "What are your shipping options?",
+      "answer": "We offer Standard Shipping (5-7 business days), Express Shipping (2-3 business days), and Overnight Shipping (next business day). Shipping costs are calculated based on weight, dimensions, and destination.",
+      "category": "shipping",
+      "tags": ["delivery", "shipping options"]
+    },
+    {
+      "id": "shipping-2",
+      "question": "Do you offer free shipping?",
+      "answer": "Yes! We offer free standard shipping on orders over $100 within the continental US. Express and overnight shipping are available at additional cost. International orders may have different thresholds.",
+      "category": "shipping",
+      "tags": ["free shipping", "threshold"]
+    },
+    {
+      "id": "shipping-3",
+      "question": "How can I track my order?",
+      "answer": "Once your order ships, you'll receive a tracking number via email. You can also track your order by logging into your account and viewing the order details. Real-time tracking updates are available through our carrier partners.",
+      "category": "shipping",
+      "tags": ["tracking", "status"]
+    },
+    {
+      "id": "shipping-4",
+      "question": "Do you ship internationally?",
+      "answer": "Yes, we ship to over 150 countries worldwide. International shipping times vary by destination (typically 7-21 business days). Customs duties and taxes are the responsibility of the recipient.",
+      "category": "shipping",
+      "tags": ["international", "worldwide"]
+    },
+    {
+      "id": "shipping-5",
+      "question": "What if my package is lost or damaged?",
+      "answer": "All shipments are insured. If your package is lost or arrives damaged, contact our support team within 48 hours with photos (for damage claims). We'll file a claim with the carrier and send a replacement or issue a refund.",
+      "category": "shipping",
+      "tags": ["lost", "damaged", "insurance"]
+    },
+    {
+      "id": "returns-1",
+      "question": "What is your return policy?",
+      "answer": "We offer a 30-day return policy for most items. Products must be unused, in original packaging, and in resalable condition. Some items like personalized products, perishables, and intimate items are non-returnable for hygiene reasons.",
+      "category": "returns",
+      "tags": ["return policy", "refund"]
+    },
+    {
+      "id": "returns-2",
+      "question": "How do I initiate a return?",
+      "answer": "Log into your account, go to 'My Orders', select the order, and click 'Return Items'. Choose the items you want to return, select a reason, and print the prepaid return label. Drop off the package at any authorized carrier location.",
+      "category": "returns",
+      "tags": ["return process", "label"]
+    },
+    {
+      "id": "returns-3",
+      "question": "Who pays for return shipping?",
+      "answer": "For defective or incorrect items, we provide a prepaid return label at no cost. For returns due to buyer's remorse or size/color changes, a $7.99 return shipping fee will be deducted from your refund.",
+      "category": "returns",
+      "tags": ["return shipping", "cost"]
+    },
+    {
+      "id": "returns-4",
+      "question": "When will I receive my refund?",
+      "answer": "Refunds are processed within 3-5 business days after we receive and inspect your return. The refund will be issued to your original payment method. Please allow 5-10 business days for the credit to appear on your statement.",
+      "category": "returns",
+      "tags": ["refund timeline", "processing"]
+    },
+    {
+      "id": "returns-5",
+      "question": "Can I exchange an item instead of returning it?",
+      "answer": "Yes! During the return process, you can select 'Exchange' and choose a different size, color, or variant. We'll ship the replacement as soon as we receive your return. Exchanges are subject to product availability.",
+      "category": "returns",
+      "tags": ["exchange", "swap"]
+    },
+    {
+      "id": "support-1",
+      "question": "How can I contact customer support?",
+      "answer": "Our support team is available 24/7 via live chat, email (support@pixelstack.cloud), or phone (1-800-PIXEL-STACK). For urgent issues, live chat provides the fastest response time (typically under 2 minutes).",
+      "category": "support",
+      "tags": ["contact", "help"]
+    },
+    {
+      "id": "support-2",
+      "question": "What are your business hours?",
+      "answer": "Our customer support operates 24/7/365. Phone support is available Monday-Friday 8AM-8PM EST, Saturday-Sunday 9AM-6PM EST. Live chat and email support are available around the clock.",
+      "category": "support",
+      "tags": ["hours", "availability"]
+    },
+    {
+      "id": "support-3",
+      "question": "Do you offer technical support for products?",
+      "answer": "Yes, we provide comprehensive technical support for all products we sell. Our technical specialists can help with setup, troubleshooting, and product usage. Extended support plans are available for enterprise customers.",
+      "category": "support",
+      "tags": ["technical", "troubleshooting"]
+    },
+    {
+      "id": "support-4",
+      "question": "How do I report a problem with my order?",
+      "answer": "Contact our support team immediately with your order number and a description of the issue. For damaged or defective items, please include photos. We'll work quickly to resolve the issue and ensure your satisfaction.",
+      "category": "support",
+      "tags": ["problem", "issue", "complaint"]
+    },
+    {
+      "id": "account-1",
+      "question": "How do I create an account?",
+      "answer": "Click 'Sign In' at the top of any page, then select 'Create Account'. You can register using your email, phone number, or sign up instantly with Google. Account creation takes less than 30 seconds.",
+      "category": "account",
+      "tags": ["registration", "signup"]
+    },
+    {
+      "id": "account-2",
+      "question": "I forgot my password. What should I do?",
+      "answer": "Click 'Sign In', then 'Forgot Password'. Enter your email or phone number, and we'll send you a verification code to reset your password. For security, password reset links expire after 1 hour.",
+      "category": "account",
+      "tags": ["password", "reset", "forgot"]
+    },
+    {
+      "id": "account-3",
+      "question": "How do I update my account information?",
+      "answer": "Log into your account and navigate to 'Account Settings'. You can update your email, phone number, shipping addresses, payment methods, and communication preferences. Changes are saved automatically.",
+      "category": "account",
+      "tags": ["update", "edit", "settings"]
+    },
+    {
+      "id": "account-4",
+      "question": "Can I delete my account?",
+      "answer": "Yes, you can delete your account from Account Settings > Privacy > Delete Account. This action is permanent and will remove all your data, order history, and saved information. Active orders must be completed or cancelled first.",
+      "category": "account",
+      "tags": ["delete", "remove", "privacy"]
+    },
+    {
+      "id": "payment-1",
+      "question": "Is my payment information secure?",
+      "answer": "Absolutely. We use industry-standard SSL encryption and are PCI DSS Level 1 certified. We never store your full credit card information on our servers. All payment processing is handled by certified payment processors.",
+      "category": "payment",
+      "tags": ["security", "encryption", "safe"]
+    },
+    {
+      "id": "payment-2",
+      "question": "Why was my payment declined?",
+      "answer": "Payment declines can occur due to insufficient funds, incorrect card details, expired cards, or fraud prevention measures. Contact your bank or try a different payment method. Our support team can help troubleshoot payment issues.",
+      "category": "payment",
+      "tags": ["declined", "failed", "error"]
+    },
+    {
+      "id": "payment-3",
+      "question": "Do you offer payment plans or financing?",
+      "answer": "Yes! We partner with Affirm and Klarna to offer flexible payment plans. Choose 'Pay in 4' for interest-free installments, or select longer terms with competitive rates. Approval is instant and based on a soft credit check.",
+      "category": "payment",
+      "tags": ["financing", "installments", "affirm"]
+    },
+    {
+      "id": "payment-4",
+      "question": "Can I use multiple payment methods for one order?",
+      "answer": "Currently, we support one payment method per order. However, you can use gift cards or store credit in combination with a primary payment method to split the total.",
+      "category": "payment",
+      "tags": ["multiple", "split", "combination"]
+    }
+  ]
+}

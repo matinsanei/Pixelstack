@@ -1,0 +1,39 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "docs": "Docs",
+    "components": "Components",
+    "plugins": "Plugins",
+    "settings": "Settings"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "System status & services",
+    "allServicesActive": "All services are operational",
+    "servicesDown": "Service issues detected",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "latency": "Latency",
+    "uptime": "Uptime",
+    "services": "Services",
+    "quickAccess": "Quick Access",
+    "pluginManagement": "Plugin Management",
+    "pluginManagementDesc": "Install & configure plugins",
+    "components": "Components",
+    "componentsDesc": "Component archive",
+    "apiDocs": "API Docs",
+    "apiDocsDesc": "Developer reference",
+    "loading": "Loading...",
+    "connectionFailed": "Could not connect to server",
+    "retry": "Retry"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your account and platform preferences"
+  },
+  "common": {
+    "online": "Online",
+    "offline": "Offline",
+    "active": "Active"
+  }
+}

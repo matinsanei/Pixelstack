@@ -1,0 +1,223 @@
+name: PixelStack Lite CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'pixelstack-lite/**'
+      - '.github/workflows/pixelstack-lite-ci-cd.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'pixelstack-lite/**'
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: 'Push image to GHCR'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/pixelstack-lite
+  DOCKER_BUILDKIT: 1
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # ═══════════════════════════════════════════════════════════
+  # 🔍 Lint & Type Check
+  # ═══════════════════════════════════════════════════════════
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+          cache-dependency-path: pixelstack-lite/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: pixelstack-lite
+        run: pnpm install --frozen-lockfile
+
+      - name: API type check
+        working-directory: pixelstack-lite/packages/api
+        run: pnpm type-check
+
+      - name: Artemis API build check
+        working-directory: pixelstack-lite/packages/artemis-api
+        run: pnpm build
+
+  # ═══════════════════════════════════════════════════════════
+  # 🐳 Build Docker Image
+  # ═══════════════════════════════════════════════════════════
+  build:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+    needs: lint
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+      image_digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: ./pixelstack-lite
+          file: ./pixelstack-lite/Dockerfile
+          push: ${{ github.event_name != 'pull_request' && (github.event.inputs.push_image != 'false') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NPM_REGISTRY=https://registry.npmjs.org/
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+
+      - name: Image size report
+        if: steps.build.outputs.digest != ''
+        run: |
+          echo "## Docker Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Tags**: \`${{ steps.meta.outputs.tags }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Digest**: \`${{ steps.build.outputs.digest }}\`" >> $GITHUB_STEP_SUMMARY
+
+  # ═══════════════════════════════════════════════════════════
+  # 🧪 Integration Tests
+  # ═══════════════════════════════════════════════════════════
+  test:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Pull built image
+        run: docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
+
+      - name: Start container
+        run: |
+          docker run -d --name pixelstack-test \
+            -p 8080:80 \
+            -e NODE_ENV=production \
+            -e POSTGRES_USER=pixelstack \
+            -e POSTGRES_PASSWORD=pixelstack \
+            -e POSTGRES_DB=pixelstack_db \
+            -e STRAPI_DB_NAME=strapi_core_db \
+            -e REDIS_HOST=localhost \
+            -e REDIS_PORT=6379 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=minioadmin \
+            -e MINIO_BUCKET=strapi-uploads \
+            -e MINIO_ENDPOINT=http://localhost:9000 \
+            -e MINIO_PUBLIC_URL=http://localhost/media \
+            -e JWT_ACCESS_SECRET=ci_jwt_access_secret_32_chars_!! \
+            -e JWT_REFRESH_SECRET=ci_jwt_refresh_secret_32_chars! \
+            -e JWT_EMAIL_VERIFICATION_SECRET=ci_email_verify_32_chars!! \
+            -e JWT_MAGIC_LINK_SECRET=ci_magic_link_32_chars!!!!! \
+            -e APP_KEYS=key1,key2,key3,key4 \
+            -e API_TOKEN_SALT=ci_api_token_salt_test_! \
+            -e ADMIN_JWT_SECRET=ci_admin_jwt_secret_test_! \
+            -e TRANSFER_TOKEN_SALT=ci_transfer_token_salt! \
+            -e JWT_SECRET=ci_strapi_jwt_secret_test_!! \
+            -e STRAPI_API_URL=http://localhost:1337 \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
+
+      - name: Wait for services
+        run: |
+          echo "Waiting up to 120s for all services to initialize..."
+          for i in $(seq 1 24); do
+            STATUS=$(curl -sf http://localhost:8080/health 2>/dev/null || echo "not ready")
+            echo "[$i/24] $STATUS"
+            if echo "$STATUS" | grep -q '"ok"'; then
+              echo "Health check passed!"
+              break
+            fi
+            sleep 5
+          done
+          curl -sf http://localhost:8080/health || (docker logs pixelstack-test --tail 80 && exit 1)
+
+      - name: Test all endpoints
+        run: |
+          echo "## Endpoint Tests" >> $GITHUB_STEP_SUMMARY
+          echo "| Endpoint | HTTP | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|----------|------|--------|" >> $GITHUB_STEP_SUMMARY
+          FAIL=0
+          for path in "/" "/api/" "/cms/admin/" "/admin/" "/panel/"; do
+            CODE=$(curl -sf -o /dev/null -w "%{http_code}" "http://localhost:8080${path}" 2>/dev/null || echo "000")
+            if [[ "$CODE" =~ ^2 ]]; then
+              echo "| \`$path\` | $CODE | ✅ |" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "| \`$path\` | $CODE | ❌ |" >> $GITHUB_STEP_SUMMARY
+              FAIL=1
+            fi
+            echo "  $path → HTTP $CODE"
+          done
+          exit $FAIL
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          echo "## Container Logs (last 100 lines)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          docker logs pixelstack-test --tail 100 >> $GITHUB_STEP_SUMMARY 2>&1
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker stop pixelstack-test 2>/dev/null || true
+          docker rm pixelstack-test 2>/dev/null || true
+
+  # ═══════════════════════════════════════════════════════════
+  # 📊 Final Report
+  # ═══════════════════════════════════════════════════════════
+  report:
+    name: Pipeline Report
+    runs-on: ubuntu-latest
+    needs: [lint, build, test]
+    if: always()
+    steps:
+      - name: Generate report
+        run: |
+          echo "## Pipeline Report" >> $GITHUB_STEP_SUMMARY
+          echo "| Job | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-----|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Lint & Type Check | ${{ needs.lint.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Docker Build | ${{ needs.build.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Integration Tests | ${{ needs.test.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Image**: \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest\`" >> $GITHUB_STEP_SUMMARY

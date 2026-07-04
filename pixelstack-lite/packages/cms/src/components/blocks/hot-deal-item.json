@@ -1,0 +1,21 @@
+{
+  "collectionName": "components_blocks_hot_deal_items",
+  "info": {
+    "displayName": "HotDealItem"
+  },
+  "options": {},
+  "attributes": {
+    "product": {
+      "type": "component",
+      "component": "blocks.product-reference",
+      "repeatable": true
+    },
+    "rank_text": {
+      "type": "string"
+    },
+    "deal_info": {
+      "type": "string"
+    }
+  },
+  "config": {}
+}
