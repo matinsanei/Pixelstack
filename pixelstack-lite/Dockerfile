@@ -98,7 +98,6 @@ RUN mkdir -p /var/lib/postgresql/data /var/run/postgresql /var/log/postgresql \
 
 # ── Production node_modules (no devDeps) ──────────────────
 COPY --from=deps-prod /app/node_modules /app/node_modules
-COPY --from=deps-prod /app/packages/cms/node_modules /app/packages/cms/node_modules
 COPY --from=deps-prod /app/packages/cms/package.json /app/packages/cms/package.json
 
 # ── Custom API (built only) ───────────────────────────────
@@ -124,7 +123,6 @@ COPY --from=build-web /app/packages/web/tsconfig.json /app/packages/web/tsconfig
 COPY --from=build-web /app/packages/web/tailwind.config.js /app/packages/web/tailwind.config.js
 COPY --from=build-web /app/packages/web/postcss.config.js /app/packages/web/postcss.config.js
 COPY --from=build-web /app/packages/web/package.json /app/packages/web/package.json
-COPY --from=deps-prod /app/packages/web/node_modules /app/packages/web/node_modules
 
 # ── Admin Panel (built only) ──────────────────────────────
 COPY --from=build-admin /app/packages/admin/build /app/packages/admin/dist
@@ -135,7 +133,6 @@ COPY --from=build-artemis-frontend /app/packages/artemis-frontend/dist /app/pack
 COPY --from=build-artemis-frontend /app/packages/artemis-frontend/package.json /app/packages/artemis-frontend/package.json
 
 # ── Artemis API (runtime TS via tsx — needs source) ───────
-COPY --from=deps-prod /app/packages/artemis-api/node_modules /app/packages/artemis-api/node_modules
 COPY packages/artemis-api/src/ /app/packages/artemis-api/src/
 COPY packages/artemis-api/package.json /app/packages/artemis-api/package.json
 COPY packages/artemis-api/tsconfig.json /app/packages/artemis-api/tsconfig.json
