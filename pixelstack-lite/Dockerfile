@@ -2,20 +2,34 @@
 # PixelStack Lite — All-in-One Single Container DXP
 # ============================================================
 
-# ── STAGE 1: Base ──────────────────────────────────────────
-FROM node:22-slim AS base
+# ── STAGE 1a: Runtime Base (no build tools) ───────────────
+FROM node:22-slim AS base-runtime
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 make g++ git curl ca-certificates gnupg lsb-release \
-    redis-server nginx supervisor bash libvips42 \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates gnupg lsb-release \
+    redis-server supervisor bash libvips42 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://dl.min.io/server/minio/release/linux-amd64/minio -o /usr/local/bin/minio \
-    && chmod +x /usr/local/bin/minio
+RUN curl -fsSL https://github.com/traefik/traefik/releases/download/v3.4.1/traefik_v3.4.1_linux_amd64.tar.gz \
+    | tar xz -C /usr/local/bin traefik
+
+COPY minio-bin /usr/local/bin/minio
+RUN chmod +x /usr/local/bin/minio
 
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 
 WORKDIR /app
+
+# ── STAGE 1b: Build Base (adds compilers for native modules) ─
+FROM base-runtime AS base
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    python3 make g++ git \
+    && rm -rf /var/lib/apt/lists/*
 
 # ── STAGE 2: Dependencies (cached) ────────────────────────
 FROM base AS deps
@@ -33,27 +47,27 @@ COPY packages/admin/package.json packages/admin/
 RUN printf 'registry=%s\nshamefully-hoist=true\nnode-linker=hoisted\nfetch-retries=5\nfetch-retry-mintimeout=60000\nfetch-retry-maxtimeout=120000\n' \
     "${NPM_REGISTRY}" > .npmrc
 
-RUN pnpm install --frozen-lockfile 2>/dev/null || pnpm install --no-frozen-lockfile
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+    pnpm config set store-dir /root/.local/share/pnpm/store \
+    && (pnpm install --frozen-lockfile 2>/dev/null || pnpm install --no-frozen-lockfile)
 
 # ── STAGE 2b: Production-only node_modules ────────────────
 FROM deps AS deps-prod
 
-RUN pnpm prune --prod \
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+    pnpm config set store-dir /root/.local/share/pnpm/store \
+    && pnpm prune --prod \
     && rm -rf \
         node_modules/.cache \
         node_modules/@swc/core \
-        node_modules/typescript \
         node_modules/vite \
-        node_modules/esbuild \
         node_modules/drizzle-kit \
-        node_modules/tsx \
         node_modules/@types \
         node_modules/tsc-alias \
         node_modules/rimraf \
         node_modules/@parcel/watcher \
         node_modules/tailwindcss \
         node_modules/autoprefixer \
-        node_modules/postcss \
         node_modules/@next/bundle-analyzer \
         packages/api/node_modules \
         packages/web/node_modules \
@@ -72,6 +86,8 @@ RUN cd packages/api && pnpm build
 FROM deps AS build-cms
 
 COPY packages/cms/ packages/cms/
+ENV NODE_ENV=production
+ENV STRAPI_ADMIN_BACKEND_URL=/
 RUN cd packages/cms && pnpm build
 
 # ── STAGE 5: Build Web Frontend ───────────────────────────
@@ -96,15 +112,18 @@ RUN cd packages/admin && pnpm build
 # ── STAGE 7: Build Artemis Frontend ───────────────────────
 FROM deps AS build-artemis-frontend
 
+ENV VITE_API_URL=https://artemis-api.pixelstack.cloud
+ENV VITE_CUSTOM_API_URL=https://api.pixelstack.cloud
+
 COPY packages/artemis-frontend/ packages/artemis-frontend/
 RUN cd packages/artemis-frontend && pnpm build
 
 # ── STAGE 8: Production ──────────────────────────────────
-FROM base AS production
+FROM base-runtime AS production
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gnupg lsb-release \
-    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
        | gpg --dearmor -o /usr/share/keyrings/pgdg.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] \
        http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
@@ -115,7 +134,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN mkdir -p /var/lib/postgresql/data /var/run/postgresql /var/log/postgresql \
     && chown -R postgres:postgres /var/lib/postgresql /var/run/postgresql /var/log/postgresql \
-    && mkdir -p /app/data/minio /var/log \
+    && mkdir -p /app/data/minio /var/log /app/packages/cms/public/uploads \
     && npm install -g serve
 
 # ── Production node_modules (no devDeps) ──────────────────
@@ -129,22 +148,25 @@ COPY packages/api/src/db/schema.ts /app/packages/api/src/db/schema.ts
 
 # ── Strapi CMS (built + runtime source) ──────────────────
 COPY --from=build-cms /app/packages/cms/.strapi /app/packages/cms/.strapi
+COPY --from=build-cms /app/packages/cms/build /app/packages/cms/build
 COPY --from=build-cms /app/packages/cms/config /app/packages/cms/config
 COPY --from=build-cms /app/packages/cms/src/api /app/packages/cms/src/api
 COPY --from=build-cms /app/packages/cms/src/components /app/packages/cms/src/components
+COPY --from=build-cms /app/packages/cms/src/index.js /app/packages/cms/src/index.js
+COPY --from=build-cms /app/packages/cms/src/database /app/packages/cms/src/database
+COPY --from=build-cms /app/packages/cms/favicon.png /app/packages/cms/favicon.png
 
-# ── Web Frontend (source + standalone — rebuildable) ──────
-COPY --from=build-web /app/packages/web/.next/standalone /app/packages/web
+# ── Patch Strapi admin panel JS for sort-undefined crash (Strapi 5.49.0 bug) ──
+COPY scripts/patch-strapi-admin.sh /tmp/patch-strapi-admin.sh
+RUN chmod +x /tmp/patch-strapi-admin.sh && /tmp/patch-strapi-admin.sh && rm /tmp/patch-strapi-admin.sh
+
+RUN mkdir -p /app/node_modules/.bin \
+    && ln -sf /app/node_modules/@strapi/strapi/bin/strapi.js /app/node_modules/.bin/strapi
+
+# ── Web Frontend (standalone — for monorepo paths) ───────
+COPY --from=build-web /app/packages/web/.next/standalone/packages/web/ /app/packages/web/
 COPY --from=build-web /app/packages/web/.next/static /app/packages/web/.next/static
 COPY --from=build-web /app/packages/web/public /app/packages/web/public
-COPY --from=build-web /app/packages/web/.next/BUILD_ID /app/packages/web/.next/BUILD_ID
-# Source files for potential rebuild
-COPY --from=build-web /app/packages/web/src /app/packages/web/src
-COPY --from=build-web /app/packages/web/next.config.ts /app/packages/web/next.config.ts
-COPY --from=build-web /app/packages/web/tsconfig.json /app/packages/web/tsconfig.json
-COPY --from=build-web /app/packages/web/tailwind.config.js /app/packages/web/tailwind.config.js
-COPY --from=build-web /app/packages/web/postcss.config.js /app/packages/web/postcss.config.js
-COPY --from=build-web /app/packages/web/package.json /app/packages/web/package.json
 
 # ── Admin Panel (built only) ──────────────────────────────
 COPY --from=build-admin /app/packages/admin/build /app/packages/admin/dist
@@ -163,6 +185,12 @@ COPY packages/artemis-api/tsconfig.json /app/packages/artemis-api/tsconfig.json
 COPY config/ /app/config/
 COPY scripts/ /app/scripts/
 COPY supervisord.conf /etc/supervisord.conf
+RUN mkdir -p /etc/traefik/certs && \
+    cp /app/config/traefik/traefik.yml /etc/traefik/traefik.yml && \
+    cp /app/config/traefik/dynamic.yml /etc/traefik/dynamic.yml && \
+    cp /app/config/traefik/certs/pixelstack.crt /etc/traefik/certs/pixelstack.crt && \
+    cp /app/config/traefik/certs/pixelstack.key /etc/traefik/certs/pixelstack.key && \
+    chmod 600 /etc/traefik/certs/pixelstack.key
 RUN chmod +x /app/scripts/*.sh
 
 COPY .env.example /app/.env.example
@@ -172,7 +200,7 @@ WORKDIR /app
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=5 \
     CMD curl -f http://localhost/health || exit 1
 
-EXPOSE 80
+EXPOSE 80 443
 
 VOLUME ["/var/lib/postgresql/data", "/app/data"]
 

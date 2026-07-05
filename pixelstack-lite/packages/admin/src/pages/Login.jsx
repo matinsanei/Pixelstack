@@ -42,7 +42,7 @@ const Login = () => {
         }
 
         localStorage.setItem('pixelstack_admin_token', json.accessToken);
-        window.location.replace('/admin-panel/');
+        window.location.replace('/');
       } else {
         setError(json.message || 'Authentication failed. Please check your credentials.');
       }

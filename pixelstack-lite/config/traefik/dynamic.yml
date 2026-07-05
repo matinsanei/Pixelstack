@@ -1,0 +1,114 @@
+# Traefik Dynamic Configuration — Subdomain Routing + TLS
+
+tls:
+  certificates:
+    - certFile: /etc/traefik/certs/pixelstack.crt
+      keyFile: /etc/traefik/certs/pixelstack.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /etc/traefik/certs/pixelstack.crt
+        keyFile: /etc/traefik/certs/pixelstack.key
+
+http:
+  middlewares:
+    cms-headers:
+      headers:
+        customRequestHeaders:
+          Host: cms.pixelstack.cloud
+          X-Forwarded-Proto: https
+          X-Forwarded-Host: cms.pixelstack.cloud
+
+    api-headers:
+      headers:
+        customRequestHeaders:
+          Host: api.pixelstack.cloud
+
+  routers:
+    admin-panel:
+      rule: "Host(`admin.pixelstack.cloud`) || Host(`admin.localhost`)"
+      service: admin-panel
+      entryPoints:
+        - websecure
+      tls: {}
+
+    cms:
+      rule: "Host(`cms.pixelstack.cloud`) || Host(`cms.localhost`)"
+      service: cms
+      entryPoints:
+        - websecure
+      tls: {}
+
+    custom-api:
+      rule: "Host(`api.pixelstack.cloud`) || Host(`api.localhost`)"
+      service: custom-api
+      entryPoints:
+        - websecure
+      tls: {}
+      middlewares:
+        - api-headers
+
+    artemis-frontend:
+      rule: "Host(`artemis.pixelstack.cloud`) || Host(`artemis.localhost`)"
+      service: artemis-frontend
+      entryPoints:
+        - websecure
+      tls: {}
+
+    artemis-api:
+      rule: "Host(`artemis-api.pixelstack.cloud`) || Host(`artemis-api.localhost`)"
+      service: artemis-api
+      entryPoints:
+        - websecure
+      tls: {}
+
+    media:
+      rule: "Host(`media.pixelstack.cloud`) || Host(`media.localhost`)"
+      service: media
+      entryPoints:
+        - websecure
+      tls: {}
+
+    web-frontend:
+      rule: "PathPrefix(`/`)"
+      service: web-frontend
+      entryPoints:
+        - websecure
+      tls: {}
+      priority: 1
+
+  services:
+    admin-panel:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:4028"
+
+    cms:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:1337"
+
+    custom-api:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:3000"
+
+    artemis-frontend:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:4029"
+
+    artemis-api:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:3100"
+
+    media:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:9000"
+
+    web-frontend:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:3001"

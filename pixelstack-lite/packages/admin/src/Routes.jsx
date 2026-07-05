@@ -46,7 +46,7 @@ const AdminDashboard = () => {
             <p className="text-neutral-500 text-sm">Platform configuration, tokens & account</p>
           </Link>
 
-          <a href="http://localhost:4029" target="_blank" rel="noopener noreferrer"
+          <a href="http://pixelstack.cloud" target="_blank" rel="noopener noreferrer"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Palette className="w-8 h-8 text-emerald-400 mb-4" />
@@ -64,7 +64,7 @@ const Routes = () => {
 
   return (
     <BrowserRouter
-      basename="/admin-panel"
+      basename="/"
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <ErrorBoundary>

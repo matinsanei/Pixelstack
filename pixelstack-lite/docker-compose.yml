@@ -6,15 +6,16 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=http://localhost/api
-        - NEXT_PUBLIC_STRAPI_API_URL=http://localhost/cms
-        - NEXT_PUBLIC_MEDIA_URL=http://localhost/media
-        - VITE_API_URL=http://localhost/api/graphql/
-        - VITE_ADMIN_API_URL=http://localhost/api
+        - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
+        - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
+        - NEXT_PUBLIC_MEDIA_URL=http://media.pixelstack.cloud
+        - VITE_API_URL=http://api.pixelstack.cloud/graphql/
+        - VITE_ADMIN_API_URL=http://admin.pixelstack.cloud
         - NPM_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
     container_name: pixelstack-lite
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - pixelstack-pgdata:/var/lib/postgresql/data
       - pixelstack-uploads:/app/data
@@ -30,7 +31,7 @@ services:
       - MINIO_ROOT_PASSWORD=minioadmin
       - MINIO_BUCKET=strapi-uploads
       - MINIO_ENDPOINT=http://localhost:9000
-      - MINIO_PUBLIC_URL=http://localhost/media
+      - MINIO_PUBLIC_URL=http://media.pixelstack.cloud
       - JWT_ACCESS_SECRET=change_me_jwt_access_secret_32_chars!!
       - JWT_REFRESH_SECRET=change_me_jwt_refresh_secret_32_chars!!
       - JWT_EMAIL_VERIFICATION_SECRET=change_me_email_verify_32_chars!!
