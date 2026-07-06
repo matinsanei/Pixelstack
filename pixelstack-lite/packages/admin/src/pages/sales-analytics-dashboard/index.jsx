@@ -313,7 +313,7 @@ const SalesAnalyticsDashboard = () => {
                         icon={getKPIcon(kpi.label)}
                         sparklineData={[]} // Empty for now, can be added later
                         benchmark={kpi.target}
-                        unit={kpi.unit === 'تومان' ? 'currency' : kpi.unit === '%' ? 'percentage' : ''}
+                        unit={kpi.unit === 'IRR' ? 'currency' : kpi.unit === '%' ? 'percentage' : ''}
                       />
                     ))}
                   </div>

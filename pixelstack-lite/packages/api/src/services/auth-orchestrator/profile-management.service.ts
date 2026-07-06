@@ -35,7 +35,7 @@ export async function completeUserProfile(
         firstName: username,
         isActive: true,
         isVerified: true,
-        updatedAt: new Date(),
+        updatedAt: new Date().toISOString(),
       })
       .where(eq(users.id, userId))
       .returning();

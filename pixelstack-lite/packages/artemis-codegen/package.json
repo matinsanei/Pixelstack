@@ -1,0 +1,36 @@
+{
+  "name": "artemis-codegen",
+  "version": "0.1.0",
+  "description": "Zero-runtime code generation from Artemis state to React/Next.js",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "require": "./src/index.ts",
+      "types": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "keywords": [
+    "codegen",
+    "ast",
+    "babel",
+    "react",
+    "nextjs"
+  ],
+  "dependencies": {
+    "@babel/generator": "^7.26.2",
+    "@babel/types": "^7.26.0",
+    "artemis-core": "workspace:*",
+    "lucide-react": "^0.484.0",
+    "prettier": "^3.4.2"
+  },
+  "devDependencies": {
+    "@types/babel__generator": "^7.6.8",
+    "typescript": "^5.3.3"
+  }
+}

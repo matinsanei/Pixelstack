@@ -49,45 +49,11 @@ export const handleLogin = async (req, res, next) => {
       throw err;
     }
 
-    // --- SUPERUSER INTERCEPTION ---
-    if (email === config.ADMIN_EMAIL && password === config.ADMIN_PASSWORD) {
-      logger.info("[Auth] Superuser/Admin login successful bypass.");
-
-      const tokenPayload = { userId: "superuser", roles: ["admin", "customer"] };
-      const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
-
-      // Create a mock session ID for token pairs so we don't have to hit DB
-      const mockSessionId = "super-admin-session-" + Date.now();
-      const { accessToken, refreshToken } = tokenService.issueTokenPair(tokenPayload, mockSessionId, jwtSecrets);
-
-      res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "lax",
-        domain: ".pixelstack.cloud",
-        path: "/",
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
-
-      // Set accessToken as httpOnly cookie for cross-app auth
-      res.cookie("accessToken", accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "lax",
-        domain: ".pixelstack.cloud",
-        path: "/",
-        maxAge: 15 * 60 * 1000, // 15 minutes
-      });
-
-      return res.status(200).json({ success: true, accessToken, isSuperuser: true });
-    }
-    // --- END SUPERUSER INTERCEPTION ---
-
     const user = await userService.loginWithEmailPassword(email, password);
     const sessionInfo = getSessionInfo(req);
     const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, deviceId, "password-email");
 
-    res.status(200).json({ success: true, accessToken });
+    res.status(200).json({ success: true, accessToken, role: user.role });
   } catch (error) {
     next(error);
   }

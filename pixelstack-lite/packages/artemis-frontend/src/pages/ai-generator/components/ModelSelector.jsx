@@ -4,7 +4,7 @@ import { Settings } from 'lucide-react'; // برای CurrentIcon fallback
 import { useModelSettings } from './model-selector/hooks/useModelSettings.js';
 import SettingsModal from './model-selector/components/SettingsModal.jsx';
 
-export default function ModelSelector({ selectedModel, setSelectedModel }) {
+export default function ModelSelector({ selectedModel, setSelectedModel, compact }) {
   const {
     showSettings,
     setShowSettings,
@@ -41,11 +41,19 @@ export default function ModelSelector({ selectedModel, setSelectedModel }) {
     <>
       <button
         onClick={openSettings}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 text-white/80 hover:bg-white/[0.06] transition-all text-sm"
+        className={`flex items-center gap-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/70 hover:bg-white/[0.08] transition-all shrink-0 ${
+          compact ? 'px-2 py-1.5 text-xs' : 'gap-2 px-3 py-1.5 text-sm'
+        }`}
       >
-        <CurrentIcon className="w-4 h-4 text-purple-400" />
-        <span className="max-w-[100px] truncate">{currentModelName}</span>
-        <Settings className="w-3.5 h-3.5 text-white/40" />
+        {compact ? (
+          <Settings className="w-4 h-4 text-white/50" />
+        ) : (
+          <>
+            <CurrentIcon className="w-4 h-4 text-white/50" />
+            <span className="max-w-[100px] truncate">{currentModelName}</span>
+            <Settings className="w-3.5 h-3.5 text-white/40" />
+          </>
+        )}
       </button>
 
       <SettingsModal

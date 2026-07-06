@@ -1,15 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { SettingsIcon, Palette, Server, Plug, Code2, Zap, Bell, Shield, ChevronDown } from 'lucide-react';
+import { Settings, Server, Plug, Code2, ChevronDown } from 'lucide-react';
 
 const TABS = [
-  { id: 'general', label: 'General', icon: SettingsIcon },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'general', label: 'General', icon: Settings },
   { id: 'api', label: 'API & Backend', icon: Server },
   { id: 'plugins', label: 'Plugins', icon: Plug },
   { id: 'editor', label: 'Code Editor', icon: Code2 },
-  { id: 'performance', label: 'Performance', icon: Zap },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'security', label: 'Security', icon: Shield },
 ];
 
 export default function SettingsSidebar({ activeTab, onTabChange }) {
@@ -47,8 +43,8 @@ export default function SettingsSidebar({ activeTab, onTabChange }) {
                 onClick={() => onTabChange(tab.id)}
                 className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-md transition-all text-sm font-medium ${
                   activeTab === tab.id
-                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                    : 'text-neutral-400 hover:text-white hover:bg-white/5 border border-transparent'
+                    ? 'bg-white/[0.06] text-white border border-white/[0.1]'
+                    : 'text-white/40 hover:text-white/70 hover:bg-white/[0.04] border border-transparent'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -65,7 +61,7 @@ export default function SettingsSidebar({ activeTab, onTabChange }) {
           onClick={() => setMobileOpen(!mobileOpen)}
           className="w-full flex items-center gap-3 px-4 py-3 bg-white/5 border border-white/10 rounded-md text-white transition-colors"
         >
-          <ActiveIcon className="w-5 h-5 text-indigo-400 flex-shrink-0" />
+          <ActiveIcon className="w-5 h-5 text-white/50 flex-shrink-0" />
           <span className="font-medium text-sm">{activeTabData?.label}</span>
           <ChevronDown className={`w-4 h-4 text-neutral-500 ml-auto transition-transform ${mobileOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -80,8 +76,8 @@ export default function SettingsSidebar({ activeTab, onTabChange }) {
                   onClick={() => handleSelect(tab.id)}
                   className={`w-full flex items-center gap-3 px-4 py-3.5 text-sm font-medium transition-colors ${
                     activeTab === tab.id
-                      ? 'bg-indigo-500/20 text-indigo-300'
-                      : 'text-neutral-400 active:bg-white/5'
+                      ? 'bg-white/[0.06] text-white'
+                      : 'text-white/40 active:bg-white/[0.04]'
                   }`}
                 >
                   <Icon className="w-5 h-5" />

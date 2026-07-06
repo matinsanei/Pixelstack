@@ -62,7 +62,7 @@ const BudgetVarianceAlerts = ({ alerts, currency = 'IRR' }) => {
             <Icon name="AlertTriangle" size={20} color="var(--color-warning)" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-text-primary">هشدارهای بودجه</h3>
+            <h3 className="text-lg font-semibold text-text-primary">Budget Alerts</h3>
             <p className="text-sm text-text-secondary">انحرافات قابل توجه</p>
           </div>
         </div>
@@ -97,7 +97,7 @@ const BudgetVarianceAlerts = ({ alerts, currency = 'IRR' }) => {
             
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-text-muted">بودجه:</span>
+                <span className="text-text-muted">Budget:</span>
                 <p className="font-bold text-text-primary font-data">{formatCurrency(alert.budget)}</p>
               </div>
               <div>
@@ -128,8 +128,8 @@ const BudgetVarianceAlerts = ({ alerts, currency = 'IRR' }) => {
       {alerts.length === 0 && (
         <div className="text-center py-8">
           <Icon name="CheckCircle" size={48} color="var(--color-success)" className="mx-auto mb-4" />
-          <p className="text-text-secondary">هیچ هشدار بودجه‌ای وجود ندارد</p>
-          <p className="text-sm text-text-muted mt-1">همه بخش‌ها در محدوده بودجه هستند</p>
+          <p className="text-text-secondary">No budget alerts</p>
+          <p className="text-sm text-text-muted mt-1">All departments are within budget</p>
         </div>
       )}
     </div>

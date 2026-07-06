@@ -80,8 +80,8 @@ const FinancialTable = ({ data, currency = 'IRR' }) => {
             <Icon name="Table" size={20} color="var(--color-primary)" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-text-primary">جدول عملکرد مالی</h3>
-            <p className="text-sm text-text-secondary">تحلیل تفصیلی سود و زیان</p>
+            <h3 className="text-lg font-semibold text-text-primary">Financial Performance Table</h3>
+            <p className="text-sm text-text-secondary">Detailed profit تحلیل تفصیلی سود و زیان loss analysis</p>
           </div>
         </div>
         <div className="flex items-center space-x-2 rtl:space-x-reverse">
@@ -135,7 +135,7 @@ const FinancialTable = ({ data, currency = 'IRR' }) => {
                   onClick={() => handleSort('budget')}
                   className="flex items-center space-x-2 rtl:space-x-reverse text-sm font-medium text-text-secondary hover:text-text-primary"
                 >
-                  <span>بودجه</span>
+                  <span>Budget</span>
                   <Icon name={getSortIcon('budget')} size={14} />
                 </button>
               </th>
@@ -229,7 +229,7 @@ const FinancialTable = ({ data, currency = 'IRR' }) => {
           <div className="bg-success-100 p-4 rounded-lg">
             <div className="flex items-center space-x-2 rtl:space-x-reverse mb-2">
               <Icon name="TrendingUp" size={16} color="var(--color-success)" />
-              <span className="text-sm font-medium text-success">کل درآمد</span>
+              <span className="text-sm font-medium text-success">Total Revenue</span>
             </div>
             <p className="text-lg font-bold text-success font-data">
               {formatCurrency(sortedData.filter(row => row.type === 'revenue').reduce((sum, row) => sum + row.currentPeriod, 0))}
@@ -238,7 +238,7 @@ const FinancialTable = ({ data, currency = 'IRR' }) => {
           <div className="bg-error-100 p-4 rounded-lg">
             <div className="flex items-center space-x-2 rtl:space-x-reverse mb-2">
               <Icon name="TrendingDown" size={16} color="var(--color-error)" />
-              <span className="text-sm font-medium text-error">کل هزینه</span>
+              <span className="text-sm font-medium text-error">Total Expenses</span>
             </div>
             <p className="text-lg font-bold text-error font-data">
               {formatCurrency(sortedData.filter(row => row.type === 'expense').reduce((sum, row) => sum + row.currentPeriod, 0))}
@@ -247,7 +247,7 @@ const FinancialTable = ({ data, currency = 'IRR' }) => {
           <div className="bg-primary-100 p-4 rounded-lg">
             <div className="flex items-center space-x-2 rtl:space-x-reverse mb-2">
               <Icon name="DollarSign" size={16} color="var(--color-primary)" />
-              <span className="text-sm font-medium text-primary">سود خالص</span>
+              <span className="text-sm font-medium text-primary">Net Profit</span>
             </div>
             <p className="text-lg font-bold text-primary font-data">
               {formatCurrency(

@@ -39,10 +39,10 @@ export async function loginWithEmailPassword(
 
     await db
       .update(users)
-      .set({ lastLogin: new Date() })
+      .set({ lastLogin: new Date().toISOString() })
       .where(eq(users.id, user.id));
 
-    user.lastLogin = new Date();
+    user.lastLogin = new Date().toISOString();
 
     logger.info(`[Auth] Login successful for user: ${user.id}`);
 
@@ -88,10 +88,10 @@ export async function loginWithPhonePassword(
 
     await db
       .update(users)
-      .set({ lastLogin: new Date() })
+      .set({ lastLogin: new Date().toISOString() })
       .where(eq(users.id, user.id));
 
-    user.lastLogin = new Date();
+    user.lastLogin = new Date().toISOString();
 
     logger.info(`[Auth] Login successful for user: ${user.id}`);
 

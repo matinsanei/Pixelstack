@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, index } from 'drizzle-orm/sqlite-core';
+import { pgTable, text, integer, real, boolean, index } from 'drizzle-orm/pg-core';
 
 function uuid(): string {
   return crypto.randomUUID();
@@ -8,7 +8,7 @@ function uuid(): string {
 // AUTHENTICATION & USERS
 // ========================================
 
-export const users = sqliteTable('users', {
+export const users = pgTable('users', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   email: text('email').unique(),
   phone: text('phone').unique(),
@@ -16,8 +16,8 @@ export const users = sqliteTable('users', {
   firstName: text('first_name'),
   lastName: text('last_name'),
   profileImage: text('profile_image'),
-  isActive: integer('is_active', { mode: 'boolean' }).default(true),
-  isVerified: integer('is_verified', { mode: 'boolean' }).default(false),
+  isActive: boolean('is_active').default(true),
+  isVerified: boolean('is_verified').default(false),
   role: text('role').default('customer'),
   metadata: text('metadata').default('{}'),
   createdAt: text('created_at').default(new Date().toISOString()),
@@ -25,13 +25,14 @@ export const users = sqliteTable('users', {
   lastLogin: text('last_login'),
   saleorId: text('saleor_id'),
   strapiId: text('strapi_id'),
+  recoveryToken: text('recovery_token'),
 }, (table) => ({
   emailIdx: index('idx_users_email').on(table.email),
   phoneIdx: index('idx_users_phone').on(table.phone),
   roleIdx: index('idx_users_role').on(table.role),
 }));
 
-export const sessions = sqliteTable('sessions', {
+export const sessions = pgTable('sessions', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   token: text('token').notNull().unique(),
@@ -51,11 +52,11 @@ export const sessions = sqliteTable('sessions', {
 // ADDRESSES
 // ========================================
 
-export const addresses = sqliteTable('addresses', {
+export const addresses = pgTable('addresses', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   type: text('type').default('shipping'),
-  isDefault: integer('is_default', { mode: 'boolean' }).default(false),
+  isDefault: boolean('is_default').default(false),
   label: text('label'),
   fullName: text('full_name'),
   phone: text('phone'),
@@ -79,18 +80,18 @@ export const addresses = sqliteTable('addresses', {
 // WALLET
 // ========================================
 
-export const wallets = sqliteTable('wallets', {
+export const wallets = pgTable('wallets', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   userId: text('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
   balance: text('balance').default('0'),
   lockedBalance: text('locked_balance').default('0'),
   currency: text('currency').default('IRR'),
-  isActive: integer('is_active', { mode: 'boolean' }).default(true),
+  isActive: boolean('is_active').default(true),
   createdAt: text('created_at').default(new Date().toISOString()),
   updatedAt: text('updated_at').default(new Date().toISOString()),
 });
 
-export const walletTransactions = sqliteTable('wallet_transactions', {
+export const walletTransactions = pgTable('wallet_transactions', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   walletId: text('wallet_id').notNull().references(() => wallets.id, { onDelete: 'cascade' }),
   type: text('type').notNull(),
@@ -110,7 +111,7 @@ export const walletTransactions = sqliteTable('wallet_transactions', {
 // ORDERS
 // ========================================
 
-export const orders = sqliteTable('orders', {
+export const orders = pgTable('orders', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   orderNumber: text('order_number').notNull().unique(),
@@ -137,7 +138,7 @@ export const orders = sqliteTable('orders', {
   updatedAt: text('updated_at').default(new Date().toISOString()),
 });
 
-export const orderItems = sqliteTable('order_items', {
+export const orderItems = pgTable('order_items', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   orderId: text('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
   productId: text('product_id'),
@@ -153,7 +154,7 @@ export const orderItems = sqliteTable('order_items', {
   metadata: text('metadata').default('{}'),
 });
 
-export const orderStatusHistory = sqliteTable('order_status_history', {
+export const orderStatusHistory = pgTable('order_status_history', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   orderId: text('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
   status: text('status').notNull(),
@@ -166,7 +167,7 @@ export const orderStatusHistory = sqliteTable('order_status_history', {
 // TICKETS
 // ========================================
 
-export const tickets = sqliteTable('tickets', {
+export const tickets = pgTable('tickets', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   assignedTo: text('assigned_to').references(() => users.id, { onDelete: 'set null' }),
@@ -183,16 +184,16 @@ export const tickets = sqliteTable('tickets', {
   updatedAt: text('updated_at').default(new Date().toISOString()),
 });
 
-export const ticketComments = sqliteTable('ticket_comments', {
+export const ticketComments = pgTable('ticket_comments', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   ticketId: text('ticket_id').notNull().references(() => tickets.id, { onDelete: 'cascade' }),
   authorId: text('author_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   content: text('content').notNull(),
-  isInternal: integer('is_internal', { mode: 'boolean' }).default(false),
+  isInternal: boolean('is_internal').default(false),
   createdAt: text('created_at').default(new Date().toISOString()),
 });
 
-export const ticketAttachments = sqliteTable('ticket_attachments', {
+export const ticketAttachments = pgTable('ticket_attachments', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   ticketId: text('ticket_id').notNull().references(() => tickets.id, { onDelete: 'cascade' }),
   commentId: text('comment_id').references(() => ticketComments.id, { onDelete: 'set null' }),
@@ -207,7 +208,7 @@ export const ticketAttachments = sqliteTable('ticket_attachments', {
 // REVIEWS
 // ========================================
 
-export const reviews = sqliteTable('reviews', {
+export const reviews = pgTable('reviews', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   productId: text('product_id').notNull(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -225,7 +226,7 @@ export const reviews = sqliteTable('reviews', {
 // CARTS
 // ========================================
 
-export const carts = sqliteTable('carts', {
+export const carts = pgTable('carts', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   userId: text('user_id').unique().references(() => users.id, { onDelete: 'cascade' }),
   guestId: text('guest_id').unique(),
@@ -239,7 +240,7 @@ export const carts = sqliteTable('carts', {
 // ANALYTICS
 // ========================================
 
-export const clickEvents = sqliteTable('click_events', {
+export const clickEvents = pgTable('click_events', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   elementId: text('element_id').notNull(),
   pageUrl: text('page_url').notNull(),
@@ -251,7 +252,7 @@ export const clickEvents = sqliteTable('click_events', {
   createdAt: text('created_at').default(new Date().toISOString()),
 });
 
-export const events = sqliteTable('events', {
+export const events = pgTable('events', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   sessionId: text('session_id').notNull(),
   userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
@@ -262,7 +263,7 @@ export const events = sqliteTable('events', {
   createdAt: text('created_at').default(new Date().toISOString()),
 });
 
-export const productMetadata = sqliteTable('product_metadata', {
+export const productMetadata = pgTable('product_metadata', {
   id: text('id').primaryKey().$defaultFn(() => uuid()),
   saleorId: text('saleor_id').notNull().unique(),
   attributes: text('attributes').default('{}'),

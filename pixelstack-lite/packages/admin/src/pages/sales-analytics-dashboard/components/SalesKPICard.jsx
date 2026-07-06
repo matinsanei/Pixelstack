@@ -6,15 +6,15 @@ const SalesKPICard = ({ title, value, change, changeType, icon, sparklineData, b
     if (unit === 'currency') {
       // Handle large IRR amounts with abbreviations
       if (val >= 1_000_000_000_000) { // Trillion
-        return `${(val / 1_000_000_000_000).toFixed(1)}T تومان`;
+        return `${(val / 1_000_000_000_000).toFixed(1)}T IRR`;
       } else if (val >= 1_000_000_000) { // Billion
-        return `${(val / 1_000_000_000).toFixed(1)}B تومان`;
+        return `${(val / 1_000_000_000).toFixed(1)}B IRR`;
       } else if (val >= 1_000_000) { // Million
-        return `${(val / 1_000_000).toFixed(1)}M تومان`;
+        return `${(val / 1_000_000).toFixed(1)}M IRR`;
       } else if (val >= 1_000) { // Thousand
-        return `${(val / 1_000).toFixed(1)}K تومان`;
+        return `${(val / 1_000).toFixed(1)}K IRR`;
       }
-      return `${val.toLocaleString('fa-IR')} تومان`;
+      return `${val.toLocaleString('en-US')} IRR`;
     }
     if (unit === 'percentage') {
       return `${val}%`;
@@ -28,7 +28,7 @@ const SalesKPICard = ({ title, value, change, changeType, icon, sparklineData, b
       } else if (val >= 1_000) {
         return `${(val / 1_000).toFixed(1)}K`;
       }
-      return val.toLocaleString('fa-IR');
+      return val.toLocaleString('en-US');
     }
     return val;
   };

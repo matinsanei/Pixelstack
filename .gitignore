@@ -301,6 +301,9 @@ assets/audio/
 # Nginx logs
 nginx/logs/
 
+# Binary files
+minio-bin
+
 # Database dumps
 backup.sql
 backup_utf8.sql

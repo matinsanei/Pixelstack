@@ -34,7 +34,7 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
       customers: customers,
       conversionRate: conversionRate,
       avgTimeSpent: '۲ روز',
-      keyActions: ['مشاهده محصول', 'افزودن به سبد', 'تسویه حساب'],
+      keyActions: ['View Product', 'Add to Cart', 'Checkout'],
       dropoffReasons: [
         { reason: 'نگرانی قیمت', percentage: 45 },
         { reason: 'دسترسی محصول', percentage: 30 },
@@ -55,7 +55,7 @@ const CustomerJourneyFlow = ({ journeyData = {} }) => {
       'علاقه‌مندی': 'Heart',
       'بررسی': 'Search',
       'خرید': 'ShoppingCart',
-      'وفاداری': 'Users',
+      'Loyalty': 'Users',
       'حمایت': 'Star',
       'ریزش': 'UserX',
       'Awareness': 'Eye',

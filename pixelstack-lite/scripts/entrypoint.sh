@@ -32,6 +32,10 @@ if [ ! -f "$PG_DATA/PG_VERSION" ]; then
     su postgres -c "psql -c \"CREATE DATABASE ${POSTGRES_DB:-pixelstack_db} OWNER ${POSTGRES_USER:-pixelstack};\""
     su postgres -c "psql -c \"CREATE DATABASE ${STRAPI_DB_NAME:-strapi_core_db} OWNER ${POSTGRES_USER:-pixelstack};\""
 
+    # Push API schema to PostgreSQL
+    echo "Pushing API schema to PostgreSQL..."
+    cd /app && npx drizzle-kit push --config packages/api/drizzle.config.ts 2>&1 || echo "Schema push will retry on startup"
+
     su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA stop -w -t 30"
 fi
 

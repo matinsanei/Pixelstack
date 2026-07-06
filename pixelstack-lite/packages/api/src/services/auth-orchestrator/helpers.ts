@@ -31,8 +31,8 @@ export function toLegacyUser(user: typeof users.$inferSelect): User {
     saleorId: user.saleorId || undefined,
     strapiId: user.strapiId || undefined,
 
-    createdAt: user.createdAt ?? new Date(),
-    updatedAt: user.updatedAt ?? new Date(),
+    createdAt: user.createdAt ?? new Date().toISOString(),
+    updatedAt: user.updatedAt ?? new Date().toISOString(),
 
     lastLogin: user.lastLogin || undefined,
 

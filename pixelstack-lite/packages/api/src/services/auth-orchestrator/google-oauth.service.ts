@@ -20,10 +20,10 @@ export async function findOrCreateUserByGoogle(
     if (existingUser) {
       await db
         .update(users)
-        .set({ lastLogin: new Date() })
+        .set({ lastLogin: new Date().toISOString() })
         .where(eq(users.id, existingUser.id));
 
-      existingUser.lastLogin = new Date();
+      existingUser.lastLogin = new Date().toISOString();
 
       logger.info(`[Auth] Existing Google user logged in: ${existingUser.id}`);
       return toLegacyUser(existingUser);

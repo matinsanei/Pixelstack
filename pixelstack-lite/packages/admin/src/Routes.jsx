@@ -2,10 +2,11 @@ import React, { useState } from "react";
 import { BrowserRouter, Routes as RouterRoutes, Route, Link } from "react-router-dom";
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
-import { Settings, Palette } from "lucide-react";
+import { Settings, Globe, Rocket, Database } from "lucide-react";
 
 import AdminSettings from "pages/admin-settings";
 import Login from "pages/Login";
+import Setup from "pages/Setup";
 import NotFound from "pages/NotFound";
 
 const AdminDashboard = () => {
@@ -37,21 +38,37 @@ const AdminDashboard = () => {
           PixelStack Lite — Platform Administration
         </p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Link to="/settings"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Settings className="w-8 h-8 text-indigo-400 mb-4" />
             <h2 className="text-white font-medium mb-1">Settings</h2>
-            <p className="text-neutral-500 text-sm">Platform configuration, tokens & account</p>
+            <p className="text-neutral-500 text-sm">Platform configuration, API tokens & account settings</p>
           </Link>
 
-          <a href="http://pixelstack.cloud" target="_blank" rel="noopener noreferrer"
-            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          <a href="https://artemis.pixelstack.cloud" target="_blank" rel="noopener noreferrer"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-purple-500/30 transition-all"
           >
-            <Palette className="w-8 h-8 text-emerald-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">وبسایت</h2>
-            <p className="text-neutral-500 text-sm">مشاهده وبسایت زنده</p>
+            <Rocket className="w-8 h-8 text-purple-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Artemis</h2>
+            <p className="text-neutral-500 text-sm">Visual component builder, AI code generation & design studio</p>
+          </a>
+
+          <a href="https://cms.pixelstack.cloud/admin" target="_blank" rel="noopener noreferrer"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-blue-500/30 transition-all"
+          >
+            <Database className="w-8 h-8 text-blue-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Strapi CMS</h2>
+            <p className="text-neutral-500 text-sm">Content management, page layouts & media library</p>
+          </a>
+
+          <a href="https://pixelstack.cloud" target="_blank" rel="noopener noreferrer"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-emerald-500/30 transition-all"
+          >
+            <Globe className="w-8 h-8 text-emerald-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Website</h2>
+            <p className="text-neutral-500 text-sm">Live storefront preview & customer-facing pages</p>
           </a>
         </div>
       </div>
@@ -70,6 +87,7 @@ const Routes = () => {
       <ErrorBoundary>
         <ScrollToTop />
         <RouterRoutes>
+          <Route path="/setup" element={<Setup />} />
           <Route path="/login" element={<Login />} />
 
           {!token ? (

@@ -22,7 +22,8 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
   const pathname = usePathname();
 
   const isDashboardPage = pathname?.startsWith('/dashboard');
-  const useStickyHeader = pathname !== '/';
+  const isHomePage = pathname === '/' || /^\/[a-z]{2}$/.test(pathname || '');
+  const useStickyHeader = !isHomePage || isDashboardPage;
 
   return (
     <>

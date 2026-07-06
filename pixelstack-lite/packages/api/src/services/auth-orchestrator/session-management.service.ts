@@ -14,13 +14,13 @@ export async function createSession(
   try {
     logger.info(`[Auth] Creating session for user ${userId}`);
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    const deviceInfo = {
+    const deviceInfo = JSON.stringify({
       deviceId: deviceId || 'unknown',
       loginMethod,
       browser: sessionInfo.userAgent?.split('/')[0],
-    };
+    });
 
     let isNewDevice = true;
     if (deviceId) {
@@ -93,7 +93,7 @@ export async function findUserByValidSession(
       return null;
     }
 
-    if (session.expiresAt < new Date()) {
+    if (session.expiresAt < new Date().toISOString()) {
       logger.warn(`[Auth] Session expired: ${sessionId}`);
       
       await db.delete(sessions).where(eq(sessions.id, sessionId));
@@ -103,7 +103,7 @@ export async function findUserByValidSession(
 
     await db
       .update(sessions)
-      .set({ lastActivity: new Date() })
+      .set({ lastActivity: new Date().toISOString() })
       .where(eq(sessions.id, sessionId));
 
     const [user] = await db

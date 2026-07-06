@@ -1,7 +1,7 @@
 // src/pages/ai-generator/index.jsx
 import React, { useRef, useCallback, useState, useMemo, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Brain, Sparkles, Trash2, PanelLeft, PanelRight, Rocket } from 'lucide-react';
+import { Brain, Trash2, PanelLeft, PanelRight, Rocket, Code, X, History } from 'lucide-react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { Virtuoso } from 'react-virtuoso';
 import DrawingModal from './components/DrawingModal';
@@ -15,6 +15,17 @@ import Landing from './components/Landing';
 import { useAIChat } from './hooks/useAIChat';
 import { useDrawing } from './hooks/useDrawing';
 import { deploySession, writeFile, createSession } from './utils/api';
+
+function useIsMobile(breakpoint = 768) {
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < breakpoint);
+  useEffect(() => {
+    const mq = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
+    const handler = (e) => setIsMobile(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, [breakpoint]);
+  return isMobile;
+}
 
 const DEFAULT_MODEL = {
   id: 'gpt-4o',
@@ -31,8 +42,10 @@ const DEFAULT_DISPLAY = {
 };
 
 export default function AiGenerator() {
-  // 🆕 این خط را اضافه کردم - وضعیت نمایش لندینگ
-  const [hasStarted, setHasStarted] = useState(false);
+  const isMobile = useIsMobile();
+  const [hasStarted, setHasStarted] = useState(() => {
+    try { return localStorage.getItem('artemis_ai_started') === '1'; } catch { return false; }
+  });
 
   const {
     sessions,
@@ -55,6 +68,7 @@ export default function AiGenerator() {
 
   const handleStart = useCallback((initialText) => {
     setHasStarted(true);
+    try { localStorage.setItem('artemis_ai_started', '1'); } catch {}
     if (initialText) {
       setTimeout(() => setInput(initialText), 100);
     }
@@ -75,8 +89,10 @@ export default function AiGenerator() {
     || '';
 
   const virtuosoRef = useRef(null);
-  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
-  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true);
+  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(!isMobile);
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(!isMobile);
+  const [showMobileCode, setShowMobileCode] = useState(false);
+  const [showMobileHistory, setShowMobileHistory] = useState(false);
 
   const { defaultLayout, onLayoutChange } = useDefaultLayout({
     groupId: 'ai-generator-layout',
@@ -197,7 +213,7 @@ export default function AiGenerator() {
         finalSessionId = session.id;
         finalDeployToken = session.deployToken;
       } catch (err) {
-        alert(`❌ Failed to create session: ${err.message}`);
+        alert(`Failed to create session: ${err.message}`);
         return;
       }
     }
@@ -223,9 +239,9 @@ export default function AiGenerator() {
         activeSession?.title || 'AI Plugin'
       );
 
-      alert(`✅ Plugin deployed successfully!\nID: ${result.manifest.id}\n\nView at: /api/publish/component/${result.manifest.id}`);
+      alert(`Plugin deployed successfully!\nID: ${result.manifest.id}\n\nView at: /api/publish/component/${result.manifest.id}`);
     } catch (err) {
-      alert(`❌ Deploy failed: ${err.message}`);
+      alert(`Deploy failed: ${err.message}`);
     } finally {
       setIsDeploying(false);
     }
@@ -281,15 +297,145 @@ export default function AiGenerator() {
         ) : (
           <motion.div
             key="app"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}
-            className="h-full w-full relative overflow-hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="h-full w-full relative overflow-hidden bg-[#050505]"
           >
-            <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-            <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
+            {/* ═══ MOBILE LAYOUT ═══ */}
+            {isMobile ? (
+              <div className="h-full flex flex-col">
+                {/* Mobile toolbar */}
+                <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-white/[0.08] bg-white/[0.02] shrink-0">
+                  <div className="w-7 h-7 bg-white/[0.04] border border-white/[0.08] rounded flex items-center justify-center shrink-0">
+                    <Brain className="w-4 h-4 text-white/50" />
+                  </div>
+                  <ModelSelector selectedModel={selectedModel} setSelectedModel={setSelectedModel} compact />
+                  <div className="hidden sm:block">
+                    <DisplaySettings settings={displaySettings} onSettingsChange={setDisplaySettings} />
+                  </div>
+                  <button
+                    onClick={handleDeploy}
+                    disabled={isDeploying}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 shrink-0 ${
+                      isDeploying
+                        ? 'bg-white/[0.04] text-white/30 border border-white/[0.08] cursor-not-allowed'
+                        : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm'
+                    }`}
+                  >
+                    <Rocket className="w-3.5 h-3.5" />
+                    {isDeploying ? '...' : 'Deploy'}
+                  </button>
+                  <button
+                    onClick={() => setShowMobileHistory(!showMobileHistory)}
+                    className="p-1.5 rounded border bg-white/[0.02] border-white/[0.06] text-white/40 hover:text-white/60 transition-colors shrink-0"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                  </button>
+                  {(generatedFiles.length > 0 || generatedCode) && (
+                    <button
+                      onClick={() => setShowMobileCode(!showMobileCode)}
+                      className="p-1.5 rounded border bg-white/[0.02] border-white/[0.06] text-white/40 hover:text-white/60 transition-colors shrink-0"
+                    >
+                      <Code className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
+                {/* Mobile chat */}
+                <div className="flex-1 min-h-0 flex flex-col bg-white/[0.02] border border-white/[0.08] rounded-lg m-2 mb-0 overflow-hidden">
+                  <Virtuoso
+                    ref={virtuosoRef}
+                    data={messages}
+                    followOutput="smooth"
+                    initialTopMostItemIndex={messages.length > 0 ? messages.length - 1 : 0}
+                    itemContent={(index, msg) => (
+                      <div className="px-3 py-1.5">
+                        <ChatMessage message={msg} isUser={msg.isUser} displaySettings={displaySettings} />
+                      </div>
+                    )}
+                    className="flex-1 custom-scrollbar"
+                  />
+                  <div className="px-3 pb-3 pt-2">
+                    <InputArea
+                      input={input}
+                      setInput={setInput}
+                      onSubmit={handleSend}
+                      onDrawingOpen={openDrawing}
+                      onImageUpload={handleImageUpload}
+                      isTyping={isTyping}
+                    />
+                  </div>
+                </div>
+
+                {/* Mobile code panel (slide up) */}
+                <AnimatePresence>
+                  {showMobileCode && (
+                    <motion.div
+                      initial={{ y: '100%' }}
+                      animate={{ y: 0 }}
+                      exit={{ y: '100%' }}
+                      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                      className="absolute inset-0 z-40 bg-[#050505] flex flex-col"
+                    >
+                      <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08]">
+                        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">Code</span>
+                        <button onClick={() => setShowMobileCode(false)} className="p-1.5 rounded bg-white/[0.04] text-white/40 hover:text-white/70">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="flex-1 min-h-0 relative">
+                        <CodeSandbox
+                          key={activeSessionId}
+                          code={generatedCode}
+                          files={generatedFiles}
+                          activeFilePath={activeFilePath}
+                          onSelectFile={handleFileSelect}
+                          onCodeChange={handleCodeChange}
+                          onAddFile={handleAddFile}
+                          onDeleteFile={handleDeleteFile}
+                          onClearAll={handleClearAll}
+                          isStreaming={isTyping}
+                          sessionId={serverSessionId}
+                          deployToken={deployToken}
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Mobile history panel (slide from left) */}
+                <AnimatePresence>
+                  {showMobileHistory && (
+                    <motion.div
+                      initial={{ x: '-100%' }}
+                      animate={{ x: 0 }}
+                      exit={{ x: '-100%' }}
+                      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                      className="absolute inset-0 z-40 bg-[#050505] flex flex-col"
+                    >
+                      <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08]">
+                        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">History</span>
+                        <button onClick={() => setShowMobileHistory(false)} className="p-1.5 rounded bg-white/[0.04] text-white/40 hover:text-white/70">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="flex-1 min-h-0">
+                        <HistorySidebar
+                          sessions={sessions}
+                          activeSessionId={activeSessionId}
+                          onSelect={(id) => { loadSession(id); setShowMobileHistory(false); }}
+                          onNewChat={() => { newSession(); setShowMobileHistory(false); }}
+                          onDelete={deleteSession}
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            ) : (
+            /* ═══ DESKTOP LAYOUT ═══ */
             <div className="relative z-10 h-full flex flex-col w-full">
               <div className="flex-1 min-h-0 w-full h-full">
                 <Group className="h-full" orientation="horizontal" defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
@@ -306,44 +452,47 @@ export default function AiGenerator() {
                           />
                         </div>
                       </Panel>
-                      <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize m-1" />
+                      <Separator className="w-px bg-white/[0.08] hover:bg-white/[0.15] transition-colors cursor-col-resize m-1" />
                     </>
                   )}
 
                   <Panel defaultSize={isLeftPanelOpen && isRightPanelOpen ? "55%" : isLeftPanelOpen || isRightPanelOpen ? "70%" : "100%"} minSize="26%">
                     <div className="h-full flex flex-col min-h-0">
-                      <div className="flex-1 bg-white/[0.02] backdrop-blur-2xl border border-white/[0.06] rounded-xl flex flex-col min-h-0 overflow-hidden">
-                        <div className="flex items-center gap-2 px-4 py-1.5 border-b border-white/[0.06] bg-white/[0.01] backdrop-blur-xl shrink-0">
+                      <div className="flex-1 bg-white/[0.02] border border-white/[0.08] rounded-lg flex flex-col min-h-0 overflow-hidden">
+                        <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.08] bg-white/[0.02] shrink-0">
                           <div className="flex items-center gap-2 flex-1 min-w-0">
-                            <div className="w-6 h-6 bg-white/[0.03] border border-white/10 rounded flex items-center justify-center">
-                              <Brain className="w-3.5 h-3.5 text-purple-400" />
+                            <div className="w-6 h-6 bg-white/[0.04] border border-white/[0.08] rounded flex items-center justify-center">
+                              <Brain className="w-3.5 h-3.5 text-white/50" />
                             </div>
-                            <h1 className="text-xs font-semibold text-white/70 flex items-center gap-1.5 truncate uppercase tracking-wider">
+                            <h1 className="text-xs font-semibold text-white/60 uppercase tracking-wider">
                               AI Studio
                             </h1>
                           </div>
                           <ModelSelector selectedModel={selectedModel} setSelectedModel={setSelectedModel} />
                           <DisplaySettings settings={displaySettings} onSettingsChange={setDisplaySettings} />
-                          
+
                           <button
                             onClick={handleDeploy}
                             disabled={isDeploying}
-                            className={`px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/20 text-purple-300 text-xs font-semibold hover:bg-purple-500/25 hover:text-purple-200 transition-all flex items-center gap-1.5 ${isDeploying ? 'opacity-50 cursor-not-allowed' : ''}`}
-                            title="Deploy plugin to live site"
+                            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                              isDeploying
+                                ? 'bg-white/[0.04] text-white/30 border border-white/[0.08] cursor-not-allowed'
+                                : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm'
+                            }`}
                           >
                             <Rocket className="w-3.5 h-3.5" />
                             {isDeploying ? 'Deploying...' : 'Deploy'}
                           </button>
 
-                          <button onClick={() => setIsLeftPanelOpen(!isLeftPanelOpen)} className={`p-1.5 rounded border transition-colors ${isLeftPanelOpen ? 'bg-purple-500/15 border-purple-500/20 text-purple-300' : 'bg-white/[0.02] border-white/[0.06] text-white/30 hover:text-white/60'}`}>
+                          <button onClick={() => setIsLeftPanelOpen(!isLeftPanelOpen)} className={`p-1.5 rounded border transition-colors ${isLeftPanelOpen ? 'bg-white/[0.06] border-white/[0.1] text-white/60' : 'bg-white/[0.02] border-white/[0.06] text-white/30 hover:text-white/50'}`}>
                             <PanelLeft className="w-3.5 h-3.5" />
                           </button>
 
-                          <button onClick={() => setIsRightPanelOpen(!isRightPanelOpen)} className={`p-1.5 rounded border transition-colors ${isRightPanelOpen ? 'bg-purple-500/15 border-purple-500/20 text-purple-300' : 'bg-white/[0.02] border-white/[0.06] text-white/30 hover:text-white/60'}`}>
+                          <button onClick={() => setIsRightPanelOpen(!isRightPanelOpen)} className={`p-1.5 rounded border transition-colors ${isRightPanelOpen ? 'bg-white/[0.06] border-white/[0.1] text-white/60' : 'bg-white/[0.02] border-white/[0.06] text-white/30 hover:text-white/50'}`}>
                             <PanelRight className="w-3.5 h-3.5" />
                           </button>
 
-                          <button onClick={handleClear} className="p-1.5 rounded bg-white/[0.02] border border-white/[0.06] text-white/40 hover:text-white/70 hover:bg-white/[0.04] transition-colors">
+                          <button onClick={handleClear} className="p-1.5 rounded bg-white/[0.02] border border-white/[0.06] text-white/40 hover:text-white/60 hover:bg-white/[0.04] transition-colors">
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
@@ -376,7 +525,7 @@ export default function AiGenerator() {
 
                   {isRightPanelOpen && (
                     <>
-                      <Separator className="w-1 bg-purple-500/20 hover:bg-purple-500/40 transition-colors rounded-full cursor-col-resize ms-1" />
+                      <Separator className="w-px bg-white/[0.08] hover:bg-white/[0.15] transition-colors cursor-col-resize ms-1" />
                       <Panel defaultSize="40%" minSize="30%" maxSize="90%">
                         <div className="h-full pl-1">
                           <CodeSandbox
@@ -400,6 +549,7 @@ export default function AiGenerator() {
                 </Group>
               </div>
             </div>
+            )}
 
             <AnimatePresence>
               {isDrawingOpen && (

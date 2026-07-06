@@ -13,7 +13,7 @@ export async function activateUserAccount(userId: string): Promise<User> {
       .set({
         isActive: true,
         isVerified: true,
-        updatedAt: new Date(),
+        updatedAt: new Date().toISOString(),
       })
       .where(eq(users.id, userId))
       .returning();

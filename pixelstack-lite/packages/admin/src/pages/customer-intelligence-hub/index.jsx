@@ -38,7 +38,7 @@ const CustomerIntelligenceHub = () => {
       { id: '2', data: { label: 'علاقه‌مندی' } },
       { id: '3', data: { label: 'بررسی' } },
       { id: '4', data: { label: 'خرید' } },
-      { id: '5', data: { label: 'وفاداری' } }
+      { id: '5', data: { label: 'Loyalty' } }
     ],
     edges: [
       { source: '1', target: '2', label: '75%' },
@@ -75,7 +75,7 @@ const CustomerIntelligenceHub = () => {
     {
       id: 4,
       customer: 'فاطمه کریمی',
-      action: 'صفحه محصول را مشاهده کرد',
+      action: 'Viewed product page',
       type: 'page_view',
       timestamp: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
       details: { page: 'product', duration: 180 }

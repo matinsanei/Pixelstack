@@ -7,7 +7,7 @@ import { Sparkles, X, Globe } from 'lucide-react';
 
 const spring = { type: 'spring', stiffness: 100, damping: 20 };
 
-export default function Navbar({ toggleDarkMode, isDarkMode }) {
+export default function Navbar() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navRef = useRef(null);
@@ -69,10 +69,6 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
                   />
                 </motion.div>
                 <span className="text-lg font-bold text-white tracking-tight">PixelStack</span>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-full">
-                  <Sparkles className="w-3 h-3 mr-1" />
-                  Enterprise
-                </span>
               </Link>
             </div>
 
@@ -116,23 +112,6 @@ export default function Navbar({ toggleDarkMode, isDarkMode }) {
               >
                 <Globe className="w-4 h-4" />
                 <span className="hidden sm:inline">{isFa ? 'EN' : 'FA'}</span>
-              </button>
-
-              {/* Dark Mode */}
-              <button
-                onClick={toggleDarkMode}
-                className="p-2 rounded-md bg-white/[0.03] border border-white/[0.08] text-white/70 hover:text-white hover:bg-white/[0.06] transition-all"
-                title={`Switch to ${isDarkMode ? 'light' : 'dark'} mode`}
-              >
-                {isDarkMode ? (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                  </svg>
-                )}
               </button>
 
               {/* Mobile menu button */}

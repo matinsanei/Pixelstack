@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
-import { Brain, ChevronDown, ChevronUp, Cpu, User, Bot } from 'lucide-react';
+import { Brain, ChevronDown, ChevronUp, Cpu, User, Bot, AlertTriangle } from 'lucide-react';
 
 const MarkdownContent = memo(({ content, direction }) => (
   <div
@@ -28,7 +28,7 @@ const MarkdownContent = memo(({ content, direction }) => (
         code({ node, inline, className, children, ...props }) {
           if (inline) {
             return (
-              <code className="bg-white/[0.08] text-purple-300 px-1.5 py-0.5 rounded text-xs font-mono border border-white/[0.06]" {...props}>
+              <code className="bg-white/[0.06] text-white/70 px-1.5 py-0.5 rounded text-xs font-mono border border-white/[0.08]" {...props}>
                 {children}
               </code>
             );
@@ -60,9 +60,9 @@ const ChatMessage = memo(function ChatMessage({ message, isUser, displaySettings
       >
         <div className="flex items-center gap-3 px-4 py-2.5 bg-white/[0.02] border border-white/[0.06] rounded-lg">
           <div className="flex gap-1">
-            <span className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-pulse" style={{ animationDelay: '0s' }} />
-            <span className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }} />
-            <span className="w-1.5 h-1.5 bg-purple-400 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }} />
+            <span className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-pulse" style={{ animationDelay: '0s' }} />
+            <span className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }} />
+            <span className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }} />
           </div>
           <span className="text-xs text-white/50 tracking-wide uppercase font-medium">Generating</span>
         </div>
@@ -74,7 +74,7 @@ const ChatMessage = memo(function ChatMessage({ message, isUser, displaySettings
   const reasoning = message.reasoning || '';
   const usage = message.usage || message.tokenUsage || null;
   const modelName = message.model || '';
-  const isError = mainContent.startsWith('❌ Error:');
+  const isError = mainContent.startsWith('Error:');
 
   const direction = displaySettings?.direction || 'ltr';
   const fontFamily = displaySettings?.fontFamily || '';
@@ -89,8 +89,8 @@ const ChatMessage = memo(function ChatMessage({ message, isUser, displaySettings
       <div className={`max-w-[75%] ${isUser ? 'order-1' : 'order-1 pl-4'}`} style={{ direction, fontFamily, fontSize }}>
         {!isUser && (
           <div className="flex items-center gap-2 mb-1.5 px-1">
-            <div className="flex items-center justify-center w-5 h-5 rounded bg-purple-500/10 border border-purple-500/20">
-              <Bot className="w-3 h-3 text-purple-400" />
+            <div className="flex items-center justify-center w-5 h-5 rounded bg-white/[0.04] border border-white/[0.08]">
+              <Bot className="w-3 h-3 text-white/40" />
             </div>
             <span className="text-[10px] text-white/30 font-medium uppercase tracking-widest">Assistant</span>
           </div>
@@ -130,13 +130,23 @@ const ChatMessage = memo(function ChatMessage({ message, isUser, displaySettings
         <div
           className={`px-4 py-3 text-[13px] leading-relaxed ${
             isUser
-              ? 'bg-purple-500/10 border border-purple-500/20 text-white/85 rounded-lg rounded-tr-sm'
+              ? 'bg-indigo-500/10 border border-indigo-500/20 text-white/85 rounded-lg rounded-tr-sm'
               : isError
-              ? 'bg-red-500/[0.06] border border-red-500/15 text-red-300/90 rounded-lg rounded-tl-sm'
+              ? 'bg-red-500/[0.06] border border-red-500/15 rounded-lg rounded-tl-sm'
               : 'bg-white/[0.02] border border-white/[0.06] text-white/75 rounded-lg rounded-tl-sm'
           }`}
         >
-          {message.type === 'image' ? (
+          {isError ? (
+            <div className="flex items-start gap-2.5">
+              <div className="shrink-0 mt-0.5 w-5 h-5 rounded bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+                <AlertTriangle className="w-3 h-3 text-red-400" />
+              </div>
+              <div className="text-red-300/90">
+                <p className="font-medium text-xs text-red-400 mb-1">Generation failed</p>
+                <p className="text-red-300/70 text-xs">{mainContent.replace(/^Error:\s*/, '')}</p>
+              </div>
+            </div>
+          ) : message.type === 'image' ? (
             <img src={message.content} alt="upload" className="max-w-xs rounded-lg border border-white/10" />
           ) : (
             <MarkdownContent content={mainContent} direction={direction} />

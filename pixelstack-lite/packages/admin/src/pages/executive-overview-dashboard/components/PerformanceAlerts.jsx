@@ -52,7 +52,7 @@ const PerformanceAlerts = ({ alerts = [] }) => {
   };
 
   const filterOptions = [
-    { key: 'all', label: 'همه', count: alertCounts.all, color: 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600' },
+    { key: 'all', label: 'All', count: alertCounts.all, color: 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600' },
     { key: 'critical', label: 'بحرانی', count: alertCounts.critical, color: 'bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-800' },
     { key: 'warning', label: 'هشدار', count: alertCounts.warning, color: 'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-800' },
     { key: 'info', label: 'اطلاعات', count: alertCounts.info, color: 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-800' },

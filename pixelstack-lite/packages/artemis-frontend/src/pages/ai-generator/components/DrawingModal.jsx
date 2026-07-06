@@ -335,11 +335,11 @@ export default function DrawingModal({ isOpen, onClose, onSave }) {
       transition={{ duration: 0.2 }}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="bg-[#0a0a0a] border border-purple-500/30 rounded-2xl shadow-2xl overflow-hidden"
+      <div className="bg-[#0a0a0a] border border-white/[0.1] rounded-xl shadow-2xl overflow-hidden"
            style={{ width: CANVAS_WIDTH + 40, height: CANVAS_HEIGHT + 80 }}
       >
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-purple-500/20 bg-white/[0.02] backdrop-blur-xl">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-white/[0.08] bg-white/[0.02]">
           {[
             { id: 'pen', icon: Pencil, label: 'Pen' },
             { id: 'marker', icon: Pencil, label: 'Marker' },
@@ -355,7 +355,7 @@ export default function DrawingModal({ isOpen, onClose, onSave }) {
               key={t.id}
               onClick={() => setTool(t.id)}
               className={`p-2 rounded-lg transition-colors ${
-                tool === t.id ? 'bg-purple-500/20 text-purple-400' : 'text-white/60 hover:text-white/90 hover:bg-white/10'
+                tool === t.id ? 'bg-white/[0.08] text-white' : 'text-white/60 hover:text-white/90 hover:bg-white/[0.06]'
               }`}
               title={t.label}
             >
@@ -412,7 +412,7 @@ export default function DrawingModal({ isOpen, onClose, onSave }) {
           <button
             onClick={handleExport}
             disabled={isExporting}
-            className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg text-sm font-medium flex items-center gap-2 hover:shadow-lg hover:shadow-purple-500/20 transition-all disabled:opacity-50"
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-indigo-500 transition-all disabled:opacity-50"
           >
             <Upload className="w-4 h-4" />
             {isExporting ? 'Exporting...' : 'Send to AI'}
@@ -435,7 +435,7 @@ export default function DrawingModal({ isOpen, onClose, onSave }) {
           {textInput && (
             <form
               onSubmit={handleTextSubmit}
-              className="absolute bg-black/80 border border-purple-500/30 rounded p-2"
+              className="absolute bg-black/80 border border-white/[0.15] rounded p-2"
               style={{ left: textInput.x + 10, top: textInput.y }}
             >
               <input

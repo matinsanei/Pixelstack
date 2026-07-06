@@ -40,24 +40,28 @@ COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
 COPY packages/api/package.json packages/api/
 COPY packages/web/package.json packages/web/
 COPY packages/cms/package.json packages/cms/
+COPY packages/admin/package.json packages/admin/
 COPY packages/artemis-api/package.json packages/artemis-api/
 COPY packages/artemis-frontend/package.json packages/artemis-frontend/
-COPY packages/admin/package.json packages/admin/
+COPY packages/artemis-canvas/package.json packages/artemis-canvas/
+COPY packages/artemis-codegen/package.json packages/artemis-codegen/
+COPY packages/artemis-core/package.json packages/artemis-core/
+COPY packages/artemis-editor/package.json packages/artemis-editor/
+COPY packages/artemis-effects/package.json packages/artemis-effects/
+COPY packages/artemis-sdk/package.json packages/artemis-sdk/
+COPY packages/artemis-shaders/package.json packages/artemis-shaders/
 
 RUN printf 'registry=%s\nshamefully-hoist=true\nnode-linker=hoisted\nfetch-retries=5\nfetch-retry-mintimeout=60000\nfetch-retry-maxtimeout=120000\n' \
     "${NPM_REGISTRY}" > .npmrc
 
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm config set store-dir /root/.local/share/pnpm/store \
-    && (pnpm install --frozen-lockfile 2>/dev/null || pnpm install --no-frozen-lockfile)
+    && pnpm install --no-frozen-lockfile
 
 # ── STAGE 2b: Production-only node_modules ────────────────
 FROM deps AS deps-prod
 
-RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
-    pnpm config set store-dir /root/.local/share/pnpm/store \
-    && pnpm prune --prod \
-    && rm -rf \
+RUN rm -rf \
         node_modules/.cache \
         node_modules/@swc/core \
         node_modules/vite \
@@ -73,7 +77,6 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
         packages/web/node_modules \
         packages/admin/node_modules \
         packages/artemis-frontend/node_modules \
-        packages/artemis-api/node_modules \
     && echo "Pruned node_modules:" && du -sh /app/node_modules
 
 # ── STAGE 3: Build API ────────────────────────────────────
@@ -114,6 +117,7 @@ FROM deps AS build-artemis-frontend
 
 ENV VITE_API_URL=https://artemis-api.pixelstack.cloud
 ENV VITE_CUSTOM_API_URL=https://api.pixelstack.cloud
+ENV VITE_ADMIN_URL=https://admin.pixelstack.cloud
 
 COPY packages/artemis-frontend/ packages/artemis-frontend/
 RUN cd packages/artemis-frontend && pnpm build
@@ -180,6 +184,22 @@ COPY --from=build-artemis-frontend /app/packages/artemis-frontend/package.json /
 COPY packages/artemis-api/src/ /app/packages/artemis-api/src/
 COPY packages/artemis-api/package.json /app/packages/artemis-api/package.json
 COPY packages/artemis-api/tsconfig.json /app/packages/artemis-api/tsconfig.json
+
+# ── Artemis workspace packages (needed by artemis-api at runtime) ──
+COPY packages/artemis-canvas/src/ /app/packages/artemis-canvas/src/
+COPY packages/artemis-canvas/package.json /app/packages/artemis-canvas/package.json
+COPY packages/artemis-codegen/src/ /app/packages/artemis-codegen/src/
+COPY packages/artemis-codegen/package.json /app/packages/artemis-codegen/package.json
+COPY packages/artemis-core/src/ /app/packages/artemis-core/src/
+COPY packages/artemis-core/package.json /app/packages/artemis-core/package.json
+COPY packages/artemis-editor/src/ /app/packages/artemis-editor/src/
+COPY packages/artemis-editor/package.json /app/packages/artemis-editor/package.json
+COPY packages/artemis-effects/src/ /app/packages/artemis-effects/src/
+COPY packages/artemis-effects/package.json /app/packages/artemis-effects/package.json
+COPY packages/artemis-sdk/src/ /app/packages/artemis-sdk/src/
+COPY packages/artemis-sdk/package.json /app/packages/artemis-sdk/package.json
+COPY packages/artemis-shaders/src/ /app/packages/artemis-shaders/src/
+COPY packages/artemis-shaders/package.json /app/packages/artemis-shaders/package.json
 
 # ── Config & scripts ──────────────────────────────────────
 COPY config/ /app/config/

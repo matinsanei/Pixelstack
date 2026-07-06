@@ -4,6 +4,7 @@
     "docs": "Docs",
     "components": "Components",
     "plugins": "Plugins",
+    "aiGenerator": "AI Generator",
     "settings": "Settings"
   },
   "dashboard": {
@@ -35,5 +36,11 @@
     "online": "Online",
     "offline": "Offline",
     "active": "Active"
+  },
+  "notFound": {
+    "title": "Page Not Found",
+    "description": "The page you're looking for doesn't exist. We'll take you back home!",
+    "goBack": "Go Back",
+    "home": "Home"
   }
 }

@@ -1,0 +1,35 @@
+{
+  "name": "artemis-core",
+  "version": "0.1.0",
+  "description": "Artemis Core Engine - Visual development engine for Artemis platform",
+  "main": "index.ts",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "artemis",
+    "visual-editor",
+    "core-engine"
+  ],
+  "author": "Matin Sanei <saneimatin33@gmail.com>",
+  "license": "UNLICENSED",
+  "peerDependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^4.5.0",
+    "immer": "^10.0.0"
+  },
+  "devDependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "@types/react": "^18.2.0",
+    "typescript": "^5.3.0",
+    "zustand": "^4.5.0",
+    "immer": "^10.0.0"
+  },
+  "dependencies": {
+    "zustand": "^4.5.0",
+    "immer": "^10.0.0"
+  }
+}

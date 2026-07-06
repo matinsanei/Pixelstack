@@ -6,8 +6,36 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Home, Compass } from 'lucide-react';
 
+const translations = {
+  en: {
+    subtitle: 'Lost in the Cosmos?',
+    description: "The page you're looking for has drifted into a black hole or never existed. Let's navigate you back to civilization.",
+    goBack: 'Go Back',
+    backToHome: 'Back to Home',
+    orExplore: 'Or explore',
+    pluginHub: 'Plugin Hub',
+    toDiscover: 'to discover new tools.',
+  },
+  fa: {
+    subtitle: 'در فضا گم شدید؟',
+    description: 'صفحه‌ای که دنبال آن هستید در سیاهچاله گم شده یا اصلاً وجود نداشته. بیایید شما را به تمدن برگردانیم.',
+    goBack: 'بازگشت',
+    backToHome: 'خانه',
+    orExplore: 'یا کاوش کنید در',
+    pluginHub: 'مرکز پلاگین‌ها',
+    toDiscover: 'ابزارهای جدید کشف کنید.',
+  },
+};
+
+const getLang = () => {
+  const saved = localStorage.getItem('pixelstack-lang');
+  if (saved) return saved;
+  return navigator.language.startsWith('fa') ? 'fa' : 'en';
+};
+
 const NotFound = () => {
   const navigate = useNavigate();
+  const t = translations[getLang()];
 
   return (
     <div className="relative flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950 overflow-hidden px-4 sm:px-6">
@@ -58,7 +86,7 @@ const NotFound = () => {
           transition={{ delay: 0.4 }}
           className="mt-2 text-2xl sm:text-3xl md:text-4xl font-bold text-slate-800 dark:text-slate-100"
         >
-          Lost in the Cosmos?
+          {t.subtitle}
         </motion.h2>
 
         {/* Description */}
@@ -68,8 +96,7 @@ const NotFound = () => {
           transition={{ delay: 0.6 }}
           className="mt-4 text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-md mx-auto"
         >
-          The page you're looking for has drifted into a black hole or never existed. 
-          Let's navigate you back to civilization.
+          {t.description}
         </motion.p>
 
         {/* Action Buttons */}
@@ -86,7 +113,7 @@ const NotFound = () => {
                        hover:bg-slate-50 dark:hover:bg-slate-700 transition-all duration-300"
           >
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            Go Back
+            {t.goBack}
           </button>
 
           <button
@@ -96,7 +123,7 @@ const NotFound = () => {
                        shadow-blue-500/25 hover:shadow-xl hover:shadow-purple-500/30 transition-all duration-300"
           >
             <Home className="w-4 h-4 group-hover:scale-110 transition-transform" />
-            Back to Home
+            {t.backToHome}
           </button>
         </motion.div>
 
@@ -107,11 +134,11 @@ const NotFound = () => {
           transition={{ delay: 1.0 }}
           className="mt-8 text-sm text-slate-500 dark:text-slate-400"
         >
-          Or explore{' '}
+          {t.orExplore}{' '}
           <button onClick={() => navigate('/plugin-dashboard')} className="text-blue-600 dark:text-blue-400 hover:underline font-medium">
-            Plugin Hub
+            {t.pluginHub}
           </button>{' '}
-          to discover new tools.
+          {t.toDiscover}
         </motion.p>
       </motion.div>
     </div>

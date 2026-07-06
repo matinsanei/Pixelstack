@@ -406,7 +406,7 @@ const ProductVariantsManager = ({
                 loading={isGenerating || variantCreationLoading}
               >
                 <Icon name="Zap" size={16} className="mr-2" />
-                {isGenerating || variantCreationLoading ? 'در حال ساخت واریانت‌ها...' : `ساخت همه واریانت‌ها (${attributes.reduce((acc, attr) => acc * attr.values.length, 1)} ترکیب)`}
+                {isGenerating || variantCreationLoading ? 'Generating variants...' : `Generate All Variants (${attributes.reduce((acc, attr) => acc * attr.values.length, 1)} combos)`}
               </Button>
             </div>
           )}

@@ -23,6 +23,7 @@ import { performanceMiddleware } from "./services/performance-monitor.service.js
 
 // --- Core Routes ---
 import authRoutes from "./api/auth.routes.js";
+import authSetupRoutes from "./api/auth-setup.routes.js";
 import sessionRoutes from "./api/session.routes.js";
 import userRoutes from "./api/user.routes.js";
 import layoutRoutes from "./api/layout.routes.js";
@@ -175,6 +176,9 @@ export const createApp = (): Express => {
 
   // Global rate limit on all /api routes
   apiRouter.use(generalRateLimit.middleware());
+
+  // Auth setup (before auth routes - no auth needed)
+  apiRouter.use("/auth/setup", authSetupRoutes);
 
   // Auth (tighter limit on credential endpoints, separate limit on refresh)
   apiRouter.use("/auth/refresh", refreshRateLimit.middleware());

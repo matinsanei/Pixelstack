@@ -66,7 +66,7 @@ const TaxComplianceIndicator = ({ complianceData, currency = 'IRR' }) => {
             <Icon name="FileText" size={20} color="var(--color-accent)" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-text-primary">انطباق مالیاتی</h3>
+            <h3 className="text-lg font-semibold text-text-primary">Tax Compliance</h3>
             <p className="text-sm text-text-secondary">وضعیت قوانین ایران</p>
           </div>
         </div>

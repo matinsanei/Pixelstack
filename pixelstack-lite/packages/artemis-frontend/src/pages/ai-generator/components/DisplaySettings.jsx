@@ -67,11 +67,11 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 10 }}
               transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-              className="w-full max-w-md bg-[#0a0a0a] border border-purple-500/30 rounded-2xl p-6 shadow-2xl shadow-purple-500/20"
+              className="w-full max-w-md bg-[#0a0a0a] border border-white/[0.1] rounded-xl p-6 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Type className="w-5 h-5 text-purple-400" />
+                  <Type className="w-5 h-5 text-white/50" />
                   Display Settings
                 </h3>
                 <button onClick={() => setShowModal(false)} className="p-1 rounded-lg hover:bg-white/10">
@@ -87,8 +87,8 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
                       onClick={() => setLocalSettings({ ...localSettings, direction: 'ltr' })}
                       className={`flex-1 px-3 py-2 rounded-lg border text-sm flex items-center justify-center gap-2 transition-all ${
                         currentDirection === 'ltr'
-                          ? 'bg-purple-500/20 border-purple-400/30 text-purple-300'
-                          : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white/80'
+                          ? 'bg-white/[0.06] border-white/[0.15] text-white'
+                          : 'bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/70'
                       }`}
                     >
                       <AlignLeft className="w-4 h-4" />
@@ -98,8 +98,8 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
                       onClick={() => setLocalSettings({ ...localSettings, direction: 'rtl' })}
                       className={`flex-1 px-3 py-2 rounded-lg border text-sm flex items-center justify-center gap-2 transition-all ${
                         currentDirection === 'rtl'
-                          ? 'bg-purple-500/20 border-purple-400/30 text-purple-300'
-                          : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white/80'
+                          ? 'bg-white/[0.06] border-white/[0.15] text-white'
+                          : 'bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/70'
                       }`}
                     >
                       <AlignRight className="w-4 h-4" />
@@ -117,8 +117,8 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
                         onClick={() => setLocalSettings({ ...localSettings, fontFamily: f.value })}
                         className={`px-3 py-2 rounded-lg border text-sm text-left transition-all ${
                           localSettings.fontFamily === f.value
-                            ? 'bg-purple-500/20 border-purple-400/30 text-purple-300'
-                            : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white/80'
+                            ? 'bg-white/[0.06] border-white/[0.15] text-white'
+                            : 'bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/70'
                         }`}
                       >
                         {f.label}
@@ -136,8 +136,8 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
                         onClick={() => setLocalSettings({ ...localSettings, fontSize: s.value })}
                         className={`flex-1 px-3 py-2 rounded-lg border text-sm transition-all ${
                           localSettings.fontSize === s.value
-                            ? 'bg-purple-500/20 border-purple-400/30 text-purple-300'
-                            : 'bg-white/[0.03] border-white/10 text-white/60 hover:text-white/80'
+                            ? 'bg-white/[0.06] border-white/[0.15] text-white'
+                            : 'bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/70'
                         }`}
                       >
                         {s.label}
@@ -156,7 +156,7 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
                 </button>
                 <button
                   onClick={handleSave}
-                  className="px-5 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 text-white font-medium text-sm hover:shadow-lg hover:shadow-purple-500/20 transition-all"
+                  className="px-5 py-2 rounded-lg bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-500 transition-all"
                 >
                   Apply
                 </button>
@@ -172,7 +172,7 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
     <>
       <button
         onClick={() => setShowModal(true)}
-        className="p-1.5 rounded-lg bg-white/[0.03] border border-dashed border-white/10 text-white/40 hover:text-white/70 hover:border-purple-400/30 transition-colors"
+        className="p-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/40 hover:text-white/70 hover:border-white/[0.15] transition-colors"
         title="Display Settings"
       >
         <Settings className="w-4 h-4" />

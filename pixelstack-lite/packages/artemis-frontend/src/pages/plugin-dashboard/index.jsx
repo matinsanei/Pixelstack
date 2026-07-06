@@ -12,7 +12,7 @@ import {
 } from '../../services/pluginApi';
 import PluginCard from '../../components/PluginCard';
 import PluginDetailModal from '../../components/PluginDetailModal';
-import { Package, Database, Settings, ClipboardCheck, RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap, Eraser } from 'lucide-react';
+import { Package, Database, Settings, ClipboardCheck, RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap, Eraser, Brain } from 'lucide-react';
 
 const CUSTOM_API_BASE = import.meta.env.VITE_CUSTOM_API_URL || 'http://localhost:3000';
 
@@ -99,8 +99,8 @@ export default function PluginDashboard() {
 
   const openAdminLoginPopup = () => {
     return new Promise((resolve) => {
-      const adminUrl = import.meta.env.VITE_ADMIN_URL || 'http://localhost:4028';
-      const popup = window.open(`${adminUrl}/admin-panel/login?returnTo=artemis`, 'adminLogin', 'width=500,height=600,left=200,top=100');
+      const adminUrl = import.meta.env.VITE_ADMIN_URL || 'https://admin.pixelstack.cloud';
+      const popup = window.open(`${adminUrl}/login?returnTo=artemis`, 'adminLogin', 'width=500,height=600,left=200,top=100');
       const handleMessage = (event) => {
         if (event.data?.type === 'ADMIN_LOGIN_SUCCESS' && event.data?.accessToken) {
           window.removeEventListener('message', handleMessage);
@@ -163,7 +163,7 @@ export default function PluginDashboard() {
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-white">Plugin Hub</h1>
               <p className="text-sm text-white/40">
-                {stats.totalPlugins > 0 ? `${stats.totalPlugins} plugins · ${stats.verified} verified` : t('dashboard.loading')}
+                {stats.totalPlugins > 0 ? `${stats.totalPlugins} plugins · ${stats.verified} verified` : 'No plugins installed'}
               </p>
             </div>
           </div>
@@ -172,6 +172,10 @@ export default function PluginDashboard() {
             <button onClick={() => navigate('/component-vault')}
               className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-lg text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">
               <Database className="w-4 h-4" /> Vault
+            </button>
+            <button onClick={() => navigate('/ai-generator')}
+              className="px-3 py-2 bg-purple-500/10 border border-purple-500/20 rounded-lg text-purple-300 hover:text-purple-200 hover:bg-purple-500/20 transition-colors text-sm font-medium flex items-center gap-2">
+              <Brain className="w-4 h-4" /> AI Generator
             </button>
             <button onClick={() => navigate('/settings')}
               className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-lg text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">

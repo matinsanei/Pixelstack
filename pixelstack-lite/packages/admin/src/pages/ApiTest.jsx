@@ -30,7 +30,7 @@ const ApiTest = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-background text-text-primary persian-font flex flex-col">
+    <div className="min-h-screen bg-background text-text-primary flex flex-col">
       <main className="flex-1 pt-16 pb-8">
         <div className="max-w-7xl mx-auto px-8 py-8">
           <div className="bg-surface rounded-lg border border-border p-8">

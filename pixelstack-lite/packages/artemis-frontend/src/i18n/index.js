@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import fa from './locales/fa.json';
 
-const savedLang = localStorage.getItem('pixelstack-lang') || 'fa';
+const savedLang = localStorage.getItem('pixelstack-lang') || 'en';
 
 i18n.use(initReactI18next).init({
   resources: {
@@ -11,7 +11,7 @@ i18n.use(initReactI18next).init({
     fa: { translation: fa },
   },
   lng: savedLang,
-  fallbackLng: 'fa',
+  fallbackLng: 'en',
   interpolation: {
     escapeValue: false,
   },

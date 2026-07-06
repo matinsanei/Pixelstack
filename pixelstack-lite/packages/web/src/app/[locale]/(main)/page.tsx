@@ -5,7 +5,6 @@ import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
-import { FiAlertTriangle, FiRefreshCw } from "react-icons/fi";
 
 // Dynamic rendering: every request fetches fresh data from API.
 // API has its own multi-tier Redis cache (L1 in-memory + L2 Redis),
@@ -24,15 +23,17 @@ const LayoutErrorFallback = memo(function LayoutErrorFallback() {
       <div className="absolute inset-0 bg-gradient-to-br from-gray-100 via-gray-50 to-gray-100 dark:from-neutral-950 dark:via-[#0c0c0e] dark:to-neutral-950" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
       <div className="relative z-10 text-center px-6 py-12 sm:px-8 max-w-md w-full mx-4">
-        <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 mb-6 sm:mb-8">
-          <FiAlertTriangle className="w-7 h-7 sm:w-8 sm:h-8 text-red-500 dark:text-red-400" />
+        <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-purple-500 via-indigo-500 to-blue-500 mb-6 sm:mb-8 shadow-lg shadow-purple-500/20">
+          <svg className="w-7 h-7 sm:w-8 sm:h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+            <path d="m15 5 4 4" />
+          </svg>
         </div>
         <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold text-gray-900 dark:text-white mb-2 sm:mb-3 tracking-tight">
-          Unable to Load Page
+          This page doesn&apos;t exist yet
         </h1>
         <p className="text-sm sm:text-base text-gray-500 dark:text-neutral-400 mb-6 sm:mb-8 leading-relaxed">
-          We couldn&apos;t fetch the layout for this page. Please check your
-          connection or try again in a moment.
+          It looks like this page hasn&apos;t been configured or the required content is missing. Please contact the administrator.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
           <a
@@ -40,13 +41,6 @@ const LayoutErrorFallback = memo(function LayoutErrorFallback() {
             className="w-full sm:w-auto px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20 text-center"
           >
             Go to Homepage
-          </a>
-          <a
-            href="/"
-            className="w-full sm:w-auto px-6 py-3 bg-gray-200 dark:bg-white/5 border border-gray-300 dark:border-white/10 hover:bg-gray-300 dark:hover:bg-white/10 text-gray-700 dark:text-neutral-300 rounded-xl text-sm font-medium transition-colors inline-flex items-center justify-center gap-2"
-          >
-            <FiRefreshCw className="w-4 h-4" />
-            Retry
           </a>
         </div>
       </div>

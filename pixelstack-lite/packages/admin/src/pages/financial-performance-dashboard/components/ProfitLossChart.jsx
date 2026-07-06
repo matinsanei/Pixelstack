@@ -63,19 +63,19 @@ const ProfitLossChart = ({ data, chartType = 'line', currency = 'IRR' }) => {
           <Bar 
             dataKey="revenue" 
             fill="var(--color-success)" 
-            name="درآمد"
+            name="Revenue"
             radius={[2, 2, 0, 0]}
           />
           <Bar 
             dataKey="expenses" 
             fill="var(--color-error)" 
-            name="هزینه‌ها"
+            name="Expenses"
             radius={[2, 2, 0, 0]}
           />
           <Bar 
             dataKey="profit" 
             fill="var(--color-primary)" 
-            name="سود خالص"
+            name="Net Profit"
             radius={[2, 2, 0, 0]}
           />
         </BarChart>
@@ -104,7 +104,7 @@ const ProfitLossChart = ({ data, chartType = 'line', currency = 'IRR' }) => {
           dataKey="revenue" 
           stroke="var(--color-success)" 
           strokeWidth={3}
-          name="درآمد"
+          name="Revenue"
           dot={{ fill: 'var(--color-success)', strokeWidth: 2, r: 4 }}
         />
         <Line 
@@ -112,7 +112,7 @@ const ProfitLossChart = ({ data, chartType = 'line', currency = 'IRR' }) => {
           dataKey="expenses" 
           stroke="var(--color-error)" 
           strokeWidth={3}
-          name="هزینه‌ها"
+          name="Expenses"
           dot={{ fill: 'var(--color-error)', strokeWidth: 2, r: 4 }}
         />
         <Line 
@@ -120,7 +120,7 @@ const ProfitLossChart = ({ data, chartType = 'line', currency = 'IRR' }) => {
           dataKey="profit" 
           stroke="var(--color-primary)" 
           strokeWidth={3}
-          name="سود خالص"
+          name="Net Profit"
           dot={{ fill: 'var(--color-primary)', strokeWidth: 2, r: 4 }}
         />
       </LineChart>

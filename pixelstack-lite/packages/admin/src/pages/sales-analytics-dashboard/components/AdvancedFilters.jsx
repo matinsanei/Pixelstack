@@ -25,7 +25,7 @@ const AdvancedFilters = ({ onFiltersApply, onReset }) => {
   ];
 
   const salesChannels = [
-    'وب‌سایت', 'اپلیکیشن موبایل', 'شبکه‌های اجتماعی', 'بازارگاه‌ها', 'فروش حضوری', 'تلفنی'
+    'Website', 'Mobile App', 'Social Media', 'Marketplaces', 'In-Store', 'Phone'
   ];
 
   const customerSegments = [
@@ -187,14 +187,14 @@ const AdvancedFilters = ({ onFiltersApply, onReset }) => {
               <div className="space-y-2">
                 <Input
                   type="number"
-                  placeholder="حداقل مبلغ (تومان)"
+                  placeholder="حداقل مبلغ (IRR)"
                   value={filters.minOrderValue}
                   onChange={(e) => handleInputChange('minOrderValue', e.target.value)}
                   className="w-full"
                 />
                 <Input
                   type="number"
-                  placeholder="حداکثر مبلغ (تومان)"
+                  placeholder="حداکثر مبلغ (IRR)"
                   value={filters.maxOrderValue}
                   onChange={(e) => handleInputChange('maxOrderValue', e.target.value)}
                   className="w-full"

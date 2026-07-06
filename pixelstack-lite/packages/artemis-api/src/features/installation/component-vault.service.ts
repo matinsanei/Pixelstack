@@ -1,13 +1,16 @@
-import fs from 'fs/promises';
-import path from 'path';
+// src/features/installation/component-vault.service.ts
+import {
+  storeComponent,
+  getComponentCode,
+  deleteComponent,
+  componentExists,
+  storeComponentCss,
+  getComponentCss,
+  storeComponentManifest,
+  getComponentManifest,
+} from '../../infrastructure/fs/vault.fs.js';
 import { logger } from '../../config/logger.js';
 import { DependencyManifest } from './manifest.types.js';
-
-const VAULT_ROOT = path.join(process.cwd(), '.artemis', 'components');
-
-async function ensureVaultDir(): Promise<void> {
-  await fs.mkdir(VAULT_ROOT, { recursive: true });
-}
 
 export interface ComponentVaultPayload {
   code: string;
@@ -15,68 +18,60 @@ export interface ComponentVaultPayload {
   manifest?: DependencyManifest;
 }
 
-class VaultService {
+export interface ComponentVaultService {
+  store(componentId: string, code: string, css?: string, manifest?: DependencyManifest): Promise<void>;
+  retrieve(componentId: string): Promise<ComponentVaultPayload | null>;
+  exists(componentId: string): Promise<boolean>;
+  delete(componentId: string): Promise<boolean>;
+}
+
+class VaultService implements ComponentVaultService {
   async store(componentId: string, code: string, css?: string, manifest?: DependencyManifest): Promise<void> {
-    await ensureVaultDir();
-    const codePath = path.join(VAULT_ROOT, `${componentId}.js`);
-    await fs.writeFile(codePath, code, 'utf-8');
-    
+    logger.info(
+      { componentId, codeLength: code.length, hasCSS: !!css, hasManifest: !!manifest },
+      '💾 Storing component in vault'
+    );
+    await storeComponent(componentId, code);
     if (css) {
-      const cssPath = path.join(VAULT_ROOT, `${componentId}.css`);
-      await fs.writeFile(cssPath, css, 'utf-8');
+      await storeComponentCss(componentId, css);
     }
-    
     if (manifest) {
-      const manifestPath = path.join(VAULT_ROOT, `${componentId}.manifest.json`);
-      await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
+      await storeComponentManifest(componentId, manifest);
     }
-    
-    logger.info({ componentId }, 'Component stored in vault');
+    logger.info({ componentId, hasCSS: !!css, hasManifest: !!manifest }, '✅ Component stored successfully');
   }
 
   async retrieve(componentId: string): Promise<ComponentVaultPayload | null> {
-    const codePath = path.join(VAULT_ROOT, `${componentId}.js`);
-    try {
-      const code = await fs.readFile(codePath, 'utf-8');
-      let css: string | undefined;
-      let manifest: DependencyManifest | undefined;
-
-      try {
-        const cssPath = path.join(VAULT_ROOT, `${componentId}.css`);
-        css = await fs.readFile(cssPath, 'utf-8');
-      } catch {}
-
-      try {
-        const manifestPath = path.join(VAULT_ROOT, `${componentId}.manifest.json`);
-        const content = await fs.readFile(manifestPath, 'utf-8');
-        manifest = JSON.parse(content);
-      } catch {}
-
-      return { code, css, manifest };
-    } catch (error: any) {
-      if (error.code === 'ENOENT') {
-        return null;
-      }
-      throw error;
+    logger.debug({ componentId }, '🔍 Retrieving component from vault');
+    const code = await getComponentCode(componentId);
+    if (!code) {
+      logger.warn({ componentId }, '❌ Component not found in vault');
+      return null;
     }
+    const css = await getComponentCss(componentId);
+    const manifest = await getComponentManifest(componentId);
+    logger.debug(
+      { componentId, codeLength: code.length, hasCSS: !!css, hasManifest: !!manifest },
+      '✅ Component retrieved from vault'
+    );
+    return { code, css: css || undefined, manifest: manifest || undefined };
   }
 
   async exists(componentId: string): Promise<boolean> {
-    const data = await this.retrieve(componentId);
-    return data !== null;
+    const exists = await componentExists(componentId);
+    logger.debug({ componentId, exists }, 'Component exists check');
+    return exists;
   }
 
   async delete(componentId: string): Promise<boolean> {
-    const codePath = path.join(VAULT_ROOT, `${componentId}.js`);
-    try {
-      await fs.unlink(codePath);
-      try { await fs.unlink(path.join(VAULT_ROOT, `${componentId}.css`)); } catch {}
-      try { await fs.unlink(path.join(VAULT_ROOT, `${componentId}.manifest.json`)); } catch {}
-      return true;
-    } catch (error: any) {
-      if (error.code === 'ENOENT') return false;
-      throw error;
+    logger.info({ componentId }, '🗑️ Deleting component from vault');
+    const deleted = await deleteComponent(componentId);
+    if (deleted) {
+      logger.info({ componentId }, '✅ Component deleted successfully');
+    } else {
+      logger.warn({ componentId }, '❌ Component not found for deletion');
     }
+    return deleted;
   }
 }
 

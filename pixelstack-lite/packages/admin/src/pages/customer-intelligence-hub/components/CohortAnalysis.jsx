@@ -12,7 +12,7 @@ const CohortAnalysis = ({ cohortData = [] }) => {
   ];
 
   const periods = [
-    { key: 'monthly', label: 'ماهانه' },
+    { key: 'monthly', label: 'Monthly' },
     { key: 'weekly', label: 'هفتگی' }
   ];
 
