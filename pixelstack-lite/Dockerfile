@@ -15,8 +15,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 RUN curl -fsSL https://github.com/traefik/traefik/releases/download/v3.4.1/traefik_v3.4.1_linux_amd64.tar.gz \
     | tar xz -C /usr/local/bin traefik
 
-COPY minio-bin /usr/local/bin/minio
-RUN chmod +x /usr/local/bin/minio
+RUN curl -fsSL https://dl.min.io/server/minio/release/linux-amd64/minio \
+    -o /usr/local/bin/minio && chmod +x /usr/local/bin/minio
 
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 
