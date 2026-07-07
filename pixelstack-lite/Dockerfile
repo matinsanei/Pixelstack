@@ -149,6 +149,7 @@ COPY --from=deps-prod /app/packages/cms/package.json /app/packages/cms/package.j
 COPY --from=build-api /app/packages/api/dist /app/packages/api/dist
 COPY --from=build-api /app/packages/api/package.json /app/packages/api/package.json
 COPY packages/api/src/db/schema.ts /app/packages/api/src/db/schema.ts
+COPY packages/api/drizzle.config.ts /app/packages/api/drizzle.config.ts
 
 # ── Strapi CMS (built + runtime source) ──────────────────
 COPY --from=build-cms /app/packages/cms/.strapi /app/packages/cms/.strapi
