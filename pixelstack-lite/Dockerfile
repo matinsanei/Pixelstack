@@ -157,7 +157,7 @@ COPY --from=build-cms /app/packages/cms/config /app/packages/cms/config
 COPY --from=build-cms /app/packages/cms/src/api /app/packages/cms/src/api
 COPY --from=build-cms /app/packages/cms/src/components /app/packages/cms/src/components
 COPY --from=build-cms /app/packages/cms/src/index.js /app/packages/cms/src/index.js
-COPY --from=build-cms /app/packages/cms/src/database /app/packages/cms/src/database
+COPY packages/cms/src/database /app/packages/cms/src/database
 COPY --from=build-cms /app/packages/cms/favicon.png /app/packages/cms/favicon.png
 
 # ── Patch Strapi admin panel JS for sort-undefined crash (Strapi 5.49.0 bug) ──
