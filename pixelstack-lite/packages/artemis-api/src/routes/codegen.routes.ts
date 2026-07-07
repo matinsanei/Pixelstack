@@ -30,7 +30,7 @@ router.post(
   '/generate',
   conditionalAuth(authenticate),
   conditionalAuth(requirePermission('codegen:generate')),
-  codegenRateLimiter,
+  codegenRateLimiter as any,
   validate({ body: GenerateCodeRequestSchema }),
   asyncHandler(codegenController.generateCode.bind(codegenController))
 );

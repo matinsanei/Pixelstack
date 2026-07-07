@@ -114,7 +114,7 @@ app.use(devModeIndicator);
 // ==================
 // Rate Limiting
 // ==================
-app.use(globalRateLimiter);
+app.use(globalRateLimiter as any);
 
 // ==================
 // API Routes
