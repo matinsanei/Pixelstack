@@ -33,9 +33,9 @@ export const injectedServices = {
 
 export const cookieOptions = {
   httpOnly: true,
-  secure: process.env.COOKIE_SECURE === 'true',
-  sameSite: "lax",
-  domain: process.env.COOKIE_DOMAIN || undefined,
+  secure: process.env.COOKIE_SECURE !== 'false',
+  sameSite: "none",
+  domain: process.env.COOKIE_DOMAIN || ".pixelstack.cloud",
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
