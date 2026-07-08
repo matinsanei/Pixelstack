@@ -20,60 +20,90 @@ const AdminDashboard = () => {
     setLogoSrc("https://artemis.pixelstack.cloud/logo.png");
   };
 
-  return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-8 relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
+  const cards = [
+    {
+      to: "/settings",
+      icon: Settings,
+      color: "indigo",
+      title: "Settings",
+      desc: "Platform configuration, API tokens & account settings",
+    },
+    {
+      href: "https://artemis.pixelstack.cloud",
+      icon: Rocket,
+      color: "purple",
+      title: "Artemis",
+      desc: "Visual component builder, AI code generation & design studio",
+    },
+    {
+      href: "https://cms.pixelstack.cloud/admin",
+      icon: Database,
+      color: "blue",
+      title: "Strapi CMS",
+      desc: "Content management, page layouts & media library",
+    },
+    {
+      href: "https://pixelstack.cloud",
+      icon: Globe,
+      color: "emerald",
+      title: "Website",
+      desc: "Live storefront preview & customer-facing pages",
+    },
+  ];
 
-      <div className="relative z-10 w-full max-w-2xl">
-        <div className="flex items-center justify-center gap-4 mb-2">
+  const colorMap = {
+    indigo: { icon: "text-indigo-400", border: "hover:border-indigo-500/40", glow: "group-hover:shadow-indigo-500/10" },
+    purple: { icon: "text-purple-400", border: "hover:border-purple-500/40", glow: "group-hover:shadow-purple-500/10" },
+    blue: { icon: "text-blue-400", border: "hover:border-blue-500/40", glow: "group-hover:shadow-blue-500/10" },
+    emerald: { icon: "text-emerald-400", border: "hover:border-emerald-500/40", glow: "group-hover:shadow-emerald-500/10" },
+  };
+
+  return (
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-6 sm:p-10 relative overflow-hidden">
+      <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.04),transparent_50%)]" />
+
+      <div className="relative z-10 w-full max-w-3xl">
+        <div className="flex items-center justify-center gap-3 mb-3">
           <img
             src={logoSrc}
             alt="PixelStack"
-            className="h-18 w-18 object-contain rounded-xl"
+            className="h-12 w-12 object-contain"
             onError={handleLogoError}
           />
-          <h1 className="text-3xl font-semibold text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
             Admin Console
           </h1>
         </div>
 
-        <p className="text-neutral-500 text-sm mb-12 text-center">
+        <p className="text-neutral-500 text-sm mb-10 text-center">
           PixelStack Lite — Platform Administration
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Link to="/settings"
-            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
-          >
-            <Settings className="w-8 h-8 text-indigo-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Settings</h2>
-            <p className="text-neutral-500 text-sm">Platform configuration, API tokens & account settings</p>
-          </Link>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {cards.map((card) => {
+            const c = colorMap[card.color];
+            const Tag = card.to ? Link : "a";
+            const props = card.to ? { to: card.to } : { href: card.href, target: "_blank", rel: "noopener noreferrer" };
 
-          <a href="https://artemis.pixelstack.cloud" target="_blank" rel="noopener noreferrer"
-            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-purple-500/30 transition-all"
-          >
-            <Rocket className="w-8 h-8 text-purple-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Artemis</h2>
-            <p className="text-neutral-500 text-sm">Visual component builder, AI code generation & design studio</p>
-          </a>
-
-          <a href="https://cms.pixelstack.cloud/admin" target="_blank" rel="noopener noreferrer"
-            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-blue-500/30 transition-all"
-          >
-            <Database className="w-8 h-8 text-blue-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Strapi CMS</h2>
-            <p className="text-neutral-500 text-sm">Content management, page layouts & media library</p>
-          </a>
-
-          <a href="https://pixelstack.cloud" target="_blank" rel="noopener noreferrer"
-            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-emerald-500/30 transition-all"
-          >
-            <Globe className="w-8 h-8 text-emerald-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Website</h2>
-            <p className="text-neutral-500 text-sm">Live storefront preview & customer-facing pages</p>
-          </a>
+            return (
+              <Tag
+                key={card.title}
+                {...props}
+                className={`group relative bg-white/[0.02] border border-white/[0.06] rounded-2xl p-7 transition-all duration-300 hover:bg-white/[0.05] ${c.border} hover:shadow-lg ${c.glow} cursor-pointer`}
+              >
+                <div className="flex items-start gap-5">
+                  <div className={`shrink-0 w-12 h-12 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center transition-colors group-hover:bg-white/[0.08]`}>
+                    <card.icon className={`w-5 h-5 ${c.icon}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-white font-medium text-base mb-1">{card.title}</h2>
+                    <p className="text-neutral-500 text-sm leading-relaxed">{card.desc}</p>
+                  </div>
+                </div>
+              </Tag>
+            );
+          })}
         </div>
       </div>
     </div>
