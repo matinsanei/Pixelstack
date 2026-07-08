@@ -1,14 +1,26 @@
-// In-memory token store (not localStorage — cleared on tab close)
-let accessToken = null;
+// Token store — sessionStorage (survives refresh, clears on tab close)
+const KEY = 'pixelstack_access_token';
 
 export function getAccessToken() {
-  return accessToken;
+  try {
+    return sessionStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function setAccessToken(token) {
-  accessToken = token;
+  try {
+    sessionStorage.setItem(KEY, token);
+  } catch {
+    // storage full or blocked
+  }
 }
 
 export function clearAccessToken() {
-  accessToken = null;
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // ignore
+  }
 }
