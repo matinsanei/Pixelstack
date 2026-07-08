@@ -5,7 +5,6 @@ import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
-import BorderGlow from "@/shared/ui/BorderGlow";
 
 // Dynamic rendering: every request fetches fresh data from API.
 // API has its own multi-tier Redis cache (L1 in-memory + L2 Redis),
@@ -20,34 +19,36 @@ const API_BASE_URL = IS_SERVER
 
 const LayoutErrorFallback = memo(function LayoutErrorFallback() {
   return (
-    <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center p-4">
-      <BorderGlow
-        animated={true}
-        edgeSensitivity={30}
-        glowColor="260 80 70"
-        backgroundColor="#120F17"
-        borderRadius={24}
-        glowRadius={40}
-        glowIntensity={1.2}
-        coneSpread={25}
-        colors={['#6366f1', '#a855f7', '#38bdf8']}
-      >
-        <div className="text-center px-12 py-16">
-          <div className="text-7xl font-bold text-white/[0.06] mb-4 select-none">404</div>
-          <h1 className="text-xl font-medium text-white mb-2">
-            This page doesn&apos;t exist yet
-          </h1>
-          <p className="text-neutral-500 text-sm mb-8 max-w-xs mx-auto leading-relaxed">
-            It looks like this page hasn&apos;t been configured or the required content is missing.
-          </p>
-          <a
-            href="/"
-            className="inline-block px-6 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors"
-          >
-            Go to Homepage
-          </a>
+    <div className="min-h-screen bg-white dark:bg-[#0a0a0b] flex items-center justify-center px-6">
+      <div className="text-center max-w-lg w-full">
+        <div className="mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-neutral-100 dark:bg-white/[0.04] border border-neutral-200 dark:border-white/[0.06]">
+            <svg className="w-7 h-7 text-neutral-400 dark:text-neutral-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M3 9h18" />
+              <path d="M9 21V9" />
+            </svg>
+          </div>
         </div>
-      </BorderGlow>
+
+        <h1 className="text-2xl sm:text-3xl font-semibold text-neutral-900 dark:text-white mb-3 tracking-tight">
+          Coming Soon
+        </h1>
+        <p className="text-sm sm:text-base text-neutral-500 dark:text-neutral-400 mb-10 leading-relaxed max-w-sm mx-auto">
+          This section is being prepared. Our team is working on something great for you.
+        </p>
+
+        <a
+          href="/"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-xl text-sm font-medium hover:bg-neutral-800 dark:hover:bg-neutral-100 transition-colors"
+        >
+          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+          </svg>
+          Back to Home
+        </a>
+      </div>
     </div>
   );
 });
