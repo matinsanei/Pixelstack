@@ -16,7 +16,8 @@ import {
     handleVerifyPhoneOtpAndLogin,
     handleLogout,
     handleGetUserProfile,
-    handleAuthenticationInitiation
+    handleAuthenticationInitiation,
+    handleCreateFirstAdmin
 } from './auth.controller.js';
 import { strictLimiter, codeRequestLimiter } from '../middlewares/rateLimit.middleware.js';
 // Update this line:
@@ -54,8 +55,8 @@ router.post('/initiate', codeRequestLimiter, handleAuthenticationInitiation);
 // --- New route for completing the user profile ---
 router.post('/complete-profile', profileCompletionAuth, handleCompleteProfile);
 
-
-
+// --- First-time admin setup ---
+router.post('/first-admin', handleCreateFirstAdmin);
 
 
 

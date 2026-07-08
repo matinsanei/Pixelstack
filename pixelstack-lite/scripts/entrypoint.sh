@@ -48,11 +48,21 @@ if [ ! -f "$PG_DATA/PG_VERSION" ]; then
       }
     " 2>&1 || echo "Strapi initialization will happen on startup"
 
-    # Setup first admin user if credentials exist
-    if [ -f /app/.admin-credentials.json ]; then
-        echo "Setting up first admin user..."
-        cd /app && node scripts/setup-first-admin.js setup 2>&1 || echo "Admin setup will happen later"
-    fi
+    # Check if first-time setup is needed
+    echo "Setting up first-time setup flag..."
+    su postgres -c "psql -d pixelstack_db -c \"
+      CREATE TABLE IF NOT EXISTS system_config (
+        id SERIAL PRIMARY KEY,
+        key VARCHAR(255) UNIQUE NOT NULL,
+        value TEXT,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      
+      INSERT INTO system_config (key, value) 
+      VALUES ('first_time_setup', 'true')
+      ON CONFLICT (key) DO UPDATE SET value = 'true';
+    \"" || echo "Failed to set first-time setup flag"
 
     # Create welcome page for first-time setup
     echo "Creating welcome page..."

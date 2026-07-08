@@ -59,6 +59,10 @@ import adminFinancialRoutes from "./routes/admin/financial.routes.js";
 import adminTicketsRoutes from "./routes/admin/tickets.routes.js";
 import adminPaymentsRoutes from "./routes/admin/payments.routes.js";
 
+// --- System Routes ---
+import systemRoutes from "./api/system.routes.js";
+import { checkFirstTimeSetup } from "./api/middlewares/first-time-setup.middleware.js";
+
 // --- Monitoring Routes ---
 import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
 import healthRoutes from "./routes/health.routes.js";
@@ -151,7 +155,11 @@ export const createApp = (): Express => {
   // 5. Health probes — no auth, no rate limit (Kubernetes/load-balancer)
   app.use("/health", healthRoutes);
 
-  // 6. Prometheus metrics scrape endpoint
+  // 6. System routes (first-time setup check, etc.)
+  app.use(checkFirstTimeSetup);
+  app.use("/api/system", systemRoutes);
+
+  // 7. Prometheus metrics scrape endpoint
   app.get("/metrics", metricsHandler);
 
   // 7. Extended metrics + performance (JSON, Prometheus)

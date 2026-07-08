@@ -241,16 +241,30 @@ function printNextSteps(
   }
   
   if (adminConfig) {
-    console.log(chalk.yellow('Important Admin Info:'));
+    console.log(chalk.yellow('🎯 First-Time Setup:'));
+    console.log(chalk.white('  After starting services, you need to:'));
+    console.log(chalk.white('  1. Visit your PixelStack site'));
+    console.log(chalk.white(`  2. Go to: ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}`));
+    console.log(chalk.white('  3. Create your first admin account'));
+    console.log('');
+    console.log(chalk.yellow('📝 Admin Credentials (for reference):'));
     console.log(chalk.white(`  Email: ${adminConfig.email}`));
     console.log(chalk.white(`  Username: ${adminConfig.username}`));
     console.log(chalk.white(`  Password: ${'*'.repeat(adminConfig.password.length)}`));
-    console.log(chalk.yellow('  ⚠️  Save these credentials securely!'));
+    console.log(chalk.yellow('  ⚠️  You will create the actual password in the setup wizard'));
     console.log('');
   }
   
-  console.log(chalk.green('Access URLs:'));
-  console.log(chalk.white(`  Frontend: ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}`));
+  console.log(chalk.green('🚀 Quick Start:'));
+  console.log(chalk.white(`  1. cd ${config.directory}`));
+  console.log(chalk.white('  2. pixelstart up'));
+  console.log(chalk.white(`  3. Visit ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}`));
+  console.log(chalk.white('  4. Follow the first-time setup wizard'));
+  console.log('');
+  
+  console.log(chalk.green('📊 Access URLs:'));
+  console.log(chalk.white(`  Website: ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}`));
+  console.log(chalk.white(`  First-Time Setup: ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}/first-admin`));
   console.log(chalk.white(`  Admin Panel: ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}/admin`));
   console.log(chalk.white(`  API: ${domainConfig.useHttps ? 'https' : 'http'}://${domainConfig.domain}/api`));
   console.log('');

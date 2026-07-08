@@ -8,3 +8,4 @@ export { handleRequestPhoneOtp, handleVerifyPhoneOtpAndLogin } from "./handlers/
 export { handleCompleteProfile, handleGetUserProfile } from "./handlers/profile.handlers.js";
 export { handleRefreshToken, handleLogout } from "./handlers/session.handlers.js";
 export { handleAuthenticationInitiation } from "./handlers/auth-init.handlers.js";
+export { handleCreateFirstAdmin } from "./handlers/first-admin.handlers.js";
