@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Hexagon, Mail, Lock, User, ArrowRight, Eye, EyeOff, Shield } from 'lucide-react';
+import { setAccessToken } from 'services/authStore';
 
 const FirstAdmin = () => {
   const navigate = useNavigate();
@@ -87,6 +88,7 @@ const FirstAdmin = () => {
       }
 
       if (data.success) {
+        setAccessToken(data.accessToken);
         navigate('/');
       }
     } catch (err) {

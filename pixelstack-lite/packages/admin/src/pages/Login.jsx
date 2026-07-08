@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Hexagon, Key, Copy, Check, AlertTriangle } from 'lucide-react';
+import { setAccessToken } from 'services/authStore';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -58,6 +59,7 @@ const Login = () => {
           return;
         }
 
+        setAccessToken(json.accessToken);
         window.location.replace('/');
       } else {
         setError(json.message || 'Authentication failed. Please check your credentials.');

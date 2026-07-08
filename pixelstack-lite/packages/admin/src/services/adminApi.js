@@ -3,6 +3,8 @@
  * مدیریت تمام API calls به backend
  */
 
+import { getAccessToken, clearAccessToken } from './authStore';
+
 const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
 
 // Log the API URL when the module is loaded
@@ -24,17 +26,28 @@ function buildUrl(endpoint) {
  */
 async function apiCall(endpoint, options = {}) {
   try {
+    const token = getAccessToken();
     const url = buildUrl(endpoint);
     const response = await fetch(url, {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
         ...options.headers,
       },
       ...options,
     });
 
     if (response.status === 401) {
+      clearAccessToken();
+      window.location.href = '/login';
+      throw new Error('Session expired. Redirecting to login...');
+    }
+
+    const data = await response.json();
+
+    if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
+      clearAccessToken();
       window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
@@ -67,18 +80,21 @@ async function apiCall(endpoint, options = {}) {
  */
 async function apiCallFull(endpoint, options = {}) {
   try {
+    const token = getAccessToken();
     const url = buildUrl(endpoint);
 
     const response = await fetch(url, {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
         ...options.headers,
       },
       ...options,
     });
 
     if (response.status === 401) {
+      clearAccessToken();
       window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
@@ -86,6 +102,7 @@ async function apiCallFull(endpoint, options = {}) {
     const data = await response.json();
 
     if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
+      clearAccessToken();
       window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes as RouterRoutes, Route, Link, Navigate } from "re
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import { Settings, Globe, Rocket, Database } from "lucide-react";
+import { getAccessToken } from "services/authStore";
 
 import AdminSettings from "pages/admin-settings";
 import Login from "pages/Login";
@@ -84,8 +85,15 @@ const AuthGate = ({ children }) => {
 
   useEffect(() => {
     const check = async () => {
+      const token = getAccessToken();
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       try {
-        const res = await fetch(`${API_URL}/api/auth/setup/status`, { credentials: 'include' });
+        const res = await fetch(`${API_URL}/api/auth/setup/status`, {
+          credentials: 'include',
+          headers,
+        });
         const data = await res.json();
         if (data.success && data.setupRequired) {
           setState('needs-setup');
@@ -96,7 +104,10 @@ const AuthGate = ({ children }) => {
       }
 
       try {
-        const res = await fetch(`${API_URL}/api/auth/me`, { credentials: 'include' });
+        const res = await fetch(`${API_URL}/api/auth/me`, {
+          credentials: 'include',
+          headers,
+        });
         const data = await res.json();
         if (res.ok && data.success) {
           setState('authenticated');
