@@ -25,7 +25,7 @@ const Login = () => {
         const res = await fetch(`${API_URL}/api/auth/setup/status`);
         const data = await res.json();
         if (data.success && data.setupRequired) {
-          navigate('/setup');
+          navigate('/first-admin');
         }
       } catch {
         // If API is unreachable, show login anyway
