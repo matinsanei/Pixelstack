@@ -10,6 +10,8 @@ import Setup from "pages/Setup";
 import FirstAdmin from "pages/FirstAdmin";
 import NotFound from "pages/NotFound";
 
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+
 const AdminDashboard = () => {
   const [logoSrc, setLogoSrc] = useState("/pixelstack-logo.png");
 
@@ -77,39 +79,47 @@ const AdminDashboard = () => {
   );
 };
 
-const ProtectedRoute = ({ children }) => {
-  const [authState, setAuthState] = useState('checking');
+const AuthGate = ({ children }) => {
+  const [state, setState] = useState('checking');
 
   useEffect(() => {
-    const checkAuth = async () => {
+    const check = async () => {
       try {
-        const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+        const res = await fetch(`${API_URL}/api/auth/setup/status`, { credentials: 'include' });
+        const data = await res.json();
+        if (data.success && data.setupRequired) {
+          setState('needs-setup');
+          return;
+        }
+      } catch {
+        // API unreachable
+      }
+
+      try {
         const res = await fetch(`${API_URL}/api/auth/me`, { credentials: 'include' });
         const data = await res.json();
         if (res.ok && data.success) {
-          setAuthState('authenticated');
+          setState('authenticated');
         } else {
-          setAuthState('unauthenticated');
+          setState('unauthenticated');
         }
       } catch {
-        setAuthState('unauthenticated');
+        setState('unauthenticated');
       }
     };
-    checkAuth();
+    check();
   }, []);
 
-  if (authState === 'checking') {
+  if (state === 'checking') {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
-        <div className="animate-pulse text-neutral-500 text-sm">Verifying session...</div>
+        <div className="animate-pulse text-neutral-500 text-sm">Loading...</div>
       </div>
     );
   }
 
-  if (authState === 'unauthenticated') {
-    return <Navigate to="/login" replace />;
-  }
-
+  if (state === 'needs-setup') return <Navigate to="/first-admin" replace />;
+  if (state === 'unauthenticated') return <Navigate to="/login" replace />;
   return children;
 };
 
@@ -122,13 +132,13 @@ const Routes = () => {
       <ErrorBoundary>
         <ScrollToTop />
         <RouterRoutes>
-          <Route path="/setup" element={<Setup />} />
           <Route path="/first-admin" element={<FirstAdmin />} />
+          <Route path="/setup" element={<Setup />} />
           <Route path="/login" element={<Login />} />
 
-          <Route path="/" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
-          <Route path="/settings" element={<ProtectedRoute><AdminSettings /></ProtectedRoute>} />
-          <Route path="*" element={<ProtectedRoute><NotFound /></ProtectedRoute>} />
+          <Route path="/" element={<AuthGate><AdminDashboard /></AuthGate>} />
+          <Route path="/settings" element={<AuthGate><AdminSettings /></AuthGate>} />
+          <Route path="*" element={<AuthGate><NotFound /></AuthGate>} />
         </RouterRoutes>
       </ErrorBoundary>
     </BrowserRouter>
