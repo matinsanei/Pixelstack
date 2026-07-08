@@ -1,0 +1,35 @@
+# Traefik Static Configuration — Configurable
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+log:
+  level: WARN
+
+api:
+  dashboard: true
+  insecure: true  # For local development only
+
+entryPoints:
+  web:
+    address: ":80"
+    {{ if .Env.USE_HTTPS }}
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+    {{ end }}
+  {{ if .Env.USE_HTTPS }}
+  websecure:
+    address: ":443"
+  {{ end }}
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: false
+
+  docker:
+    exposedByDefault: false
+    network: pixelstack-network

@@ -1,0 +1,133 @@
+# Traefik Dynamic Configuration — Configurable with environment variables
+
+# TLS configuration (optional)
+{{ if .Env.USE_HTTPS }}
+tls:
+  certificates:
+    - certFile: /etc/traefik/certs/{{ .Env.DOMAIN }}.crt
+      keyFile: /etc/traefik/certs/{{ .Env.DOMAIN }}.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /etc/traefik/certs/{{ .Env.DOMAIN }}.crt
+        keyFile: /etc/traefik/certs/{{ .Env.DOMAIN }}.key
+{{ end }}
+
+http:
+  middlewares:
+    cms-headers:
+      headers:
+        customRequestHeaders:
+          Host: {{ .Env.DOMAIN }}
+          X-Forwarded-Proto: {{ if .Env.USE_HTTPS }}https{{ else }}http{{ end }}
+          X-Forwarded-Host: {{ .Env.DOMAIN }}
+
+    api-headers:
+      headers:
+        customRequestHeaders:
+          Host: {{ .Env.DOMAIN }}
+
+  routers:
+    # Main web frontend
+    web-frontend:
+      rule: "Host(`{{ .Env.DOMAIN }}`)"
+      service: web-frontend
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+
+    # API
+    api:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/api`)"
+      service: api
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+      middlewares:
+        - api-headers
+
+    # Strapi CMS admin
+    strapi-admin:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/admin`)"
+      service: strapi
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+
+    # Strapi CMS API
+    strapi-api:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/cms`)"
+      service: strapi
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+      middlewares:
+        - cms-headers
+
+    # Media (MinIO)
+    media:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/media`)"
+      service: media
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+
+    # Admin panel
+    admin-panel:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/dashboard`)"
+      service: admin-panel
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+
+    # Artemis frontend
+    artemis-frontend:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/artemis`)"
+      service: artemis-frontend
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+
+    # Artemis API
+    artemis-api:
+      rule: "Host(`{{ .Env.DOMAIN }}`) && PathPrefix(`/artemis-api`)"
+      service: artemis-api
+      entryPoints:
+        - {{ if .Env.USE_HTTPS }}websecure{{ else }}web{{ end }}
+      {{ if .Env.USE_HTTPS }}tls: {}{{ end }}
+
+  services:
+    web-frontend:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:3001"
+
+    api:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:3000"
+
+    strapi:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:1337"
+
+    media:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:9000"
+
+    admin-panel:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:4028"
+
+    artemis-frontend:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:4029"
+
+    artemis-api:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:3100"

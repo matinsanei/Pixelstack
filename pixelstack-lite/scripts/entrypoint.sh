@@ -36,6 +36,28 @@ if [ ! -f "$PG_DATA/PG_VERSION" ]; then
     echo "Pushing API schema to PostgreSQL..."
     cd /app && npx drizzle-kit push --config packages/api/drizzle.config.ts 2>&1 || echo "Schema push will retry on startup"
 
+    # Initialize Strapi database
+    echo "Initializing Strapi database..."
+    cd /app/packages/cms && node -e "
+      const { execSync } = require('child_process');
+      try {
+        execSync('npm run strapi content-types:sync -- --force', { stdio: 'inherit' });
+        console.log('Strapi content types synced');
+      } catch (err) {
+        console.log('Strapi will sync on startup');
+      }
+    " 2>&1 || echo "Strapi initialization will happen on startup"
+
+    # Setup first admin user if credentials exist
+    if [ -f /app/.admin-credentials.json ]; then
+        echo "Setting up first admin user..."
+        cd /app && node scripts/setup-first-admin.js setup 2>&1 || echo "Admin setup will happen later"
+    fi
+
+    # Create welcome page for first-time setup
+    echo "Creating welcome page..."
+    cd /app && node scripts/create-welcome-page.js create 2>&1 || echo "Welcome page creation failed"
+
     su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $PG_DATA stop -w -t 30"
 fi
 

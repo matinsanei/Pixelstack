@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import chalk from 'chalk';
+import fs from 'fs';
+import path from 'path';
 import { showLogo } from './modules/logo.js';
 import { banner, section, success, error, info, divider } from './modules/ui.js';
 import { checkRequirements } from './modules/requirements.js';
@@ -37,12 +39,14 @@ async function main(): Promise<void> {
 
   if (!command || command === 'init') {
     await initProject();
-  } else if (command === 'up' || command === 'down' || command === 'status' || command === 'logs') {
-    section('Service Management');
-    info(`Command "${command}" will be available after project initialization.`);
-    console.log('');
+  } else if (command === 'up' || command === 'down' || command === 'status' || command === 'logs' || command === 'restart' || command === 'reset') {
+    await handleServiceCommand(command);
   } else if (command === 'pull') {
     await retryPull();
+  } else if (command === 'proxy') {
+    await handleProxyCommand();
+  } else if (command === 'ssl') {
+    await handleSSLCommand();
   } else {
     error(`Unknown command: ${command}`);
     info('Run `pixelstart --help` for usage.');
@@ -111,6 +115,21 @@ function printHelp(): void {
     down        Stop all services
     status      Show service status
     logs        Stream service logs
+    restart     Restart services (or specific service)
+    reset       Reset database (deletes all data!)
+    proxy       Manage Xray proxy for mobile testing
+    ssl         Configure SSL/TLS (HTTPS)
+
+  ${chalk.gray('Proxy Subcommands:')}
+    pixelstart proxy start    Start proxy
+    pixelstart proxy stop     Stop proxy
+    pixelstart proxy restart  Restart proxy
+    pixelstart proxy status   Show proxy status
+    pixelstart proxy link     Get connection link
+
+  ${chalk.gray('SSL Subcommands:')}
+    pixelstart ssl            Configure SSL
+    pixelstart ssl status     Show SSL status
 
   ${chalk.gray('Options:')}
     -h, --help      Show help
@@ -121,6 +140,7 @@ function printHelp(): void {
     pixelstart init         Create a new project
     pixelstart pull         Pull Docker image
     pixelstart up           Start services
+    pixelstart proxy start  Start mobile proxy
   `);
 }
 
@@ -131,3 +151,117 @@ process.on('unhandledRejection', (err) => {
 });
 
 main();
+
+
+async function handleProxyCommand(): Promise<void> {
+  const args = process.argv.slice(3);
+  const subCommand = args[0] || 'help';
+  
+  // Find project directory
+  const projectDir = process.cwd();
+  const envPath = path.join(projectDir, '.env');
+  
+  if (!fs.existsSync(envPath)) {
+    error('Not in a PixelStack project directory. Run `pixelstart init` first.');
+    process.exit(1);
+  }
+  
+  // Read domain from .env
+  const envContent = fs.readFileSync(envPath, 'utf8');
+  const domainMatch = envContent.match(/DOMAIN=([^\n]+)/);
+  const domain = domainMatch ? domainMatch[1] : 'pixelstack.test';
+  
+  // Import dynamically to avoid circular dependency
+  const { xrayCommand } = await import('./modules/xray-proxy.js');
+  
+  try {
+    await xrayCommand(projectDir, domain, subCommand);
+  } catch (err) {
+    error(`Proxy command failed: ${err}`);
+  }
+}
+
+
+async function handleServiceCommand(command: string): Promise<void> {
+  const args = process.argv.slice(3);
+  const serviceName = args[0];
+  
+  // Find project directory
+  const projectDir = process.cwd();
+  const envPath = path.join(projectDir, '.env');
+  
+  if (!fs.existsSync(envPath)) {
+    error('Not in a PixelStack project directory. Run `pixelstart init` first.');
+    process.exit(1);
+  }
+  
+  // Import dynamically
+  const { 
+    startServices, 
+    stopServices, 
+    showServiceStatus, 
+    showServiceLogs,
+    restartServices,
+    resetDatabase 
+  } = await import('./modules/service-manager.js');
+  
+  try {
+    switch (command) {
+      case 'up':
+        await startServices(projectDir);
+        break;
+      case 'down':
+        await stopServices(projectDir);
+        break;
+      case 'status':
+        await showServiceStatus(projectDir);
+        break;
+      case 'logs':
+        await showServiceLogs(projectDir, serviceName);
+        break;
+      case 'restart':
+        await restartServices(projectDir, serviceName);
+        break;
+      case 'reset':
+        await resetDatabase(projectDir);
+        break;
+      default:
+        error(`Unknown service command: ${command}`);
+    }
+  } catch (err) {
+    error(`Service command failed: ${err}`);
+  }
+}
+
+
+async function handleSSLCommand(): Promise<void> {
+  const args = process.argv.slice(3);
+  const subCommand = args[0] || 'manage';
+  
+  // Find project directory
+  const projectDir = process.cwd();
+  const envPath = path.join(projectDir, '.env');
+  
+  if (!fs.existsSync(envPath)) {
+    error('Not in a PixelStack project directory. Run `pixelstart init` first.');
+    process.exit(1);
+  }
+  
+  // Import dynamically
+  const { manageSSL, getSSLStatus } = await import('./modules/ssl-manager.js');
+  
+  try {
+    if (subCommand === 'status') {
+      getSSLStatus(projectDir);
+    } else if (subCommand === 'manage' || !subCommand) {
+      await manageSSL(projectDir);
+    } else {
+      error(`Unknown SSL subcommand: ${subCommand}`);
+      console.log(chalk.white('Available subcommands:'));
+      console.log(chalk.white('  pixelstart ssl           # Configure SSL'));
+      console.log(chalk.white('  pixelstart ssl status    # Show SSL status'));
+    }
+  } catch (err) {
+    error(`SSL command failed: ${err}`);
+  }
+}
