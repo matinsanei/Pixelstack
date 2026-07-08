@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token TEXT NOT NULL UNIQUE,
   refresh_token TEXT UNIQUE,
-  device_info TEXT DEFAULT '{}',
+  device_info jsonb DEFAULT '{}'::jsonb,
   ip_address TEXT,
   user_agent TEXT,
   expires_at TEXT NOT NULL,
