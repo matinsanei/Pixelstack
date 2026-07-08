@@ -5,6 +5,7 @@ import { AuthProvider } from "@/core/providers/AuthContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import { PromoPopup } from "@/shared/system/PromoPopup";
+import { SplashScreen } from "@/shared/system/SplashScreen";
 import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
 import { inter } from "../fonts";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
@@ -94,6 +95,7 @@ export default async function LocaleLayout({
           }}
         />
         <CacheBuster />
+        <SplashScreen />
         <PromoPopup />
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
