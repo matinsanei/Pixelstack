@@ -32,9 +32,193 @@ if [ ! -f "$PG_DATA/PG_VERSION" ]; then
     su postgres -c "psql -c \"CREATE DATABASE ${POSTGRES_DB:-pixelstack_db} OWNER ${POSTGRES_USER:-pixelstack};\""
     su postgres -c "psql -c \"CREATE DATABASE ${STRAPI_DB_NAME:-strapi_core_db} OWNER ${POSTGRES_USER:-pixelstack};\""
 
-    # Push API schema to PostgreSQL
-    echo "Pushing API schema to PostgreSQL..."
-    cd /app && npx drizzle-kit push --config packages/api/drizzle.config.ts 2>&1 || echo "Schema push will retry on startup"
+    # Create API tables via raw SQL (drizzle-kit removed from prod build)
+    echo "Creating API tables..."
+    su postgres -c "psql -d ${POSTGRES_DB:-pixelstack_db}" <<'EOSQL'
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  email TEXT UNIQUE,
+  phone TEXT UNIQUE,
+  password_hash TEXT,
+  first_name TEXT,
+  last_name TEXT,
+  profile_image TEXT,
+  is_active BOOLEAN DEFAULT true,
+  is_verified BOOLEAN DEFAULT false,
+  role TEXT DEFAULT 'customer',
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text,
+  last_login TEXT,
+  saleor_id TEXT,
+  strapi_id TEXT,
+  recovery_token TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  refresh_token TEXT UNIQUE,
+  device_info TEXT DEFAULT '{}',
+  ip_address TEXT,
+  user_agent TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT DEFAULT now()::text,
+  last_activity TEXT DEFAULT now()::text
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
+
+CREATE TABLE IF NOT EXISTS addresses (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label TEXT,
+  street TEXT,
+  city TEXT,
+  state TEXT,
+  postal_code TEXT,
+  country TEXT,
+  is_default BOOLEAN DEFAULT false,
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS wallets (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  balance REAL DEFAULT 0,
+  currency TEXT DEFAULT 'IRR',
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  wallet_id TEXT REFERENCES wallets(id),
+  amount REAL DEFAULT 0,
+  type TEXT,
+  description TEXT,
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT REFERENCES users(id),
+  status TEXT DEFAULT 'pending',
+  total REAL DEFAULT 0,
+  currency TEXT DEFAULT 'IRR',
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id TEXT,
+  product_name TEXT,
+  quantity INTEGER DEFAULT 1,
+  price REAL DEFAULT 0,
+  metadata TEXT DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS order_status_history (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  order_id TEXT REFERENCES orders(id),
+  status TEXT,
+  note TEXT,
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT REFERENCES users(id),
+  subject TEXT,
+  message TEXT,
+  status TEXT DEFAULT 'open',
+  priority TEXT DEFAULT 'normal',
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS ticket_comments (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  ticket_id TEXT REFERENCES tickets(id),
+  user_id TEXT REFERENCES users(id),
+  message TEXT,
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS ticket_attachments (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  ticket_id TEXT REFERENCES tickets(id),
+  file_url TEXT,
+  file_name TEXT,
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT REFERENCES users(id),
+  product_id TEXT,
+  rating INTEGER DEFAULT 5,
+  comment TEXT,
+  is_approved BOOLEAN DEFAULT false,
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS carts (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT REFERENCES users(id),
+  session_id TEXT,
+  items TEXT DEFAULT '[]',
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS click_events (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT,
+  session_id TEXT,
+  event_type TEXT,
+  page_url TEXT,
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT,
+  event_type TEXT,
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS product_metadata (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  product_id TEXT UNIQUE,
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT now()::text,
+  updated_at TEXT DEFAULT now()::text
+);
+
+CREATE TABLE IF NOT EXISTS system_config (
+  id SERIAL PRIMARY KEY,
+  key VARCHAR(255) UNIQUE NOT NULL,
+  value TEXT,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+INSERT INTO system_config (key, value)
+VALUES ('first_time_setup', 'true')
+ON CONFLICT (key) DO UPDATE SET value = 'true';
+EOSQL
+    echo "API tables created."
 
     # Initialize Strapi database
     echo "Initializing Strapi database..."
@@ -47,22 +231,6 @@ if [ ! -f "$PG_DATA/PG_VERSION" ]; then
         console.log('Strapi will sync on startup');
       }
     " 2>&1 || echo "Strapi initialization will happen on startup"
-
-    # Check if first-time setup is needed
-    echo "Setting up first-time setup flag..."
-    su postgres -c "psql -d pixelstack_db -c \"
-      CREATE TABLE IF NOT EXISTS system_config (
-        id SERIAL PRIMARY KEY,
-        key VARCHAR(255) UNIQUE NOT NULL,
-        value TEXT,
-        created_at TIMESTAMP DEFAULT NOW(),
-        updated_at TIMESTAMP DEFAULT NOW()
-      );
-      
-      INSERT INTO system_config (key, value) 
-      VALUES ('first_time_setup', 'true')
-      ON CONFLICT (key) DO UPDATE SET value = 'true';
-    \"" || echo "Failed to set first-time setup flag"
 
     # Create welcome page for first-time setup
     echo "Creating welcome page..."

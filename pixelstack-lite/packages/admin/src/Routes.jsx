@@ -7,6 +7,7 @@ import { Settings, Globe, Rocket, Database } from "lucide-react";
 import AdminSettings from "pages/admin-settings";
 import Login from "pages/Login";
 import Setup from "pages/Setup";
+import FirstAdmin from "pages/FirstAdmin";
 import NotFound from "pages/NotFound";
 
 const AdminDashboard = () => {
@@ -88,6 +89,7 @@ const Routes = () => {
         <ScrollToTop />
         <RouterRoutes>
           <Route path="/setup" element={<Setup />} />
+          <Route path="/first-admin" element={<FirstAdmin />} />
           <Route path="/login" element={<Login />} />
 
           {!token ? (
