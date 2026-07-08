@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
+import BorderGlow from "@/shared/ui/BorderGlow";
 
 // Dynamic rendering: every request fetches fresh data from API.
 // API has its own multi-tier Redis cache (L1 in-memory + L2 Redis),
@@ -19,31 +20,34 @@ const API_BASE_URL = IS_SERVER
 
 const LayoutErrorFallback = memo(function LayoutErrorFallback() {
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-[#0c0c0e] flex items-center justify-center relative overflow-hidden transition-colors duration-300">
-      <div className="absolute inset-0 bg-gradient-to-br from-gray-100 via-gray-50 to-gray-100 dark:from-neutral-950 dark:via-[#0c0c0e] dark:to-neutral-950" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
-      <div className="relative z-10 text-center px-6 py-12 sm:px-8 max-w-md w-full mx-4">
-        <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-purple-500 via-indigo-500 to-blue-500 mb-6 sm:mb-8 shadow-lg shadow-purple-500/20">
-          <svg className="w-7 h-7 sm:w-8 sm:h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-            <path d="m15 5 4 4" />
-          </svg>
-        </div>
-        <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold text-gray-900 dark:text-white mb-2 sm:mb-3 tracking-tight">
-          This page doesn&apos;t exist yet
-        </h1>
-        <p className="text-sm sm:text-base text-gray-500 dark:text-neutral-400 mb-6 sm:mb-8 leading-relaxed">
-          It looks like this page hasn&apos;t been configured or the required content is missing. Please contact the administrator.
-        </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+    <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center p-4">
+      <BorderGlow
+        animated={true}
+        edgeSensitivity={30}
+        glowColor="260 80 70"
+        backgroundColor="#120F17"
+        borderRadius={24}
+        glowRadius={40}
+        glowIntensity={1.2}
+        coneSpread={25}
+        colors={['#6366f1', '#a855f7', '#38bdf8']}
+      >
+        <div className="text-center px-12 py-16">
+          <div className="text-7xl font-bold text-white/[0.06] mb-4 select-none">404</div>
+          <h1 className="text-xl font-medium text-white mb-2">
+            This page doesn&apos;t exist yet
+          </h1>
+          <p className="text-neutral-500 text-sm mb-8 max-w-xs mx-auto leading-relaxed">
+            It looks like this page hasn&apos;t been configured or the required content is missing.
+          </p>
           <a
             href="/"
-            className="w-full sm:w-auto px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20 text-center"
+            className="inline-block px-6 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors"
           >
             Go to Homepage
           </a>
         </div>
-      </div>
+      </BorderGlow>
     </div>
   );
 });

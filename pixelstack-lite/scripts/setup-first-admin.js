@@ -74,20 +74,14 @@ async function setupFirstAdmin() {
       console.log('⚠️  You need to create Strapi admin via the web interface');
     }
 
-    // Check if we need to set up the welcome page flag
-    const configResult = await client.query(
-      'SELECT value FROM system_config WHERE key = $1',
-      ['first_time_setup']
-    );
-
-    if (configResult.rows.length === 0) {
-      await client.query(`
-        INSERT INTO system_config (key, value, created_at, updated_at)
-        VALUES ($1, $2, NOW(), NOW())
-      `, ['first_time_setup', 'pending']);
-      
-      console.log('✅ Set first_time_setup flag to pending');
-    }
+    // Update first_time_setup flag to false since admin is created
+    await client.query(`
+      INSERT INTO system_config (key, value, created_at, updated_at)
+      VALUES ($1, $2, NOW(), NOW())
+      ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()
+    `, ['first_time_setup', 'false']);
+    
+    console.log('✅ Updated first_time_setup flag to false');
 
     console.log('🎉 First admin setup completed successfully!');
     console.log('');
