@@ -6,11 +6,11 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=http://api.pixelstack.cloud
-        - NEXT_PUBLIC_STRAPI_API_URL=http://cms.pixelstack.cloud
-        - NEXT_PUBLIC_MEDIA_URL=http://media.pixelstack.cloud
-        - VITE_API_URL=http://api.pixelstack.cloud/graphql/
-        - VITE_ADMIN_API_URL=http://admin.pixelstack.cloud
+        - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
+        - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
+        - NEXT_PUBLIC_MEDIA_URL=https://media.pixelstack.cloud
+        - VITE_API_URL=https://api.pixelstack.cloud/graphql/
+        - VITE_ADMIN_API_URL=https://api.pixelstack.cloud
         - NPM_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
     container_name: pixelstack-lite
     ports:
