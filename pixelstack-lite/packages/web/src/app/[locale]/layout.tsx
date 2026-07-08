@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { AuthProvider } from "@/core/providers/AuthContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
+import { PromoPopup } from "@/shared/system/PromoPopup";
 import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
 import { inter } from "../fonts";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
@@ -93,6 +94,7 @@ export default async function LocaleLayout({
           }}
         />
         <CacheBuster />
+        <PromoPopup />
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
             <AuthProvider initialSession={initialSession}>
