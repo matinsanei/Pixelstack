@@ -52,10 +52,10 @@ const AdminDashboard = () => {
   ];
 
   const colorMap = {
-    indigo: { icon: "text-indigo-400", border: "hover:border-indigo-500/40", glow: "group-hover:shadow-indigo-500/10" },
-    purple: { icon: "text-purple-400", border: "hover:border-purple-500/40", glow: "group-hover:shadow-purple-500/10" },
-    blue: { icon: "text-blue-400", border: "hover:border-blue-500/40", glow: "group-hover:shadow-blue-500/10" },
-    emerald: { icon: "text-emerald-400", border: "hover:border-emerald-500/40", glow: "group-hover:shadow-emerald-500/10" },
+    indigo: { icon: "text-indigo-300", bg: "bg-indigo-500/15", border: "hover:border-indigo-500/40", glow: "group-hover:shadow-indigo-500/20" },
+    purple: { icon: "text-purple-300", bg: "bg-purple-500/15", border: "hover:border-purple-500/40", glow: "group-hover:shadow-purple-500/20" },
+    blue: { icon: "text-blue-300", bg: "bg-blue-500/15", border: "hover:border-blue-500/40", glow: "group-hover:shadow-blue-500/20" },
+    emerald: { icon: "text-emerald-300", bg: "bg-emerald-500/15", border: "hover:border-emerald-500/40", glow: "group-hover:shadow-emerald-500/20" },
   };
 
   return (
@@ -93,7 +93,7 @@ const AdminDashboard = () => {
                 className={`group relative bg-white/[0.02] border border-white/[0.06] rounded-2xl p-7 transition-all duration-300 hover:bg-white/[0.05] ${c.border} hover:shadow-lg ${c.glow} cursor-pointer`}
               >
                 <div className="flex items-start gap-5">
-                  <div className={`shrink-0 w-12 h-12 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center transition-colors group-hover:bg-white/[0.08]`}>
+                  <div className={`shrink-0 w-12 h-12 rounded-xl ${c.bg} border border-white/[0.06] flex items-center justify-center transition-colors group-hover:scale-105`}>
                     <card.icon className={`w-5 h-5 ${c.icon}`} />
                   </div>
                   <div className="min-w-0">

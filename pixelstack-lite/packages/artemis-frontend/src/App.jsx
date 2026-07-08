@@ -13,10 +13,21 @@ import AiGenerator from './pages/ai-generator';
 import NotFound from './pages/NotFound';
 
 function App() {
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => {
+    const lastShown = sessionStorage.getItem('artemis_splash_ts');
+    if (lastShown && Date.now() - Number(lastShown) < 20 * 60 * 1000) {
+      return false;
+    }
+    return true;
+  });
+
+  const handleSplashDone = () => {
+    sessionStorage.setItem('artemis_splash_ts', String(Date.now()));
+    setShowSplash(false);
+  };
 
   if (showSplash) {
-    return <SplashScreen onComplete={() => setShowSplash(false)} />;
+    return <SplashScreen onComplete={handleSplashDone} />;
   }
 
   return (
