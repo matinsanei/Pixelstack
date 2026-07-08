@@ -97,14 +97,15 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
     const accessToken = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
     const refreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: '7d' });
 
-    const cookieDomain = process.env.COOKIE_DOMAIN || '.pixelstack.cloud';
-    const secure = process.env.NODE_ENV === 'production';
+    const cookieDomain = process.env.COOKIE_DOMAIN || undefined;
+    const secure = process.env.COOKIE_SECURE === 'true';
 
     res.cookie('accessToken', accessToken, {
       httpOnly: true,
       secure,
       sameSite: 'lax',
       domain: cookieDomain,
+      path: '/',
       maxAge: 15 * 60 * 1000,
     });
 
@@ -113,6 +114,7 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
       secure,
       sameSite: 'lax',
       domain: cookieDomain,
+      path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 

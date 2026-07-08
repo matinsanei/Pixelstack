@@ -24,21 +24,18 @@ function buildUrl(endpoint) {
  */
 async function apiCall(endpoint, options = {}) {
   try {
-    const token = localStorage.getItem('pixelstack_admin_token');
     const url = buildUrl(endpoint);
     const response = await fetch(url, {
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(token && { Authorization: `Bearer ${token}` }),
         ...options.headers,
       },
       ...options,
     });
 
-    // ✅ مدیریت 401 – هدایت به لاگین
     if (response.status === 401) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
@@ -46,8 +43,7 @@ async function apiCall(endpoint, options = {}) {
 
     // ✅ مدیریت 500 با پیام توکن منقضی – بک‌اند 401 نمی‌فرسته
     if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
@@ -58,9 +54,9 @@ async function apiCall(endpoint, options = {}) {
     if (!data.success) {
       throw new Error(data.message || 'API call failed');
     }
-    return data.data;   // خروجی همیشه data.data است
+    return data.data;
   } catch (error) {
-    console.error(`❌ API Call Failed [${endpoint}]:`, error);
+    console.error(`API Call Failed [${endpoint}]:`, error);
     throw error;
   }
 }
@@ -71,29 +67,26 @@ async function apiCall(endpoint, options = {}) {
  */
 async function apiCallFull(endpoint, options = {}) {
   try {
-    const token = localStorage.getItem('pixelstack_admin_token');
     const url = buildUrl(endpoint);
 
     const response = await fetch(url, {
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
         ...options.headers,
       },
       ...options,
     });
 
     if (response.status === 401) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
     const data = await response.json();
 
     if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 

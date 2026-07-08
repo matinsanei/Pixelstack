@@ -87,7 +87,6 @@ const FirstAdmin = () => {
       }
 
       if (data.success) {
-        localStorage.setItem('pixelstack_admin_token', data.accessToken);
         navigate('/');
       }
     } catch (err) {

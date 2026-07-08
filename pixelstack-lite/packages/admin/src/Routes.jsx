@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { BrowserRouter, Routes as RouterRoutes, Route, Link } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { BrowserRouter, Routes as RouterRoutes, Route, Link, Navigate } from "react-router-dom";
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import { Settings, Globe, Rocket, Database } from "lucide-react";
@@ -77,9 +77,43 @@ const AdminDashboard = () => {
   );
 };
 
-const Routes = () => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('pixelstack_admin_token') : null;
+const ProtectedRoute = ({ children }) => {
+  const [authState, setAuthState] = useState('checking');
 
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+        const res = await fetch(`${API_URL}/api/auth/me`, { credentials: 'include' });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          setAuthState('authenticated');
+        } else {
+          setAuthState('unauthenticated');
+        }
+      } catch {
+        setAuthState('unauthenticated');
+      }
+    };
+    checkAuth();
+  }, []);
+
+  if (authState === 'checking') {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <div className="animate-pulse text-neutral-500 text-sm">Verifying session...</div>
+      </div>
+    );
+  }
+
+  if (authState === 'unauthenticated') {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+};
+
+const Routes = () => {
   return (
     <BrowserRouter
       basename="/"
@@ -92,15 +126,9 @@ const Routes = () => {
           <Route path="/first-admin" element={<FirstAdmin />} />
           <Route path="/login" element={<Login />} />
 
-          {!token ? (
-            <Route path="*" element={<Login />} />
-          ) : (
-            <>
-              <Route path="/" element={<AdminDashboard />} />
-              <Route path="/settings" element={<AdminSettings />} />
-              <Route path="*" element={<NotFound />} />
-            </>
-          )}
+          <Route path="/" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/settings" element={<ProtectedRoute><AdminSettings /></ProtectedRoute>} />
+          <Route path="*" element={<ProtectedRoute><NotFound /></ProtectedRoute>} />
         </RouterRoutes>
       </ErrorBoundary>
     </BrowserRouter>
