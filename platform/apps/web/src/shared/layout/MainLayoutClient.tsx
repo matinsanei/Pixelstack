@@ -1,7 +1,7 @@
 'use client';
 
 import React, { Suspense } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/i18n/navigation';
 import dynamic from 'next/dynamic';
 import FooterVisibility from '@/shared/system/FooterVisibility';
 
@@ -43,7 +43,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
         </div>
       )}
 
-      <main className="bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
+      <main className="bg-white dark:bg-[#0c0c0e] transition-colors duration-300 overflow-x-hidden">
         {children}
       </main>
 

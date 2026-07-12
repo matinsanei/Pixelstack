@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useCallback } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 
 interface NavLink {
@@ -44,8 +44,8 @@ const NavBar: React.FC<NavBarProps> = () => {
                     transition-all duration-200 animate-fade-in
                     ${
                       isActivePage(link.path)
-                        ? "bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 shadow-sm border border-gray-800 dark:border-gray-200"
-                        : "bg-gray-100/80 dark:bg-gray-900/80 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800 border border-gray-300/60 dark:border-gray-700/60"
+                        ? "bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm border border-gray-800 dark:border-zinc-300"
+                        : "bg-gray-100/80 dark:bg-zinc-800/80 text-gray-700 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700 border border-gray-300/60 dark:border-zinc-600/60"
                     }`}
           style={{ animationDelay: `${index * 50}ms` }}
         >

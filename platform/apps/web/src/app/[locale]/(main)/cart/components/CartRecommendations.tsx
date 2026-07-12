@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
-import SmartImage from '@/shared/ui/SmartImage';
 import api from '@/services/api';
 
 interface RecommendedProduct {
@@ -117,23 +116,22 @@ const CartRecommendations: React.FC = () => {
               <Link
                 key={product.id}
                 href={`/product/${product.slug}`}
-                className="group bg-white dark:bg-[#141419] rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden hover:border-purple-300 dark:hover:border-purple-500/40 hover:shadow-xl hover:shadow-purple-500/5 dark:hover:shadow-purple-500/20 transition-all duration-300"
+                className="group flex flex-col h-full bg-white dark:bg-[#141419] rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden hover:border-purple-300 dark:hover:border-purple-500/40 hover:shadow-xl hover:shadow-purple-500/5 dark:hover:shadow-purple-500/20 transition-all duration-300"
               >
-                {/* Image Container with fixed aspect ratio */}
-                <div className="relative aspect-square overflow-hidden bg-gray-100 dark:bg-[#0c0c0e]">
-                  <SmartImage
-                    src={imageUrl}
-                    alt={product.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    style={{ 
-                      transform: 'translateZ(0)',
-                      imageRendering: 'auto'
-                    }}
-                    sizes="(max-width: 768px) 50vw, 25vw"
-                    loading="lazy"
-                    width={400}
-                    height={400}
-                  />
+                {/* Image Container — padding-bottom hack for bulletproof 1:1 */}
+                <div className="relative w-full pb-[100%] overflow-hidden bg-gray-100 dark:bg-[#0c0c0e] flex-shrink-0">
+                  {imageUrl ? (
+                    <img
+                      src={imageUrl}
+                      alt={product.name}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Icon name="Package" size={40} className="text-gray-300 dark:text-gray-700" />
+                    </div>
+                  )}
                   
                   {discount > 0 && (
                     <div className="absolute top-2 left-2 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] md:text-xs font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md shadow-lg z-10">
@@ -143,12 +141,12 @@ const CartRecommendations: React.FC = () => {
                 </div>
 
                 {/* Content */}
-                <div className="p-3 md:p-4">
+                <div className="flex flex-col flex-1 p-3 md:p-4">
                   <h3 className="text-sm md:text-base font-bold text-gray-900 dark:text-[#E6E6E6] line-clamp-2 mb-2 leading-tight group-hover:text-purple-600 dark:group-hover:text-[#C084FC] transition-colors min-h-[40px] md:min-h-[48px]">
                     {product.name}
                   </h3>
 
-                  <div className="flex items-center justify-between gap-1 mt-1">
+                  <div className="flex items-center justify-between gap-1 mt-auto pt-1">
                     <div className="flex flex-col">
                       {discount > 0 && (
                         <span className="text-xs text-gray-400 dark:text-[#6B7280] line-through">

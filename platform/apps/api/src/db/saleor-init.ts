@@ -80,8 +80,6 @@ BEGIN
   END IF;
 END $$;
 
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.product_details_view;
-
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view') THEN
@@ -142,18 +140,37 @@ BEGIN
     CREATE INDEX        idx_products_search_attrs    ON public.products_search_view USING gin (dynamic_attributes);
   END IF;
 END $$;
-
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.products_search_view;
 `;
 
 async function attempt(pool: Pool): Promise<void> {
   await pool.query(CREATE_VIEWS_SQL);
+
+  // Refresh views separately with CONCURRENTLY (can't be inside DO block or transaction).
+  // CONCURRENTLY allows reads during refresh — critical for zero-downtime.
+  for (const view of VIEWS) {
+    try {
+      await pool.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY public.${view}`);
+      logger.info(`✅ Refreshed ${view}`);
+    } catch {
+      // CONCURRENTLY requires unique index; fall back to non-concurrent
+      try {
+        await pool.query(`REFRESH MATERIALIZED VIEW public.${view}`);
+        logger.info(`✅ Refreshed ${view} (non-concurrent fallback)`);
+      } catch (err) {
+        logger.error(`❌ Failed to refresh ${view}:`, err);
+      }
+    }
+  }
+
   const { rows } = await pool.query<{ matviewname: string; ispopulated: boolean }>(
     `SELECT matviewname, ispopulated FROM pg_matviews WHERE matviewname = ANY($1)`,
     [VIEWS],
   );
   const populated = rows.filter(r => r.ispopulated).map(r => r.matviewname);
-  logger.info(`✅ Saleor views ready: ${populated.join(', ')}`);
+  const empty = rows.filter(r => !r.ispopulated).map(r => r.matviewname);
+
+  if (populated.length) logger.info(`✅ Saleor views ready (populated): ${populated.join(', ')}`);
+  if (empty.length) logger.warn(`⚠️  Saleor views exist but EMPTY: ${empty.join(', ')} — trigger a webhook or manual refresh`);
 }
 
 export async function ensureSaleorViews(): Promise<void> {

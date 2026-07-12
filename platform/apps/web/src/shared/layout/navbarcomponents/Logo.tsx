@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import Image from "next/image";
 
 interface LogoProps {

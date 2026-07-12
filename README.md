@@ -1008,6 +1008,57 @@ Container: healthy ✅
 
 ---
 
+### 🔔 Saleor Webhook Setup
+
+PixelStack listens for Saleor product changes via a webhook. Without this webhook, product image updates in Saleor will **not** propagate to the web frontend (you'll see placeholder images).
+
+#### 1. Environment Variable
+
+The webhook secret must be set in `.env`:
+
+```
+SALEOR_WEBHOOK_SECRET=pixelstack_saleor_webhook_8f3kQ9xWm2
+```
+
+#### 2. Register Webhook in Saleor Dashboard
+
+1. Open **Saleor Dashboard**: `http://api-saleor.pixelstack.cloud/dashboard/`
+2. Go to **Apps** → **Create App**
+3. Name it `PixelStack` → **Save**
+4. Inside the new App page, click **Create Webhook** and fill in:
+
+| Field | Value |
+|-------|-------|
+| **Name** | `Product Update` |
+| **Target URL** | `http://custom-api:3000/api/webhooks/saleor/product` |
+| **Secret** | `pixelstack_saleor_webhook_8f3kQ9xWm2` |
+| **Events** | `Product created`, `Product updated`, `Product deleted` |
+
+5. **Save** → make sure the toggle is **Active**
+
+#### 3. What the Webhook Does
+
+When a product changes in Saleor, the webhook triggers a 5-layer cache invalidation:
+
+1. **Materialized views** — `product_details_view` + `products_search_view` are refreshed
+2. **Redis layout cache** — `layout:base:{slug}`, `layout:product:{slug}` cleared
+3. **Multi-tier cache** — L1 (in-process) + L2 (Redis) purged for `product*`, `layout*`
+4. **Next.js ISR** — `/products` and `/product/{slug}` pages revalidated
+5. **Varnish** — `PURGE` + `BAN` for product pages and `_next/data/`
+
+#### 4. Manual Refresh (without webhook)
+
+```bash
+# Refresh materialized views only
+curl -X POST http://localhost:3000/api/webhooks/refresh-products-view
+
+# Full cache purge (requires admin auth)
+curl -X POST http://localhost:3000/api/cache/purge \
+  -H "Authorization: Bearer <admin_token>"
+```
+
+---
+
 ### 📊 Operational Status
 
 | Service | Status |

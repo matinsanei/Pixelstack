@@ -1,6 +1,6 @@
 'use client';
 import Footer from '@/shared/layout/Footer';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/i18n/navigation';
 
 export default function FooterVisibility() {
   const pathname = usePathname();

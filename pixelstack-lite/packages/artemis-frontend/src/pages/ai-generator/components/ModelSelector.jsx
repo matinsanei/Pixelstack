@@ -1,6 +1,6 @@
 // src/pages/ai-generator/components/ModelSelector.jsx
 import React from 'react';
-import { Settings } from 'lucide-react'; // برای CurrentIcon fallback
+import { Settings } from 'lucide-react';
 import { useModelSettings } from './model-selector/hooks/useModelSettings.js';
 import SettingsModal from './model-selector/components/SettingsModal.jsx';
 
@@ -25,6 +25,10 @@ export default function ModelSelector({ selectedModel, setSelectedModel, compact
     setModelForm,
     editingModelIndex,
     setEditingModelIndex,
+    systemPrompt,
+    setSystemPrompt,
+    advancedSettings,
+    setAdvancedSettings,
     currentModelName,
     CurrentIcon,
     getIcon,
@@ -83,6 +87,10 @@ export default function ModelSelector({ selectedModel, setSelectedModel, compact
         handleSaveModel={handleSaveModel}
         handleSaveAllSettings={handleSaveAllSettings}
         PREDEFINED_MODELS={PREDEFINED_MODELS}
+        systemPrompt={systemPrompt}
+        setSystemPrompt={setSystemPrompt}
+        advancedSettings={advancedSettings}
+        setAdvancedSettings={setAdvancedSettings}
       />
     </>
   );

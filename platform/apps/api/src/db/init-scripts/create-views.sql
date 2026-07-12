@@ -80,7 +80,7 @@ BEGIN
   END IF;
 END $$;
 
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.product_details_view;
+REFRESH MATERIALIZED VIEW public.product_details_view;
 
 -- ─── products_search_view ────────────────────────────────────────────────────
 
@@ -148,4 +148,4 @@ BEGIN
   END IF;
 END $$;
 
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.products_search_view;
+REFRESH MATERIALIZED VIEW public.products_search_view;

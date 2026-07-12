@@ -8,7 +8,13 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { Brain, ChevronDown, ChevronUp, Cpu, User, Bot, AlertTriangle } from 'lucide-react';
 
-const MarkdownContent = memo(({ content, direction }) => (
+const StreamingCursor = memo(() => (
+  <span className="inline-flex items-center ml-0.5 translate-y-[1px]">
+    <span className="w-[2px] h-[14px] bg-purple-400 rounded-full animate-[pulse_1s_ease-in-out_infinite] shadow-[0_0_6px_rgba(168,85,247,0.5)]" />
+  </span>
+));
+
+const MarkdownContent = memo(({ content, direction, isStreaming }) => (
   <div
     dir={direction}
     className="prose prose-invert prose-sm max-w-none
@@ -45,6 +51,7 @@ const MarkdownContent = memo(({ content, direction }) => (
     >
       {content}
     </ReactMarkdown>
+    {isStreaming && <StreamingCursor />}
   </div>
 ));
 
@@ -149,7 +156,7 @@ const ChatMessage = memo(function ChatMessage({ message, isUser, displaySettings
           ) : message.type === 'image' ? (
             <img src={message.content} alt="upload" className="max-w-xs rounded-lg border border-white/10" />
           ) : (
-            <MarkdownContent content={mainContent} direction={direction} />
+            <MarkdownContent content={mainContent} direction={direction} isStreaming={message.isStreaming} />
           )}
         </div>
 

@@ -21,6 +21,10 @@ SET default_tablespace = '';
 
 SET default_table_access_method = heap;
 
+-- Idempotent: drop and recreate if views don't exist
+DROP MATERIALIZED VIEW IF EXISTS public.product_details_view;
+DROP MATERIALIZED VIEW IF EXISTS public.products_search_view;
+
 --
 -- Name: product_details_view; Type: MATERIALIZED VIEW; Schema: public; Owner: -
 --

@@ -17,9 +17,12 @@ export default function LanguageSwitcher() {
   return (
     <button
       onClick={toggleLocale}
-      className="px-3 py-1.5 text-sm font-medium rounded-lg border border-border
-                 hover:bg-surface-hover transition-colors cursor-pointer
-                 text-text-secondary hover:text-text-primary"
+      className="p-2 rounded-xl
+                 bg-gray-100 dark:bg-zinc-800
+                 hover:bg-gray-200 dark:hover:bg-zinc-700
+                 border border-gray-300/60 dark:border-zinc-600/60
+                 transition-all duration-200 shadow-sm text-xs font-bold
+                 text-gray-700 dark:text-zinc-200"
       aria-label={locale === 'fa' ? 'Switch to English' : 'تغییر به فارسی'}
     >
       {locale === 'fa' ? 'EN' : 'FA'}

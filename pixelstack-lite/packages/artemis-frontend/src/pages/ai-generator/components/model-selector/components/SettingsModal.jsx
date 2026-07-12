@@ -4,7 +4,9 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings, X, Plus, Trash2, Key, AlertCircle, CheckCircle,
+  Sliders, MessageSquare, Save,
 } from 'lucide-react';
+import { DEFAULT_SYSTEM_PROMPT } from '../constants.js';
 
 export default function SettingsModal({
   showSettings,
@@ -30,8 +32,19 @@ export default function SettingsModal({
   handleSaveModel,
   handleSaveAllSettings,
   PREDEFINED_MODELS,
+  systemPrompt,
+  setSystemPrompt,
+  advancedSettings,
+  setAdvancedSettings,
 }) {
   if (!showSettings) return null;
+
+  const TABS = [
+    { id: 'apikey', label: 'API Key', icon: Key },
+    { id: 'models', label: 'Models', icon: Settings },
+    { id: 'prompt', label: 'System Prompt', icon: MessageSquare },
+    { id: 'advanced', label: 'Advanced', icon: Sliders },
+  ];
 
   return createPortal(
     <AnimatePresence>
@@ -47,7 +60,7 @@ export default function SettingsModal({
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.95, y: 10 }}
             transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-            className="w-full max-w-2xl bg-[#0a0a0a] border border-purple-500/30 rounded-2xl p-6 shadow-2xl shadow-purple-500/20 max-h-[80vh] overflow-y-auto"
+            className="w-full max-w-2xl bg-[#0a0a0a] border border-purple-500/30 rounded-2xl p-6 shadow-2xl shadow-purple-500/20 max-h-[85vh] overflow-y-auto"
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-6">
@@ -64,60 +77,58 @@ export default function SettingsModal({
             </div>
 
             {/* Tabs */}
-            <div className="flex mb-6 border-b border-white/10">
-              <button
-                onClick={() => setActiveTab('apikey')}
-                className={`px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
-                  activeTab === 'apikey'
-                    ? 'border-purple-500 text-purple-400'
-                    : 'border-transparent text-white/50 hover:text-white/80'
-                }`}
-              >
-                API Key
-              </button>
-              <button
-                onClick={() => setActiveTab('models')}
-                className={`px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
-                  activeTab === 'models'
-                    ? 'border-purple-500 text-purple-400'
-                    : 'border-transparent text-white/50 hover:text-white/80'
-                }`}
-              >
-                Models
-              </button>
+            <div className="flex mb-6 border-b border-white/10 overflow-x-auto">
+              {TABS.map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-b-2 -mb-px whitespace-nowrap ${
+                    activeTab === tab.id
+                      ? 'border-purple-500 text-purple-400'
+                      : 'border-transparent text-white/50 hover:text-white/80'
+                  }`}
+                >
+                  <tab.icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             {/* API Key Tab */}
             {activeTab === 'apikey' && (
-              <div>
-                <label className="block text-xs font-medium text-white/60 mb-1">
-                  Global API Key
-                </label>
-                <div className="flex items-center gap-2">
-                  <Key className="w-4 h-4 text-white/30" />
-                  <input
-                    type="password"
-                    value={apiKeyInput}
-                    onChange={e => {
-                      setApiKeyInput(e.target.value);
-                      setApiKeyError(false); // we can't set directly but we'll pass setApiKeyError from hook if needed; we'll adjust the hook to expose it
-                    }}
-                    placeholder="sk-..."
-                    className={`flex-1 bg-white/5 border rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 ${
-                      apiKeyError ? 'border-red-500/50' : 'border-white/10'
-                    }`}
-                  />
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-white/60 mb-1">
+                    Global API Key
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Key className="w-4 h-4 text-white/30" />
+                    <input
+                      type="password"
+                      value={apiKeyInput}
+                      onChange={e => {
+                        setApiKeyInput(e.target.value);
+                      }}
+                      placeholder="sk-..."
+                      className={`flex-1 bg-white/5 border rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 ${
+                        apiKeyError ? 'border-red-500/50' : 'border-white/10'
+                      }`}
+                    />
+                  </div>
+                  {apiKeyError && (
+                    <p className="text-red-400 text-xs mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" /> API Key is required
+                    </p>
+                  )}
+                  {apiKeySaved && !apiKeyError && (
+                    <p className="text-green-400 text-xs mt-1 flex items-center gap-1">
+                      <CheckCircle className="w-3 h-3" /> API Key saved
+                    </p>
+                  )}
                 </div>
-                {apiKeyError && (
-                  <p className="text-red-400 text-xs mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3" /> API Key is required
-                  </p>
-                )}
-                {apiKeySaved && !apiKeyError && (
-                  <p className="text-green-400 text-xs mt-1 flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3" /> API Key saved successfully
-                  </p>
-                )}
+                <p className="text-[10px] text-white/30">
+                  Your API key is stored locally in your browser and sent directly to the selected provider.
+                </p>
               </div>
             )}
 
@@ -137,42 +148,44 @@ export default function SettingsModal({
                 </div>
 
                 {/* Predefined Models */}
-                <div className="space-y-1 mb-4">
-                  {PREDEFINED_MODELS.map(m => {
-                    const Icon = getIcon(m.icon);
-                    return (
-                      <label
-                        key={m.id}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                          selectedModelId === m.id
-                            ? 'bg-purple-500/10 border border-purple-400/20'
-                            : 'bg-white/[0.02] border border-transparent hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="model"
-                          value={m.id}
-                          checked={selectedModelId === m.id}
-                          onChange={() => setSelectedModelId(m.id)}
-                          className="sr-only"
-                        />
-                        <Icon className="w-4 h-4 text-purple-400" />
-                        <div className="flex-1">
-                          <p className="text-sm text-white/90">{m.name}</p>
-                          <p className="text-[10px] text-white/40">{m.provider}</p>
-                        </div>
-                        <div
-                          className={`w-3 h-3 rounded-full border-2 ${
+                {PREDEFINED_MODELS.length > 0 && (
+                  <div className="space-y-1 mb-4">
+                    {PREDEFINED_MODELS.map(m => {
+                      const Icon = getIcon(m.icon);
+                      return (
+                        <label
+                          key={m.id}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
                             selectedModelId === m.id
-                              ? 'border-purple-400 bg-purple-400'
-                              : 'border-white/20'
+                              ? 'bg-purple-500/10 border border-purple-400/20'
+                              : 'bg-white/[0.02] border border-transparent hover:bg-white/[0.04]'
                           }`}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
+                        >
+                          <input
+                            type="radio"
+                            name="model"
+                            value={m.id}
+                            checked={selectedModelId === m.id}
+                            onChange={() => setSelectedModelId(m.id)}
+                            className="sr-only"
+                          />
+                          <Icon className="w-4 h-4 text-purple-400" />
+                          <div className="flex-1">
+                            <p className="text-sm text-white/90">{m.name}</p>
+                            <p className="text-[10px] text-white/40">{m.provider}</p>
+                          </div>
+                          <div
+                            className={`w-3 h-3 rounded-full border-2 ${
+                              selectedModelId === m.id
+                                ? 'border-purple-400 bg-purple-400'
+                                : 'border-white/20'
+                            }`}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Custom Models */}
                 {customModels.length > 0 && (
@@ -281,7 +294,7 @@ export default function SettingsModal({
                     </div>
                     <div>
                       <label className="block text-[10px] text-white/40 mb-1">
-                        Endpoint URL
+                        Endpoint URL (base URL, without /chat/completions)
                       </label>
                       <input
                         type="text"
@@ -292,7 +305,7 @@ export default function SettingsModal({
                             endpoint: e.target.value,
                           })
                         }
-                        placeholder="https://api.avalai.ir/v1"
+                        placeholder="https://api.openai.com/v1"
                         className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 font-mono"
                       />
                     </div>
@@ -327,8 +340,164 @@ export default function SettingsModal({
               </div>
             )}
 
+            {/* System Prompt Tab */}
+            {activeTab === 'prompt' && (
+              <div className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-xs font-medium text-white/60">
+                      System Prompt
+                    </label>
+                    <button
+                      onClick={() => setSystemPrompt(DEFAULT_SYSTEM_PROMPT)}
+                      className="text-[10px] text-purple-400 hover:text-purple-300 transition-colors"
+                    >
+                      Reset to default
+                    </button>
+                  </div>
+                  <textarea
+                    value={systemPrompt}
+                    onChange={e => setSystemPrompt(e.target.value)}
+                    rows={14}
+                    placeholder="Enter your system prompt here..."
+                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 font-mono resize-y leading-relaxed"
+                  />
+                  <p className="text-[10px] text-white/30 mt-1">
+                    This prompt is sent to the AI model as the system message. Customize it to change how the AI behaves.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Advanced Settings Tab */}
+            {activeTab === 'advanced' && (
+              <div className="space-y-5">
+                {/* Temperature */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium text-white/60">Temperature</label>
+                    <span className="text-xs font-mono text-purple-400">{advancedSettings.temperature}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="2"
+                    step="0.1"
+                    value={advancedSettings.temperature}
+                    onChange={e => setAdvancedSettings({ ...advancedSettings, temperature: parseFloat(e.target.value) })}
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                  />
+                  <div className="flex justify-between text-[10px] text-white/30 mt-1">
+                    <span>Precise (0)</span>
+                    <span>Balanced (1)</span>
+                    <span>Creative (2)</span>
+                  </div>
+                </div>
+
+                {/* Max Tokens */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium text-white/60">Max Tokens</label>
+                    <span className="text-xs font-mono text-purple-400">{advancedSettings.maxTokens}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="256"
+                    max="16384"
+                    step="256"
+                    value={advancedSettings.maxTokens}
+                    onChange={e => setAdvancedSettings({ ...advancedSettings, maxTokens: parseInt(e.target.value) })}
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                  />
+                  <div className="flex justify-between text-[10px] text-white/30 mt-1">
+                    <span>256</span>
+                    <span>8192</span>
+                    <span>16384</span>
+                  </div>
+                </div>
+
+                {/* Top P */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium text-white/60">Top P</label>
+                    <span className="text-xs font-mono text-purple-400">{advancedSettings.topP}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={advancedSettings.topP}
+                    onChange={e => setAdvancedSettings({ ...advancedSettings, topP: parseFloat(e.target.value) })}
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                  />
+                  <div className="flex justify-between text-[10px] text-white/30 mt-1">
+                    <span>0</span>
+                    <span>1</span>
+                  </div>
+                </div>
+
+                {/* Frequency Penalty */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium text-white/60">Frequency Penalty</label>
+                    <span className="text-xs font-mono text-purple-400">{advancedSettings.frequencyPenalty}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-2"
+                    max="2"
+                    step="0.1"
+                    value={advancedSettings.frequencyPenalty}
+                    onChange={e => setAdvancedSettings({ ...advancedSettings, frequencyPenalty: parseFloat(e.target.value) })}
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                  />
+                  <div className="flex justify-between text-[10px] text-white/30 mt-1">
+                    <span>-2</span>
+                    <span>0</span>
+                    <span>2</span>
+                  </div>
+                </div>
+
+                {/* Presence Penalty */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium text-white/60">Presence Penalty</label>
+                    <span className="text-xs font-mono text-purple-400">{advancedSettings.presencePenalty}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-2"
+                    max="2"
+                    step="0.1"
+                    value={advancedSettings.presencePenalty}
+                    onChange={e => setAdvancedSettings({ ...advancedSettings, presencePenalty: parseFloat(e.target.value) })}
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                  />
+                  <div className="flex justify-between text-[10px] text-white/30 mt-1">
+                    <span>-2</span>
+                    <span>0</span>
+                    <span>2</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setAdvancedSettings({
+                    temperature: 0.7,
+                    maxTokens: 4096,
+                    topP: 1.0,
+                    frequencyPenalty: 0,
+                    presencePenalty: 0,
+                  })}
+                  className="text-[10px] text-purple-400 hover:text-purple-300 transition-colors"
+                >
+                  Reset to defaults
+                </button>
+              </div>
+            )}
+
             {/* Save Settings Button */}
-            <div className="flex justify-end gap-3 mt-6">
+            <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-white/10">
               <button
                 onClick={() => setShowSettings(false)}
                 className="px-4 py-2 rounded-lg border border-white/10 text-white/60 hover:bg-white/5 transition-colors text-sm"
@@ -337,8 +506,9 @@ export default function SettingsModal({
               </button>
               <button
                 onClick={handleSaveAllSettings}
-                className="px-5 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 text-white font-medium text-sm hover:shadow-lg hover:shadow-purple-500/20 transition-all"
+                className="px-5 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 text-white font-medium text-sm hover:shadow-lg hover:shadow-purple-500/20 transition-all flex items-center gap-2"
               >
+                <Save className="w-4 h-4" />
                 Save Settings
               </button>
             </div>

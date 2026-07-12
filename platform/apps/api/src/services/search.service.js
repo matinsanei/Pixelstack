@@ -7,8 +7,8 @@ const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixel
 const MEDIA_BUCKET = 'saleor-media';
 
 /**
- * جستجوی ترکیبی محصولات و دسته‌بندی‌ها با PostgreSQL Full‑Text Search
- * جایگزین Fuse.js – بدون وابستگی به مموری و با سرعت میلی‌ثانیه‌ای
+ * Full-text search for products (via materialized view) + categories (via ILIKE).
+ * product_category has no search_vector column, so category search uses ILIKE.
  */
 export const fetchSearchSuggestions = async (query) => {
   const searchTerm = query?.trim();
@@ -17,7 +17,7 @@ export const fetchSearchSuggestions = async (query) => {
   }
 
   try {
-    // ۱. جستجوی محصولات از Materialized View
+    // 1. Product search — uses products_search_view which has search_vector (GIN indexed)
     const productResults = await saleorDb.execute(sql`
       SELECT 
         id,
@@ -33,7 +33,7 @@ export const fetchSearchSuggestions = async (query) => {
       LIMIT 7
     `);
 
-    // ۲. جستجوی دسته‌بندی‌ها از جدول اصلی
+    // 2. Category search — product_category has no search_vector, use ILIKE fallback
     const categoryResults = await saleorDb.execute(sql`
       SELECT 
         id,
@@ -42,14 +42,18 @@ export const fetchSearchSuggestions = async (query) => {
         0 AS price,
         NULL AS image,
         'category' AS type,
-        ts_rank(search_vector, plainto_tsquery('english', ${searchTerm})) AS rank
+        CASE 
+          WHEN lower(name) = lower(${searchTerm}) THEN 1.0
+          WHEN lower(name) ILIKE '%' || lower(${searchTerm}) || '%' THEN 0.8
+          ELSE 0.5
+        END AS rank
       FROM product_category
-      WHERE search_vector @@ plainto_tsquery('english', ${searchTerm})
+      WHERE name ILIKE '%' || ${searchTerm} || '%'
       ORDER BY rank DESC
       LIMIT 3
     `);
 
-    // ۳. ترکیب و مرتب‌سازی نهایی
+    // 3. Merge and sort — products first, then categories
     const allResults = [
       ...productResults.rows.map(row => ({
         id: row.id,
@@ -67,12 +71,12 @@ export const fetchSearchSuggestions = async (query) => {
         image: null,
         type: row.type,
       })),
-    ].sort((a, b) => (b.type === 'product' ? 1 : 0) - (a.type === 'product' ? 1 : 0)); // اولویت با محصولات
+    ].sort((a, b) => (b.type === 'product' ? 1 : 0) - (a.type === 'product' ? 1 : 0));
 
     logger.info(`[Search] Found ${productResults.rows.length} products and ${categoryResults.rows.length} categories for "${searchTerm}"`);
     return allResults;
   } catch (error) {
-    logger.error('[Search] Full‑text search failed:', error);
+    logger.error('[Search] Full-text search failed:', error);
     return [];
   }
 };

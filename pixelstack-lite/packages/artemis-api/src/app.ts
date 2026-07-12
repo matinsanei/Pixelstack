@@ -23,6 +23,7 @@ import { hotWatcherService } from './services/hot-watcher/index.js';
 import { pluginRegistry } from './services/plugin-registry.service.js';
 import { pluginLoader } from './services/plugin-loader.service.js';
 import aiSessionRoutes from './routes/ai-sessions.routes';
+import aiProxyRoutes from './routes/ai-proxy.routes';
 
 // Create a dedicated router for dynamic plugin backends (sidecars)
 export const pluginSidecarRouter: Router = express.Router();
@@ -137,6 +138,7 @@ app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ab-tests', abTestingRouter);
 app.use('/api/ai/sessions', aiSessionRoutes);
+app.use('/api/ai/proxy', aiProxyRoutes);
 app.use('/api/artemis/css', artemisCssRouter);
 app.use('/api/modules', moduleRoutes);
 app.use('/e2e', e2eRouter);

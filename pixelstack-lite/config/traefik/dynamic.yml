@@ -48,12 +48,21 @@ http:
       middlewares:
         - api-headers
 
+    artemis-api-proxy:
+      rule: "(Host(`artemis.pixelstack.cloud`) || Host(`artemis.localhost`)) && PathPrefix(`/api/`)"
+      service: artemis-api
+      entryPoints:
+        - websecure
+      tls: {}
+      priority: 20
+
     artemis-frontend:
       rule: "Host(`artemis.pixelstack.cloud`) || Host(`artemis.localhost`)"
       service: artemis-frontend
       entryPoints:
         - websecure
       tls: {}
+      priority: 10
 
     artemis-api:
       rule: "Host(`artemis-api.pixelstack.cloud`) || Host(`artemis-api.localhost`)"

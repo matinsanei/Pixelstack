@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 
 interface CartButtonProps {
@@ -16,9 +16,9 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
     <button
       onClick={() => router.push("/cart")}
       className={`relative p-2 rounded-xl 
-                bg-gray-100 dark:bg-gray-900 
-                hover:bg-gray-200 dark:hover:bg-gray-800 
-                border border-gray-300/60 dark:border-gray-700/60
+                bg-gray-100 dark:bg-zinc-800 
+                hover:bg-gray-200 dark:hover:bg-zinc-700 
+                border border-gray-300/60 dark:border-zinc-600/60
                 transition-all duration-200 shadow-sm
                 animate-fade-in
                 ${cartBump ? "animate-cart-bump" : ""}`}
@@ -27,7 +27,7 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
       <Icon
         name="ShoppingCart"
         size={18}
-        className="text-gray-900 dark:text-gray-100"
+        className="text-gray-900 dark:text-zinc-200"
       />
       {cartItemsCount > 0 && (
         <span className="absolute -top-1.5 -right-1.5 

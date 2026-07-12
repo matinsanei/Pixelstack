@@ -7,7 +7,7 @@ const PRIMARY_DB_URL = process.env.SALEOR_DB_URL_WRITE ||
 const VIEWS = ['product_details_view', 'products_search_view'] as const;
 
 // Embedded DDL — no file I/O, always available regardless of dist layout.
-// IF NOT EXISTS + REFRESH CONCURRENTLY makes this safe to run on every startup.
+// IF NOT EXISTS + REFRESH makes this safe to run on every startup.
 const CREATE_VIEWS_SQL = `
 DO $$
 BEGIN
@@ -80,7 +80,7 @@ BEGIN
   END IF;
 END $$;
 
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.product_details_view;
+REFRESH MATERIALIZED VIEW public.product_details_view;
 
 DO $$
 BEGIN
@@ -143,7 +143,7 @@ BEGIN
   END IF;
 END $$;
 
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.products_search_view;
+REFRESH MATERIALIZED VIEW public.products_search_view;
 `;
 
 async function attempt(pool: Pool): Promise<void> {

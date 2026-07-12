@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
 import Logo from "./navbarcomponents/Logo";
@@ -237,7 +237,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                 onChange={(e) => setSearchValue(e.target.value)}
                 onFocus={() => setSearchOpen(true)}
                 placeholder={t('common.searchPlaceholder')}
-                className="w-full h-10 pl-11 pr-3.5 text-sm bg-gray-100/90 dark:bg-gray-900/90 border border-gray-300/60 dark:border-gray-700/60 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-gray-900 hover:border-gray-400 dark:hover:border-gray-600 focus:bg-white dark:focus:bg-gray-900 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
+                className="w-full h-10 pl-11 pr-3.5 text-sm bg-gray-100/90 dark:bg-zinc-800/90 border border-gray-300/60 dark:border-zinc-600/60 text-gray-900 dark:text-zinc-100 placeholder:text-gray-500 dark:placeholder:text-zinc-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-zinc-800 hover:border-gray-400 dark:hover:border-zinc-500 focus:bg-white dark:focus:bg-zinc-800 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
               />
               <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
                 <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
@@ -343,21 +343,15 @@ const MobileHeader: React.FC = () => {
 
         <button
           onClick={() => setSearchOpen(true)}
-          className="flex-grow flex items-center h-10 px-3 gap-2 bg-gray-100 dark:bg-gray-900 rounded-xl text-gray-500 dark:text-gray-400 text-sm"
+          className="flex-1 min-w-0 flex items-center h-10 px-3 gap-2 bg-gray-100 dark:bg-zinc-800 rounded-xl text-gray-500 dark:text-zinc-400 text-sm border border-gray-200/60 dark:border-zinc-700/60"
         >
-          <Icon name="Search" size={16} />
-          <span>{t('common.searchPlaceholder')}</span>
+          <Icon name="Search" size={16} className="flex-shrink-0" />
+          <span className="truncate">{t('common.searchPlaceholder')}</span>
         </button>
 
-        <div className="flex-shrink-0">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <LanguageSwitcher />
-        </div>
-
-        <div className="flex-shrink-0">
           <ThemeSwitcher />
-        </div>
-
-        <div className="flex-shrink-0">
           <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
         </div>
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import { useTranslations } from "next-intl";
 
