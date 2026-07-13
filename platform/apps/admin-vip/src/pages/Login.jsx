@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Hexagon } from 'lucide-react';
+import { setAccessToken } from 'services/authStore';
+
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -8,18 +11,35 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(true);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const checkSetup = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/auth/setup/status`, { credentials: 'include' });
+        const data = await res.json();
+        if (data.setupRequired) {
+          navigate('/first-admin', { replace: true });
+          return;
+        }
+      } catch {
+        // Server down, show login anyway
+      }
+      setChecking(false);
+    };
+    checkSetup();
+  }, [navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      const url = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
-
-      const res = await fetch(`${url}/api/auth/login`, {
+      const res = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email, password, deviceId: navigator.userAgent })
       });
 
@@ -41,21 +61,28 @@ const Login = () => {
           return;
         }
 
-        localStorage.setItem('pixelstack_admin_token', json.accessToken);
+        setAccessToken(json.accessToken);
         window.location.replace('/');
       } else {
         setError(json.message || 'Authentication failed. Please check your credentials.');
       }
-    } catch (err) {
+    } catch {
       setError('Unable to connect to server. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  if (checking) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <Hexagon className="w-8 h-8 text-indigo-400 animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Ambient background */}
       <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
 

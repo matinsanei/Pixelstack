@@ -4,7 +4,8 @@ import {
   LayoutDashboard,
   MessageSquare,
   Ticket,
-  Package,
+  Users,
+  ShoppingCart,
   Settings,
   Menu,
   X,
@@ -16,7 +17,8 @@ const NAV_ITEMS = [
   { label: 'Dashboard', path: '/', icon: LayoutDashboard },
   { label: 'Comments', path: '/comment-management', icon: MessageSquare },
   { label: 'Tickets', path: '/ticket-management', icon: Ticket },
-  { label: 'Products', path: '/dashboard/products/add', icon: Package },
+  { label: 'Members', path: '/members', icon: Users },
+  { label: 'Carts', path: '/carts', icon: ShoppingCart },
 ];
 
 const Header = () => {

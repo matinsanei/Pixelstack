@@ -1,22 +1,16 @@
 import { ApolloClient, InMemoryCache, createHttpLink, from } from '@apollo/client';
 import { setContext } from '@apollo/client/link/context';
 import { onError } from '@apollo/client/link/error';
+import { getAccessToken, removeAccessToken } from 'services/authStore';
 
-// Link for smart error handling
 const errorLink = onError(({ graphQLErrors, networkError }) => {
   if (graphQLErrors) {
     for (let err of graphQLErrors) {
-      // Extract error code from server response
       const errorCode = err.extensions?.exception?.code;
 
-      // If the token is expired or invalid
       if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError' || err.message?.includes('authorization')) {
         console.error("Token expired or invalid. Logging out automatically.");
-
-        // 1. Remove the token from local storage
-        localStorage.removeItem('pixelstack_admin_token');
-
-        // 2. Redirect user to login page
+        removeAccessToken();
         if (typeof window !== 'undefined') {
           window.location.href = '/login';
         }
@@ -29,7 +23,6 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
   }
 });
 
-// Main HTTP link for API
 const httpLink = createHttpLink({
   uri: '/graphql',
   credentials: 'include',
@@ -38,9 +31,8 @@ const httpLink = createHttpLink({
   },
 });
 
-// Link to add token to request headers (customize as needed)
 const authLink = setContext((_, { headers }) => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('pixelstack_admin_token') : null;
+  const token = getAccessToken();
   return {
     headers: {
       ...headers,
@@ -49,9 +41,7 @@ const authLink = setContext((_, { headers }) => {
   };
 });
 
-// Compose final client with links
 const client = new ApolloClient({
-  // Link order matters: errorLink should be first so it can handle errors early
   link: from([errorLink, authLink, httpLink]),
   cache: new InMemoryCache(),
 });

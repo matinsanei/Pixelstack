@@ -113,3 +113,57 @@ export const fetchProductDetails = async (slug, channel = 'default-channel') => 
     throw error;
   }
 };
+
+/**
+ * دریافت اطلاعات variant ها بر اساس ID عددی (برای نمایش آیتم‌های سبد خرید)
+ * @param {string[]} variantIds - آرایه‌ای از ID عددی variant ها (مثلاً ['401', '387'])
+ * @returns {Object} نقشه variantId => اطلاعات محصول
+ */
+export const fetchProductsByVariantIds = async (variantIds) => {
+  if (!variantIds || variantIds.length === 0) return {};
+
+  const cacheKey = `variant_products_v1_${variantIds.sort().join(',')}`;
+  const cached = await cacheService.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const result = await saleorDb.execute(sql`
+      SELECT p.name AS product_name, p.slug AS product_slug,
+             cat.name AS category_name,
+             v->>'id' AS variant_id, v->>'name' AS variant_name,
+             v->>'price' AS price, v->>'currency' AS currency,
+             v->>'quantity_available' AS stock,
+             (SELECT pm.image FROM product_productmedia pm
+              WHERE pm.product_id = p.id AND pm.type::text = 'IMAGE'
+              ORDER BY pm.sort_order LIMIT 1) AS thumbnail_url
+      FROM product_details_view p
+      LEFT JOIN product_category cat ON p.category_id = cat.id,
+           jsonb_array_elements(p.variants_json) v
+      WHERE (v->>'id') = ANY(string_to_array(${variantIds.join(',')}, ','))
+    `);
+
+    const map = {};
+    for (const row of result.rows) {
+      const thumbUrl = row.thumbnail_url
+        ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}`
+        : null;
+
+      map[String(row.variant_id)] = {
+        productName: row.product_name,
+        productSlug: row.product_slug,
+        variantName: row.variant_name,
+        price: parseFloat(row.price) || 0,
+        currency: row.currency || 'USD',
+        stock: parseInt(row.stock) || 0,
+        thumbnail: thumbUrl,
+        category: row.category_name || null,
+      };
+    }
+
+    await cacheService.set(cacheKey, map, 300);
+    return map;
+  } catch (error) {
+    logger.error('[ERROR] fetchProductsByVariantIds:', error);
+    return {};
+  }
+};

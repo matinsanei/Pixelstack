@@ -2,15 +2,18 @@ import React, { useState } from "react";
 import { BrowserRouter, Routes as RouterRoutes, Route, Link } from "react-router-dom";
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
-import { MessageSquare, Ticket, Package, Settings, Activity } from "lucide-react";
+import AuthGate from "components/AuthGate";
+import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity } from "lucide-react";
 
 // -- Vital Pages (keep) --
 import CommentManagement from "pages/comment-management";
 import TicketManagement from "pages/ticket-management";
-import ProductCreationManagement from "pages/product-creation-management";
+import Members from "pages/members";
+import Carts from "pages/carts";
 import ApiTest from "pages/ApiTest";
 import AdminSettings from "pages/admin-settings";
 import Login from "pages/Login";
+import FirstAdmin from "pages/FirstAdmin";
 import NotFound from "pages/NotFound";
 
 // ----------------------------------------------------------------------
@@ -20,7 +23,6 @@ const AdminDashboard = () => {
   const [logoSrc, setLogoSrc] = useState("https://artemis.pixelstack.cloud/logo.png");
 
   const handleLogoError = () => {
-    // If the local file fails (likely in dev), fallback to Artemis hosted logo
     setLogoSrc("https://artemis.pixelstack.cloud/logo.png");
   };
 
@@ -64,12 +66,20 @@ const AdminDashboard = () => {
             <p className="text-neutral-500 text-sm">Support requests & helpdesk queue</p>
           </Link>
 
-          <Link to="/dashboard/products/add"
+          <Link to="/members"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
-            <Package className="w-8 h-8 text-amber-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Products</h2>
-            <p className="text-neutral-500 text-sm">Create & edit product listings</p>
+            <Users className="w-8 h-8 text-blue-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Members</h2>
+            <p className="text-neutral-500 text-sm">User accounts & administrator management</p>
+          </Link>
+
+          <Link to="/carts"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <ShoppingCart className="w-8 h-8 text-orange-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Carts</h2>
+            <p className="text-neutral-500 text-sm">Active shopping carts & guest sessions</p>
           </Link>
 
           <Link to="/admin-settings"
@@ -97,8 +107,6 @@ const AdminDashboard = () => {
 // Routes Configuration
 // ----------------------------------------------------------------------
 const Routes = () => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('pixelstack_admin_token') : null;
-
   return (
     <BrowserRouter
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -106,37 +114,27 @@ const Routes = () => {
       <ErrorBoundary>
         <ScrollToTop />
         <RouterRoutes>
-          {/* Public */}
+          {/* Public routes (no auth required) */}
           <Route path="/login" element={<Login />} />
+          <Route path="/first-admin" element={<FirstAdmin />} />
 
-          {/* Protected routes */}
-          {!token ? (
-            <Route path="*" element={<Login />} />
-          ) : (
-            <>
-              {/* Operational Dashboard */}
-              <Route path="/" element={<AdminDashboard />} />
+          {/* Protected routes (AuthGate checks setup status + token + /me) */}
+          <Route path="/" element={<AuthGate><AdminDashboard /></AuthGate>} />
 
-              {/* Core Management Tools */}
-              <Route path="/comment-management" element={<CommentManagement />} />
-              <Route path="/ticket-management" element={<TicketManagement />} />
+          <Route path="/comment-management" element={<AuthGate><CommentManagement /></AuthGate>} />
+          <Route path="/ticket-management" element={<AuthGate><TicketManagement /></AuthGate>} />
+          <Route path="/members" element={<AuthGate><Members /></AuthGate>} />
+          <Route path="/carts" element={<AuthGate><Carts /></AuthGate>} />
 
-              {/* Product Management */}
-              <Route path="/dashboard/products/add" element={<ProductCreationManagement />} />
-              <Route path="/dashboard/products/:productId/edit" element={<ProductCreationManagement />} />
+          <Route path="/admin-settings" element={<AuthGate><AdminSettings /></AuthGate>} />
+          <Route path="/api-test" element={<AuthGate><ApiTest /></AuthGate>} />
 
-              {/* Settings & Diagnostics */}
-              <Route path="/admin-settings" element={<AdminSettings />} />
-              <Route path="/api-test" element={<ApiTest />} />
-
-              {/* Everything else → Not Found */}
-              <Route path="*" element={<NotFound />} />
-            </>
-          )}
+          {/* Catch-all */}
+          <Route path="*" element={<AuthGate><NotFound /></AuthGate>} />
         </RouterRoutes>
       </ErrorBoundary>
     </BrowserRouter>
   );
 };
 
-export default Routes;  
+export default Routes;

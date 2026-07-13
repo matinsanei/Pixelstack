@@ -34,6 +34,7 @@ import recommendationRoutes from "./api/recommendations.routes.js";
 import blogRoutes from "./api/blog.routes.js";
 import cartRoutes from "./api/cartUnified.routes.js";
 import authConfirmRoutes from "./api/auth-confirm.routes.js";
+import authSetupRoutes from "./api/auth-setup.routes.js";
 import analyticsRoutes from "./api/analytics.routes.js";
 import seoRoutes from "./api/seo.routes.js";
 import suggestionsRoutes from "./api/suggestions.routes.js";
@@ -57,6 +58,8 @@ import adminCustomerRoutes from "./routes/admin/customer.routes.js";
 import adminFinancialRoutes from "./routes/admin/financial.routes.js";
 import adminTicketsRoutes from "./routes/admin/tickets.routes.js";
 import adminPaymentsRoutes from "./routes/admin/payments.routes.js";
+import adminMembersRoutes from "./routes/admin/members.routes.js";
+import adminCartsRoutes from "./routes/admin/carts.routes.js";
 
 // --- Monitoring Routes ---
 import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
@@ -181,6 +184,7 @@ export const createApp = (): Express => {
   apiRouter.use("/auth/refresh", refreshRateLimit.middleware());
   apiRouter.use("/auth", authRateLimit.middleware(), authRoutes);
   apiRouter.use("/auth/confirm", authConfirmRoutes);
+  apiRouter.use("/auth/setup", authSetupRoutes);
   apiRouter.use("/sessions", sessionRoutes);
   apiRouter.use("/me", userRoutes);
 
@@ -225,6 +229,8 @@ export const createApp = (): Express => {
   adminRouter.use("/customers", adminCustomerRoutes);
   adminRouter.use("/tickets", adminTicketsRoutes);
   adminRouter.use("/payments", adminPaymentsRoutes);
+  adminRouter.use("/members", adminMembersRoutes);
+  adminRouter.use("/carts", adminCartsRoutes);
 
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 

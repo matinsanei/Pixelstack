@@ -1,32 +1,27 @@
 /**
  * Admin Panel API Service
- * مدیریت تمام API calls به backend
  */
+
+import { getAccessToken, removeAccessToken } from './authStore';
 
 const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
 
-// Log the API URL when the module is loaded
 console.log('🔧 Admin API Configuration:');
 console.log('   API_BASE_URL:', API_BASE_URL);
 console.log('   VITE_ADMIN_API_URL:', import.meta.env.VITE_ADMIN_API_URL);
 console.log('   Full API path example:', `${API_BASE_URL}/api/admin/sales/dashboard`);
 
-/**
- * Build the full request URL from a relative endpoint path.
- */
 function buildUrl(endpoint) {
   const fullEndpoint = endpoint.startsWith('/api') ? endpoint : `/api${endpoint}`;
   return `${API_BASE_URL}${fullEndpoint}`;
 }
 
-/**
- * Generic API call handler with error handling
- */
 async function apiCall(endpoint, options = {}) {
   try {
-    const token = localStorage.getItem('pixelstack_admin_token');
+    const token = getAccessToken();
     const url = buildUrl(endpoint);
     const response = await fetch(url, {
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         ...(token && { Authorization: `Bearer ${token}` }),
@@ -35,19 +30,17 @@ async function apiCall(endpoint, options = {}) {
       ...options,
     });
 
-    // ✅ مدیریت 401 – هدایت به لاگین
     if (response.status === 401) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      removeAccessToken();
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
     const data = await response.json();
 
-    // ✅ مدیریت 500 با پیام توکن منقضی – بک‌اند 401 نمی‌فرسته
     if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      removeAccessToken();
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
@@ -58,23 +51,20 @@ async function apiCall(endpoint, options = {}) {
     if (!data.success) {
       throw new Error(data.message || 'API call failed');
     }
-    return data.data;   // خروجی همیشه data.data است
+    return data.data;
   } catch (error) {
     console.error(`❌ API Call Failed [${endpoint}]:`, error);
     throw error;
   }
 }
 
-/**
- * Like apiCall but returns the full response body (useful when you need
- * extra fields like `total` alongside `data`).
- */
 async function apiCallFull(endpoint, options = {}) {
   try {
-    const token = localStorage.getItem('pixelstack_admin_token');
+    const token = getAccessToken();
     const url = buildUrl(endpoint);
 
     const response = await fetch(url, {
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         ...(token && { 'Authorization': `Bearer ${token}` }),
@@ -84,16 +74,16 @@ async function apiCallFull(endpoint, options = {}) {
     });
 
     if (response.status === 401) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      removeAccessToken();
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 
     const data = await response.json();
 
     if (response.status === 500 && data.message && /token has expired/i.test(data.message)) {
-      localStorage.removeItem('pixelstack_admin_token');
-      window.location.href = '/admin-panel/login';
+      removeAccessToken();
+      window.location.href = '/login';
       throw new Error('Session expired. Redirecting to login...');
     }
 

@@ -19,4 +19,5 @@ export {
   handleLogout,
   handleGetUserProfile,
   handleAuthenticationInitiation,
+  handleCreateFirstAdmin,
 } from "./auth-controller/index.js";

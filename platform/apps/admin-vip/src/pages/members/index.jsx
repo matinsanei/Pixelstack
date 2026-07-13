@@ -1,0 +1,277 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import Header from '../../components/ui/Header';
+import LoadingSpinner from '../../components/LoadingSpinner';
+import { getAccessToken } from 'services/authStore';
+import {
+  Search, Users, Shield, UserCheck, UserX, Mail, Phone,
+  Calendar, Clock, ChevronLeft, ChevronRight, Eye, X,
+} from 'lucide-react';
+
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+
+const ROLE_COLORS = {
+  admin: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
+  customer: 'text-blue-400 bg-blue-400/10 border-blue-400/20',
+};
+
+const Members = () => {
+  const [members, setMembers] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [selectedMember, setSelectedMember] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const LIMIT = 20;
+
+  const fetchMembers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const token = getAccessToken();
+      const params = new URLSearchParams({ limit: LIMIT, offset: (page - 1) * LIMIT });
+      if (search) params.set('search', search);
+      if (roleFilter) params.set('role', roleFilter);
+
+      const res = await fetch(`${API_URL}/api/admin/members?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMembers(data.data);
+        setTotal(data.total);
+      }
+    } catch {
+      setError('Failed to load members.');
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, roleFilter]);
+
+  const fetchStats = useCallback(async () => {
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_URL}/api/admin/members/stats/overview`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (data.success) setStats(data.data);
+    } catch { /* ignore */ }
+  }, []);
+
+  const fetchMemberDetail = async (id) => {
+    setDetailLoading(true);
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_URL}/api/admin/members/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (data.success) setSelectedMember(data.data);
+    } catch { /* ignore */ }
+    finally { setDetailLoading(false); }
+  };
+
+  useEffect(() => { fetchMembers(); }, [fetchMembers]);
+  useEffect(() => { fetchStats(); }, [fetchStats]);
+
+  const totalPages = Math.ceil(total / LIMIT);
+
+  return (
+    <div className="min-h-screen bg-black">
+      <Header />
+      <div className="p-6 max-w-7xl mx-auto pt-24">
+        <div className="mb-8">
+          <h1 className="text-3xl font-semibold text-white tracking-tight">Members</h1>
+          <p className="text-neutral-500 mt-1 text-sm">View and manage registered users and administrators</p>
+        </div>
+
+        {stats && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            {[
+              { label: 'Total', value: stats.total, icon: Users, color: 'text-white' },
+              { label: 'Admins', value: stats.admins, icon: Shield, color: 'text-amber-400' },
+              { label: 'Customers', value: stats.customers, icon: UserCheck, color: 'text-blue-400' },
+              { label: 'Active', value: stats.active, icon: UserCheck, color: 'text-emerald-400' },
+            ].map(s => (
+              <div key={s.label} className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <s.icon className={`w-4 h-4 ${s.color}`} />
+                  <span className="text-xs text-neutral-500 uppercase tracking-wider">{s.label}</span>
+                </div>
+                <p className={`text-2xl font-semibold ${s.color}`}>{s.value}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 mb-6">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+            <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search by name, email, phone..."
+              className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+          </div>
+          <select value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }}
+            className="px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none">
+            <option value="">All Roles</option>
+            <option value="admin">Admin</option>
+            <option value="customer">Customer</option>
+          </select>
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center py-20"><LoadingSpinner /></div>
+        ) : error ? (
+          <div className="p-6 bg-red-500/10 border border-red-500/20 rounded-xl text-center">
+            <p className="text-red-400">{error}</p>
+          </div>
+        ) : members.length === 0 ? (
+          <div className="text-center py-20">
+            <Users className="w-12 h-12 text-neutral-700 mx-auto mb-4" />
+            <p className="text-neutral-500">No members found.</p>
+          </div>
+        ) : (
+          <>
+            <div className="bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-white/10">
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Member</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Role</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Status</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Joined</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Last Login</th>
+                    <th className="text-right px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {members.map(m => (
+                    <tr key={m.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3">
+                        <div>
+                          <p className="text-white font-medium">{m.firstName} {m.lastName}</p>
+                          <p className="text-xs text-neutral-500">{m.email}</p>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ROLE_COLORS[m.role] || 'text-neutral-400 bg-neutral-500/10'}`}>
+                          {m.role}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {m.isActive ? (
+                          <span className="text-emerald-400 text-xs">Active</span>
+                        ) : (
+                          <span className="text-red-400 text-xs">Inactive</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-neutral-400 text-xs">
+                        {m.createdAt ? new Date(m.createdAt).toLocaleDateString() : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-neutral-400 text-xs">
+                        {m.lastLogin ? new Date(m.lastLogin).toLocaleDateString() : 'Never'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button onClick={() => fetchMemberDetail(m.id)}
+                          className="p-1.5 text-neutral-500 hover:text-white transition-colors rounded-lg hover:bg-white/5">
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between mt-4">
+                <p className="text-xs text-neutral-500">Showing {(page - 1) * LIMIT + 1}-{Math.min(page * LIMIT, total)} of {total}</p>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                    className="p-2 bg-white/5 border border-white/10 rounded-lg text-neutral-400 hover:text-white disabled:opacity-30">
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-xs text-neutral-500">Page {page} of {totalPages}</span>
+                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                    className="p-2 bg-white/5 border border-white/10 rounded-lg text-neutral-400 hover:text-white disabled:opacity-30">
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {selectedMember && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setSelectedMember(null)}>
+            <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-lg max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between p-6 border-b border-white/10">
+                <h2 className="text-lg font-semibold text-white">Member Details</h2>
+                <button onClick={() => setSelectedMember(null)} className="text-neutral-500 hover:text-white"><X className="w-5 h-5" /></button>
+              </div>
+              {detailLoading ? (
+                <div className="flex justify-center py-12"><LoadingSpinner /></div>
+              ) : (
+                <div className="p-6 space-y-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-lg font-semibold text-white">
+                      {selectedMember.firstName?.[0]}{selectedMember.lastName?.[0]}
+                    </div>
+                    <div>
+                      <p className="text-white font-medium">{selectedMember.firstName} {selectedMember.lastName}</p>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ROLE_COLORS[selectedMember.role] || ''}`}>
+                        {selectedMember.role}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex items-center gap-3 text-neutral-400">
+                      <Mail className="w-4 h-4" /> {selectedMember.email}
+                    </div>
+                    {selectedMember.phone && (
+                      <div className="flex items-center gap-3 text-neutral-400">
+                        <Phone className="w-4 h-4" /> {selectedMember.phone}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-3 text-neutral-400">
+                      <Calendar className="w-4 h-4" /> Joined {selectedMember.createdAt ? new Date(selectedMember.createdAt).toLocaleDateString() : '—'}
+                    </div>
+                    <div className="flex items-center gap-3 text-neutral-400">
+                      <Clock className="w-4 h-4" /> Last login: {selectedMember.lastLogin ? new Date(selectedMember.lastLogin).toLocaleString() : 'Never'}
+                    </div>
+                  </div>
+                  {selectedMember.cart && (
+                    <div className="p-4 bg-white/[0.03] border border-white/10 rounded-xl">
+                      <h3 className="text-sm font-medium text-white mb-2">Shopping Cart</h3>
+                      {Array.isArray(selectedMember.cart.items) && selectedMember.cart.items.length > 0 ? (
+                        <p className="text-xs text-neutral-400">{selectedMember.cart.items.length} item(s) in cart</p>
+                      ) : (
+                        <p className="text-xs text-neutral-500">Cart is empty</p>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-3 text-xs text-neutral-500 pt-2">
+                    <span>{selectedMember.activeSessions} active session(s)</span>
+                    <span>|</span>
+                    <span>{selectedMember.isActive ? 'Active account' : 'Inactive account'}</span>
+                    <span>|</span>
+                    <span>{selectedMember.isVerified ? 'Verified' : 'Unverified'}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default Members;
