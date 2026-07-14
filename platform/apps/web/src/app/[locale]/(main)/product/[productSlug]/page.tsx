@@ -8,6 +8,7 @@ import type { Metadata } from 'next';
 import { ProductSchema } from '@/shared/seo/schemas/ProductSchema';
 import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+import { fetchProductLayoutForPreview } from "@/lib/draft-helpers";
 import { logger } from "@/lib/logger";
 
 // ============================================================================
@@ -82,17 +83,22 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  // ⭐ NEW: Fetch CMS dynamic blocks for this product
+  // ⭐ NEW: Fetch CMS dynamic blocks for this product (preview-aware)
   let additionalBlocks: any[] = [];
-  try {
-    const layoutUrl = `${API_BASE_URL}/api/layout/product/${productSlug}`;
-    const res = await fetch(layoutUrl, { cache: 'no-store' });
-    if (res.ok) {
-      const baseLayout = await res.json();
-      additionalBlocks = await enrichLayoutWithArtemisCode(baseLayout);
+  const previewBlocks = await fetchProductLayoutForPreview(productSlug);
+  if (previewBlocks) {
+    additionalBlocks = await enrichLayoutWithArtemisCode(previewBlocks);
+  } else {
+    try {
+      const layoutUrl = `${API_BASE_URL}/api/layout/product/${productSlug}`;
+      const res = await fetch(layoutUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const baseLayout = await res.json();
+        additionalBlocks = await enrichLayoutWithArtemisCode(baseLayout);
+      }
+    } catch (error) {
+      logger.error('Failed to fetch product layout', error);
     }
-  } catch (error) {
-    logger.error('Failed to fetch product layout', error);
   }
 
   // SEO breadcrumb structure

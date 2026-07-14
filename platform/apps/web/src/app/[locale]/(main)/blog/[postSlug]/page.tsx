@@ -2,6 +2,7 @@
 import React, { memo } from "react";
 import type { Metadata } from "next";
 import { getPostBySlug, BlogPost } from "@/features/blog/services/blog.api.service";
+import { fetchPostForPreview } from "@/lib/draft-helpers";
 import PostContent from "./PostContent";
 import PostHeroImage from "./PostHeroImage";
 
@@ -53,7 +54,8 @@ PostHeader.displayName = "PostHeader";
 
 const SinglePostPage = async ({ params }: PostPageProps) => {
   const { postSlug } = await params;
-  const post: BlogPost | null = await getPostBySlug(postSlug);
+  const previewPost = await fetchPostForPreview(postSlug);
+  const post: BlogPost | null = previewPost || await getPostBySlug(postSlug);
 
   if (!post) {
     return (

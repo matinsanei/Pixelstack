@@ -25,6 +25,12 @@ module.exports = [
             'https://media.pixelstack.cloud',
             'http://localhost:9005',
           ],
+          'frame-src': [
+            "'self'",
+            'https:',
+            'http:',
+          ],
+          'frame-ancestors': ["'self'", 'https://pixelstack.cloud', 'http://pixelstack.cloud'],
           upgradeInsecureRequests: null,
         },
       },

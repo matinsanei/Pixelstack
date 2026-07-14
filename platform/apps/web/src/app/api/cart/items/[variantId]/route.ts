@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { API_BASE_URL, forwardCookies } from '../../_helpers';
+import { API_BASE_URL, forwardCookies, proxyHeaders } from '../../_helpers';
 
 export async function PATCH(
   request: NextRequest,
@@ -17,16 +17,11 @@ export async function PATCH(
       );
     }
 
-    const cookie = request.headers.get('cookie') || '';
-
     const encodedVariantId = encodeURIComponent(variantId);
 
     const response = await fetch(`${API_BASE_URL}/api/cart/items/${encodedVariantId}`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
       body: JSON.stringify({ quantity }),
     });
 
@@ -51,16 +46,11 @@ export async function DELETE(
 ) {
   try {
     const { variantId } = await params;
-    const cookie = request.headers.get('cookie') || '';
-
     const encodedVariantId = encodeURIComponent(variantId);
 
     const response = await fetch(`${API_BASE_URL}/api/cart/items/${encodedVariantId}`, {
       method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
     });
 
     if (!response.ok) {

@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { OrganizationSchema } from "@/shared/seo/schemas/OrganizationSchema";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
+import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 import { FiAlertTriangle, FiRefreshCw } from "react-icons/fi";
 
 // Dynamic rendering: every request fetches fresh data from API.
@@ -73,7 +74,8 @@ async function getPageLayout(slug: string) {
 }
 
 export default async function HomePage() {
-  const baseLayout = await getPageLayout("homepage");
+  const previewLayout = await fetchLayoutForPreview('homepage');
+  const baseLayout = previewLayout || await getPageLayout("homepage");
 
   if (!baseLayout || baseLayout.length === 0) {
     return <LayoutErrorFallback />;

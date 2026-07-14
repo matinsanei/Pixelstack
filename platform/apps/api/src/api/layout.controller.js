@@ -1,7 +1,7 @@
 // Controller for page layout endpoints
 
 // Note: Ensure `layout.service.js` is available and exported correctly
-import { fetchPageLayout, fetchProductLayout, fetchAnimatedBadge } from '../services/layout.service.js';
+import { fetchPageLayout, fetchProductLayout, fetchAnimatedBadge, fetchDraftPageLayout, fetchDraftProductLayout } from '../services/layout.service.js';
 import { logger } from '../utils/logger.js';
 
 export const getPageLayout = async (req, res, next) => {
@@ -39,6 +39,34 @@ export const getAnimatedBadge = async (req, res, next) => {
     res.status(200).json(badge);
   } catch (error) {
     logger.error(`Error in getAnimatedBadge for cardSlug: ${req.params.cardSlug}`, {
+      message: error.message,
+      stack: error.stack,
+    });
+    next(error);
+  }
+};
+
+export const getDraftPageLayout = async (req, res, next) => {
+  try {
+    const { slug } = req.params;
+    const layout = await fetchDraftPageLayout(slug);
+    res.status(200).json(layout);
+  } catch (error) {
+    logger.error(`Error in getDraftPageLayout for slug: ${req.params.slug}`, {
+      message: error.message,
+      stack: error.stack,
+    });
+    next(error);
+  }
+};
+
+export const getDraftProductLayout = async (req, res, next) => {
+  try {
+    const { productSlug } = req.params;
+    const layout = await fetchDraftProductLayout(productSlug);
+    res.status(200).json(layout);
+  } catch (error) {
+    logger.error(`Error in getDraftProductLayout for productSlug: ${req.params.productSlug}`, {
       message: error.message,
       stack: error.stack,
     });

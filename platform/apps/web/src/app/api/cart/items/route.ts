@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { API_BASE_URL, forwardCookies } from '../_helpers';
+import { API_BASE_URL, forwardCookies, proxyHeaders } from '../_helpers';
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,14 +10,9 @@ export async function POST(request: NextRequest) {
       return forwardCookies(new Response(null, { status: 400 }), { error: 'Missing required fields: variantId, quantity, channel' });
     }
 
-    const cookie = request.headers.get('cookie') || '';
-
     const response = await fetch(`${API_BASE_URL}/api/cart/items`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
       body: JSON.stringify({ variantId, quantity, channel }),
     });
 

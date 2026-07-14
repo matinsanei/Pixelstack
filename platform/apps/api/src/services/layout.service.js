@@ -588,6 +588,70 @@ export async function fetchAnimatedBadgesMap() {
   }
 }
 
+// =================================================================================
+// DRAFT FETCH FUNCTIONS (Preview — no caching)
+// =================================================================================
+
+/**
+ * Fetches draft page layout directly from Strapi, bypassing all caches.
+ * Used exclusively for Strapi preview rendering.
+ */
+export async function fetchDraftPageLayout(pageSlug) {
+  const dynamicPopulate = {
+    layout: {
+      on: { ...schemaResolver.getPopulateConfig() },
+    },
+  };
+
+  const response = await strapiClient.get("/api/pages", {
+    params: {
+      "filters[slug][$eq]": pageSlug,
+      populate: dynamicPopulate,
+      status: "draft",
+    },
+  });
+
+  const layout = response.data?.data?.[0]?.layout || [];
+
+  const productIds = collectProductIds(layout);
+  const productsMap = await fetchProductsFromSaleor(
+    productIds,
+    DEFAULT_SALEOR_CHANNEL,
+  );
+
+  return enrichLayout(layout, productsMap);
+}
+
+/**
+ * Fetches draft product page layout directly from Strapi, bypassing all caches.
+ * Used exclusively for Strapi preview rendering.
+ */
+export async function fetchDraftProductLayout(productSlug) {
+  const dynamicPopulate = {
+    layout: {
+      on: { ...schemaResolver.getPopulateConfig() },
+    },
+  };
+
+  const response = await strapiClient.get("/api/product-pages", {
+    params: {
+      "filters[slug][$eq]": productSlug,
+      populate: dynamicPopulate,
+      status: "draft",
+    },
+  });
+
+  const strapiLayout = response.data?.data?.[0]?.layout || [];
+
+  const productIds = collectProductIds(strapiLayout);
+  const productsMap = await fetchProductsFromSaleor(
+    productIds,
+    DEFAULT_SALEOR_CHANNEL,
+  );
+
+  return enrichLayout(strapiLayout, productsMap);
+}
+
 process.on("SIGTERM", async () => {
   if (redisClient.isOpen) {
     await redisClient.quit();

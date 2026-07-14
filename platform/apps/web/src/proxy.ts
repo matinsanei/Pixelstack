@@ -125,7 +125,6 @@ export async function proxy(request: NextRequest) {
 
   response.headers.set('x-request-id', requestId);
   response.headers.set('x-forwarded-for', ip);
-  response.headers.set('X-Frame-Options', 'SAMEORIGIN');
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('X-DNS-Prefetch-Control', 'on');
@@ -140,7 +139,7 @@ export async function proxy(request: NextRequest) {
 
   response.headers.set(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: https: http: *.pixelstack.cloud; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self'; base-uri 'self'"
+    "default-src 'self'; img-src 'self' data: https: http: *.pixelstack.cloud; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self' https://cms.pixelstack.cloud http://cms.pixelstack.cloud; base-uri 'self'"
   );
 
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');

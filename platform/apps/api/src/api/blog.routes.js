@@ -1,15 +1,16 @@
 // src/api/routes/blog.routes.js
 
 import express from 'express';
-import { getPosts, getPostBySlug } from './blog.controller.js';
+import { getPosts, getPostBySlug, getDraftPostBySlug } from './blog.controller.js';
+import { previewAuthMiddleware } from '../middleware/preview-auth.middleware.js';
 
 const router = express.Router();
 
-// Public blog endpoints — human-friendly notes:
-// GET /api/blog        -> returns a list of all blog posts
-router.get('/', getPosts);
+// Preview route (no cache, token-protected) — MUST be before cached route
+router.get('/preview/:slug', previewAuthMiddleware, getDraftPostBySlug);
 
-// GET /api/blog/:slug  -> returns a single blog post identified by its slug
+// Public blog endpoints
+router.get('/', getPosts);
 router.get('/:slug', getPostBySlug);
 
 export default router;

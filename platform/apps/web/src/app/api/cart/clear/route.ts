@@ -1,16 +1,11 @@
 import { NextRequest } from 'next/server';
-import { API_BASE_URL, forwardCookies } from '../_helpers';
+import { API_BASE_URL, forwardCookies, proxyHeaders } from '../_helpers';
 
 export async function POST(request: NextRequest) {
   try {
-    const cookie = request.headers.get('cookie') || '';
-
     const response = await fetch(`${API_BASE_URL}/api/cart/clear`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
     });
 
     if (!response.ok) {

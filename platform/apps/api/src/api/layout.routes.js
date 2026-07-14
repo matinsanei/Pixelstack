@@ -1,10 +1,15 @@
 import express from 'express';
-import { getPageLayout, getProductLayout, getAnimatedBadge } from './layout.controller.js';
+import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPageLayout, getDraftProductLayout } from './layout.controller.js';
 import { cacheMiddleware } from '../middleware/cache.middleware.js';
+import { previewAuthMiddleware } from '../middleware/preview-auth.middleware.js';
 
 const router = express.Router();
 
-// Layout data is expensive (Saleor GraphQL) and rarely changes → cache aggressively
+// ── Preview routes (NO cache, token-protected) — MUST be before cached routes
+router.get('/preview/page/:slug', previewAuthMiddleware, getDraftPageLayout);
+router.get('/preview/product/:productSlug', previewAuthMiddleware, getDraftProductLayout);
+
+// ── Production routes (cached) — unchanged
 router.get('/product/:productSlug',
   cacheMiddleware({ ttl: 300, keyPrefix: 'layout:product', varyBy: ['productSlug'] }),
   getProductLayout

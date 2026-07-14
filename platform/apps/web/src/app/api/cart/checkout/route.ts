@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { logger } from '@/lib/logger';
-import { API_BASE_URL, forwardCookies } from '../_helpers';
+import { API_BASE_URL, forwardCookies, proxyHeaders } from '../_helpers';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,10 +14,7 @@ export async function POST(request: NextRequest) {
 
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
       body: JSON.stringify(body),
     });
 

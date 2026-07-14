@@ -21,7 +21,6 @@ const securityHeaders = [
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
   { key: 'X-XSS-Protection', value: '1; mode=block' },
-  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
@@ -38,7 +37,7 @@ const ContentSecurityPolicy = `
   img-src 'self' data: blob: https://media.pixelstack.cloud https://api-saleor.pixelstack.cloud;
   font-src 'self' data:;
   connect-src 'self' https://api.pixelstack.cloud https://media.pixelstack.cloud http://api.pixelstack.cloud http://media.pixelstack.cloud;
-  frame-ancestors 'self';
+  frame-ancestors 'self' https://cms.pixelstack.cloud http://cms.pixelstack.cloud;
   base-uri 'self';
   form-action 'self';
 `.replace(/\s{2,}/g, ' ').trim();

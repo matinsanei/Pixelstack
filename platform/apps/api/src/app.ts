@@ -60,6 +60,7 @@ import adminTicketsRoutes from "./routes/admin/tickets.routes.js";
 import adminPaymentsRoutes from "./routes/admin/payments.routes.js";
 import adminMembersRoutes from "./routes/admin/members.routes.js";
 import adminCartsRoutes from "./routes/admin/carts.routes.js";
+import adminSystemRoutes from "./routes/admin/system.routes.js";
 
 // --- Monitoring Routes ---
 import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
@@ -120,6 +121,7 @@ export const createApp = (): Express => {
         "Accept",
         "Origin",
         "x-device-id",
+        "x-preview-token",
         "Cache-Control",
         "Pragma",
         "Expires",
@@ -231,6 +233,7 @@ export const createApp = (): Express => {
   adminRouter.use("/payments", adminPaymentsRoutes);
   adminRouter.use("/members", adminMembersRoutes);
   adminRouter.use("/carts", adminCartsRoutes);
+  adminRouter.use("/system", adminSystemRoutes);
 
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 

@@ -1,19 +1,14 @@
 import { NextRequest } from 'next/server';
-import { API_BASE_URL, forwardCookies } from './_helpers';
+import { API_BASE_URL, forwardCookies, proxyHeaders } from './_helpers';
 
 export async function GET(request: NextRequest) {
   try {
-    const cookie = request.headers.get('cookie') || '';
-
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000);
 
     const response = await fetch(`${API_BASE_URL}/api/cart`, {
       method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
       signal: controller.signal,
     });
 

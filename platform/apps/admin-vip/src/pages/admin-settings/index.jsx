@@ -1,25 +1,39 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Header from '../../components/ui/Header';
-import { User, Settings, Shield, Key, Bell, CreditCard, ChevronDown } from 'lucide-react';
+import { LayoutDashboard, Database, HardDrive, Server, Users, RefreshCw, AlertTriangle, Shield, Link2, Activity, ChevronDown } from 'lucide-react';
 
-import ProfileSettings from './components/ProfileSettings';
-import AccountSettings from './components/AccountSettings';
-import SecuritySettings from './components/SecuritySettings';
-import TokenManagement from './components/TokenManagement';
-import NotificationSettings from './components/NotificationSettings';
-import BillingSettings from './components/BillingSettings';
+import OverviewTab from './tabs/OverviewTab';
+import BackupsTab from './tabs/BackupsTab';
+import DatabaseTab from './tabs/DatabaseTab';
+import RedisTab from './tabs/RedisTab';
+import WorkersTab from './tabs/WorkersTab';
+import LogsTab from './tabs/LogsTab';
+import FailoverTab from './tabs/FailoverTab';
+import AuthTab from './tabs/AuthTab';
+import IntegrationsTab from './tabs/IntegrationsTab';
 
 const TABS = [
-  { id: 'profile', label: 'Profile', icon: User },
-  { id: 'account', label: 'Account', icon: Settings },
-  { id: 'security', label: 'Security', icon: Shield },
-  { id: 'tokens', label: 'Tokens', icon: Key },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'billing', label: 'Billing', icon: CreditCard },
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'backups', label: 'Backups', icon: HardDrive },
+  { id: 'database', label: 'Database', icon: Database },
+  { id: 'redis', label: 'Redis', icon: Server },
+  { id: 'workers', label: 'Workers', icon: Cpu },
+  { id: 'logs', label: 'Logs', icon: Activity },
+  { id: 'failover', label: 'Failover & Chaos', icon: AlertTriangle },
+  { id: 'auth', label: 'Access & Audit', icon: Shield },
+  { id: 'integrations', label: 'Integrations', icon: Link2 },
 ];
 
+function Cpu(props) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <rect width="16" height="16" x="4" y="4" rx="2" /><rect width="6" height="6" x="9" y="9" rx="1" /><path d="M15 2v2" /><path d="M15 20v2" /><path d="M2 15h2" /><path d="M2 9h2" /><path d="M20 15h2" /><path d="M20 9h2" /><path d="M9 2v2" /><path d="M9 20v2" />
+    </svg>
+  );
+}
+
 const AdminSettings = () => {
-  const [activeTab, setActiveTab] = useState('profile');
+  const [activeTab, setActiveTab] = useState('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -43,13 +57,16 @@ const AdminSettings = () => {
 
   const renderTabContent = () => {
     switch (activeTab) {
-      case 'profile': return <ProfileSettings />;
-      case 'account': return <AccountSettings />;
-      case 'security': return <SecuritySettings />;
-      case 'tokens': return <TokenManagement />;
-      case 'notifications': return <NotificationSettings />;
-      case 'billing': return <BillingSettings />;
-      default: return <ProfileSettings />;
+      case 'overview': return <OverviewTab />;
+      case 'backups': return <BackupsTab />;
+      case 'database': return <DatabaseTab />;
+      case 'redis': return <RedisTab />;
+      case 'workers': return <WorkersTab />;
+      case 'logs': return <LogsTab />;
+      case 'failover': return <FailoverTab />;
+      case 'auth': return <AuthTab />;
+      case 'integrations': return <IntegrationsTab />;
+      default: return <OverviewTab />;
     }
   };
 
@@ -59,8 +76,8 @@ const AdminSettings = () => {
       <main className="flex-1 pt-20 pb-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="mb-6 sm:mb-8">
-            <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">Settings</h1>
-            <p className="text-neutral-500 text-sm mt-1">Manage your account and platform preferences</p>
+            <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">System Settings</h1>
+            <p className="text-neutral-500 text-sm mt-1">Platform operations, backups, database, and infrastructure control</p>
           </div>
 
           {/* Mobile: dropdown tab selector */}
@@ -75,7 +92,7 @@ const AdminSettings = () => {
             </button>
 
             {mobileMenuOpen && (
-              <div className="mt-2 bg-[#111] border border-white/10 rounded-xl overflow-hidden shadow-2xl shadow-black/50">
+              <div className="mt-2 bg-[#111] border border-white/10 rounded-xl overflow-hidden shadow-2xl shadow-black/50 max-h-80 overflow-y-auto">
                 {TABS.map((tab) => {
                   const Icon = tab.icon;
                   const isActive = activeTab === tab.id;

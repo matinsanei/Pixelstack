@@ -217,3 +217,25 @@ export async function fetchPostBySlug(slug) {
   await redisClient.setEx(cacheKey, 3600, JSON.stringify(enriched));
   return enriched;
 }
+
+/**
+ * Fetches a draft blog post by slug directly from Strapi, bypassing cache.
+ * Used exclusively for Strapi preview rendering.
+ */
+export async function fetchDraftPostBySlug(slug) {
+  const query = qs.stringify(
+    {
+      filters: { slug: { $eq: slug } },
+      populate: ['coverImage', 'author'],
+      status: 'draft',
+    },
+    { encodeValuesOnly: true }
+  );
+
+  const { data } = await strapiClient.get(`/api/posts?${query}`);
+  const rawPost = data?.data?.[0];
+
+  if (!rawPost) return null;
+
+  return enrichPost(rawPost);
+}

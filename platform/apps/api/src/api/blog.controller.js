@@ -26,3 +26,17 @@ export async function getPostBySlug(req, res) {
     res.status(500).json({ message: 'Failed to fetch the post.' });
   }
 }
+
+export async function getDraftPostBySlug(req, res) {
+  try {
+    const { slug } = req.params;
+    const post = await blogService.fetchDraftPostBySlug(slug);
+    if (!post) {
+      return res.status(404).json({ message: 'Post not found.' });
+    }
+    res.status(200).json(post);
+  } catch (error) {
+    logger.error('Error in getDraftPostBySlug controller:', error);
+    res.status(500).json({ message: 'Failed to fetch draft post.' });
+  }
+}

@@ -1,0 +1,92 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { RefreshCw, Cpu } from 'lucide-react';
+
+const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}`, 'Content-Type': 'application/json' });
+
+export default function WorkersTab() {
+  const [workers, setWorkers] = useState(null);
+  const [scaling, setScaling] = useState(false);
+  const [targetCount, setTargetCount] = useState(4);
+
+  const fetchWorkers = useCallback(async () => {
+    try {
+      const res = await fetch(`${API}/api/admin/system/workers`, { headers: auth() });
+      if (res.ok) setWorkers(await res.json());
+    } catch (e) { console.error(e); }
+  }, []);
+
+  useEffect(() => { fetchWorkers(); }, [fetchWorkers]);
+
+  const scale = async () => {
+    setScaling(true);
+    try {
+      await fetch(`${API}/api/admin/system/workers/scale`, {
+        method: 'POST',
+        headers: auth(),
+        body: JSON.stringify({ count: targetCount }),
+      });
+      setTimeout(fetchWorkers, 5000);
+    } catch (e) { console.error(e); }
+    setScaling(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-semibold text-white">Workers & Replicas</h2>
+        <button onClick={fetchWorkers} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-sm text-neutral-300 hover:bg-white/10">
+          <RefreshCw className="w-4 h-4" /> Refresh
+        </button>
+      </div>
+
+      {/* Worker count */}
+      <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+        <div className="text-sm font-medium text-neutral-300 mb-3">Node.js Cluster Workers</div>
+        <div className="flex items-center gap-4">
+          <div className="text-3xl font-bold text-white">{workers?.count || 0}</div>
+          <div className="flex-1">
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-neutral-500">Target:</label>
+              <input
+                type="number"
+                min={1}
+                max={16}
+                value={targetCount}
+                onChange={(e) => setTargetCount(parseInt(e.target.value) || 1)}
+                className="w-20 px-2 py-1 rounded-md bg-black/40 border border-white/10 text-sm text-white text-center"
+              />
+              <button
+                onClick={scale}
+                disabled={scaling || targetCount === workers?.count}
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-500 disabled:opacity-50"
+              >
+                {scaling ? 'Scaling...' : 'Apply'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Worker list */}
+      {workers?.workers?.length > 0 && (
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] overflow-hidden">
+          <div className="px-4 py-3 border-b border-white/10 text-sm font-medium text-neutral-300">Running Workers</div>
+          <div className="divide-y divide-white/5">
+            {workers.workers.map((w, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <Cpu className="w-4 h-4 text-neutral-500" />
+                <div className="flex-1 grid grid-cols-4 gap-4 text-sm">
+                  <div><span className="text-neutral-500">PID:</span> <span className="text-white">{w.pid}</span></div>
+                  <div><span className="text-neutral-500">CPU:</span> <span className="text-white">{w.cpu}</span></div>
+                  <div><span className="text-neutral-500">MEM:</span> <span className="text-white">{w.mem}</span></div>
+                  <div><span className="text-neutral-500">Uptime:</span> <span className="text-white">{w.uptime}</span></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

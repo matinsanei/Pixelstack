@@ -8,6 +8,7 @@ import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
+import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
@@ -61,8 +62,9 @@ export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) 
   const { slug: slugArray } = await params;
   const slug = slugArray.join("/");
 
-  // 1. Fetch raw layout from CMS
-  const rawLayout = await fetchLayout(slug);
+  // 1. Fetch raw layout from CMS (preview-aware)
+  const previewLayout = await fetchLayoutForPreview(slug);
+  const rawLayout = previewLayout || await fetchLayout(slug);
   if (!rawLayout || rawLayout.length === 0) {
     notFound();
   }

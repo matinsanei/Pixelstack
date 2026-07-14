@@ -42,6 +42,9 @@ export const EMAIL_FROM = process.env.EMAIL_FROM!;
 // --- Redis ---
 export const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 
+// --- Preview ---
+export const PREVIEW_SECRET = process.env.PREVIEW_SECRET || '';
+
 // --- Environment ---
 export const NODE_ENV = process.env.NODE_ENV || 'development';
 export const IS_PRODUCTION = NODE_ENV === 'production';

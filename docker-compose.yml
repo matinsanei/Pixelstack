@@ -943,6 +943,8 @@ services:
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
       - SALEOR_WEBHOOK_SECRET=${SALEOR_WEBHOOK_SECRET:-}
+      # ✅ Strapi preview secret (must match PREVIEW_SECRET in .env)
+      - PREVIEW_SECRET=${PREVIEW_SECRET}
 
         # ✅ اتصال Read-Only به دیتابیس Saleor
       - SALEOR_DB_HOST=saleor-db
@@ -1066,6 +1068,9 @@ services:
       - API_BASE_URL=http://custom-api:3000
       # ✅ Next.js ISR on-demand revalidation secret (must match custom-api REVALIDATE_SECRET)
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
+      # ✅ Strapi preview secret (must match PREVIEW_SECRET in .env)
+      - PREVIEW_SECRET=${PREVIEW_SECRET}
+      - PREVIEW_PUBLIC_URL=https://pixelstack.cloud
 
       # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
       - SALEOR_API_URL=https://saleor-api:8000/graphql/
@@ -1251,6 +1256,9 @@ services:
       - MINIO_BUCKET=strapi-uploads
       - MINIO_ENDPOINT=http://minio-lb:9000
       - MINIO_PUBLIC_URL=https://media.pixelstack.cloud/strapi-uploads
+      # Preview
+      - CLIENT_URL=${CLIENT_URL:-https://pixelstack.cloud}
+      - PREVIEW_SECRET=${PREVIEW_SECRET}
     networks:
       - pixelstack-network
     volumes:
