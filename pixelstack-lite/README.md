@@ -1,189 +1,236 @@
-# PixelStack Lite — توضیحات پروژه
+# PixelStack Lite
 
-## چرا PixelStack Lite؟
+**All-in-one Digital Experience Platform — Single Docker Container**
 
-پروژه اصلی PixelStack Enterprise یک پلتفرم DXP (Digital Experience Platform) کامل و enterprise-grade هست که از چندین کانتینر Docker جداگانه تشکیل شده:
-
-- **Custom API** — سرور اصلی بک‌اند (Express/TypeScript)
-- **Web Frontend** — فرانت‌اند فروشگاه (Next.js 16)
-- **Strapi CMS** — سیستم مدیریت محتوا
-- **Artemis API** — پلتفرم توسعه کامپوننت‌های بصری
-- **Admin Panel** — پنل مدیریت (React/Vite)
-- **PostgreSQL + Redis + MinIO + NGINX + Traefik + ...** — زیرساخت
-
-**مشکل:** این پلتفرم برای کسی که هیچ تجربه برنامه‌نویسی نداره خیلی پیچیده‌ست. هر سرویس یه کانتینر جدا داره، کانفیگ‌ها جداگانه‌ست، و راه‌اندازی اولیه نیاز به دانش فنی داره.
-
-**راه‌حل:** PixelStack Lite — همه چیز توی **یک کانتینر واحد**.
+PixelStack Lite یک پلتفرم تجربه دیجیتال کامل است که تمام سرویس‌ها را در **یک کانتینر Docker** اجرا می‌کند. هدف: یک نفر `docker compose up` بزنه و یک فروشگاه اینترنتی کامل داشته باشه.
 
 ---
 
-## وضعیت فعلی
+## معماری
 
-### ساختار پروژه
 ```
-pixelstack-lite/
-├── packages/
-│   ├── api/          ✅ بیلد و ران میشه (SQLite + Redis)
-│   ├── artemis/      ✅ بیلد میشه و تمیز شده
-│   ├── web/          📋 کپی شده، نیاز به آداپت
-│   ├── cms/          ✅ بیلد و ران میشه (SQLite)
-│   └── admin/        📋 کپی شده، نیاز به آداپت
-├── config/           ✅ nginx.conf, postgresql.conf, redis.conf
-├── scripts/          ✅ entrypoint.sh
-├── Dockerfile        ✅ multi-stage Alpine build
-├── docker-compose.yml ✅ single service
-├── supervisord.conf  ✅ 9 processes
-├── start.sh          ✅ اسکریپت راه‌اندازی محلی
-└── .env              ✅ محیط محلی
+Browser → Traefik (TLS) → Nginx → Web Frontend (:3001)
+                                       ↓
+                               Custom API (:3000)
+                               ↙         ↘
+                         Strapi CMS    (Local DB)
+                         (:1337)       PostgreSQL
+                               ↘         ↙
+                          Layout Enrichment
+                               ↓
+                        Artemis API (غیرفعال — سرور جدا)
 ```
 
-### آنچه انجام شده
+### سرویس‌ها (9 سرویس فعال)
 
-#### 1. Custom API (بک‌اند)
-- از `platform/apps/api` کپی شد
-- **SQLite** جایگزین PostgreSQL شد (نیاز به کانتینر جدا نیست)
-- `drizzle.ts` بازنویسی شد برای better-sqlite3
-- `schema.ts` از pg-core به sqlite-core تبدیل شد (19 جدول)
-- **حذف شده:** OpenTelemetry, prom-client, smsir-js, google-auth-library
-- **Redis** از Sentinel mode به direct connection تغییر کرد
-- SMS و OAuth سرویس‌ها stub شدند
-- Payment service stub شد (کامرس نیاز نیست)
-- **وضعیت: بیلد و ران میشه** ✅
+| سرویس | پورت | Runtime | توضیح |
+|-------|------|---------|-------|
+| PostgreSQL 16 | 5432 | apt | دو دیتابیس: `pixelstack_db` + `strapi_core_db` |
+| Redis | 6379 | apt | کش |
+| MinIO S3 | 9000 | binary | آپلود فایل |
+| Nginx | 80 | apt | Reverse proxy، مسیریابی ساب‌دامین |
+| Traefik | 443 | binary | TLS termination |
+| Custom API | 3000 | Node.js | API Gateway + Business Logic |
+| Strapi CMS | 1337 | Node.js | مدیریت محتوا و محصولات |
+| Web Frontend | 3001 | Next.js | فروشگاه اینترنتی |
+| Admin Panel | 4028 | Vite | پنل مدیریتی |
 
-#### 2. Artemis API
-- از `cms-middleware/apps/artemis-api` کپی شد
-- **سنگینی حذف شده:** Monaco editor, Canvas/Konva, WebGL, WebSocket, 3D libs
-- **۷۰+ پکیج** از node_modules حذف شد
-- فقط **delivery pipeline** باقی مونده (سرو کامپوننت‌ها از vault)
-- فایل‌سیستم vault برای ذخیره کد کامپوننت‌ها
-- **وضعیت: بیلد میشه** ✅
+### سرویس‌های غیرفعال (غیرفعال شده — سرور جدا)
 
-#### 3. Web Frontend (Next.js)
-- از `platform/apps/web` کپی شد
-- `next.config.ts` آداپت شد (localhost URLs)
-- Bundle analyzer حذف شد
-- **وضعیت: کپی شده، هنوز test نشده**
+| سرویس | وضعیت | دلیل |
+|-------|--------|------|
+| Artemis API | 🔴 غیرفعال | روی سرور جداگانه اجرا می‌شه (امنیت بیشتر) |
+| Artemis Frontend | 🔴 غیرفعال | روی سرور جداگانه اجرا می‌شه |
 
-#### 4. Strapi CMS
-- از `cms-enterprise` کپی شد
-- **SQLite** جایگزین PostgreSQL شد (`better-sqlite3` اضافه شد)
-- `database.js` بازنویسی شد برای SQLite
-- `admin.js` ساده‌سازی شد (بدون cookie domain)
-- `server.js` ساده‌سازی شد (HTTP local)
-- Upload provider به `local` تغییر کرد (بدون MinIO)
-- `.env` با کلیدهای dev ساخته شد
-- **وضعیت: بیلد و ران میشه** ✅
-
-#### 5. Admin Panel
-- از `platform/apps/admin-vip` کپی شد
-- `.env` با localhost URLs ساخته شد
-- **وضعیت: کپی شده، هنوز test نشده**
+> Artemis کاملاً از Docker حذف نشده — فقط کامنت شده. اگر بخوای برگردونی، کافیه `#` ها رو برداری.
 
 ---
 
-## معماری هدف
+## ساب‌دامین‌ها
 
-### حالت فعلی (Enterprise)
-```
-Browser → Traefik → HAProxy → Varnish → NGINX → Next.js
-                                                    ↓
-                                             Custom API (:3000)
-                                             ↙         ↘
-                                       Strapi CMS    Saleor GraphQL
-```
-**۱۰+ کانتینر** | **۸GB+ حجم** | **نیاز به دانش فنی**
-
-### حالت Lite (هدف)
-```
-Browser → :80 → NGINX (reverse proxy)
-                  ├─ / → Next.js (:3001)
-                  ├─ /api → Custom API (:3000)
-                  ├─ /cms → Strapi CMS (:1337)
-                  ├─ /admin → Admin Panel (:4029)
-                  ├─ /artemis → Artemis API (:3100)
-                  └─ /media → MinIO S3 (:9000)
-
-داخل کانتینر:
-  - SQLite (فایل، نیاز به PG نیست)
-  - Redis (کش)
-  - MinIO (آپلود فایل)
-  - supervisord (مدیریت پروسه‌ها)
-```
-**۱ کانتینر** | **~۱GB حجم** | **docker compose up** ✅
+| ساب‌دامین | سرویس |
+|-----------|-------|
+| `pixelstack.cloud` | Web Frontend |
+| `api.pixelstack.cloud` | Custom API |
+| `cms.pixelstack.cloud` | Strapi CMS |
+| `admin.pixelstack.cloud` | Admin Panel |
+| `media.pixelstack.cloud` | MinIO S3 |
 
 ---
 
-## چیا حذف شد و چرا
+## بک‌اند — Saleor-free
 
-| چی حذف شد | چرا |
-|-----------|------|
-| Saleor Commerce | کامرس نیاز نیست |
-| OpenTelemetry | مانیتورینگ enterprise سبک‌تر شد |
-| Prometheus/Grafana | metricهای ساده کافیه |
-| Redis Sentinel | یه Redis ساده کافیه |
-| PgBouncer | SQLite نیاز به connection pool نداره |
-| Monaco Editor | ویژوال ادیتور لازم نیست |
-| WebGL/3D Canvas | رندرینگ ۳D لازم نیست |
-| WebSocket HMR | Hot reload فقط برای dev |
-| SMS/OAuth | در حالت lite غیرفعال |
-| Payment Gateway | کامرس نیست |
+پس از حذف کامل Saleor، تمام داده‌های کامرس از این منابع تأمین می‌شن:
+
+| منبع | داده |
+|------|------|
+| **Strapi CMS** | محصولات، دسته‌بندی‌ها، صفحات CMS، بلاک‌ها |
+| **PostgreSQL محلی** | کاربران، سفارشات، سبد خرید، نظرات، کیف پول |
+| **Redis** | کش ( layouts، products، sessions ) |
+
+### سرویس‌های بک‌اند
+
+| سرویس | قبل (Enterprise) | بعد (Lite) |
+|-------|-------------------|------------|
+| `productsSearch` | Saleor materialized views | Strapi REST API |
+| `productDetails` | Saleor materialized views | Strapi REST API |
+| `search` | Saleor full-text search | Strapi REST API |
+| `filters` | Saleor materialized views | Strapi REST API |
+| `recommendations` | Saleor GraphQL | Strapi REST API |
+| `seo` | Saleor GraphQL | Strapi REST API |
+| `compareProducts` | Saleor DB direct | Strapi REST API |
+| `cart service` | Saleor GraphQL checkout | PostgreSQL محلی |
+| `admin services` | Saleor GraphQL analytics | Mock data |
+| `auth-confirm` | Saleor GraphQL | PostgreSQL محلی |
+| `productMetadata` | Saleor GraphQL sync | Strapi sync |
+| `layout` | Strapi + Saleor enrichment | Strapi فقط |
 
 ---
 
-## مراحل بعدی
+## استرپی CMS
 
-1. ~~**Strapi CMS** — اتصال به SQLite~~ ✅ انجام شد
-2. **Web Frontend** — آداپت برای SQLite (مثلاً صفحات product از Strapi بیای نه Saleor)
-3. **Admin Panel** — تست و آداپت
-4. **Docker Build** — بیلد کانتینر واحد
-5. **تست end-to-end** — همه سرویس‌ها با هم
-6. **UI Optimization** — بهینه‌سازی ظاهر
+### Content Type ها
+
+| Content Type | فیلدهای کلیدی |
+|-------------|---------------|
+| **Product** | name, slug, price, originalPrice, stock, category, variants, attributes, media, thumbnail |
+| **Category** | name, slug, order, image |
+| **Page** | title, slug, layout (dynamic zone) |
+
+### Component ها (22 تا)
+
+| Component | نوع |
+|-----------|-----|
+| HeroCarousel, HeroGrid | اسلایدر هیرو |
+| FeaturedProducts, NewProducts | لیست محصولات |
+| HotDeals, DailyDeal | تخفیف‌ها |
+| BrandSlider | اسلایدر برند |
+| CardShowcase, CategoryShowcase | نمایش کارتی |
+| PromotionalBanner | بنر تبلیغاتی |
+| Marquee | متن متحرک |
+| IconGrid, IconItem | گرید آیکون |
+| BlogSection | بلاگ |
+| ArtemisBlock | بلاک آرتمیس (غیرفعال) |
+| ProductReference | رفرنس محصول |
+| Variant, Attribute | واریانت و ویژگی محصول |
 
 ---
 
-## راه‌اندازی محلی (بدون Docker)
+## صفحات فرانت‌اند
 
-### پیش‌نیازها
-- Node.js >= 22
-- pnpm >= 9
-- Redis (localhost:6379)
+| صفحه | URL | وضعیت |
+|------|-----|-------|
+| صفحه اصلی | `/` | ✅ CMS-driven layout |
+| محصولات | `/en/products` | ✅ لیست + فیلتر + سورت |
+| جزئیات محصول | `/en/product/{slug}` | ✅ گالری + واریانت + ریویو |
+| سبد خرید | `/en/cart` | ✅ CRUD کامل |
+| چکاوت | `/en/checkout/payment` | ✅ پرداخت |
+| دسته‌بندی‌ها | `/en/categories` | ✅ بنتو گرید |
+| مقایسه | `/en/compare` | ✅ مقایسه محصولات |
+| بلاگ | `/en/blog` | ✅ CMS-driven |
+| داشبورد | `/en/dashboard` | ✅ پروفایل کاربر |
 
-### اجرا
+---
+
+## امنیت دیتابیس
+
+| ویژگی | جزئیات |
+|-------|--------|
+| **Auth** | scram-sha-256 (نه trust) |
+| **WAL Archiving** | فعال — point-in-time recovery |
+| **Backups** | خودکار هر روز ساعت 2:00 AM |
+| **تاریخچه بک‌اپ** | ۳۰ روز نگهداری |
+| **SHA-256** | هر بک‌اپ checksum داره |
+| **Host Volume** | `/var/lib/pixelstack-backups` — خارج از کانتینر |
+| **Slow Query Log** | کوئری‌های بیش از ۱ ثانیه لاگ می‌شه |
+
+### دستورات بک‌اپ
+
 ```bash
-# نصب dependencies
+# بک‌اپ کامل
+docker exec pixelstack-lite /app/scripts/backup.sh full 30
+
+# لیست بک‌اپ‌ها
+docker exec pixelstack-lite /app/scripts/restore.sh list
+
+# بررسی سلامت بک‌اپ
+docker exec pixelstack-lite /app/scripts/restore.sh verify /app/data/backups/full_XXX.sql.gz
+
+# ریستور
+docker exec pixelstack-lite /app/scripts/restore.sh /app/data/backups/full_XXX.sql.gz
+
+# خروجی CSV
+docker exec pixelstack-lite /app/scripts/export-data.sh csv /app/data/exports
+```
+
+---
+
+## اجرای محلی (بدون Docker)
+
+```bash
+cd pixelstack-lite
 pnpm install
-
-# اجرای همه سرویس‌ها
-./start.sh
-
-# یا جداگانه:
-pnpm dev:api      # Custom API → http://localhost:3000
-pnpm dev:cms      # Strapi CMS → http://localhost:1337
-pnpm dev:artemis  # Artemis API → http://localhost:3100
+pnpm dev:api       # Custom API → :3000
+pnpm dev:web       # Web Frontend → :3001
+pnpm dev:cms       # Strapi CMS → :1337
 ```
 
-### دستورات مدیریتی
-```bash
-./start.sh status    # وضعیت سرویس‌ها
-./start.sh stop      # توقف همه
-./start.sh restart   # ری‌استارت
-./start.sh logs api  # لاگ API
-```
-
-### دیتابیس‌ها
-- **Custom API**: `packages/api/data/pixelstack.db` (SQLite, 19 جدول)
-- **Strapi CMS**: `packages/cms/data/../data/strapi.db` (SQLite, جداول Strapi)
-- **Redis**: localhost:6379 (کش)
+پیش‌نیازها: Node.js >= 22, pnpm >= 9, PostgreSQL (localhost:5432), Redis (localhost:6379).
 
 ---
 
-## فلسفه
+## تاریخچه کامیت‌ها
 
-> **"یه نفر که هیچی از برنامه‌نویسی بلده بتونه با یه دستور `docker compose up` پلتفرمش بالا بیاد."**
+| کامیت | توضیح |
+|-------|-------|
+| `2dc52c2` | ناوبار Enterprise، صفحات کامرس، API روت‌ها، اسکیمای Strapi |
+| `e77194a` | حذف کامل Saleor، جایگزینی با Strapi REST + PostgreSQL محلی |
+| `65ddc6f` | اسکیمای CMS، امنیت دیتابیس، سیستم بک‌اپ، صفحات کامرس فرانت‌اند |
+| `cbecf81` | Strapi preview + پنل تنظیمات + فیکس کارت + CSP |
+| `f1ab10d` | پنل مدیریتی + CLI بک‌اپ + راه‌اندازی اولیه |
 
-PixelStack Lite یه **لایت‌ورژن** از PixelStack Enterprise هست. هدفش اینه که همون قابلیت‌های اصلی (CMS, وب‌سایت, بک‌اند, کامپوننت‌های بصری) رو با **حداقل پیچیدگی** ارائه بده.
+---
 
-- **یک کانتینر** به جای ده‌ها کانتینر
-- **SQLite** به جای PostgreSQL (بدون نیاز به دیتابیس جدا)
-- **Supervisord** به جای Docker Compose چند-سریسی
-- **Nginx** به جای Traefik + HAProxy + Varnish
+## تفاوت با Enterprise
+
+| جنبه | Enterprise | Lite |
+|------|-----------|------|
+| **دیتابیس** | PostgreSQL multi-container | PostgreSQL 16 embedded |
+| **کش** | Redis Sentinel | Redis مستقیم |
+| **فایل‌ها** | MinIO multi-container | MinIO embedded |
+| **Process Mgmt** | Docker Compose (multi-service) | supervisord (multi-process) |
+| **Proxy** | Traefik → HAProxy → Varnish → NGINX | Nginx (ساب‌دامین) |
+| **Commerce** | Saleor GraphQL | Strapi CMS + PostgreSQL محلی |
+| **نظارت** | OpenTelemetry + Jaeger | حذف شده |
+| **CMS** | Strapi 5.49 | Strapi 5.50.2 |
+| **آرتمیس** | فعال | غیرفعال (سرور جدا) |
+
+---
+
+## محیط اجرا
+
+### Docker
+
+```bash
+docker compose up -d --build          # بیلد + استارت
+docker compose down                   # توقف
+docker exec pixelstack-lite supervisorctl status    # وضعیت سرویس‌ها
+docker exec pixelstack-lite supervisorctl restart custom-api  # ری‌استارت یک سرویس
+docker exec pixelstack-lite tail -f /var/log/custom-api.log   # استریم لاگ‌ها
+```
+
+### لاگ‌ها
+
+```bash
+docker exec pixelstack-lite tail -f /var/log/custom-api.log
+docker exec pixelstack-lite tail -f /var/log/custom-api-err.log
+docker exec pixelstack-lite tail -f /var/log/strapi.log
+docker exec pixelstack-lite tail -f /var/log/strapi-err.log
+```
+
+### پاک کردن کش
+
+```bash
+docker exec pixelstack-lite redis-cli FLUSHALL
+docker exec pixelstack-lite supervisorctl restart custom-api
+```
