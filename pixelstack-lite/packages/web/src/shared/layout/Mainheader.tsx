@@ -1,14 +1,18 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
 import Logo from "./navbarcomponents/Logo";
 import NavBar from "./navbarcomponents/navbar";
+import CartButton from "./navbarcomponents/CartButton";
+import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
 import UserMenu from "./navbarcomponents/UserMenu";
 import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
 import LanguageSwitcher from "./navbarcomponents/LanguageSwitcher";
+import api from "@/services/api";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTranslations } from "next-intl";
 
 interface MenuItem {
@@ -18,17 +22,51 @@ interface MenuItem {
   icon: string;
 }
 
+interface Suggestion {
+  id: string | number;
+  type: "product" | "category";
+  name: string;
+  slug: string;
+  image?: string;
+  price?: number;
+}
+
+function useCartBump() {
+  const [cartBump, setCartBump] = useState(false);
+
+  useEffect(() => {
+    const handleBump = () => {
+      setCartBump(true);
+      setTimeout(() => setCartBump(false), 100);
+    };
+    window.addEventListener("cart-bump", handleBump);
+    return () => window.removeEventListener("cart-bump", handleBump);
+  }, []);
+
+  return cartBump;
+}
+
 interface MainHeaderProps {
   variant?: "dynamic" | "sticky" | "floating";
 }
 
-// ─── Desktop Header ───
+// --- Desktop Header (with scroll transforms, search suggestions, etc.) ---
 const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const { user, logout } = useAuth();
   const t = useTranslations();
+  const cartBump = useCartBump();
+  const [cartItemsCount] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const debouncedSearch = useDebounce(searchValue, 300);
 
   const [scrollY, setScrollY] = useState(0);
   const [isHidden, setIsHidden] = useState(false);
@@ -73,14 +111,38 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, [variant, HIDE_THRESHOLD]);
 
+  const handleSuggestionClick = useCallback(
+    (sugg: Suggestion) => {
+      setSearchOpen(false);
+      setSearchValue("");
+      if (sugg.type === "product") router.push(`/product/${sugg.slug}`);
+      else router.push(`/products?category=${sugg.slug}`);
+    },
+    [router],
+  );
+
+  const handleSearchSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (suggestions.length === 1) handleSuggestionClick(suggestions[0]);
+      else if (searchValue.trim()) router.push(`/search?q=${encodeURIComponent(searchValue)}`);
+      setSearchOpen(false);
+    },
+    [suggestions, searchValue, router, handleSuggestionClick],
+  );
+
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (e.key === "Escape") {
+      setSearchOpen(false);
       setMenuOpen(false);
     }
   }, []);
 
   const handleClickOutside = useCallback(
     (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
@@ -89,7 +151,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   );
 
   useEffect(() => {
-    if (menuOpen) {
+    if (menuOpen || searchOpen) {
       document.addEventListener("mousedown", handleClickOutside);
       document.addEventListener("keydown", handleKeyDown);
       return () => {
@@ -97,10 +159,32 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
         document.removeEventListener("keydown", handleKeyDown);
       };
     }
-  }, [menuOpen, handleClickOutside, handleKeyDown]);
+  }, [menuOpen, searchOpen, handleClickOutside, handleKeyDown]);
+
+  useEffect(() => {
+    if (debouncedSearch.length > 1) {
+      let cancelled = false;
+      setSearchLoading(true);
+      api
+        .get<{ data: Suggestion[] }>(`/api/search/suggestions?q=${debouncedSearch}`)
+        .then((res) => {
+          if (!cancelled) {
+            setSuggestions(res.data.data || []);
+            setSelectedIndex(-1);
+          }
+        })
+        .catch(() => { if (!cancelled) setSuggestions([]); })
+        .finally(() => { if (!cancelled) setSearchLoading(false); });
+      return () => { cancelled = true; };
+    } else {
+      setSuggestions([]);
+    }
+  }, [debouncedSearch]);
 
   const menuItems: MenuItem[] = useMemo(() => [
     { title: t('dashboard.title'), path: "/dashboard", icon: "LayoutDashboard" },
+    { title: t('dashboard.orders.title'), path: "/orders", icon: "ShoppingBag" },
+    { title: t('dashboard.addresses.title'), path: "/addresses", icon: "MapPin" },
     { title: t('common.profile'), path: "/profile", icon: "User" },
     { title: t('common.settings'), path: "/settings", icon: "Settings" },
     {
@@ -130,7 +214,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
 
   return (
     <header
-      className="fixed z-50 backdrop-blur-sm bg-white/80 dark:bg-[#0c0c0e]/95 border-b border-gray-200 dark:border-white/10 shadow-sm shadow-black/5 dark:shadow-black/50 transition-all duration-300"
+      className="fixed z-50 backdrop-blur-sm bg-white/80 dark:bg-[#0c0c0e]/95 border-b border-white/10 dark:border-white/10 shadow-sm shadow-black/30 dark:shadow-black/50 transition-all duration-300"
       style={headerStyle}
       role="banner"
     >
@@ -144,6 +228,76 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
         </div>
 
         <div className="flex items-center gap-2.5 flex-shrink-0">
+          <div className="relative" ref={searchContainerRef}>
+            <div className={`relative transition-all duration-300 ${searchOpen ? "w-[380px]" : "w-[240px]"}`}>
+              <input
+                ref={inputRef}
+                type="text"
+                value={searchValue}
+                onChange={(e) => setSearchValue(e.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                placeholder={t('common.searchPlaceholder')}
+                className="w-full h-10 pl-11 pr-3.5 text-sm bg-gray-100/90 dark:bg-zinc-800/90 border border-gray-300/60 dark:border-zinc-600/60 text-gray-900 dark:text-zinc-100 placeholder:text-gray-500 dark:placeholder:text-zinc-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-zinc-800 hover:border-gray-400 dark:hover:border-zinc-500 focus:bg-white dark:focus:bg-zinc-800 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
+              />
+              <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
+                {searchValue && (
+                  <button onClick={() => setSearchValue("")} className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors">
+                    <Icon name="X" size={13} className="text-gray-500 dark:text-gray-400" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {searchOpen && (searchLoading || suggestions.length > 0) && (
+              <div className="absolute top-full left-0 right-0 mt-2 py-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xl z-50 max-h-80 overflow-y-auto">
+                {searchLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
+                    <Icon name="LoaderCircle" size={16} className="animate-spin" />
+                    <span className="text-sm">{t('common.searching')}</span>
+                  </div>
+                ) : (
+                  <>
+                    {suggestions.filter(s => s.type === "category").length > 0 && (
+                      <div className="px-3 pt-2 pb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.categories')}</span>
+                      </div>
+                    )}
+                    {suggestions.filter(s => s.type === "category").map((sugg, idx) => (
+                      <div key={`cat-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
+                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
+                          <Icon name="Folder" size={16} className="text-blue-500 dark:text-blue-400" />
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.name}</span>
+                      </div>
+                    ))}
+                    {suggestions.filter(s => s.type === "product").length > 0 && (
+                      <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.products')}</span>
+                      </div>
+                    )}
+                    {suggestions.filter(s => s.type === "product").map((sugg, idx) => (
+                      <div key={`prod-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
+                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                          <Icon name="Package" size={16} className="text-gray-400" />
+                        </div>
+                        <div className="flex-grow min-w-0">
+                          <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
+                        </div>
+                        {sugg.price != null && (
+                          <span className="text-sm font-bold text-primary-600 dark:text-primary-400">${sugg.price}</span>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
           <LanguageSwitcher />
           <ThemeSwitcher />
 
@@ -170,35 +324,44 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   );
 };
 
-// ─── Mobile Header ───
+// --- Mobile Header (simple sticky, no transforms, no lag) ---
 const MobileHeader: React.FC = () => {
+  const cartBump = useCartBump();
+  const [cartItemsCount] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
   const t = useTranslations();
 
   return (
     <header
-      className="fixed top-0 inset-x-0 z-50 h-14 bg-white dark:bg-[#0c0c0e] border-b border-gray-200 dark:border-white/10 transition-colors duration-300"
+      className="fixed top-0 inset-x-0 z-50 h-14 bg-white dark:bg-[#0c0c0e] border-b border-gray-200 dark:border-white/10"
       role="banner"
     >
       <div className="flex items-center h-full px-3 gap-2">
         <div className="flex items-center flex-shrink-0">
-          <Logo showText size={36} />
+          <Logo showText={false} size={36} />
         </div>
 
-        <div className="flex-grow" />
+        <button
+          onClick={() => setSearchOpen(true)}
+          className="flex-1 min-w-0 flex items-center h-10 px-3 gap-2 bg-gray-100 dark:bg-zinc-800 rounded-xl text-gray-500 dark:text-zinc-400 text-sm border border-gray-200/60 dark:border-zinc-700/60"
+        >
+          <Icon name="Search" size={16} className="flex-shrink-0" />
+          <span className="truncate">{t('common.searchPlaceholder')}</span>
+        </button>
 
-        <div className="flex-shrink-0">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <LanguageSwitcher />
-        </div>
-
-        <div className="flex-shrink-0">
           <ThemeSwitcher />
+          <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
         </div>
       </div>
+
+      <MobileSearchOverlay searchOpen={searchOpen} setSearchOpen={setSearchOpen} />
     </header>
   );
 };
 
-// ─── Main Export ───
+// --- Main Export ---
 const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>

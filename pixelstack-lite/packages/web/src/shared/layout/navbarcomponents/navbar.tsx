@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useCallback } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 
 interface NavLink {
@@ -15,6 +15,8 @@ interface NavBarProps {
 }
 
 const navLinks: NavLink[] = [
+  { title: "Products", path: "/products", icon: "ShoppingBag" },
+  { title: "Categories", path: "/categories", icon: "Package" },
   { title: "FAQ", path: "/faq", icon: "Phone" },
   { title: "Blog", path: "/blog", icon: "Book" },
 ];
@@ -38,12 +40,12 @@ const NavBar: React.FC<NavBarProps> = () => {
         <button
           key={link.title}
           onClick={() => navigateToPage(link.path)}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm 
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm
                     transition-all duration-200 animate-fade-in
                     ${
                       isActivePage(link.path)
-                        ? "bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 shadow-sm border border-gray-800 dark:border-gray-200"
-                        : "bg-gray-100/80 dark:bg-gray-900/80 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800 border border-gray-300/60 dark:border-gray-700/60"
+                        ? "bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm border border-gray-800 dark:border-zinc-300"
+                        : "bg-gray-100/80 dark:bg-zinc-800/80 text-gray-700 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700 border border-gray-300/60 dark:border-zinc-600/60"
                     }`}
           style={{ animationDelay: `${index * 50}ms` }}
         >

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useEffect, useRef, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 
 interface MobileMenuLink {
@@ -12,6 +12,8 @@ interface MobileMenuLink {
 
 const mobileMenuLinks: MobileMenuLink[] = [
   { title: "Home", path: "/", icon: "Home" },
+  { title: "Categories", path: "/categories", icon: "Grid" },
+  { title: "Products", path: "/products", icon: "Package" },
   { title: "Profile", path: "/dashboard", icon: "User" },
 ];
 
@@ -120,7 +122,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
 
-        {/* ✅ Fixed shimmer animation (no style conflict now) */}
+        {/* Shimmer animation */}
         <div
           className="absolute inset-0 rounded-[20px] opacity-40"
           style={{
@@ -242,7 +244,11 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
                   }
                 `}
               />
-
+              {link.path === "/cart" && cartItemsCount > 0 && (
+                <span className="absolute -top-1.5 -right-2 bg-blue-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-[0_1px_5px_rgba(59,130,246,0.5)] animate-pulse">
+                  {cartItemsCount > 99 ? "99+" : cartItemsCount}
+                </span>
+              )}
             </span>
           </button>
         );

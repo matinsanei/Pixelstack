@@ -5,7 +5,7 @@
   },
   "options": {},
   "attributes": {
-    "saleor_id": {
+    "productId": {
       "type": "string"
     }
   },
