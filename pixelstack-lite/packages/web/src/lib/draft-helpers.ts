@@ -1,0 +1,100 @@
+import { draftMode } from 'next/headers';
+import { cookies } from 'next/headers';
+
+const IS_SERVER = typeof window === 'undefined';
+const API_BASE_URL = IS_SERVER
+  ? process.env.API_BASE_URL || 'http://custom-api:3000'
+  : process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud';
+
+async function getPreviewToken(): Promise<string | null> {
+  try {
+    const draft = await draftMode();
+    if (!draft.isEnabled) return null;
+    const cookieStore = await cookies();
+    return cookieStore.get('preview_secret')?.value || null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeToArray(data: any): any[] | null {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.data)) return data.data;
+  if (data && Array.isArray(data.layout)) return data.layout;
+  if (data && Array.isArray(data.blocks)) return data.blocks;
+  return null;
+}
+
+export async function fetchLayoutForPreview(slug: string): Promise<any[] | null> {
+  const token = await getPreviewToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/layout/preview/page/${slug}`,
+      {
+        cache: 'no-store',
+        headers: {
+          'X-Preview-Token': token,
+          Accept: 'application/json',
+        },
+      }
+    );
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    return normalizeToArray(data);
+  } catch (error) {
+    console.error('Preview layout fetch error:', error);
+    return null;
+  }
+}
+
+export async function fetchProductLayoutForPreview(productSlug: string): Promise<any[] | null> {
+  const token = await getPreviewToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/layout/preview/product/${productSlug}`,
+      {
+        cache: 'no-store',
+        headers: {
+          'X-Preview-Token': token,
+          Accept: 'application/json',
+        },
+      }
+    );
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    return normalizeToArray(data);
+  } catch (error) {
+    console.error('Preview product layout fetch error:', error);
+    return null;
+  }
+}
+
+export async function fetchPostForPreview(slug: string): Promise<any | null> {
+  const token = await getPreviewToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/blog/preview/${slug}`,
+      {
+        cache: 'no-store',
+        headers: {
+          'X-Preview-Token': token,
+          Accept: 'application/json',
+        },
+      }
+    );
+
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.error('Preview post fetch error:', error);
+    return null;
+  }
+}

@@ -1,0 +1,260 @@
+// src/app/(main)/product/[productSlug]/components/ProductHeroSection.tsx
+import React, { Suspense } from "react";
+import { useTranslations } from "next-intl";
+import Icon from "@/shared/ui/AppIcon";
+import VariantSelectorButtons from "./VariantSelectorButtons";
+import TrustBadges from "./TrustBadges";
+import GallerySkeleton from "./GallerySkeleton";
+import type { Variant } from "@/shared/types/variant";
+import type { ProductInfoForDisplay } from "../ProductDetailClient"; 
+
+const ProductImageGallery = React.lazy(() => import('./ProductImageGallery'));
+
+interface ProductHeroSectionProps {
+  productInfoForDisplay: ProductInfoForDisplay;
+  variants: Variant[];
+  selectedVariant: Variant | null;
+  setSelectedVariant: (v: Variant | null) => void;
+  quantity: number;
+  setQuantity: React.Dispatch<React.SetStateAction<number>>;
+  discountPercent: number;
+  stockStatus: { label: string; color: string; bg: string };
+  handleAddToCart: (qty?: number) => void;
+  handleAddToWishlist: (productId: string) => void;
+  isInWishlist: boolean;
+  handleShare: () => void;
+  isAddingToCart: boolean;
+  openLightbox: (index: number) => void;
+}
+
+const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
+  productInfoForDisplay,
+  variants,
+  selectedVariant,
+  setSelectedVariant,
+  quantity,
+  setQuantity,
+  discountPercent,
+  stockStatus,
+  handleAddToCart,
+  handleAddToWishlist,
+  isInWishlist,
+  handleShare,
+  isAddingToCart,
+  openLightbox,
+}) => {
+  const t = useTranslations("product");
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+      {/* Gallery */}
+      <div className="lg:col-span-7">
+        <Suspense fallback={<GallerySkeleton />}>
+          <ProductImageGallery
+            images={productInfoForDisplay.images}
+            productName={productInfoForDisplay.name}
+            onImageClick={openLightbox}
+          />
+        </Suspense>
+      </div>
+
+      {/* Details */}
+      <div className="lg:col-span-5 px-5">
+        <div className="lg:sticky lg:top-6 space-y-5">
+          {/* Category + SKU */}
+          <div className="flex items-center gap-2 text-xs">
+            {productInfoForDisplay.category && (
+              <span className="px-2.5 py-1 rounded-md bg-gray-50 dark:bg-[#141419] border border-gray-100 dark:border-white/10 text-gray-500 dark:text-[#9CA3AF] font-medium">
+                {productInfoForDisplay.category}
+              </span>
+            )}
+            <span className="text-gray-300 dark:text-white/20">|</span>
+              <span className="text-gray-400 dark:text-[#6B7280]">
+                SKU: {typeof productInfoForDisplay?.sku === 'string' 
+                  ? productInfoForDisplay.sku.slice(0, 8) 
+                  : 'N/A'}
+              </span>
+          </div>
+
+          <h1 className="text-2xl sm:text-[28px] font-bold text-gray-900 dark:text-[#E6E6E6] leading-snug">
+            {productInfoForDisplay.name}
+          </h1>
+
+          {/* Rating */}
+          {productInfoForDisplay.rating && productInfoForDisplay.rating > 0 && (
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-0.5">
+                {[...Array(5)].map((_, i) => (
+                  <Icon
+                    key={i}
+                    name="Star"
+                    size={14}
+                    className={i < Math.round(productInfoForDisplay.rating!) ? "text-amber-400 dark:text-amber-300" : "text-gray-200 dark:text-white/10"}
+                  />
+                ))}
+              </div>
+              <span className="text-sm text-gray-500 dark:text-[#9CA3AF]">
+                {productInfoForDisplay.rating} {t('outOf5')} · {productInfoForDisplay.reviewCount} {t('reviewsCount')}
+              </span>
+            </div>
+          )}
+
+          <div className="h-px bg-gray-100 dark:bg-white/10" />
+
+          {/* Pricing */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-3 flex-wrap">
+              {discountPercent > 0 && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-red-500 text-white text-xs font-bold shadow-md">
+                  {discountPercent}{t('off')}
+                </span>
+              )}
+              {discountPercent > 0 && (
+                <span className="text-sm text-gray-400 dark:text-[#6B7280] line-through">
+                  {productInfoForDisplay.originalPrice.toLocaleString()} USD
+                </span>
+              )}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-extrabold text-gray-900 dark:text-[#E6E6E6]">
+                {productInfoForDisplay.price.toLocaleString()}
+              </span>
+              <span className="text-sm text-gray-400 dark:text-[#6B7280] font-medium">USD</span>
+            </div>
+          </div>
+
+          {/* Stock badge */}
+          <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border ${stockStatus.bg} ${stockStatus.color}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${productInfoForDisplay.stock > 0 ? "bg-emerald-500" : "bg-red-500"} animate-pulse`} />
+            {stockStatus.label}
+          </div>
+
+          <div className="h-px bg-gray-100 dark:bg-white/10" />
+
+          {/* Variant selector */}
+          {variants.length > 0 && (
+            <VariantSelectorButtons
+              variants={variants}
+              onSelect={setSelectedVariant}
+              selectedVariantId={selectedVariant?.id}
+            />
+          )}
+
+          {/* Quantity + Add to cart */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-medium text-gray-600 dark:text-[#9CA3AF]">{t('quantity')}</span>
+              <div className="flex items-center border border-gray-200 dark:border-white/10 rounded-xl overflow-hidden bg-white dark:bg-[#141419]">
+                <button
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:bg-gray-50 dark:hover:bg-white/5 active:bg-gray-100 dark:active:bg-white/10 transition-colors"
+                  disabled={quantity <= 1}
+                  aria-label="Decrease quantity"
+                >
+                  <Icon name="Minus" size={14} />
+                </button>
+                <span className="w-12 h-10 flex items-center justify-center text-sm font-bold text-gray-800 dark:text-[#E6E6E6] border-x border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/5">
+                  {quantity}
+                </span>
+                <button
+                  onClick={() => setQuantity((q) => Math.min(productInfoForDisplay.stock || 99, q + 1))}
+                  className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:bg-gray-50 dark:hover:bg-white/5 active:bg-gray-100 dark:active:bg-white/10 transition-colors"
+                  aria-label="Increase quantity"
+                >
+                  <Icon name="Plus" size={14} />
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => handleAddToCart(quantity)}
+              disabled={isAddingToCart || !productInfoForDisplay.isAvailable || productInfoForDisplay.stock <= 0}
+              className="relative w-full flex items-center justify-center gap-2 bg-purple-700 hover:bg-purple-800 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white font-bold py-3.5 px-4 rounded-xl shadow-md shadow-purple-700/30 dark:shadow-purple-500/40 transition-all duration-200 ease-out hover:scale-[1.01] hover:shadow-lg hover:shadow-purple-700/40 dark:hover:shadow-purple-500/50 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-[#0c0c0e] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-md overflow-visible"
+              style={{
+                boxShadow: '0 0 0 0 rgba(168,85,247,0)',
+                transition: 'all 0.2s cubic-bezier(0.2, 0.9, 0.4, 1.1)',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(168,85,247,0.3), 0 10px 20px -5px rgba(0,0,0,0.2)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.boxShadow = '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06)';
+              }}
+            >
+              {isAddingToCart ? (
+                <>
+                  <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  <span>{t('adding')}</span>
+                </>
+              ) : (
+                <>
+                  <Icon name="ShoppingCart" size={20} />
+                  <span>{!productInfoForDisplay.isAvailable || productInfoForDisplay.stock <= 0 ? t('outOfStock') : t('addToCart')}</span>
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleAddToWishlist(productInfoForDisplay.id)}
+                className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border ${
+                  isInWishlist
+                    ? "bg-pink-50 dark:bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-200 dark:border-pink-500/30 hover:bg-pink-100 dark:hover:bg-pink-500/20"
+                    : "bg-white dark:bg-[#141419] text-gray-600 dark:text-[#BDBDBD] border-gray-200 dark:border-white/10 hover:border-purple-300 dark:hover:border-purple-500/30 hover:bg-gray-50 dark:hover:bg-white/5"
+                }`}
+              >
+                <Icon name="Heart" size={16} />
+                <span>{isInWishlist ? t('inWishlist') : t('wishlist')}</span>
+              </button>
+
+              <button
+                onClick={handleShare}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white dark:bg-[#141419] text-gray-600 dark:text-[#BDBDBD] border border-gray-200 dark:border-white/10 hover:border-purple-300 dark:hover:border-purple-500/30 hover:bg-gray-50 dark:hover:bg-white/5 transition-all"
+              >
+                <Icon name="Share2" size={16} />
+                <span>{t('share')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="h-px bg-gray-100 dark:bg-white/10" />
+
+          {/* Key features */}
+          {productInfoForDisplay.features.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-[#E6E6E6]">{t('keyFeatures')}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {productInfoForDisplay.features.map((f) => (
+                  <div key={f.label} className="flex items-start gap-2 text-xs text-gray-600 dark:text-[#BDBDBD] bg-gray-50/80 dark:bg-[#141419]/50 rounded-lg px-3 py-2.5 border border-gray-100 dark:border-white/5">
+                    <Icon name="Check" size={12} className="text-emerald-500 flex-shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-gray-700 dark:text-[#E6E6E6]">{f.label}:</strong> {f.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <TrustBadges />
+
+          <div className="flex items-center gap-4 p-3 rounded-xl bg-gradient-to-l from-gray-50 to-white dark:from-[#141419] dark:to-[#0c0c0e] border border-gray-100 dark:border-white/10">
+            <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-[#9CA3AF]">
+              <Icon name="Shield" size={14} className="text-blue-500" />
+              <span>{productInfoForDisplay.warranty}</span>
+            </div>
+            <div className="w-px h-4 bg-gray-200 dark:bg-white/10" />
+            <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-[#9CA3AF]">
+              <Icon name="Award" size={14} className="text-amber-500" />
+              <span>{t('brand')} {productInfoForDisplay.brand}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ProductHeroSection;

@@ -2,6 +2,7 @@ import "../globals.css";
 import type { Viewport } from "next";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/core/providers/AuthContext";
+import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import { PromoPopup } from "@/shared/system/PromoPopup";
@@ -98,9 +99,11 @@ export default async function LocaleLayout({
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
             <AuthProvider initialSession={initialSession}>
-              <Toaster position="bottom-right" richColors duration={3000} />
-              {children}
-              <PerformanceMonitor />
+              <CartProvider>
+                <Toaster position="bottom-right" richColors duration={3000} />
+                {children}
+                <PerformanceMonitor />
+              </CartProvider>
             </AuthProvider>
           </NextIntlClientProvider>
         </ErrorBoundary>

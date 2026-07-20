@@ -32,6 +32,10 @@ if [ ! -f "$PG_DATA/PG_VERSION" ]; then
     su postgres -c "psql -c \"CREATE DATABASE ${POSTGRES_DB:-pixelstack_db} OWNER ${POSTGRES_USER:-pixelstack};\""
     su postgres -c "psql -c \"CREATE DATABASE ${STRAPI_DB_NAME:-strapi_core_db} OWNER ${POSTGRES_USER:-pixelstack};\""
 
+    # Create backup directories
+    mkdir -p /app/data/backups /app/data/wal_archive /var/lib/pixelstack-backups
+    chown -R postgres:postgres /app/data/wal_archive
+
     # Create API tables via raw SQL (drizzle-kit removed from prod build)
     echo "Creating API tables..."
     su postgres -c "psql -d ${POSTGRES_DB:-pixelstack_db}" <<'EOSQL'
@@ -246,11 +250,40 @@ chown -R postgres:postgres /var/run/postgresql
 # Create MinIO data directory
 mkdir -p /app/data/minio
 
+# Create backup directories (always)
+mkdir -p /app/data/backups /app/data/wal_archive /var/lib/pixelstack-backups
+chmod 700 /app/data/backups /var/lib/pixelstack-backups
+
 # Create log files
 touch /var/log/supervisord.log /var/log/postgresql.log /var/log/redis.log \
       /var/log/minio.log /var/log/custom-api.log /var/log/strapi.log \
-      /var/log/artemis-api.log /var/log/web-frontend.log /var/log/nginx.log \
-      /var/log/admin-panel.log /var/log/artemis-frontend.log
+      /var/log/web-frontend.log /var/log/nginx.log \
+      /var/log/admin-panel.log
+      # /var/log/artemis-api.log /var/log/artemis-frontend.log (disabled — runs on separate server)
 
 echo "Starting all services..."
-exec /usr/bin/supervisord -c /etc/supervisord.conf
+exec /usr/bin/supervisord -c /etc/supervisord.conf &
+
+# Wait for services to start, then show key logs
+sleep 20
+echo ""
+echo "=========================================="
+echo "  Service Status"
+echo "=========================================="
+/usr/bin/supervisorctl status 2>/dev/null || true
+
+echo ""
+echo "=========================================="
+echo "  Strapi (last 10 lines)"
+echo "=========================================="
+tail -10 /var/log/strapi.log 2>/dev/null || true
+tail -5 /var/log/strapi-err.log 2>/dev/null || true
+
+echo ""
+echo "=========================================="
+echo "  Custom API (last 5 lines)"
+echo "=========================================="
+tail -5 /var/log/custom-api.log 2>/dev/null || true
+tail -5 /var/log/custom-api-err.log 2>/dev/null || true
+
+wait

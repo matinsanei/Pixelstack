@@ -19,6 +19,9 @@ services:
     volumes:
       - pixelstack-pgdata:/var/lib/postgresql/data
       - pixelstack-uploads:/app/data
+      - pixelstack-backups:/app/data/backups
+      - pixelstack-strapi-uploads:/app/packages/cms/public/uploads
+      - /var/lib/pixelstack-backups:/var/lib/pixelstack-backups
     environment:
       - NODE_ENV=production
       - POSTGRES_USER=pixelstack
@@ -42,6 +45,7 @@ services:
       - TRANSFER_TOKEN_SALT=change_me_transfer_token_salt
       - JWT_SECRET=change_me_strapi_jwt_secret
       - STRAPI_API_URL=http://localhost:1337
+      - STRAPI_API_TOKEN=92795eff0e82ab2031c2d0d64d09402de02f73db88f4d1fb8029e7b11cb785855dbdcb7b5862ef53db625e1ff8b3428d58d2e90e9f661f3a680aa20e541ff7e76e2fa4c1a157b67d6355d6f9a666883c54802435b46e932f9c937a3738afa9ee6e20269edf149787d7c32702ed20c568d3fb9f76603086f080635b1401661b83
     restart: unless-stopped
     deploy:
       resources:
@@ -61,3 +65,5 @@ services:
 volumes:
   pixelstack-pgdata:
   pixelstack-uploads:
+  pixelstack-backups:
+  pixelstack-strapi-uploads:
