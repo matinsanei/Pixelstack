@@ -1,77 +1,74 @@
-// مسیر: apps/api/src/services/productMetadata.service.js
+// src/services/productMetadata.service.js
+// Lite version — syncs product metadata from Strapi instead of Saleor.
 
 import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
-import { executeGraphQL } from './saleor.client.js'; 
-import { logger } from '../utils/logger.js';     
+import axios from 'axios';
+import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
+import { logger } from '../utils/logger.js';
+
+const strapiClient = axios.create({
+  baseURL: `${STRAPI_API_URL}/api`,
+  headers: STRAPI_API_TOKEN ? { Authorization: `Bearer ${STRAPI_API_TOKEN}` } : {},
+  timeout: 10000,
+});
 
 /**
- * اطلاعات اضافی یک محصول را آپدیت یا ایجاد می‌کند
- * @param {string} saleorId - شناسه‌ی محصول در Saleor
- * @param {object} newAttributes - داده‌های جدید برای اضافه/آپدیت شدن
- * @returns {object} - داکیومنت آپدیت شده
+ * Update or create metadata for a product.
  */
-export const updateMetadataForProduct = async (saleorId, newAttributes) => {
-  // استفاده از repository با Drizzle ORM
-  const updatedMetadata = await productMetadataRepository.upsert(saleorId, newAttributes);
+export const updateMetadataForProduct = async (productId, newAttributes) => {
+  const updatedMetadata = await productMetadataRepository.upsert(productId, newAttributes);
   return updatedMetadata;
 };
 
-
 /**
- * کوئری GraphQL برای خواندن محصولات به صورت صفحه‌بندی شده از Saleor
+ * Sync products from Strapi and create metadata records.
  */
-const SYNC_PRODUCTS_QUERY = `
-  query SyncProductsQuery($first: Int!, $after: String, $channel: String!) {
-    products(first: $first, after: $after, channel: $channel) {
-      edges {
-        node {
-          id
-          name
-        }
-      }
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-    }
-  }
-`;
-
-/**
- * تمام محصولات را از Saleor می‌خواند و رکوردهای اولیه را در دیتابیس ایجاد می‌کند
- */
-export const syncProductsFromSaleor = async () => {
-  let hasNextPage = true;
-  let cursor = null;
+export const syncProductsFromStrapi = async () => {
+  let page = 1;
   let totalProductsFetched = 0;
   let newRecordsCreated = 0;
-  const channel = 'default-channel'; // یا هر کانالی که استفاده می‌کنی
 
-  logger.info('[Sync] Starting product sync from Saleor...');
+  logger.info('[Sync] Starting product sync from Strapi...');
 
-  do {
-    const response = await executeGraphQL(SYNC_PRODUCTS_QUERY, { first: 100, after: cursor, channel });
-    const products = response.data?.products?.edges || [];
-    const pageInfo = response.data?.products?.pageInfo;
+  try {
+    let hasNextPage = true;
 
-    if (products.length > 0) {
-      // استفاده از bulk upsert repository
-      const items = products.map(edge => ({
-        saleorId: edge.node.id,
-        attributes: {}
-      }));
+    while (hasNextPage) {
+      const response = await strapiClient.get('/products', {
+        params: {
+          'pagination[page]': page,
+          'pagination[pageSize]': 100,
+          'fields[0]': 'id',
+          'fields[1]': 'name',
+          'fields[2]': 'slug',
+        },
+      });
 
-      const result = await productMetadataRepository.bulkUpsert(items);
-      totalProductsFetched += products.length;
-      newRecordsCreated += result.length;
-      logger.info(`[Sync] Fetched page with ${products.length} products. Created ${result.length} metadata records.`);
+      const products = response.data?.data || [];
+      const meta = response.data?.meta?.pagination;
+
+      if (products.length > 0) {
+        const items = products.map(p => ({
+          saleorId: String(p.id),
+          attributes: { name: p.name, slug: p.slug },
+        }));
+
+        const result = await productMetadataRepository.bulkUpsert(items);
+        totalProductsFetched += products.length;
+        newRecordsCreated += result.length;
+        logger.info(`[Sync] Page ${page}: ${products.length} products, ${result.length} new records.`);
+      }
+
+      hasNextPage = meta?.page < meta?.pageCount;
+      page++;
     }
+  } catch (error) {
+    logger.error('[Sync] Error syncing products from Strapi:', error.message);
+  }
 
-    hasNextPage = pageInfo?.hasNextPage || false;
-    cursor = pageInfo?.endCursor || null;
-
-  } while (hasNextPage);
-
-  logger.info(`[Sync] Finished. Total products fetched: ${totalProductsFetched}. Total new records: ${newRecordsCreated}.`);
+  logger.info(`[Sync] Finished. Total: ${totalProductsFetched} products, ${newRecordsCreated} new records.`);
   return { totalProductsFetched, newRecordsCreated };
 };
+
+// Keep backward compatibility
+export const syncProductsFromSaleor = syncProductsFromStrapi;

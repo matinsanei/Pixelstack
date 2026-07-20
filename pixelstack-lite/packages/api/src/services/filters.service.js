@@ -1,77 +1,32 @@
-// مسیر: src/services/filters.service.js
-import { saleorDb } from '../config/saleor-db.js';
-import { sql } from 'drizzle-orm';
+import axios from 'axios';
+import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 
-/**
- * استخراج مستقیم فیلترها از Materialized View
- * جایگزین fetchFiltersMetadata قدیمی
- */
+const strapiClient = axios.create({
+  baseURL: `${STRAPI_API_URL}/api`,
+  headers: STRAPI_API_TOKEN ? { Authorization: `Bearer ${STRAPI_API_TOKEN}` } : {},
+  timeout: 10000,
+});
+
 export const fetchFiltersFromView = async () => {
   try {
-    // ۱. دسته‌بندی‌ها از View
-    const categoriesQuery = await saleorDb.execute(sql`
-      SELECT 
-        category_name AS name,
-        category_slug AS slug,
-        COUNT(*)::int AS count
-      FROM products_search_view
-      WHERE category_name IS NOT NULL
-      GROUP BY category_name, category_slug
-      ORDER BY count DESC
-    `);
+    const [categoriesRes, minRes, maxRes] = await Promise.all([
+      strapiClient.get('/categories', { params: { 'pagination[pageSize]': 100 } }).catch(() => ({ data: { data: [] } })),
+      strapiClient.get('/products', { params: { 'sort': 'price:asc', 'pagination[pageSize]': 1, 'fields[0]': 'price' } }),
+      strapiClient.get('/products', { params: { 'sort': 'price:desc', 'pagination[pageSize]': 1, 'fields[0]': 'price' } }),
+    ]);
 
-    // ۲. محدوده قیمت
-    const priceRangeQuery = await saleorDb.execute(sql`
-      SELECT 
-        MIN(min_price) AS min_price,
-        MAX(max_price) AS max_price
-      FROM products_search_view
-    `);
-    const minPrice = parseFloat(priceRangeQuery.rows[0]?.min_price || 0);
-    const maxPrice = parseFloat(priceRangeQuery.rows[0]?.max_price || 10000000);
+    const categories = (categoriesRes.data?.data || []).map(item => {
+      const a = item.attributes || item;
+      return { id: a.slug, name: a.name, slug: a.slug, count: 0 };
+    }).filter(c => c.name);
 
-    // ۳. ویژگی‌های داینامیک (کلیدها و مقادیر منحصربه‌فرد از jsonb)
-    const attributesQuery = await saleorDb.execute(sql`
-      WITH attribute_pairs AS (
-        SELECT jsonb_each_text(dynamic_attributes) AS pair
-        FROM products_search_view
-        WHERE dynamic_attributes IS NOT NULL
-      )
-      SELECT 
-        (pair).key AS attribute_key,
-        ARRAY_AGG(DISTINCT (pair).value ORDER BY (pair).value) AS attribute_values
-      FROM attribute_pairs
-      GROUP BY (pair).key
-      ORDER BY attribute_key
-    `);
+    const minPrice = minRes.data?.data?.[0]?.attributes?.price || minRes.data?.data?.[0]?.price || 0;
+    const maxPrice = maxRes.data?.data?.[0]?.attributes?.price || maxRes.data?.data?.[0]?.price || 10000000;
 
-    // تبدیل به فرمت API
-    const categories = categoriesQuery.rows.map(row => ({
-      id: row.slug,
-      name: row.name,
-      slug: row.slug,
-      count: row.count,
-    }));
-
-    const dynamicAttributes = {};
-    attributesQuery.rows.forEach(row => {
-      dynamicAttributes[row.attribute_key] = row.attribute_values;
-    });
-
-    return {
-      success: true,
-      data: {
-        categories,
-        priceRange: { min: minPrice, max: maxPrice },
-        dynamicAttributes,
-      },
-    };
+    return { success: true, data: { categories, priceRange: { min: minPrice, max: maxPrice }, dynamicAttributes: {} } };
   } catch (error) {
-    logger.error('[Filters] View query failed:', error);
-    return {
-      success: false,
-      data: { categories: [], priceRange: { min: 0, max: 0 }, dynamicAttributes: {} },
-    };
+    logger.error('[Filters] Query failed:', error.message);
+    return { success: false, data: { categories: [], priceRange: { min: 0, max: 0 }, dynamicAttributes: {} } };
   }
 };

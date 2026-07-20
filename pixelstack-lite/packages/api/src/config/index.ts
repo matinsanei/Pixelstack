@@ -8,7 +8,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
 // --- Server ---
 export const PORT = parseInt(process.env.PORT || '3000', 10);
 
-// --- Strapi ---
+// --- Strapi (primary commerce backend) ---
 export const STRAPI_API_URL = process.env.STRAPI_API_URL || 'http://localhost:1337';
 export const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN || '';
 export const STRAPI_MEDIA_URL = process.env.STRAPI_MEDIA_URL || STRAPI_API_URL;
@@ -18,15 +18,16 @@ export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@pixelstack.cloud';
 export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'adminps1234';
 
 // --- JWT Secrets ---
-export const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET!;
-export const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET!;
-export const JWT_EMAIL_VERIFICATION_SECRET = process.env.JWT_EMAIL_VERIFICATION_SECRET!;
-export const JWT_MAGIC_LINK_SECRET = process.env.JWT_MAGIC_LINK_SECRET!;
+export const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || '';
+export const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || '';
+export const JWT_EMAIL_VERIFICATION_SECRET = process.env.JWT_EMAIL_VERIFICATION_SECRET || '';
+export const JWT_MAGIC_LINK_SECRET = process.env.JWT_MAGIC_LINK_SECRET || '';
 
-// --- Saleor (Optional) ---
+// --- Saleor (deprecated — kept for backward compatibility, not used) ---
 export const SALEOR_API_URL = process.env.SALEOR_API_URL || '';
 export const SALEOR_ADMIN_AUTH_TOKEN = process.env.SALEOR_ADMIN_AUTH_TOKEN || '';
-export const SALEOR_MEDIA_URL = process.env.SALEOR_MEDIA_URL || 'http://localhost:8000/media/';
+export const SALEOR_MEDIA_URL = process.env.SALEOR_MEDIA_URL || '';
+export const CHANNEL = process.env.CHANNEL || 'default-channel';
 
 // --- Google OAuth (Optional) ---
 export const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';

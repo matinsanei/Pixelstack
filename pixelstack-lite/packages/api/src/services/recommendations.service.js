@@ -1,72 +1,40 @@
-// src/services/recommendations.service.js
-import { saleorDb } from '../config/saleor-db.js';
-import { sql } from 'drizzle-orm';
+import axios from 'axios';
+import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
 import { logger } from '../utils/logger.js';
-import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
-const MEDIA_BUCKET = 'saleor-media';
-
-/**
- * تبدیل یک ردیف از products_search_view به فرمت پیشنهاد
- */
-const transformFromView = (row) => ({
-  id: toGlobalId('Product', row.id),   // تبدیل به شناسه global برای فرانت‌اند
-  name: row.name,
-  slug: row.slug,
-  price: parseFloat(row.min_price) || 0,
-  originalPrice: parseFloat(row.max_price) || 0,
-  image: row.thumbnail_url ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
-  stock: row.total_stock,
-  isAvailable: row.is_available,
-  category: row.category_name || '',
-  rating: row.rating || 4.5,
-  reviewCount: 20, // Mock
+const strapiClient = axios.create({
+  baseURL: `${STRAPI_API_URL}/api`,
+  headers: STRAPI_API_TOKEN ? { Authorization: `Bearer ${STRAPI_API_TOKEN}` } : {},
+  timeout: 10000,
 });
 
-/**
- * دریافت محصولات مرتبط بر اساس دسته‌بندی (با حذف خود محصول)
- */
+function getMediaUrl(media) {
+  if (!media) return null;
+  if (media.url) return media.url.startsWith('http') ? media.url : `https://media.pixelstack.cloud${media.url}`;
+  return null;
+}
+
+function transformProduct(item) {
+  const a = item.attributes || item;
+  return { id: String(item.id), name: a.name, slug: a.slug, price: a.price || 0, originalPrice: a.originalPrice || a.price || 0, image: getMediaUrl(a.thumbnail), stock: a.stock || 0, isAvailable: a.isAvailable !== false, category: a.category?.name || '', rating: a.rating || 0, reviewCount: a.reviewCount || 0 };
+}
+
 export const fetchRelatedProducts = async (productId) => {
-  const numericId = fromGlobalId(productId);
-  if (!numericId) {
-    logger.warn(`Invalid Saleor ID: ${productId}`);
-    return [];
-  }
-
-  // ۱. پیدا کردن category_slug از product_details_view
-  const categoryResult = await saleorDb.execute(sql`
-    SELECT category_slug FROM product_details_view WHERE id = ${numericId}
-  `);
-
-  const categorySlug = categoryResult.rows[0]?.category_slug;
-  if (!categorySlug) {
-    logger.warn(`No category found for product ${numericId}`);
-    return [];
-  }
-
-  // ۲. گرفتن ۱۰ محصول دیگر از همان دسته (به‌جز خود محصول)
-  const result = await saleorDb.execute(sql`
-    SELECT * FROM products_search_view
-    WHERE category_slug = ${categorySlug} AND id != ${numericId}
-    ORDER BY created_at DESC
-    LIMIT 10
-  `);
-
-  logger.info(`[Recommendations] Found ${result.rows.length} related products for category ${categorySlug}`);
-  return result.rows.map(transformFromView);
+  try {
+    const productRes = await strapiClient.get('/products', { params: { 'filters[slug][$eq]': productId, 'populate[0]': 'category', 'pagination[pageSize]': 1 } });
+    const product = productRes.data?.data?.[0];
+    if (!product) return [];
+    const a = product.attributes || product;
+    const categorySlug = a.category?.slug || a.category?.data?.attributes?.slug;
+    if (!categorySlug) return [];
+    const relatedRes = await strapiClient.get('/products', { params: { 'filters[category][slug][$eq]': categorySlug, 'filters[id][$ne]': product.id, 'populate[0]': 'thumbnail', 'populate[1]': 'category', 'sort': 'createdAt:desc', 'pagination[pageSize]': 10 } });
+    return (relatedRes.data?.data || []).map(transformProduct);
+  } catch (error) { logger.error('[Recommendations] fetchRelatedProducts failed:', error.message); return []; }
 };
 
-/**
- * دریافت ۱۰ محصول جدید (پیشنهاد عمومی)
- */
 export const fetchSuggestedProducts = async () => {
-  const result = await saleorDb.execute(sql`
-    SELECT * FROM products_search_view
-    ORDER BY created_at DESC
-    LIMIT 10
-  `);
-
-  logger.info(`[Recommendations] Fetched ${result.rows.length} suggested products.`);
-  return result.rows.map(transformFromView);
+  try {
+    const response = await strapiClient.get('/products', { params: { 'populate[0]': 'thumbnail', 'populate[1]': 'category', 'sort': 'createdAt:desc', 'pagination[pageSize]': 10 } });
+    return (response.data?.data || []).map(transformProduct);
+  } catch (error) { logger.error('[Recommendations] fetchSuggestedProducts failed:', error.message); return []; }
 };

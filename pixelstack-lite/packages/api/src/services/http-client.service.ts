@@ -328,9 +328,9 @@ export const strapiClient = new ResilientHttpClient({
   },
 });
 
-// Saleor E-commerce Client
+// Saleor E-commerce Client (deprecated — now uses Strapi)
 export const saleorClient = new ResilientHttpClient({
-  baseURL: process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/',
+  baseURL: process.env.STRAPI_API_URL || 'http://localhost:1337',
   timeout: 15000,
   retries: 3,
   retryDelay: 1000,
@@ -341,6 +341,7 @@ export const saleorClient = new ResilientHttpClient({
   },
   headers: {
     'Content-Type': 'application/json',
+    'Authorization': `Bearer ${process.env.STRAPI_API_TOKEN || ''}`,
   },
 });
 

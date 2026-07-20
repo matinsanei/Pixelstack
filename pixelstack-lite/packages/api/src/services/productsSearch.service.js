@@ -1,146 +1,83 @@
-// src/services/productsSearch.service.js
-import { saleorDb } from '../config/saleor-db.js';
-import { sql } from 'drizzle-orm';
+import axios from 'axios';
+import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
-const MEDIA_BUCKET = 'saleor-media';
+const strapiClient = axios.create({
+  baseURL: `${STRAPI_API_URL}/api`,
+  headers: STRAPI_API_TOKEN ? { Authorization: `Bearer ${STRAPI_API_TOKEN}` } : {},
+  timeout: 10000,
+});
 
-/**
- * Product search via Materialized View with filtering and cursor pagination.
- */
-export async function searchProducts(params) {
-  const {
-    search = '',
-    categorySlug = null,
-    categories = null,
-    minPrice = null,
-    maxPrice = null,
-    attributes = {},
-    sortBy = 'created_at',
-    sortDir = 'DESC',
-    first = 20,
-    after = null,
-  } = params;
-
-  const conditions = [];
-
-  // Text search
-  if (search) {
-    conditions.push(
-      sql`search_vector @@ plainto_tsquery('english', ${search})`
-    );
+function getMediaUrl(media) {
+  if (!media) return null;
+  if (media.url) return media.url.startsWith('http') ? media.url : `https://media.pixelstack.cloud${media.url}`;
+  if (media.data?.attributes?.url) {
+    const url = media.data.attributes.url;
+    return url.startsWith('http') ? url : `https://media.pixelstack.cloud${url}`;
   }
+  return null;
+}
 
-  // Category filter — supports single slug or array of slugs
-  const catSlugs = categories || (categorySlug ? [categorySlug] : null);
-  if (catSlugs && catSlugs.length > 0) {
-    if (catSlugs.length === 1) {
-      conditions.push(sql`category_slug = ${catSlugs[0]}`);
-    } else {
-      conditions.push(sql`category_slug = ANY(${catSlugs})`);
-    }
-  }
-
-  // Price filter
-  if (minPrice != null) {
-    conditions.push(sql`min_price >= ${minPrice}`);
-  }
-  if (maxPrice != null) {
-    conditions.push(sql`max_price <= ${maxPrice}`);
-  }
-
-  // Dynamic attribute filters (JSONB)
-  if (Object.keys(attributes).length > 0) {
-    for (const [attrKey, attrValues] of Object.entries(attributes)) {
-      if (Array.isArray(attrValues) && attrValues.length > 0) {
-        // Filter: at least one of the selected values matches
-        const valueConditions = attrValues.map(v =>
-          sql`dynamic_attributes -> ${attrKey} @> ${JSON.stringify([v])}::jsonb`
-        );
-        conditions.push(sql`(${sql.join(valueConditions, sql` OR `)})`);
-      }
-    }
-  }
-
-  // Cursor pagination
-  if (after) {
-    const parsed = after.match(/^(\d{4}-\d{2}-\d{2}T[\d:.Z]+)_(\d+)$/);
-    if (parsed) {
-      const [, afterCreated, afterId] = parsed;
-      conditions.push(
-        sql`(created_at, id) < (${afterCreated}::timestamptz, ${Number(afterId)})`
-      );
-    }
-  }
-
-  // Build WHERE
-  const whereClause = conditions.length > 0
-    ? sql` WHERE ${sql.join(conditions, sql` AND `)}`
-    : sql``;
-
-  // Sort column validation
-  const allowedSort = ['created_at', 'min_price', 'rating', 'name'];
-  const sortCol = allowedSort.includes(sortBy) ? sortBy : 'created_at';
-  const orderDir = sortDir === 'ASC' ? 'ASC' : 'DESC';
-  const orderClause = sql.raw(`ORDER BY ${sortCol} ${orderDir}, id ${orderDir}`);
-
-  const limitClause = sql` LIMIT ${first}`;
-
-  const query = sql`
-    SELECT
-      id, name, slug, rating,
-      total_stock, is_available,
-      min_price, max_price, currency,
-      thumbnail_url, thumbnail_alt,
-      created_at, category_name, category_slug
-    FROM products_search_view
-    ${whereClause}
-    ${orderClause}
-    ${limitClause}
-  `;
-
-  logger.debug('Products query:', query);
-  const result = await saleorDb.execute(query);
-
-  const products = result.rows.map((row) => {
-    const imagePath = row.thumbnail_url;
-    const fullImageUrl = imagePath
-      ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${imagePath}`
-      : null;
-
-    return {
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      rating: row.rating,
-      price: row.min_price,
-      originalPrice: row.max_price,
-      image: fullImageUrl,
-      thumbnail: {
-        url: fullImageUrl,
-        alt: row.thumbnail_alt || row.name,
-      },
-      stock: row.total_stock,
-      isAvailable: row.is_available,
-      cursor: `${new Date(row.created_at).toISOString()}_${row.id}`,
-    };
-  });
-
-  // Count with same WHERE
-  const countQuery = sql`
-    SELECT COUNT(*) as total FROM products_search_view ${whereClause}
-  `;
-  const countResult = await saleorDb.execute(countQuery);
-  const total = parseInt(countResult.rows[0]?.total || '0');
-
-  const pageInfo = {
-    hasNextPage: products.length === first,
-    endCursor: products.length > 0 ? products[products.length - 1].cursor : null,
-  };
-
+function transformProduct(item) {
+  const a = item.attributes || item;
+  const id = item.id;
+  const thumbnail = getMediaUrl(a.thumbnail) || getMediaUrl(a.media?.[0]);
   return {
-    success: true,
-    data: { products, pageInfo, total },
+    id: String(id),
+    name: a.name,
+    slug: a.slug,
+    rating: a.rating || 0,
+    price: a.price || 0,
+    originalPrice: a.originalPrice || a.price || 0,
+    image: thumbnail,
+    thumbnail: { url: thumbnail, alt: a.name },
+    stock: a.stock || 0,
+    isAvailable: a.isAvailable !== false,
+    cursor: `${new Date(a.publishedAt || a.createdAt || Date.now()).toISOString()}_${id}`,
   };
+}
+
+export async function searchProducts(params) {
+  const { search = '', categorySlug = null, categories = null, minPrice = null, maxPrice = null, sortBy = 'createdAt', sortDir = 'desc', first = 20, after = null } = params;
+
+  try {
+    const queryParams = {
+      'pagination[pageSize]': first,
+      'populate[0]': 'thumbnail', 'populate[1]': 'media', 'populate[2]': 'category',
+      'populate[3]': 'variants', 'populate[4]': 'attributesList',
+    };
+
+    if (after) {
+      const page = Math.ceil((parseInt(after) || 0) / first) + 1;
+      queryParams['pagination[page]'] = page;
+    } else {
+      queryParams['pagination[page]'] = 1;
+    }
+
+    if (search) {
+      queryParams['filters[$or][0][name][$containsi]'] = search;
+      queryParams['filters[$or][1][description][$containsi]'] = search;
+      queryParams['filters[$or][2][tags][$containsi]'] = search;
+    }
+
+    if (categorySlug) queryParams['filters[category][slug][$eq]'] = categorySlug;
+    else if (categories && categories.length === 1) queryParams['filters[category][slug][$eq]'] = categories[0];
+
+    if (minPrice != null) queryParams['filters[price][$gte]'] = minPrice;
+    if (maxPrice != null) queryParams['filters[price][$lte]'] = maxPrice;
+
+    const sortMap = { created_at: 'createdAt', min_price: 'price', rating: 'rating', name: 'name' };
+    queryParams['sort'] = `${sortMap[sortBy] || 'createdAt'}:${sortDir === 'ASC' || sortDir === 'asc' ? 'asc' : 'desc'}`;
+
+    const response = await strapiClient.get('/products', { params: queryParams });
+    const data = response.data;
+    const products = (data.data || []).map(transformProduct);
+    const total = data.meta?.pagination?.total || products.length;
+    const pageInfo = { hasNextPage: data.meta?.pagination?.page < data.meta?.pagination?.pageCount, endCursor: products.length > 0 ? String(products.length) : null };
+
+    return { success: true, data: { products, pageInfo, total } };
+  } catch (error) {
+    logger.error('[ProductsSearch] Strapi query failed:', error.message);
+    return { success: true, data: { products: [], pageInfo: { hasNextPage: false, endCursor: null }, total: 0 } };
+  }
 }

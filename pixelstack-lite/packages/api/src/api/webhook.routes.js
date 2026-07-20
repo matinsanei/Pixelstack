@@ -1,116 +1,62 @@
 // src/api/webhook.routes.js
+// Lite version — no Saleor materialized views. Cache invalidation only.
+
 import express from 'express';
-import { saleorDb } from '../config/saleor-db.js';
 import { clearLayoutCache } from '../services/layout.service.js';
 import { cacheService } from '../services/cache.service.js';
 import { logger } from '../utils/logger.js';
 
 const router = express.Router();
 
+/**
+ * Refresh products cache — called when products change in Strapi.
+ */
 router.post('/refresh-products-view', async (req, res) => {
   try {
-    await saleorDb.execute(
-      `REFRESH MATERIALIZED VIEW CONCURRENTLY products_search_view`
-    );
-    logger.info('✅ Materialized view refreshed via webhook');
+    await cacheService.invalidatePattern('product*');
+    await cacheService.invalidatePattern('layout*');
+    await clearLayoutCache();
+    logger.info('[Webhook] Product cache refreshed');
     res.sendStatus(200);
   } catch (error) {
-    logger.error('❌ Failed to refresh view', error);
+    logger.error('[Webhook] Failed to refresh cache:', error);
     res.sendStatus(500);
   }
 });
 
-// ── Saleor Webhook: Product Updated ───────────────────────────────────────
-// Called by Saleor when a product is created/updated/deleted.
-// Refreshes materialized views + purges all cache layers.
-//
-// Set up in Saleor Dashboard:
-//   Webhooks → Create webhook
-//   Target URL: http://custom-api:3000/api/webhooks/saleor/product
-//   Events: product_created, product_updated, product_deleted
-//   Secret: (set a strong secret, store as SALEOR_WEBHOOK_SECRET in .env)
-
-const SALEOR_WEBHOOK_SECRET = process.env.SALEOR_WEBHOOK_SECRET || '';
-
+/**
+ * Product updated webhook — clears all caches.
+ */
 router.post('/saleor/product', async (req, res) => {
   try {
-    const event = req.body?.event || req.headers['saleor-event'] || 'unknown';
-    const product = req.body?.product || {};
-    const productId = product.id;
-    const productSlug = product.slug;
+    const event = req.body?.event || 'unknown';
+    const productSlug = req.body?.product?.slug;
 
-    // Log full payload structure for debugging (first few keys only)
-    const bodyKeys = Object.keys(req.body || {});
-    const productKeys = Object.keys(product);
-    logger.info(`[Saleor Webhook] Event: ${event}, product: ${productSlug || productId}, body keys: [${bodyKeys}], product keys: [${productKeys}]`);
-    if (productKeys.length === 0 && bodyKeys.length > 0) {
-      logger.info(`[Saleor Webhook] Full payload (truncated): ${JSON.stringify(req.body).slice(0, 500)}`);
-    }
+    logger.info(`[Webhook] Product event: ${event}, slug: ${productSlug}`);
 
-    // 1. Refresh both materialized views (with proper error handling)
-    try {
-      await saleorDb.execute(`REFRESH MATERIALIZED VIEW product_details_view`);
-      logger.info('✅ product_details_view refreshed');
-    } catch (err) {
-      logger.error('❌ Failed to refresh product_details_view:', err.message);
-    }
-    try {
-      await saleorDb.execute(`REFRESH MATERIALIZED VIEW products_search_view`);
-      logger.info('✅ products_search_view refreshed');
-    } catch (err) {
-      logger.error('❌ Failed to refresh products_search_view:', err.message);
-    }
-
-    // 2. Clear layout cache (Redis) for the specific product or all
+    // Clear caches
     if (productSlug) {
       await clearLayoutCache(productSlug);
     } else {
       await clearLayoutCache();
     }
-    logger.info('✅ Layout cache cleared');
 
-    // 3. Clear multi-tier cache (L1 + L2) — include product_details patterns
     await cacheService.invalidatePattern('product*');
-    await cacheService.invalidatePattern('product_details*');
     await cacheService.invalidatePattern('layout*');
-    logger.info('✅ Multi-tier cache cleared');
 
-    // 4. Revalidate Next.js ISR pages
+    // Revalidate Next.js ISR pages
     const NEXTJS_URL = process.env.NEXTJS_INTERNAL_URL || 'http://web-frontend:3001';
     const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET || '';
 
     if (REVALIDATE_SECRET) {
-      // Revalidate ALL product-related pages
       const locales = ['en', 'fa', ''];
       const pathsToRevalidate = ['/'];
 
-      // Always revalidate all products listing pages (with and without locale)
       for (const locale of locales) {
         const prefix = locale ? `/${locale}` : '';
         pathsToRevalidate.push(`${prefix}/products`);
-      }
-
-      if (productSlug) {
-        for (const locale of locales) {
-          const prefix = locale ? `/${locale}` : '';
+        if (productSlug) {
           pathsToRevalidate.push(`${prefix}/product/${productSlug}`);
-        }
-      } else {
-        // Fetch all product slugs from the materialized view
-        try {
-          const slugResult = await saleorDb.execute(
-            `SELECT slug FROM product_details_view LIMIT 200`
-          );
-          const slugs = slugResult.rows?.map((r) => r.slug) || [];
-          logger.info(`[Saleor Webhook] Revalidating ${slugs.length} product pages`);
-          for (const locale of locales) {
-            const prefix = locale ? `/${locale}` : '';
-            for (const slug of slugs) {
-              pathsToRevalidate.push(`${prefix}/product/${slug}`);
-            }
-          }
-        } catch (err) {
-          logger.error('[Saleor Webhook] Failed to fetch slugs for revalidation:', err.message);
         }
       }
 
@@ -118,46 +64,15 @@ router.post('/saleor/product', async (req, res) => {
         pathsToRevalidate.map(async (path) => {
           const url = `${NEXTJS_URL}/api/revalidate?secret=${REVALIDATE_SECRET}&path=${encodeURIComponent(path)}`;
           const r = await fetch(url, { method: 'POST' });
-          logger.info(`[Saleor Webhook] Next.js revalidate ${path} → ${r.status}`);
+          logger.info(`[Webhook] Next.js revalidate ${path} → ${r.status}`);
         })
       );
     }
 
-    // 5. Purge Varnish cache
-    const VARNISH_URL = process.env.VARNISH_INTERNAL_URL || 'http://varnish:80';
-    const varnishPurges = [
-      fetch(`${VARNISH_URL}/`, { method: 'PURGE' }).then(r =>
-        logger.info(`[Saleor Webhook] Varnish PURGE / → ${r.status}`)
-      ),
-      fetch(VARNISH_URL, {
-        method: 'BAN',
-        headers: { 'X-Ban-Pattern': '^/_next/data/' },
-      }).then(r =>
-        logger.info(`[Saleor Webhook] Varnish BAN _next/data → ${r.status}`)
-      ),
-      fetch(VARNISH_URL, {
-        method: 'BAN',
-        headers: { 'X-Ban-Pattern': '^/product' },
-      }).then(r =>
-        logger.info(`[Saleor Webhook] Varnish BAN /product → ${r.status}`)
-      ),
-    ];
-    if (productSlug) {
-      const locales = ['en', 'fa'];
-      for (const locale of locales) {
-        varnishPurges.push(
-          fetch(`${VARNISH_URL}/${locale}/product/${productSlug}`, { method: 'PURGE' }).then(r =>
-            logger.info(`[Saleor Webhook] Varnish PURGE /${locale}/product/${productSlug} → ${r.status}`)
-          )
-        );
-      }
-    }
-    await Promise.allSettled(varnishPurges);
-
-    logger.info('✅ [Saleor Webhook] Full cache invalidation complete');
+    logger.info('[Webhook] Cache invalidation complete');
     res.json({ success: true, event, productSlug });
   } catch (error) {
-    logger.error('❌ [Saleor Webhook] Error:', error);
+    logger.error('[Webhook] Error:', error);
     res.status(500).json({ error: error.message });
   }
 });

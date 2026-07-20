@@ -1,50 +1,40 @@
-import { executeGraphQL } from '../services/saleor.client.js';
+// src/services/auth-confirm.service.js
+// Lite version — verifies email against local PostgreSQL users table.
+
+import { db } from '../config/drizzle.js';
+import { users } from '../db/schema.js';
+import { eq, and } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 
 export const confirmAccount = async ({ token, email }) => {
   try {
-    const response = await executeGraphQL(
-      `
-        mutation ConfirmAccount($token: String!, $email: String!) {
-          confirmAccount(token: $token, email: $email) {
-            user {
-              id
-              isActive
-            }
-            errors {
-              field
-              message
-            }
-          }
-        }
-      `,
-      { token, email }
-    );
+    // Find user by email
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
 
-    const { data, errors } = response;
-    if (errors && errors.length > 0) {
-      logger.error('GraphQL errors in confirmAccount:', errors);
-      throw new Error(errors[0].message || 'Error confirming account');
-    }
-
-    const result = data?.confirmAccount;
-    if (result.errors && result.errors.length > 0) {
-      logger.error('Mutation errors in confirmAccount:', result.errors);
-      throw new Error(result.errors[0].message || 'Invalid or expired confirmation link.');
-    }
-
-    if (!result.user) {
+    if (!user) {
       throw new Error('User not found.');
     }
 
-    logger.info(`Account confirmed for email: ${email}`);
-    return {
-      user: {
-        id: result.user.id,
-        isActive: result.user.isActive,
-      },
-      errors: [],
-    };
+    // Verify token matches recovery_token or email verification
+    if (user.recoveryToken && user.recoveryToken === token) {
+      // Activate user
+      await db
+        .update(users)
+        .set({ isVerified: true, is_active: true })
+        .where(eq(users.id, user.id));
+
+      logger.info(`Account confirmed for email: ${email}`);
+      return {
+        user: { id: user.id, isActive: true },
+        errors: [],
+      };
+    }
+
+    throw new Error('Invalid or expired confirmation token.');
   } catch (error) {
     logger.error(`Error confirming account: ${error.message}`);
     throw new Error(error.message || 'Error confirming account');

@@ -1,23 +1,24 @@
 // src/utils/saleor-id.js
 /**
- * تبدیل شناسه global Saleor (base64) به عدد صحیح
- * مثال: "UHJvZHVjdDoxNjQ=" → 164
+ * Simple ID utilities — no longer Saleor-specific.
+ * fromGlobalId: returns the ID as-is (no base64 decode needed).
+ * toGlobalId: returns the ID as-is (no base64 encode needed).
  */
-export const fromGlobalId = (globalId) => {
+export const fromGlobalId = (id) => {
+  if (!id) return null;
+  // If it's a base64-encoded Saleor ID, decode it
   try {
-    const decoded = Buffer.from(globalId, 'base64').toString('utf8');
-    const [, id] = decoded.split(':');
-    const parsed = parseInt(id, 10);
-    return isNaN(parsed) ? null : parsed;
-  } catch {
-    return null;
-  }
+    const decoded = Buffer.from(id, 'base64').toString('utf8');
+    if (decoded.includes(':')) {
+      const [, numericId] = decoded.split(':');
+      const parsed = parseInt(numericId, 10);
+      return isNaN(parsed) ? id : String(parsed);
+    }
+  } catch {}
+  // Otherwise return as-is
+  return id;
 };
 
-/**
- * تبدیل عدد صحیح به شناسه global Saleor
- * مثال: 164 → "UHJvZHVjdDoxNjQ="
- */
 export const toGlobalId = (type, id) => {
-  return Buffer.from(`${type}:${id}`).toString('base64');
+  return String(id);
 };
