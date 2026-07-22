@@ -1,5 +1,7 @@
 // src/api/cartUnified.controller.ts
 import * as cartLocalService from '../services/cartLocal.service.js';
+import { db } from '../config/drizzle.js';
+import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { ApiError } from '../utils/ApiError.js';
 import { Request, Response, NextFunction } from 'express';
@@ -21,18 +23,66 @@ function clearGuestCookie(res: Response): void {
   res.clearCookie('guestSessionId');
 }
 
+async function getCartId(owner: CartOwner): Promise<string | null> {
+  const col = owner.type === 'user' ? 'user_id' : 'guest_id';
+  const result = await db.execute(sql`
+    SELECT id FROM carts WHERE ${sql.identifier(col)} = ${owner.id} LIMIT 1
+  `);
+  return result.rows[0] ? String(result.rows[0].id) : null;
+}
+
+async function buildCartResponse(owner: CartOwner): Promise<any> {
+  const enrichedItems = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+  const metaResult = await db.execute(sql`
+    SELECT metadata FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${owner.id} LIMIT 1
+  `);
+  const meta = (metaResult.rows[0] as any)?.metadata || {};
+
+  let subtotal = 0;
+  for (const item of enrichedItems) {
+    subtotal += (item.product?.price || 0) * item.quantity;
+  }
+
+  const deliveryMethod = meta.deliveryMethod || null;
+  const shippingCost = deliveryMethod?.price?.amount || 0;
+  const total = subtotal + shippingCost;
+
+  return {
+    data: {
+      items: enrichedItems,
+      email: meta.email || null,
+      shippingAddress: meta.shippingAddress || null,
+      deliveryMethod,
+      availableShippingMethods: [
+        { id: 'standard', name: 'Standard Shipping', price: { amount: 0 } },
+        { id: 'express', name: 'Express Shipping', price: { amount: 15 } },
+      ],
+      subtotal,
+      shippingCost,
+      total,
+    }
+  };
+}
+
+async function updateCartMetadata(cartId: string, patch: Record<string, any>, owner: CartOwner): Promise<any> {
+  await db.execute(sql`
+    UPDATE carts SET metadata = metadata || ${JSON.stringify(patch)}::jsonb, updated_at = now()
+    WHERE id = ${cartId}::uuid
+  `);
+  return buildCartResponse(owner);
+}
+
 /**
  * GET /api/cart
  */
 export async function getCart(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const owner = getOwner(req);
-    const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
-
+    const result = await buildCartResponse(owner);
     res.json({
       success: true,
       data: {
-        items,
+        ...result.data,
         isGuest: owner.type === 'guest',
         userId: owner.type === 'user' ? owner.id : undefined,
       }
@@ -223,5 +273,81 @@ async function createSaleorCheckout(
   } catch (error: any) {
     logger.error(`[CartUnified] Failed to create Saleor checkout: ${error.message}`);
     throw new ApiError(500, 'Failed to create checkout');
+  }
+}
+
+/**
+ * POST /api/cart/shipping-address — Save shipping address to cart metadata
+ */
+export async function setShippingAddress(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { address } = req.body;
+    if (!address) throw new ApiError(400, 'address is required');
+
+    const owner = getOwner(req);
+    const cartId = await getCartId(owner);
+    if (!cartId) throw new ApiError(400, 'No cart found');
+
+    const result = await updateCartMetadata(cartId, { shippingAddress: address }, owner);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/cart/delivery-method — Save delivery method to cart metadata
+ */
+export async function setDeliveryMethod(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { deliveryMethodId } = req.body;
+    if (!deliveryMethodId) throw new ApiError(400, 'deliveryMethodId is required');
+
+    const owner = getOwner(req);
+    const cartId = await getCartId(owner);
+    if (!cartId) throw new ApiError(400, 'No cart found');
+
+    const methods: Record<string, { id: string; name: string; price: { amount: number } }> = {
+      standard: { id: 'standard', name: 'Standard Shipping', price: { amount: 0 } },
+      express: { id: 'express', name: 'Express Shipping', price: { amount: 15 } },
+    };
+    const method = methods[deliveryMethodId] || { id: deliveryMethodId, name: deliveryMethodId, price: { amount: 0 } };
+
+    const result = await updateCartMetadata(cartId, { deliveryMethod: method }, owner);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/cart/email — Save email to cart metadata
+ */
+export async function setEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { email } = req.body;
+    if (!email) throw new ApiError(400, 'email is required');
+
+    const owner = getOwner(req);
+    const cartId = await getCartId(owner);
+    if (!cartId) throw new ApiError(400, 'No cart found');
+
+    const result = await updateCartMetadata(cartId, { email }, owner);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/cart/clear — Clear all items from cart
+ */
+export async function clearCart(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const owner = getOwner(req);
+    await cartLocalService.clearCart(owner);
+    res.json({ success: true, data: { items: [], message: 'Cart cleared' } });
+  } catch (error) {
+    next(error);
   }
 }

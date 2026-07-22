@@ -335,3 +335,75 @@ export const TRANSACTION_INITIALIZE_MUTATION = `
     }
   }
 `;
+
+export const CHECKOUT_COMPLETE_MUTATION = `
+  mutation CheckoutComplete($checkoutId: ID!, $paymentData: JSONString) {
+    checkoutComplete(
+      id: $checkoutId,
+      paymentData: $paymentData
+    ) {
+      order {
+        id
+        number
+        status
+        total {
+          gross {
+            amount
+            currency
+          }
+        }
+      }
+      errors {
+        field
+        message
+        code
+      }
+    }
+  }
+`;
+
+export const TRANSACTION_EVENT_REPORT_MUTATION = `
+  mutation TransactionReportEvent($transactionId: ID!, $type: TransactionEventTypeEnum!, $amount: PositiveDecimal, $currency: String!) {
+    transactionReportEvent(
+      transactionId: $transactionId
+      type: $type
+      amount: $amount
+      currency: $currency
+    ) {
+      transaction {
+        id
+        events {
+          type
+          amount {
+            amount
+            currency
+          }
+        }
+      }
+      errors {
+        field
+        message
+        code
+      }
+    }
+  }
+`;
+
+export const TRANSACTION_CREATE_MUTATION = `
+  mutation TransactionCreate($id: ID!, $transaction: TransactionCreateInput!) {
+    transactionCreate(id: $id, transaction: $transaction) {
+      transaction {
+        id
+        chargedAmount {
+          amount
+          currency
+        }
+      }
+      errors {
+        field
+        message
+        code
+      }
+    }
+  }
+`;

@@ -3,40 +3,50 @@
 import React, { useEffect, useState } from "react";
 import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
+import { useRouter } from "next/navigation";
 
 interface Order {
   id: string;
+  orderNumber: string;
   date: string;
   total: string;
   status: "pending" | "processing" | "shipped" | "delivered" | "cancelled";
+  paymentStatus: string;
   items: number;
+  currency: string;
+  subtotal: number;
 }
 
-const statusConfig = {
-  pending: { 
-    label: "Pending", 
-    color: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300", 
-    icon: "Clock" 
+const statusConfig: Record<string, { label: string; color: string; icon: string }> = {
+  pending: {
+    label: "Pending",
+    color: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300",
+    icon: "Clock"
   },
-  processing: { 
-    label: "Processing", 
-    color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300", 
-    icon: "RefreshCw" 
+  paid: {
+    label: "Paid",
+    color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+    icon: "CheckCircle"
   },
-  shipped: { 
-    label: "Shipped", 
-    color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300", 
-    icon: "Truck" 
+  processing: {
+    label: "Processing",
+    color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+    icon: "RefreshCw"
   },
-  delivered: { 
-    label: "Delivered", 
-    color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300", 
-    icon: "CheckCircle" 
+  shipped: {
+    label: "Shipped",
+    color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
+    icon: "Truck"
   },
-  cancelled: { 
-    label: "Cancelled", 
-    color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300", 
-    icon: "XCircle" 
+  delivered: {
+    label: "Delivered",
+    color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+    icon: "CheckCircle"
+  },
+  cancelled: {
+    label: "Cancelled",
+    color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+    icon: "XCircle"
   },
 };
 
@@ -46,6 +56,7 @@ const API_BASE_URL = typeof window === 'undefined'
 
 const UserOrders: React.FC = () => {
   const { accessToken } = useAuth();
+  const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -71,18 +82,20 @@ const UserOrders: React.FC = () => {
 
         const data = await response.json();
         
-        // Transform backend data to frontend format (دست‌نخورده)
-        const transformedOrders: Order[] = (data.orders || []).map((order: Record<string, unknown>) => {
-          const createdAt = order.createdAt || order.orderDate || new Date();
-          const totalAmount = typeof order.totalAmount === 'number' ? order.totalAmount : (typeof order.total === 'number' ? order.total : 0);
-          const itemsArray = Array.isArray(order.items) ? order.items : [];
+        const transformedOrders: Order[] = (data.data || []).map((order: Record<string, any>) => {
+          const createdAt = order.createdAt || new Date();
+          const totalAmount = parseFloat(order.totalAmount) || parseFloat(order.total) || 0;
           
           return {
-            id: (order.id || order.orderId || 'N/A') as string,
-            date: new Date(createdAt as string | Date).toLocaleDateString('en-US'),
-            total: `$${totalAmount.toFixed(2)}`,
-            status: ((order.status as string)?.toLowerCase() || 'pending') as Order['status'],
-            items: (order.itemCount as number) || itemsArray.length || 0,
+            id: (order.id || 'N/A') as string,
+            orderNumber: order.orderNumber || 'N/A',
+            date: new Date(createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+            total: `${order.currency || 'IRR'} ${totalAmount.toLocaleString()}`,
+            status: ((order.paymentStatus || order.status || 'pending') as string).toLowerCase() as Order['status'],
+            paymentStatus: order.paymentStatus || 'unpaid',
+            items: order.items?.length || 0,
+            currency: order.currency || 'IRR',
+            subtotal: totalAmount,
           };
         });
 
@@ -162,11 +175,12 @@ const UserOrders: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {orders.map((order, idx) => {
-            const config = statusConfig[order.status];
+            const config = statusConfig[order.status] || statusConfig.pending;
             return (
               <div
                 key={order.id}
-                className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] transition-all duration-300 opacity-0 animate-fade-in"
+                onClick={() => router.push(`/en/dashboard/orders/${order.id}`)}
+                className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] hover:border-purple-300 dark:hover:border-purple-700 cursor-pointer transition-all duration-300 opacity-0 animate-fade-in"
                 style={{ animationDelay: `${idx * 100}ms` }}
               >
                 <div className="flex flex-col sm:flex-row justify-between gap-4">
@@ -176,7 +190,7 @@ const UserOrders: React.FC = () => {
                     </div>
                     <div className="flex-1">
                       <h4 className="font-semibold text-gray-900 dark:text-white mb-1">
-                        Order #{order.id}
+                        {order.orderNumber}
                       </h4>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                         <span className="flex items-center gap-1">
@@ -186,7 +200,7 @@ const UserOrders: React.FC = () => {
                         <span>•</span>
                         <span className="flex items-center gap-1">
                           <Icon name="Package" className="w-3 h-3" />
-                          {order.items} items
+                          {order.paymentStatus}
                         </span>
                       </div>
                     </div>
@@ -194,14 +208,11 @@ const UserOrders: React.FC = () => {
                   
                   <div className="flex items-center justify-between sm:justify-end gap-4">
                     <div className="text-left">
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Total</p>
-                      <p className="font-bold text-gray-900 dark:text-white">
-                        {order.total}
-                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Total</p>
+                      <p className="font-bold text-gray-900 dark:text-white">{order.total}</p>
                     </div>
-                    <span className={`px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 ${config.color}`}>
-                      <Icon name={config.icon as any} className="w-3.5 h-3.5" />
-                      {config.label}
+                    <span className={`px-3 py-1.5 rounded-xl text-xs font-medium ${config?.color || ''}`}>
+                      {config?.label || order.status}
                     </span>
                   </div>
                 </div>

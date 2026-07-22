@@ -43,10 +43,21 @@ export async function addItem(owner: CartOwner, variantId: string, quantity: num
 
   const strVariantId = String(variantId);
   const idx = items.findIndex(item => String(item.variantId) === strVariantId);
+
+  let price = items[idx]?.price || 0;
+  if (!price) {
+    try {
+      const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
+      const r = await saleorDb.execute(sql`SELECT min_price FROM product_productvariant WHERE id = ${numId}`);
+      price = parseFloat((r.rows[0] as any)?.min_price) || 0;
+    } catch {}
+  }
+
   if (idx >= 0) {
     items[idx]!.quantity += quantity;
+    if (price) items[idx]!.price = price;
   } else {
-    items.push({ variantId: strVariantId, quantity, addedAt: new Date().toISOString() });
+    items.push({ variantId: strVariantId, quantity, price, addedAt: new Date().toISOString() });
   }
 
   await db.update(carts)
@@ -121,20 +132,31 @@ export async function getCartItemsEnriched(owner: CartOwner): Promise<EnrichedCa
     })
     .filter((id): id is number => !isNaN(id));
 
-  const result = await saleorDb.execute(sql`
-    SELECT
-      pv.id AS variant_id,
-      pv.name AS variant_name,
-      p.id AS product_id,
-      p.name AS product_name,
-      p.slug AS product_slug,
-      p.thumbnail_url,
-      p.min_price,
-      p.currency
-    FROM product_productvariant pv
-    JOIN product_details_view p ON pv.product_id = p.id
-    WHERE pv.id = ANY(ARRAY[${sql.raw(numericIds.join(','))}]::int[])
-  `);
+  let result;
+  try {
+    result = await saleorDb.execute(sql`
+      SELECT
+        pv.id AS variant_id,
+        pv.name AS variant_name,
+        p.id AS product_id,
+        p.name AS product_name,
+        p.slug AS product_slug,
+        p.thumbnail_url,
+        p.min_price,
+        p.currency
+      FROM product_productvariant pv
+      JOIN product_details_view p ON pv.product_id = p.id
+      WHERE pv.id = ANY(ARRAY[${sql.raw(numericIds.join(','))}]::int[])
+    `);
+  } catch (err: any) {
+    logger.error(`[CartLocal] Saleor DB query failed for variant IDs [${numericIds.join(',')}]: ${err.message}`);
+    return items.map(item => ({
+      variantId: item.variantId,
+      quantity: item.quantity,
+      addedAt: item.addedAt,
+      product: (item as any).price ? { id: 0, name: 'Product', slug: '', price: (item as any).price, currency: 'USD' } : null,
+    }));
+  }
 
   const productMap = new Map<number, any>();
   for (const row of result.rows) {

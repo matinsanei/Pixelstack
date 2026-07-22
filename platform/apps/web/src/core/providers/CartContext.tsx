@@ -22,20 +22,28 @@ interface CartProviderProps {
   initialCart?: CartData | null;
 }
 
-function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string }): CartData {
+function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; shippingCost?: number; total?: number; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[] }): CartData {
   const lines = data.items || [];
-  const subtotal = lines.reduce((sum: number, item: any) => {
+  
+  const subtotal = data.subtotal ?? lines.reduce((sum: number, item: any) => {
     return sum + (item.product?.price || 0) * item.quantity;
   }, 0);
+
+  const shipping = data.shippingCost ?? data.deliveryMethod?.price?.amount ?? 0;
+  const total = data.total ?? (subtotal + shipping);
 
   return {
     id: 'local-cart',
     lines,
     isGuest: data.isGuest,
     userId: data.userId,
+    email: data.email,
+    shippingAddress: data.shippingAddress,
+    deliveryMethod: data.deliveryMethod,
+    availableShippingMethods: data.availableShippingMethods || [],
     subtotalPrice: { gross: { amount: subtotal } },
-    shippingPrice: { gross: { amount: 0 } },
-    totalPrice: { gross: { amount: subtotal } },
+    shippingPrice: { gross: { amount: shipping } },
+    totalPrice: { gross: { amount: total } },
   };
 }
 

@@ -199,7 +199,7 @@ export async function multiTierInvalidate(pattern: string): Promise<number> {
       deletedCount += deleted;
     }
 
-    logger.info(`✅ Invalidated ${deletedCount} keys matching pattern: ${pattern}`);
+    logger.debug(`✅ Invalidated ${deletedCount} keys matching pattern: ${pattern}`);
     return deletedCount;
   } catch (error) {
     logger.error(`❌ Multi-tier invalidate error for pattern ${pattern}:`, error);
@@ -218,7 +218,7 @@ export async function multiTierClear(): Promise<void> {
     // Clear L2
     await redisClient.flushdb();
 
-    logger.info('✅ All caches cleared');
+    logger.debug('✅ All caches cleared');
   } catch (error) {
     logger.error('❌ Error clearing caches:', error);
     throw error;
@@ -266,5 +266,5 @@ export function resetCacheStats() {
 // ✅ Export stats periodically (for monitoring)
 setInterval(() => {
   const stats = getCacheStats();
-  logger.info('📊 Cache Stats:', stats);
+    logger.debug('📊 Cache Stats:', stats);
 }, 60000); // Every minute

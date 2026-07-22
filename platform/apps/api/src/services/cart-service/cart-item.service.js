@@ -8,7 +8,7 @@ import {
   CHECKOUT_LINE_DELETE_MUTATION,
 } from './queries.js';
 import { fetchCartById } from './cart-fetch.service.js';
-import { getOrCreateSaleorCustomer } from '../saleorCustomer.service.js';
+
 import { toGlobalId } from '../../utils/saleor-id.js';
 
 const CHECKOUT_CUSTOMER_ATTACH_MUTATION = `
@@ -119,37 +119,7 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
       logger.info(`[CART_SERVICE] Added item to checkout ${currentCheckoutId}`);
     }
 
-    // ── 3. Lazy Customer Creation (logged-in users only) ────────────────
-    // Fire-and-forget: don't wait for customer attachment
-    if (userId) {
-      getOrCreateSaleorCustomer(userId)
-        .then(customerId => {
-          return executeGraphQL(CHECKOUT_CUSTOMER_ATTACH_MUTATION, {
-            checkoutId: currentCheckoutId,
-            customerId,
-          });
-        })
-        .then(attachResult => {
-          const attachErrors = attachResult?.data?.checkoutCustomerAttach?.errors;
-          if (attachErrors && attachErrors.length > 0) {
-            logger.warn(
-              `[CART_SERVICE] CheckoutCustomerAttach returned errors for checkout ${currentCheckoutId}:`,
-              attachErrors
-            );
-          } else {
-            logger.info(
-              `[CART_SERVICE] Attached customer to checkout ${currentCheckoutId}`
-            );
-          }
-        })
-        .catch(attachError => {
-          // Non-critical – cart still works without the customer attached
-          logger.warn(
-            `[CART_SERVICE] Could not attach customer to checkout ${currentCheckoutId} (non-critical):`,
-            attachError
-          );
-        });
-    }
+    // ── Customer attachment handled in payment callback (saleor-user.service.ts) ──
 
     // ── 4. Return cart from mutation response (no extra fetchCartById) ──────
     // Get cart data from the mutation response
@@ -285,36 +255,7 @@ export async function createCheckoutWithLines(lines, channel, userId) {
     const checkoutId = response.data.checkoutCreate.checkout.id;
     logger.info(`[CART_SERVICE] Created new checkout ${checkoutId} with ${saleorLines.length} lines`);
 
-    // Attach customer if userId provided (fire-and-forget)
-    if (userId) {
-      getOrCreateSaleorCustomer(userId)
-        .then(customerId => {
-          return executeGraphQL(CHECKOUT_CUSTOMER_ATTACH_MUTATION, {
-            checkoutId: checkoutId,
-            customerId,
-          });
-        })
-        .then(attachResult => {
-          const attachErrors = attachResult?.data?.checkoutCustomerAttach?.errors;
-          if (attachErrors && attachErrors.length > 0) {
-            logger.warn(
-              `[CART_SERVICE] CheckoutCustomerAttach returned errors for checkout ${checkoutId}:`,
-              attachErrors
-            );
-          } else {
-            logger.info(
-              `[CART_SERVICE] Attached customer to checkout ${checkoutId}`
-            );
-          }
-        })
-        .catch(attachError => {
-          // Non-critical – cart still works without the customer attached
-          logger.warn(
-            `[CART_SERVICE] Could not attach customer to checkout ${checkoutId} (non-critical):`,
-            attachError
-          );
-        });
-    }
+    // Customer attachment handled in payment callback (saleor-user.service.ts)
 
     // Return cart from mutation response (no extra fetchCartById)
     const cart = response.data.checkoutCreate.checkout;

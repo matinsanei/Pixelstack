@@ -13,8 +13,9 @@ export function generateTxRef(prefix = 'pxs'): string {
  * Build the callback URL for gateway redirects.
  * This is the URL the gateway redirects the user back to.
  */
-export function buildCallbackUrl(baseUrl: string, gatewaySlug: string, txId: string): string {
-  return `${baseUrl}/api/payments/callback/${gatewaySlug}?txId=${txId}`;
+export function buildCallbackUrl(_baseUrl: string, gatewaySlug: string, txId: string): string {
+  const publicUrl = process.env.PAYMENT_CALLBACK_URL || 'https://api.pixelstack.cloud';
+  return `${publicUrl}/api/payments/callback/${gatewaySlug}?txId=${txId}`;
 }
 
 /**

@@ -20,20 +20,24 @@ try {
 
 const getTimestamp = () => new Date().toISOString();
 
+const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
+const LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
+const minLevel = LEVELS[LOG_LEVEL] ?? 1;
+
 export const logger = {
   info: (message, ...args) => {
-    console.log(chalk.blue(`[INFO] ${getTimestamp()}: ${message}`), ...args);
+    if (minLevel <= 1) console.log(chalk.blue(`[INFO] ${getTimestamp()}: ${message}`), ...args);
   },
   warn: (message, ...args) => {
-    console.warn(chalk.yellow(`[WARN] ${getTimestamp()}: ${message}`), ...args);
+    if (minLevel <= 2) console.warn(chalk.yellow(`[WARN] ${getTimestamp()}: ${message}`), ...args);
   },
   error: (message, ...args) => {
-    console.error(chalk.red(`[ERROR] ${getTimestamp()}: ${message}`), ...args);
+    if (minLevel <= 3) console.error(chalk.red(`[ERROR] ${getTimestamp()}: ${message}`), ...args);
   },
   success: (message, ...args) => {
-    console.log(chalk.green(`[SUCCESS] ${getTimestamp()}: ${message}`), ...args);
+    if (minLevel <= 1) console.log(chalk.green(`[SUCCESS] ${getTimestamp()}: ${message}`), ...args);
   },
   debug: (message, ...args) => {
-    console.log(chalk.gray(`[DEBUG] ${getTimestamp()}: ${message}`), ...args);
+    if (minLevel <= 0) console.log(chalk.gray(`[DEBUG] ${getTimestamp()}: ${message}`), ...args);
   }
 };

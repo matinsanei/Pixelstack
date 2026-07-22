@@ -241,20 +241,31 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
     }
 
     // ✅ Update user phone in database
-    const result = await db
-      .update(users)
-      .set({
-        phone,
-        isVerified: true, // Mark as verified
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        phone: users.phone,
-        isVerified: users.isVerified,
-      });
+    let result;
+    try {
+      result = await db
+        .update(users)
+        .set({
+          phone,
+          isVerified: true, // Mark as verified
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId))
+        .returning({
+          id: users.id,
+          email: users.email,
+          phone: users.phone,
+          isVerified: users.isVerified,
+        });
+    } catch (dbError) {
+      if (dbError.code === '23505') {
+        // unique_violation — phone already exists for another user
+        const error = new Error('This phone number is already registered to another account. Please use a different number.');
+        error.statusCode = 409;
+        throw error;
+      }
+      throw dbError;
+    }
 
     if (result.length === 0) {
       const error = new Error('Failed to update phone number.');

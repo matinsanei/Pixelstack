@@ -32,12 +32,12 @@ services:
       - "--providers.file.directory=/etc/traefik/dynamic"
       - "--entrypoints.redis.address=:6379"
       - "--providers.file.watch=true"
-      - "--metrics.prometheus=true"
-      - "--metrics.prometheus.addrouterslabels=true"
-      - "--metrics.prometheus.addentrypointslabels=true"
-      - "--metrics.prometheus.addserviceslabels=true"
-      - "--metrics.prometheus.entrypoint=metrics"
-      - "--entrypoints.metrics.address=:8082"
+      # - "--metrics.prometheus=true"
+      # - "--metrics.prometheus.addrouterslabels=true"
+      # - "--metrics.prometheus.addentrypointslabels=true"
+      # - "--metrics.prometheus.addserviceslabels=true"
+      # - "--metrics.prometheus.entrypoint=metrics"
+      # - "--entrypoints.metrics.address=:8082"
       - "--log.level=INFO"
       - "--accesslog=true"
       # NO --certificatesresolvers (no Let's Encrypt in dev)
@@ -127,8 +127,8 @@ services:
       traefik.http.routers.artemis-frontend.tls: "true"
       traefik.http.routers.artemis-frontend.tls.certresolver: ""
 
-  ops-center:
-    labels:
-      traefik.http.routers.ops-center.entrypoints: "websecure"
-      traefik.http.routers.ops-center.tls: "true"
-      traefik.http.routers.ops-center.tls.certresolver: ""
+  # ops-center:
+  #   labels:
+  #     traefik.http.routers.ops-center.entrypoints: "websecure"
+  #     traefik.http.routers.ops-center.tls: "true"
+  #     traefik.http.routers.ops-center.tls.certresolver: ""

@@ -227,7 +227,7 @@ export class QueryCache {
         // Delete tag set
         await redisClient.del(tagKey);
         
-        logger.info(`[QueryCache] INVALIDATED TAG: ${tag} (${keys.length} keys)`);
+        logger.debug(`[QueryCache] INVALIDATED TAG: ${tag} (${keys.length} keys)`);
       }
     } catch (error) {
       logger.error(`[QueryCache] Error invalidating tag ${tag}:`, error);
@@ -251,7 +251,7 @@ export class QueryCache {
       
       if (keys.length > 0) {
         await redisClient.del(...keys);
-        logger.info(`[QueryCache] CLEARED ALL (${keys.length} keys)`);
+        logger.debug(`[QueryCache] CLEARED ALL (${keys.length} keys)`);
       }
     } catch (error) {
       logger.error('[QueryCache] Error clearing all cache:', error);

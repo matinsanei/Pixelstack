@@ -171,9 +171,20 @@ export interface CartData {
 
   email?: string;
 
+  shippingAddress?: {
+    firstName: string;
+    lastName: string;
+    streetAddress1: string;
+    city: string;
+    postalCode: string;
+    country: string;
+    phone: string;
+  };
+
   deliveryMethod?: {
     id: string;
     name?: string;
+    price?: { amount: number };
   };
 
   availableShippingMethods?: Array<{

@@ -88,5 +88,4 @@ COPY --from=builder --chown=nextjs:nodejs /app/platform/apps/web/public ./apps/w
 USER nextjs
 EXPOSE 3000
 
-# ⚡ Run the application using PM2 in cluster mode (utilizes all CPU cores)
-CMD ["pm2-runtime", "start", "apps/web/server.js", "-i", "max", "--name", "nextjs"]
+CMD ["pm2-runtime", "start", "apps/web/server.js", "-i", "1", "--name", "nextjs"]

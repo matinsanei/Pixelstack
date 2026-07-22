@@ -25,11 +25,15 @@ export async function updateCartAddresses(checkoutId, address) {
       billingAddress: address,
     });
 
-    if (billingResponse.errors || !billingResponse.data.checkoutBillingAddressUpdate.checkout) {
+    const billingInnerErrors = billingResponse.data?.checkoutBillingAddressUpdate?.errors;
+    if (billingResponse.errors || billingInnerErrors?.length > 0 || !billingResponse.data?.checkoutBillingAddressUpdate?.checkout) {
+      const detail = billingInnerErrors?.[0]?.message || billingResponse.errors?.[0]?.message || 'Failed to update billing address';
       logger.error(`[CART_SERVICE] Failed to update billing address for checkout ${checkoutId}`, {
-        errors: billingResponse.errors,
+        topErrors: billingResponse.errors,
+        innerErrors: billingInnerErrors,
+        address,
       });
-      throw new Error(billingResponse.errors?.[0]?.message || 'Failed to update billing address');
+      throw new Error(detail);
     }
 
     const shippingResponse = await executeGraphQL(CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION, {
@@ -37,11 +41,14 @@ export async function updateCartAddresses(checkoutId, address) {
       shippingAddress: address,
     });
 
-    if (shippingResponse.errors || !shippingResponse.data.checkoutShippingAddressUpdate.checkout) {
+    const shippingInnerErrors = shippingResponse.data?.checkoutShippingAddressUpdate?.errors;
+    if (shippingResponse.errors || shippingInnerErrors?.length > 0 || !shippingResponse.data?.checkoutShippingAddressUpdate?.checkout) {
+      const detail = shippingInnerErrors?.[0]?.message || shippingResponse.errors?.[0]?.message || 'Failed to update shipping address';
       logger.error(`[CART_SERVICE] Failed to update shipping address for checkout ${checkoutId}`, {
-        errors: shippingResponse.errors,
+        topErrors: shippingResponse.errors,
+        innerErrors: shippingInnerErrors,
       });
-      throw new Error(shippingResponse.errors?.[0]?.message || 'Failed to update shipping address');
+      throw new Error(detail);
     }
 
     logger.info(`[CART_SERVICE] Updated addresses for checkout ${checkoutId}`);

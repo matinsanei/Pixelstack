@@ -15,9 +15,10 @@ import type { PaymentGatewayAdapter, PaymentGatewayConfig } from './payment.inte
 const ADAPTER_LOADERS: Record<string, () => Promise<new () => PaymentGatewayAdapter>> = {
   mock: async () => (await import('./gateways/mock.gateway.js')).MockGateway,
   cod: async () => (await import('./gateways/cod.gateway.js')).CodGateway,
-  // Add more as you implement them:
+    // Add more as you implement them:
   // stripe: async () => (await import('./gateways/stripe.gateway.js')).StripeGateway,
   // zarinpal: async () => (await import('./gateways/zarinpal.gateway.js')).ZarinPalGateway,
+  zarinpal: async () => (await import('./gateways/zarinpal.gateway.js')).ZarinPalGateway,
 };
 
 // Cache of instantiated adapters (slug → instance)

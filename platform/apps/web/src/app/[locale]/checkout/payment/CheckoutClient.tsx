@@ -104,9 +104,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
     if (!address.firstName) newErrors.firstName = 'First name is required';
     if (!address.lastName) newErrors.lastName = 'Last name is required';
     if (!address.city) newErrors.city = 'City is required';
-    if (!address.phone || !/^\+?1?\d{10,15}$/.test(address.phone)) newErrors.phone = 'Enter a valid phone number (e.g., +1 234 567 890)';
+    if (!address.phone || !/^\+?\d{7,15}$/.test(address.phone.replace(/\s/g, ''))) newErrors.phone = 'Enter a valid phone number';
     if (!address.streetAddress1) newErrors.streetAddress1 = 'Exact address is required';
-    if (!address.postalCode || !/^\d{5}(-\d{4})?$/.test(address.postalCode)) newErrors.postalCode = 'Enter a valid ZIP code (e.g., 12345 or 12345-6789)';
+    if (!address.postalCode || !/^\d{5,10}$/.test(address.postalCode)) newErrors.postalCode = 'Enter a valid postal code (e.g., 10001)';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -297,39 +297,60 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
   );
 };
 
+interface PaymentGateway {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string;
+}
+
 interface PaymentMethodsProps {
   selectedMethod: string;
   setSelectedMethod: (method: string) => void;
+  gateways: PaymentGateway[];
+  loading: boolean;
 }
 
-const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod }) => (
+const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod, gateways, loading }) => (
   <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
     <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
       <Icon name="CreditCard" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
       4. Payment Method
     </h2>
     <div className="space-y-3">
-      <div
-        className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
-          selectedMethod === 'card'
-            ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
-            : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
-        }`}
-        onClick={() => setSelectedMethod('card')}
-      >
-        <input
-          type="radio"
-          id="credit-card"
-          name="payment"
-          value="card"
-          className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
-          checked={selectedMethod === 'card'}
-          onChange={() => setSelectedMethod('card')}
-        />
-        <label htmlFor="credit-card" className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
-          Online Payment (Secure Gateway)
-        </label>
-      </div>
+      {loading ? (
+        <p className="text-gray-500 dark:text-gray-400">Loading payment methods...</p>
+      ) : gateways.length === 0 ? (
+        <p className="text-gray-500 dark:text-gray-400">No payment methods available.</p>
+      ) : (
+        gateways.map((gw) => (
+          <div
+            key={gw.slug}
+            className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
+              selectedMethod === gw.slug
+                ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
+                : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
+            }`}
+            onClick={() => setSelectedMethod(gw.slug)}
+          >
+            <input
+              type="radio"
+              id={`gw-${gw.slug}`}
+              name="payment"
+              value={gw.slug}
+              className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
+              checked={selectedMethod === gw.slug}
+              onChange={() => setSelectedMethod(gw.slug)}
+            />
+            <label htmlFor={`gw-${gw.slug}`} className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
+              {gw.name}
+              {gw.description && (
+                <span className="block text-xs text-gray-500 dark:text-gray-400 font-normal mt-0.5">{gw.description}</span>
+              )}
+            </label>
+          </div>
+        ))
+      )}
       <div
         className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
           selectedMethod === 'cod'
@@ -419,10 +440,30 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
 
 const CheckoutClient: React.FC = () => {
   const router = useRouter();
-  const { user, isLoading: isAuthLoading } = useAuth();
+  const { user, accessToken, isLoading: isAuthLoading } = useAuth();
   const t = useTranslations('checkout');
 
-  const [paymentMethod, setPaymentMethod] = useState('card');
+  const transformCartResponse = useCallback((result: any, currentCart: CartData | null): CartData => {
+    const items = result.data?.items || result.items || [];
+    const subtotal = result.data?.subtotal ?? currentCart?.subtotalPrice.gross.amount ?? 0;
+    const shipping = result.data?.shippingCost ?? currentCart?.shippingPrice.gross.amount ?? 0;
+    const total = result.data?.total ?? (subtotal + shipping);
+    return {
+      id: 'local-cart',
+      lines: items,
+      isGuest: result.data?.isGuest ?? true,
+      userId: result.data?.userId,
+      email: result.data?.email || currentCart?.email || undefined,
+      shippingAddress: result.data?.shippingAddress || currentCart?.shippingAddress || undefined,
+      deliveryMethod: result.data?.deliveryMethod || currentCart?.deliveryMethod || undefined,
+      availableShippingMethods: result.data?.availableShippingMethods || currentCart?.availableShippingMethods || [],
+      subtotalPrice: { gross: { amount: subtotal } },
+      shippingPrice: { gross: { amount: shipping } },
+      totalPrice: { gross: { amount: total } },
+    };
+  }, []);
+
+  const [paymentMethod, setPaymentMethod] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isAddressSubmitted, setIsAddressSubmitted] = useState(false);
@@ -435,13 +476,19 @@ const CheckoutClient: React.FC = () => {
   const [deliveryUpdating, setDeliveryUpdating] = useState(false);
   const [addressUpdating, setAddressUpdating] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
+  const [gateways, setGateways] = useState<PaymentGateway[]>([]);
+  const [gatewaysLoading, setGatewaysLoading] = useState(true);
+  const [phoneVerifiedLocally, setPhoneVerifiedLocally] = useState(false);
 
   const fetchCart = useCallback(async () => {
     setLoading(true);
     try {
       const response = await fetch('/api/cart', {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+        },
         credentials: 'include',
       });
       if (!response.ok) {
@@ -452,17 +499,21 @@ const CheckoutClient: React.FC = () => {
       }
       const result = await response.json();
       const items = result.data?.items || result.items || [];
-      const subtotal = items.reduce((sum: number, item: any) => {
-        return sum + (item.product?.price || 0) * item.quantity;
-      }, 0);
+      const subtotal = result.data?.subtotal ?? 0;
+      const shipping = result.data?.shippingCost ?? 0;
+      const total = result.data?.total ?? (subtotal + shipping);
       const data: CartData = {
         id: 'local-cart',
         lines: items,
         isGuest: result.data?.isGuest ?? true,
         userId: result.data?.userId,
+        email: result.data?.email || undefined,
+        shippingAddress: result.data?.shippingAddress || undefined,
+        deliveryMethod: result.data?.deliveryMethod || undefined,
+        availableShippingMethods: result.data?.availableShippingMethods || [],
         subtotalPrice: { gross: { amount: subtotal } },
-        shippingPrice: { gross: { amount: 0 } },
-        totalPrice: { gross: { amount: subtotal } },
+        shippingPrice: { gross: { amount: shipping } },
+        totalPrice: { gross: { amount: total } },
       };
       setCart(data);
       setLoading(false);
@@ -472,18 +523,28 @@ const CheckoutClient: React.FC = () => {
       setLoading(false);
       setCart(null);
     }
-  }, []);
+  }, [accessToken, t]);
 
   useEffect(() => {
     if (!isAuthLoading) {
       fetchCart();
+      fetch('/api/payments/gateways')
+        .then(r => r.json())
+        .then(data => {
+          const list = data.data || data.gateways || [];
+          setGateways(list);
+          if (list.length > 0) setPaymentMethod(list[0].slug);
+        })
+        .catch(() => setGateways([]))
+        .finally(() => setGatewaysLoading(false));
     }
   }, [isAuthLoading, fetchCart]);
 
   const isPhoneVerificationRequired = useMemo(() => {
+    if (phoneVerifiedLocally) return false;
     if (!user) return true;
     return !user.authMethods?.phone?.verified;
-  }, [user]);
+  }, [user, phoneVerifiedLocally]);
 
   const handleAddressUpdate = async (address: AddressData) => {
     setAddressPhone(address.phone);
@@ -493,7 +554,10 @@ const CheckoutClient: React.FC = () => {
         setEmailUpdating(true);
         const emailResponse = await fetch('/api/cart/email', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+          },
           body: JSON.stringify({ email: user.authMethods.email.email }),
           credentials: 'include',
         });
@@ -504,7 +568,10 @@ const CheckoutClient: React.FC = () => {
       }
       const addressResponse = await fetch('/api/cart/shipping-address', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({ address }),
         credentials: 'include',
       });
@@ -512,7 +579,7 @@ const CheckoutClient: React.FC = () => {
         throw new Error(t('errorAddress'));
       }
       const data = await addressResponse.json();
-      setCart(data);
+      setCart(transformCartResponse(data, cart));
       setIsAddressSubmitted(true);
       setCurrentStep(2);
     } catch (e: unknown) {
@@ -524,6 +591,7 @@ const CheckoutClient: React.FC = () => {
   };
 
   const handlePhoneVerified = () => {
+    setPhoneVerifiedLocally(true);
     fetchCart();
     setCurrentStep(3);
   };
@@ -533,7 +601,10 @@ const CheckoutClient: React.FC = () => {
     try {
       const response = await fetch('/api/cart/delivery-method', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({ deliveryMethodId }),
         credentials: 'include',
       });
@@ -541,7 +612,7 @@ const CheckoutClient: React.FC = () => {
         throw new Error(t('errorDelivery'));
       }
       const data = await response.json();
-      setCart(data);
+      setCart(transformCartResponse(data, cart));
       setCurrentStep(4);
     } catch (e: unknown) {
       setPaymentError((e as Error).message || t('errorDelivery'));
@@ -551,8 +622,30 @@ const CheckoutClient: React.FC = () => {
   };
 
   const handleFinalizePayment = async () => {
-    if (!cart?.email) {
+    if (!cart) {
       setPaymentError(t('cartNotReady'));
+      return;
+    }
+
+    if (paymentMethod === 'cod') {
+      setIsSubmitting(true);
+      try {
+        await fetch('/api/cart/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+        });
+        router.push('/en/order-success');
+      } catch (e: unknown) {
+        setPaymentError((e as Error).message || t('errorStarting'));
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    if (!paymentMethod) {
+      setPaymentError('Please select a payment method');
       return;
     }
 
@@ -561,27 +654,30 @@ const CheckoutClient: React.FC = () => {
     setTransactionLoading(true);
 
     try {
-      const totalAmount = cart.totalPrice.gross.amount;
-      const response = await fetch('/api/cart/checkout', {
+      const response = await fetch('/api/payments/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
-          amount: totalAmount,
-          paymentGateway: { id: 'QXBwOjI=' },
+          gatewaySlug: paymentMethod,
+          currency: 'IRR',
+          shippingAddress: cart.shippingAddress || {},
         }),
         credentials: 'include',
       });
-      if (!response.ok) {
-        throw new Error(t('errorStarting'));
-      }
       const result = await response.json();
-      if (result.errors?.length > 0) {
-        throw new Error(result.errors[0].message);
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || t('errorStarting'));
       }
-      setTimeout(() => {
-        alert(t('orderSuccess'));
-        router.push('/order-success');
-      }, 2000);
+
+      const redirectUrl = result.data?.redirectUrl;
+      if (redirectUrl) {
+        window.location.href = redirectUrl;
+      } else {
+        throw new Error('No redirect URL received from payment gateway');
+      }
     } catch (e: unknown) {
       setPaymentError((e as Error).message || t('errorStarting'));
     } finally {
@@ -593,14 +689,14 @@ const CheckoutClient: React.FC = () => {
   const isReadyForPayment = useMemo(() => {
     return (
       !emailUpdating &&
-      cart?.email &&
       cart?.deliveryMethod?.id &&
       !transactionLoading &&
       !deliveryUpdating &&
       !addressUpdating &&
-      !isPhoneVerificationRequired
+      !isPhoneVerificationRequired &&
+      paymentMethod !== ''
     );
-  }, [emailUpdating, cart, transactionLoading, deliveryUpdating, addressUpdating, isPhoneVerificationRequired]);
+  }, [emailUpdating, cart, transactionLoading, deliveryUpdating, addressUpdating, isPhoneVerificationRequired, paymentMethod]);
 
   if (isAuthLoading || loading) {
     return (
@@ -662,7 +758,7 @@ const CheckoutClient: React.FC = () => {
               <DeliveryMethods checkout={cart} onSelect={handleSelectDeliveryMethod} loading={deliveryUpdating} />
             )}
             {currentStep === 4 && (
-              <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} />
+              <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} gateways={gateways} loading={gatewaysLoading} />
             )}
           </div>
 

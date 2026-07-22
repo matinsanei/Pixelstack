@@ -1,78 +1,128 @@
-// app/order-success/page.tsx
-import React from 'react';
-import Link from 'next/link';
+"use client";
+
+import React, { useEffect, useState } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import MainHeader from '@/shared/layout/Mainheader';
 import Icon from '@/shared/ui/AppIcon';
 import Button from '@/shared/ui/Button';
+import { useAuth } from '@/core/providers/AuthContext';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud';
 
 export default function OrderSuccessPage() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const { accessToken } = useAuth();
+  const txId = searchParams.get('txId');
+  const [order, setOrder] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!txId || !accessToken) { setLoading(false); return; }
+
+    const fetchOrder = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/payments/status/${txId}`, {
+          headers: { 'Authorization': `Bearer ${accessToken}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setOrder(data.data);
+        }
+      } catch {}
+      setLoading(false);
+    };
+    fetchOrder();
+  }, [txId, accessToken]);
+
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-white dark:bg-[#101015] flex flex-col transition-colors duration-300">
       <MainHeader />
-      
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="text-center">
-          {/* Success Icon */}
-          <div className="mx-auto flex items-center justify-center h-24 w-24 rounded-full bg-green-100 mb-8">
-            <Icon name="CheckCircle" size={48} className="text-green-600" />
-          </div>
-          
-          {/* Success Message */}
-          <h1 className="text-3xl font-bold text-text-primary mb-4">
-            Your order has been placed successfully!
-          </h1>
-          
-          <p className="text-lg text-text-secondary mb-8 max-w-2xl mx-auto">
-            Thank you for your purchase. Your order is being processed and will be shipped soon.  
-            You will receive an email containing your order number and additional details.
-          </p>
-          
-          {/* Order Details */}
-          <div className="bg-surface border border-border rounded-lg p-6 mb-8 max-w-md mx-auto">
-            <h2 className="text-lg font-semibold text-text-primary mb-4">Next Steps</h2>
-            <div className="space-y-3 text-sm text-text-secondary">
-              <div className="flex items-center">
-                <Icon name="Package" size={16} className="text-primary-600 ml-2" />
-                <span>Order packaging and preparation</span>
-              </div>
-              <div className="flex items-center">
-                <Icon name="Truck" size={16} className="text-primary-600 ml-2" />
-                <span>Shipment via courier or postal service</span>
-              </div>
-              <div className="flex items-center">
-                <Icon name="Home" size={16} className="text-primary-600 ml-2" />
-                <span>Delivery to your provided address</span>
+      <main className="flex-1 flex items-center justify-center px-4 pt-20 pb-12">
+        <div className="max-w-lg w-full">
+          {/* Animated success icon */}
+          <div className="text-center mb-8">
+            <div className="relative inline-flex">
+              <div className="absolute inset-0 rounded-full bg-green-400/20 dark:bg-green-500/10 animate-ping"></div>
+              <div className="relative w-24 h-24 bg-gradient-to-br from-green-400 to-green-600 dark:from-green-500 dark:to-green-700 rounded-full flex items-center justify-center shadow-lg shadow-green-500/25 dark:shadow-green-500/10">
+                <Icon name="Check" className="w-12 h-12 text-white" strokeWidth={3} />
               </div>
             </div>
           </div>
-          
-          {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/products">
-              <Button variant="primary" size="lg">
+
+          {/* Card */}
+          <div className="bg-white dark:bg-[#1c1c22] border border-gray-200/80 dark:border-white/5 rounded-3xl p-8 shadow-xl shadow-gray-200/50 dark:shadow-2xl dark:shadow-black/20">
+            <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white text-center mb-2">
+              Payment Successful
+            </h1>
+            <p className="text-gray-500 dark:text-gray-400 text-center mb-8">
+              Thank you for your purchase! Your order has been confirmed.
+            </p>
+
+            {/* Order Details Card */}
+            {order && (
+              <div className="bg-gray-50 dark:bg-[#2a2a30] rounded-2xl p-5 mb-6 border border-gray-100 dark:border-white/5">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Icon name="Package" className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    <span className="text-sm font-semibold text-gray-900 dark:text-white">Order Details</span>
+                  </div>
+                  <span className="px-2.5 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs font-medium rounded-lg">
+                    Paid
+                  </span>
+                </div>
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Amount</span>
+                    <span className="font-bold text-gray-900 dark:text-white">
+                      {order.currency || 'IRR'} {order.amount?.toLocaleString() || '—'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Reference</span>
+                    <span className="font-mono text-gray-900 dark:text-white text-xs">{txId?.slice(0, 16)}...</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Date</span>
+                    <span className="text-gray-900 dark:text-white">
+                      {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Info banner */}
+            <div className="flex items-start gap-3 p-4 bg-purple-50 dark:bg-purple-900/10 border border-purple-200/50 dark:border-purple-500/10 rounded-xl mb-8">
+              <Icon name="Info" className="w-5 h-5 text-purple-600 dark:text-purple-400 mt-0.5 shrink-0" />
+              <p className="text-sm text-purple-700 dark:text-purple-300">
+                A confirmation email will be sent shortly. You can track your order status from your dashboard.
+              </p>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button
+                onClick={() => router.push('/en/dashboard/orders')}
+                fullWidth
+                className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/25 dark:shadow-purple-500/10 transition-all duration-200 hover:scale-[1.02] h-12 font-semibold"
+              >
+                <Icon name="LayoutDashboard" className="w-4 h-4 mr-2" />
+                View My Orders
+              </Button>
+              <Button
+                onClick={() => router.push('/en/products')}
+                fullWidth
+                variant="outline"
+                className="rounded-xl border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-[#2a2a30] transition-all duration-200 h-12 font-semibold"
+              >
+                <Icon name="ShoppingBag" className="w-4 h-4 mr-2" />
                 Continue Shopping
               </Button>
-            </Link>
-            
-            <Link href="/dashboard">
-              <Button variant="outline" size="lg">
-                View Orders
-              </Button>
-            </Link>
-          </div>
-          
-          {/* Additional Info */}
-          <div className="mt-12 text-sm text-text-secondary">
-            <p>If you have any questions, feel free to contact our support team:</p>
-            <p className="font-medium text-primary-600 mt-1">+98 21 1234 5678</p>
+            </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
-
-export const metadata = {
-  title: 'Order Successful | PixelStack Store',
-  description: 'Your order has been placed successfully. Thank you for shopping with us.',
-};

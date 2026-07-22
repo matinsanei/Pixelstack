@@ -47,7 +47,7 @@ export async function invalidateImmediate(key: string): Promise<void> {
     // Publish invalidation event برای دیگر instances
     await publishInvalidationEvent(key);
     
-    logger.info(`✅ Invalidated: ${key}`);
+    logger.debug(`✅ Invalidated: ${key}`);
   } catch (error) {
     logger.error(`❌ Invalidation failed for ${key}:`, error);
     throw error;
@@ -69,7 +69,7 @@ export async function invalidatePattern(pattern: string): Promise<number> {
     await publishInvalidationEvent(`pattern:${pattern}`);
     
     const total = deleted1 + deleted2;
-    logger.info(`✅ Invalidated ${total} keys matching: ${pattern}`);
+    logger.debug(`✅ Invalidated ${total} keys matching: ${pattern}`);
     return total;
   } catch (error) {
     logger.error(`❌ Pattern invalidation failed for ${pattern}:`, error);
@@ -104,7 +104,7 @@ export async function invalidateWithDependencies(
       }
     }
     
-    logger.info(`✅ Invalidated ${entityType} and ${deps.length} dependencies`);
+    logger.debug(`✅ Invalidated ${entityType} and ${deps.length} dependencies`);
   } catch (error) {
     logger.error(`❌ Dependency invalidation failed:`, error);
     throw error;
@@ -132,7 +132,7 @@ export async function invalidateByTag(tag: string): Promise<number> {
     // Remove tag set
     await redisClient.del(tagKey);
     
-    logger.info(`✅ Invalidated ${invalidated} caches with tag: ${tag}`);
+    logger.debug(`✅ Invalidated ${invalidated} caches with tag: ${tag}`);
     return invalidated;
   } catch (error) {
     logger.error(`❌ Tag invalidation failed for ${tag}:`, error);
@@ -230,7 +230,7 @@ export function subscribeToInvalidationEvents(): void {
       logger.error('❌ Failed to subscribe to invalidation events:', err);
       return;
     }
-    logger.info('✅ Subscribed to cache invalidation events');
+    logger.debug('✅ Subscribed to cache invalidation events');
   });
 
   redisPubSubClient.on('message', async (channel, message) => {

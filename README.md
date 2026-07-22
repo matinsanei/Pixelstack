@@ -75,7 +75,7 @@ flowchart TD
     %% ── Performance Layer ────────────────────────────────
     subgraph Perf["🚦 High‑Performance Delivery Stack"]
         HAProxy["⚖️ HAProxy L7<br/>1M Conn / 8 Threads"]
-        Varnish["🛡️ Varnish Cache<br/>10GB RAM"]
+        Varnish["🛡️ Varnish Cache<br/>10GB RAM"
         NginxStatic["⚡ NGINX Static<br/>Brotli / Image Opt"]
     end
 
@@ -1490,6 +1490,50 @@ All cacheable responses include `X-Cache: HIT` / `MISS` headers and `Cache-Contr
 - Implement **Varnish PURGE** from Strapi webhooks for instant cache invalidation.
 - Add `fetchpriority="high"` to LCP images for further Lighthouse improvement.
 - Enable HTTP/3 at the Traefik edge when a valid public certificate is available.
+
+---
+
+## 💳 Saleor Payment App Integration
+
+PixelStack uses ZarinPal as its payment gateway. Orders are created locally in `pixelstack_db`, then synced to Saleor Dashboard via a **Payment App** that grants `HANDLE_PAYMENTS` permission.
+
+### How It Works
+
+```
+User pays ZarinPal → Custom API verifies → creates Saleor checkout
+→ injects transaction (transactionCreate) → completes checkout → Saleor Order
+```
+
+### Setup (One-Time)
+
+1. Open **Saleor Dashboard → Extensions → Installed**
+2. Click **"Install Extension"** or **"Create App"**
+3. Name: `PixelStack Payment`
+4. Permissions: check **Handle payments** and **Handle checkouts**
+5. Save and copy the **Auth Token**
+6. Add to `docker-compose.yml` under `custom-api` environment:
+
+```yaml
+- SALEOR_PAYMENT_APP_TOKEN=your_token_here
+```
+
+7. Restart: `docker compose up -d --no-deps --build custom-api`
+
+### Verification
+
+Run a test payment and check logs:
+```
+[PaymentCallback] Saleor transaction injected: ...
+[PaymentCallback] Saleor order #XXX created for order ...
+```
+
+Check **Saleor Dashboard → Orders** for the new order.
+
+### Documentation
+
+📄 **[Full Payment System Documentation](docs/PAYMENT-SYSTEM.md)** — Architecture, flow diagrams, database changes, troubleshooting, and all file references.
+
+🔒 **[Security & Architecture Audit](docs/PAYMENT-SECURITY-AUDIT.md)** — Vulnerability analysis, race conditions, and priority fix recommendations.
 
 ---
 

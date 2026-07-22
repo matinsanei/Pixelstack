@@ -287,23 +287,18 @@ redis_evictions_total ${metrics.redisEvictions}
 /**
  * Log metrics periodically
  */
-export function startMetricsLogging(intervalMs: number = 60000): void {
+export function startMetricsLogging(intervalMs: number = 300000): void {
   setInterval(async () => {
     try {
       const metrics = await getCacheMetrics();
-      logger.info('📊 Cache Metrics:', {
-        hitRate: `${metrics.overallHitRate}%`,
-        requests: metrics.totalRequests,
-        avgResponseTime: `${metrics.avgResponseTime}ms`,
-        redisKeys: metrics.redisKeys,
-        redisMemory: metrics.redisMemoryUsed,
-      });
+      if (metrics.totalRequests === 0) return;
+      if (Number(metrics.overallHitRate) < 30) {
+        logger.warn(`⚠️ Cache hit rate low: ${metrics.overallHitRate}% (${metrics.totalRequests} requests)`);
+      }
     } catch (error) {
       logger.error('❌ Error logging metrics:', error);
     }
   }, intervalMs);
-  
-  logger.info(`✅ Cache metrics logging started (interval: ${intervalMs}ms)`);
 }
 
 /**
@@ -312,5 +307,5 @@ export function startMetricsLogging(intervalMs: number = 60000): void {
 export function resetMetrics(): void {
   responseTimes.length = 0;
   cacheErrors = 0;
-  logger.info('✅ Cache metrics reset');
+  logger.debug('✅ Cache metrics reset');
 }

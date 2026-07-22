@@ -34,10 +34,12 @@ export interface CartData {
 
   email?: string;
 
+  shippingAddress?: AddressData;
+
   deliveryMethod?: {
     id: string;
     name: string;
-    price: {
+    price?: {
       amount: number;
     };
   };

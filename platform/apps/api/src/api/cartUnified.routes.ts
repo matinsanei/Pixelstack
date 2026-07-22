@@ -9,6 +9,10 @@ import {
   checkout,
   guestCheckout,
   migrateGuestCart,
+  setShippingAddress,
+  setDeliveryMethod,
+  setEmail,
+  clearCart,
 } from './cartUnified.controller.js';
 
 const router = express.Router();
@@ -22,5 +26,9 @@ router.delete('/items/:variantId', removeItem);
 router.post('/checkout', authMiddleware, checkout);
 router.post('/guest-checkout', guestCheckout);
 router.post('/migrate', authMiddleware, migrateGuestCart);
+router.post('/shipping-address', setShippingAddress);
+router.post('/delivery-method', setDeliveryMethod);
+router.post('/email', setEmail);
+router.post('/clear', clearCart);
 
 export default router;

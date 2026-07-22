@@ -12,7 +12,7 @@ import { sql } from 'drizzle-orm';
  * Warm up user data (MVP)
  */
 export async function warmUserCache(limit: number = 1000): Promise<number> {
-  logger.info(`🔥 Warming user cache (limit: ${limit})...`);
+  logger.debug(`🔥 Warming user cache (limit: ${limit})...`);
 
   try {
     const db = getDbReplica(); // used immediately below
@@ -36,7 +36,7 @@ export async function warmUserCache(limit: number = 1000): Promise<number> {
       warmed++;
     }
 
-    logger.info(`✅ Warmed ${warmed} user caches`);
+    logger.debug(`✅ Warmed ${warmed} user caches`);
     return warmed;
 
   } catch (err) {
@@ -74,7 +74,7 @@ export async function warmConfigCache(): Promise<number> {
       l2TTL: 7200,
     });
 
-    logger.info('✅ Config cache warmed');
+    logger.debug('✅ Config cache warmed');
     return 1;
 
   } catch (err) {
@@ -99,5 +99,5 @@ export async function warmAllCaches(): Promise<void> {
 
   const duration = Date.now() - start;
 
-  logger.info(`✅ Cache warming completed: ${total} items in ${duration}ms`);
+  logger.debug(`✅ Cache warming completed: ${total} items in ${duration}ms`);
 }

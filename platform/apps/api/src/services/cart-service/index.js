@@ -6,3 +6,4 @@ export { updateCartEmail } from './cart-email.service.js';
 export { updateCartAddresses } from './cart-address.service.js';
 export { setCartDeliveryMethod } from './cart-delivery.service.js';
 export { initializeSaleorTransaction } from './transaction.service.js';
+export { completeCheckout } from './checkout-complete.service.js';

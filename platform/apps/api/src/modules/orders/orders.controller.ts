@@ -33,7 +33,11 @@ export const getOrder = async (req: Request, res: Response, next: NextFunction):
   try {
     const userId = (req as any).user?.userId;
     const data = await ordersService.getOrder(req.params.id as string, userId);
-    res.status(200).json({ success: true, data });
+    let items: any[] = [];
+    try {
+      items = await ordersService.getOrderItems(req.params.id as string, userId);
+    } catch {}
+    res.status(200).json({ success: true, data: { ...data, items } });
   } catch (error) {
     next(error);
   }
