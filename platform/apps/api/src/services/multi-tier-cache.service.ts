@@ -192,12 +192,16 @@ export async function multiTierInvalidate(pattern: string): Promise<number> {
       }
     }
 
-    // Clear from L2 (Redis)
-    const keys = await redisClient.keys(pattern);
-    if (keys.length > 0) {
-      const deleted = await redisClient.del(...keys);
-      deletedCount += deleted;
-    }
+    // Clear from L2 (Redis) using SCAN
+    let cursor = '0';
+    do {
+      const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+      cursor = nextCursor;
+      if (keys.length > 0) {
+        const deleted = await redisClient.del(...keys);
+        deletedCount += deleted;
+      }
+    } while (cursor !== '0');
 
     logger.debug(`✅ Invalidated ${deletedCount} keys matching pattern: ${pattern}`);
     return deletedCount;

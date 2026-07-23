@@ -66,15 +66,14 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
 
       const app = createApp();
 
-      // In-flight request tracking for graceful shutdown
+      const server = http.createServer(app);
+
+      // In-flight request tracking at HTTP level (before Express routing)
       let inflight = 0;
-      app.use((_req, res, next) => {
+      server.on('request', (_req, res) => {
         inflight++;
         res.on('finish', () => inflight--);
-        next();
       });
-
-      const server = http.createServer(app);
 
       server.listen(PORT, () => {
         logger.info(`API running on port ${PORT} [${process.env.NODE_ENV}]`);

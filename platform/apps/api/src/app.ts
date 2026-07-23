@@ -141,7 +141,7 @@ export const createApp = (): Express => {
   // 2. Core Middlewares
   app.use(compression({ level: 6 }));
   app.use(cookieParser());
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "256kb" }));
 
   // 3. Observability (Prometheus HTTP metrics)
   app.use(metricsMiddleware());
@@ -186,8 +186,8 @@ export const createApp = (): Express => {
   // Auth (tighter limit on credential endpoints, separate limit on refresh)
   apiRouter.use("/auth/refresh", refreshRateLimit.middleware());
   apiRouter.use("/auth", authRateLimit.middleware(), authRoutes);
-  apiRouter.use("/auth/confirm", authConfirmRoutes);
-  apiRouter.use("/auth/setup", authSetupRoutes);
+  apiRouter.use("/auth/confirm", authRateLimit.middleware(), authConfirmRoutes);
+  apiRouter.use("/auth/setup", authRateLimit.middleware(), authSetupRoutes);
   apiRouter.use("/sessions", sessionRoutes);
   apiRouter.use("/me", userRoutes);
 
@@ -224,7 +224,7 @@ export const createApp = (): Express => {
   apiRouter.use("/docker", authMiddleware, adminAuthMiddleware, dockerRoutes);
   apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
   apiRouter.use("/db", authMiddleware, adminAuthMiddleware, dbMonitoringRoutes);
-  apiRouter.use("/reconciliation", reconciliationRoutes);
+  apiRouter.use("/reconciliation", authMiddleware, adminAuthMiddleware, reconciliationRoutes);
 
   // Admin dashboard sub-router
   const adminRouter = express.Router();

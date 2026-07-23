@@ -1,6 +1,6 @@
 import express from 'express';
-import rateLimit from 'express-rate-limit';
 import { authMiddleware } from '../../middlewares/auth.middleware.js';
+import { RateLimiter } from '../../middleware/rate-limiter.middleware.js';
 import { validateBody } from '../../middlewares/validate.middleware.js';
 import { CreateOrderSchema } from './dto/create-order.dto.js';
 import { UpdateOrderSchema } from './dto/update-order.dto.js';
@@ -10,12 +10,12 @@ import {
 } from './orders.controller.js';
 
 const router = express.Router();
-const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
+const limiter = new RateLimiter({ windowMs: 60_000, max: 100 });
 
 router.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date() }));
 
 router.use(authMiddleware);
-router.use(limiter);
+router.use(limiter.middleware());
 
 router.get('/', listOrders);
 router.post('/', validateBody(CreateOrderSchema), createOrder);

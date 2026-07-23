@@ -194,13 +194,21 @@ export class QueryCache {
         ]);
         logger.debug(`[QueryCache] INVALIDATED: ${namespace} (specific)`);
       } else {
-        // Invalidate all queries in namespace
+        // Invalidate all queries in namespace using SCAN
         const pattern = `qcache:${namespace}:*`;
-        const keys = await redisClient.keys(pattern);
+        let cursor = '0';
+        let totalDeleted = 0;
+        do {
+          const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+          cursor = nextCursor;
+          if (keys.length > 0) {
+            await redisClient.del(...keys);
+            totalDeleted += keys.length;
+          }
+        } while (cursor !== '0');
         
-        if (keys.length > 0) {
-          await redisClient.del(...keys);
-          logger.debug(`[QueryCache] INVALIDATED: ${namespace} (${keys.length} keys)`);
+        if (totalDeleted > 0) {
+          logger.debug(`[QueryCache] INVALIDATED: ${namespace} (${totalDeleted} keys)`);
         }
       }
     } catch (error) {
@@ -247,12 +255,18 @@ export class QueryCache {
   async clearAll(): Promise<void> {
     try {
       const pattern = 'qcache:*';
-      const keys = await redisClient.keys(pattern);
+      let cursor = '0';
+      let totalDeleted = 0;
+      do {
+        const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          await redisClient.del(...keys);
+          totalDeleted += keys.length;
+        }
+      } while (cursor !== '0');
       
-      if (keys.length > 0) {
-        await redisClient.del(...keys);
-        logger.debug(`[QueryCache] CLEARED ALL (${keys.length} keys)`);
-      }
+      logger.debug(`[QueryCache] CLEARED ALL (${totalDeleted} keys)`);
     } catch (error) {
       logger.error('[QueryCache] Error clearing all cache:', error);
     }
@@ -269,7 +283,13 @@ export class QueryCache {
   }> {
     try {
       const pattern = 'qcache:*';
-      const keys = await redisClient.keys(pattern);
+      const allKeys: string[] = [];
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+        cursor = nextCursor;
+        allKeys.push(...keys);
+      } while (cursor !== '0');
       
       const stats = {
         totalKeys: 0,
@@ -278,7 +298,7 @@ export class QueryCache {
         tags: {} as Record<string, number>,
       };
       
-      for (const key of keys) {
+      for (const key of allKeys) {
         if (key.includes(':meta')) continue;
         if (key.startsWith('qcache:tag:')) continue;
         
@@ -298,7 +318,7 @@ export class QueryCache {
       }
       
       // Count tags
-      const tagKeys = keys.filter(k => k.startsWith('qcache:tag:'));
+      const tagKeys = allKeys.filter((k: string) => k.startsWith('qcache:tag:'));
       for (const tagKey of tagKeys) {
         const tag = tagKey.replace('qcache:tag:', '');
         const count = await redisClient.scard(tagKey);

@@ -189,19 +189,26 @@ export class CacheService {
   }
 
   /**
-   * Invalidate cache by pattern
+   * Invalidate cache by pattern (non-blocking SCAN)
    */
   async invalidatePattern(pattern: string): Promise<void> {
     try {
-      // L1: Clear all (no pattern support)
+      // L1: Clear all (NodeCache doesn't support pattern-based deletion)
       memoryCache.flushAll();
 
-      // L2: Delete by pattern
-      const keys = await redisClient.keys(pattern);
-      if (keys.length > 0) {
-        await redisClient.del(...keys);
-        console.log(`[Cache] INVALIDATED: ${pattern} (${keys.length} keys)`);
-      }
+      // L2: Delete by pattern using SCAN (non-blocking, safe at scale)
+      let cursor = '0';
+      let totalDeleted = 0;
+      do {
+        const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          await redisClient.del(...keys);
+          totalDeleted += keys.length;
+        }
+      } while (cursor !== '0');
+
+      console.log(`[Cache] INVALIDATED: ${pattern} (${totalDeleted} keys)`);
     } catch (error) {
       console.error(`[Cache] INVALIDATE ERROR: ${pattern}`, error);
     }

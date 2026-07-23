@@ -214,6 +214,13 @@ export async function guestCheckout(req: Request, res: Response, next: NextFunct
     if (!guestId) throw new ApiError(400, 'No active cart found. Please add items to cart first.');
 
     const owner: CartOwner = { type: 'guest', id: guestId };
+
+    // Lock cart row to prevent concurrent guest checkout
+    const lockResult = await db.execute(sql`
+      SELECT id FROM carts WHERE guest_id = ${guestId} LIMIT 1 FOR UPDATE
+    `);
+    if (lockResult.rows.length === 0) throw new ApiError(400, 'Cart not found');
+
     const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
 
     if (items.length === 0) throw new ApiError(400, 'Cart is empty');
