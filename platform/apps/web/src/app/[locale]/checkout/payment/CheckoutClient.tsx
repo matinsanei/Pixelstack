@@ -11,7 +11,7 @@ import { useAuth } from '@/core/providers/AuthContext';
 import Icon from '@/shared/ui/AppIcon';
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { Progress } from '@/shared/ui/Progress';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 
 // --- Utility Functions ---
 
@@ -442,6 +442,7 @@ const CheckoutClient: React.FC = () => {
   const router = useRouter();
   const { user, accessToken, isLoading: isAuthLoading } = useAuth();
   const t = useTranslations('checkout');
+  const locale = useLocale();
 
   const transformCartResponse = useCallback((result: any, currentCart: CartData | null): CartData => {
     const items = result.data?.items || result.items || [];
@@ -630,12 +631,16 @@ const CheckoutClient: React.FC = () => {
     if (paymentMethod === 'cod') {
       setIsSubmitting(true);
       try {
-        await fetch('/api/cart/checkout', {
+        const response = await fetch('/api/cart/checkout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
         });
-        router.push('/en/order-success');
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || t('errorStarting'));
+        }
+        router.push(`/${locale}/order-success`);
       } catch (e: unknown) {
         setPaymentError((e as Error).message || t('errorStarting'));
       } finally {
@@ -653,6 +658,8 @@ const CheckoutClient: React.FC = () => {
     setPaymentError(null);
     setTransactionLoading(true);
 
+    const clientRefId = `ref-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+
     try {
       const response = await fetch('/api/payments/checkout', {
         method: 'POST',
@@ -664,6 +671,7 @@ const CheckoutClient: React.FC = () => {
           gatewaySlug: paymentMethod,
           currency: 'IRR',
           shippingAddress: cart.shippingAddress || {},
+          clientReferenceId: clientRefId,
         }),
         credentials: 'include',
       });

@@ -1,0 +1,321 @@
+import { db } from '../../config/drizzle.js';
+import { sql } from 'drizzle-orm';
+import { logger } from '../../utils/logger.js';
+
+const MAX_RETRY_ATTEMPTS = 5;
+const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const ALERT_THRESHOLD_MINUTES = 15;
+
+interface StuckOrder {
+  orderId: string;
+  orderNumber: string;
+  totalAmount: string;
+  paidAt: Date | null;
+  retryCount: number;
+}
+
+export async function findStuckOrders(): Promise<StuckOrder[]> {
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        o.id as order_id,
+        o.order_number,
+        o.total_amount,
+        o.paid_at,
+        COALESCE((o.metadata->>'retry_count')::int, 0) as retry_count
+      FROM orders o
+      WHERE o.payment_status = 'paid'
+        AND (o.saleor_order_id IS NULL OR o.saleor_order_id = '')
+        AND o.created_at > NOW() - INTERVAL '24 hours'
+      ORDER BY o.created_at ASC
+    `);
+
+    return result.rows.map((row: any) => ({
+      orderId: String(row.order_id),
+      orderNumber: row.order_number,
+      totalAmount: row.total_amount,
+      paidAt: row.paid_at,
+      retryCount: row.retry_count,
+    }));
+  } catch (error: any) {
+    if (error.code === '42P01' || error.code === '42703') {
+      logger.warn(`[Reconciliation] Table or column missing — cron will skip until schema is applied. Detail: ${error.message}`);
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
+  try {
+    const orderResult = await db.execute(sql`
+      SELECT o.id, o.user_id, o.saleor_order_id, o.total_amount, o.notes
+      FROM orders o
+      WHERE o.id = ${order.orderId}::uuid
+      FOR UPDATE
+    `);
+
+    const orderData = orderResult.rows[0] as any;
+    if (!orderData) {
+      logger.error(`[Reconciliation] Order ${order.orderNumber} not found`);
+      return false;
+    }
+
+    if (orderData.saleor_order_id) {
+      logger.info(`[Reconciliation] Order ${order.orderNumber} already has Saleor order — skipping`);
+      return true;
+    }
+
+    const itemsResult = await db.execute(sql`
+      SELECT variant_id, quantity FROM order_items WHERE order_id = ${order.orderId}::uuid
+    `);
+
+    const lines = (itemsResult.rows as any[])
+      .filter(r => r.variant_id)
+      .map(r => ({ variantId: r.variant_id, quantity: r.quantity }));
+
+    if (lines.length === 0) {
+      logger.error(`[Reconciliation] Order ${order.orderNumber} has no items — moving to dead letter`);
+      await moveToDeadLetter(order, 'No order items found');
+      return false;
+    }
+
+    const cartService = await import('../cart.service.js');
+    const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../saleor-user.service.js');
+
+    const userId = orderData.user_id ? String(orderData.user_id) : undefined;
+    const saleorResult = await cartService.createCheckoutWithLines(lines, 'default-channel', userId);
+
+    if (orderData.notes) {
+      const orderDataParsed = (() => {
+        try { return JSON.parse(orderData.notes); } catch { return {}; }
+      })();
+      const shippingAddress = {
+        firstName: orderDataParsed.firstName || 'Customer',
+        lastName: orderDataParsed.lastName || '',
+        streetAddress1: orderDataParsed.streetAddress1 || '',
+        city: orderDataParsed.city || '',
+        postalCode: orderDataParsed.postalCode || '',
+        phone: orderDataParsed.phone || '',
+      };
+
+      if (userId) {
+        const saleorUser = await ensureSaleorCustomer(userId);
+        if (saleorUser) {
+          await attachCustomerToCheckout(saleorResult.checkoutId, saleorUser.email);
+        }
+      }
+
+      if (shippingAddress.firstName) {
+        try {
+          await cartService.updateCartAddresses(saleorResult.checkoutId, {
+            firstName: shippingAddress.firstName,
+            lastName: shippingAddress.lastName || '',
+            streetAddress1: shippingAddress.streetAddress1 || '',
+            streetAddress2: '',
+            city: shippingAddress.city || 'Tehran',
+            postalCode: (shippingAddress.postalCode || '').replace(/\D/g, '').padEnd(10, '0').slice(0, 10),
+            country: 'IR',
+            countryArea: '',
+            phone: shippingAddress.phone || '',
+          });
+        } catch (addrErr: any) {
+          logger.warn(`[Reconciliation] Failed to set addresses for ${order.orderNumber}: ${addrErr.message}`);
+        }
+      }
+    }
+
+    await db.execute(sql`
+      UPDATE orders SET saleor_order_id = ${saleorResult.checkoutId}
+      WHERE id = ${order.orderId}::uuid
+    `);
+
+    const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
+    if (!PAYMENT_APP_TOKEN) {
+      logger.warn(`[Reconciliation] SALEOR_PAYMENT_APP_TOKEN not set for ${order.orderNumber}`);
+      return false;
+    }
+
+    const paymentExecuteGraphQL = async (query: string, variables: any): Promise<any> => {
+      const fetch = (await import('node-fetch')).default;
+      const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const response = await fetch(SALEOR_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${PAYMENT_APP_TOKEN}` },
+          body: JSON.stringify({ query, variables }),
+          signal: controller.signal,
+        });
+        return response.json() as Promise<any>;
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+
+    const { TRANSACTION_CREATE_MUTATION, CHECKOUT_COMPLETE_MUTATION } = await import('../cart-service/queries.js');
+
+    const checkoutQuery = await paymentExecuteGraphQL(`
+      query GetCheckoutTotal($id: ID!) {
+        checkout(id: $id) {
+          totalPrice { gross { amount currency } }
+        }
+      }
+    `, { id: saleorResult.checkoutId });
+
+    const saleorTotal = checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || Number(order.totalAmount);
+    const saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || 'USD';
+
+    const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {
+      id: saleorResult.checkoutId,
+      transaction: {
+        name: 'ZarinPal',
+        message: 'Payment completed via reconciliation.',
+        pspReference: `recon-${order.orderId}`,
+        amountCharged: { currency: saleorCurrency, amount: saleorTotal },
+      },
+    });
+
+    const tx = txResult.data?.transactionCreate?.transaction;
+    if (!tx?.id) {
+      logger.error(`[Reconciliation] transactionCreate failed for ${order.orderNumber}`);
+      await incrementRetryCount(order);
+      return false;
+    }
+
+    const completeResult = await paymentExecuteGraphQL(CHECKOUT_COMPLETE_MUTATION, {
+      checkoutId: saleorResult.checkoutId,
+    });
+
+    const saleorOrder = completeResult.data?.checkoutComplete?.order;
+    if (!saleorOrder) {
+      const errs = completeResult.data?.checkoutComplete?.errors;
+      logger.error(`[Reconciliation] checkoutComplete failed for ${order.orderNumber}: ${JSON.stringify(errs)}`);
+      await incrementRetryCount(order);
+      return false;
+    }
+
+    logger.info(`[Reconciliation] SUCCESS: Order ${order.orderNumber} reconciled → Saleor order #${saleorOrder.number}`);
+    return true;
+  } catch (error: any) {
+    logger.error(`[Reconciliation] Failed for ${order.orderNumber}: ${error.message}`);
+    await incrementRetryCount(order);
+    return false;
+  }
+}
+
+async function incrementRetryCount(order: StuckOrder): Promise<void> {
+  const newCount = order.retryCount + 1;
+  if (newCount >= MAX_RETRY_ATTEMPTS) {
+    logger.error(`[Reconciliation] Order ${order.orderNumber} exceeded max retries (${MAX_RETRY_ATTEMPTS}) — moving to dead letter`);
+    await moveToDeadLetter(order, `Exceeded ${MAX_RETRY_ATTEMPTS} retry attempts`);
+  } else {
+    try {
+      await db.execute(sql`
+        UPDATE orders
+        SET metadata = jsonb_set(COALESCE(metadata, '{}'), '{retry_count}', ${newCount}::text::jsonb)
+        WHERE id = ${order.orderId}::uuid
+      `);
+    } catch (err: any) {
+      if (err.code === '42703') {
+        logger.warn(`[Reconciliation] metadata column missing — cannot update retry count for ${order.orderNumber}`);
+      } else {
+        logger.error(`[Reconciliation] Failed to update retry count for ${order.orderNumber}: ${err.message}`);
+      }
+    }
+    logger.warn(`[Reconciliation] Order ${order.orderNumber} retry ${newCount}/${MAX_RETRY_ATTEMPTS}`);
+  }
+}
+
+async function moveToDeadLetter(order: StuckOrder, reason: string): Promise<void> {
+  try {
+    await db.execute(sql`
+      INSERT INTO failed_reconciliations (order_id, order_number, total_amount, error_reason, retry_count, created_at)
+      VALUES (
+        ${order.orderId}::uuid,
+        ${order.orderNumber},
+        ${order.totalAmount},
+        ${reason},
+        ${order.retryCount},
+        NOW()
+      )
+      ON CONFLICT (order_id) DO UPDATE SET
+        error_reason = ${reason},
+        retry_count = ${order.retryCount},
+        updated_at = NOW()
+    `);
+    logger.error(`[Reconciliation] DEAD LETTER: ${order.orderNumber} — ${reason}`);
+  } catch (err: any) {
+    if (err.code === '42P01') {
+      logger.warn(`[Reconciliation] failed_reconciliations table missing — dead letter skipped`);
+    } else {
+      logger.error(`[Reconciliation] Failed to write dead letter for ${order.orderNumber}: ${err.message}`);
+    }
+  }
+}
+
+export async function getReconciliationReport(): Promise<{
+  stuckCount: number;
+  deadLetterCount: number;
+  stuckOrders: StuckOrder[];
+}> {
+  const stuck = await findStuckOrders();
+  const dlResult = await db.execute(sql`
+    SELECT COUNT(*) as count FROM failed_reconciliations
+  `);
+
+  return {
+    stuckCount: stuck.length,
+    deadLetterCount: Number(dlResult.rows[0]?.count || 0),
+    stuckOrders: stuck,
+  };
+}
+
+let reconciliationTimer: NodeJS.Timeout | null = null;
+
+export function startReconciliationCron(): void {
+  if (reconciliationTimer) return;
+
+  logger.info(`[Reconciliation] Starting cron — checking every ${RECONCILIATION_INTERVAL_MS / 1000}s`);
+
+  reconciliationTimer = setInterval(async () => {
+    try {
+      const stuck = await findStuckOrders();
+      if (stuck.length === 0) return;
+
+      logger.info(`[Reconciliation] Found ${stuck.length} stuck orders — processing...`);
+
+      for (const order of stuck) {
+        if (order.retryCount >= MAX_RETRY_ATTEMPTS) {
+          logger.warn(`[Reconciliation] Skipping ${order.orderNumber} — max retries exceeded`);
+          continue;
+        }
+
+        const ageMinutes = order.paidAt
+          ? (Date.now() - new Date(order.paidAt).getTime()) / 60000
+          : ALERT_THRESHOLD_MINUTES + 1;
+
+        if (ageMinutes > ALERT_THRESHOLD_MINUTES) {
+          logger.error(`[Reconciliation] ALERT: Order ${order.orderNumber} stuck for ${Math.round(ageMinutes)} minutes`);
+        }
+
+        await reconcileOrder(order);
+      }
+    } catch (error: any) {
+      logger.error(`[Reconciliation] Cron error: ${error.message || error}`, {
+        code: error.code,
+        detail: error.detail,
+        hint: error.hint,
+      });
+    }
+  }, RECONCILIATION_INTERVAL_MS);
+}
+
+export function stopReconciliationCron(): void {
+  if (reconciliationTimer) {
+    clearInterval(reconciliationTimer);
+    reconciliationTimer = null;
+    logger.info('[Reconciliation] Cron stopped');
+  }
+}

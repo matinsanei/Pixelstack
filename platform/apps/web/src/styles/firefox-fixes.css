@@ -1,0 +1,90 @@
+/* ==============================================
+   لایه اول: جراحی اختصاصی برای فایرفاکس
+   ============================================== */
+@-moz-document url-prefix() {
+
+  /* ۱. فقط انیمیشن‌های لوپ بی‌نهایت و سنگین را متوقف کن. */
+  .animate-pulse,
+  .animate-spin,
+  .animate-bounce,
+  .animate-ping,
+  .animate-float,
+  .animate-wiggle,
+  [class*="animate-"],
+  .animated,
+  .aos-init,
+  .skeleton,
+  .loader,
+  .spinner,
+  .parallax,
+  [data-aos] {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  /* مارکی: سرعت رو کم کن ولی قطع نکن */
+  .marquee,
+  [class*="marquee"] {
+    animation-duration: 16s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  /* ۲. حذف پس‌زمینه‌های شیشه‌ای (قاتل GPU)
+     cms-card-glass استثناست چون بنر پروموشنال به اون وابسته است */
+  .glass:not(.cms-card-glass),
+  .glassmorphism:not(.cms-card-glass),
+  [class*="glass"]:not(.cms-card-glass),
+  [style*="backdrop-filter"]:not(.cms-card-glass) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+  }
+
+  /* ۳. ساده‌سازی سایه‌های سنگین و چندلایه */
+  .card,
+  .product-card,
+  .shadow-lg,
+  .shadow-xl,
+  .shadow-2xl,
+  [class*="shadow-"] {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+  }
+
+  /* ۴. آزاد کردن حافظه‌ی GPU با حذف will-change اضافی */
+  .card, .hero, .section, .parallax {
+    will-change: auto !important;
+  }
+}
+
+/* ==============================================
+   لایه دوم: reduced-motion برای همه مرورگرها
+   (شامل فایرفاکس موبایل و کروم موبایل)
+   ============================================== */
+@media (prefers-reduced-motion: reduce) {
+
+  /* فقط انیمیشن‌های تکرارشونده رو قطع کن، نه همه چیز */
+  .animate-pulse,
+  .animate-spin,
+  .animate-bounce,
+  .animate-ping,
+  .animate-float,
+  .infinite,
+  .marquee,
+  [class*="marquee"] {
+    animation: none !important;
+  }
+
+  /* پارالاکس رو حذف کن */
+  .parallax,
+  [class*="parallax"] {
+    transform: none !important;
+    will-change: auto !important;
+  }
+
+  /* سایه‌ها ساده */
+  .card, .product-card, .shadow-lg, .shadow-xl, .shadow-2xl {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+  }
+}
