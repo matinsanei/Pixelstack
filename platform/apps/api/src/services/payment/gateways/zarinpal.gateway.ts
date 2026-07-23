@@ -60,6 +60,10 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
     const amountInRials = Math.round(input.amount * 10);
 
+    if (!amountInRials || amountInRials < 100) {
+      throw new Error('Invalid payment amount');
+    }
+
     const body = {
       merchant_id: merchantId,
       amount: amountInRials,
@@ -73,11 +77,15 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
     logger.info(`[ZarinPal] Creating transaction: ${amountInRials} IRR via ${sandbox ? 'sandbox' : 'production'}`);
 
+    const createController = new AbortController();
+    const createTimeout = setTimeout(() => createController.abort(), 10000);
     const response = await fetch(`${baseUrl}/payment/request.json`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: createController.signal,
     });
+    clearTimeout(createTimeout);
 
     const result = (await response.json()) as ZarinPalRequestResponse;
 
@@ -114,14 +122,9 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
     const authority = input.callbackData.Authority || input.callbackData.authority || input.gatewayTxId;
     const status = input.callbackData.Status || input.callbackData.status;
 
-    if (status !== 'OK') {
-      logger.info(`[ZarinPal] Payment cancelled by user: authority=${authority}`);
-      return {
-        status: 'failed',
-        gatewayTxId: authority,
-        raw: { reason: 'user_cancelled', gateway_status: status },
-      };
-    }
+    // NEVER trust callback status — always verify with ZarinPal API
+    // Even if status=NOK, we must call verify to get the real state
+    // (attacker could forge Status=NOK to kill a successful payment)
 
     const txResult = await (await import('../../../config/drizzle.js')).db.execute(
       (await import('drizzle-orm')).sql`
@@ -132,19 +135,32 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
     const amountInRials = Math.round(Number(txResult.rows[0]?.amount || 0) * 10);
 
+    if (amountInRials < 100) {
+      logger.error(`[ZarinPal] Invalid amount for verification: ${amountInRials}`);
+      return {
+        status: 'failed',
+        gatewayTxId: authority,
+        raw: { reason: 'invalid_amount' },
+      };
+    }
+
     const body = {
       merchant_id: merchantId,
       amount: amountInRials,
       authority,
     };
 
-    logger.info(`[ZarinPal] Verifying transaction: authority=${authority}, amount=${amountInRials}`);
+    logger.info(`[ZarinPal] Verifying transaction: authority=${authority}, amount=${amountInRials} (ignoring callback status: ${status})`);
 
+    const verifyController = new AbortController();
+    const verifyTimeout = setTimeout(() => verifyController.abort(), 10000);
     const response = await fetch(`${baseUrl}/payment/verify.json`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: verifyController.signal,
     });
+    clearTimeout(verifyTimeout);
 
     const result = (await response.json()) as ZarinPalVerifyResponse;
 
@@ -156,7 +172,7 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
         amount: amountInRials / 10,
         raw: {
           ref_id: result.data.ref_id,
-          card_pan: result.data.card_pan,
+          card_pan: result.data.card_pan ? '****' + result.data.card_pan.slice(-4) : null,
           fee: result.data.fee,
         },
       };

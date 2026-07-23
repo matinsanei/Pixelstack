@@ -61,6 +61,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
+
+      // Set session cookie on frontend domain for SSR
+      await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken }),
+      });
+
       const apiUrl = typeof window !== 'undefined'
         ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud')
         : (process.env.API_BASE_URL || 'http://custom-api:3000');
@@ -102,6 +110,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
         cache: "no-store",
         credentials: "include",
       });
+      await fetch("/api/auth/session", { method: "DELETE" });
       logger.log("%c[AuthProvider] Logout API call successful. Server-side cookie should be cleared.", logStyle);
     } catch (error) {
       console.error("[AuthProvider] Logout API call failed, but proceeding with client-side cleanup.", error);

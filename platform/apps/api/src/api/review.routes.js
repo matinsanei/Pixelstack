@@ -8,6 +8,7 @@ import { adminAuthMiddleware } from "../middlewares/adminAuth.middleware.js";
 
 const router = express.Router();
 const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
+const helpfulLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, message: 'Too many helpful votes. Try again later.' });
 
 // Health check
 router.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
@@ -33,8 +34,8 @@ router.get('/:saleorProductId', limiter, reviewController.handleGetReviews);
 // Authenticated route to submit a review
 router.post('/', authMiddleware, limiter, reviewController.handleCreateReview);
 
-// Mark review as helpful (auth optional)
-router.post('/:id/helpful', limiter, reviewController.handleMarkHelpful);
+// Mark review as helpful — auth required, strict rate limit
+router.post('/:id/helpful', authMiddleware, helpfulLimiter, reviewController.handleMarkHelpful);
 
 // Update own review
 router.put('/:id', authMiddleware, limiter, reviewController.handleUpdateReview);

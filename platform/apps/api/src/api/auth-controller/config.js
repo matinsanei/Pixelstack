@@ -33,9 +33,9 @@ export const injectedServices = {
 
 export const cookieOptions = {
   httpOnly: true,
-  secure: false, // Must be false for HTTP (change to true only with HTTPS)
-  sameSite: "lax", // 'lax' allows cross-subdomain cookies (strict blocks them)
-  domain: ".pixelstack.cloud", // Leading dot makes cookie visible to all subdomains
+  secure: config.IS_PRODUCTION,
+  sameSite: "lax",
+  domain: ".pixelstack.cloud",
   path: "/",
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 };

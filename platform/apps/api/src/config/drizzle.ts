@@ -23,6 +23,8 @@ const DB_NAME = process.env.POSTGRES_DB || 'pixelstack_db';
 const DB_REPLICA_HOST = process.env.DB_REPLICA_HOST || '';
 const DB_REPLICA_PORT = parseInt(process.env.DB_REPLICA_PORT || '5432');
 
+const WORKER_ID = process.env.WORKER_ID || '0';
+
 // ==============================
 //  PRIMARY POOL (WRITE → PgBouncer)
 // ==============================
@@ -32,8 +34,9 @@ const pool = new Pool({
   user: DB_USER,
   password: DB_PASSWORD,
   database: DB_NAME,
+  application_name: `custom-api-worker-${WORKER_ID}`,
 
-  max: 10,
+  max: 15,
   min: 2,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
@@ -48,20 +51,25 @@ const pool = new Pool({
 //  PRIMARY POOL EVENTS
 // ==============================
 pool.on('connect', () => {
-  logger.info('📦 New client connected to pool');
-});
-
-pool.on('acquire', () => {
-  logger.debug('🔓 Client acquired from pool');
+  logger.debug('New client connected to pool');
 });
 
 pool.on('remove', () => {
-  logger.info('🗑️  Client removed from pool');
+  logger.debug('Client removed from pool');
 });
 
 pool.on('error', (err) => {
-  logger.error('❌ Unexpected error on idle client:', err);
+  logger.error('Unexpected error on idle client:', err);
 });
+
+// Pool exhaustion monitoring (only once, not per worker)
+if (!process.env.WORKER_ID || process.env.WORKER_ID === '0') {
+  setInterval(() => {
+    if (pool.waitingCount > 0) {
+      logger.warn(`[Pool] EXHAUSTION WARNING: ${pool.waitingCount} clients waiting, ${pool.totalCount} total, ${pool.idleCount} idle`);
+    }
+  }, 10_000);
+}
 
 // ==============================
 //  REPLICA POOL (READ-ONLY)
@@ -73,7 +81,8 @@ const replicaPool = DB_REPLICA_HOST
       user: DB_USER,
       password: DB_PASSWORD,
       database: DB_NAME,
-      max: 5,
+      application_name: `custom-api-replica-worker-${WORKER_ID}`,
+      max: 10,
       min: 1,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
@@ -84,32 +93,22 @@ const replicaPool = DB_REPLICA_HOST
 
 if (replicaPool) {
   replicaPool.on('error', (err) => {
-    logger.error('❌ Replica pool error:', err);
+    logger.error('Replica pool error:', err);
   });
-  logger.info(`✅ Read replica pool configured → ${DB_REPLICA_HOST}:${DB_REPLICA_PORT}`);
+  logger.info(`Read replica pool configured → ${DB_REPLICA_HOST}:${DB_REPLICA_PORT}`);
 } else {
-  logger.info('ℹ️  No read replica configured (DB_REPLICA_HOST not set)');
+  logger.info('No read replica configured (DB_REPLICA_HOST not set)');
 }
 
 // ==============================
 //  GRACEFUL SHUTDOWN
 // ==============================
 async function shutdownPools() {
-  logger.info('🛑 Shutting down connection pools...');
+  logger.info('Shutting down connection pools...');
   await pool.end();
   if (replicaPool) await replicaPool.end();
-  logger.info('✅ All pools closed');
+  logger.info('All pools closed');
 }
-
-process.on('SIGINT', async () => {
-  await shutdownPools();
-  process.exit(0);
-});
-
-process.on('SIGTERM', async () => {
-  await shutdownPools();
-  process.exit(0);
-});
 
 // ==============================
 //  DRIZZLE INSTANCES
@@ -140,7 +139,7 @@ export async function checkDatabaseHealth() {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
 
-    logger.error('❌ Database health check failed:', message);
+    logger.error('Database health check failed:', message);
 
     return {
       healthy: false,
@@ -148,3 +147,5 @@ export async function checkDatabaseHealth() {
     };
   }
 }
+
+export { shutdownPools };

@@ -80,44 +80,32 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
       return null;
     }
 
-    // Check cache (same cookie header = same session)
-    const cacheKey = cookieHeader;
+    // Extract session-token cookie (set by /api/auth/session on frontend domain)
+    const sessionToken = cookieHeader
+      .split(';')
+      .map(c => c.trim())
+      .find(c => c.startsWith('session-token='))
+      ?.split('=')
+      .slice(1)
+      .join('=');
+
+    if (!sessionToken) {
+      return null;
+    }
+
+    // Check cache
+    const cacheKey = sessionToken;
     const cached = sessionCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       return cached.session;
     }
 
-    const refreshResponse = await fetchWithRetry(
-      `${API_BASE_URL}/api/auth/refresh`,
-      {
-        method: 'POST',
-        headers: {
-          Cookie: cookieHeader,
-          'x-request-id': requestId
-        },
-        cache: 'no-store'
-      }
-    );
-
-    if (!refreshResponse.ok) {
-      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
-      return null;
-    }
-
-    const refreshData = await refreshResponse.json().catch(() => null);
-
-    if (!refreshData?.accessToken) {
-      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
-      return null;
-    }
-
-    const accessToken = refreshData.accessToken;
-
+    // Validate token by calling /api/auth/me
     const userResponse = await fetchWithRetry(
       `${API_BASE_URL}/api/auth/me`,
       {
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${sessionToken}`,
           'x-request-id': requestId
         },
         cache: 'no-store'
@@ -138,7 +126,7 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
 
     const session: ServerSession = {
       user: userData.user,
-      accessToken,
+      accessToken: sessionToken,
       isCurrent: true,
       authMethod: 'token'
     };

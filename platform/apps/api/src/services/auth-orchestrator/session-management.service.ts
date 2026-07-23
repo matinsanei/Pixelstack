@@ -72,7 +72,8 @@ export async function createSession(
 
 export async function findUserByValidSession(
   userId: string,
-  sessionId: string
+  sessionId: string,
+  presentedRefreshToken?: string
 ): Promise<User | null> {
   try {
     logger.debug(`[Auth] Validating session ${sessionId} for user ${userId}`);
@@ -98,6 +99,12 @@ export async function findUserByValidSession(
       
       await db.delete(sessions).where(eq(sessions.id, sessionId));
       
+      return null;
+    }
+
+    if (presentedRefreshToken && session.refreshToken !== presentedRefreshToken) {
+      logger.warn(`[Auth] Refresh token mismatch for session ${sessionId} — possible token reuse. Revoking session.`);
+      await db.delete(sessions).where(eq(sessions.id, sessionId));
       return null;
     }
 

@@ -9,7 +9,7 @@ import { logger } from '../utils/logger.js';
  *
  * Returns 401 if token is invalid or missing.
  */
-export function previewAuthMiddleware(req: Request, res: Response, next: NextFunction) {
+export function previewAuthMiddleware(req: Request, res: Response, next: NextFunction): any {
   const token = (req.headers['x-preview-token'] as string)
     || (req.query.preview_token as string);
 
@@ -23,5 +23,5 @@ export function previewAuthMiddleware(req: Request, res: Response, next: NextFun
     return res.status(401).json({ error: 'Unauthorized preview request' });
   }
 
-  next();
+  return next();
 }

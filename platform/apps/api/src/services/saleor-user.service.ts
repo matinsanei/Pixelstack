@@ -1,6 +1,8 @@
 import { db } from '../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
+import crypto from 'crypto';
+import { saleorGraphQLWithRetry, saleorGraphQLPublic } from './payment/saleor-client.js';
 
 const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
 const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
@@ -14,32 +16,18 @@ async function executeSaleorGraphQL(query: string, variables: any): Promise<any>
   if (!PAYMENT_APP_TOKEN) {
     throw new Error('SALEOR_PAYMENT_APP_TOKEN not configured');
   }
-  const fetch = (await import('node-fetch')).default;
-  const response = await fetch(SALEOR_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${PAYMENT_APP_TOKEN}`,
-    },
-    body: JSON.stringify({ query, variables }),
-  });
-  return response.json();
+  return saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
 }
 
 async function executePublicSaleorGraphQL(query: string, variables: any): Promise<any> {
-  const fetch = (await import('node-fetch')).default;
-  const response = await fetch(SALEOR_API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-  });
-  return response.json();
+  return saleorGraphQLPublic(query, variables, SALEOR_API_URL);
 }
 
 export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUserId: string; email: string } | null> {
   try {
+    // Lock user row to prevent race condition between check and update
     const userResult = await db.execute(sql`
-      SELECT id, saleor_connected FROM users WHERE id = ${userId}::uuid LIMIT 1
+      SELECT id, saleor_connected FROM users WHERE id = ${userId}::uuid LIMIT 1 FOR UPDATE
     `);
     const user = userResult.rows[0] as any;
 
@@ -75,7 +63,7 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
     `, {
       input: {
         email: syntheticEmail,
-        password: `pxs_${userId.replace(/-/g, '').slice(0, 16)}_!`,
+        password: `pxs_${crypto.randomBytes(16).toString('hex')}_!`,
         channel: 'default-channel',
         firstName: 'Customer',
         lastName: userId.slice(0, 8),

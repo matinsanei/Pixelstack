@@ -4,6 +4,9 @@ import * as tokenService from "../../services/token.service.js";
 import * as userService from "../../services/auth-orchestrator.service.js";
 import { jwtSecrets, JWT_REFRESH_SECRET, cookieOptions } from "./config.js";
 import { logger } from "../../utils/logger.js";
+import { db } from "../../config/drizzle.js";
+import { sessions } from "../../db/schema.js";
+import { eq } from "drizzle-orm";
 
 /**
  * ایجاد session، صدور token pair و set کردن cookie refreshToken
@@ -25,6 +28,11 @@ export async function createSessionAndSetCookie(res, user, sessionInfo, deviceId
     newSession.id,
     jwtSecrets
   );
+
+  await db
+    .update(sessions)
+    .set({ token: refreshToken, refreshToken: refreshToken })
+    .where(eq(sessions.id, newSession.id));
 
   if (isNewDevice && deviceId) {
     logger.warn(`New device detected for user ${user.id}. Device ID: ${deviceId}`);

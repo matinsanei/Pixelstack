@@ -1,5 +1,6 @@
 // src/api/webhook.routes.js
 import express from 'express';
+import crypto from 'crypto';
 import { saleorDb } from '../config/saleor-db.js';
 import { clearLayoutCache } from '../services/layout.service.js';
 import { cacheService } from '../services/cache.service.js';
@@ -9,6 +10,18 @@ const router = express.Router();
 
 router.post('/refresh-products-view', async (req, res) => {
   try {
+    // Verify webhook secret for this endpoint too
+    if (SALEOR_WEBHOOK_SECRET) {
+      const signature = req.headers['saleor-signature'] || req.headers['x-saleor-signature'];
+      if (!signature) {
+        return res.status(401).json({ error: 'Missing signature' });
+      }
+      const rawBody = JSON.stringify(req.body);
+      const expected = crypto.createHmac('sha256', SALEOR_WEBHOOK_SECRET).update(rawBody).digest('hex');
+      if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+        return res.status(401).json({ error: 'Invalid signature' });
+      }
+    }
     await saleorDb.execute(
       `REFRESH MATERIALIZED VIEW CONCURRENTLY products_search_view`
     );
@@ -34,6 +47,26 @@ const SALEOR_WEBHOOK_SECRET = process.env.SALEOR_WEBHOOK_SECRET || '';
 
 router.post('/saleor/product', async (req, res) => {
   try {
+    // Verify Saleor webhook signature
+    if (SALEOR_WEBHOOK_SECRET) {
+      const signature = req.headers['saleor-signature'] || req.headers['x-saleor-signature'];
+      if (!signature) {
+        logger.warn('[Saleor Webhook] Missing signature header');
+        return res.status(401).json({ error: 'Missing signature' });
+      }
+
+      const rawBody = JSON.stringify(req.body);
+      const expectedSignature = crypto
+        .createHmac('sha256', SALEOR_WEBHOOK_SECRET)
+        .update(rawBody)
+        .digest('hex');
+
+      if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature))) {
+        logger.warn('[Saleor Webhook] Invalid signature — rejecting');
+        return res.status(401).json({ error: 'Invalid signature' });
+      }
+    }
+
     const event = req.body?.event || req.headers['saleor-event'] || 'unknown';
     const product = req.body?.product || {};
     const productId = product.id;

@@ -114,6 +114,7 @@ export const paymentService = {
       SELECT t.id, t.order_id, t.gateway_tx_id, t.status
       FROM payment_transactions t
       WHERE t.id = ${txId}
+      FOR UPDATE
     `);
 
     if (txResult.rows.length === 0) {
@@ -123,7 +124,7 @@ export const paymentService = {
     const tx = txResult.rows[0]!;
 
     if (tx.status === 'success' || tx.status === 'failed') {
-      logger.info(`[PaymentService] Transaction ${txId} already ${tx.status}, skipping callback`);
+      logger.warn(`[PaymentService] DUPLICATE CALLBACK detected: txId=${txId} already ${tx.status} — returning cached result`);
       return { status: tx.status as PaymentStatus, orderId: String(tx.order_id) };
     }
 
@@ -147,12 +148,23 @@ export const paymentService = {
       const txData = await db.execute(sql`
         SELECT amount FROM payment_transactions WHERE id = ${txId}
       `);
-      const amount = Number(txData.rows[0]?.amount || 0);
+      const dbAmount = Number(txData.rows[0]?.amount || 0);
+      const gatewayAmount = verifyResult.amount || dbAmount;
+
+      // FINAL AMOUNT CHECK: gateway-reported amount must match DB amount
+      if (Math.abs(gatewayAmount - dbAmount) > 0.01) {
+        logger.error(`[PaymentService] AMOUNT MISMATCH: DB=${dbAmount}, gateway=${gatewayAmount} — marking as failed`);
+        await db.execute(sql`
+          UPDATE payment_transactions SET status = 'failed', gateway_response = ${JSON.stringify({ reason: 'amount_mismatch', db: dbAmount, gateway: gatewayAmount })}
+          WHERE id = ${txId}
+        `);
+        return { status: 'failed', orderId: String(tx.order_id) };
+      }
 
       await db.execute(sql`
         UPDATE orders
         SET payment_status = 'paid',
-            paid_amount = ${amount}
+            paid_amount = ${dbAmount}
         WHERE id = ${tx.order_id}
       `);
     }
@@ -216,6 +228,7 @@ export const paymentService = {
       FROM payment_transactions t
       JOIN payment_gateways g ON t.gateway_id = g.id
       WHERE t.id = ${txId} AND t.status = 'success'
+      FOR UPDATE OF t
     `);
 
     if (txResult.rows.length === 0) {

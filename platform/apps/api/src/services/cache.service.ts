@@ -26,57 +26,54 @@ const memoryCache = new NodeCache({
 });
 
 // ===============================================
-// L2: Redis Sentinel Configuration
+// L2: Redis Configuration (Sentinel or Direct)
 // ===============================================
-const sentinelConfig = {
-  sentinels: [
-    { host: process.env.REDIS_SENTINEL_1_HOST || 'redis-sentinel-1', port: 26379 },
-    { host: process.env.REDIS_SENTINEL_2_HOST || 'redis-sentinel-2', port: 26379 },
-    { host: process.env.REDIS_SENTINEL_3_HOST || 'redis-sentinel-3', port: 26379 },
-  ],
-  name: 'mymaster', // Master name from sentinel.conf
-  password: process.env.REDIS_PASSWORD || 'redis_secret_password',
-  
-  // Connection options
-  sentinelPassword: process.env.REDIS_PASSWORD || 'redis_secret_password',
-  db: 0,
-  
-  // Retry strategy
-  retryStrategy(times: number) {
-    const delay = Math.min(times * 50, 2000);
-    console.log(`[Redis] Retry attempt ${times}, waiting ${delay}ms`);
-    return delay;
-  },
-  
-  // Reconnect on error
-  reconnectOnError(err: Error) {
-    const targetError = 'READONLY';
-    if (err.message.includes(targetError)) {
-      // Reconnect when master changes
-      console.log('[Redis] Reconnecting due to READONLY error (master changed)');
-      return true;
+const RAW_SENTINEL_HOSTS = process.env.REDIS_SENTINEL_HOSTS;
+const USE_SENTINEL = RAW_SENTINEL_HOSTS && RAW_SENTINEL_HOSTS.trim().length > 0;
+
+const redisPassword = process.env.REDIS_PASSWORD || undefined;
+const redisHost = process.env.REDIS_HOST || 'localhost';
+const redisPort = parseInt(process.env.REDIS_PORT || '6379');
+
+const sentinelConfig = USE_SENTINEL
+  ? {
+      sentinels: [
+        { host: process.env.REDIS_SENTINEL_1_HOST || 'redis-sentinel-1', port: 26379 },
+        { host: process.env.REDIS_SENTINEL_2_HOST || 'redis-sentinel-2', port: 26379 },
+        { host: process.env.REDIS_SENTINEL_3_HOST || 'redis-sentinel-3', port: 26379 },
+      ],
+      name: 'mymaster',
+      password: redisPassword,
+      sentinelPassword: redisPassword,
+      db: 0,
+      retryStrategy(times: number) {
+        const delay = Math.min(times * 50, 2000);
+        return delay;
+      },
+      reconnectOnError(err: Error) {
+        return err.message.includes('READONLY');
+      },
+      sentinelRetryStrategy(times: number) {
+        return Math.min(times * 10, 1000);
+      },
+      connectTimeout: 10000,
+      keepAlive: 30000,
+      enableOfflineQueue: true,
+      maxRetriesPerRequest: 3,
     }
-    return false;
-  },
-  
-  // Sentinel options
-  sentinelRetryStrategy(times: number) {
-    const delay = Math.min(times * 10, 1000);
-    return delay;
-  },
-  
-  // Connection timeout
-  connectTimeout: 10000,
-  
-  // Enable keep-alive
-  keepAlive: 30000,
-  
-  // Enable offline queue
-  enableOfflineQueue: true,
-  
-  // Max retry time
-  maxRetriesPerRequest: 3,
-};
+  : {
+      host: redisHost,
+      port: redisPort,
+      password: redisPassword,
+      db: 0,
+      retryStrategy(times: number) {
+        if (times > 5) return null;
+        return Math.min(times * 50, 1000);
+      },
+      connectTimeout: 5000,
+      enableOfflineQueue: true,
+      maxRetriesPerRequest: 3,
+    };
 
 // ===============================================
 // Redis Sentinel Client

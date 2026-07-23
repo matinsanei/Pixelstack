@@ -66,6 +66,7 @@ import adminSystemRoutes from "./routes/admin/system.routes.js";
 import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
 import healthRoutes from "./routes/health.routes.js";
 import metricsRoutes from "./routes/metrics.routes.js";
+import reconciliationRoutes from "./routes/reconciliation.routes.js";
 import cachePurgeRoutes from "./api/cache-purge.routes.js";
 
 // --- Cache Monitoring Controller (mounted as router) ---
@@ -108,7 +109,7 @@ export const createApp = (): Express => {
   app.set("trust proxy", 1);
 
   // 1. Security
-  app.use(helmet());
+  app.use(helmet({ xXssProtection: true }));
   app.use(
     cors({
       origin: process.env.NODE_ENV === "production" ? ALLOWED_ORIGINS : true,
@@ -140,7 +141,7 @@ export const createApp = (): Express => {
   // 2. Core Middlewares
   app.use(compression({ level: 6 }));
   app.use(cookieParser());
-  app.use(express.json({ limit: "10mb" }));
+  app.use(express.json({ limit: "1mb" }));
 
   // 3. Observability (Prometheus HTTP metrics)
   app.use(metricsMiddleware());
@@ -191,16 +192,18 @@ export const createApp = (): Express => {
   apiRouter.use("/me", userRoutes);
 
   // Public data routes (browsing-specific rate limit: 200 req/min)
+  // Stricter body limits for lightweight endpoints
+  const smallBodyLimit = express.json({ limit: "100kb" });
   apiRouter.use("/layout", browsingRateLimit.middleware(), layoutRoutes);
-  apiRouter.use("/filters", browsingRateLimit.middleware(), filterRoutes);
-  apiRouter.use("/products", browsingRateLimit.middleware(), productRoutes);
+  apiRouter.use("/filters", browsingRateLimit.middleware(), smallBodyLimit, filterRoutes);
+  apiRouter.use("/products", browsingRateLimit.middleware(), smallBodyLimit, productRoutes);
   apiRouter.use("/search", searchRateLimit.middleware(), searchRoutes);
-  apiRouter.use("/reviews", reviewRoutes);
+  apiRouter.use("/reviews", smallBodyLimit, reviewRoutes);
   apiRouter.use("/recommendations", recommendationRoutes);
   apiRouter.use("/blog", blogRoutes);
   apiRouter.use("/seo", seoRoutes);
   apiRouter.use("/suggestions", suggestionsRoutes);
-  apiRouter.use("/product-metadata", productMetadataRoutes);
+  apiRouter.use("/product-metadata", smallBodyLimit, productMetadataRoutes);
   apiRouter.use(
     "/bento-categories",
     browsingRateLimit.middleware(),
@@ -221,6 +224,7 @@ export const createApp = (): Express => {
   apiRouter.use("/docker", authMiddleware, adminAuthMiddleware, dockerRoutes);
   apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
   apiRouter.use("/db", authMiddleware, adminAuthMiddleware, dbMonitoringRoutes);
+  apiRouter.use("/reconciliation", reconciliationRoutes);
 
   // Admin dashboard sub-router
   const adminRouter = express.Router();

@@ -4,6 +4,9 @@ import { comparePassword, toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User } from './types.js';
 
+const DUMMY_HASH = '$2b$10$xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+const GENERIC_ERROR = 'Invalid email or password.';
+
 export async function loginWithEmailPassword(
   email: string,
   password: string
@@ -17,23 +20,18 @@ export async function loginWithEmailPassword(
       .where(eq(users.email, email))
       .limit(1);
 
-    if (!user) {
-      const error = new Error('Invalid email or password.');
+    const hashToCompare = user?.passwordHash || DUMMY_HASH;
+    const isPasswordValid = await comparePassword(password, hashToCompare);
+
+    if (!user || !isPasswordValid) {
+      const error = new Error(GENERIC_ERROR);
       (error as any).statusCode = 401;
       throw error;
     }
 
-    if (!user.passwordHash) {
-      const error = new Error('This account uses a different login method.');
-      (error as any).statusCode = 400;
-      throw error;
-    }
-
-    const isPasswordValid = await comparePassword(password, user.passwordHash);
-
-    if (!isPasswordValid) {
-      const error = new Error('Invalid email or password.');
-      (error as any).statusCode = 401;
+    if (!user.isActive) {
+      const error = new Error('Account is not active. Please verify your email or contact support.');
+      (error as any).statusCode = 403;
       throw error;
     }
 
@@ -47,7 +45,8 @@ export async function loginWithEmailPassword(
     logger.info(`[Auth] Login successful for user: ${user.id}`);
 
     return toLegacyUser(user);
-  } catch (error) {
+  } catch (error: any) {
+    if (error.statusCode) throw error;
     logger.error('[Auth] Error during login:', error);
     throw error;
   }
@@ -66,23 +65,18 @@ export async function loginWithPhonePassword(
       .where(eq(users.phone, phone))
       .limit(1);
 
-    if (!user) {
-      const error = new Error('Invalid phone or password.');
+    const hashToCompare = user?.passwordHash || DUMMY_HASH;
+    const isPasswordValid = await comparePassword(password, hashToCompare);
+
+    if (!user || !isPasswordValid) {
+      const error = new Error(GENERIC_ERROR);
       (error as any).statusCode = 401;
       throw error;
     }
 
-    if (!user.passwordHash) {
-      const error = new Error('This account uses a different login method.');
-      (error as any).statusCode = 400;
-      throw error;
-    }
-
-    const isPasswordValid = await comparePassword(password, user.passwordHash);
-
-    if (!isPasswordValid) {
-      const error = new Error('Invalid phone or password.');
-      (error as any).statusCode = 401;
+    if (!user.isActive) {
+      const error = new Error('Account is not active. Please contact support.');
+      (error as any).statusCode = 403;
       throw error;
     }
 
@@ -96,7 +90,8 @@ export async function loginWithPhonePassword(
     logger.info(`[Auth] Login successful for user: ${user.id}`);
 
     return toLegacyUser(user);
-  } catch (error) {
+  } catch (error: any) {
+    if (error.statusCode) throw error;
     logger.error('[Auth] Error during phone login:', error);
     throw error;
   }

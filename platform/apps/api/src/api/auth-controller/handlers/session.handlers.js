@@ -4,6 +4,44 @@ import * as userService from "../../../services/auth-orchestrator.service.js";
 import { jwtSecrets, cookieOptions } from "../config.js";
 import { setRefreshTokenCookie } from "../helpers.js";
 import { logger } from "../../../utils/logger.js";
+import { db } from '../../../config/drizzle.js';
+import { sessions, users } from '../../../db/schema.js';
+import { eq } from 'drizzle-orm';
+
+// Per-user refresh rate limit: 30 per hour, tracked in DB
+const MAX_REFRESH_PER_HOUR = 30;
+const REFRESH_WINDOW_MS = 60 * 60 * 1000;
+
+async function checkUserRefreshLimit(userId) {
+  try {
+    const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!user) return true;
+
+    const metadata = user.metadata || {};
+    const refreshLog = metadata.refreshLog || [];
+    const now = Date.now();
+
+    // Clean old entries
+    const recentRefreshes = refreshLog.filter(ts => now - ts < REFRESH_WINDOW_MS);
+
+    if (recentRefreshes.length >= MAX_REFRESH_PER_HOUR) {
+      logger.warn(`[Auth] User ${userId} exceeded refresh limit (${recentRefreshes.length}/${MAX_REFRESH_PER_HOUR})`);
+      return false;
+    }
+
+    // Log this refresh
+    recentRefreshes.push(now);
+    await db.update(users)
+      .set({ metadata: { ...metadata, refreshLog: recentRefreshes } })
+      .where(eq(users.id, userId));
+
+    return true;
+  } catch (error) {
+    // Don't block on rate limit check failure
+    logger.warn(`[Auth] Refresh rate limit check failed: ${error.message}`);
+    return true;
+  }
+}
 
 export const handleRefreshToken = async (req, res, next) => {
   try {
@@ -17,10 +55,19 @@ export const handleRefreshToken = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Invalid or expired refresh token." });
     }
 
-    const user = await userService.findUserByValidSession(payload.userId, payload.sid);
+    const user = await userService.findUserByValidSession(payload.userId, payload.sid, refreshToken);
 
     if (!user) {
       return res.status(401).json({ success: false, message: "Session is not valid or has been revoked." });
+    }
+
+    // Per-user rate limit: max 30 refreshes per hour
+    const withinLimit = await checkUserRefreshLimit(user.id);
+    if (!withinLimit) {
+      logger.warn(`[Auth] Refresh rate limit exceeded for user ${user.id} — revoking session`);
+      await db.delete(sessions).where(eq(sessions.id, payload.sid));
+      res.clearCookie("refreshToken", cookieOptions);
+      return res.status(429).json({ success: false, message: "Too many refresh attempts. Session revoked." });
     }
 
     const { accessToken, refreshToken: newRefreshToken } = tokenService.issueTokenPair(
@@ -28,6 +75,11 @@ export const handleRefreshToken = async (req, res, next) => {
       payload.sid,
       jwtSecrets
     );
+
+    await db
+      .update(sessions)
+      .set({ token: newRefreshToken, refreshToken: newRefreshToken })
+      .where(eq(sessions.id, payload.sid));
 
     setRefreshTokenCookie(res, newRefreshToken);
 
@@ -45,9 +97,6 @@ export const handleLogout = async (req, res) => {
       try {
         const payload = tokenService.verifyToken(refreshToken, true, jwtSecrets);
         if (payload && payload.sid) {
-          const { db } = await import('../../../config/drizzle.js');
-          const { sessions } = await import('../../../db/schema.js');
-          const { eq } = await import('drizzle-orm');
           await db.delete(sessions).where(eq(sessions.id, payload.sid));
           logger.info(`[Auth] Session ${payload.sid} invalidated on logout.`);
         }
@@ -56,10 +105,12 @@ export const handleLogout = async (req, res) => {
       }
     }
     res.clearCookie("refreshToken", cookieOptions);
+    res.clearCookie("accessToken", { ...cookieOptions, maxAge: 0 });
     res.status(200).json({ success: true, message: "Successfully logged out." });
   } catch (error) {
     logger.error('[Auth] Error during logout:', error);
-    res.clearCookie("refreshToken");
+    res.clearCookie("refreshToken", cookieOptions);
+    res.clearCookie("accessToken", { ...cookieOptions, maxAge: 0 });
     res.status(200).json({ success: true, message: "Successfully logged out." });
   }
 };

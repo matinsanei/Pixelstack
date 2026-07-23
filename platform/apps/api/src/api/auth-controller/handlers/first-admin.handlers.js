@@ -7,8 +7,18 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { JWT_ACCESS_SECRET, JWT_REFRESH_SECRET } from '../../../config/index.js';
 
+const DISABLE_FIRST_ADMIN = process.env.DISABLE_FIRST_ADMIN === 'true';
+
 export const handleCreateFirstAdmin = async (req, res, next) => {
   try {
+    // Hard disable — after initial setup, this endpoint should be permanently off
+    if (DISABLE_FIRST_ADMIN) {
+      return res.status(404).json({
+        success: false,
+        error: 'This endpoint is disabled.',
+      });
+    }
+
     const { email, password, username, fullName } = req.body;
 
     if (!email || !password) {
@@ -25,6 +35,7 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
       });
     }
 
+    // Check if ANY admin exists — this is the one-time gate
     const existingAdmin = await db
       .select({ id: users.id })
       .from(users)
@@ -32,6 +43,7 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
       .limit(1);
 
     if (existingAdmin.length > 0) {
+      logger.warn(`[FirstAdmin] BLOCKED: Admin already exists — someone tried to create a second admin`);
       return res.status(403).json({
         success: false,
         error: 'Admin user already exists. Setup is no longer available.',
@@ -83,11 +95,12 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
     const accessToken = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
     const refreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: '7d' });
 
+    const DOMAIN = process.env.DOMAIN_NAME || 'pixelstack.cloud';
     const cookieOpts = {
       httpOnly: true,
-      secure: false,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      domain: '.pixelstack.cloud',
+      domain: `.${DOMAIN}`,
       path: '/',
     };
 
@@ -104,8 +117,6 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
         firstName: newUser.firstName,
         lastName: newUser.lastName,
       },
-      accessToken,
-      refreshToken,
       recoveryToken,
     });
 

@@ -171,6 +171,14 @@ export async function checkout(req: Request, res: Response, next: NextFunction):
     if (!userId) throw new ApiError(401, 'Authentication required for checkout');
 
     const owner: CartOwner = { type: 'user', id: userId };
+
+    // Lock cart before reading to prevent concurrent checkout
+    const cartId = await getCartId(owner);
+    if (!cartId) throw new ApiError(400, 'Cart not found');
+
+    const lockResult = await db.execute(sql`SELECT id FROM carts WHERE id = ${cartId}::uuid FOR UPDATE`);
+    if (lockResult.rows.length === 0) throw new ApiError(400, 'Cart not found');
+
     const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
 
     if (items.length === 0) throw new ApiError(400, 'Cart is empty');

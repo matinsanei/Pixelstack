@@ -1,7 +1,7 @@
 import { walletRepository } from './wallet.repository.js';
 import { db } from '../../config/drizzle.js';
 import { wallets, walletTransactions } from '../../db/schema.js';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import type { CreditWalletDto, DebitWalletDto, LockBalanceDto } from './dto/wallet-transaction.dto.js';
 import type { WalletQueryDto } from './dto/wallet-query.dto.js';
@@ -55,25 +55,32 @@ export class WalletService {
   }
 
   // =============================================
-  // CREDIT
+  // CREDIT — WITH FOR UPDATE
   // =============================================
   async credit(userId: string, dto: CreditWalletDto) {
-    const wallet = await this.getOrCreateWallet(userId);
-
     return db.transaction(async (tx) => {
-      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      // Get wallet inside transaction with FOR UPDATE
+      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
 
       if (!current) {
-        throw new Error(`Wallet row not found for id ${wallet.id}`);
+        // Create wallet inside transaction
+        const [created] = await tx.insert(wallets).values({ userId, balance: '0', lockedBalance: '0' }).returning();
+        if (!created) throw new Error(`Failed to create wallet for user ${userId}`);
+        current = created;
+        logger.info(`[Wallet] Created wallet for user ${userId}`);
       }
 
-      const balanceBefore = parseFloat(current.balance ?? '0');
+      // Lock the row for atomic read-modify-write
+      const lockResult = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
+      const walletRow = (lockResult.rows[0] as any) || current;
+
+      const balanceBefore = parseFloat(walletRow.balance ?? '0');
       const newBalance = balanceBefore + dto.amount;
 
       const [txRecord] = await tx
         .insert(walletTransactions)
         .values({
-          walletId: wallet.id,
+          walletId: walletRow.id,
           type: 'credit',
           category: dto.category ?? 'deposit',
           amount: dto.amount.toString(),
@@ -94,7 +101,7 @@ export class WalletService {
           balance: newBalance.toString(),
           updatedAt: new Date(),
         })
-        .where(eq(wallets.id, wallet.id));
+        .where(eq(wallets.id, walletRow.id));
 
       logger.info(`[Wallet] Credited ${dto.amount} to user ${userId}`);
 
@@ -103,19 +110,23 @@ export class WalletService {
   }
 
   // =============================================
-  // DEBIT
+  // DEBIT — WITH FOR UPDATE + balance check inside lock
   // =============================================
   async debit(userId: string, dto: DebitWalletDto) {
-    const wallet = await this.getOrCreateWallet(userId);
-
     return db.transaction(async (tx) => {
-      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
 
       if (!current) {
-        throw new Error(`Wallet row not found for id ${wallet.id}`);
+        const err: any = new Error('Wallet not found');
+        err.statusCode = 404;
+        throw err;
       }
 
-      const balanceBefore = parseFloat(current.balance ?? '0');
+      // Lock the row
+      const lockRes = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
+      const walletRow = (lockRes.rows[0] as any) || current;
+
+      const balanceBefore = parseFloat(walletRow.balance ?? '0');
 
       if (balanceBefore < dto.amount) {
         const err: any = new Error('Insufficient balance');
@@ -128,7 +139,7 @@ export class WalletService {
       const [txRecord] = await tx
         .insert(walletTransactions)
         .values({
-          walletId: wallet.id,
+          walletId: walletRow.id,
           type: 'debit',
           category: dto.category ?? 'purchase',
           amount: dto.amount.toString(),
@@ -149,7 +160,7 @@ export class WalletService {
           balance: newBalance.toString(),
           updatedAt: new Date(),
         })
-        .where(eq(wallets.id, wallet.id));
+        .where(eq(wallets.id, walletRow.id));
 
       logger.info(`[Wallet] Debited ${dto.amount} from user ${userId}`);
 
@@ -158,21 +169,25 @@ export class WalletService {
   }
 
   // =============================================
-  // LOCK BALANCE
+  // LOCK BALANCE — WITH FOR UPDATE
   // =============================================
   async lockBalance(userId: string, dto: LockBalanceDto) {
-    const wallet = await this.getOrCreateWallet(userId);
-
     return db.transaction(async (tx) => {
-      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
 
       if (!current) {
-        throw new Error(`Wallet row not found for id ${wallet.id}`);
+        const err: any = new Error('Wallet not found');
+        err.statusCode = 404;
+        throw err;
       }
 
-      const balance = parseFloat(current.balance ?? '0');
-      const locked = parseFloat(current.lockedBalance ?? '0');
-      const available = balance - locked;
+      // Lock the row
+      const lockRes = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
+      const walletRow = (lockRes.rows[0] as any) || current;
+
+      const balance = parseFloat(walletRow.balance ?? '0');
+      const lockedBalance = parseFloat(walletRow.lockedBalance ?? '0');
+      const available = balance - lockedBalance;
 
       if (available < dto.amount) {
         const err: any = new Error('Insufficient available balance');
@@ -183,10 +198,10 @@ export class WalletService {
       const [updated] = await tx
         .update(wallets)
         .set({
-          lockedBalance: (locked + dto.amount).toString(),
+          lockedBalance: (lockedBalance + dto.amount).toString(),
           updatedAt: new Date(),
         })
-        .where(eq(wallets.id, wallet.id))
+        .where(eq(wallets.id, walletRow.id))
         .returning();
 
       if (!updated) throw new Error('Failed to lock balance');
@@ -196,28 +211,32 @@ export class WalletService {
   }
 
   // =============================================
-  // UNLOCK BALANCE
+  // UNLOCK BALANCE — WITH FOR UPDATE
   // =============================================
   async unlockBalance(userId: string, dto: LockBalanceDto) {
-    const wallet = await this.getOrCreateWallet(userId);
-
     return db.transaction(async (tx) => {
-      const [current] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
+      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
 
       if (!current) {
-        throw new Error(`Wallet row not found for id ${wallet.id}`);
+        const err: any = new Error('Wallet not found');
+        err.statusCode = 404;
+        throw err;
       }
 
-      const locked = parseFloat(current.lockedBalance ?? '0');
-      const toUnlock = Math.min(locked, dto.amount);
+      // Lock the row
+      const lockRes = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
+      const walletRow = (lockRes.rows[0] as any) || current;
+
+      const lockedBalance = parseFloat(walletRow.lockedBalance ?? '0');
+      const toUnlock = Math.min(lockedBalance, dto.amount);
 
       const [updated] = await tx
         .update(wallets)
         .set({
-          lockedBalance: (locked - toUnlock).toString(),
+          lockedBalance: (lockedBalance - toUnlock).toString(),
           updatedAt: new Date(),
         })
-        .where(eq(wallets.id, wallet.id))
+        .where(eq(wallets.id, walletRow.id))
         .returning();
 
       if (!updated) throw new Error('Failed to unlock balance');

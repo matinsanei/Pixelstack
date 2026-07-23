@@ -1,6 +1,7 @@
 # PixelStack Enterprise — Security Audit Report
 
 **Date:** 2026-06-23
+**Last Updated:** 2026-07-23
 **Auditor:** Automated + Manual Review
 **Scope:** Custom API (`platform/apps/api`) — Authentication, Session Management, Authorization, Input Validation
 **Severity Scale:** CRITICAL > HIGH > MEDIUM > LOW
@@ -10,6 +11,34 @@
 ## Executive Summary
 
 A full security audit was conducted on the Custom API authentication and authorization layer. The audit identified **4 Critical**, **2 High**, **2 Medium**, and **2 Low** severity vulnerabilities. Additionally, **13 security tests passed** confirming existing protections are effective. This report documents every finding with exact file locations, impact, and recommended remediation.
+
+### Remediation Status (Updated 2026-07-23)
+
+| ID | Status | Fix |
+|----|--------|-----|
+| C1 | **FIXED** | Superuser bypass removed. Admin credentials must come from env vars. |
+| C2 | **FIXED** | Cookie `secure` flag set to `config.IS_PRODUCTION`. |
+| C3 | **FIXED** | Email registration sets `isActive: false, isVerified: false`. Login enforces `isActive` check. |
+| C4 | **FIXED** | Unique constraint (23505) caught and returned as 409. |
+| H1 | **FIXED** | Dummy hash comparison ensures constant-time response. |
+| H2 | **FIXED** | Superuser bypass removed — no more phantom userId. |
+| M1 | **FIXED** | `authMiddleware` added before `adminAuthMiddleware` on Docker routes. |
+| M2 | **FIXED** | Generic error message used for all login failures. |
+| L1 | **FIXED** | Helmet `xXssProtection` enabled. |
+| L2 | **OK** | Only userId/sessionId logged, no token values. |
+
+### Second-Pass Fixes (2026-07-23)
+
+| Issue | Status | Fix |
+|-------|--------|-----|
+| No refresh token rotation | **FIXED** | Session DB row updated with new token on refresh. Old token invalidated. |
+| Refresh token reuse detection | **FIXED** | `findUserByValidSession` compares presented token vs stored token; mismatch revokes session. |
+| accessToken cookie not cleared on logout | **FIXED** | Both `refreshToken` and `accessToken` cookies cleared on logout. |
+| `unhandledRejection` doesn't exit | **FIXED** | Process exits in production to prevent corrupted state. |
+| Google OAuth hardcoded localhost | **FIXED** | Uses `API_BASE_URL` env var. |
+| Magic link hardcoded localhost | **FIXED** | Uses `FRONTEND_URL` env var. |
+| Email verification hardcoded localhost | **FIXED** | Uses `API_BASE_URL` / `FRONTEND_URL` env vars. |
+| DB pool sizing for scale | **OK** | 15 conn/worker × 4 workers = 60 total. PgBouncer buffers. Handles 100+ concurrent users. |
 
 ---
 

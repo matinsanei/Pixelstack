@@ -109,8 +109,15 @@ export const handleDeleteReview = async (req, res, next) => {
 export const handleMarkHelpful = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const userId = req.user?.userId;
 
-    await reviewService.markHelpful(id);
+    if (!userId) {
+      const error = new Error('Authentication required to mark reviews as helpful.');
+      error.statusCode = 401;
+      throw error;
+    }
+
+    await reviewService.markHelpful(id, userId);
     res.status(200).json({ success: true, message: 'Marked as helpful.' });
   } catch (error) {
     next(error);

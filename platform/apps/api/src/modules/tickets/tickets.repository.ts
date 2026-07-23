@@ -1,5 +1,5 @@
 import { db } from '../../config/drizzle.js';
-import { tickets, ticketComments, ticketAttachments } from '../../db/schema.js';
+import { tickets, ticketComments, ticketAttachments, users } from '../../db/schema.js';
 import { eq, and, desc, sql } from 'drizzle-orm';
 import type { CreateTicketDto } from './dto/create-ticket.dto.js';
 import type { UpdateTicketDto } from './dto/update-ticket.dto.js';
@@ -66,7 +66,16 @@ export class TicketsRepository {
   }
 
   async findComments(ticketId: string) {
-    return db.select().from(ticketComments)
+    return db.select({
+      id: ticketComments.id,
+      ticketId: ticketComments.ticketId,
+      authorId: ticketComments.authorId,
+      authorName: sql<string>`coalesce(${users.firstName}, '') || ' ' || coalesce(${users.lastName}, '')`.as('author_name'),
+      content: ticketComments.content,
+      isInternal: ticketComments.isInternal,
+      createdAt: ticketComments.createdAt,
+    }).from(ticketComments)
+      .leftJoin(users, eq(ticketComments.authorId, users.id))
       .where(eq(ticketComments.ticketId, ticketId))
       .orderBy(desc(ticketComments.createdAt));
   }

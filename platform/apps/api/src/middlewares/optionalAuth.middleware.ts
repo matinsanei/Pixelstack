@@ -40,7 +40,7 @@ export const optionalAuthMiddleware = (req: Request, res: Response, next: NextFu
       res.cookie('guestSessionId', guestId, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+        sameSite: 'lax',
         maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       });
     }

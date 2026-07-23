@@ -9,7 +9,6 @@ import {
   getSlowQueries, 
   getIndexUsage, 
   getTableStats,
-  explainQuery,
   getCacheStats,
   refreshMaterializedViews 
 } from '../controllers/query-analyzer.controller.js';
@@ -25,7 +24,6 @@ router.get('/slow-queries', getSlowQueries);
 router.get('/index-usage', getIndexUsage);
 router.get('/table-stats', getTableStats);
 router.get('/cache-stats', getCacheStats);
-router.post('/explain', explainQuery);
 
 // Materialized Views Management
 router.post('/refresh-views', refreshMaterializedViews);

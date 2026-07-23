@@ -1,8 +1,8 @@
 import { OAuth2Client } from 'google-auth-library';
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '../config/index.js';
 
-// آدرس بازگشتی باید دقیقاً با چیزی که در کنسول گوگل ثبت کردی یکی باشه
-const GOOGLE_REDIRECT_URI = 'http://localhost:3000/api/auth/google/callback';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
+const GOOGLE_REDIRECT_URI = `${API_BASE_URL}/api/auth/google/callback`;
 
 const oAuth2Client = new OAuth2Client(
   GOOGLE_CLIENT_ID,

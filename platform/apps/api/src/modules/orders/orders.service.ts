@@ -3,6 +3,7 @@ import { ordersRepository } from './orders.repository.js';
 import type { IOrder } from './interfaces/order.interface.js';
 import { db } from '../../config/drizzle.js';
 import { orders, orderItems, orderStatusHistory } from '../../db/schema.js';
+import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { randomUUID } from 'crypto';
 import { trackOrder, trackRevenue } from '../../services/metrics.service.js';
@@ -12,7 +13,7 @@ import type { OrderQueryDto } from './dto/order-query.dto.js';
 
 function generateOrderNumber(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
-  const random = randomUUID().replace(/-/g, '').substring(0, 6).toUpperCase();
+  const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
   return `ORD-${timestamp}-${random}`;
 }
 
@@ -115,20 +116,30 @@ const order = await db.transaction(async (tx) => {
   }
 
   async cancelOrder(id: string, userId: string, reason?: string) {
-    const order = await ordersRepository.findByIdAndUserId(id, userId);
-    if (!order) {
-      const err: any = new Error('Order not found');
-      err.statusCode = 404;
-      throw err;
-    }
-    if (['delivered', 'refunded'].includes(order.status ?? '')) {
-      const err: any = new Error('Cannot cancel order in current status');
-      err.statusCode = 400;
-      throw err;
-    }
-    const updated = await ordersRepository.update(id, { status: 'cancelled', cancelReason: reason });
-    await ordersRepository.addStatusHistory(id, 'cancelled', userId, reason);
-    return updated;
+    return await db.transaction(async (tx) => {
+      // Lock order row to prevent concurrent cancel
+      const lockResult = await tx.execute(
+        sql`SELECT * FROM orders WHERE id = ${id}::uuid AND user_id = ${userId}::uuid FOR UPDATE`
+      );
+      const order = lockResult.rows[0] as any;
+
+      if (!order) {
+        const err: any = new Error('Order not found');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (['delivered', 'refunded', 'cancelled'].includes(order.status ?? '')) {
+        const err: any = new Error(`Cannot cancel order in status: ${order.status}`);
+        err.statusCode = 400;
+        throw err;
+      }
+
+      await tx.execute(sql`UPDATE orders SET status = 'cancelled', cancel_reason = ${reason || null}, updated_at = NOW() WHERE id = ${id}::uuid`);
+      await tx.execute(sql`INSERT INTO order_status_history (order_id, status, changed_by, comment) VALUES (${id}::uuid, 'cancelled', ${userId}::uuid, ${reason || 'Cancelled by user'})`);
+
+      logger.info(`[Orders] Cancelled order ${id} by user ${userId}`);
+      return { ...order, status: 'cancelled' };
+    });
   }
 
   async getOrderItems(id: string, userId: string) {

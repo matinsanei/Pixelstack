@@ -32,8 +32,8 @@ export async function registerWithEmailPassword(
       .values({
         email,
         passwordHash,
-        isActive: true,
-        isVerified: true,
+        isActive: false,
+        isVerified: false,
         role: 'customer',
         metadata: {},
       })
@@ -50,7 +50,12 @@ export async function registerWithEmailPassword(
 
 
     return toLegacyUser(newUser);
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === '23505') {
+      const e = new Error('User with this email already exists.');
+      (e as any).statusCode = 409;
+      throw e;
+    }
     logger.error('[Auth] Error registering user:', error);
     throw error;
   }
@@ -99,7 +104,12 @@ export async function registerWithPhone(
     logger.info(`[Auth] User registered with phone successfully: ${newUser.id}`);
 
     return toLegacyUser(newUser);
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === '23505') {
+      const e = new Error('User with this phone number already exists.');
+      (e as any).statusCode = 409;
+      throw e;
+    }
     logger.error('[Auth] Error registering user with phone:', error);
     throw error;
   }

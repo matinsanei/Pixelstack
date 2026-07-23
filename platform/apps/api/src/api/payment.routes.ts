@@ -3,9 +3,25 @@ import { paymentService } from '../services/payment/payment.service.js';
 import { logger } from '../utils/logger.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.js';
+import { paymentCheckoutRateLimit, paymentCallbackRateLimit } from '../middleware/rate-limiter.middleware.js';
 import type { CartOwner } from '../types/cart.types.js';
 
 const router = Router();
+const FRONTEND_URL = process.env.FRONTEND_URL || 'https://pixelstack.cloud';
+
+const SAFE_ERROR_MESSAGES: Record<string, string> = {
+  'Cart is empty': 'Cart is empty',
+  'gatewaySlug is required': 'Payment method is required',
+  'orderId and gatewayId are required': 'Missing required fields',
+  'txId is required': 'Transaction ID is required',
+  'No active cart session found': 'No active cart session found',
+  'Invalid payment amount': 'Invalid payment amount',
+};
+
+function safeErrorMessage(error: any): string {
+  if (error.statusCode) return error.message;
+  return SAFE_ERROR_MESSAGES[error.message] || 'An unexpected error occurred';
+}
 
 /**
  * GET /payments/gateways — List available payment gateways
@@ -17,7 +33,7 @@ router.get('/gateways', async (req: Request, res: Response) => {
     res.json({ success: true, data: gateways });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error listing gateways:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeErrorMessage(error) });
   }
 });
 
@@ -36,7 +52,7 @@ router.post('/initiate', authMiddleware, async (req: Request, res: Response) => 
     res.json({ success: true, data: result });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error initiating payment:', error);
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ error: safeErrorMessage(error) });
   }
 });
 
@@ -73,13 +89,25 @@ router.get('/redirect/:txId', async (req: Request, res: Response) => {
  * Used by the frontend checkout page. Creates a local order from the
  * user's cart, then immediately starts the payment flow.
  */
-router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Response) => {
+router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middleware(), async (req: Request, res: Response) => {
   try {
-    const { gatewaySlug, shippingAddress, currency } = req.body as {
+    const { gatewaySlug, shippingAddress, currency, shippingCost: shippingCostRaw, clientReferenceId } = req.body as {
       gatewaySlug?: string;
       shippingAddress?: any;
       currency?: string;
+      shippingCost?: number;
+      clientReferenceId?: string;
     };
+
+    // === PRICE MANIPULATION GUARD ===
+    // Never trust client-sent prices. Clamp shippingCost immediately.
+    const shippingCost = Math.max(0, Math.min(Number(shippingCostRaw) || 0, 10_000_000));
+    // Reject non-finite values (NaN, Infinity)
+    if (!Number.isFinite(shippingCost)) {
+      res.status(400).json({ error: 'Invalid shipping cost' });
+      return;
+    }
+
     const userId = (req as any).user?.userId;
     const guestId = (req as any).guestId;
     const ownerVal = userId || guestId;
@@ -101,6 +129,17 @@ router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Respo
       ? { type: 'user', id: userId }
       : { type: 'guest', id: guestId };
 
+    // Lock cart row to prevent concurrent checkout
+    const lockResult = await db.execute(sql`
+      SELECT id FROM carts
+      WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}
+      LIMIT 1 FOR UPDATE
+    `);
+    if (lockResult.rows.length === 0) {
+      res.status(400).json({ error: 'No active cart session found' });
+      return;
+    }
+
     const enrichedItems = await cartLocalService.getCartItemsEnriched(owner) as any[];
 
     if (!enrichedItems || enrichedItems.length === 0) {
@@ -119,6 +158,15 @@ router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Respo
     `);
     const cartMeta = (cartMetaResult.rows[0] as any)?.metadata || {};
 
+    // Sanitize metadata — only allow known safe fields
+    const safeMeta: Record<string, string> = {};
+    const allowedMetaFields = ['email', 'firstName', 'lastName', 'streetAddress1', 'city', 'postalCode', 'phone'];
+    for (const field of allowedMetaFields) {
+      if (typeof cartMeta[field] === 'string') {
+        safeMeta[field] = cartMeta[field].slice(0, 500); // limit length
+      }
+    }
+
     let subtotal = 0;
     const orderItems = enrichedItems.map((item: any) => {
       const price = item.product?.price || 0;
@@ -132,20 +180,51 @@ router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Respo
       };
     });
 
-    const totalAmount = subtotal;
+    // shippingCost already clamped to >= 0 at top of handler
+    const totalAmount = Math.max(subtotal, subtotal + shippingCost);
     const timestamp = Date.now().toString(36).toUpperCase();
-    const random = randomUUID().replace(/-/g, '').substring(0, 6).toUpperCase();
+    const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
     const orderNumber = `ORD-${timestamp}-${random}`;
 
+    // Idempotency check: if clientReferenceId provided and order exists, return it
+    if (subtotal <= 0) {
+      res.status(400).json({ error: 'Cart total must be greater than zero' });
+      return;
+    }
+    if (clientReferenceId) {
+      const existingOrder = await db.execute(sql`
+        SELECT id, order_number FROM orders
+        WHERE client_reference_id = ${clientReferenceId}
+        LIMIT 1
+      `);
+      if (existingOrder.rows.length > 0) {
+        logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists, returning existing order`);
+        const existingId = String(existingOrder.rows[0]!.id);
+        const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, currency || 'IRR');
+        res.json({
+          success: true,
+          data: {
+            orderId: existingId,
+            orderNumber: String(existingOrder.rows[0]!.order_number),
+            transactionId: existingResult.transactionId,
+            redirectUrl: existingResult.redirectUrl,
+            status: existingResult.status,
+          }
+        });
+        return;
+      }
+    }
+
     const orderResult = await db.execute(sql`
-      INSERT INTO orders (user_id, order_number, currency, subtotal, total_amount, notes, shipping_address_id)
+      INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, total_amount, notes, shipping_address_id)
       VALUES (
         ${userId || null}::uuid,
         ${orderNumber},
+        ${clientReferenceId || null},
         ${currency || 'IRR'},
         ${subtotal.toString()},
         ${totalAmount.toString()},
-        ${JSON.stringify({ ...(shippingAddress || {}), email: cartMeta.email || '' })},
+        ${JSON.stringify({ ...(shippingAddress || {}), email: safeMeta.email || '' })},
         NULL
       )
       RETURNING id, order_number
@@ -153,33 +232,44 @@ router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Respo
 
     const orderId = String(orderResult.rows[0]!.id);
 
-    for (const item of orderItems) {
-      await db.execute(sql`
-        INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price)
-        VALUES (
-          ${orderId}::uuid,
-          ${item.variantId || null},
-          ${item.productName},
-          ${item.quantity},
-          ${item.unitPrice.toString()},
-          ${(item.unitPrice * item.quantity).toString()}
-        )
-      `);
-    }
+    await db.transaction(async (tx) => {
+      for (const item of orderItems) {
+        await tx.execute(sql`
+          INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price)
+          VALUES (
+            ${orderId}::uuid,
+            ${item.variantId || null},
+            ${item.productName},
+            ${item.quantity},
+            ${item.unitPrice.toString()},
+            ${(item.unitPrice * item.quantity).toString()}
+          )
+        `);
+      }
 
-    if (userId) {
-      await db.execute(sql`
-        INSERT INTO order_status_history (order_id, status, changed_by, comment)
-        VALUES (${orderId}::uuid, 'pending', ${userId}::uuid, 'Order created')
-      `);
-    } else {
-      await db.execute(sql`
-        INSERT INTO order_status_history (order_id, status, comment)
-        VALUES (${orderId}::uuid, 'pending', 'Order created (guest)')
-      `);
-    }
+      if (userId) {
+        await tx.execute(sql`
+          INSERT INTO order_status_history (order_id, status, changed_by, comment)
+          VALUES (${orderId}::uuid, 'pending', ${userId}::uuid, 'Order created')
+        `);
+      } else {
+        await tx.execute(sql`
+          INSERT INTO order_status_history (order_id, status, comment)
+          VALUES (${orderId}::uuid, 'pending', 'Order created (guest)')
+        `);
+      }
+    });
 
-    const result = await paymentService.initiatePayment(orderId, gatewaySlug, currency || 'IRR');
+    const result = await paymentService.initiatePayment(orderId, gatewaySlug, currency || 'IRR').catch(async (payErr) => {
+      // Transactional rollback: delete in reverse FK order
+      logger.error(`[PaymentCheckout] Payment initiation failed, rolling back order ${orderId}: ${payErr.message}`);
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`DELETE FROM order_status_history WHERE order_id = ${orderId}::uuid`);
+        await tx.execute(sql`DELETE FROM order_items WHERE order_id = ${orderId}::uuid`);
+        await tx.execute(sql`DELETE FROM orders WHERE id = ${orderId}::uuid`);
+      });
+      throw payErr;
+    });
 
     res.json({
       success: true,
@@ -193,7 +283,7 @@ router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Respo
     });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in checkout+pay:', error);
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ error: safeErrorMessage(error) });
   }
 });
 
@@ -201,14 +291,14 @@ router.post('/checkout', optionalAuthMiddleware, async (req: Request, res: Respo
  * GET /payments/callback/:gatewaySlug — Gateway browser redirect after payment
  * ZarinPal redirects user here with ?Authority=xxx&Status=OK (GET).
  */
-router.get('/callback/:gatewaySlug', async (req: Request, res: Response) => {
+router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), async (req: Request, res: Response) => {
   try {
     const gatewaySlug = String(req.params.gatewaySlug);
     const txId = String(req.query.txId || '');
     const callbackData = req.query as Record<string, string>;
 
     if (!txId) {
-      res.redirect('https://pixelstack.cloud/en/payment/failed?reason=missing_tx_id');
+      res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=missing_tx_id`);
       return;
     }
 
@@ -223,10 +313,15 @@ router.get('/callback/:gatewaySlug', async (req: Request, res: Response) => {
         FROM orders o
         JOIN payment_transactions t ON t.order_id = o.id
         WHERE t.id = ${txId}::uuid
+        FOR UPDATE OF o
         LIMIT 1
       `);
 
       const order = orderResult.rows[0] as any;
+
+      if (order && order.saleor_order_id) {
+        logger.warn(`[PaymentCallback] DUPLICATE CALLBACK: order ${order.id} already has Saleor order ${order.saleor_order_id} — skipping`);
+      }
 
       if (order && !order.saleor_order_id) {
         const itemsResult = await db.execute(sql`
@@ -267,12 +362,8 @@ router.get('/callback/:gatewaySlug', async (req: Request, res: Response) => {
                 await attachCustomerToCheckout(saleorResult.checkoutId, saleorEmail);
               }
             } else {
-              const guestMeta = await db.execute(sql`
-                SELECT metadata FROM carts WHERE guest_id IS NOT NULL LIMIT 1
-              `);
-              const guestData = (guestMeta.rows[0] as any)?.metadata || {};
-              if (guestData.email) {
-                saleorEmail = guestData.email;
+              if (orderData.email) {
+                saleorEmail = orderData.email;
               }
             }
 
@@ -311,16 +402,10 @@ router.get('/callback/:gatewaySlug', async (req: Request, res: Response) => {
               if (!PAYMENT_APP_TOKEN) {
                 logger.warn('[PaymentCallback] SALEOR_PAYMENT_APP_TOKEN not set, skipping Saleor order creation');
               } else {
-                const paymentExecuteGraphQL = async (query: string, variables: any) => {
-                  const fetch = (await import('node-fetch')).default;
-                  const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-                  const response = await fetch(SALEOR_API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${PAYMENT_APP_TOKEN}` },
-                    body: JSON.stringify({ query, variables }),
-                  });
-                  return response.json() as Promise<any>;
-                };
+                const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
+                const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+                const paymentExecuteGraphQL = (query: string, variables: any) =>
+                  saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
 
                 const checkoutQuery = await paymentExecuteGraphQL(`
                   query GetCheckoutTotal($id: ID!) {
@@ -351,16 +436,20 @@ router.get('/callback/:gatewaySlug', async (req: Request, res: Response) => {
                 if (tx?.id) {
                   logger.info(`[PaymentCallback] Saleor transaction injected: ${tx.id}`);
 
-                  const completeResult = await paymentExecuteGraphQL(CHECKOUT_COMPLETE_MUTATION, {
-                    checkoutId: saleorResult.checkoutId,
-                  });
-
-                  const saleorOrder = completeResult.data?.checkoutComplete?.order;
-                  if (saleorOrder) {
-                    logger.info(`[PaymentCallback] Saleor order #${saleorOrder.number} created for order ${order.id}`);
-                  } else {
+                  // Retry checkoutComplete up to 3 times
+                  let completeResult: any = null;
+                  for (let attempt = 0; attempt < 3; attempt++) {
+                    completeResult = await paymentExecuteGraphQL(CHECKOUT_COMPLETE_MUTATION, {
+                      checkoutId: saleorResult.checkoutId,
+                    });
+                    const saleorOrder = completeResult.data?.checkoutComplete?.order;
+                    if (saleorOrder) {
+                      logger.info(`[PaymentCallback] Saleor order #${saleorOrder.number} created for order ${order.id} (attempt ${attempt + 1})`);
+                      break;
+                    }
                     const errs = completeResult.data?.checkoutComplete?.errors;
-                    logger.warn(`[PaymentCallback] checkoutComplete: ${JSON.stringify(errs)}`);
+                    logger.warn(`[PaymentCallback] checkoutComplete attempt ${attempt + 1} failed: ${JSON.stringify(errs)}`);
+                    if (attempt < 2) await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
                   }
                 } else {
                   const txErrs = txResult.data?.transactionCreate?.errors;
@@ -378,20 +467,20 @@ router.get('/callback/:gatewaySlug', async (req: Request, res: Response) => {
         }
       }
 
-      res.redirect(`https://pixelstack.cloud/en/order-success?txId=${txId}`);
+      res.redirect(`${FRONTEND_URL}/en/order-success?txId=${txId}`);
     } else {
-      res.redirect(`https://pixelstack.cloud/en/payment/failed?txId=${txId}`);
+      res.redirect(`${FRONTEND_URL}/en/payment/failed?txId=${txId}`);
     }
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in callback:', error);
-    res.redirect('https://pixelstack.cloud/en/payment/failed?reason=verification_error');
+    res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=verification_error`);
   }
 });
 
 /**
  * POST /payments/callback/:gatewaySlug — Gateway callback (server-side verification)
  */
-router.post('/callback/:gatewaySlug', async (req: Request, res: Response) => {
+router.post('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), async (req: Request, res: Response) => {
   try {
     const gatewaySlug = String(req.params.gatewaySlug);
     const txId = String(req.body.txId || req.query.txId || '');
@@ -405,7 +494,7 @@ router.post('/callback/:gatewaySlug', async (req: Request, res: Response) => {
     res.json({ success: true, data: result });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in callback handler:', error);
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ error: safeErrorMessage(error) });
   }
 });
 
@@ -424,7 +513,7 @@ router.post('/webhook/:gatewaySlug', async (req: Request, res: Response) => {
     res.json({ success: true, processed: result.processed });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in webhook handler:', error);
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ error: safeErrorMessage(error) });
   }
 });
 
@@ -442,7 +531,7 @@ router.get('/status/:txId', authMiddleware, async (req: Request, res: Response) 
     res.json({ success: true, data: status });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error getting status:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: safeErrorMessage(error) });
   }
 });
 

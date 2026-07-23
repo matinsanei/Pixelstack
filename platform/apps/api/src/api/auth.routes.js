@@ -40,7 +40,7 @@ router.post('/phone/send-code', codeRequestLimiter, handleSendPhoneCode);
 
 // --- Other routes ---
 router.post('/register', handleRegister);
-router.get('/verify-email', handleVerifyEmail);
+router.post('/verify-email', handleVerifyEmail);
 router.post('/refresh', handleRefreshToken);
 router.get('/google', handleGoogleAuthRedirect);
 router.get('/google/callback', handleGoogleCallback);
@@ -56,7 +56,8 @@ router.post('/initiate', codeRequestLimiter, handleAuthenticationInitiation);
 router.post('/complete-profile', profileCompletionAuth, handleCompleteProfile);
 
 // --- First admin setup (no auth required, only works when no admin exists) ---
-router.post('/first-admin', handleCreateFirstAdmin);
+// Strict rate limit: 3 attempts per 15 minutes per IP
+router.post('/first-admin', strictLimiter, handleCreateFirstAdmin);
 
 
 

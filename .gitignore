@@ -356,3 +356,4 @@ docker-compose.yml.ssl-backup
 # Xray local proxy
 .xray/
 xray-qr.png
+private_key.pem

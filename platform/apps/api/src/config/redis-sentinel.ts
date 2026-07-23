@@ -7,52 +7,58 @@ import { Redis } from 'ioredis';
 import { logger } from '../utils/logger.js';
 
 // ✅ Sentinel Configuration
-const SENTINEL_HOSTS = (process.env.REDIS_SENTINEL_HOSTS || 'localhost:26379,localhost:26380,localhost:26381')
-  .split(',')
-  .map(host => {
-    const [hostname, portRaw] = host.trim().split(':');
+const RAW_SENTINEL_HOSTS = process.env.REDIS_SENTINEL_HOSTS;
+const USE_SENTINEL = RAW_SENTINEL_HOSTS && RAW_SENTINEL_HOSTS.trim().length > 0;
 
-    // Safe & Enterprise parsing
-    const port = portRaw ? parseInt(portRaw, 10) : 26379;
-
-    return {
-      host: hostname,
-      port: Number.isFinite(port) ? port : 26379, // Final fallback
-    };
-  });
+const SENTINEL_HOSTS = USE_SENTINEL
+  ? RAW_SENTINEL_HOSTS!.split(',').map(host => {
+      const [hostname, portRaw] = host.trim().split(':');
+      const port = portRaw ? parseInt(portRaw, 10) : 26379;
+      return { host: hostname, port: Number.isFinite(port) ? port : 26379 };
+    })
+  : [];
 
 const REDIS_MASTER_NAME = process.env.REDIS_MASTER_NAME || 'mymaster';
 const REDIS_PASSWORD = process.env.REDIS_PASSWORD || undefined;
 const REDIS_DB = parseInt(process.env.REDIS_DB || '0');
+const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
+const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 
-// ✅ Create Redis client با Sentinel support
-export const redisClient = new Redis({
-  sentinels: SENTINEL_HOSTS,
-  name: REDIS_MASTER_NAME,
-  password: REDIS_PASSWORD,
-  db: REDIS_DB,
-  
-  // Connection settings
-  connectTimeout: 10000,
-  retryStrategy: (times) => {
-    const delay = Math.min(times * 50, 2000);
-    logger.warn(`Redis connection retry attempt ${times}, delay: ${delay}ms`);
-    return delay;
-  },
-  
-  // Sentinel options
-  sentinelRetryStrategy: (times) => {
-    const delay = Math.min(times * 100, 3000);
-    logger.warn(`Sentinel retry attempt ${times}, delay: ${delay}ms`);
-    return delay;
-  },
-  
-  // Enable offline queue
-  enableOfflineQueue: true,
-  
-  // Max retry time
-  maxRetriesPerRequest: 3,
-});
+// ✅ Create Redis client — Sentinel or direct
+export const redisClient = USE_SENTINEL
+  ? new Redis({
+      sentinels: SENTINEL_HOSTS,
+      name: REDIS_MASTER_NAME,
+      password: REDIS_PASSWORD,
+      db: REDIS_DB,
+      connectTimeout: 10000,
+      retryStrategy: (times) => {
+        const delay = Math.min(times * 50, 2000);
+        logger.warn(`Redis connection retry attempt ${times}, delay: ${delay}ms`);
+        return delay;
+      },
+      sentinelRetryStrategy: (times) => {
+        const delay = Math.min(times * 100, 3000);
+        logger.warn(`Sentinel retry attempt ${times}, delay: ${delay}ms`);
+        return delay;
+      },
+      enableOfflineQueue: true,
+      maxRetriesPerRequest: 3,
+    })
+  : new Redis({
+      host: REDIS_HOST,
+      port: REDIS_PORT,
+      password: REDIS_PASSWORD,
+      db: REDIS_DB,
+      connectTimeout: 5000,
+      retryStrategy: (times) => {
+        if (times > 5) return null;
+        const delay = Math.min(times * 50, 1000);
+        return delay;
+      },
+      enableOfflineQueue: true,
+      maxRetriesPerRequest: 3,
+    });
 
 // ✅ Event Handlers
 redisClient.on('connect', () => {
@@ -84,12 +90,19 @@ redisClient.on('+sentinel', (data) => {
 });
 
 // ✅ Create separate client for Pub/Sub
-export const redisPubSubClient = new Redis({
-  sentinels: SENTINEL_HOSTS,
-  name: REDIS_MASTER_NAME,
-  password: REDIS_PASSWORD,
-  db: REDIS_DB,
-});
+export const redisPubSubClient = USE_SENTINEL
+  ? new Redis({
+      sentinels: SENTINEL_HOSTS,
+      name: REDIS_MASTER_NAME,
+      password: REDIS_PASSWORD,
+      db: REDIS_DB,
+    })
+  : new Redis({
+      host: REDIS_HOST,
+      port: REDIS_PORT,
+      password: REDIS_PASSWORD,
+      db: REDIS_DB,
+    });
 
 redisPubSubClient.on('error', (err) => {
   logger.error('❌ Redis Pub/Sub error:', err);

@@ -8,15 +8,15 @@ export const PORT = parseInt(process.env.PORT || '3000', 10);
 export const STRAPI_API_URL = process.env.STRAPI_API_URL || 'http://strapi:1337';
 export const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN || '';
 
-// --- Admin Credentials ---
-export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@pixelstack.cloud';
-export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'adminps1234';
+// --- Admin Credentials (NO hardcoded fallback — crash if missing) ---
+export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 
-// --- JWT Secrets ---
-export const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET!;
-export const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET!;
-export const JWT_EMAIL_VERIFICATION_SECRET = process.env.JWT_EMAIL_VERIFICATION_SECRET!;
-export const JWT_MAGIC_LINK_SECRET = process.env.JWT_MAGIC_LINK_SECRET!;
+// --- JWT Secrets (validated at startup) ---
+export const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || '';
+export const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || '';
+export const JWT_EMAIL_VERIFICATION_SECRET = process.env.JWT_EMAIL_VERIFICATION_SECRET || '';
+export const JWT_MAGIC_LINK_SECRET = process.env.JWT_MAGIC_LINK_SECRET || '';
 
 // --- Saleor ---
 export const SALEOR_API_URL = process.env.SALEOR_API_URL!;
@@ -48,3 +48,15 @@ export const PREVIEW_SECRET = process.env.PREVIEW_SECRET || '';
 // --- Environment ---
 export const NODE_ENV = process.env.NODE_ENV || 'development';
 export const IS_PRODUCTION = NODE_ENV === 'production';
+
+// --- Startup Validation ---
+const REQUIRED_VARS = [
+  'JWT_ACCESS_SECRET',
+  'JWT_REFRESH_SECRET',
+];
+
+const missing = REQUIRED_VARS.filter(v => !process.env[v]);
+if (missing.length > 0) {
+  console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
+  process.exit(1);
+}

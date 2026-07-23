@@ -2,6 +2,9 @@ import nodemailer from 'nodemailer';
 import { EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS, EMAIL_FROM } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 
+const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3001';
+
 const transporter = nodemailer.createTransport({
   host: EMAIL_HOST,
   port: Number(EMAIL_PORT),
@@ -13,8 +16,8 @@ const transporter = nodemailer.createTransport({
 });
 
 export const sendVerificationEmail = async (to, token) => {
-  const verificationLink = `http://localhost:3000/api/auth/verify-email?token=${token}`;
-  const appName = "Your Awesome App"; // <-- اسم اپلیکیشن خودت رو اینجا بنویس
+  const verificationLink = `${FRONTEND_URL}/auth/verify-email?token=${token}`;
+  const appName = "PixelStack";
 
   const emailHtml = `
     <!DOCTYPE html>
@@ -79,8 +82,8 @@ export const sendVerificationEmail = async (to, token) => {
  * @param {string} token - The magic link token.
  */
 export const sendMagicLinkEmail = async (to, token) => {
-  const loginLink = `http://localhost:3000/api/auth/magic-link/verify?token=${token}`;
-  const appName = "Your Awesome App"; // <-- اسم اپلیکیشن خودت
+  const loginLink = `${API_BASE_URL}/api/auth/magic-link/verify?token=${token}`;
+  const appName = "PixelStack";
 
   const emailHtml = `
     <!DOCTYPE html>

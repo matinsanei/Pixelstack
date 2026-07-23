@@ -9,6 +9,8 @@ import {
   getGoogleUserInfo,
 } from "../../../services/oauth.service.js";
 
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
+
 export const handleGoogleAuthRedirect = (req, res) => {
   const url = getGoogleAuthUrl();
   logger.info(`Redirecting to Google Auth URL: ${url}`);
@@ -21,7 +23,7 @@ export const handleGoogleCallback = async (req, res, next) => {
     const code = req.query.code;
     if (!code) {
       logger.error("Google callback: Authorization code is missing.");
-      return res.redirect("http://localhost:4029/auth?error=google-failed-no-code");
+      return res.redirect(`${FRONTEND_URL}/auth?error=google-failed-no-code`);
     }
 
     logger.info(`Google callback: Code received: ${code.substring(0, 10)}...`);
@@ -35,11 +37,11 @@ export const handleGoogleCallback = async (req, res, next) => {
     const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, null, "google");
 
     logger.info("Google callback: Refresh Token cookie set.");
-    const frontendRedirectUrl = `http://localhost:4029/auth/callback?token=${accessToken}`;
+    const frontendRedirectUrl = `${FRONTEND_URL}/auth/callback?token=${accessToken}`;
     logger.info(`Google callback: Redirecting to frontend URL: ${frontendRedirectUrl}`);
     res.redirect(frontendRedirectUrl);
   } catch (error) {
     logger.error("Error during Google callback:", error);
-    res.redirect("http://localhost:4029/auth?error=google-failed");
+    res.redirect(`${FRONTEND_URL}/auth?error=google-failed`);
   }
 };

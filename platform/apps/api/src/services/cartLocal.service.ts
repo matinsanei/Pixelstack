@@ -16,11 +16,16 @@ function ownerClause(owner: CartOwner) {
     : eq(carts.guestId, owner.id);
 }
 
-export async function getOrCreateCart(owner: CartOwner) {
-  const [cart] = await db.select().from(carts).where(ownerClause(owner)).limit(1);
+export async function getOrCreateCart(owner: CartOwner, lock = false) {
+  const query = db.select().from(carts).where(ownerClause(owner)).limit(1);
+  const [cart] = lock
+    ? await db.execute(sql`SELECT * FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${owner.id} LIMIT 1 FOR UPDATE`).then(r => r.rows) as any[]
+    : [await query.then(r => r[0])];
 
   if (cart) {
-    await db.update(carts).set({ lastActivity: new Date() }).where(eq(carts.id, cart.id));
+    if (lock) {
+      await db.update(carts).set({ lastActivity: new Date() }).where(eq(carts.id, cart.id));
+    }
     return cart;
   }
 
@@ -38,26 +43,30 @@ export async function getOrCreateCart(owner: CartOwner) {
 }
 
 export async function addItem(owner: CartOwner, variantId: string, quantity: number): Promise<SchemaCartItem[]> {
-  const cart = await getOrCreateCart(owner);
+  const strVariantId = String(variantId);
+
+  // Price lookup OUTSIDE the lock — doesn't need cart row
+  let price = 0;
+  try {
+    const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
+    const r = await saleorDb.execute(sql`SELECT min_price FROM product_productvariant WHERE id = ${numId}`);
+    price = parseFloat((r.rows[0] as any)?.min_price) || 0;
+  } catch {}
+
+  // Lock cart only for the read-modify-write
+  const cart = await getOrCreateCart(owner, true);
   const items: SchemaCartItem[] = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
 
-  const strVariantId = String(variantId);
   const idx = items.findIndex(item => String(item.variantId) === strVariantId);
 
-  let price = items[idx]?.price || 0;
-  if (!price) {
-    try {
-      const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
-      const r = await saleorDb.execute(sql`SELECT min_price FROM product_productvariant WHERE id = ${numId}`);
-      price = parseFloat((r.rows[0] as any)?.min_price) || 0;
-    } catch {}
-  }
+  // Use existing price if we couldn't fetch new one
+  const finalPrice = price || items[idx]?.price || 0;
 
   if (idx >= 0) {
     items[idx]!.quantity += quantity;
-    if (price) items[idx]!.price = price;
+    if (finalPrice) items[idx]!.price = finalPrice;
   } else {
-    items.push({ variantId: strVariantId, quantity, price, addedAt: new Date().toISOString() });
+    items.push({ variantId: strVariantId, quantity, price: finalPrice, addedAt: new Date().toISOString() });
   }
 
   await db.update(carts)
@@ -69,7 +78,7 @@ export async function addItem(owner: CartOwner, variantId: string, quantity: num
 }
 
 export async function updateItemQuantity(owner: CartOwner, variantId: string, quantity: number): Promise<SchemaCartItem[]> {
-  const cart = await getOrCreateCart(owner);
+  const cart = await getOrCreateCart(owner, true);
   const items: SchemaCartItem[] = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
 
   const strVariantId = String(variantId);
@@ -91,7 +100,7 @@ export async function updateItemQuantity(owner: CartOwner, variantId: string, qu
 }
 
 export async function removeItem(owner: CartOwner, variantId: string): Promise<SchemaCartItem[]> {
-  const cart = await getOrCreateCart(owner);
+  const cart = await getOrCreateCart(owner, true);
   const items: SchemaCartItem[] = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
   const strVariantId = String(variantId);
   const filtered = items.filter(item => String(item.variantId) !== strVariantId);
@@ -105,9 +114,10 @@ export async function removeItem(owner: CartOwner, variantId: string): Promise<S
 }
 
 export async function clearCart(owner: CartOwner): Promise<void> {
+  const cart = await getOrCreateCart(owner, true);
   await db.update(carts)
     .set({ items: [], updatedAt: new Date() })
-    .where(ownerClause(owner));
+    .where(eq(carts.id, cart.id));
 
   logger.info(`[CartLocal] Cleared cart for ${owner.type} ${owner.id}`);
 }
@@ -153,9 +163,9 @@ export async function getCartItemsEnriched(owner: CartOwner): Promise<EnrichedCa
     return items.map(item => ({
       variantId: item.variantId,
       quantity: item.quantity,
-      addedAt: item.addedAt,
-      product: (item as any).price ? { id: 0, name: 'Product', slug: '', price: (item as any).price, currency: 'USD' } : null,
-    }));
+      addedAt: item.addedAt || '',
+      product: (item as any).price ? { id: '0', name: 'Product', slug: '', price: (item as any).price, currency: 'USD' } : null,
+    })) as EnrichedCartItem[];
   }
 
   const productMap = new Map<number, any>();
@@ -169,9 +179,9 @@ export async function getCartItemsEnriched(owner: CartOwner): Promise<EnrichedCa
     return {
       variantId: item.variantId,
       quantity: item.quantity,
-      addedAt: item.addedAt,
+      addedAt: item.addedAt || '',
       product: product ? {
-        id: product.product_id,
+        id: String(product.product_id),
         name: product.product_name,
         slug: product.product_slug,
         image: product.thumbnail_url
@@ -181,26 +191,58 @@ export async function getCartItemsEnriched(owner: CartOwner): Promise<EnrichedCa
         currency: product.currency || 'USD',
       } : null,
     };
-  });
+  }) as EnrichedCartItem[];
 }
 
 /**
  * Merge guest cart into user cart after login, then delete the guest cart row.
+ * Uses transaction with FOR UPDATE to prevent race conditions.
  */
 export async function mergeGuestCartToUser(userId: string, guestId: string): Promise<number> {
-  const guestCart = await db.select().from(carts).where(eq(carts.guestId, guestId)).limit(1);
-  if (!guestCart[0] || !Array.isArray(guestCart[0].items) || guestCart[0].items.length === 0) {
-    return 0;
-  }
+  return await db.transaction(async (tx) => {
+    const guestCartResult = await tx.execute(sql`
+      SELECT * FROM carts WHERE guest_id = ${guestId} LIMIT 1 FOR UPDATE
+    `);
+    const guestCart = guestCartResult.rows[0] as any;
 
-  const guestItems = guestCart[0].items as SchemaCartItem[];
+    if (!guestCart || !Array.isArray(guestCart.items) || guestCart.items.length === 0) {
+      return 0;
+    }
 
-  for (const item of guestItems) {
-    await addItem({ type: 'user', id: userId }, item.variantId, item.quantity);
-  }
+    const guestItems = guestCart.items as SchemaCartItem[];
 
-  await db.delete(carts).where(eq(carts.guestId, guestId));
+    // Lock user cart too
+    const userCartResult = await tx.execute(sql`
+      SELECT * FROM carts WHERE user_id = ${userId} LIMIT 1 FOR UPDATE
+    `);
+    const userCart = userCartResult.rows[0] as any;
+    const userItems: SchemaCartItem[] = userCart && Array.isArray(userCart.items) ? userCart.items : [];
 
-  logger.info(`[CartLocal] Merged ${guestItems.length} guest items into user ${userId}`);
-  return guestItems.length;
+    // Merge items
+    for (const guestItem of guestItems) {
+      const existingIdx = userItems.findIndex(ui => String(ui.variantId) === String(guestItem.variantId));
+      if (existingIdx >= 0) {
+        userItems[existingIdx]!.quantity += guestItem.quantity;
+      } else {
+        userItems.push(guestItem);
+      }
+    }
+
+    if (userCart) {
+      await tx.execute(sql`
+        UPDATE carts SET items = ${JSON.stringify(userItems)}, updated_at = NOW()
+        WHERE user_id = ${userId}
+      `);
+    } else {
+      await tx.execute(sql`
+        INSERT INTO carts (user_id, items, updated_at)
+        VALUES (${userId}::uuid, ${JSON.stringify(userItems)}, NOW())
+      `);
+    }
+
+    await tx.execute(sql`DELETE FROM carts WHERE guest_id = ${guestId}`);
+
+    logger.info(`[CartLocal] Merged ${guestItems.length} guest items into user ${userId}`);
+    return guestItems.length;
+  });
 }

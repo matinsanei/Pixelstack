@@ -6,6 +6,8 @@ import { injectedServices, JWT_MAGIC_LINK_SECRET, JWT_EMAIL_VERIFICATION_SECRET 
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
 import { logger } from "../../../utils/logger.js";
 
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
+
 export const handleMagicLinkRequest = async (req, res, next) => {
   try {
     const { email, deviceId } = req.body;
@@ -66,7 +68,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
         { expiresIn: "1h" }
       );
 
-      return res.redirect(`http://localhost:4029/complete-profile?token=${completeProfileToken}`);
+      return res.redirect(`${FRONTEND_URL}/complete-profile?token=${completeProfileToken}`);
     } else {
       const user = await userService.findUserById(decoded.userId);
       if (!user || user.status !== "active") {
@@ -76,7 +78,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       const sessionInfo = getSessionInfo(req);
       const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, null, "magic-link");
 
-      return res.redirect(`http://localhost:4029/auth/callback?token=${accessToken}`);
+      return res.redirect(`${FRONTEND_URL}/auth/callback?token=${accessToken}`);
     }
   } catch (error) {
     const err = new Error("Invalid or expired magic link.");

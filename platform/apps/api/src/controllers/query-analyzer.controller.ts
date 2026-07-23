@@ -163,64 +163,6 @@ export const getTableStats = async (
 };
 
 /* ============================================================
- * POST /api/db/explain
- * ============================================================ */
-export const explainQuery = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
-  try {
-    const { query } = req.body;
-
-    if (!query) {
-      return res.status(400).json({
-        success: false,
-        error: 'Query is required',
-      });
-    }
-
-    if (!query.trim().toUpperCase().startsWith('SELECT')) {
-      return res.status(400).json({
-        success: false,
-        error: 'Only SELECT statements are allowed',
-      });
-    }
-
-    const client = await pool.connect();
-    try {
-      const explainResult = await client.query(
-        `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}`
-      );
-
-      const plan = explainResult.rows[0]['QUERY PLAN'][0];
-
-      return res.json({
-        success: true,
-        query,
-        executionTime: `${plan['Execution Time']}ms`,
-        planningTime: `${plan['Planning Time']}ms`,
-        totalTime: `${(
-          plan['Execution Time'] + plan['Planning Time']
-        ).toFixed(2)}ms`,
-        plan: plan.Plan,
-        insights: {
-          usesIndex: JSON.stringify(plan).includes('Index Scan'),
-          usesSeqScan: JSON.stringify(plan).includes('Seq Scan'),
-          bufferHits: plan['Buffers']?.['Shared Hit Blocks'] || 0,
-          bufferReads: plan['Buffers']?.['Shared Read Blocks'] || 0,
-        },
-      });
-    } finally {
-      client.release();
-    }
-  } catch (error: unknown) {
-    logger.error('Failed to explain query:', error);
-    return next(error instanceof Error ? error : new Error('Unknown error'));
-  }
-};
-
-/* ============================================================
  * GET /api/db/cache-stats
  * ============================================================ */
 export const getCacheStats = async (

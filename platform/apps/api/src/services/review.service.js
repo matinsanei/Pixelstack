@@ -137,9 +137,9 @@ export const deleteReview = async (reviewId, userId = null) => {
 };
 
 /**
- * علامت‌گذاری یک نظر به عنوان مفید
+ * علامت‌گذاری یک نظر به عنوان مفید (with dedup)
  */
-export const markHelpful = async (reviewId) => {
+export const markHelpful = async (reviewId, userId) => {
   const [existing] = await db.select().from(reviews).where(eq(reviews.id, reviewId));
   if (!existing) {
     const error = new Error('Review not found.');
@@ -147,12 +147,25 @@ export const markHelpful = async (reviewId) => {
     throw error;
   }
 
-  // افزایش شمارنده helpful (در صورت وجود ستون)
+  // Dedup: check if this user already marked this review as helpful
+  const metadata = existing.metadata || {};
+  const helpfulVoters = metadata.helpfulVoters || [];
+  if (helpfulVoters.includes(userId)) {
+    const error = new Error('You have already marked this review as helpful.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  // Record the vote and increment counter
+  helpfulVoters.push(userId);
   await db.update(reviews)
-    .set({ helpfulCount: sql`COALESCE(helpful_count, 0) + 1` })
+    .set({
+      helpfulCount: sql`COALESCE(helpful_count, 0) + 1`,
+      metadata: { ...metadata, helpfulVoters },
+    })
     .where(eq(reviews.id, reviewId));
 
-  logger.info(`Review ${reviewId} marked as helpful.`);
+  logger.info(`Review ${reviewId} marked as helpful by user ${userId}.`);
   return { message: 'Marked as helpful.' };
 };
 

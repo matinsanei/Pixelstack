@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, boolean, uuid, varchar, jsonb, inet, index, doublePrecision, integer, decimal, pgEnum } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, timestamp, boolean, uuid, varchar, jsonb, inet, index, uniqueIndex, doublePrecision, integer, decimal, pgEnum } from 'drizzle-orm/pg-core';
 void serial
 // ========================================
 // 🔐 AUTHENTICATION & USERS
@@ -202,6 +202,7 @@ export const orders = pgTable('orders', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   orderNumber: varchar('order_number', { length: 50 }).notNull().unique(),
+  clientReferenceId: varchar('client_reference_id', { length: 100 }).unique(),
   saleorOrderId: varchar('saleor_order_id', { length: 255 }),
   status: orderStatusEnum('status').default('pending'),
   paymentStatus: paymentStatusEnum('payment_status').default('unpaid'),
@@ -404,7 +405,7 @@ export const paymentTransactions = pgTable('payment_transactions', {
   orderIdIdx: index('idx_payment_transactions_order_id').on(table.orderId),
   gatewayIdIdx: index('idx_payment_transactions_gateway_id').on(table.gatewayId),
   statusIdx: index('idx_payment_transactions_status').on(table.status),
-  gatewayTxIdIdx: index('idx_payment_transactions_gateway_tx_id').on(table.gatewayTxId),
+  gatewayTxIdIdx: uniqueIndex('idx_payment_transactions_gateway_tx_id').on(table.gatewayTxId),
 }));
 
 export const paymentWebhooks = pgTable('payment_webhooks', {
@@ -419,11 +420,30 @@ export const paymentWebhooks = pgTable('payment_webhooks', {
   transactionIdIdx: index('idx_payment_webhooks_transaction_id').on(table.transactionId),
 }));
 
+// ========================================
+// FAILED RECONCILIATIONS (Dead Letter Queue)
+// ========================================
+
+export const failedReconciliations = pgTable('failed_reconciliations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }).unique(),
+  orderNumber: varchar('order_number', { length: 50 }).notNull(),
+  totalAmount: decimal('total_amount', { precision: 15, scale: 2 }),
+  errorReason: text('error_reason'),
+  retryCount: integer('retry_count').default(0),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  orderIdIdx: index('idx_failed_reconciliations_order_id').on(table.orderId),
+  createdAtIdx: index('idx_failed_reconciliations_created_at').on(table.createdAt),
+}));
+
 // TypeScript types for type safety
 export type CartItem = {
   variantId: string;
   quantity: number;
   addedAt: string;
+  price?: number;
 };
 
 export type Cart = typeof carts.$inferSelect & {

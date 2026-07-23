@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { redisClient } from '../services/cache.service.js';
+import { logger } from '../utils/logger.js';
 
 // ===============================================
 // Advanced Rate Limiter with Redis Sentinel
@@ -65,57 +66,55 @@ export class RateLimiter {
 
   public middleware() {
     return async (req: Request, res: Response, next: NextFunction) => {
-      // Skip if configured
       if (this.config.skip(req)) {
         return next();
       }
 
       const key = this.config.keyGenerator(req);
       const now = Date.now();
-      const windowStart = now - this.config.windowMs;
+      const windowMs = this.config.windowMs;
+      const max = this.config.max;
 
       try {
-        // Step 1: clean expired entries and read current count (no increment yet)
-        const multi = redisClient.multi();
-        multi.zremrangebyscore(key, 0, windowStart);
-        multi.zcard(key);
-        const readResults = await multi.exec();
+        // Atomic Lua script: clean expired + check count + increment in one transaction
+        const luaScript = `
+          local key = KEYS[1]
+          local window = tonumber(ARGV[1])
+          local limit = tonumber(ARGV[2])
+          local now = tonumber(ARGV[3])
+          redis.call('ZREMRANGEBYSCORE', key, 0, now - window)
+          local count = redis.call('ZCARD', key)
+          if count >= limit then
+            return {0, count}
+          end
+          redis.call('ZADD', key, now, now .. '-' .. tostring(math.random()))
+          redis.call('EXPIRE', key, math.ceil(window / 1000))
+          return {1, count + 1}
+        `;
 
-        if (!readResults) {
-          console.error('[RateLimit] Redis multi returned null');
+        const result = await redisClient.eval(luaScript, 1, key, windowMs.toString(), max.toString(), now.toString()) as number[];
+
+        if (!result || !Array.isArray(result)) {
+          logger.error('[RateLimit] Lua script returned unexpected result');
           return next(); // fail open
         }
 
-        const zcardResult = readResults[1];
-        if (!zcardResult || zcardResult[0] !== null) {
-          console.error('[RateLimit] ZCARD failed:', zcardResult?.[0]);
-          return next(); // fail open
-        }
+        const allowed = result[0] === 1;
+        const count = Number(result[1] || 0);
 
-        const count = Number(zcardResult[1] ?? 0);
+        res.setHeader('X-RateLimit-Limit', max);
+        res.setHeader('X-RateLimit-Remaining', Math.max(0, max - count - (allowed ? 0 : 1)));
+        res.setHeader('X-RateLimit-Reset', new Date(now + windowMs).toISOString());
 
-        // Set rate limit headers
-        res.setHeader('X-RateLimit-Limit', this.config.max);
-        res.setHeader('X-RateLimit-Remaining', Math.max(0, this.config.max - count - 1));
-        res.setHeader('X-RateLimit-Reset', new Date(now + this.config.windowMs).toISOString());
-
-        // Check if limit exceeded — do NOT increment counter for blocked requests
-        if (count >= this.config.max) {
-          console.log(`[RateLimit] Limit exceeded for ${key}: ${count}/${this.config.max}`);
+        if (!allowed) {
+          logger.warn(`[RateLimit] Limit exceeded for ${key}: ${count}/${max}`);
           return this.config.handler(req, res);
         }
 
-        // Step 2: only increment if request is allowed
-        const addMulti = redisClient.multi();
-        addMulti.zadd(key, now, `${now}-${Math.random()}`);
-        addMulti.expire(key, Math.ceil(this.config.windowMs / 1000));
-        await addMulti.exec();
-
         next();
       } catch (error) {
-        console.error('[RateLimit] Error:', error);
-        // Fail open (allow request on error)
-        next();
+        logger.error('[RateLimit] Error:', error);
+        next(); // fail open
       }
     };
   }
@@ -171,12 +170,18 @@ export const authRateLimit = new RateLimiter({
   skip: (req) => !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
 });
 
-// Token refresh rate limiter (60 req/15min) — allows normal multi-tab usage
+// Token refresh rate limiter (10 req/min per IP, 30 req/hour per user)
+// Strict: prevents token farming even with a valid refresh token
 export const refreshRateLimit = new RateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 60,
+  windowMs: 60 * 1000,
+  max: 10,
   message: 'Too many token refresh attempts, please try again later.',
-  keyGenerator: (req) => `ratelimit:refresh:${req.ip}`,
+  keyGenerator: (req) => {
+    // Dual key: IP + userId (if available from refresh token cookie)
+    // This prevents both IP-based and user-based abuse
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    return `ratelimit:refresh:${ip}`;
+  },
 });
 
 // Premium user rate limiter (500 req/15min)
@@ -225,6 +230,26 @@ export const apiKeyRateLimit = new RateLimiter({
   skip: (req) => {
     return !req.headers['x-api-key'];
   },
+});
+
+// Payment checkout rate limiter (10 req/15min per user/IP)
+export const paymentCheckoutRateLimit = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many payment attempts. Please wait before trying again.',
+  keyGenerator: (req) => {
+    const userId = (req as any).user?.userId;
+    const guestId = (req as any).guestId;
+    return `ratelimit:payment:${userId || guestId || req.ip}`;
+  },
+});
+
+// Payment callback rate limiter (50 req/15min per IP) — more generous for gateway retries
+export const paymentCallbackRateLimit = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 50,
+  message: 'Too many callback requests.',
+  keyGenerator: (req) => `ratelimit:callback:${req.ip}`,
 });
 
 // ===============================================

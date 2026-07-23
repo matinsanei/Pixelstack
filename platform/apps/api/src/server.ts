@@ -6,75 +6,132 @@ import { logger } from './utils/logger.js';
 import { db } from './config/drizzle.js';
 import { warmAllCaches } from './services/cache-warming.service.js';
 import { initializeSearchIndex } from './services/search.service.js';
+import { startReconciliationCron, stopReconciliationCron } from './services/payment/reconciliation.service.js';
 
 const WORKERS = parseInt(process.env.WORKERS || '1', 10);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const MAX_RESTARTS = 5;
+const RESTART_BACKOFF_MS = 5000;
 
 if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
-  logger.info(`🔱 Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`);
-  // Run one-time startup tasks in master — workers are HTTP-only
-  ensureSaleorViews().catch(err => logger.error('❌ Saleor DB init failed:', err));
+  logger.info(`Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`);
+
+  // Run one-time startup tasks in master
+  ensureSaleorViews().catch(err => logger.error('Saleor DB init failed:', err));
+
+  // Crash loop protection
+  const restartCounts = new Map<number, number>();
+
   for (let i = 0; i < WORKERS; i++) cluster.fork();
+
   cluster.on('exit', (worker, code, signal) => {
-    logger.warn(`⚠️ Worker ${worker.process.pid} died [${signal || code}] — restarting...`);
-    cluster.fork();
+    const count = (restartCounts.get(worker.id || 0) || 0) + 1;
+    restartCounts.set(worker.id || 0, count);
+
+    if (count > MAX_RESTARTS) {
+      logger.error(`Worker ${worker.process.pid} crashed ${MAX_RESTARTS} times — exiting master`);
+      process.exit(1);
+    }
+
+    const delay = Math.min(count * RESTART_BACKOFF_MS, 30_000);
+    logger.warn(`Worker ${worker.process.pid} died [${signal || code}] — restarting in ${delay}ms (attempt ${count}/${MAX_RESTARTS})`);
+    setTimeout(() => cluster.fork(), delay);
   });
 } else {
   process.on('uncaughtException', (err) => {
-    logger.error('🔥 UNCAUGHT EXCEPTION! Shutting down...', err);
+    logger.error('UNCAUGHT EXCEPTION! Shutting down...', err);
     process.exit(1);
+  });
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error('UNHANDLED REJECTION!', reason);
+    if (IS_PRODUCTION) process.exit(1);
   });
 
   const startServer = async () => {
     try {
-      logger.info('⏳ Starting server initialization...');
+      logger.info('Starting server initialization...');
 
-      // In single-process mode (dev / WORKERS=1) run init here.
-      // In cluster mode this already ran in the master branch above.
       if (!IS_PRODUCTION || WORKERS <= 1) {
-        ensureSaleorViews().catch(err => logger.error('❌ Saleor DB init failed:', err));
+        ensureSaleorViews().catch(err => logger.error('Saleor DB init failed:', err));
       }
 
       try {
         const now = await db.execute('SELECT NOW()');
         const ts = (now as any)?.rows?.[0]?.now || now;
-        logger.info(`✅ Connected to Postgres! Time: ${ts}`);
+        logger.info(`Connected to Postgres! Time: ${ts}`);
       } catch (err) {
-        logger.warn('⚠️ Postgres test query failed', err as any);
+        logger.warn('Postgres test query failed', err as any);
       }
 
       const app = createApp();
+
+      // In-flight request tracking for graceful shutdown
+      let inflight = 0;
+      app.use((_req, res, next) => {
+        inflight++;
+        res.on('finish', () => inflight--);
+        next();
+      });
+
       const server = http.createServer(app);
 
       server.listen(PORT, () => {
-        logger.info(`🚀 API running on port ${PORT} [${process.env.NODE_ENV}]`);
+        logger.info(`API running on port ${PORT} [${process.env.NODE_ENV}]`);
 
-        // Non-blocking background tasks
+        if (IS_PRODUCTION && WORKERS > 1) {
+          if (cluster.worker?.id === 1) {
+            startReconciliationCron();
+          }
+        } else {
+          startReconciliationCron();
+        }
+
         Promise.allSettled([
           warmAllCaches(),
           initializeSearchIndex(),
         ]).then(results => {
           results.forEach((r, i) => {
-            if (r.status === 'rejected') logger.warn(`⚠️ Startup task ${i} failed:`, r.reason);
+            if (r.status === 'rejected') logger.warn(`Startup task ${i} failed:`, r.reason);
           });
-          logger.info('🔥 Background startup tasks complete');
+          logger.info('Background startup tasks complete');
         });
       });
 
       const shutdown = (signal: string) => {
-        logger.info(`👋 ${signal} received. Closing...`);
+        logger.info(`${signal} received. Draining connections...`);
+        stopReconciliationCron();
+
+        // Stop accepting new connections
         server.close(() => {
-          logger.info('🛑 HTTP server closed.');
+          logger.info('HTTP server closed.');
           process.exit(0);
         });
-        setTimeout(() => process.exit(1), 10_000);
+
+        // Wait for in-flight requests to complete
+        const waitForDrain = () => {
+          if (inflight > 0) {
+            logger.info(`Waiting for ${inflight} in-flight request(s)...`);
+            setTimeout(waitForDrain, 500);
+          } else {
+            process.exit(0);
+          }
+        };
+
+        // Force exit after 30s
+        setTimeout(() => {
+          logger.error(`Force exit after 30s (${inflight} requests still in-flight)`);
+          process.exit(1);
+        }, 30_000);
+
+        waitForDrain();
       };
 
       process.on('SIGTERM', () => shutdown('SIGTERM'));
       process.on('SIGINT', () => shutdown('SIGINT'));
 
     } catch (err) {
-      logger.error('❌ Fatal startup error:', err);
+      logger.error('Fatal startup error:', err);
       process.exit(1);
     }
   };

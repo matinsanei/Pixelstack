@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Generate a unique transaction reference for a gateway.
@@ -12,9 +13,17 @@ export function generateTxRef(prefix = 'pxs'): string {
 /**
  * Build the callback URL for gateway redirects.
  * This is the URL the gateway redirects the user back to.
+ * Enforces HTTPS in production.
  */
 export function buildCallbackUrl(_baseUrl: string, gatewaySlug: string, txId: string): string {
-  const publicUrl = process.env.PAYMENT_CALLBACK_URL || 'https://api.pixelstack.cloud';
+  let publicUrl = process.env.PAYMENT_CALLBACK_URL || 'https://api.pixelstack.cloud';
+
+  // Enforce HTTPS in production
+  if (process.env.NODE_ENV === 'production' && publicUrl.startsWith('http://')) {
+    publicUrl = publicUrl.replace('http://', 'https://');
+    logger.warn(`[PaymentUtils] Callback URL was HTTP, forced to HTTPS: ${publicUrl}`);
+  }
+
   return `${publicUrl}/api/payments/callback/${gatewaySlug}?txId=${txId}`;
 }
 

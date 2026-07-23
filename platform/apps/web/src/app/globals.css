@@ -1,3 +1,4 @@
+@import "../styles/firefox-fixes.css";
 
 @tailwind base;
 @tailwind components;

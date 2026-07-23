@@ -18,13 +18,32 @@ const StatusSchema = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'closed']),
 });
 
+const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.pdf'];
+const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'application/pdf'];
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
 const AddAttachmentSchema = z.object({
   fileName: z.string().min(1).max(255),
-  fileUrl: z.string().url().max(500),
-  fileSize: z.number().int().positive().optional(),
+  fileUrl: z.string().url().max(500).refine(
+    (url) => !url.startsWith('file://'),
+    { message: 'file:// URLs are not allowed' }
+  ),
+  fileSize: z.number().int().positive().max(MAX_FILE_SIZE, 'File too large (max 10MB)').optional(),
   mimeType: z.string().max(100).optional(),
   commentId: z.string().uuid().optional(),
-});
+}).refine(
+  (data) => {
+    const ext = data.fileName.toLowerCase().slice(data.fileName.lastIndexOf('.'));
+    return ALLOWED_EXTENSIONS.includes(ext);
+  },
+  { message: `Only ${ALLOWED_EXTENSIONS.join(', ')} files are allowed`, path: ['fileName'] }
+).refine(
+  (data) => {
+    if (!data.mimeType) return true;
+    return ALLOWED_MIME_TYPES.includes(data.mimeType);
+  },
+  { message: `Only ${ALLOWED_MIME_TYPES.join(', ')} MIME types are allowed`, path: ['mimeType'] }
+);
 
 /* ----------------------------------------------------------
    LIST TICKETS

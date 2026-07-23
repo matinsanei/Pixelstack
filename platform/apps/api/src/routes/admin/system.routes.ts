@@ -1,12 +1,9 @@
 import express from 'express';
-import { execSync, exec as execCb } from 'child_process';
-import { promisify } from 'util';
+import { exec as execCb } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import os from 'os';
 import { logger } from '../../utils/logger.js';
 
-const execAsync = promisify(execCb);
 const router = express.Router();
 
 const PIXELSTACK_ROOT = process.env.PIXELSTACK_ROOT || '/opt/pixelstack';
@@ -53,14 +50,17 @@ router.get('/status', async (_req, res) => {
       }
     })
   );
-  res.json(results.map((r) => r.status === 'fulfilled' ? r.value : { name: 'unknown', label: 'Unknown', status: 'error', latencyMs: 0 }));
+  return res.json(results.map((r) => r.status === 'fulfilled' ? r.value : { name: 'unknown', label: 'Unknown', status: 'error', latencyMs: 0 }));
 });
 
 router.get('/resources', async (_req, res) => {
   try {
     const cpuInfo = await run("top -bn1 | grep 'Cpu(s)' | awk '{print $2}'");
     const memRaw = await run("free -m | awk '/Mem:/ {printf \"%d %d %d\", $2, $3, $7}'");
-    const [memTotal, memUsed, memAvail] = memRaw.split(' ').map(Number);
+    const memParts = memRaw.split(' ').map(Number);
+    const memTotal = memParts[0] || 0;
+    const memUsed = memParts[1] || 0;
+    const memAvail = memParts[2] || 0;
     const diskRaw = await run("df -h / | awk 'NR==2 {print $2, $3, $4, $5}'");
     const [diskTotal, diskUsed, diskAvail, diskPercent] = diskRaw.split(' ');
 
@@ -70,14 +70,14 @@ router.get('/resources', async (_req, res) => {
       return { name, cpu, mem };
     });
 
-    res.json({
+    return res.json({
       cpu: { percent: parseFloat(cpuInfo) || 0 },
       memory: { totalMB: memTotal, usedMB: memUsed, availableMB: memAvail, percent: Math.round((memUsed / memTotal) * 100) },
-      disk: { total: diskTotal, used: diskUsed, available: diskAvail, percent: parseInt(diskPercent) || 0 },
+      disk: { total: diskTotal, used: diskUsed, available: diskAvail, percent: parseInt(diskPercent || '0') || 0 },
       containers,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -86,9 +86,9 @@ router.post('/restart/:service', async (req, res) => {
   try {
     await run(`docker compose -f ${PIXELSTACK_ROOT}/docker-compose.yml restart ${service}`, { timeout: 60000 });
     logger.info(`[Admin] Service restarted: ${service}`);
-    res.json({ success: true, message: `${service} restarted` });
+    return res.json({ success: true, message: `${service} restarted` });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -128,9 +128,9 @@ router.get('/backups', async (_req, res) => {
       };
     });
 
-    res.json(backups);
+    return res.json(backups);
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -195,7 +195,7 @@ router.post('/backups', async (_req, res) => {
       },
     ];
 
-    const settled = await Promise.allSettled(backups.map(async (b) => {
+    await Promise.allSettled(backups.map(async (b) => {
       try {
         await b.fn();
         results[b.name] = 'success';
@@ -209,10 +209,10 @@ router.post('/backups', async (_req, res) => {
     cleanupOldBackups();
 
     logger.info(`[Admin] Backup created: ${timestamp}`);
-    res.json({ id: timestamp, results, targetDir });
+    return res.json({ id: timestamp, results, targetDir });
   } catch (error: any) {
     logger.error('[Admin] Backup failed:', error.message);
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -226,8 +226,6 @@ router.post('/backups/:id/restore', async (req, res) => {
 
   try {
     const PG_USER = process.env.POSTGRES_USER || 'pixelstack';
-    const PG_PASS = process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025';
-    const SALEOR_PASS = process.env.SALEOR_DB_PASSWORD || 'strongSaleorPassword123';
     const pgContainer = 'postgres-primary';
     const saleorContainer = 'saleor-db';
     const minioContainer = 'minio-1';
@@ -275,10 +273,10 @@ router.post('/backups/:id/restore', async (req, res) => {
     }
 
     logger.info(`[Admin] Backup restored: ${id}`);
-    res.json({ success: true, message: `Restored from ${id}` });
+    return res.json({ success: true, message: `Restored from ${id}` });
   } catch (error: any) {
     logger.error(`[Admin] Restore failed for ${id}:`, error.message);
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -290,7 +288,7 @@ router.delete('/backups/:id', async (req, res) => {
   }
   fs.rmSync(backupDir, { recursive: true, force: true });
   logger.info(`[Admin] Backup deleted: ${id}`);
-  res.json({ success: true });
+  return res.json({ success: true });
 });
 
 function cleanupOldBackups() {
@@ -332,7 +330,7 @@ router.get('/db/status', async (_req, res) => {
       "psql -U pixelstack -d pixelstack_db -t -c \"SELECT pg_size_pretty(pg_database_size('pixelstack_db'));\""
     );
 
-    res.json({
+    return res.json({
       host: 'postgres-primary',
       port: 5432,
       database: 'pixelstack_db',
@@ -341,7 +339,7 @@ router.get('/db/status', async (_req, res) => {
       version: await dockerExec('postgres-primary', 'postgres --version'),
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -355,33 +353,9 @@ router.get('/db/tables', async (req, res) => {
       const [name, size] = line.split('|').map((s) => s.trim());
       return { name, size };
     });
-    res.json({ database: db, tables });
+    return res.json({ database: db, tables });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-router.post('/db/query', async (req, res) => {
-  const { query, database } = req.body;
-  if (!query) return res.status(400).json({ error: 'Query is required' });
-
-  const upperQuery = query.trim().toUpperCase();
-  const forbidden = ['DROP', 'DELETE', 'TRUNCATE', 'ALTER', 'CREATE', 'INSERT', 'UPDATE', 'GRANT', 'REVOKE'];
-  const isWrite = forbidden.some((kw) => upperQuery.startsWith(kw) || upperQuery.includes(` ${kw} `));
-
-  if (isWrite && !req.body.confirmWrite) {
-    return res.status(403).json({ error: 'Write operation requires confirmWrite=true', needsConfirmation: true });
-  }
-
-  try {
-    const db = database || 'pixelstack_db';
-    const escapedQuery = query.replace(/'/g, "'\\''");
-    const result = await dockerExec('postgres-primary',
-      `psql -U pixelstack -d ${db} -t -A -c '${escapedQuery}'`
-    );
-    res.json({ result, database: db });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -390,9 +364,9 @@ router.get('/db/connections', async (_req, res) => {
     const result = await dockerExec('postgres-primary',
       "psql -U pixelstack -d pixelstack_db -c \"SELECT pid, usename, application_name, client_addr, state, query_start, now() - query_start as duration, left(query, 80) as query FROM pg_stat_activity WHERE datname='pixelstack_db' ORDER BY query_start DESC NULLS LAST;\""
     );
-    res.json({ connections: result });
+    return res.json({ connections: result });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -414,7 +388,7 @@ router.get('/redis/status', async (_req, res) => {
       ? Math.round((parseInt(parsed.keyspace_hits) / (parseInt(parsed.keyspace_hits) + parseInt(parsed.keyspace_misses))) * 100)
       : 0;
 
-    res.json({
+    return res.json({
       version: parsed.redis_version,
       memory: parsed.used_memory_human,
       clients: parsed.connected_clients,
@@ -423,28 +397,41 @@ router.get('/redis/status', async (_req, res) => {
       keys: parsed.db0 || '0 keys',
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
 router.post('/redis/flush', async (req, res) => {
-  const { pattern } = req.body;
+  const { pattern, confirm } = req.body;
+
+  // Require explicit confirmation for any flush operation
+  if (!confirm) {
+    return res.status(400).json({
+      error: 'You must send { confirm: true } to flush Redis.',
+      hint: pattern ? `This will delete all keys matching "${pattern}"` : 'This will FLUSHALL — all cache and sessions will be lost',
+    });
+  }
+
   try {
     if (pattern && pattern !== '*') {
       const keys = await dockerExec('redis-master', `redis-cli keys "${pattern}"`);
       if (keys) {
         const count = keys.split('\n').filter(Boolean).length;
         await dockerExec('redis-master', `redis-cli DEL ${keys.split('\n').filter(Boolean).join(' ')}`);
-        res.json({ success: true, deleted: count, pattern });
+        const adminId = (req as any).user?.userId || 'unknown';
+        logger.warn(`[Admin] Redis pattern flush: ${pattern} (${count} keys) by admin ${adminId}`);
+        return res.json({ success: true, deleted: count, pattern });
       } else {
-        res.json({ success: true, deleted: 0, pattern });
+        return res.json({ success: true, deleted: 0, pattern });
       }
     } else {
+      const adminId = (req as any).user?.userId || 'unknown';
+      logger.warn(`[Admin] Redis FLUSHALL by admin ${adminId} — all cache and sessions wiped`);
       await dockerExec('redis-master', 'redis-cli FLUSHALL');
-      res.json({ success: true, message: 'All cache flushed', pattern: '*' });
+      return res.json({ success: true, message: 'All cache flushed', pattern: '*' });
     }
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -459,9 +446,9 @@ router.get('/workers', async (_req, res) => {
       const [pid, cpu, mem, vsz, time, cmd] = line.split(' ');
       return { pid, cpu: `${cpu}%`, mem: `${mem}%`, memKB: vsz, uptime: time, command: cmd };
     });
-    res.json({ count: workers.length, workers });
+    return res.json({ count: workers.length, workers });
   } catch (error: any) {
-    res.json({ count: 0, workers: [], error: error.message });
+    return res.json({ count: 0, workers: [], error: error.message });
   }
 });
 
@@ -473,9 +460,9 @@ router.post('/workers/scale', async (req, res) => {
   try {
     await run(`docker compose -f ${PIXELSTACK_ROOT}/docker-compose.yml up -d --scale custom-api=${count}`, { timeout: 120000 });
     logger.info(`[Admin] Workers scaled to ${count}`);
-    res.json({ success: true, count });
+    return res.json({ success: true, count });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -488,9 +475,9 @@ router.get('/logs/:service', async (req, res) => {
   const lines = parseInt(req.query.lines as string) || 100;
   try {
     const result = await run(`docker logs --tail ${lines} --timestamps ${service} 2>&1`);
-    res.json({ service, logs: result.split('\n') });
+    return res.json({ service, logs: result.split('\n') });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -498,20 +485,47 @@ router.get('/logs/:service', async (req, res) => {
 // CHAOS / FAILOVER
 // =========================================================================
 
+const BLOCKED_SERVICES = [
+  'postgres-primary', 'postgres-replica-1', 'postgres-replica-2',
+  'redis-master', 'redis-sentinel-1', 'redis-sentinel-2', 'redis-sentinel-3',
+  'custom-api', 'traefik', 'minio-1', 'minio-2',
+];
+
 router.post('/chaos/kill/:service', async (req, res) => {
   const { service } = req.params;
+  const { confirm } = req.body;
+
+  // Block critical infrastructure services — never kill these
+  if (BLOCKED_SERVICES.includes(service)) {
+    logger.warn(`[Chaos] BLOCKED attempt to kill critical service: ${service} by admin ${(req as any).user?.userId}`);
+    return res.status(403).json({
+      error: `Killing "${service}" is not allowed — it is a critical infrastructure service.`,
+      blockedServices: BLOCKED_SERVICES,
+    });
+  }
+
+  // Require confirmation for any kill
+  if (!confirm) {
+    return res.status(400).json({
+      error: 'You must send { confirm: true } to kill a service.',
+      service,
+      hint: 'This will stop the container. Auto-restart in 30s.',
+    });
+  }
+
   try {
     await run(`docker kill ${service}`);
-    logger.warn(`[Chaos] Service killed: ${service}`);
+    const adminId = (req as any).user?.userId || 'unknown';
+    logger.warn(`[Chaos] Service killed: ${service} by admin ${adminId}`);
     // Auto-restart after 30s
     setTimeout(() => {
       run(`docker start ${service}`).then(() => {
         logger.info(`[Chaos] Service auto-restarted: ${service}`);
       }).catch(() => {});
     }, 30000);
-    res.json({ success: true, message: `${service} killed. Auto-restart in 30s.`, autoRestartAt: new Date(Date.now() + 30000).toISOString() });
+    return res.json({ success: true, message: `${service} killed. Auto-restart in 30s.`, autoRestartAt: new Date(Date.now() + 30000).toISOString() });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -519,9 +533,9 @@ router.post('/redis/failover', async (_req, res) => {
   try {
     await dockerExec('redis-master', 'redis-cli sentinel failover mymaster');
     logger.warn('[Chaos] Redis Sentinel failover triggered');
-    res.json({ success: true, message: 'Redis Sentinel failover triggered' });
+    return res.json({ success: true, message: 'Redis Sentinel failover triggered' });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 
@@ -537,7 +551,7 @@ export function logAdminAction(action: string, user: string, details: string) {
 }
 
 router.get('/audit-log', (_req, res) => {
-  res.json(auditLog.slice(0, 100));
+  return res.json(auditLog.slice(0, 100));
 });
 
 // =========================================================================
@@ -592,7 +606,7 @@ router.get('/integrations', async (_req, res) => {
     }
   }));
 
-  res.json(results.map((r) => r.status === 'fulfilled' ? r.value : { name: 'unknown', status: 'error' }));
+  return res.json(results.map((r) => r.status === 'fulfilled' ? r.value : { name: 'unknown', status: 'error' }));
 });
 
 export default router;

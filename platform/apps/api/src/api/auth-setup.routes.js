@@ -102,7 +102,7 @@ router.post('/', async (req, res) => {
 
     const cookieOpts = {
       httpOnly: true,
-      secure: false,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       domain: '.pixelstack.cloud',
       path: '/',

@@ -69,6 +69,13 @@ function LoginForm() {
         return;
       }
 
+      // Set session cookie on frontend domain for SSR
+      await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken: token }),
+      });
+
       await login(token);
       const redirect = searchParams.get('redirect') || '/dashboard';
       router.replace(redirect);
