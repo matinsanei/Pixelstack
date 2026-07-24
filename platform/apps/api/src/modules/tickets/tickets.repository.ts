@@ -77,7 +77,7 @@ export class TicketsRepository {
     }).from(ticketComments)
       .leftJoin(users, eq(ticketComments.authorId, users.id))
       .where(eq(ticketComments.ticketId, ticketId))
-      .orderBy(desc(ticketComments.createdAt));
+      .orderBy(ticketComments.createdAt);
   }
 
   async addAttachment(data: typeof ticketAttachments.$inferInsert) {

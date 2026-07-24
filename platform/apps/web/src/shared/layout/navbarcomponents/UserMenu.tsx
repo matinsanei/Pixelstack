@@ -40,7 +40,7 @@ const UserMenu: React.FC<UserMenuProps> = memo(
           <li key={item.title + idx} role="menuitem">
             <button
               onClick={() => handleMenuItemClick(item)}
-              className="flex items-center gap-3 w-full px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-gray-700 hover:text-blue-800 dark:hover:text-blue-400 transition-colors"
+              className="flex items-center gap-3 w-full px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700/80 transition-colors"
             >
               <Icon name={item.icon} size={18} />
               <span>{item.title}</span>
@@ -53,12 +53,18 @@ const UserMenu: React.FC<UserMenuProps> = memo(
     if (!menuOpen) return null;
 
     return (
-      <ul
-        className="absolute right-30 top-full mt-2 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50 animate-fade-in"
-        role="menu"
-      >
-        {menuList}
-      </ul>
+      <>
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setMenuOpen(false)}
+        />
+        <ul
+          className="absolute right-0 top-full mt-2 w-52 bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50"
+          role="menu"
+        >
+          {menuList}
+        </ul>
+      </>
     );
   }
 );

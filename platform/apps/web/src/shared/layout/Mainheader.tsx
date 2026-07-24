@@ -183,10 +183,10 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
 
   const menuItems: MenuItem[] = useMemo(() => [
     { title: t('dashboard.title'), path: "/dashboard", icon: "LayoutDashboard" },
-    { title: t('dashboard.orders.title'), path: "/orders", icon: "ShoppingBag" },
-    { title: t('dashboard.addresses.title'), path: "/addresses", icon: "MapPin" },
-    { title: t('common.profile'), path: "/profile", icon: "User" },
-    { title: t('common.settings'), path: "/settings", icon: "Settings" },
+    { title: t('dashboard.orders.title'), path: "/dashboard?tab=orders", icon: "ShoppingBag" },
+    // { title: t('dashboard.addresses.title'), path: "/addresses", icon: "MapPin" },
+    // { title: t('common.profile'), path: "/profile", icon: "User" },
+    // { title: t('common.settings'), path: "/settings", icon: "Settings" },
     {
       title: t('common.logout'),
       action: async () => { try { await logout(); } catch (error) { console.error("Logout error:", error); } },

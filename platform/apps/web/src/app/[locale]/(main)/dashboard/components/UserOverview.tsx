@@ -38,132 +38,114 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
     "New User";
 
   return (
-    <section className="space-y-6 opacity-0 animate-fade-in">
+    <section className="space-y-5">
       {/* User Profile Header */}
-      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-4 sm:p-6 transition-colors duration-300">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-            <div className="relative group shrink-0">
-              {profile?.avatarUrl ? (
-                <Image
-                  src={profile.avatarUrl}
-                  alt="User avatar"
-                  width={96}
-                  height={96}
-                  className="w-16 h-16 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-gray-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300 ring-1 ring-purple-500/30"
-                />
-              ) : (
-                <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center border-2 border-gray-200 dark:border-white/10 group-hover:scale-105 transition-transform duration-300 ring-1 ring-purple-500/30">
-                  <Icon name="User" className="w-8 h-8 sm:w-12 sm:h-12 text-white" />
-                </div>
-              )}
-              <button
-                onClick={() => toast.success(t('featureUnderDev'))}
-                className="absolute bottom-0 right-0 p-1.5 bg-white dark:bg-[#101015] border border-gray-300 dark:border-purple-500/50 rounded-xl hover:bg-purple-500 hover:text-white transition-all duration-200 text-purple-600 dark:text-purple-400 hover:scale-110 shadow-md"
-              >
-                <Icon name="Edit" className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-1 tracking-tight truncate">
-                {displayName}
-              </h2>
-
-              <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                {profile?.role || user?.roles?.[0] || "User"}
-              </p>
-
-              <div className="flex items-center gap-2 mt-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 rounded-full text-xs font-medium border border-purple-200 dark:border-purple-500/20">
-                  <span className="w-1.5 h-1.5 bg-purple-500 rounded-full animate-pulse"></span>
-                  {profile?.isVerified ? "Verified Account" : "Active"}
-                </span>
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-5 sm:p-6 transition-colors duration-300">
+        <div className="flex items-center gap-4 sm:gap-5">
+          <div className="relative shrink-0">
+            {profile?.avatarUrl ? (
+              <Image
+                src={profile.avatarUrl}
+                alt="User avatar"
+                width={96}
+                height={96}
+                className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl object-cover border border-gray-200 dark:border-white/10"
+              />
+            ) : (
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center border border-gray-200 dark:border-white/10">
+                <Icon name="User" className="w-7 h-7 sm:w-10 sm:h-10 text-gray-400 dark:text-gray-500" />
               </div>
+            )}
+            <button
+              onClick={() => toast.success(t('featureUnderDev'))}
+              className="absolute -bottom-1 -right-1 p-1.5 bg-white dark:bg-[#101015] border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-gray-400 dark:text-gray-500"
+            >
+              <Icon name="Edit" className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white truncate">
+              {displayName}
+            </h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 truncate mt-0.5">
+              {profile?.role || user?.roles?.[0] || "User"}
+            </p>
+            <div className="flex items-center gap-1.5 mt-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 rounded-full text-xs font-medium">
+                <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                {profile?.isVerified ? "Verified" : "Active"}
+              </span>
             </div>
           </div>
         </div>
       </div>
 
       {/* Account Information */}
-      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl overflow-hidden transition-colors duration-300">
-        <div className="px-4 sm:px-6 py-4 border-b border-gray-200 dark:border-white/5">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl overflow-hidden transition-colors duration-300">
+        <div className="px-5 py-4 border-b border-gray-100 dark:border-white/5">
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">
             Account Information
           </h3>
         </div>
 
-        <div className="divide-y divide-gray-200 dark:divide-white/5">
-          <div className="px-4 sm:px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center shrink-0">
-                <Icon name="User" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-sm text-gray-500 dark:text-gray-400">Username</p>
-                <p className="text-base font-medium text-gray-900 dark:text-white truncate">
-                  {profile?.username || user?.firstName || profile?.email?.split("@")[0] || "Not set"}
-                </p>
-              </div>
+        <div className="divide-y divide-gray-100 dark:divide-white/5">
+          <div className="px-5 py-3.5 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+              <Icon name="User" className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-gray-400 dark:text-gray-500">Username</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                {profile?.username || user?.firstName || profile?.email?.split("@")[0] || "Not set"}
+              </p>
             </div>
           </div>
 
-          <div className="px-4 sm:px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center shrink-0">
-                <Icon name="Calendar" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-sm text-gray-500 dark:text-gray-400">Member Since</p>
-                <p className="text-base font-medium text-gray-900 dark:text-white truncate">
-                  {profile?.createdAt
-                    ? new Date(profile.createdAt).toLocaleDateString("en-US", { month: 'long', day: 'numeric', year: 'numeric' })
-                    : "Unknown"}
-                </p>
-              </div>
+          <div className="px-5 py-3.5 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+              <Icon name="Calendar" className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-gray-400 dark:text-gray-500">Member Since</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                {profile?.createdAt
+                  ? new Date(profile.createdAt).toLocaleDateString("en-US", { month: 'long', day: 'numeric', year: 'numeric' })
+                  : "Unknown"}
+              </p>
             </div>
           </div>
 
-          <div className="px-4 sm:px-6 py-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-default">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-[#2a2a30] flex items-center justify-center shrink-0">
-                <Icon name="Award" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-sm text-gray-500 dark:text-gray-400">Role</p>
-                <p className="text-base font-medium text-gray-900 dark:text-white capitalize truncate">
-                  {profile?.role || user?.roles?.[0] || "User"}
-                </p>
-              </div>
+          <div className="px-5 py-3.5 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+              <Icon name="Award" className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-gray-400 dark:text-gray-500">Role</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-white capitalize truncate">
+                {profile?.role || user?.roles?.[0] || "User"}
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Quick User Statistics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-5 hover:scale-[1.02] transition-transform duration-300 cursor-default">
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Orders</p>
-          <p className="text-2xl font-extrabold text-gray-900 dark:text-white">0</p>
-        </div>
-
-        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-5 hover:scale-[1.02] transition-transform duration-300 cursor-default">
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Support Tickets</p>
-          <p className="text-2xl font-extrabold text-gray-900 dark:text-white">0</p>
-        </div>
-
-        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-5 hover:scale-[1.02] transition-transform duration-300 cursor-default">
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Wallet Balance</p>
-          <p className="text-2xl font-extrabold text-purple-600 dark:text-purple-400">$0</p>
-        </div>
-
-        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-5 hover:scale-[1.02] transition-transform duration-300 cursor-default">
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Saved Addresses</p>
-          <p className="text-2xl font-extrabold text-gray-900 dark:text-white">0</p>
-        </div>
+      {/* Quick Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          { label: "Orders", value: "0" },
+          { label: "Tickets", value: "0" },
+          { label: "Wallet", value: "$0" },
+          { label: "Addresses", value: "0" },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-4 transition-colors duration-300"
+          >
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">{stat.label}</p>
+            <p className="text-xl font-bold text-gray-900 dark:text-white">{stat.value}</p>
+          </div>
+        ))}
       </div>
     </section>
   );

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Image from "next/image";
 import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
@@ -16,6 +17,8 @@ interface OrderItem {
   unitPrice: number;
   totalPrice: number;
   sku: string;
+  imageUrl?: string;
+  metadata?: Record<string, unknown>;
 }
 
 interface OrderDetail {
@@ -135,45 +138,45 @@ export default function OrderDetailPage() {
     <div className="min-h-screen bg-[#101015] py-8 px-4">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          <button onClick={() => router.back()} className="p-2 rounded-xl bg-[#1c1c22] border border-white/5 hover:bg-[#2a2a30] transition-colors">
+        <div className="flex items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <button onClick={() => router.back()} className="p-2 rounded-xl bg-[#1c1c22] border border-white/5 hover:bg-[#2a2a30] transition-colors flex-shrink-0">
             <Icon name="ArrowLeft" className="w-5 h-5 text-gray-400" />
           </button>
-          <div>
-            <h1 className="text-2xl font-bold text-white">{order.orderNumber}</h1>
-            <p className="text-gray-500 text-sm">Placed on {new Date(order.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold text-white truncate">{order.orderNumber}</h1>
+            <p className="text-gray-500 text-xs sm:text-sm truncate">Placed on {new Date(order.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
           </div>
         </div>
 
         {/* Status Bar */}
-        <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-6 mb-6">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6 mb-4 sm:mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className="text-lg font-semibold text-white">Order Status</h2>
-            <div className="flex gap-3">
-              <span className={`px-3 py-1.5 rounded-xl text-sm font-medium ${orderStatus}`}>
+            <div className="flex gap-2 sm:gap-3">
+              <span className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs sm:text-sm font-medium ${orderStatus}`}>
                 {order.status}
               </span>
-              <span className={`px-3 py-1.5 rounded-xl text-sm font-medium ${payStatus}`}>
+              <span className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs sm:text-sm font-medium ${payStatus}`}>
                 {order.paymentStatus}
               </span>
             </div>
           </div>
 
           {/* Timeline */}
-          <div className="flex items-center gap-2 mt-4 overflow-x-auto pb-2">
+          <div className="flex items-start gap-1 sm:gap-2 mt-4 overflow-x-auto pb-2 -mx-1 px-1">
             {timelineSteps.map((step, idx) => {
               const isActive = idx <= currentStepIdx;
               const isCurrent = idx === currentStepIdx;
               return (
                 <React.Fragment key={step.key}>
-                  <div className={`flex flex-col items-center min-w-[80px] ${isActive ? 'text-purple-400' : 'text-gray-600'}`}>
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 transition-all ${isCurrent ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/30' : isActive ? 'bg-purple-900/50 text-purple-400' : 'bg-[#2a2a30] text-gray-600'}`}>
-                      <Icon name={step.icon} className="w-5 h-5" />
+                  <div className={`flex flex-col items-center min-w-[60px] sm:min-w-[80px] ${isActive ? 'text-purple-400' : 'text-gray-600'}`}>
+                    <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center mb-1.5 sm:mb-2 transition-all ${isCurrent ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/30' : isActive ? 'bg-purple-900/50 text-purple-400' : 'bg-[#2a2a30] text-gray-600'}`}>
+                      <Icon name={step.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
-                    <span className="text-xs text-center">{step.label}</span>
+                    <span className="text-[10px] sm:text-xs text-center leading-tight">{step.label}</span>
                   </div>
                   {idx < timelineSteps.length - 1 && (
-                    <div className={`flex-1 h-0.5 min-w-[20px] rounded-full ${idx < currentStepIdx ? 'bg-purple-600' : 'bg-[#2a2a30]'}`} />
+                    <div className={`flex-1 h-0.5 min-w-[12px] sm:min-w-[20px] rounded-full mt-4 sm:mt-5 ${idx < currentStepIdx ? 'bg-purple-600' : 'bg-[#2a2a30]'}`} />
                   )}
                 </React.Fragment>
               );
@@ -181,28 +184,49 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {/* Order Items */}
-          <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-6">
-            <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-              <Icon name="Package" className="w-5 h-5 text-purple-400" />
+          <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6">
+            <h2 className="text-base sm:text-lg font-semibold text-white mb-3 sm:mb-4 flex items-center gap-2">
+              <Icon name="Package" className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
               Items
             </h2>
             {order.items && order.items.length > 0 ? (
-              <div className="space-y-3">
-                {order.items.map((item, idx) => (
-                  <div key={item.id || idx} className="flex items-center justify-between p-3 bg-[#2a2a30] rounded-xl">
-                    <div className="flex-1">
-                      <p className="text-white font-medium">{item.productName || 'Product'}</p>
-                      {item.variantName && <p className="text-gray-500 text-xs">{item.variantName}</p>}
-                      {item.sku && <p className="text-gray-600 text-xs">SKU: {item.sku}</p>}
+              <div className="space-y-2 sm:space-y-3">
+                {order.items.map((item, idx) => {
+                  const itemImage = item.imageUrl
+                    || (typeof item.metadata === 'object' && item.metadata !== null
+                      ? (item.metadata as Record<string, unknown>).imageUrl as string | undefined
+                      : undefined);
+                  return (
+                    <div key={item.id || idx} className="flex items-center gap-3 p-2.5 sm:p-3 bg-[#2a2a30] rounded-xl">
+                      {itemImage ? (
+                        <div className="relative w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 bg-white/5 rounded-lg overflow-hidden">
+                          <Image
+                            src={itemImage}
+                            alt={item.productName || 'Product'}
+                            fill
+                            className="object-contain p-0.5"
+                            sizes="48px"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 bg-purple-900/30 rounded-lg flex items-center justify-center">
+                          <Icon name="Package" className="w-5 h-5 text-purple-400" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-white font-medium text-sm truncate">{item.productName || 'Product'}</p>
+                        {item.variantName && <p className="text-gray-500 text-xs truncate">{item.variantName}</p>}
+                        <p className="text-gray-500 text-xs">x{item.quantity}</p>
+                      </div>
+                      <div className="text-right flex-shrink-0">
+                        <p className="text-white font-medium text-sm">{order.currency} {item.unitPrice?.toLocaleString()}</p>
+                        <p className="text-purple-400 text-xs font-semibold">{order.currency} {item.totalPrice?.toLocaleString()}</p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-white font-medium">{item.quantity} × {order.currency} {item.unitPrice?.toLocaleString()}</p>
-                      <p className="text-purple-400 text-sm font-semibold">{order.currency} {item.totalPrice?.toLocaleString()}</p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="text-gray-500 text-center py-4">No item details available</p>
@@ -210,17 +234,17 @@ export default function OrderDetailPage() {
           </div>
 
           {/* Shipping & Payment */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Shipping Address */}
             {shipping.firstName && (
-              <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-6">
-                <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                  <Icon name="MapPin" className="w-5 h-5 text-purple-400" />
+              <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6">
+                <h2 className="text-base sm:text-lg font-semibold text-white mb-3 sm:mb-4 flex items-center gap-2">
+                  <Icon name="MapPin" className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
                   Shipping Address
                 </h2>
-                <div className="space-y-2 text-sm">
+                <div className="space-y-1.5 sm:space-y-2 text-sm">
                   <p className="text-white font-medium">{shipping.firstName} {shipping.lastName}</p>
-                  <p className="text-gray-400">{shipping.streetAddress1}</p>
+                  <p className="text-gray-400 break-words">{shipping.streetAddress1}</p>
                   <p className="text-gray-400">{shipping.city}, {shipping.postalCode}</p>
                   <p className="text-gray-400">{shipping.country}</p>
                   {shipping.phone && <p className="text-gray-400 flex items-center gap-2"><Icon name="Phone" className="w-3 h-3" />{shipping.phone}</p>}
@@ -229,9 +253,9 @@ export default function OrderDetailPage() {
             )}
 
             {/* Order Summary */}
-            <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-6">
-              <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                <Icon name="Receipt" className="w-5 h-5 text-purple-400" />
+            <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6">
+              <h2 className="text-base sm:text-lg font-semibold text-white mb-3 sm:mb-4 flex items-center gap-2">
+                <Icon name="Receipt" className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
                 Order Summary
               </h2>
               <div className="space-y-3 text-sm">

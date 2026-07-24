@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useMemo, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { Toaster, toast } from "react-hot-toast";
 import { useAuth } from "@/core/providers/AuthContext";
 import api from "@/services/api";
@@ -33,14 +34,17 @@ interface DashboardClientProps {
 }
 
 export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData }) => {
-  const [activeTab, setActiveTab] = useState("overview");
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const initialTab = searchParams.get("tab") || "overview";
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [dashboardData, setDashboardData] = useState<DashboardData>(initialData);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number>(1024);
   const [isMounted, setIsMounted] = useState(false);
   const [isRefetching, setIsRefetching] = useState(false);
 
-  const { updateUser, accessToken } = useAuth();
+  const { updateUser, accessToken, logout } = useAuth();
 
   // ─── Mount ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -50,6 +54,24 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  const handleTabChange = useCallback(
+    (tabId: string) => {
+      setActiveTab(tabId);
+      setIsMobileMenuOpen(false);
+      router.replace(`/dashboard?tab=${tabId}`, { scroll: false });
+    },
+    [router]
+  );
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await logout();
+      router.push("/");
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
+  }, [logout, router]);
 
   // ─── Body scroll lock for mobile menu ───────────────────────────────────
   useEffect(() => {
@@ -165,11 +187,11 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         <div className="flex items-center justify-between h-16 px-4">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 bg-purple-600 rounded-xl shadow-lg hover:bg-purple-500 transition-colors active:scale-95"
+            className="p-2 bg-gray-100 dark:bg-gray-800 rounded-xl active:scale-95 transition-transform"
           >
-            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-white" />
+            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-gray-700 dark:text-gray-300" />
           </button>
-          <h1 className="text-lg font-bold text-purple-600 dark:text-purple-400">My Dashboard</h1>
+          <h1 className="text-lg font-semibold text-gray-800 dark:text-gray-200">My Dashboard</h1>
           <div className="w-9" />
         </div>
       </div>
@@ -179,85 +201,80 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         <div className="flex flex-col lg:flex-row gap-4 md:gap-6">
 
           {/* ─── Overlay ───────────────────────────────────────────────────── */}
-          {isMobileMenuOpen && isMobile && (
-            <div
-              className="fixed inset-0 z-[109] bg-black/60 transition-opacity duration-300"
-              onClick={handleOverlayClick}
-            />
-          )}
+          <div
+            className={`fixed inset-0 z-[109] bg-black/40 transition-opacity duration-300 ease-in-out lg:hidden ${isMobileMenuOpen && isMounted ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"}`}
+            onClick={handleOverlayClick}
+          />
 
           {/* ─── Sidebar ───────────────────────────────────────────────────── */}
-          {((isMobileMenuOpen && isMounted) || !isMobile) && (
-            <aside
-              className={`
-                ${isMobile
-                  ? `fixed top-0 right-0 z-[111] w-72 h-full overflow-y-auto border-l border-gray-200 dark:border-gray-800 shadow-2xl transition-transform duration-300 ease-in-out will-change-transform bg-white dark:bg-[#101015] ${
-                      isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
-                    }`
-                  : "hidden md:block w-72 sticky top-24 h-fit"
-                }
-                rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-purple-500/10 border border-gray-200 dark:border-gray-800 p-5
-              `}
-              style={{
-                pointerEvents: (isMobileMenuOpen && isMounted) || !isMobile ? "auto" : "none",
-                overscrollBehavior: "contain",
-              }}
-            >
-              {isMobileMenuOpen && isMobile && (
-                <button
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="absolute top-4 left-4 p-2 text-gray-500 dark:text-gray-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                >
-                  <Icon name="X" className="w-6 h-6" />
-                </button>
-              )}
+          <aside
+            className={`
+              ${isMobile
+                ? `fixed top-0 right-0 z-[111] w-72 h-full overflow-y-auto border-l border-gray-200 dark:border-gray-800 shadow-2xl transition-transform duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform bg-white dark:bg-[#101015] ${
+                    isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
+                  }`
+                : "hidden md:block w-72 sticky top-24 h-fit"
+              }
+              rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-purple-500/10 border border-gray-200 dark:border-gray-800 p-5
+            `}
+            style={{
+              pointerEvents: !isMobile || isMobileMenuOpen ? "auto" : "none",
+              overscrollBehavior: "contain",
+            }}
+          >
+            {isMobile && (
+              <button
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="absolute top-4 left-4 p-2 text-gray-400 dark:text-gray-500 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              >
+                <Icon name="X" className="w-5 h-5" />
+              </button>
+            )}
 
-              <ul className="space-y-1.5 mt-14 md:mt-0">
-                {tabs.map((tab) => (
-                  <li key={tab.id}>
-                    <button
+            <ul className="space-y-1 mt-12 md:mt-0">
+              {tabs.map((tab) => (
+                <li key={tab.id}>
+                  <button
+                    className={`
+                      w-full flex items-center gap-3 py-2.5 px-3.5 rounded-xl transition-colors duration-150 font-medium group
+                      ${activeTab === tab.id
+                        ? "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white"
+                        : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-900 dark:hover:text-white"
+                      }
+                    `}
+                    onClick={() => handleTabChange(tab.id)}
+                  >
+                    <Icon
+                      name={tab.icon as any}
                       className={`
-                        w-full flex items-center gap-3 text-right py-3 px-4 rounded-xl transition-colors duration-200 font-medium group
+                        w-[18px] h-[18px] flex-shrink-0
                         ${activeTab === tab.id
-                          ? "bg-purple-600 text-white shadow-lg shadow-purple-500/30 dark:shadow-purple-500/20"
-                          : "text-gray-700 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white"
+                          ? "text-gray-900 dark:text-white"
+                          : "text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300"
                         }
                       `}
-                      onClick={() => {
-                        setActiveTab(tab.id);
-                        setIsMobileMenuOpen(false);
-                      }}
-                    >
-                      <div className={`
-                        p-2 rounded-lg transition-colors
-                        ${activeTab === tab.id
-                          ? "bg-white/20"
-                          : "bg-gray-100 dark:bg-gray-800 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"
-                        }
-                      `}>
-                        <Icon
-                          name={tab.icon as any}
-                          className={`
-                            w-4 h-4
-                            ${activeTab === tab.id
-                              ? "text-white"
-                              : "text-gray-600 dark:text-gray-500 group-hover:text-purple-600 dark:group-hover:text-purple-400"
-                            }
-                          `}
-                        />
-                      </div>
-                      <span className="flex-1 truncate">{tab.label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </aside>
-          )}
+                    />
+                    <span className="flex-1 text-sm truncate">{tab.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 py-2.5 px-3.5 rounded-xl text-gray-500 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-700 dark:hover:text-gray-300 transition-colors font-medium"
+              >
+                <Icon name="LogOut" className="w-[18px] h-[18px] flex-shrink-0" />
+                <span className="text-sm">Logout</span>
+              </button>
+            </div>
+          </aside>
 
           {/* ─── Main Content ─────────────────────────────────────────────── */}
           <main className="flex-1 min-w-0">
             {ActiveComponent && (
-              <div key={activeTab} className="w-full animate-fadeIn">
+              <div key={activeTab} className="w-full">
                 <ActiveComponent {...componentProps} />
               </div>
             )}

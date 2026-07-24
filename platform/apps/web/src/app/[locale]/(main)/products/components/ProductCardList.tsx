@@ -95,15 +95,15 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
   return (
     <Link
       href={`/product/${product.slug || ""}`}
-      className="group flex w-full bg-white rounded-2xl border border-gray-100 dark:border-white/[0.04] overflow-hidden cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.1)] dark:bg-[#16161a] dark:hover:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.5)]"
+      className="group flex w-full bg-white rounded-xl border border-gray-100 dark:border-white/[0.04] overflow-hidden cursor-pointer transition-colors duration-200 hover:border-gray-200 dark:hover:border-white/10 dark:bg-[#16161a]"
       aria-label={`View details of ${product.name}`}
     >
-      <div className="relative w-1/3 sm:w-1/4 md:w-1/5 flex-shrink-0 aspect-square bg-gray-50 dark:bg-[#1a1a1f] overflow-hidden">
+      <div className="relative w-[130px] sm:w-[160px] md:w-[180px] flex-shrink-0 aspect-[4/5] bg-gray-50 dark:bg-[#1a1a1f] overflow-hidden">
         <SmartImage
           src={imageUrl}
           alt={product.name}
-          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-          sizes="(max-width: 640px) 33vw, 25vw"
+          className="w-full h-full object-cover"
+          sizes="(max-width: 640px) 120px, 160px"
         />
 
         <div className="absolute top-2 left-2 flex flex-col gap-1 z-10">
@@ -129,9 +129,9 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
         )}
       </div>
 
-      <div className="flex flex-col flex-grow p-4 sm:p-5 justify-between min-w-0">
+      <div className="flex flex-col flex-grow p-4 sm:p-5 justify-between min-w-0 border-l border-gray-100 dark:border-white/[0.06]">
         <div className="flex-grow">
-          <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-50 line-clamp-2 leading-snug mb-1.5 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors">
+          <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-gray-50 line-clamp-2 leading-snug mb-1.5">
             {product.name}
           </h3>
 
