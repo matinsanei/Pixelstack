@@ -53,14 +53,10 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   const messages = await getMessages();
-  const session = await import("@/lib/auth").then((m) => m.getServerSession());
 
-  const initialSession = session
-    ? {
-        user: session.user,
-        accessToken: session.accessToken,
-      }
-    : null;
+  // Session is loaded client-side via AuthProvider — no server-side HTTP call needed here.
+  // This eliminates ~1000 parallel API calls under load.
+  const initialSession = null;
 
   const direction = locale === "fa" ? "rtl" : "ltr";
   const theme = "light";

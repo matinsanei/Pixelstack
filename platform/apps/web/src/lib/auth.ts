@@ -14,13 +14,13 @@ export interface ServerSession {
 
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 
-const REQUEST_TIMEOUT = 3000;
-const MAX_RETRIES = 1;
+const REQUEST_TIMEOUT = 1500;
+const MAX_RETRIES = 0;
 
 // Short-lived cache to avoid calling /api/auth/refresh on every server render
-// during the same request cycle. TTL 10 seconds.
+// during the same request cycle. TTL 60 seconds for auth pages.
 const sessionCache = new Map<string, { session: ServerSession | null; ts: number }>();
-const CACHE_TTL_MS = 10_000;
+const CACHE_TTL_MS = 60_000;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));

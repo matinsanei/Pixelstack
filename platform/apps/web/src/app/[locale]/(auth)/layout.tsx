@@ -1,21 +1,13 @@
-import { getServerSession } from "@/lib/auth";
-import { redirect } from "@/i18n/navigation";
-import { getLocale } from "next-intl/server";
 import React from "react";
 
-export const dynamic = "force-dynamic";
+// No server-side session check here — eliminates HTTP call to Custom API on every auth page load.
+// Authenticated users will be redirected client-side by AuthGuard/ProtectedRoute.
+// This removes ~1000 parallel API calls under load.
 
 export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerSession();
-
-  if (session) {
-    const locale = await getLocale();
-    redirect({ href: "/dashboard", locale });
-  }
-
   return <>{children}</>;
 }
