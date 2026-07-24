@@ -311,11 +311,11 @@
       "passwordsMismatch": "رمزهای عبور مطابقت ندارند",
       "fullNameRequired": "نام کامل الزامی است.",
       "usernameRequired": "نام کاربری الزامی است.",
-      "passwordMinLength": "رمز عبور باید حداقل 8 کاراکتر باشد.",
-      "authBg": "پسزمینه احراز هویت"
+      "passwordMinLength": "رمز عبور باید حداقل 8 کاراکتر باشد."
     },
     "authPage": {
       "title": "خوش آمدید",
+      "authBg": "پسزمینه احراز هویت",
       "emailPhonePlaceholder": "ایمیل یا شماره تلفن خود را وارد کنید",
       "enterEmailPhone": "لطفاً ایمیل یا شماره تلفن خود را وارد کنید.",
       "errorOccurred": "خطایی رخ داد. لطفاً دوباره تلاش کنید.",

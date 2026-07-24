@@ -10,6 +10,8 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 
+export const revalidate = 120;
+
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
@@ -23,7 +25,7 @@ async function fetchLayout(slug: string): Promise<any[] | null> {
 
   try {
     const response = await fetch(url, {
-      cache: "no-store",
+      next: { revalidate: 120 },
       headers: { Accept: "application/json" },
     });
 

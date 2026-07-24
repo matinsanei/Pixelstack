@@ -88,4 +88,4 @@ COPY --from=builder --chown=nextjs:nodejs /app/platform/apps/web/public ./apps/w
 USER nextjs
 EXPOSE 3000
 
-CMD ["pm2-runtime", "start", "apps/web/server.js", "-i", "1", "--name", "nextjs"]
+CMD ["sh", "-c", "pm2-runtime start apps/web/server.js -i ${PM2_INSTANCES:-1} --name nextjs"]

@@ -311,11 +311,11 @@
       "passwordsMismatch": "Passwords do not match",
       "fullNameRequired": "Full name is required.",
       "usernameRequired": "Username is required.",
-      "passwordMinLength": "Password must be at least 8 characters.",
-      "authBg": "Authentication background"
+      "passwordMinLength": "Password must be at least 8 characters."
     },
     "authPage": {
       "title": "Welcome",
+      "authBg": "Authentication background",
       "emailPhonePlaceholder": "Enter your email or phone",
       "enterEmailPhone": "Please enter your email or phone number.",
       "errorOccurred": "An error occurred. Please try again.",

@@ -8,11 +8,8 @@ import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 import { FiAlertTriangle, FiRefreshCw } from "react-icons/fi";
 
-// Dynamic rendering: every request fetches fresh data from API.
-// API has its own multi-tier Redis cache (L1 in-memory + L2 Redis),
-// so there's no performance loss. This ensures cache purge works
-// correctly across all Node.js cluster workers (ISR was per-worker).
-export const dynamic = 'force-dynamic';
+// ISR: cache for 60s, revalidate in background on next request
+export const revalidate = 60;
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
@@ -59,7 +56,8 @@ async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
     const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
-      cache: "no-store",
+      cache: "force-cache",
+      next: { revalidate: 60 },
     });
     if (!response.ok) {
       throw new Error(

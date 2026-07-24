@@ -933,7 +933,7 @@ services:
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
       - PAYMENT_CALLBACK_URL=https://api.pixelstack.cloud
       - SALEOR_PAYMENT_APP_TOKEN=9mLuIfVPStUl4QkpM7S3U3Se1djneq
-      - LOG_LEVEL=debug
+      - LOG_LEVEL=error
       # ✅ OpenTelemetry (disabled)
       - OTEL_SERVICE_NAME=custom-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=
@@ -1048,7 +1048,8 @@ services:
       - HOST=0.0.0.0
       # Performance Optimization
       - UV_THREADPOOL_SIZE=32
-      - NODE_OPTIONS=--max-old-space-size=2048
+      - NODE_OPTIONS=--max-old-space-size=4096
+      - PM2_INSTANCES=4
 
       # ================== Client Side Settings ==================
       # Addresses that the user's browser sees and requests.

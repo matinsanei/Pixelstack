@@ -6,11 +6,13 @@ import { CartProvider } from "@/core/providers/CartContext";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
+import SplashScreen from "@/shared/system/SplashScreen";
 import { inter } from "../fonts";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
+import { getServerSession } from "@/lib/auth";
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -54,9 +56,13 @@ export default async function LocaleLayout({
 
   const messages = await getMessages();
 
-  // Session is loaded client-side via AuthProvider — no server-side HTTP call needed here.
-  // This eliminates ~1000 parallel API calls under load.
-  const initialSession = null;
+  // Read session cookie → validate token → pass user to AuthProvider on SSR.
+  // getServerSession has its own in-memory cache (60s TTL) so this won't
+  // fire an API call on every render under ISR.
+  const serverSession = await getServerSession();
+  const initialSession = serverSession
+    ? { user: serverSession.user, accessToken: serverSession.accessToken }
+    : null;
 
   const direction = locale === "fa" ? "rtl" : "ltr";
   const theme = "light";
@@ -90,6 +96,7 @@ export default async function LocaleLayout({
           }}
         />
         <CacheBuster />
+        <SplashScreen />
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
             <AuthProvider initialSession={initialSession}>

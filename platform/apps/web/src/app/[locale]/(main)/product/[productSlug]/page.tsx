@@ -15,8 +15,8 @@ import { logger } from "@/lib/logger";
 // NEXT.JS PERFORMANCE CONFIGURATION
 // ============================================================================
 
-// Force dynamic rendering to avoid static/dynamic conflicts (headers issue)
-export const dynamic = 'force-dynamic';
+// ISR: cache product pages for 5 minutes (products change less frequently)
+export const revalidate = 300;
 
 // ============================================================================
 // API BASE URL (server/client aware)
@@ -91,7 +91,7 @@ export default async function ProductDetailPage({
   } else {
     try {
       const layoutUrl = `${API_BASE_URL}/api/layout/product/${productSlug}`;
-      const res = await fetch(layoutUrl, { cache: 'no-store' });
+      const res = await fetch(layoutUrl, { next: { revalidate: 300 } });
       if (res.ok) {
         const baseLayout = await res.json();
         additionalBlocks = await enrichLayoutWithArtemisCode(baseLayout);

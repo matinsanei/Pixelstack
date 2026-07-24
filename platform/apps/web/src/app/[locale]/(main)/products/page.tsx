@@ -25,7 +25,7 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
  * ============================================================================
  */
 
-export const revalidate = 0;
+export const revalidate = 60;
 
 /**
  * Smart SSR/Client detection for selecting the correct API endpoint.
@@ -47,7 +47,7 @@ async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
     const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
-      cache: "no-store",
+      next: { revalidate: 60 },
     });
     logger.log("Response status:", response.status);
     if (!response.ok) {

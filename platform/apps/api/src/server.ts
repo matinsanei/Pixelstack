@@ -8,6 +8,17 @@ import { warmAllCaches } from './services/cache-warming.service.js';
 import { initializeSearchIndex } from './services/search.service.js';
 import { startReconciliationCron, stopReconciliationCron } from './services/payment/reconciliation.service.js';
 
+// Suppress console.log/info/warn/debug when LOG_LEVEL=error
+const _LOG_LEVEL = process.env.LOG_LEVEL || 'info';
+if (_LOG_LEVEL === 'error') {
+  const noop = () => {};
+  console.log = noop;
+  console.info = noop;
+  console.warn = noop;
+  console.debug = noop;
+  // Keep console.error intact
+}
+
 const WORKERS = parseInt(process.env.WORKERS || '1', 10);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const MAX_RESTARTS = 5;
