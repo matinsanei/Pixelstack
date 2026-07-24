@@ -501,7 +501,7 @@ router.post('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asy
 /**
  * POST /payments/webhook/:gatewaySlug — Webhook from gateway
  */
-router.post('/webhook/:gatewaySlug', async (req: Request, res: Response) => {
+router.post('/webhook/:gatewaySlug', paymentCallbackRateLimit.middleware(), async (req: Request, res: Response) => {
   try {
     const gatewaySlug = String(req.params.gatewaySlug);
 

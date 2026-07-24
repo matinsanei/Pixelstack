@@ -1,5 +1,6 @@
 // src/services/codeManager.js
 import redisClient from '../config/redis.js';
+import { randomInt } from 'crypto';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -7,9 +8,9 @@ import { logger } from '../utils/logger.js';
  * @returns {Promise<string>} کد ۶ رقمی تولید شده.
  */
 export const storeCode = async (identifier) => {
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const code = randomInt(100000, 999999).toString();
   await redisClient.set(`code:${identifier}`, code, 'EX', 900); // ۱۵ دقیقه انقضا
-  logger.info(`Stored verification code for ${identifier}: ${code}`);
+  logger.info(`Stored verification code for ${identifier}`);
   return code;
 };
 

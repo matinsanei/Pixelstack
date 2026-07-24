@@ -37,7 +37,7 @@ export const paymentService = {
     return gateways;
   },
 
-  async initiatePayment(orderId: string, gatewaySlug: string, currency = 'USD'): Promise<{
+  async initiatePayment(orderId: string, gatewaySlug: string, currency?: string): Promise<{
     transactionId: string;
     redirectUrl?: string;
     clientSecret?: string;
@@ -49,19 +49,37 @@ export const paymentService = {
     }
 
     const orderResult = await db.execute(sql`
-      SELECT id, total_amount, order_number FROM orders WHERE id = ${orderId}
+      SELECT id, total_amount, order_number, currency FROM orders WHERE id = ${orderId}
     `);
 
     if (orderResult.rows.length === 0) {
       throw new Error(`Order not found: ${orderId}`);
     }
 
+    // Idempotency: check if there's already a pending transaction for this order
+    const existingTx = await db.execute(sql`
+      SELECT id, status, redirect_url FROM payment_transactions
+      WHERE order_id = ${orderId} AND gateway_id = ${gateway.dbId} AND status IN ('pending', 'processing')
+      ORDER BY created_at DESC LIMIT 1
+    `);
+
+    if (existingTx.rows.length > 0) {
+      const existing = existingTx.rows[0]!;
+      logger.info(`[PaymentService] Idempotent: returning existing transaction ${existing.id} for order ${orderId}`);
+      return {
+        transactionId: String(existing.id),
+        redirectUrl: existing.redirect_url as string || undefined,
+        status: String(existing.status),
+      };
+    }
+
     const order = orderResult.rows[0]!;
     const amount = Number(order.total_amount);
+    const effectiveCurrency = currency || String(order.currency || 'IRR');
 
     const txResult = await db.execute(sql`
       INSERT INTO payment_transactions (order_id, gateway_id, amount, currency, status)
-      VALUES (${orderId}, ${gateway.dbId}, ${amount}, ${currency}, 'pending')
+      VALUES (${orderId}, ${gateway.dbId}, ${amount}, ${effectiveCurrency}, 'pending')
       RETURNING id
     `);
 
@@ -74,7 +92,7 @@ export const paymentService = {
       {
         orderId,
         amount,
-        currency,
+        currency: effectiveCurrency,
         description: `Order ${order.order_number}`,
         callbackUrl,
         returnUrl,
@@ -110,73 +128,80 @@ export const paymentService = {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
     }
 
-    const txResult = await db.execute(sql`
-      SELECT t.id, t.order_id, t.gateway_tx_id, t.status
-      FROM payment_transactions t
-      WHERE t.id = ${txId}
-      FOR UPDATE
-    `);
-
-    if (txResult.rows.length === 0) {
-      throw new Error(`Transaction not found: ${txId}`);
-    }
-
-    const tx = txResult.rows[0]!;
-
-    if (tx.status === 'success' || tx.status === 'failed') {
-      logger.warn(`[PaymentService] DUPLICATE CALLBACK detected: txId=${txId} already ${tx.status} — returning cached result`);
-      return { status: tx.status as PaymentStatus, orderId: String(tx.order_id) };
-    }
-
-    const verifyResult = await gateway.adapter.verifyTransaction(
-      {
-        gatewayTxId: String(tx.gateway_tx_id),
-        callbackData,
-      },
-      gateway.config
-    );
-
-    await db.execute(sql`
-      UPDATE payment_transactions
-      SET status = ${verifyResult.status},
-          paid_at = ${verifyResult.status === 'success' ? new Date().toISOString() : null},
-          gateway_response = ${JSON.stringify(verifyResult.raw || {})}
-      WHERE id = ${txId}
-    `);
-
-    if (verifyResult.status === 'success') {
-      const txData = await db.execute(sql`
-        SELECT amount FROM payment_transactions WHERE id = ${txId}
+    // Phase 1: Lock + claim inside transaction
+    const txData = await db.transaction(async (tx) => {
+      const txResult = await tx.execute(sql`
+        SELECT t.id, t.order_id, t.gateway_tx_id, t.status
+        FROM payment_transactions t
+        WHERE t.id = ${txId}
+        FOR UPDATE
       `);
-      const dbAmount = Number(txData.rows[0]?.amount || 0);
-      const gatewayAmount = verifyResult.amount || dbAmount;
 
-      // FINAL AMOUNT CHECK: gateway-reported amount must match DB amount
-      if (Math.abs(gatewayAmount - dbAmount) > 0.01) {
-        logger.error(`[PaymentService] AMOUNT MISMATCH: DB=${dbAmount}, gateway=${gatewayAmount} — marking as failed`);
-        await db.execute(sql`
-          UPDATE payment_transactions SET status = 'failed', gateway_response = ${JSON.stringify({ reason: 'amount_mismatch', db: dbAmount, gateway: gatewayAmount })}
-          WHERE id = ${txId}
-        `);
-        return { status: 'failed', orderId: String(tx.order_id) };
+      if (txResult.rows.length === 0) {
+        throw new Error(`Transaction not found: ${txId}`);
       }
 
-      await db.execute(sql`
-        UPDATE orders
-        SET payment_status = 'paid',
-            paid_amount = ${dbAmount}
-        WHERE id = ${tx.order_id}
-      `);
+      const row = txResult.rows[0]!;
+
+      if (row.status === 'success' || row.status === 'failed') {
+        return { alreadyProcessed: true, status: row.status as PaymentStatus, orderId: String(row.order_id), gatewayTxId: String(row.gateway_tx_id) };
+      }
+
+      await tx.execute(sql`UPDATE payment_transactions SET status = 'processing' WHERE id = ${txId}`);
+      return { alreadyProcessed: false, status: 'processing' as PaymentStatus, orderId: String(row.order_id), gatewayTxId: String(row.gateway_tx_id) };
+    });
+
+    if (txData.alreadyProcessed) {
+      return { status: txData.status, orderId: txData.orderId };
     }
 
-    await db.execute(sql`
-      INSERT INTO payment_webhooks (gateway_id, transaction_id, event, payload)
-      VALUES (${gateway.dbId}, ${txId}, ${'payment.' + verifyResult.status}, ${JSON.stringify(callbackData)})
-    `);
+    // Phase 2: External verification (outside transaction — may fail)
+    let verifyResult;
+    try {
+      verifyResult = await gateway.adapter.verifyTransaction(
+        { gatewayTxId: txData.gatewayTxId, callbackData },
+        gateway.config
+      );
+    } catch (verifyErr: any) {
+      // Revert stuck 'processing' status to 'failed'
+      logger.error(`[PaymentService] Gateway verify failed for ${txId}: ${verifyErr.message}`);
+      await db.execute(sql`UPDATE payment_transactions SET status = 'failed' WHERE id = ${txId}`);
+      return { status: 'failed', orderId: txData.orderId };
+    }
 
-    logger.info(`[PaymentService] Callback processed: ${txId} → ${verifyResult.status}`);
+    // Phase 3: Finalize status inside transaction
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        UPDATE payment_transactions
+        SET status = ${verifyResult.status},
+            paid_at = ${verifyResult.status === 'success' ? new Date().toISOString() : null},
+            gateway_response = ${JSON.stringify(verifyResult.raw || {})}
+        WHERE id = ${txId}
+      `);
 
-    return { status: verifyResult.status, orderId: String(tx.order_id) };
+      if (verifyResult.status === 'success') {
+        const txAmountResult = await tx.execute(sql`SELECT amount FROM payment_transactions WHERE id = ${txId}`);
+        const dbAmount = Number(txAmountResult.rows[0]?.amount || 0);
+        const gatewayAmount = verifyResult.amount || dbAmount;
+
+        if (Math.abs(gatewayAmount - dbAmount) > 0.01) {
+          logger.error(`[PaymentService] AMOUNT MISMATCH: DB=${dbAmount}, gateway=${gatewayAmount}`);
+          await tx.execute(sql`UPDATE payment_transactions SET status = 'failed', gateway_response = ${JSON.stringify({ reason: 'amount_mismatch', db: dbAmount, gateway: gatewayAmount })} WHERE id = ${txId}`);
+          return;
+        }
+
+        await tx.execute(sql`UPDATE orders SET payment_status = 'paid', paid_amount = ${dbAmount} WHERE id = ${txData.orderId}`);
+      }
+
+      await tx.execute(sql`
+        INSERT INTO payment_webhooks (gateway_id, transaction_id, event, payload)
+        VALUES (${gateway.dbId}, ${txId}, ${'payment.' + verifyResult.status}, ${JSON.stringify(callbackData)})
+      `);
+    });
+
+    const finalStatus = verifyResult.status === 'success' ? 'success' : 'failed';
+    logger.info(`[PaymentService] Callback processed: ${txId} → ${finalStatus}`);
+    return { status: finalStatus, orderId: txData.orderId };
   },
 
   async handleWebhook(gatewaySlug: string, _headers: Record<string, string>, body: any): Promise<{ processed: boolean }> {
@@ -223,42 +248,41 @@ export const paymentService = {
   },
 
   async refundPayment(txId: string, amount?: number, reason?: string): Promise<any> {
-    const txResult = await db.execute(sql`
-      SELECT t.*, g.slug as gateway_slug
-      FROM payment_transactions t
-      JOIN payment_gateways g ON t.gateway_id = g.id
-      WHERE t.id = ${txId} AND t.status = 'success'
-      FOR UPDATE OF t
-    `);
+    const txData = await db.transaction(async (tx) => {
+      const txResult = await tx.execute(sql`
+        SELECT t.*, g.slug as gateway_slug
+        FROM payment_transactions t
+        JOIN payment_gateways g ON t.gateway_id = g.id
+        WHERE t.id = ${txId} AND t.status = 'success'
+        FOR UPDATE OF t
+      `);
 
-    if (txResult.rows.length === 0) {
-      throw new Error('Transaction not found or not eligible for refund');
-    }
+      if (txResult.rows.length === 0) {
+        throw new Error('Transaction not found or not eligible for refund');
+      }
 
-    const tx = txResult.rows[0]!;
-    const gateway = await getGateway(String(tx.gateway_slug));
+      const row = txResult.rows[0]!;
+      await tx.execute(sql`UPDATE payment_transactions SET status = 'refunding' WHERE id = ${txId}`);
+
+      return { gatewayTxId: String(row.gateway_tx_id), amount: Number(row.amount), orderId: String(row.order_id), gatewaySlug: String(row.gateway_slug) };
+    });
+
+    const gateway = await getGateway(txData.gatewaySlug);
     if (!gateway || !gateway.adapter.refundTransaction) {
+      await db.execute(sql`UPDATE payment_transactions SET status = 'success' WHERE id = ${txId}`);
       throw new Error('Gateway does not support refunds');
     }
 
-    const refundAmount = amount || Number(tx.amount);
-
-    const result = await gateway.adapter.refundTransaction(
-      {
-        gatewayTxId: String(tx.gateway_tx_id),
-        amount: refundAmount,
-        reason,
-      },
-      gateway.config
-    );
+    const refundAmount = amount || txData.amount;
+    const result = await gateway.adapter.refundTransaction({ gatewayTxId: txData.gatewayTxId, amount: refundAmount, reason }, gateway.config);
 
     if (result.status === 'success') {
-      await db.execute(sql`
-        UPDATE payment_transactions SET status = 'refunded' WHERE id = ${txId}
-      `);
-      await db.execute(sql`
-        UPDATE orders SET payment_status = 'refunded' WHERE id = ${tx.order_id}
-      `);
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`UPDATE payment_transactions SET status = 'refunded' WHERE id = ${txId}`);
+        await tx.execute(sql`UPDATE orders SET payment_status = 'refunded' WHERE id = ${txData.orderId}`);
+      });
+    } else {
+      await db.execute(sql`UPDATE payment_transactions SET status = 'success' WHERE id = ${txId}`);
     }
 
     logger.info(`[PaymentService] Refund ${result.status}: ${txId} (${refundAmount})`);

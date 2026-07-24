@@ -51,7 +51,7 @@ const localDbUrl = [
   'postgres://',
   process.env.POSTGRES_USER     ?? 'pixelstack',
   ':',
-  process.env.POSTGRES_PASSWORD ?? 'pixelstack_secure_password_2025',
+  process.env.POSTGRES_PASSWORD,
   '@',
   process.env.DB_HOST           ?? 'localhost',
   ':',
@@ -88,7 +88,7 @@ if (isInsideDocker()) {
   info('Running inside Docker — connecting directly to saleor-db.');
 
   const saleorDbUrl = process.env.SALEOR_DB_URL_WRITE
-    ?? `postgres://${process.env.SALEOR_DB_USER ?? 'saleor'}:${process.env.SALEOR_DB_PASSWORD ?? 'strongSaleorPassword123'}@${process.env.SALEOR_DB_HOST ?? 'saleor-db'}:${process.env.SALEOR_DB_PORT ?? '5432'}/${process.env.SALEOR_DB_NAME ?? 'saleor'}`;
+    ?? `postgres://${process.env.SALEOR_DB_USER ?? 'saleor'}:${process.env.SALEOR_DB_PASSWORD}@${process.env.SALEOR_DB_HOST ?? 'saleor-db'}:${process.env.SALEOR_DB_PORT ?? '5432'}/${process.env.SALEOR_DB_NAME ?? 'saleor'}`;
 
   const saleorPool = new PgPool({ connectionString: saleorDbUrl, max: 1 });
   try {

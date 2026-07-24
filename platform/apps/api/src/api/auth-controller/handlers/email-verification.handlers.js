@@ -2,13 +2,12 @@
 import jwt from "jsonwebtoken";
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
+import { redisClient } from "../../../services/cache.service.js";
 import { logger } from "../../../utils/logger.js";
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3001';
-
-// In-memory one-time-use token tracker (survives across requests, resets on restart)
-// In production, use Redis: `SET used:{jti} 1 EX 3600`
-const usedTokens = new Set();
+const USED_TOKEN_KEY = 'email-verify:used:';
+const USED_TOKEN_TTL = 3600;
 
 /**
  * POST /api/auth/verify-email — token in body, one-time-use
@@ -36,17 +35,19 @@ export const handleVerifyEmail = async (req, res, next) => {
 
     // One-time-use: reject if token was already used
     const jti = decoded.jti;
-    if (jti && usedTokens.has(jti)) {
-      const err = new Error("This verification link has already been used.");
-      err.statusCode = 400;
-      return next(err);
+    if (jti) {
+      const alreadyUsed = await redisClient.get(`${USED_TOKEN_KEY}${jti}`);
+      if (alreadyUsed) {
+        const err = new Error("This verification link has already been used.");
+        err.statusCode = 400;
+        return next(err);
+      }
     }
 
     // Check if user is already verified
     const user = await userService.findUserById(decoded.userId);
     if (user?.isVerified) {
-      // Mark as used anyway, then return success
-      if (jti) usedTokens.add(jti);
+      if (jti) await redisClient.set(`${USED_TOKEN_KEY}${jti}`, '1', 'EX', USED_TOKEN_TTL);
       return res.status(200).json({
         success: true,
         message: "Email is already verified. You can sign in.",
@@ -56,7 +57,7 @@ export const handleVerifyEmail = async (req, res, next) => {
     await userService.activateUserAccount(decoded.userId);
 
     // Mark token as used (one-time-use)
-    if (jti) usedTokens.add(jti);
+    if (jti) await redisClient.set(`${USED_TOKEN_KEY}${jti}`, '1', 'EX', USED_TOKEN_TTL);
 
     logger.info(`[Auth] Email verified for user ${decoded.userId}`);
 

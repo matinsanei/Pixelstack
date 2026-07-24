@@ -75,7 +75,7 @@ export class WalletService {
       const walletRow = (lockResult.rows[0] as any) || current;
 
       const balanceBefore = parseFloat(walletRow.balance ?? '0');
-      const newBalance = balanceBefore + dto.amount;
+      const newBalance = Math.round((balanceBefore + dto.amount) * 100) / 100;
 
       const [txRecord] = await tx
         .insert(walletTransactions)

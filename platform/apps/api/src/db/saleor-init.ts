@@ -2,7 +2,7 @@ import { Pool } from 'pg';
 import { logger } from '../utils/logger.js';
 
 const PRIMARY_DB_URL = process.env.SALEOR_DB_URL_WRITE ||
-  `postgres://saleor:${process.env.SALEOR_DB_PASSWORD || 'strongSaleorPassword123'}@${process.env.SALEOR_DB_HOST || 'saleor-db'}:${process.env.SALEOR_DB_PORT || '5432'}/saleor`;
+  `postgres://saleor:${process.env.SALEOR_DB_PASSWORD}@${process.env.SALEOR_DB_HOST || 'saleor-db'}:${process.env.SALEOR_DB_PORT || '5432'}/saleor`;
 
 const VIEWS = ['product_details_view', 'products_search_view'] as const;
 

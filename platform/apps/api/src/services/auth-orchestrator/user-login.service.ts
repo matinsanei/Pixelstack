@@ -12,7 +12,7 @@ export async function loginWithEmailPassword(
   password: string
 ): Promise<User> {
   try {
-    logger.info(`[Auth] Login attempt for email: ${email}`);
+    logger.info(`[Auth] Login attempt for email: ${email.replace(/(.{2}).*(@.*)/, '$1***$2')}`);
 
     const [user] = await db
       .select()
@@ -57,7 +57,7 @@ export async function loginWithPhonePassword(
   password: string
 ): Promise<User> {
   try {
-    logger.info(`[Auth] Login attempt for phone: ${phone}`);
+    logger.info(`[Auth] Login attempt for phone: ${phone.replace(/(\d{4})\d+(\d{2})/, '$1***$2')}`);
 
     const [user] = await db
       .select()

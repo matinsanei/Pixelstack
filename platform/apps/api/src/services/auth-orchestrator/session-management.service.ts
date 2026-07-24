@@ -124,6 +124,11 @@ export async function findUserByValidSession(
       return null;
     }
 
+    if (user.isActive === false) {
+      logger.warn(`[Auth] Deactivated user attempted access: ${userId}`);
+      return null;
+    }
+
     return toLegacyUser(user);
   } catch (error) {
     logger.error('[Auth] Error validating session:', error);

@@ -1,10 +1,13 @@
 import { db } from '../../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
+import { redisClient } from '../cache.service.js';
 
 const MAX_RETRY_ATTEMPTS = 5;
 const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const ALERT_THRESHOLD_MINUTES = 15;
+const RECONCILIATION_LOCK_KEY = 'reconciliation:running';
+const RECONCILIATION_LOCK_TTL = 300;
 
 interface StuckOrder {
   orderId: string;
@@ -48,42 +51,39 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
 
 export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
   try {
-    const orderResult = await db.execute(sql`
-      SELECT o.id, o.user_id, o.saleor_order_id, o.total_amount, o.notes
-      FROM orders o
-      WHERE o.id = ${order.orderId}::uuid
-      FOR UPDATE
-    `);
+    const claimed = await db.transaction(async (tx) => {
+      const claimResult = await tx.execute(sql`
+        UPDATE orders SET saleor_order_id = 'reconciling'
+        WHERE id = ${order.orderId}::uuid AND saleor_order_id IS NULL
+        RETURNING id, user_id, total_amount, notes
+      `);
+      if (claimResult.rows.length === 0) {
+        const checkResult = await tx.execute(sql`SELECT saleor_order_id FROM orders WHERE id = ${order.orderId}::uuid`);
+        const current = checkResult.rows[0] as any;
+        if (current?.saleor_order_id && current.saleor_order_id !== 'reconciling') return null;
+        return null;
+      }
+      return claimResult.rows[0] as any;
+    });
 
-    const orderData = orderResult.rows[0] as any;
-    if (!orderData) {
-      logger.error(`[Reconciliation] Order ${order.orderNumber} not found`);
-      return false;
-    }
+    if (!claimed) return true;
 
-    if (orderData.saleor_order_id) {
-      logger.info(`[Reconciliation] Order ${order.orderNumber} already has Saleor order — skipping`);
-      return true;
-    }
+    const orderData = claimed;
+    const userId = orderData.user_id ? String(orderData.user_id) : undefined;
 
-    const itemsResult = await db.execute(sql`
-      SELECT variant_id, quantity FROM order_items WHERE order_id = ${order.orderId}::uuid
-    `);
-
-    const lines = (itemsResult.rows as any[])
-      .filter(r => r.variant_id)
-      .map(r => ({ variantId: r.variant_id, quantity: r.quantity }));
+    const itemsResult = await db.execute(sql`SELECT variant_id, quantity FROM order_items WHERE order_id = ${order.orderId}::uuid`);
+    const lines = (itemsResult.rows as any[]).filter(r => r.variant_id).map(r => ({ variantId: r.variant_id, quantity: r.quantity }));
 
     if (lines.length === 0) {
       logger.error(`[Reconciliation] Order ${order.orderNumber} has no items — moving to dead letter`);
       await moveToDeadLetter(order, 'No order items found');
+      await db.execute(sql`UPDATE orders SET saleor_order_id = NULL WHERE id = ${order.orderId}::uuid AND saleor_order_id = 'reconciling'`);
       return false;
     }
 
     const cartService = await import('../cart.service.js');
     const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../saleor-user.service.js');
 
-    const userId = orderData.user_id ? String(orderData.user_id) : undefined;
     const saleorResult = await cartService.createCheckoutWithLines(lines, 'default-channel', userId);
 
     if (orderData.notes) {
@@ -206,25 +206,32 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
 }
 
 async function incrementRetryCount(order: StuckOrder): Promise<void> {
-  const newCount = order.retryCount + 1;
-  if (newCount >= MAX_RETRY_ATTEMPTS) {
-    logger.error(`[Reconciliation] Order ${order.orderNumber} exceeded max retries (${MAX_RETRY_ATTEMPTS}) — moving to dead letter`);
-    await moveToDeadLetter(order, `Exceeded ${MAX_RETRY_ATTEMPTS} retry attempts`);
-  } else {
-    try {
-      await db.execute(sql`
-        UPDATE orders
-        SET metadata = jsonb_set(COALESCE(metadata, '{}'), '{retry_count}', ${newCount}::text::jsonb)
-        WHERE id = ${order.orderId}::uuid
-      `);
-    } catch (err: any) {
-      if (err.code === '42703') {
-        logger.warn(`[Reconciliation] metadata column missing — cannot update retry count for ${order.orderNumber}`);
-      } else {
-        logger.error(`[Reconciliation] Failed to update retry count for ${order.orderNumber}: ${err.message}`);
-      }
+  try {
+    const result = await db.execute(sql`
+      UPDATE orders
+      SET metadata = jsonb_set(
+        COALESCE(metadata, '{}'),
+        '{retry_count}',
+        to_jsonb(COALESCE((metadata->>'retry_count')::int, 0) + 1)
+      )
+      WHERE id = ${order.orderId}::uuid
+      RETURNING (metadata->>'retry_count')::int as new_count
+    `);
+
+    const newCount = Number((result.rows[0] as any)?.new_count || 0);
+
+    if (newCount >= MAX_RETRY_ATTEMPTS) {
+      logger.error(`[Reconciliation] Order ${order.orderNumber} exceeded max retries (${MAX_RETRY_ATTEMPTS}) — moving to dead letter`);
+      await moveToDeadLetter(order, `Exceeded ${MAX_RETRY_ATTEMPTS} retry attempts`);
+    } else {
+      logger.warn(`[Reconciliation] Order ${order.orderNumber} retry ${newCount}/${MAX_RETRY_ATTEMPTS}`);
     }
-    logger.warn(`[Reconciliation] Order ${order.orderNumber} retry ${newCount}/${MAX_RETRY_ATTEMPTS}`);
+  } catch (err: any) {
+    if (err.code === '42703') {
+      logger.warn(`[Reconciliation] metadata column missing — cannot update retry count for ${order.orderNumber}`);
+    } else {
+      logger.error(`[Reconciliation] Failed to update retry count for ${order.orderNumber}: ${err.message}`);
+    }
   }
 }
 
@@ -280,6 +287,12 @@ export function startReconciliationCron(): void {
   logger.info(`[Reconciliation] Starting cron — checking every ${RECONCILIATION_INTERVAL_MS / 1000}s`);
 
   reconciliationTimer = setInterval(async () => {
+    const acquired = await redisClient.set(RECONCILIATION_LOCK_KEY, '1', 'EX', RECONCILIATION_LOCK_TTL, 'NX');
+    if (!acquired) {
+      logger.warn('[Reconciliation] Another worker is running — skipping this cycle');
+      return;
+    }
+
     try {
       const stuck = await findStuckOrders();
       if (stuck.length === 0) return;
@@ -308,6 +321,8 @@ export function startReconciliationCron(): void {
         detail: error.detail,
         hint: error.hint,
       });
+    } finally {
+      await redisClient.del(RECONCILIATION_LOCK_KEY).catch(() => {});
     }
   }, RECONCILIATION_INTERVAL_MS);
 }

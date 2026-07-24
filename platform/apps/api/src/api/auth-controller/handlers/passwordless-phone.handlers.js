@@ -1,7 +1,7 @@
 // apps/api/src/api/auth-controller/handlers/passwordless-phone.handlers.js
 import jwt from "jsonwebtoken";
 import * as userService from "../../../services/auth-orchestrator.service.js";
-import { injectedServices, JWT_REFRESH_SECRET } from "../config.js";
+import { injectedServices, JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
 import { logger } from "../../../utils/logger.js";
 
@@ -45,7 +45,7 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
 
       const completeProfileToken = jwt.sign(
         { userId: user.id, action: "complete-profile" },
-        JWT_REFRESH_SECRET,
+        JWT_EMAIL_VERIFICATION_SECRET,
         { expiresIn: "1h" }
       );
 

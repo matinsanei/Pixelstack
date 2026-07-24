@@ -18,7 +18,7 @@ export const handleRegister = async (req, res, next) => {
     const newUser = await userService.registerWithEmailPassword(email, password, injectedServices);
 
     try {
-      const jti = crypto.randomUUID();
+      const jti = randomUUID();
       const verificationToken = jwt.sign(
         { userId: newUser.id, jti },
         JWT_EMAIL_VERIFICATION_SECRET,

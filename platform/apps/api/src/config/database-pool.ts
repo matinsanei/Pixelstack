@@ -24,6 +24,10 @@ export const primaryPool = new Pool({
   keepAliveInitialDelayMillis: 10000,
 });
 
+primaryPool.on('connect', (client) => {
+  client.query('SET statement_timeout = 30000').catch(() => {});
+});
+
 // ✅ Read Replica Pools (Read Operations)
 const replicaHosts = (process.env.DB_REPLICA_HOSTS || 'localhost').split(',');
 export const replicaPools: Pool[] = replicaHosts.map((host, index) => {
@@ -39,6 +43,10 @@ export const replicaPools: Pool[] = replicaHosts.map((host, index) => {
     connectionTimeoutMillis: 10000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
+  });
+
+  pool.on('connect', (client) => {
+    client.query('SET statement_timeout = 30000').catch(() => {});
   });
   
   pool.on("error", (err) => logger.error(`Replica ${index}`, err));
@@ -117,15 +125,12 @@ export async function executeRead<T>(
     return queryFn(dbPrimary);
   }
 
-let lastError: unknown;
-
 for (let attempt = 0; attempt <= maxRetries; attempt++) {
   try {
     const db = getDbReplica();
     logger.debug(`Read query executed on REPLICA (attempt ${attempt + 1})`);
     return await queryFn(db);
   } catch (error) {
-    lastError = error;
     logger.warn(
       `Read query failed (attempt ${attempt + 1}/${maxRetries + 1})`
     );
@@ -137,10 +142,6 @@ for (let attempt = 0; attempt <= maxRetries; attempt++) {
     }
   }
 }
-
-// ⬇️ این قسمت باعث میشه ارور رفع بشه و رفتار منطقی‌تر هم بشه
-throw lastError ?? new Error("Unknown error during replica read");
-
 
   // Fallback to primary
   logger.error('All read attempts failed, falling back to primary');

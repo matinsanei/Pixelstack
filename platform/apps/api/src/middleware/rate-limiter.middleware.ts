@@ -178,9 +178,11 @@ export const refreshRateLimit = new RateLimiter({
   message: 'Too many token refresh attempts, please try again later.',
   keyGenerator: (req) => {
     // Dual key: IP + userId (if available from refresh token cookie)
-    // This prevents both IP-based and user-based abuse
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    return `ratelimit:refresh:${ip}`;
+    const userId = (req as any).user?.userId;
+    return userId
+      ? `ratelimit:refresh:${userId}:${ip}`
+      : `ratelimit:refresh:${ip}`;
   },
 });
 

@@ -242,7 +242,6 @@ export const createApp = (): Express => {
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
   app.use("/api", apiRouter);
-  app.use("/", apiRouter); // legacy frontend compatibility
 
   // 10. Error Handling
   app.use((_req, res) => res.status(404).json({ error: "Endpoint Not Found" }));

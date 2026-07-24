@@ -8,10 +8,11 @@ const saleorPool = new pg.Pool({
   host: process.env.SALEOR_DB_HOST || 'saleor-db',
   port: parseInt(process.env.SALEOR_DB_PORT || '5432'),
   user: process.env.SALEOR_DB_USER || 'saleor',
-  password: process.env.SALEOR_DB_PASSWORD || 'strongSaleorPassword123',
+  password: process.env.SALEOR_DB_PASSWORD,
   database: process.env.SALEOR_DB_NAME || 'saleor',
   max: 5,
   idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
 });
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';

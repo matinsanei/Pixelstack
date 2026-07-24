@@ -154,6 +154,26 @@ const order = await db.transaction(async (tx) => {
       err.statusCode = 404;
       throw err;
     }
+
+    // State machine: only allow valid transitions
+    const VALID_TRANSITIONS: Record<string, string[]> = {
+      pending: ['confirmed', 'cancelled'],
+      confirmed: ['processing', 'cancelled'],
+      processing: ['shipped', 'cancelled'],
+      shipped: ['delivered', 'returned'],
+      delivered: ['returned'],
+      cancelled: [],
+      returned: [],
+    };
+
+    const currentStatus = String(order.status || 'pending');
+    const allowed = VALID_TRANSITIONS[currentStatus] || [];
+    if (!allowed.includes(dto.status)) {
+      const err: any = new Error(`Cannot transition from '${currentStatus}' to '${dto.status}'. Allowed: ${allowed.join(', ') || 'none'}`);
+      err.statusCode = 400;
+      throw err;
+    }
+
     const updated = await ordersRepository.update(id, { status: dto.status });
     await ordersRepository.addStatusHistory(id, dto.status, userId, dto.comment);
     return updated;

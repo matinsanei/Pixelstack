@@ -62,7 +62,7 @@ export class WalletRepository {
   }
 
   async updateTransaction(id: string, data: Partial<typeof walletTransactions.$inferInsert>) {
-    const result = await db.update(walletTransactions).set(data).where(eq(wallets.id, id)).returning(); // Fixed typo: wallets.id -> walletTransactions.id
+    const result = await db.update(walletTransactions).set(data).where(eq(walletTransactions.id, id)).returning();
     return result[0] ?? null;
   }
 }

@@ -4,7 +4,6 @@
 // to a higher-level enricher service, keeping this service focused on
 // fetching the base layout from Strapi and enriching it with Saleor data.
 
-import { createClient } from "redis";
 import axios from "axios";
 import { logger } from "../utils/logger.js";
 import {
@@ -14,6 +13,7 @@ import {
   SALEOR_ADMIN_AUTH_TOKEN,
   CHANNEL,
 } from "../config/index.js";
+import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -33,22 +33,9 @@ const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
 const CACHE_TTL = parseInt(process.env.LAYOUT_CACHE_TTL) || 600; // 10 minutes default
 
 // =================================================================================
-// REDIS CLIENT SETUP
+// REDIS — uses shared ioredis client from cache.service (no separate connection)
 // =================================================================================
-const redisClient = createClient({
-  url: process.env.REDIS_URL || "redis://localhost:6379",
-});
-redisClient.on("error", (err) => logger.error("Redis Client Error", err));
-redisClient
-  .connect()
-  .catch((err) => logger.error("Failed to connect to Redis", err));
-
-if (process.env.NODE_ENV !== "production") {
-  redisClient
-    .flushAll()
-    .then(() => logger.info("[DEV] Redis cache cleared on server restart"))
-    .catch((err) => logger.error("[DEV] Failed to clear Redis cache", err));
-}
+const redisClient = sharedRedisClient;
 
 // =================================================================================
 // API CLIENTS
@@ -379,7 +366,7 @@ export async function fetchPageLayout(pageSlug) {
     baseLayout = enrichLayout(strapiLayout, productsMap);
 
     // Cache result
-    await redisClient.setEx(
+    await redisClient.setex(
       baseCacheKey,
       CACHE_TTL,
       JSON.stringify(baseLayout),
@@ -469,7 +456,7 @@ export async function fetchProductLayout(productSlug) {
     const enrichedLayout = enrichLayout(strapiLayout, productsMap);
 
     // Cache result
-    await redisClient.setEx(
+    await redisClient.setex(
       cacheKey,
       CACHE_TTL,
       JSON.stringify(enrichedLayout),
@@ -527,7 +514,7 @@ export async function fetchAnimatedBadge(cardSlug) {
       return null;
     }
 
-    await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(badge));
+    await redisClient.setex(cacheKey, CACHE_TTL, JSON.stringify(badge));
     return badge;
   } catch (error) {
     logger.error("Failed to fetch animated badge", {
@@ -578,7 +565,7 @@ export async function fetchAnimatedBadgesMap() {
       }
     }
 
-    await redisClient.setEx(cacheKey, CACHE_TTL, JSON.stringify(map));
+    await redisClient.setex(cacheKey, CACHE_TTL, JSON.stringify(map));
     return map;
   } catch (error) {
     logger.error("Failed to fetch animated badges map", {
@@ -653,10 +640,7 @@ export async function fetchDraftProductLayout(productSlug) {
 }
 
 process.on("SIGTERM", async () => {
-  if (redisClient.isOpen) {
-    await redisClient.quit();
-    logger.info("Redis client disconnected");
-  }
+  // sharedRedisClient is managed by cache.service — no separate disconnect needed
 });
 
 /**
@@ -682,10 +666,20 @@ export async function clearLayoutCache(slug) {
       const patterns = ["layout:base:*", "layout:product:*", "layout:badge:*"];
       let total = 0;
       for (const pattern of patterns) {
-        const keys = await redisClient.keys(pattern);
-        if (keys.length > 0) {
-          total += await redisClient.del(keys);
-        }
+        let cursor = "0";
+        do {
+          const [nextCursor, keys] = await redisClient.scan(
+            cursor,
+            "MATCH",
+            pattern,
+            "COUNT",
+            100,
+          );
+          cursor = nextCursor;
+          if (keys.length > 0) {
+            total += await redisClient.del(...keys);
+          }
+        } while (cursor !== "0");
       }
       logger.info(
         `[CACHE PURGE] Deleted ${total} Redis layout keys (all slugs)`,

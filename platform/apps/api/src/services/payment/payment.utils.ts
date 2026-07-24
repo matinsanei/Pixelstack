@@ -39,6 +39,7 @@ export function buildReturnUrl(baseUrl: string, txId: string): string {
  */
 export function verifyHmac(data: string, secret: string, signature: string): boolean {
   const expected = crypto.createHmac('sha256', secret).update(data).digest('hex');
+  if (expected.length !== signature.length) return false;
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
 

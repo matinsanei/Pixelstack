@@ -1,4 +1,5 @@
 import { OAuth2Client } from 'google-auth-library';
+import crypto from 'crypto';
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '../config/index.js';
 
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
@@ -10,16 +11,20 @@ const oAuth2Client = new OAuth2Client(
   GOOGLE_REDIRECT_URI
 );
 
-export const getGoogleAuthUrl = () => {
+export const getGoogleAuthUrl = (res) => {
   const scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/userinfo.email',
   ];
 
+  const state = crypto.randomBytes(32).toString('hex');
+  res.cookie('oauth_state', state, { httpOnly: true, sameSite: 'lax', maxAge: 10 * 60 * 1000 });
+
   return oAuth2Client.generateAuthUrl({
     access_type: 'offline',
     scope: scopes,
     prompt: 'consent',
+    state,
   });
 };
 

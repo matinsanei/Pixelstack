@@ -4,7 +4,7 @@
  */
 
 import { LRUCache } from 'lru-cache';
-import { redisClient } from '../config/redis-sentinel.js';
+import { redisClient } from '../services/cache.service.js';
 import { logger } from '../utils/logger.js';
 
 // ✅ L1 Cache: In-Memory LRU Cache
@@ -219,8 +219,16 @@ export async function multiTierClear(): Promise<void> {
     // Clear L1
     L1_CACHE.clear();
 
-    // Clear L2
-    await redisClient.flushdb();
+    // Clear L2 — only cache keys, NOT sessions/rate-limits
+    const patterns = ['layout:*', 'product*', 'qcache:*', 'cache:*'];
+    for (const pattern of patterns) {
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+        cursor = nextCursor;
+        if (keys.length > 0) await redisClient.del(...keys);
+      } while (cursor !== '0');
+    }
 
     logger.debug('✅ All caches cleared');
   } catch (error) {

@@ -1,7 +1,8 @@
 // src/api/cartUnified.controller.ts
 import * as cartLocalService from '../services/cartLocal.service.js';
 import { db } from '../config/drizzle.js';
-import { sql } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
+import { carts, type CartItem as SchemaCartItem } from '../db/schema.js';
 import { logger } from '../utils/logger.js';
 import { ApiError } from '../utils/ApiError.js';
 import { Request, Response, NextFunction } from 'express';
@@ -172,23 +173,27 @@ export async function checkout(req: Request, res: Response, next: NextFunction):
 
     const owner: CartOwner = { type: 'user', id: userId };
 
-    // Lock cart before reading to prevent concurrent checkout
-    const cartId = await getCartId(owner);
-    if (!cartId) throw new ApiError(400, 'Cart not found');
+    // Snapshot cart items inside transaction (with lock to prevent concurrent checkout)
+    const { items, lines, channel, cartId } = await db.transaction(async (tx) => {
+      const lockResult = await tx.execute(sql`SELECT * FROM carts WHERE user_id = ${userId} LIMIT 1 FOR UPDATE`);
+      if (lockResult.rows.length === 0) throw new ApiError(400, 'Cart not found');
 
-    const lockResult = await db.execute(sql`SELECT id FROM carts WHERE id = ${cartId}::uuid FOR UPDATE`);
-    if (lockResult.rows.length === 0) throw new ApiError(400, 'Cart not found');
+      const cart = lockResult.rows[0] as any;
+      const cartItems: SchemaCartItem[] = Array.isArray(cart.items) ? cart.items : [];
+      if (cartItems.length === 0) throw new ApiError(400, 'Cart is empty');
 
-    const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+      const enrichedItems = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+      const checkoutLines = enrichedItems.map(item => ({ variantId: item.variantId, quantity: item.quantity }));
+      const checkoutChannel = (req.body.channel as string) || DEFAULT_CHANNEL;
 
-    if (items.length === 0) throw new ApiError(400, 'Cart is empty');
+      return { items: enrichedItems, lines: checkoutLines, channel: checkoutChannel, cartId: cart.id };
+    });
 
-    const lines = items.map(item => ({ variantId: item.variantId, quantity: item.quantity }));
-    const channel = (req.body.channel as string) || DEFAULT_CHANNEL;
-
+    // Create Saleor checkout (outside transaction)
     const checkoutResult = await createSaleorCheckout(userId, lines, channel);
 
-    await cartLocalService.clearCart(owner);
+    // Only clear cart AFTER successful Saleor checkout (prevents data loss)
+    await db.update(carts).set({ items: [], updatedAt: new Date() }).where(eq(carts.id, cartId));
 
     res.json({
       success: true,
@@ -215,22 +220,25 @@ export async function guestCheckout(req: Request, res: Response, next: NextFunct
 
     const owner: CartOwner = { type: 'guest', id: guestId };
 
-    // Lock cart row to prevent concurrent guest checkout
-    const lockResult = await db.execute(sql`
-      SELECT id FROM carts WHERE guest_id = ${guestId} LIMIT 1 FOR UPDATE
-    `);
-    if (lockResult.rows.length === 0) throw new ApiError(400, 'Cart not found');
+    const { items, lines, channel, cartId } = await db.transaction(async (tx) => {
+      const lockResult = await tx.execute(sql`SELECT * FROM carts WHERE guest_id = ${guestId} LIMIT 1 FOR UPDATE`);
+      if (lockResult.rows.length === 0) throw new ApiError(400, 'Cart not found');
 
-    const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+      const cart = lockResult.rows[0] as any;
+      const cartItems: SchemaCartItem[] = Array.isArray(cart.items) ? cart.items : [];
+      if (cartItems.length === 0) throw new ApiError(400, 'Cart is empty');
 
-    if (items.length === 0) throw new ApiError(400, 'Cart is empty');
+      const enrichedItems = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+      const checkoutLines = enrichedItems.map(item => ({ variantId: item.variantId, quantity: item.quantity }));
+      const checkoutChannel = (req.body.channel as string) || DEFAULT_CHANNEL;
 
-    const lines = items.map(item => ({ variantId: item.variantId, quantity: item.quantity }));
-    const channel = (req.body.channel as string) || DEFAULT_CHANNEL;
+      return { items: enrichedItems, lines: checkoutLines, channel: checkoutChannel, cartId: cart.id };
+    });
 
     const checkoutResult = await createSaleorCheckout(undefined, lines, channel);
 
-    await cartLocalService.clearCart(owner);
+    // Only clear cart AFTER successful Saleor checkout
+    await db.update(carts).set({ items: [], updatedAt: new Date() }).where(eq(carts.id, cartId));
     clearGuestCookie(res);
 
     res.json({

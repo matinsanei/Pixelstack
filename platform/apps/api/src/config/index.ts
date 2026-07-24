@@ -60,3 +60,21 @@ if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
 }
+
+// JWT secret strength check: warn if short, crash only in production if very short (< 8 chars)
+const WEAK_JWT_VARS = REQUIRED_VARS.filter(v => {
+  const val = process.env[v] || '';
+  return val.length < 8;
+});
+if (WEAK_JWT_VARS.length > 0) {
+  console.error(`FATAL: JWT secrets critically short (< 8 chars): ${WEAK_JWT_VARS.join(', ')}`);
+  process.exit(1);
+}
+
+const SHORT_JWT_VARS = REQUIRED_VARS.filter(v => {
+  const val = process.env[v] || '';
+  return val.length >= 8 && val.length < 32;
+});
+if (SHORT_JWT_VARS.length > 0) {
+  console.warn(`⚠️  JWT secrets short (< 32 chars) — recommended for production: ${SHORT_JWT_VARS.join(', ')}`);
+}

@@ -10,6 +10,13 @@ const PIXELSTACK_ROOT = process.env.PIXELSTACK_ROOT || '/opt/pixelstack';
 const BACKUP_DIR = path.join(PIXELSTACK_ROOT, 'backups');
 const MAX_BACKUPS = 10;
 
+function sanitizeShellParam(param: string): string {
+  if (!/^[a-zA-Z0-9_\-.\/: ]+$/.test(param)) {
+    throw new Error(`Invalid parameter: "${param}" contains unsafe characters`);
+  }
+  return param;
+}
+
 function run(cmd: string, opts: { timeout?: number } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     execCb(cmd, { timeout: opts.timeout || 30000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -82,7 +89,7 @@ router.get('/resources', async (_req, res) => {
 });
 
 router.post('/restart/:service', async (req, res) => {
-  const { service } = req.params;
+  const service = sanitizeShellParam(req.params.service);
   try {
     await run(`docker compose -f ${PIXELSTACK_ROOT}/docker-compose.yml restart ${service}`, { timeout: 60000 });
     logger.info(`[Admin] Service restarted: ${service}`);
@@ -141,14 +148,25 @@ router.post('/backups', async (_req, res) => {
     fs.mkdirSync(targetDir, { recursive: true });
 
     const PG_USER = process.env.POSTGRES_USER || 'pixelstack';
-    const PG_PASS = process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025';
-    const SALEOR_PASS = process.env.SALEOR_DB_PASSWORD || 'strongSaleorPassword123';
+    const PG_PASS = process.env.POSTGRES_PASSWORD;
+    const SALEOR_PASS = process.env.SALEOR_DB_PASSWORD;
+
+    if (!PG_PASS || !SALEOR_PASS) {
+      return res.status(500).json({ error: 'POSTGRES_PASSWORD or SALEOR_DB_PASSWORD not configured' });
+    }
 
     const pgContainer = 'postgres-primary';
     const saleorContainer = 'saleor-db';
     const minioContainer = 'minio-1';
 
     const results: Record<string, string> = {};
+
+const MINIO_ACCESS_KEY = process.env.MINIO_ROOT_USER || 'minioadmin';
+const MINIO_SECRET_KEY = process.env.MINIO_ROOT_PASSWORD;
+if (!MINIO_SECRET_KEY) {
+  return res.status(500).json({ error: 'MINIO_ROOT_PASSWORD not configured' });
+}
+const MINIO_ALIAS_CMD = `mc alias set mycluster http://minio-lb:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY}`;
 
     const backups = [
       {
@@ -178,7 +196,7 @@ router.post('/backups', async (_req, res) => {
       {
         name: 'minio-saleor-media',
         fn: async () => {
-          await dockerExec(minioContainer, 'mc alias set mycluster http://minio-lb:9000 minioadmin minio_secure_password_2025');
+          await dockerExec(minioContainer, MINIO_ALIAS_CMD);
           await dockerExec(minioContainer, 'mc mirror --overwrite mycluster/saleor-media/ /tmp/backup-saleor/');
           await run(`docker cp ${minioContainer}:/tmp/backup-saleor ${targetDir}/minio-saleor-media`);
           await dockerExec(minioContainer, 'rm -rf /tmp/backup-saleor');
@@ -187,7 +205,7 @@ router.post('/backups', async (_req, res) => {
       {
         name: 'minio-strapi-uploads',
         fn: async () => {
-          await dockerExec(minioContainer, 'mc alias set mycluster http://minio-lb:9000 minioadmin minio_secure_password_2025');
+          await dockerExec(minioContainer, MINIO_ALIAS_CMD);
           await dockerExec(minioContainer, 'mc mirror --overwrite mycluster/strapi-uploads/ /tmp/backup-strapi/');
           await run(`docker cp ${minioContainer}:/tmp/backup-strapi ${targetDir}/minio-strapi-uploads`);
           await dockerExec(minioContainer, 'rm -rf /tmp/backup-strapi');
@@ -255,8 +273,14 @@ router.post('/backups/:id/restore', async (req, res) => {
       await dockerExec(saleorContainer, 'rm -f /tmp/restore.sql');
     }
 
+    const MINIO_ACCESS_KEY = process.env.MINIO_ROOT_USER || 'minioadmin';
+    const MINIO_SECRET_KEY = process.env.MINIO_ROOT_PASSWORD;
+    if (!MINIO_SECRET_KEY) {
+      return res.status(500).json({ error: 'MINIO_ROOT_PASSWORD not configured' });
+    }
+
     // Restore MinIO
-    await dockerExec(minioContainer, 'mc alias set mycluster http://minio-lb:9000 minioadmin minio_secure_password_2025');
+    await dockerExec(minioContainer, `mc alias set mycluster http://minio-lb:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY}`);
 
     if (fs.existsSync(path.join(backupDir, 'minio-saleor-media'))) {
       await run(`docker cp ${backupDir}/minio-saleor-media ${minioContainer}:/tmp/restore-saleor`);
@@ -345,7 +369,7 @@ router.get('/db/status', async (_req, res) => {
 
 router.get('/db/tables', async (req, res) => {
   try {
-    const db = (req.query.db as string) || 'pixelstack_db';
+    const db = sanitizeShellParam((req.query.db as string) || 'pixelstack_db');
     const result = await dockerExec('postgres-primary',
       `psql -U pixelstack -d ${db} -t -c "SELECT tablename, pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size FROM pg_tables WHERE schemaname='public' ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;"`
     );
@@ -471,7 +495,7 @@ router.post('/workers/scale', async (req, res) => {
 // =========================================================================
 
 router.get('/logs/:service', async (req, res) => {
-  const { service } = req.params;
+  const service = sanitizeShellParam(req.params.service);
   const lines = parseInt(req.query.lines as string) || 100;
   try {
     const result = await run(`docker logs --tail ${lines} --timestamps ${service} 2>&1`);
@@ -492,7 +516,7 @@ const BLOCKED_SERVICES = [
 ];
 
 router.post('/chaos/kill/:service', async (req, res) => {
-  const { service } = req.params;
+  const service = sanitizeShellParam(req.params.service);
   const { confirm } = req.body;
 
   // Block critical infrastructure services — never kill these

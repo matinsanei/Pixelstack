@@ -12,7 +12,7 @@ import {
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
 
 export const handleGoogleAuthRedirect = (req, res) => {
-  const url = getGoogleAuthUrl();
+  const url = getGoogleAuthUrl(res);
   logger.info(`Redirecting to Google Auth URL: ${url}`);
   res.redirect(url);
 };
@@ -20,6 +20,13 @@ export const handleGoogleAuthRedirect = (req, res) => {
 export const handleGoogleCallback = async (req, res, next) => {
   logger.info("Received Google callback.");
   try {
+    const state = req.query.state;
+    const savedState = req.cookies?.oauth_state;
+    if (!state || !savedState || state !== savedState) {
+      return res.redirect(`${FRONTEND_URL}/auth?error=google-failed-invalid-state`);
+    }
+    res.clearCookie('oauth_state');
+
     const code = req.query.code;
     if (!code) {
       logger.error("Google callback: Authorization code is missing.");
@@ -37,9 +44,7 @@ export const handleGoogleCallback = async (req, res, next) => {
     const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, null, "google");
 
     logger.info("Google callback: Refresh Token cookie set.");
-    const frontendRedirectUrl = `${FRONTEND_URL}/auth/callback?token=${accessToken}`;
-    logger.info(`Google callback: Redirecting to frontend URL: ${frontendRedirectUrl}`);
-    res.redirect(frontendRedirectUrl);
+    res.redirect(`${FRONTEND_URL}/auth/callback`);
   } catch (error) {
     logger.error("Error during Google callback:", error);
     res.redirect(`${FRONTEND_URL}/auth?error=google-failed`);

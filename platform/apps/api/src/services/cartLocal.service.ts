@@ -34,12 +34,20 @@ export async function getOrCreateCart(owner: CartOwner, lock = false) {
       ? { userId: owner.id, items: [] as SchemaCartItem[] }
       : { guestId: owner.id, items: [] as SchemaCartItem[] };
 
-  const [newCart] = await db.insert(carts).values(values).returning();
-
-  if (!newCart) throw new Error('Failed to create cart');
-
-  logger.info(`[CartLocal] Created cart for ${owner.type} ${owner.id}`);
-  return newCart;
+  try {
+    const [newCart] = await db.insert(carts).values(values).returning();
+    if (!newCart) throw new Error('Failed to create cart');
+    logger.info(`[CartLocal] Created cart for ${owner.type} ${owner.id}`);
+    return newCart;
+  } catch (err: any) {
+    // Handle race condition: another request created the cart between our SELECT and INSERT
+    if (err?.code === '23505') {
+      logger.info(`[CartLocal] Cart already exists for ${owner.type} ${owner.id} (race condition), retrying read`);
+      const [existing] = await db.select().from(carts).where(ownerClause(owner)).limit(1);
+      if (existing) return existing;
+    }
+    throw err;
+  }
 }
 
 export async function addItem(owner: CartOwner, variantId: string, quantity: number): Promise<SchemaCartItem[]> {
@@ -51,7 +59,12 @@ export async function addItem(owner: CartOwner, variantId: string, quantity: num
     const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
     const r = await saleorDb.execute(sql`SELECT min_price FROM product_productvariant WHERE id = ${numId}`);
     price = parseFloat((r.rows[0] as any)?.min_price) || 0;
-  } catch {}
+    if (price <= 0) {
+      logger.warn(`[CartLocal] Price lookup returned 0 for variant ${variantId}`);
+    }
+  } catch (err: any) {
+    logger.error(`[CartLocal] Price lookup failed for variant ${variantId}: ${err.message}`);
+  }
 
   // Lock cart only for the read-modify-write
   const cart = await getOrCreateCart(owner, true);

@@ -3,7 +3,7 @@
 
 import { db } from '../config/drizzle.js';
 import { sessions } from '../db/schema.js';
-import { eq, and, gt } from 'drizzle-orm';
+import { eq, and, gt, desc } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -116,7 +116,7 @@ export const associateDevice = async (req, res, next) => {
             .select({ id: sessions.id, deviceInfo: sessions.deviceInfo })
             .from(sessions)
             .where(eq(sessions.userId, userId))
-            .orderBy(sessions.createdAt)
+            .orderBy(desc(sessions.createdAt))
             .limit(1);
 
         if (latestSession.length === 0) {

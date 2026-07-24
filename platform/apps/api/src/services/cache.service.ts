@@ -193,8 +193,18 @@ export class CacheService {
    */
   async invalidatePattern(pattern: string): Promise<void> {
     try {
-      // L1: Clear all (NodeCache doesn't support pattern-based deletion)
-      memoryCache.flushAll();
+      // L1: Delete only matching keys (not flushAll — prevents cache stampede)
+      // Escape regex special chars except * (wildcard), then convert * to .*
+      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      const regex = new RegExp('^' + escaped + '$');
+      const allL1Keys = memoryCache.keys();
+      let l1Deleted = 0;
+      for (const key of allL1Keys) {
+        if (regex.test(key)) {
+          memoryCache.del(key);
+          l1Deleted++;
+        }
+      }
 
       // L2: Delete by pattern using SCAN (non-blocking, safe at scale)
       let cursor = '0';
@@ -232,10 +242,11 @@ export class CacheService {
     const lockKey = `lock:${key}`;
     const lockTTL = options.lockTTL || 10; // 10 seconds lock
     const lockRetries = options.lockRetries || 3;
+    const lockToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     // Try to acquire lock
     for (let i = 0; i < lockRetries; i++) {
-      const acquired = await redisClient.set(lockKey, '1', 'EX', lockTTL, 'NX');
+      const acquired = await redisClient.set(lockKey, lockToken, 'EX', lockTTL, 'NX');
       
       if (acquired === 'OK') {
         try {
@@ -245,8 +256,15 @@ export class CacheService {
           await this.set(key, data, ttl);
           return data;
         } finally {
-          // Release lock
-          await redisClient.del(lockKey);
+          // Release lock only if we still own it (atomic via Lua)
+          const releaseLua = `
+            if redis.call("get", KEYS[1]) == ARGV[1] then
+              return redis.call("del", KEYS[1])
+            else
+              return 0
+            end
+          `;
+          await redisClient.eval(releaseLua, 1, lockKey, lockToken);
           console.log(`[Cache] LOCK RELEASED: ${key}`);
         }
       }

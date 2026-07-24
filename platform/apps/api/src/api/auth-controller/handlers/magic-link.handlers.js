@@ -49,10 +49,13 @@ export const handleMagicLinkVerify = async (req, res, next) => {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, JWT_MAGIC_LINK_SECRET, { ignoreExpiration: true }) ||
-        jwt.verify(token, JWT_EMAIL_VERIFICATION_SECRET);
-    } catch (err) {
-      throw new Error("Invalid or expired magic link.");
+      decoded = jwt.verify(token, JWT_MAGIC_LINK_SECRET);
+    } catch {
+      try {
+        decoded = jwt.verify(token, JWT_EMAIL_VERIFICATION_SECRET);
+      } catch {
+        throw new Error("Invalid or expired magic link.");
+      }
     }
 
     if (decoded.type === "login" && !(await injectedServices.codes.consumeNonce(decoded.jti))) { // 👈 await اضافه شد
@@ -68,7 +71,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
         { expiresIn: "1h" }
       );
 
-      return res.redirect(`${FRONTEND_URL}/complete-profile?token=${completeProfileToken}`);
+      return res.redirect(`${FRONTEND_URL}/complete-profile`);
     } else {
       const user = await userService.findUserById(decoded.userId);
       if (!user || user.status !== "active") {
@@ -76,9 +79,9 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       }
 
       const sessionInfo = getSessionInfo(req);
-      const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, null, "magic-link");
+      await createSessionAndSetCookie(res, user, sessionInfo, null, "magic-link");
 
-      return res.redirect(`${FRONTEND_URL}/auth/callback?token=${accessToken}`);
+      return res.redirect(`${FRONTEND_URL}/auth/callback`);
     }
   } catch (error) {
     const err = new Error("Invalid or expired magic link.");

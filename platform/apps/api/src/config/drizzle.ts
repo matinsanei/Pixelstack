@@ -17,7 +17,7 @@ const { Pool } = pkg;
 const DB_HOST = process.env.DB_HOST || 'pgbouncer';
 const DB_PORT = parseInt(process.env.DB_PORT || '5432');
 const DB_USER = process.env.POSTGRES_USER || 'pixelstack';
-const DB_PASSWORD = process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025';
+const DB_PASSWORD = process.env.POSTGRES_PASSWORD;
 const DB_NAME = process.env.POSTGRES_DB || 'pixelstack_db';
 
 const DB_REPLICA_HOST = process.env.DB_REPLICA_HOST || '';
@@ -50,8 +50,9 @@ const pool = new Pool({
 // ==============================
 //  PRIMARY POOL EVENTS
 // ==============================
-pool.on('connect', () => {
+pool.on('connect', (client) => {
   logger.debug('New client connected to pool');
+  client.query('SET statement_timeout = 30000').catch(() => {});
 });
 
 pool.on('remove', () => {

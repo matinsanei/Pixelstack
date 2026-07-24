@@ -1,6 +1,7 @@
 import express from 'express';
 import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
+import { paymentCheckoutRateLimit } from '../middleware/rate-limiter.middleware.js';
 import {
   getCart,
   addItem,
@@ -23,8 +24,8 @@ router.get('/', getCart);
 router.post('/items', addItem);
 router.patch('/items/:variantId', updateItem);
 router.delete('/items/:variantId', removeItem);
-router.post('/checkout', authMiddleware, checkout);
-router.post('/guest-checkout', guestCheckout);
+router.post('/checkout', authMiddleware, paymentCheckoutRateLimit.middleware(), checkout);
+router.post('/guest-checkout', paymentCheckoutRateLimit.middleware(), guestCheckout);
 router.post('/migrate', authMiddleware, migrateGuestCart);
 router.post('/shipping-address', setShippingAddress);
 router.post('/delivery-method', setDeliveryMethod);
