@@ -13,7 +13,7 @@ interface StuckOrder {
   orderId: string;
   orderNumber: string;
   totalAmount: string;
-  paidAt: Date | null;
+  createdAt: Date | null;
   retryCount: number;
 }
 
@@ -24,7 +24,7 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
         o.id as order_id,
         o.order_number,
         o.total_amount,
-        o.paid_at,
+        o.created_at,
         COALESCE((o.metadata->>'retry_count')::int, 0) as retry_count
       FROM orders o
       WHERE o.payment_status = 'paid'
@@ -37,7 +37,7 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
       orderId: String(row.order_id),
       orderNumber: row.order_number,
       totalAmount: row.total_amount,
-      paidAt: row.paid_at,
+      createdAt: row.created_at,
       retryCount: row.retry_count,
     }));
   } catch (error: any) {
@@ -305,8 +305,8 @@ export function startReconciliationCron(): void {
           continue;
         }
 
-        const ageMinutes = order.paidAt
-          ? (Date.now() - new Date(order.paidAt).getTime()) / 60000
+        const ageMinutes = order.createdAt
+          ? (Date.now() - new Date(order.createdAt).getTime()) / 60000
           : ALERT_THRESHOLD_MINUTES + 1;
 
         if (ageMinutes > ALERT_THRESHOLD_MINUTES) {

@@ -43,7 +43,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
     setIsLoading(true);
 
     try {
-      await api.post("/me/phone/send-otp", { phone });
+      await api.post("/api/me/phone/send-otp", { phone });
 
       toast.success(`Verification code sent to ${phone}.`);
       setStep("verify_code");
@@ -67,7 +67,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
     setIsLoading(true);
 
     try {
-      const response = await api.post("/me/phone/verify-otp", { phone, code });
+      const response = await api.post("/api/me/phone/verify-otp", { phone, code });
 
       toast.success("Phone number verified successfully.");
 

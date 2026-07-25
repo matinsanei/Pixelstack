@@ -933,7 +933,7 @@ services:
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
       - PAYMENT_CALLBACK_URL=https://api.pixelstack.cloud
       - SALEOR_PAYMENT_APP_TOKEN=9mLuIfVPStUl4QkpM7S3U3Se1djneq
-      - LOG_LEVEL=error
+      - LOG_LEVEL=debug
       # ✅ OpenTelemetry (disabled)
       - OTEL_SERVICE_NAME=custom-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=

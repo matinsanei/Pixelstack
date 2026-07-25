@@ -357,3 +357,4 @@ docker-compose.yml.ssl-backup
 .xray/
 xray-qr.png
 private_key.pem
+.env

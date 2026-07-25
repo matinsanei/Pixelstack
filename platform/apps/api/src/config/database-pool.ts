@@ -22,10 +22,7 @@ export const primaryPool = new Pool({
   connectionTimeoutMillis: 10000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
-});
-
-primaryPool.on('connect', (client) => {
-  client.query('SET statement_timeout = 30000').catch(() => {});
+  options: '-c statement_timeout=30000',
 });
 
 // ✅ Read Replica Pools (Read Operations)
@@ -43,12 +40,9 @@ export const replicaPools: Pool[] = replicaHosts.map((host, index) => {
     connectionTimeoutMillis: 10000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10000,
+    options: '-c statement_timeout=30000',
   });
 
-  pool.on('connect', (client) => {
-    client.query('SET statement_timeout = 30000').catch(() => {});
-  });
-  
   pool.on("error", (err) => logger.error(`Replica ${index}`, err));
   
   return pool;
