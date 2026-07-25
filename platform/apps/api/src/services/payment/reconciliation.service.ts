@@ -28,7 +28,7 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
         COALESCE((o.metadata->>'retry_count')::int, 0) as retry_count
       FROM orders o
       WHERE o.payment_status = 'paid'
-        AND (o.saleor_order_id IS NULL OR o.saleor_order_id = '')
+        AND (o.saleor_order_id IS NULL OR o.saleor_order_id = '' OR o.saleor_order_id = 'pending')
         AND o.created_at > NOW() - INTERVAL '24 hours'
       ORDER BY o.created_at ASC
     `);
@@ -54,7 +54,7 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     const claimed = await db.transaction(async (tx) => {
       const claimResult = await tx.execute(sql`
         UPDATE orders SET saleor_order_id = 'reconciling'
-        WHERE id = ${order.orderId}::uuid AND saleor_order_id IS NULL
+        WHERE id = ${order.orderId}::uuid AND (saleor_order_id IS NULL OR saleor_order_id = '' OR saleor_order_id = 'pending')
         RETURNING id, user_id, total_amount, notes
       `);
       if (claimResult.rows.length === 0) {

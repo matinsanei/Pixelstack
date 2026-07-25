@@ -324,6 +324,15 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
       }
 
       if (order && !order.saleor_order_id) {
+        // Claim this order immediately to prevent duplicate checkout creation
+        const claimed = await db.execute(sql`
+          UPDATE orders SET saleor_order_id = 'pending'
+          WHERE id = ${order.id}::uuid AND (saleor_order_id IS NULL OR saleor_order_id = '')
+          RETURNING id
+        `);
+        if ((claimed.rows as any[]).length === 0) {
+          logger.warn(`[PaymentCallback] Order ${order.id} already claimed by another process — skipping`);
+        } else {
         const itemsResult = await db.execute(sql`
           SELECT variant_id, quantity FROM order_items WHERE order_id = ${order.id}::uuid
         `);
@@ -465,6 +474,7 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
             logger.error(`[PaymentCallback] Failed to create Saleor checkout: ${saleorErr.message}`);
           }
         }
+        } // end claimed else
       }
 
       res.redirect(`${FRONTEND_URL}/en/order-success?txId=${txId}`);

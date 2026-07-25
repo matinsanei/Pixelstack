@@ -285,7 +285,7 @@ const OrdersManagement = () => {
                             <div className="flex items-center justify-end gap-1">
                               {o.saleorOrderId && (
                                 <a
-                                  href={`https://dashboard.pixelstack.cloud/order/${o.saleorOrderId}/`}
+                                  href={`https://dashboard.pixelstack.cloud/dashboard/orders/${o.saleorOrderId}/`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="p-1.5 text-neutral-500 hover:text-indigo-400 transition-colors rounded-lg hover:bg-white/5"
@@ -344,7 +344,7 @@ const OrdersManagement = () => {
                 <div className="flex items-center gap-2">
                   {selectedOrder.saleorOrderId && (
                     <a
-                      href={`https://dashboard.pixelstack.cloud/order/${selectedOrder.saleorOrderId}/`}
+                      href={`https://dashboard.pixelstack.cloud/dashboard/orders/${selectedOrder.saleorOrderId}/`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/20 text-indigo-300 rounded-lg text-xs font-medium hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
