@@ -1,0 +1,1065 @@
+import React, { useState, useCallback, useMemo } from 'react';
+import Header from '../../components/ui/Header';
+import {
+  Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight,
+  Users, Settings, FolderOpen, ListTodo, AlertCircle, MessageSquare,
+  Eye, Edit3, Trash2, X, Check, GripVertical, Crown, Star,
+  Lock, Palette, Copy, UserPlus, FileText, BarChart3,
+} from 'lucide-react';
+
+const PERMISSION_CATEGORIES = [
+  {
+    id: 'members',
+    label: 'Members',
+    icon: Users,
+    permissions: [
+      { id: 'members.view', label: 'View Members', description: 'View the member list and profiles' },
+      { id: 'members.invite', label: 'Invite Members', description: 'Send invitations to new members' },
+      { id: 'members.kick', label: 'Kick Members', description: 'Remove members from the organization' },
+      { id: 'members.ban', label: 'Ban Members', description: 'Permanently ban members' },
+      { id: 'members.assign-roles', label: 'Assign Roles', description: 'Change roles of other members' },
+      { id: 'members.edit-profile', label: 'Edit Profiles', description: 'Edit other members profiles' },
+    ],
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    icon: FolderOpen,
+    permissions: [
+      { id: 'projects.view', label: 'View Projects', description: 'Access project listings and details' },
+      { id: 'projects.create', label: 'Create Projects', description: 'Create new projects' },
+      { id: 'projects.edit', label: 'Edit Projects', description: 'Modify project settings and details' },
+      { id: 'projects.delete', label: 'Delete Projects', description: 'Archive or delete projects' },
+      { id: 'projects.manage-members', label: 'Manage Project Members', description: 'Add or remove members from projects' },
+    ],
+  },
+  {
+    id: 'tasks',
+    label: 'Tasks',
+    icon: ListTodo,
+    permissions: [
+      { id: 'tasks.view', label: 'View Tasks', description: 'See all tasks across projects' },
+      { id: 'tasks.create', label: 'Create Tasks', description: 'Create new tasks and assignees' },
+      { id: 'tasks.edit', label: 'Edit Tasks', description: 'Modify task details, priority, and status' },
+      { id: 'tasks.delete', label: 'Delete Tasks', description: 'Remove tasks permanently' },
+      { id: 'tasks.assign', label: 'Assign Tasks', description: 'Assign tasks to team members' },
+      { id: 'tasks.manage-boards', label: 'Manage Boards', description: 'Create and configure task boards' },
+    ],
+  },
+  {
+    id: 'issues',
+    label: 'Issues',
+    icon: AlertCircle,
+    permissions: [
+      { id: 'issues.view', label: 'View Issues', description: 'Access issue tracker and reports' },
+      { id: 'issues.create', label: 'Create Issues', description: 'Report new bugs and issues' },
+      { id: 'issues.edit', label: 'Edit Issues', description: 'Update issue details and status' },
+      { id: 'issues.delete', label: 'Delete Issues', description: 'Remove issues from tracker' },
+      { id: 'issues.assign', label: 'Assign Issues', description: 'Assign issues to team members' },
+      { id: 'issues.manage-priorities', label: 'Manage Priorities', description: 'Change issue severity and priority' },
+    ],
+  },
+  {
+    id: 'comments',
+    label: 'Comments',
+    icon: MessageSquare,
+    permissions: [
+      { id: 'comments.view', label: 'View Comments', description: 'Read comments on all content' },
+      { id: 'comments.create', label: 'Post Comments', description: 'Create comments and replies' },
+      { id: 'comments.edit', label: 'Edit Comments', description: 'Modify own and others comments' },
+      { id: 'comments.delete', label: 'Delete Comments', description: 'Remove comments from any content' },
+      { id: 'comments.moderate', label: 'Moderate Comments', description: 'Pin, lock, or hide comments' },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: Settings,
+    permissions: [
+      { id: 'settings.view', label: 'View Settings', description: 'Access platform configuration' },
+      { id: 'settings.general', label: 'General Settings', description: 'Modify general platform settings' },
+      { id: 'settings.billing', label: 'Billing Settings', description: 'Access billing and subscription' },
+      { id: 'settings.integrations', label: 'Integrations', description: 'Manage API keys and integrations' },
+      { id: 'settings.security', label: 'Security Settings', description: 'Manage auth and security policies' },
+    ],
+  },
+  {
+    id: 'analytics',
+    label: 'Analytics',
+    icon: BarChart3,
+    permissions: [
+      { id: 'analytics.view', label: 'View Analytics', description: 'Access analytics dashboards' },
+      { id: 'analytics.export', label: 'Export Reports', description: 'Export data and reports' },
+      { id: 'analytics.manage', label: 'Manage Reports', description: 'Create and configure custom reports' },
+    ],
+  },
+];
+
+const DEFAULT_ROLES = [
+  {
+    id: 'founder',
+    name: 'Founder',
+    color: '#f59e0b',
+    icon: Crown,
+    description: 'Organization founder with full system access. Cannot be modified or removed.',
+    isSystem: true,
+    isDefault: false,
+    permissions: PERMISSION_CATEGORIES.flatMap(c => c.permissions.map(p => p.id)),
+    memberCount: 1,
+    priority: 1,
+  },
+  {
+    id: 'cto',
+    name: 'CTO',
+    color: '#8b5cf6',
+    icon: Star,
+    description: 'Chief Technology Officer. Full access to technical operations, projects, and team management.',
+    isSystem: true,
+    isDefault: false,
+    permissions: PERMISSION_CATEGORIES.flatMap(c => c.permissions.map(p => p.id)),
+    memberCount: 1,
+    priority: 2,
+  },
+  {
+    id: 'engineering-lead',
+    name: 'Engineering Lead',
+    color: '#3b82f6',
+    icon: ShieldCheck,
+    description: 'Leads engineering team. Manages projects, tasks, code reviews, and technical decisions.',
+    isSystem: false,
+    isDefault: false,
+    permissions: [
+      'projects.view', 'projects.create', 'projects.edit', 'projects.manage-members',
+      'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign', 'tasks.manage-boards',
+      'issues.view', 'issues.create', 'issues.edit', 'issues.assign', 'issues.manage-priorities',
+      'members.view', 'members.invite',
+      'comments.view', 'comments.create', 'comments.edit', 'comments.moderate',
+      'analytics.view',
+    ],
+    memberCount: 2,
+    priority: 3,
+  },
+  {
+    id: 'designer',
+    name: 'Designer',
+    color: '#ec4899',
+    icon: Palette,
+    description: 'Design team member. Access to design projects, assets, and creative workflows.',
+    isSystem: false,
+    isDefault: false,
+    permissions: [
+      'projects.view', 'projects.create', 'projects.edit',
+      'tasks.view', 'tasks.create', 'tasks.edit',
+      'issues.view', 'issues.create', 'issues.edit',
+      'comments.view', 'comments.create', 'comments.edit',
+      'analytics.view',
+    ],
+    memberCount: 3,
+    priority: 4,
+  },
+  {
+    id: 'developer',
+    name: 'Developer',
+    color: '#22c55e',
+    icon: Shield,
+    description: 'Development team member. Works on tasks, reports issues, and contributes to projects.',
+    isSystem: false,
+    isDefault: false,
+    permissions: [
+      'projects.view', 'projects.create',
+      'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign',
+      'issues.view', 'issues.create', 'issues.edit',
+      'comments.view', 'comments.create', 'comments.edit',
+      'analytics.view',
+    ],
+    memberCount: 8,
+    priority: 5,
+  },
+  {
+    id: 'product-manager',
+    name: 'Product Manager',
+    color: '#06b6d4',
+    icon: FileText,
+    description: 'Oversees product roadmap and priorities. Manages features and coordinates teams.',
+    isSystem: false,
+    isDefault: false,
+    permissions: [
+      'projects.view', 'projects.create', 'projects.edit', 'projects.manage-members',
+      'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign',
+      'issues.view', 'issues.create', 'issues.edit', 'issues.assign', 'issues.manage-priorities',
+      'members.view',
+      'comments.view', 'comments.create', 'comments.edit',
+      'analytics.view', 'analytics.export',
+    ],
+    memberCount: 2,
+    priority: 6,
+  },
+  {
+    id: 'qa-engineer',
+    name: 'QA Engineer',
+    color: '#f97316',
+    icon: ShieldAlert,
+    description: 'Quality assurance. Tests features, reports bugs, and verifies fixes.',
+    isSystem: false,
+    isDefault: false,
+    permissions: [
+      'projects.view',
+      'tasks.view', 'tasks.edit',
+      'issues.view', 'issues.create', 'issues.edit', 'issues.assign', 'issues.manage-priorities',
+      'comments.view', 'comments.create', 'comments.edit',
+      'analytics.view',
+    ],
+    memberCount: 3,
+    priority: 7,
+  },
+  {
+    id: 'viewer',
+    name: 'Viewer',
+    color: '#64748b',
+    icon: Eye,
+    description: 'Read-only access. Can view projects, tasks, and discussions without making changes.',
+    isSystem: false,
+    isDefault: true,
+    permissions: [
+      'projects.view',
+      'tasks.view',
+      'issues.view',
+      'comments.view',
+      'analytics.view',
+    ],
+    memberCount: 12,
+    priority: 8,
+  },
+];
+
+const MOCK_MEMBERS = [
+  { id: '1', name: 'Amir Hosseini', email: 'amir@pixelstack.cloud', avatar: null, roles: ['founder'], status: 'online' },
+  { id: '2', name: 'Sara Karimi', email: 'sara@pixelstack.cloud', avatar: null, roles: ['cto'], status: 'online' },
+  { id: '3', name: 'Ali Rezaei', email: 'ali@pixelstack.cloud', avatar: null, roles: ['engineering-lead'], status: 'online' },
+  { id: '4', name: 'Maryam Mohammadi', email: 'maryam@pixelstack.cloud', avatar: null, roles: ['designer'], status: 'away' },
+  { id: '5', name: 'Reza Ahmadi', email: 'reza@pixelstack.cloud', avatar: null, roles: ['developer'], status: 'online' },
+  { id: '6', name: 'Negar Safaei', email: 'negar@pixelstack.cloud', avatar: null, roles: ['product-manager'], status: 'offline' },
+  { id: '7', name: 'Hossein Yazdi', email: 'hossein@pixelstack.cloud', avatar: null, roles: ['qa-engineer'], status: 'online' },
+  { id: '8', name: 'Leila Farahani', email: 'leila@pixelstack.cloud', avatar: null, roles: ['viewer'], status: 'offline' },
+  { id: '9', name: 'Behnam Jafari', email: 'behnam@pixelstack.cloud', avatar: null, roles: ['developer'], status: 'online' },
+  { id: '10', name: 'Shirin Abbasi', email: 'shirin@pixelstack.cloud', avatar: null, roles: ['developer', 'qa-engineer'], status: 'away' },
+];
+
+const RoleBadge = ({ role, size = 'sm' }) => {
+  const sizeClasses = {
+    xs: 'text-[10px] px-1.5 py-0',
+    sm: 'text-xs px-2 py-0.5',
+    md: 'text-sm px-2.5 py-1',
+  };
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClasses[size]}`}
+      style={{
+        color: role.color,
+        backgroundColor: `${role.color}15`,
+        borderColor: `${role.color}30`,
+      }}
+    >
+      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: role.color }} />
+      {role.name}
+    </span>
+  );
+};
+
+const RoleCard = ({ role, isSelected, onClick, isDragging }) => {
+  const IconComp = role.icon || Shield;
+  return (
+    <div
+      onClick={onClick}
+      className={`group relative flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
+        isSelected
+          ? 'bg-white/[0.08] border border-white/20 shadow-lg'
+          : 'bg-white/[0.02] border border-white/5 hover:bg-white/[0.05] hover:border-white/10'
+      } ${isDragging ? 'opacity-50' : ''}`}
+    >
+      {!role.isSystem && (
+        <div className="opacity-0 group-hover:opacity-100 transition-opacity cursor-grab text-neutral-600">
+          <GripVertical className="w-4 h-4" />
+        </div>
+      )}
+
+      <div
+        className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+        style={{ backgroundColor: `${role.color}20`, border: `1px solid ${role.color}40` }}
+      >
+        <IconComp className="w-5 h-5" style={{ color: role.color }} />
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium text-white">{role.name}</span>
+          {role.isSystem && (
+            <span className="text-[10px] px-1.5 py-0 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              SYSTEM
+            </span>
+          )}
+          {role.isDefault && (
+            <span className="text-[10px] px-1.5 py-0 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
+              DEFAULT
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-neutral-500 truncate mt-0.5">
+          {role.memberCount} member{role.memberCount !== 1 ? 's' : ''} · {role.permissions.length} permissions
+        </p>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <span
+          className="w-3 h-3 rounded-full border-2"
+          style={{ borderColor: role.color, backgroundColor: `${role.color}40` }}
+        />
+      </div>
+
+      <ChevronRight className="w-4 h-4 text-neutral-600 group-hover:text-neutral-400 transition-colors" />
+    </div>
+  );
+};
+
+const PermissionToggle = ({ permission, enabled, onChange, disabled }) => (
+  <div className={`flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors ${
+    enabled ? 'bg-white/[0.03]' : 'hover:bg-white/[0.02]'
+  }`}>
+    <div className="flex-1 min-w-0">
+      <p className={`text-sm ${enabled ? 'text-white' : 'text-neutral-400'}`}>{permission.label}</p>
+      <p className="text-xs text-neutral-600 mt-0.5">{permission.description}</p>
+    </div>
+    <button
+      onClick={() => !disabled && onChange(!enabled)}
+      disabled={disabled}
+      className={`relative w-10 h-6 rounded-full transition-colors shrink-0 ${
+        enabled ? 'bg-indigo-500' : 'bg-white/10'
+      } ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+    >
+      <span
+        className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform shadow-sm ${
+          enabled ? 'left-5' : 'left-1'
+        }`}
+      />
+    </button>
+  </div>
+);
+
+const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
+  const [name, setName] = useState(editRole?.name || '');
+  const [description, setDescription] = useState(editRole?.description || '');
+  const [color, setColor] = useState(editRole?.color || '#3b82f6');
+  const [selectedPerms, setSelectedPerms] = useState(new Set(editRole?.permissions || []));
+  const [expandedCategories, setExpandedCategories] = useState(new Set(['members']));
+
+  const PRESET_COLORS = [
+    '#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#8b5cf6',
+    '#ec4899', '#06b6d4', '#f97316', '#64748b', '#10b981',
+  ];
+
+  const togglePerm = (permId) => {
+    setSelectedPerms(prev => {
+      const next = new Set(prev);
+      if (next.has(permId)) next.delete(permId);
+      else next.add(permId);
+      return next;
+    });
+  };
+
+  const toggleCategory = (catId) => {
+    setExpandedCategories(prev => {
+      const next = new Set(prev);
+      if (next.has(catId)) next.delete(catId);
+      else next.add(catId);
+      return next;
+    });
+  };
+
+  const toggleAllInCategory = (catId) => {
+    const cat = PERMISSION_CATEGORIES.find(c => c.id === catId);
+    const allSelected = cat.permissions.every(p => selectedPerms.has(p.id));
+    setSelectedPerms(prev => {
+      const next = new Set(prev);
+      cat.permissions.forEach(p => {
+        if (allSelected) next.delete(p.id);
+        else next.add(p.id);
+      });
+      return next;
+    });
+  };
+
+  const handleSave = () => {
+    if (!name.trim()) return;
+    onSave({
+      name: name.trim(),
+      description: description.trim(),
+      color,
+      permissions: Array.from(selectedPerms),
+    });
+    onClose();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
+          <div>
+            <h2 className="text-lg font-semibold text-white">
+              {editRole ? 'Edit Role' : 'Create Role'}
+            </h2>
+            <p className="text-xs text-neutral-500 mt-1">
+              {editRole ? 'Modify role details and permissions' : 'Define a new role with specific permissions'}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Name */}
+          <div>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Role Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="e.g. Senior Developer"
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Description</label>
+            <textarea
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder="What does this role do?"
+              rows={2}
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 resize-none"
+            />
+          </div>
+
+          {/* Color */}
+          <div>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Role Color</label>
+            <div className="flex items-center gap-2 flex-wrap">
+              {PRESET_COLORS.map(c => (
+                <button
+                  key={c}
+                  onClick={() => setColor(c)}
+                  className={`w-8 h-8 rounded-lg border-2 transition-all ${
+                    color === c ? 'border-white scale-110' : 'border-transparent hover:border-white/30'
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+              <div className="relative">
+                <input
+                  type="color"
+                  value={color}
+                  onChange={e => setColor(e.target.value)}
+                  className="absolute inset-0 opacity-0 cursor-pointer w-8 h-8"
+                />
+                <div className="w-8 h-8 rounded-lg border-2 border-dashed border-neutral-600 flex items-center justify-center">
+                  <Palette className="w-4 h-4 text-neutral-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Permissions */}
+          <div>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-3">Permissions</label>
+            <div className="space-y-2">
+              {PERMISSION_CATEGORIES.map(cat => {
+                const CatIcon = cat.icon;
+                const catSelected = cat.permissions.filter(p => selectedPerms.has(p.id)).length;
+                const allSelected = catSelected === cat.permissions.length;
+                const someSelected = catSelected > 0 && !allSelected;
+                const isExpanded = expandedCategories.has(cat.id);
+
+                return (
+                  <div key={cat.id} className="bg-white/[0.02] border border-white/5 rounded-xl overflow-hidden">
+                    <div
+                      className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/[0.03] transition-colors"
+                      onClick={() => toggleCategory(cat.id)}
+                    >
+                      <button
+                        onClick={e => { e.stopPropagation(); toggleAllInCategory(cat.id); }}
+                        className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors shrink-0 ${
+                          allSelected
+                            ? 'bg-indigo-500 border-indigo-500'
+                            : someSelected
+                            ? 'bg-indigo-500/30 border-indigo-500/50'
+                            : 'border-neutral-600'
+                        }`}
+                      >
+                        {(allSelected || someSelected) && <Check className="w-3 h-3 text-white" />}
+                      </button>
+                      <CatIcon className="w-4 h-4 text-neutral-400" />
+                      <span className="text-sm font-medium text-white flex-1">{cat.label}</span>
+                      <span className="text-xs text-neutral-500">
+                        {catSelected}/{cat.permissions.length}
+                      </span>
+                      {isExpanded ? (
+                        <ChevronDown className="w-4 h-4 text-neutral-500" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-neutral-500" />
+                      )}
+                    </div>
+                    {isExpanded && (
+                      <div className="border-t border-white/5 py-1">
+                        {cat.permissions.map(perm => (
+                          <PermissionToggle
+                            key={perm.id}
+                            permission={perm}
+                            enabled={selectedPerms.has(perm.id)}
+                            onChange={() => togglePerm(perm.id)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 p-6 border-t border-white/10 shrink-0">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={!name.trim()}
+            className="px-4 py-2 text-sm font-medium bg-indigo-500 text-white rounded-lg hover:bg-indigo-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            {editRole ? 'Save Changes' : 'Create Role'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRemoveMember }) => {
+  const [activeTab, setActiveTab] = useState('permissions');
+  const [searchMembers, setSearchMembers] = useState('');
+
+  const roleMembers = MOCK_MEMBERS.filter(m => m.roles.includes(role.id));
+  const filteredMembers = searchMembers
+    ? roleMembers.filter(m => m.name.toLowerCase().includes(searchMembers.toLowerCase()) || m.email.toLowerCase().includes(searchMembers.toLowerCase()))
+    : roleMembers;
+
+  const groupedPerms = useMemo(() => {
+    const groups = {};
+    PERMISSION_CATEGORIES.forEach(cat => {
+      const enabled = cat.permissions.filter(p => role.permissions.includes(p.id));
+      const disabled = cat.permissions.filter(p => !role.permissions.includes(p.id));
+      if (enabled.length > 0 || disabled.length > 0) {
+        groups[cat.id] = { ...cat, enabled, disabled, total: cat.permissions.length };
+      }
+    });
+    return groups;
+  }, [role.permissions]);
+
+  const statusColors = { online: 'bg-emerald-400', away: 'bg-amber-400', offline: 'bg-neutral-600' };
+
+  return (
+    <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
+      {/* Role Header */}
+      <div className="p-6 border-b border-white/10">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-4">
+            <div
+              className="w-14 h-14 rounded-xl flex items-center justify-center"
+              style={{ backgroundColor: `${role.color}20`, border: `1px solid ${role.color}40` }}
+            >
+              {React.createElement(role.icon || Shield, {
+                className: 'w-7 h-7',
+                style: { color: role.color },
+              })}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-semibold text-white">{role.name}</h2>
+                {role.isSystem && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 font-medium">
+                    SYSTEM
+                  </span>
+                )}
+                {role.isDefault && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
+                    DEFAULT
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-neutral-400 mt-1">{role.description}</p>
+            </div>
+          </div>
+
+          {!role.isSystem && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => onEdit(role)}
+                className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                title="Edit role"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => onDuplicate(role)}
+                className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                title="Duplicate role"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => onDelete(role)}
+                className="p-2 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
+                title="Delete role"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Stats */}
+        <div className="flex items-center gap-6 mt-4">
+          <div className="flex items-center gap-2 text-sm">
+            <Users className="w-4 h-4 text-neutral-500" />
+            <span className="text-neutral-400">{role.memberCount} members</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <Shield className="w-4 h-4 text-neutral-500" />
+            <span className="text-neutral-400">{role.permissions.length} permissions</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <Lock className="w-4 h-4 text-neutral-500" />
+            <span className="text-neutral-400">Priority {role.priority}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b border-white/10">
+        {['permissions', 'members'].map(tab => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-6 py-3 text-sm font-medium capitalize transition-colors relative ${
+              activeTab === tab ? 'text-white' : 'text-neutral-500 hover:text-neutral-300'
+            }`}
+          >
+            {tab}
+            {activeTab === tab && (
+              <div className="absolute bottom-0 inset-x-6 h-0.5 bg-indigo-500 rounded-full" />
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      <div className="p-6">
+        {activeTab === 'permissions' && (
+          <div className="space-y-4">
+            {Object.values(groupedPerms).map(cat => {
+              const CatIcon = cat.icon;
+              return (
+                <div key={cat.id}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <CatIcon className="w-4 h-4 text-neutral-500" />
+                    <span className="text-xs text-neutral-500 uppercase tracking-wider font-medium">{cat.label}</span>
+                    <span className="text-[10px] text-neutral-600">
+                      {cat.enabled.length}/{cat.total}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                    {cat.enabled.map(p => (
+                      <div key={p.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/5 border border-emerald-500/10">
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="text-sm text-emerald-300">{p.label}</span>
+                      </div>
+                    ))}
+                    {cat.disabled.map(p => (
+                      <div key={p.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.02] border border-white/5 opacity-50">
+                        <X className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+                        <span className="text-sm text-neutral-500 line-through">{p.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'members' && (
+          <div>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+                <input
+                  type="text"
+                  value={searchMembers}
+                  onChange={e => setSearchMembers(e.target.value)}
+                  placeholder="Search members..."
+                  className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                />
+              </div>
+              <button
+                onClick={() => onAssignMembers(role)}
+                className="flex items-center gap-2 px-3 py-2 bg-indigo-500/20 text-indigo-300 rounded-xl text-sm hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
+              >
+                <UserPlus className="w-4 h-4" />
+                Add
+              </button>
+            </div>
+
+            {filteredMembers.length === 0 ? (
+              <div className="text-center py-12">
+                <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
+                <p className="text-sm text-neutral-500">
+                  {searchMembers ? 'No members match your search' : 'No members with this role'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {filteredMembers.map(member => (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.03] transition-colors group"
+                  >
+                    <div className="relative">
+                      <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium text-white">
+                        {member.name.split(' ').map(n => n[0]).join('')}
+                      </div>
+                      <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-900 ${statusColors[member.status]}`} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-white font-medium truncate">{member.name}</p>
+                      <p className="text-xs text-neutral-500 truncate">{member.email}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {member.roles.length > 1 && (
+                        <span className="text-[10px] text-neutral-600 mr-1">
+                          +{member.roles.length - 1} more
+                        </span>
+                      )}
+                      {!role.isSystem && (
+                        <button
+                          onClick={() => onRemoveMember(member, role)}
+                          className="opacity-0 group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all"
+                          title={`Remove from ${role.name}`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
+  if (!isOpen || !role) return null;
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={onCancel}>
+      <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+            <Trash2 className="w-5 h-5 text-red-400" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-white">Delete Role</h3>
+            <p className="text-xs text-neutral-500">This action cannot be undone</p>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400 mb-6">
+          Are you sure you want to delete the <strong className="text-white">{role.name}</strong> role?
+          {role.memberCount > 0 && (
+            <span className="text-amber-400 block mt-2">
+              {role.memberCount} member{role.memberCount !== 1 ? 's' : ''} currently have this role and will lose its permissions.
+            </span>
+          )}
+        </p>
+        <div className="flex items-center justify-end gap-3">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 text-sm text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => { onConfirm(role); onCancel(); }}
+            className="px-4 py-2 text-sm font-medium bg-red-500 text-white rounded-lg hover:bg-red-400 transition-colors"
+          >
+            Delete Role
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const RoleManagement = () => {
+  const [roles, setRoles] = useState(DEFAULT_ROLES);
+  const [selectedRoleId, setSelectedRoleId] = useState('founder');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editRole, setEditRole] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  }, []);
+
+  const selectedRole = useMemo(() => roles.find(r => r.id === selectedRoleId), [roles, selectedRoleId]);
+
+  const filteredRoles = useMemo(() => {
+    if (!searchQuery) return roles;
+    const q = searchQuery.toLowerCase();
+    return roles.filter(r => r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q));
+  }, [roles, searchQuery]);
+
+  const handleCreateRole = (data) => {
+    const newRole = {
+      id: data.name.toLowerCase().replace(/\s+/g, '-'),
+      name: data.name,
+      color: data.color,
+      icon: Shield,
+      description: data.description,
+      isSystem: false,
+      isDefault: false,
+      permissions: data.permissions,
+      memberCount: 0,
+      priority: roles.length + 1,
+    };
+    setRoles(prev => [...prev, newRole]);
+    setSelectedRoleId(newRole.id);
+    showToast(`Role "${newRole.name}" created`);
+  };
+
+  const handleEditRole = (role) => {
+    setEditRole(role);
+    setShowCreateModal(true);
+  };
+
+  const handleSaveEdit = (data) => {
+    setRoles(prev => prev.map(r =>
+      r.id === editRole.id
+        ? { ...r, name: data.name, description: data.description, color: data.color, permissions: data.permissions }
+        : r
+    ));
+    showToast(`Role "${data.name}" updated`);
+    setEditRole(null);
+  };
+
+  const handleDeleteRole = (role) => {
+    setRoles(prev => prev.filter(r => r.id !== role.id));
+    if (selectedRoleId === role.id) {
+      setSelectedRoleId(roles.find(r => r.id !== role.id)?.id || '');
+    }
+    showToast(`Role "${role.name}" deleted`);
+  };
+
+  const handleDuplicate = (role) => {
+    const dup = {
+      ...role,
+      id: `${role.id}-copy-${Date.now()}`,
+      name: `${role.name} (Copy)`,
+      isSystem: false,
+      isDefault: false,
+      memberCount: 0,
+      priority: roles.length + 1,
+    };
+    setRoles(prev => [...prev, dup]);
+    setSelectedRoleId(dup.id);
+    showToast(`Role duplicated as "${dup.name}"`);
+  };
+
+  const handleAssignMembers = () => {
+    showToast('Member assignment - Coming soon with API integration');
+  };
+
+  const handleRemoveMember = (member, role) => {
+    showToast(`Remove ${member.name} from ${role.name} - Coming soon with API`);
+  };
+
+  const handleOpenCreate = () => {
+    setEditRole(null);
+    setShowCreateModal(true);
+  };
+
+  return (
+    <div className="min-h-screen bg-black">
+      <Header />
+      <div className="pt-20 pb-8">
+        {/* Page Header */}
+        <div className="max-w-7xl mx-auto px-6 mb-8">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-3 mb-1">
+                <ShieldCheck className="w-7 h-7 text-indigo-400" />
+                <h1 className="text-3xl font-semibold text-white tracking-tight">Roles & Permissions</h1>
+              </div>
+              <p className="text-neutral-500 text-sm ml-10">
+                Manage team roles and control access across your organization
+              </p>
+            </div>
+            <button
+              onClick={handleOpenCreate}
+              className="flex items-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors shadow-lg shadow-indigo-500/20"
+            >
+              <Plus className="w-4 h-4" />
+              Create Role
+            </button>
+          </div>
+        </div>
+
+        {/* Stats Bar */}
+        <div className="max-w-7xl mx-auto px-6 mb-6">
+          <div className="flex items-center gap-4 flex-wrap">
+            {[
+              { label: 'Total Roles', value: roles.length, color: 'text-white' },
+              { label: 'System Roles', value: roles.filter(r => r.isSystem).length, color: 'text-amber-400' },
+              { label: 'Custom Roles', value: roles.filter(r => !r.isSystem).length, color: 'text-indigo-400' },
+              { label: 'Default Role', value: roles.find(r => r.isDefault)?.name || 'None', color: 'text-blue-400' },
+            ].map(s => (
+              <div key={s.label} className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.03] border border-white/5 rounded-lg">
+                <span className="text-xs text-neutral-500">{s.label}</span>
+                <span className={`text-sm font-medium ${s.color}`}>{s.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Main Content */}
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Role List Sidebar */}
+            <div className="lg:col-span-4 xl:col-span-3">
+              <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
+                <div className="p-4 border-b border-white/10">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      placeholder="Search roles..."
+                      className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-2 space-y-1 max-h-[calc(100vh-280px)] overflow-y-auto">
+                  {filteredRoles.length === 0 ? (
+                    <div className="text-center py-12">
+                      <Shield className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
+                      <p className="text-sm text-neutral-500">No roles found</p>
+                    </div>
+                  ) : (
+                    filteredRoles.map(role => (
+                      <RoleCard
+                        key={role.id}
+                        role={role}
+                        isSelected={selectedRoleId === role.id}
+                        onClick={() => setSelectedRoleId(role.id)}
+                      />
+                    ))
+                  )}
+                </div>
+
+                {/* Role color legend */}
+                <div className="p-4 border-t border-white/10">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {filteredRoles.slice(0, 6).map(r => (
+                      <div
+                        key={r.id}
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: r.color }}
+                        title={r.name}
+                      />
+                    ))}
+                    {filteredRoles.length > 6 && (
+                      <span className="text-[10px] text-neutral-600">+{filteredRoles.length - 6}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Role Detail */}
+            <div className="lg:col-span-8 xl:col-span-9">
+              {selectedRole ? (
+                <RoleDetailPanel
+                  role={selectedRole}
+                  roles={roles}
+                  onEdit={handleEditRole}
+                  onDelete={setDeleteTarget}
+                  onAssignMembers={handleAssignMembers}
+                  onRemoveMember={handleRemoveMember}
+                />
+              ) : (
+                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-20 text-center">
+                  <Shield className="w-16 h-16 text-neutral-800 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-neutral-400 mb-2">Select a Role</h3>
+                  <p className="text-sm text-neutral-600">Choose a role from the sidebar to view its details and permissions</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Create/Edit Modal */}
+      <CreateRoleModal
+        isOpen={showCreateModal}
+        onClose={() => { setShowCreateModal(false); setEditRole(null); }}
+        onSave={editRole ? handleSaveEdit : handleCreateRole}
+        editRole={editRole}
+      />
+
+      {/* Delete Confirm Modal */}
+      <DeleteConfirmModal
+        role={deleteTarget}
+        isOpen={!!deleteTarget}
+        onConfirm={handleDeleteRole}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      {/* Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 animate-slide-in">
+          <div className="flex items-center gap-2 px-4 py-3 bg-neutral-800 border border-white/10 rounded-xl shadow-xl">
+            <Check className="w-4 h-4 text-emerald-400" />
+            <span className="text-sm text-white">{toastMessage}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default RoleManagement;

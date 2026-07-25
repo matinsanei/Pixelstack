@@ -3,7 +3,7 @@ import { BrowserRouter, Routes as RouterRoutes, Route, Link } from "react-router
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import AuthGate from "components/AuthGate";
-import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity } from "lucide-react";
+import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package } from "lucide-react";
 
 // -- Vital Pages (keep) --
 import CommentManagement from "pages/comment-management";
@@ -12,6 +12,8 @@ import Members from "pages/members";
 import Carts from "pages/carts";
 import ApiTest from "pages/ApiTest";
 import AdminSettings from "pages/admin-settings";
+import RoleManagement from "pages/role-management";
+import OrdersManagement from "pages/orders-management";
 import Login from "pages/Login";
 import FirstAdmin from "pages/FirstAdmin";
 import NotFound from "pages/NotFound";
@@ -89,6 +91,22 @@ const AdminDashboard = () => {
             <h2 className="text-white font-medium mb-1">Settings</h2>
             <p className="text-neutral-500 text-sm">Platform configuration & tokens</p>
           </Link>
+
+          <Link to="/role-management"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <ShieldCheck className="w-8 h-8 text-violet-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Roles</h2>
+            <p className="text-neutral-500 text-sm">Team roles & permission management</p>
+          </Link>
+
+          <Link to="/orders"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <Package className="w-8 h-8 text-emerald-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Orders</h2>
+            <p className="text-neutral-500 text-sm">All purchases & transaction history</p>
+          </Link>
         </div>
 
         <div className="mt-8 text-center">
@@ -127,6 +145,8 @@ const Routes = () => {
           <Route path="/carts" element={<AuthGate><Carts /></AuthGate>} />
 
           <Route path="/admin-settings" element={<AuthGate><AdminSettings /></AuthGate>} />
+          <Route path="/role-management" element={<AuthGate><RoleManagement /></AuthGate>} />
+          <Route path="/orders" element={<AuthGate><OrdersManagement /></AuthGate>} />
           <Route path="/api-test" element={<AuthGate><ApiTest /></AuthGate>} />
 
           {/* Catch-all */}

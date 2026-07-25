@@ -9,7 +9,9 @@ import {
   Settings,
   Menu,
   X,
-  Hexagon
+  Hexagon,
+  ShieldCheck,
+  Package,
 } from 'lucide-react';
 
 // Only the essential navigation items for the operational admin panel
@@ -18,6 +20,8 @@ const NAV_ITEMS = [
   { label: 'Comments', path: '/comment-management', icon: MessageSquare },
   { label: 'Tickets', path: '/ticket-management', icon: Ticket },
   { label: 'Members', path: '/members', icon: Users },
+  { label: 'Roles', path: '/role-management', icon: ShieldCheck },
+  { label: 'Orders', path: '/orders', icon: Package },
   { label: 'Carts', path: '/carts', icon: ShoppingCart },
 ];
 
