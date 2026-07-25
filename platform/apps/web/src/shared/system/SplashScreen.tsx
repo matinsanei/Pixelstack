@@ -2,10 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 
-const SPLASH_INTERVAL = 30 * 60 * 1000; // 30 minutes
-const SPLASH_DURATION = 2200; // 2.2s total
-const FADE_IN = 400;
-const FADE_OUT = 600;
+const SPLASH_INTERVAL = 30 * 60 * 1000;
+const SPLASH_DURATION = 1800;
 
 function shouldShowSplash(): boolean {
   if (typeof window === "undefined") return false;
@@ -26,125 +24,93 @@ function markSplashShown() {
 
 export default function SplashScreen() {
   const [visible, setVisible] = useState(false);
-  const [phase, setPhase] = useState<"hidden" | "in" | "show" | "out">("hidden");
 
   useEffect(() => {
     if (!shouldShowSplash()) return;
 
-    // Determine dark/light from html class or system preference
-    const isDark =
-      document.documentElement.classList.contains("dark") ||
-      window.matchMedia("(prefers-color-scheme: dark)").matches;
-
-    setPhase("in");
     setVisible(true);
-
-    const showTimer = setTimeout(() => setPhase("show"), FADE_IN);
-    const holdTimer = setTimeout(() => setPhase("out"), SPLASH_DURATION - FADE_OUT);
-    const hideTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
       setVisible(false);
-      setPhase("hidden");
       markSplashShown();
     }, SPLASH_DURATION);
 
-    return () => {
-      clearTimeout(showTimer);
-      clearTimeout(holdTimer);
-      clearTimeout(hideTimer);
-    };
+    return () => clearTimeout(timer);
   }, []);
 
   if (!visible) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-white dark:bg-[#0c0c0e]"
       style={{
-        opacity: phase === "in" ? 0 : phase === "out" ? 0 : 1,
-        transition: `opacity ${phase === "in" ? FADE_IN : FADE_OUT}ms ease-${phase === "in" ? "out" : "in"}`,
-        backgroundColor: "var(--splash-bg)",
+        animation: `splashFadeOut 0.5s ease-in ${SPLASH_DURATION - 500}ms forwards`,
       }}
-      role="presentation"
-      aria-hidden="true"
     >
       <style>{`
-        :root { --splash-bg: #ffffff; --splash-text: #0c0c0e; --splash-sub: #6b7280; --splash-line: #e5e7eb; --splash-accent: #4f46e5; }
-        .dark { --splash-bg: #0c0c0e; --splash-text: #f5f5f5; --splash-sub: #9ca3af; --splash-line: #262626; --splash-accent: #818cf8; }
-        @media (prefers-color-scheme: dark) { :root:not(.light) { --splash-bg: #0c0c0e; --splash-text: #f5f5f5; --splash-sub: #9ca3af; --splash-line: #262626; --splash-accent: #818cf8; } }
+        @keyframes splashFadeOut {
+          to { opacity: 0; pointer-events: none; }
+        }
+        @keyframes splashLogoIn {
+          0% { opacity: 0; transform: scale(0.8); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes splashLineGrow {
+          0% { width: 0; }
+          100% { width: 48px; }
+        }
+        @keyframes splashDotPulse {
+          0%, 100% { opacity: 0.3; }
+          50% { opacity: 1; }
+        }
       `}</style>
 
-      {/* Subtle grid pattern */}
+      {/* Subtle grid */}
       <div
-        className="absolute inset-0 opacity-[0.03]"
+        className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
         style={{
           backgroundImage:
-            "linear-gradient(var(--splash-line) 1px, transparent 1px), linear-gradient(90deg, var(--splash-line) 1px, transparent 1px)",
+            "linear-gradient(#e5e7eb 1px, transparent 1px), linear-gradient(90deg, #e5e7eb 1px, transparent 1px)",
           backgroundSize: "48px 48px",
         }}
       />
 
-      {/* Main content */}
-      <div
-        className="relative flex flex-col items-center gap-6"
-        style={{
-          opacity: phase === "in" ? 0 : 1,
-          transform: phase === "in" ? "translateY(8px)" : "translateY(0)",
-          transition: `all ${FADE_IN}ms cubic-bezier(0.16, 1, 0.3, 1)`,
-        }}
-      >
-        {/* Logo mark */}
+      <div className="relative flex flex-col items-center gap-5">
+        {/* Logo */}
         <div
-          className="w-16 h-16 rounded-2xl flex items-center justify-center"
-          style={{
-            backgroundColor: "var(--splash-accent)",
-            boxShadow: `0 0 0 1px var(--splash-line), 0 8px 32px color-mix(in srgb, var(--splash-accent) 20%, transparent)`,
-          }}
+          className="w-16 h-16 rounded-2xl bg-[#6366f1] dark:bg-[#818cf8] flex items-center justify-center shadow-lg shadow-indigo-500/20"
+          style={{ animation: "splashLogoIn 0.6s cubic-bezier(0.16, 1, 0.3, 1)" }}
         >
           <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-            <rect x="2" y="2" width="12" height="12" rx="2" fill="white" opacity="0.9" />
-            <rect x="18" y="2" width="12" height="12" rx="2" fill="white" opacity="0.6" />
-            <rect x="2" y="18" width="12" height="12" rx="2" fill="white" opacity="0.6" />
-            <rect x="18" y="18" width="12" height="12" rx="2" fill="white" opacity="0.35" />
+            <rect x="2" y="2" width="12" height="12" rx="3" fill="white" opacity="0.9" />
+            <rect x="18" y="2" width="12" height="12" rx="3" fill="white" opacity="0.6" />
+            <rect x="2" y="18" width="12" height="12" rx="3" fill="white" opacity="0.6" />
+            <rect x="18" y="18" width="12" height="12" rx="3" fill="white" opacity="0.35" />
           </svg>
         </div>
 
-        {/* Brand name */}
+        {/* Brand */}
         <div className="text-center">
-          <h1
-            className="text-2xl font-bold tracking-tight"
-            style={{ color: "var(--splash-text)" }}
-          >
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
             PixelStack
           </h1>
-          <p
-            className="text-sm mt-1 tracking-wide uppercase"
-            style={{ color: "var(--splash-sub)", letterSpacing: "0.2em" }}
-          >
+          <p className="text-xs mt-1.5 tracking-[0.25em] uppercase text-gray-400 dark:text-gray-500 font-medium">
             Enterprise
           </p>
         </div>
 
-        {/* Subtle line */}
+        {/* Line */}
         <div
-          className="w-12 h-px"
-          style={{
-            backgroundColor: "var(--splash-line)",
-            opacity: phase === "show" ? 1 : 0,
-            transition: `opacity 800ms ease`,
-          }}
+          className="h-px bg-gray-200 dark:bg-gray-800"
+          style={{ animation: "splashLineGrow 0.8s ease 0.4s both" }}
         />
 
-        {/* Loading indicator */}
-        <div className="flex gap-1.5">
+        {/* Dots */}
+        <div className="flex gap-2">
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="w-1 h-1 rounded-full"
-              style={{
-                backgroundColor: "var(--splash-accent)",
-                opacity: phase === "show" ? 1 : 0,
-                transition: `opacity 600ms ease ${i * 150}ms`,
-              }}
+              className="w-1.5 h-1.5 rounded-full bg-[#6366f1] dark:bg-[#818cf8]"
+              style={{ animation: `splashDotPulse 1.2s ease ${i * 0.2}s infinite` }}
             />
           ))}
         </div>

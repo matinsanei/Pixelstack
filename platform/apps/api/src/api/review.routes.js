@@ -28,7 +28,10 @@ adminRouter.delete('/:reviewId', reviewController.removeReview);
 // Mount admin routes under /admin
 router.use('/admin', adminRouter);
 
-// Public route to fetch reviews for a product (accepts slug or Saleor ID)
+// Public route to fetch reviews for a product by slug (MUST be before :saleorProductId)
+router.get('/product/:productSlug', limiter, reviewController.handleGetReviewsBySlug);
+
+// Public route to fetch reviews for a product (accepts Saleor ID)
 router.get('/:saleorProductId', limiter, reviewController.handleGetReviews);
 
 // Authenticated route to submit a review
@@ -42,7 +45,5 @@ router.put('/:id', authMiddleware, limiter, reviewController.handleUpdateReview)
 
 // Delete own review
 router.delete('/:id', authMiddleware, limiter, reviewController.handleDeleteReview);
-
-router.get('/product/:productSlug', limiter, reviewController.handleGetReviewsBySlug);
 
 export default router;

@@ -50,7 +50,7 @@ interface MainHeaderProps {
   variant?: "dynamic" | "sticky" | "floating";
 }
 
-// --- Desktop Header (with scroll transforms, search suggestions, etc.) ---
+// ─── Desktop Header (with scroll transforms, search suggestions, etc.) ───
 const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const { user, logout } = useAuth();
   const t = useTranslations();
@@ -183,10 +183,10 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
 
   const menuItems: MenuItem[] = useMemo(() => [
     { title: t('dashboard.title'), path: "/dashboard", icon: "LayoutDashboard" },
-    { title: t('dashboard.orders.title'), path: "/orders", icon: "ShoppingBag" },
-    { title: t('dashboard.addresses.title'), path: "/addresses", icon: "MapPin" },
-    { title: t('common.profile'), path: "/profile", icon: "User" },
-    { title: t('common.settings'), path: "/settings", icon: "Settings" },
+    { title: t('dashboard.orders.title'), path: "/dashboard?tab=orders", icon: "ShoppingBag" },
+    // { title: t('dashboard.addresses.title'), path: "/addresses", icon: "MapPin" },
+    // { title: t('common.profile'), path: "/profile", icon: "User" },
+    // { title: t('common.settings'), path: "/settings", icon: "Settings" },
     {
       title: t('common.logout'),
       action: async () => { try { await logout(); } catch (error) { console.error("Logout error:", error); } },
@@ -195,7 +195,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   ], [logout, t]);
 
   const userName = user
-    ? user.authMethods?.email?.email?.split("@")[0] || user.username || "User"
+    ? user.authMethods?.email?.email?.split("@")[0] || user.username || t("dashboard.overview.user")
     : null;
 
   const headerStyle: React.CSSProperties = variant === "dynamic"
@@ -324,7 +324,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   );
 };
 
-// --- Mobile Header (simple sticky, no transforms, no lag) ---
+// ─── Mobile Header (simple sticky, no transforms, no lag) ───
 const MobileHeader: React.FC = () => {
   const cartBump = useCartBump();
   const [cartItemsCount] = useState(0);
@@ -361,7 +361,7 @@ const MobileHeader: React.FC = () => {
   );
 };
 
-// --- Main Export ---
+// ─── Main Export ───
 const MainHeader: React.FC<MainHeaderProps> = ({ variant = "dynamic" }) => {
   return (
     <>

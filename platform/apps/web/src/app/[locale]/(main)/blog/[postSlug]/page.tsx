@@ -1,10 +1,13 @@
 // app/blog/[postSlug]/page.tsx
 import React, { memo } from "react";
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { getPostBySlug, BlogPost } from "@/features/blog/services/blog.api.service";
 import { fetchPostForPreview } from "@/lib/draft-helpers";
 import PostContent from "./PostContent";
 import PostHeroImage from "./PostHeroImage";
+
+export const dynamic = 'force-dynamic';
 
 const FALLBACK_IMAGE = "/images/fallback-blog.jpg";
 
@@ -14,11 +17,12 @@ interface PostPageProps {
 
 export async function generateMetadata({ params }: PostPageProps): Promise<Metadata> {
   const { postSlug } = await params;
+  const t = await getTranslations("blog");
   const post = await getPostBySlug(postSlug);
-  if (!post) return { title: "Post Not Found" };
+  if (!post) return { title: t("noPosts") };
   return {
     title: post.title,
-    description: post.excerpt || "No summary available for this article.",
+    description: post.excerpt || t("checkBackSoon"),
     openGraph: {
       title: post.title,
       description: post.excerpt || "",
@@ -54,13 +58,14 @@ PostHeader.displayName = "PostHeader";
 
 const SinglePostPage = async ({ params }: PostPageProps) => {
   const { postSlug } = await params;
+  const t = await getTranslations("blog");
   const previewPost = await fetchPostForPreview(postSlug);
   const post: BlogPost | null = previewPost || await getPostBySlug(postSlug);
 
   if (!post) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#212121]">
-        <p className="text-red-500 dark:text-red-400 text-lg">Post not found.</p>
+        <p className="text-red-500 dark:text-red-400 text-lg">{t("noPosts")}</p>
       </div>
     );
   }
@@ -75,7 +80,7 @@ const SinglePostPage = async ({ params }: PostPageProps) => {
       <PostHeroImage coverImage={post.coverImage} alt={post.title || "Featured image"} /><div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <PostHeader
           title={post.title}
-          authorName={post.author?.name || "Unknown Author"}
+          authorName={post.author?.name || t("uncategorized", { defaultMessage: "Unknown Author" })}
           createdAt={post.createdAt}
         />
 
@@ -115,7 +120,7 @@ const SinglePostPage = async ({ params }: PostPageProps) => {
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
-            Back to Blog
+            {t("backToList")}
           </a>
         </div>
       </div>

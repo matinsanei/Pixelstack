@@ -146,7 +146,9 @@
   "products": {
     "title": "محصولات",
     "noProducts": "محصولی یافت نشد",
-    "addToCart": "افزودن به سبد"
+    "addToCart": "افزودن به سبد",
+    "subtitle": "محصولات جدید اضافه شده در این هفته",
+    "viewAll": "مشاهده همه"
   },
   "product": {
     "home": "خانه",
@@ -236,7 +238,37 @@
     "failedRemove": "خطا در حذف آیتم",
     "cartCleared": "سبد خرید پاک شد",
     "failedClear": "خطا در پاک کردن سبد",
-    "noResultsFor": "نتیجه‌ای برای"
+    "noResultsFor": "نتیجه‌ای برای",
+    "shipping": "ارسال",
+    "free": "رایگان",
+    "tax": "مالیات (VAT)",
+    "discount": "تخفیف",
+    "total": "جمع کل",
+    "apply": "اعمال",
+    "proceedToCheckout": "رفتن به پرداخت",
+    "securePayment": "پرداخت امن",
+    "bankCard": "کارت بانکی",
+    "digitalWallet": "کیف پول دیجیتال",
+    "cashPayment": "پرداخت نقدی",
+    "enterDiscountCode": "کد تخفیف را وارد کنید",
+    "discountApplied": "کد تخفیف با موفقیت اعمال شد! {percent}٪ تخفیف",
+    "invalidDiscountCode": "کد تخفیف نامعتبر است.",
+    "failedApplyDiscount": "خطا در اعمال کد تخفیف.",
+    "pleaseEnterDiscountCode": "لطفاً کد تخفیف را وارد کنید.",
+    "clearCart": "پاک کردن سبد",
+    "confirmClearCart": "آیا مطمئن هستید که می‌خواهید سبد خرید را پاک کنید؟",
+    "item": "آیتم",
+    "items": "آیتم",
+    "subtotalItems": "جمع جزئی ({count} آیتم)",
+    "secureCheckout": "پرداخت امن و ضمانت بازگشت وجه",
+    "support247": "پشتیبانی ۲۴/۷ — چت یا ایمیل",
+    "freeShipping": "ارسال رایگان بالای ۵۰$",
+    "signInToCheckout": "ورود برای پرداخت",
+    "continueShopping": "ادامه خرید",
+    "emptyTitle": "سبد خرید شما خالی است",
+    "emptyDescription": "به نظر می‌رسد هنوز محصولی به سبد خود اضافه نکرده‌اید.",
+    "startShopping": "شروع خرید",
+    "unknownProduct": "محصول ناشناخته"
   },
   "categories": {
     "title": "دسته‌بندی‌ها",
@@ -281,7 +313,6 @@
   "auth": {
     "backToHome": "بازگشت به صفحه اصلی",
     "login": {
-      "backToHome": "بازگشت به صفحه اصلی",
       "title": "خوش آمدید",
       "welcomeBack": "خوش آمدید",
       "emailPlaceholder": "ایمیل خود را وارد کنید",
@@ -292,7 +323,18 @@
       "createAccount": "ایجاد حساب",
       "orContinueWith": "یا ادامه با",
       "continueWithGoogle": "ادامه با Google",
-      "invalidResponse": "پاسخ احراز هویت نامعتبر است. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید."
+      "invalidResponse": "پاسخ احراز هویت نامعتبر است. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.",
+      "emailRequired": "لطفاً ایمیل و رمز عبور خود را وارد کنید.",
+      "invalidCredentials": "ایمیل یا رمز عبور نامعتبر است.",
+      "somethingWrong": "مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
+      "description": "برای ادامه خرید وارد حساب خود شوید",
+      "enterCredentials": "برای دسترسی به حساب خود اطلاعات ورود را وارد کنید",
+      "emailLabel": "ایمیل",
+      "passwordLabel": "رمز عبور",
+      "signingIn": "در حال ورود...",
+      "or": "یا",
+      "emailLinkOrPhone": "ورود با لینک ایمیل یا تلفن",
+      "allRightsReserved": "تمامی حقوق محفوظ است"
     },
     "register": {
       "title": "ایجاد حساب",
@@ -313,11 +355,23 @@
       "fullNameRequired": "نام کامل الزامی است.",
       "usernameRequired": "نام کاربری الزامی است.",
       "passwordMinLength": "رمز عبور باید حداقل 8 کاراکتر باشد.",
-      "authBg": "پسزمینه احراز هویت"
+      "invalidEmail": "لطفاً یک آدرس ایمیل معتبر وارد کنید.",
+      "passwordRules": "رمز عبور باید شامل حروف و اعداد باشد.",
+      "passwordMismatch": "رمزهای عبور مطابقت ندارند.",
+      "registrationFailed": "ثبت‌نام ناموفق بود. لطفاً دوباره تلاش کنید.",
+      "backToHome": "بازگشت به صفحه اصلی",
+      "createYourAccount": "حساب خود را ایجاد کنید",
+      "joinDescription": "به PixelStack بپیوندید و سفر خرید خود را شروع کنید",
+      "fillDetails": "برای شروع اطلاعات زیر را پر کنید",
+      "creatingAccount": "در حال ایجاد حساب...",
+      "or": "یا",
+      "alreadyHaveAccount": "قبلاً حساب دارید؟",
+      "signIn": "ورود",
+      "allRightsReserved": "تمامی حقوق محفوظ است"
     },
     "authPage": {
-      "authBg": "پس‌زمینه احراز هویت",
       "title": "خوش آمدید",
+      "authBg": "پسزمینه احراز هویت",
       "emailPhonePlaceholder": "ایمیل یا شماره تلفن خود را وارد کنید",
       "enterEmailPhone": "لطفاً ایمیل یا شماره تلفن خود را وارد کنید.",
       "errorOccurred": "خطایی رخ داد. لطفاً دوباره تلاش کنید.",
@@ -327,7 +381,26 @@
       "builtForPerformance": "ساخته شده برای عملکرد",
       "hereToHelp": "ما اینجا هستیم تا کمک کنیم",
       "brandName": "PixelStack",
-      "brandTagline": "فروشگاه اینترپرایز"
+      "brandTagline": "فروشگاه اینترپرایز",
+      "backToHome": "بازگشت به صفحه اصلی",
+      "welcomeBack": "خوش آمدید",
+      "signInDescription": "برای ادامه وارد حساب خود شوید",
+      "emailOrPhone": "ایمیل یا تلفن",
+      "rememberMe": "مرا به خاطر بسپار",
+      "sending": "در حال ارسال...",
+      "continue": "ادامه",
+      "or": "یا",
+      "signInWithPassword": "ورود با رمز عبور",
+      "checkInbox": "ایمیل خود را بررسی کنید",
+      "verificationSent": "لینک تأیید به {email} ارسال شد",
+      "backToLogin": "بازگشت به ورود",
+      "dontHaveAccount": "حساب کاربری ندارید؟",
+      "signUp": "ثبت‌نام",
+      "privacy": "حریم خصوصی",
+      "terms": "شرایط",
+      "help": "راهنما",
+      "allRightsReserved": "تمامی حقوق محفوظ است",
+      "support247": "پشتیبانی ۲۴/۷"
     },
     "completeProfile": {
       "title": "تکمیل پروفایل",
@@ -397,11 +470,39 @@
   },
   "dashboard": {
     "title": "داشبورد",
+    "tabs": {
+      "profile": "پروفایل",
+      "orders": "سفارشات",
+      "wallet": "کیف پول",
+      "tickets": "تیکت‌ها",
+      "addresses": "آدرس‌ها",
+      "contact": "تماس",
+      "security": "امنیت",
+      "data": "داده‌ها"
+    },
+    "loadingDashboard": "در حال بارگذاری داشبورد...",
+    "errorProfile": "خطا: اطلاعات پروفایل بارگذاری نشد. لطفاً دوباره تلاش کنید.",
+    "myDashboard": "داشبورد من",
+    "savingChanges": "در حال ذخیره تغییرات...",
     "overview": {
       "title": "نمای کلی",
       "featureUnderDev": "این قابلیت در حال توسعه است.",
       "changesSaved": "تغییرات با موفقیت ذخیره شد!",
-      "errorSaving": "خطا در ذخیره تغییرات."
+      "errorSaving": "خطا در ذخیره تغییرات.",
+      "accountInformation": "اطلاعات حساب",
+      "username": "نام کاربری",
+      "memberSince": "عضو از",
+      "role": "نقش",
+      "notSet": "تعیین نشده",
+      "unknown": "ناشناخته",
+      "newUser": "کاربر جدید",
+      "verified": "تأیید شده",
+      "active": "فعال",
+      "user": "کاربر",
+      "orders": "سفارشات",
+      "tickets": "تیکت‌ها",
+      "wallet": "کیف پول",
+      "addresses": "آدرس‌ها"
     },
     "security": {
       "title": "امنیت و فعالیت اخیر",
@@ -418,7 +519,8 @@
       "revokeFailed": "خطا در لغو نشست",
       "revokeAllSuccess": "همه نشست‌های دیگر با موفقیت لغو شدند",
       "revokeAllFailed": "خطا در لغو نشست‌ها",
-      "revokeConfirm": "آیا مطمئن هستید که می‌خواهید همه نشست‌های دیگر را لغو کنید؟ شما در این دستگاه وارد خواهید ماند."
+      "revokeConfirm": "آیا مطمئن هستید که می‌خواهید همه نشست‌های دیگر را لغو کنید؟ شما در این دستگاه وارد خواهید ماند.",
+      "searchByIp": "جستجو بر اساس آی‌پی یا دستگاه..."
     },
     "contact": {
       "title": "اطلاعات تماس",
@@ -457,7 +559,18 @@
       "title": "تیکت‌ها",
       "subjectPlaceholder": "توضیح کوتاه مشکل شما",
       "descriptionPlaceholder": "اطلاعات دقیق درباره مشکل خود را وارد کنید...",
-      "failedCreate": "خطا در ایجاد تیکت"
+      "failedCreate": "خطا در ایجاد تیکت",
+      "yourRequests": "درخواست‌ها و سوالات شما",
+      "newTicket": "تیکت جدید",
+      "cancel": "لغو",
+      "subject": "موضوع",
+      "priority": "اولویت",
+      "priorityLow": "اولویت کم",
+      "priorityMedium": "اولویت متوسط",
+      "priorityHigh": "اولویت زیاد",
+      "description": "توضیحات",
+      "typeMessage": "پیام خود را بنویسید...",
+      "searchByIp": "جستجو بر اساس آی‌پی یا دستگاه..."
     },
     "dataManagement": {
       "title": "مدیریت داده‌ها",
@@ -477,7 +590,8 @@
       "typeDelete": "لطفاً DELETE را تایپ کنید تأیید کنید",
       "deleteSuccess": "حساب با موفقیت حذف شد",
       "deleteFailed": "خطا در حذف حساب",
-      "deleting": "در حال حذف..."
+      "deleting": "در حال حذف...",
+      "deletePlaceholder": "DELETE"
     },
     "settings": {
       "title": "تنظیمات"

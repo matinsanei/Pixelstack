@@ -195,7 +195,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   ], [logout, t]);
 
   const userName = user
-    ? user.authMethods?.email?.email?.split("@")[0] || user.username || "User"
+    ? user.authMethods?.email?.email?.split("@")[0] || user.username || t("dashboard.overview.user")
     : null;
 
   const headerStyle: React.CSSProperties = variant === "dynamic"

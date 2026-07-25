@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Toaster, toast } from "react-hot-toast";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/providers/AuthContext";
 import api from "@/services/api";
 import type { Profile, DashboardData } from "@/shared/types";
@@ -19,14 +20,14 @@ import UserWallet from "./components/UserWallet";
 import MobileFooter from "@/shared/layout/mobilefooter";
 
 const tabs = [
-  { id: "overview", label: "Profile", icon: "User", component: UserOverview },
-  { id: "orders", label: "Orders", icon: "ShoppingBag", component: UserOrders },
-  { id: "wallet", label: "Wallet", icon: "Wallet", component: UserWallet },
-  { id: "tickets", label: "Tickets", icon: "MessageSquare", component: UserTickets },
-  { id: "addresses", label: "Addresses", icon: "MapPin", component: UserAddresses },
-  { id: "contact", label: "Contact", icon: "Phone", component: ContactAuth },
-  { id: "security", label: "Security", icon: "Shield", component: SecurityActivity },
-  { id: "data", label: "Data", icon: "Database", component: DataManagement },
+  { id: "overview", labelKey: "tabs.profile", icon: "User", component: UserOverview },
+  { id: "orders", labelKey: "tabs.orders", icon: "ShoppingBag", component: UserOrders },
+  { id: "wallet", labelKey: "tabs.wallet", icon: "Wallet", component: UserWallet },
+  { id: "tickets", labelKey: "tabs.tickets", icon: "MessageSquare", component: UserTickets },
+  { id: "addresses", labelKey: "tabs.addresses", icon: "MapPin", component: UserAddresses },
+  { id: "contact", labelKey: "tabs.contact", icon: "Phone", component: ContactAuth },
+  { id: "security", labelKey: "tabs.security", icon: "Shield", component: SecurityActivity },
+  { id: "data", labelKey: "tabs.data", icon: "Database", component: DataManagement },
 ];
 
 interface DashboardClientProps {
@@ -36,6 +37,7 @@ interface DashboardClientProps {
 export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData }) => {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const t = useTranslations("dashboard");
   const initialTab = searchParams.get("tab") || "overview";
   const [activeTab, setActiveTab] = useState(initialTab);
   const [dashboardData, setDashboardData] = useState<DashboardData>(initialData);
@@ -120,17 +122,17 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   // ─── Update profile ─────────────────────────────────────────────────────
   const handleUpdate = useCallback(
     async (updatedProfileData: Partial<Profile>): Promise<boolean> => {
-      const toastId = toast.loading("Saving changes...");
+      const toastId = toast.loading(t("savingChanges"));
       try {
         const response = await api.patch("/me/settings", updatedProfileData);
         const newProfile: Profile = response.data.settings;
         setDashboardData((prev) => ({ ...prev, profile: newProfile }));
         updateUser(newProfile);
-        toast.success("Changes saved successfully!", { id: toastId });
+        toast.success(t("overview.changesSaved"), { id: toastId });
         return true;
       } catch (error) {
         console.error("Failed to update settings:", error);
-        toast.error("Error saving changes.", { id: toastId });
+        toast.error(t("overview.errorSaving"), { id: toastId });
         return false;
       }
     },
@@ -155,14 +157,14 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         <div className="flex justify-center items-center min-h-screen">
           <div className="flex flex-col items-center gap-4">
             <div className="w-10 h-10 border-4 border-purple-600 border-t-transparent rounded-full animate-spin" />
-            <p className="text-gray-500 dark:text-gray-400 text-sm">Loading your dashboard...</p>
+            <p className="text-gray-500 dark:text-gray-400 text-sm">{t("loadingDashboard")}</p>
           </div>
         </div>
       );
     }
     return (
       <div className="flex justify-center items-center min-h-screen text-red-500">
-        Error: Profile information not loaded. Please try again.
+        {t("errorProfile")}
       </div>
     );
   }
@@ -191,7 +193,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           >
             <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-gray-700 dark:text-gray-300" />
           </button>
-          <h1 className="text-lg font-semibold text-gray-800 dark:text-gray-200">My Dashboard</h1>
+          <h1 className="text-lg font-semibold text-gray-800 dark:text-gray-200">{t("myDashboard")}</h1>
           <div className="w-9" />
         </div>
       </div>
@@ -254,7 +256,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                         }
                       `}
                     />
-                    <span className="flex-1 text-sm truncate">{tab.label}</span>
+                    <span className="flex-1 text-sm truncate">{t(tab.labelKey)}</span>
                   </button>
                 </li>
               ))}
@@ -266,7 +268,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                 className="w-full flex items-center gap-3 py-2.5 px-3.5 rounded-xl text-gray-500 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-700 dark:hover:text-gray-300 transition-colors font-medium"
               >
                 <Icon name="LogOut" className="w-[18px] h-[18px] flex-shrink-0" />
-                <span className="text-sm">Logout</span>
+                <span className="text-sm">{t("common.logout")}</span>
               </button>
             </div>
           </aside>

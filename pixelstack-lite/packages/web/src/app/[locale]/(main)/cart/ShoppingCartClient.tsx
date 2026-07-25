@@ -14,10 +14,6 @@ import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
 import { CartLine } from '@/shared/types';
 
-// ===============================================================================
-// MAIN COMPONENT: ShoppingCartClient
-// ===============================================================================
-
 export default function ShoppingCartClient() {
   const t = useTranslations('cart');
   const router = useRouter();
@@ -61,7 +57,7 @@ export default function ShoppingCartClient() {
   }, [removeFromCart]);
 
   const handleClearCart = useCallback(async () => {
-    if (!confirm('Are you sure you want to clear your cart?')) return;
+    if (!confirm(t('confirmClearCart'))) return;
     try {
       await clearCart();
       toast.success(t('cartCleared'));
@@ -93,19 +89,15 @@ export default function ShoppingCartClient() {
       <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-20 pb-4 sm:pb-3">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
-          {/* ============================================================================
-              MOBILE CART HEADER – Optimized Enterprise Edition
-              ============================================================================ */}
           <div className="sm:hidden">
             <div className="relative bg-white/80 dark:bg-[#141419]/80 rounded-2xl border border-gray-200/80 dark:border-white/5 p-3 shadow-sm">
-              {/* Header Row: Icon + Title + Item Count */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 bg-purple-100 dark:bg-purple-500/10 rounded-lg flex-shrink-0">
                     <Icon name="ShoppingCart" size={20} className="text-purple-600 dark:text-[#C084FC]" />
                   </div>
                   <h1 className="text-lg font-extrabold tracking-tight text-gray-900 dark:text-[#E6E6E6] leading-tight">
-                    Cart
+                    {t('title')}
                   </h1>
                 </div>
 
@@ -119,7 +111,6 @@ export default function ShoppingCartClient() {
                 )}
               </div>
 
-              {/* Action Row: Clear Cart Button (only when not empty) */}
               {!isCartEmpty && (
                 <div className="mt-2.5">
                   <button
@@ -127,7 +118,7 @@ export default function ShoppingCartClient() {
                     className="flex items-center justify-center gap-2 w-full px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-colors border border-red-200 dark:border-red-500/20"
                   >
                     <Icon name="Trash2" size={14} />
-                    Clear Cart
+                    {t('clearCart')}
                   </button>
                 </div>
               )}
@@ -142,14 +133,14 @@ export default function ShoppingCartClient() {
               </div>
               <div>
                 <h1 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-[#E6E6E6]">
-                  Shopping Cart
+                  {t('title')}
                 </h1>
                 {!isCartEmpty && (
                   <div className="flex items-center gap-2 mt-1">
                     <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-3 py-1 rounded-full border border-purple-200 dark:border-white/5">
                       <Icon name="Package" size={14} className="text-purple-600 dark:text-[#C084FC]" />
                       <span className="text-sm font-bold text-purple-700 dark:text-[#C084FC]">
-                        {cart.lines.length} {cart.lines.length === 1 ? 'Item' : 'Items'}
+                        {cart.lines.length} {cart.lines.length === 1 ? t('item') : t('items')}
                       </span>
                     </div>
                   </div>
@@ -162,7 +153,7 @@ export default function ShoppingCartClient() {
                 className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20"
               >
                 <Icon name="Trash2" size={16} />
-                Clear Cart
+                {t('clearCart')}
               </button>
             )}
           </div>
@@ -191,19 +182,19 @@ export default function ShoppingCartClient() {
             <div className="lg:col-span-1">
               <div className="bg-white dark:bg-[#141419]/70 dark:backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-white/10 p-6 sticky top-24 shadow-sm dark:shadow-black/20">
                 <h2 className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6] mb-6">
-                  Order Summary
+                  {t('orderSummary')}
                 </h2>
 
                 <div className="space-y-4 mb-6">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500 dark:text-[#9CA3AF]">Subtotal ({cart.lines.length} items)</span>
+                    <span className="text-gray-500 dark:text-[#9CA3AF]">{t('subtotalItems', { count: cart.lines.length })}</span>
                     <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                       {formatPrice(cart.subtotalPrice.gross.amount)}
                     </span>
                   </div>
                   {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-gray-500 dark:text-[#9CA3AF]">Shipping</span>
+                      <span className="text-gray-500 dark:text-[#9CA3AF]">{t('shipping')}</span>
                       <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                         {formatPrice(cart.shippingPrice.gross.amount)}
                       </span>
@@ -214,7 +205,7 @@ export default function ShoppingCartClient() {
                 <div className="border-t border-gray-200 dark:border-white/10 pt-4 mb-6">
                   <div className="flex justify-between">
                     <span className="text-base font-bold text-gray-900 dark:text-[#E6E6E6]">
-                      Total
+                      {t('total')}
                     </span>
                     <span className="text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
                       {formatPrice(cart.totalPrice.gross.amount)}
@@ -227,7 +218,7 @@ export default function ShoppingCartClient() {
                     onClick={handleCheckout}
                     className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
                   >
-                    Proceed to Checkout
+                    {t('proceedToCheckout')}
                     <Icon name="ArrowRight" size={20} />
                   </button>
                 ) : (
@@ -235,7 +226,7 @@ export default function ShoppingCartClient() {
                     href={`/auth?redirect=/cart`}
                     className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
                   >
-                    Sign in to Checkout
+                    {t('signInToCheckout')}
                     <Icon name="LogIn" size={20} />
                   </Link>
                 )}
@@ -244,7 +235,7 @@ export default function ShoppingCartClient() {
                   href="/products"
                   className="block text-center text-sm font-medium text-purple-600 dark:text-[#C084FC] hover:text-purple-700 dark:hover:text-[#D8B4FE] mt-4 transition-colors"
                 >
-                  Continue Shopping
+                  {t('continueShopping')}
                 </Link>
               </div>
 
@@ -252,15 +243,15 @@ export default function ShoppingCartClient() {
               <div className="mt-6 space-y-4 text-sm">
                 <div className="flex items-center gap-3 bg-gray-50 dark:bg-white/5 p-3 rounded-xl transition-all">
                   <Icon name="Truck" size={18} className="text-purple-500 dark:text-purple-400" />
-                  <span className="text-gray-600 dark:text-[#9CA3AF]">Free shipping on orders over $50</span>
+                  <span className="text-gray-600 dark:text-[#9CA3AF]">{t('freeShipping')}</span>
                 </div>
                 <div className="flex items-center gap-3 bg-gray-50 dark:bg-white/5 p-3 rounded-xl transition-all">
                   <Icon name="Shield" size={18} className="text-purple-500 dark:text-purple-400" />
-                  <span className="text-gray-600 dark:text-[#9CA3AF]">Secure checkout & money-back guarantee</span>
+                  <span className="text-gray-600 dark:text-[#9CA3AF]">{t('secureCheckout')}</span>
                 </div>
                 <div className="flex items-center gap-3 bg-gray-50 dark:bg-white/5 p-3 rounded-xl transition-all">
                   <Icon name="Headphones" size={18} className="text-purple-500 dark:text-purple-400" />
-                  <span className="text-gray-600 dark:text-[#9CA3AF]">24/7 customer support – chat or email</span>
+                  <span className="text-gray-600 dark:text-[#9CA3AF]">{t('support247')}</span>
                 </div>
               </div>
             </div>
@@ -278,7 +269,7 @@ export default function ShoppingCartClient() {
 }
 
 // ===============================================================================
-// CART ITEM CARD - Mobile Optimized Enterprise Edition
+// CART ITEM CARD
 // ===============================================================================
 
 interface CartItemCardProps {
@@ -304,9 +295,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
       transition-all duration-300 p-3 sm:p-4 md:p-5
       ${isProcessing ? 'opacity-50 pointer-events-none' : ''}
     `}>
-      {/* Mobile-optimized layout: flex column on small screens */}
       <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 md:gap-5">
-        {/* Top row: Image + Title + Remove button (mobile: side by side) */}
         <div className="flex items-start gap-3 sm:gap-4 md:gap-5">
           <Link
             href={product?.slug ? `/product/${product.slug}` : '#'}
@@ -315,7 +304,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
           >
             <Image
               src={product?.image || '/no-image.png'}
-              alt={product?.name || 'Product'}
+              alt={product?.name || t('unknownProduct')}
               fill
               className="object-contain p-1.5 sm:p-2 group-hover/image:scale-105 transition-transform duration-300"
               sizes="(max-width: 640px) 80px, 112px"
@@ -331,10 +320,9 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
                   transition-colors line-clamp-2 text-sm sm:text-base md:text-lg
                   break-words"
               >
-                {product?.name || 'Unknown Product'}
+                {product?.name || t('unknownProduct')}
               </Link>
               
-              {/* Remove button - top right on mobile, stays with title on desktop */}
               <button
                 onClick={() => onRemove(item.variantId)}
                 className="text-gray-400 dark:text-[#9CA3AF] hover:text-red-500 dark:hover:text-red-400 
@@ -345,7 +333,6 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
               </button>
             </div>
 
-            {/* Price - visible on mobile under title */}
             <div className="mt-1 sm:hidden">
               <span className="text-base font-bold text-gray-900 dark:text-[#E6E6E6]">
                 {formatPrice(price)}
@@ -354,20 +341,17 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
           </div>
         </div>
 
-        {/* Bottom section: Price (desktop) + Quantity + Line Total */}
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 
           sm:ml-auto sm:flex-nowrap
           border-t border-gray-100 dark:border-white/5 pt-3 sm:pt-0 sm:border-t-0
           mt-1 sm:mt-0"
         >
-          {/* Price - hidden on mobile (shown above), visible on desktop */}
           <div className="hidden sm:flex items-baseline gap-2 flex-wrap">
             <span className="text-lg md:text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
               {formatPrice(price)}
             </span>
           </div>
 
-          {/* Quantity controls */}
           <div className="flex items-center gap-2 sm:gap-3 
             bg-gray-100 dark:bg-[#0c0c0e] 
             rounded-full border border-gray-200 dark:border-white/10 p-1"
@@ -403,10 +387,9 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             </button>
           </div>
 
-          {/* Line Total */}
           <div className="text-right min-w-[70px] sm:min-w-[80px]">
             <div className="text-[10px] sm:text-xs text-gray-400 dark:text-[#9CA3AF] uppercase tracking-wide">
-              Total
+              {t('total')}
             </div>
             <div className="text-sm sm:text-base md:text-lg font-bold text-gray-900 dark:text-[#E6E6E6]">
               {formatPrice(lineTotal)}
@@ -415,7 +398,6 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
         </div>
       </div>
 
-      {/* Hover underline effect */}
       <div className="absolute bottom-0 left-0 right-0 h-px 
         bg-gradient-to-r from-transparent via-purple-500/50 to-transparent 
         opacity-0 group-hover:opacity-100 transition-opacity duration-500" 
@@ -429,22 +411,23 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
 // ===============================================================================
 
 function EmptyCartContent() {
+  const t = useTranslations('cart');
   return (
     <div className="max-w-md mx-auto text-center py-12">
       <div className="w-24 h-24 mx-auto mb-6 bg-gray-100 dark:bg-[#141419] rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10">
         <Icon name="ShoppingCart" size={48} className="text-gray-400 dark:text-[#6B7280]" />
       </div>
       <h2 className="text-2xl font-bold text-gray-900 dark:text-[#E6E6E6] mb-2">
-        Your cart is empty
+        {t('emptyTitle')}
       </h2>
       <p className="text-gray-500 dark:text-[#9CA3AF] mb-8">
-        Looks like you haven&apos;t added anything to your cart yet.
+        {t('emptyDescription')}
       </p>
       <Link
         href="/products"
         className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white rounded-xl font-medium transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30"
       >
-        Start Shopping
+        {t('startShopping')}
         <Icon name="ArrowRight" size={20} />
       </Link>
     </div>
@@ -452,21 +435,66 @@ function EmptyCartContent() {
 }
 
 // ===============================================================================
-// SKELETON LOADER
+// SKELETON LOADER (single, enterprise-grade)
 // ===============================================================================
 
 function CartPageSkeleton() {
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="animate-pulse">
-        <div className="h-8 bg-gray-200 dark:bg-[#1e1e27] rounded w-48 mb-8" />
+    <div className="min-h-screen bg-white dark:bg-[#0c0c0e]">
+      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-20 pb-4">
+        <div className="container mx-auto px-4">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-gray-200 dark:bg-gray-800 rounded-xl animate-pulse">
+              <Icon name="ShoppingCart" size={32} className="text-gray-300 dark:text-gray-700" />
+            </div>
+            <div>
+              <div className="h-8 w-48 bg-gray-200 dark:bg-gray-800 rounded-lg animate-pulse" />
+              <div className="h-4 w-24 bg-gray-200 dark:bg-gray-800 rounded mt-2 animate-pulse" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="container mx-auto px-4 py-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-4">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-gray-100 dark:bg-[#141419] rounded-xl p-6 h-32 border border-gray-200 dark:border-white/5" />
+              <div key={i} className="bg-white dark:bg-[#141419] rounded-2xl border border-gray-200 dark:border-white/10 p-5 animate-pulse">
+                <div className="flex gap-4">
+                  <div className="w-24 h-24 bg-gray-200 dark:bg-gray-800 rounded-xl" />
+                  <div className="flex-1 space-y-3">
+                    <div className="h-5 bg-gray-200 dark:bg-gray-800 rounded w-3/4" />
+                    <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/4" />
+                    <div className="flex items-center gap-3 mt-4">
+                      <div className="w-8 h-8 bg-gray-200 dark:bg-gray-800 rounded-full" />
+                      <div className="w-8 h-4 bg-gray-200 dark:bg-gray-800 rounded" />
+                      <div className="w-8 h-8 bg-gray-200 dark:bg-gray-800 rounded-full" />
+                    </div>
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
-          <div className="bg-gray-100 dark:bg-[#141419] rounded-xl p-6 h-64 border border-gray-200 dark:border-white/5" />
+          <div className="bg-white dark:bg-[#141419] rounded-2xl border border-gray-200 dark:border-white/10 p-6 animate-pulse">
+            <div className="h-6 bg-gray-200 dark:bg-gray-800 rounded w-1/2 mb-6" />
+            <div className="space-y-4 mb-6">
+              <div className="flex justify-between">
+                <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/3" />
+                <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/6" />
+              </div>
+              <div className="flex justify-between">
+                <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/4" />
+                <div className="h-4 bg-gray-200 dark:bg-gray-800 rounded w-1/6" />
+              </div>
+            </div>
+            <div className="border-t border-gray-200 dark:border-white/10 pt-4 mb-6">
+              <div className="flex justify-between">
+                <div className="h-5 bg-gray-200 dark:bg-gray-800 rounded w-1/4" />
+                <div className="h-6 bg-gray-200 dark:bg-gray-800 rounded w-1/5" />
+              </div>
+            </div>
+            <div className="h-12 bg-gray-200 dark:bg-gray-800 rounded-xl" />
+          </div>
         </div>
       </div>
     </div>

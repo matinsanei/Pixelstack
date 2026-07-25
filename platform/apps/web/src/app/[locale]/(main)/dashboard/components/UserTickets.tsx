@@ -355,7 +355,7 @@ const UserTickets: React.FC = () => {
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleAddComment()}
-              placeholder="Type your message..."
+              placeholder={t("typeMessage")}
               disabled={sendingComment}
               className="flex-1 px-3 sm:px-4 py-2 sm:py-2.5 bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow disabled:opacity-50"
             />
@@ -392,14 +392,14 @@ const UserTickets: React.FC = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <div>
           <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t("title")}</h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Your requests and questions</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t("yourRequests")}</p>
         </div>
         <button
           onClick={() => setShowCreateModal(!showCreateModal)}
           className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-purple-500/30 hover:shadow-purple-500/40 transition-all duration-200"
         >
           <Icon name={showCreateModal ? "X" : "Plus"} className="w-4 h-4" />
-          {showCreateModal ? "Cancel" : "New Ticket"}
+          {showCreateModal ? t("cancel") : t("newTicket")}
         </button>
       </div>
 
@@ -408,7 +408,7 @@ const UserTickets: React.FC = () => {
         <div className="mb-6 p-6 bg-gray-50 dark:bg-[#2a2a30] rounded-2xl border border-purple-200 dark:border-purple-900/30">
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Subject <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">{t("subject")} <span className="text-red-500">*</span></label>
               <input
                 type="text"
                 value={newTicket.subject}
@@ -418,19 +418,19 @@ const UserTickets: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Priority</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">{t("priority")}</label>
               <select
                 value={newTicket.priority}
                 onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as "low" | "medium" | "high" })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
               >
-                <option value="low">Low Priority</option>
-                <option value="medium">Medium Priority</option>
-                <option value="high">High Priority</option>
+                <option value="low">{t("priorityLow")}</option>
+                <option value="medium">{t("priorityMedium")}</option>
+                <option value="high">{t("priorityHigh")}</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Description <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">{t("description")} <span className="text-red-500">*</span></label>
               <textarea
                 value={newTicket.description}
                 onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
@@ -445,13 +445,13 @@ const UserTickets: React.FC = () => {
                 disabled={creating}
                 className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-purple-500/30"
               >
-                {creating ? "Creating..." : "Create Ticket"}
+                {creating ? t("subjectPlaceholder") : t("newTicket")}
               </button>
               <button
                 onClick={() => { setShowCreateModal(false); setError(null); }}
                 className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               >
-                Cancel
+              {t("cancel")}
               </button>
             </div>
           </div>

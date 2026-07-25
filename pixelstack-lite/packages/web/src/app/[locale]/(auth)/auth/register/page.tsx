@@ -64,10 +64,10 @@ function RegisterPage() {
   const validate = (): string | null => {
     if (!form.full_name.trim()) return t('fullNameRequired');
     if (!form.username.trim()) return t('usernameRequired');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) return 'Please enter a valid email address.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) return t('invalidEmail');
     if (!passwordRules.minLength) return t('passwordMinLength');
-    if (!passwordRules.hasNumber || !passwordRules.hasLetter) return 'Password must contain letters and numbers.';
-    if (form.password !== form.confirmPassword) return 'Passwords do not match.';
+    if (!passwordRules.hasNumber || !passwordRules.hasLetter) return t('passwordRules');
+    if (form.password !== form.confirmPassword) return t('passwordMismatch');
     return null;
   };
 
@@ -98,7 +98,7 @@ function RegisterPage() {
 
       if (!registerRes.ok) {
         const data = await registerRes.json().catch(() => ({}));
-        setError(data?.message || 'Registration failed. Please try again.');
+        setError(data?.message || t('registrationFailed'));
         return;
       }
 
@@ -134,7 +134,7 @@ function RegisterPage() {
       router.replace('/dashboard');
     } catch (err: unknown) {
       const apiErr = err as ApiErr;
-      setError(apiErr?.response?.data?.message || apiErr?.message || 'Something went wrong.');
+      setError(apiErr?.response?.data?.message || apiErr?.message || t('registrationFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -142,71 +142,91 @@ function RegisterPage() {
 
   return (
     <main className="min-h-screen flex" dir="ltr">
-      {/* Left decorative panel – unchanged, hidden on mobile */}
+      <style>{`
+        @keyframes fadeInUp {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideUp {
+          from { opacity: 0; transform: translateY(16px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
+          20%, 40%, 60%, 80% { transform: translateX(4px); }
+        }
+        .animate-fadeInUp { animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .animate-slideUp { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .animate-fadeIn { animation: fadeIn 0.5s ease both; }
+        .animate-shake { animation: shake 0.5s ease; }
+      `}</style>
+
+      {/* Left decorative panel */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
-        <Image
-          src="/auth-bg.jpg"
+        <img
+          src="/images/auth-bg.jpg"
           alt={t('authBg')}
-          fill
-          className="object-cover opacity-80"
-          loading="lazy"
-          sizes="(min-width: 1024px) 50vw, 0px"
+          className="absolute inset-0 w-full h-full object-cover opacity-80"
         />
-        <div className="absolute inset-0 gradient-place-holder-replacer" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors"
+            className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors duration-200"
           >
             <FiArrowLeft size={20} />
-            <span className="font-semibold">Back to home</span>
+            <span className="font-semibold">{t('backToHome')}</span>
           </Link>
           <div className="max-w-md">
-            <h1 className="text-5xl font-bold mb-6 leading-tight text-white">
-              Create your account
+            <h1 className="text-5xl font-bold mb-6 leading-tight text-white animate-fadeInUp">
+              {t('createYourAccount')}
             </h1>
-            <p className="text-xl text-gray-300 leading-relaxed">
-              Join PixelStack and start your shopping journey today
+            <p className="text-xl text-gray-300 leading-relaxed animate-fadeInUp" style={{ animationDelay: '0.1s' }}>
+              {t('joinDescription')}
             </p>
           </div>
-          <p className="text-sm text-gray-500">
-            © {new Date().getFullYear()} PixelStack. All rights reserved.
+          <p className="text-sm text-gray-500 animate-fadeIn" style={{ animationDelay: '0.2s' }}>
+            © {new Date().getFullYear()} PixelStack. {t('allRightsReserved')}
           </p>
         </div>
       </div>
 
-      {/* Right side – form, now responsive */}
+      {/* Right side – form */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#101015]">
         <div className="w-full max-w-sm sm:max-w-md">
-          {/* Mobile back link */}
           <div className="lg:hidden mb-4 sm:mb-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-gray-400 hover:text-purple-300 transition-colors text-sm"
+              className="inline-flex items-center gap-2 text-gray-400 hover:text-purple-300 transition-colors duration-200 text-sm"
             >
               <FiArrowLeft size={16} />
-              Back to home
+              {t('backToHome')}
             </Link>
           </div>
 
           <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-6">
-            <div className="text-center mb-5 sm:mb-6">
+            <div className="text-center mb-5 sm:mb-6 animate-fadeInUp">
               <h2 className="text-xl sm:text-2xl font-bold text-white mb-1 sm:mb-2">
                 {t('title')}
               </h2>
               <p className="text-xs sm:text-sm text-gray-400">
-                Fill in the details below to get started
+                {t('fillDetails')}
               </p>
             </div>
 
             {error && (
-              <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300">
+              <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300 animate-shake">
                 {error}
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
-              <div>
+              <div className="animate-slideUp" style={{ animationDelay: '0.05s' }}>
                 <label htmlFor="full_name" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   {t('fullName')}
                 </label>
@@ -219,11 +239,11 @@ function RegisterPage() {
                   placeholder={t('fullNamePlaceholder')}
                   autoComplete="name"
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm"
                 />
               </div>
 
-              <div>
+              <div className="animate-slideUp" style={{ animationDelay: '0.1s' }}>
                 <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   {t('username')}
                 </label>
@@ -236,11 +256,11 @@ function RegisterPage() {
                   placeholder={t('usernamePlaceholder')}
                   autoComplete="username"
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm"
                 />
               </div>
 
-              <div>
+              <div className="animate-slideUp" style={{ animationDelay: '0.15s' }}>
                 <label htmlFor="email" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   {t('email')}
                 </label>
@@ -253,11 +273,11 @@ function RegisterPage() {
                   placeholder={t('emailPlaceholder')}
                   autoComplete="email"
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm"
                 />
               </div>
 
-              <div>
+              <div className="animate-slideUp" style={{ animationDelay: '0.2s' }}>
                 <label htmlFor="password" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   {t('password')}
                 </label>
@@ -271,12 +291,12 @@ function RegisterPage() {
                     placeholder={t('passwordPlaceholder')}
                     autoComplete="new-password"
                     required
-                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-sm"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors duration-200 active:scale-90"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
@@ -284,14 +304,14 @@ function RegisterPage() {
                 </div>
                 {form.password && (
                   <ul className="mt-2 space-y-1 pl-1">
-                    <PasswordRule met={passwordRules.minLength} label="At least 8 characters" />
+                    <PasswordRule met={passwordRules.minLength} label={t('passwordMinLength')} />
                     <PasswordRule met={passwordRules.hasLetter} label={t('hasLetters')} />
                     <PasswordRule met={passwordRules.hasNumber} label={t('hasNumbers')} />
                   </ul>
                 )}
               </div>
 
-              <div>
+              <div className="animate-slideUp" style={{ animationDelay: '0.25s' }}>
                 <label htmlFor="confirmPassword" className="block text-xs sm:text-sm font-medium text-gray-300 mb-1">
                   {t('confirmPassword')}
                 </label>
@@ -305,7 +325,7 @@ function RegisterPage() {
                     placeholder={t('confirmPasswordPlaceholder')}
                     autoComplete="new-password"
                     required
-                    className={`w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all text-sm ${
+                    className={`w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm ${
                       form.confirmPassword && form.password !== form.confirmPassword
                         ? 'border-red-400 focus:ring-red-500'
                         : 'border-white/10 focus:ring-purple-500'
@@ -314,7 +334,7 @@ function RegisterPage() {
                   <button
                     type="button"
                     onClick={() => setShowConfirm(!showConfirm)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-purple-300 transition-colors duration-200 active:scale-90"
                     aria-label={showConfirm ? 'Hide password' : 'Show password'}
                   >
                     {showConfirm ? <FiEyeOff size={18} /> : <FiEye size={18} />}
@@ -328,7 +348,8 @@ function RegisterPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm"
+                className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm animate-slideUp"
+                style={{ animationDelay: '0.3s' }}
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -348,7 +369,7 @@ function RegisterPage() {
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                       />
                     </svg>
-                    Creating account...
+                    {t('creatingAccount')}
                   </span>
                 ) : (
                   t('createAccount')
@@ -356,22 +377,24 @@ function RegisterPage() {
               </button>
             </form>
 
-            <div className="my-4 sm:my-5 flex items-center">
+            <div className="my-4 sm:my-5 flex items-center animate-fadeIn" style={{ animationDelay: '0.35s' }}>
               <div className="flex-1 border-t border-white/10"></div>
-              <span className="px-4 text-sm text-gray-400">or</span>
+              <span className="px-4 text-sm text-gray-400">{t('or')}</span>
               <div className="flex-1 border-t border-white/10"></div>
             </div>
 
-            <GoogleLoginButton />
+            <div className="animate-slideUp" style={{ animationDelay: '0.4s' }}>
+              <GoogleLoginButton />
+            </div>
           </div>
 
-          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500">
-            Already have an account?{' '}
+          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500 animate-fadeIn" style={{ animationDelay: '0.45s' }}>
+            {t('alreadyHaveAccount')}{' '}
             <Link
               href="/auth/login"
               className="text-purple-400 hover:underline font-medium"
             >
-              Sign in
+              {t('signIn')}
             </Link>
           </div>
         </div>

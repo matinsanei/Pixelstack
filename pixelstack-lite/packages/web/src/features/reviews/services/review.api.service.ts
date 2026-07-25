@@ -39,7 +39,7 @@ export class AppApiError extends Error {
 
 export const getReviewsBySlug = async (productSlug: string): Promise<Review[]> => {
   try {
-    const endpoint = `/reviews/product/${encodeURIComponent(productSlug)}`;
+    const endpoint = `/api/reviews/product/${encodeURIComponent(productSlug)}`;
     const res = await api.get(endpoint);          // Axios response
     const payload = res.data;                     // { success, data, total, page }
     const reviews: Review[] = payload.data ?? []; // 👈 یک سطح بیشتر: payload.data
@@ -56,7 +56,7 @@ export const getReviewsBySlug = async (productSlug: string): Promise<Review[]> =
 
 export const submitReview = async (reviewData: ReviewData): Promise<Review> => {
   try {
-    const res = await api.post('/reviews', reviewData);
+    const res = await api.post('/api/reviews', reviewData);
     // api.post پاسخ را داخل res.data برمی‌گرداند که خود آبجکت Review است
     const createdReview: Review = res.data;
     return createdReview;

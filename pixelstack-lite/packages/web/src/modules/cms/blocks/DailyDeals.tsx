@@ -2,6 +2,7 @@ import React, { FC } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Clock } from "@phosphor-icons/react";
+import { useTranslations } from "next-intl";
 
 /* -------------------------------------------------------------------------- */
 /*                             Type Definitions                               */
@@ -125,6 +126,7 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
 const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
   const mainDeal = deals[0];
   const restDeals = deals.slice(1);
+  const t = useTranslations("home");
 
   return (
     <section className="w-full py-4 sm:py-8 my-4 sm:my-6">
@@ -138,7 +140,7 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
           {end_date && (
             <div className="flex items-center text-[10px] sm:text-sm text-gray-500 dark:text-gray-400 gap-1">
               <Clock size={14} className="sm:w-4 sm:h-4" />
-              <span>Ends soon</span>
+              <span>{t("endsSoon")}</span>
             </div>
           )}
         </div>

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState, useMemo } from "react";
 import { useRouter, usePathname } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 
 interface MobileMenuLink {
@@ -9,13 +10,6 @@ interface MobileMenuLink {
   path: string;
   icon: string;
 }
-
-const mobileMenuLinks: MobileMenuLink[] = [
-  { title: "Home", path: "/", icon: "Home" },
-  { title: "Categories", path: "/categories", icon: "Grid" },
-  { title: "Products", path: "/products", icon: "Package" }, 
-  { title: "Profile", path: "/dashboard", icon: "User" },
-];
 
 type GlassMode = "light" | "dark" | "tinted";
 
@@ -33,6 +27,14 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
   const footerRef = useRef<HTMLElement>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [touchedItem, setTouchedItem] = useState<string | null>(null);
+  const t = useTranslations("nav");
+
+  const mobileMenuLinks: MobileMenuLink[] = useMemo(() => [
+    { title: t("home"), path: "/", icon: "Home" },
+    { title: t("categories"), path: "/categories", icon: "Grid" },
+    { title: t("products"), path: "/products", icon: "Package" },
+    { title: t("dashboard"), path: "/dashboard", icon: "User" },
+  ], [t]);
 
   // Normalize paths and determine active navigation state
   const normalizePath = (p?: string | null) => {

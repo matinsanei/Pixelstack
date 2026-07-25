@@ -146,7 +146,9 @@
   "products": {
     "title": "Products",
     "noProducts": "No products found",
-    "addToCart": "Add to cart"
+    "addToCart": "Add to cart",
+    "subtitle": "Recently added products this week",
+    "viewAll": "View all"
   },
   "product": {
     "home": "Home",
@@ -236,7 +238,37 @@
     "failedRemove": "Failed to remove item",
     "cartCleared": "Cart cleared",
     "failedClear": "Failed to clear cart",
-    "noResultsFor": "No results found for"
+    "noResultsFor": "No results found for",
+    "shipping": "Shipping",
+    "free": "Free",
+    "tax": "Tax (VAT)",
+    "discount": "Discount",
+    "total": "Total",
+    "apply": "Apply",
+    "proceedToCheckout": "Proceed to Checkout",
+    "securePayment": "Secure Payment",
+    "bankCard": "Bank Card",
+    "digitalWallet": "Digital Wallet",
+    "cashPayment": "Cash Payment",
+    "enterDiscountCode": "Enter discount code",
+    "discountApplied": "Discount code applied successfully! {percent}% discount",
+    "invalidDiscountCode": "Invalid discount code.",
+    "failedApplyDiscount": "Failed to apply discount code.",
+    "pleaseEnterDiscountCode": "Please enter a discount code.",
+    "clearCart": "Clear Cart",
+    "confirmClearCart": "Are you sure you want to clear your cart?",
+    "item": "Item",
+    "items": "Items",
+    "subtotalItems": "Subtotal ({count} items)",
+    "secureCheckout": "Secure checkout & money-back guarantee",
+    "support247": "24/7 customer support — chat or email",
+    "freeShipping": "Free shipping on orders over $50",
+    "signInToCheckout": "Sign in to Checkout",
+    "continueShopping": "Continue Shopping",
+    "emptyTitle": "Your cart is empty",
+    "emptyDescription": "Looks like you haven't added anything to your cart yet.",
+    "startShopping": "Start Shopping",
+    "unknownProduct": "Unknown Product"
   },
   "categories": {
     "title": "Categories",
@@ -281,7 +313,6 @@
   "auth": {
     "backToHome": "Back to home",
     "login": {
-      "backToHome": "Back to home",
       "title": "Welcome",
       "welcomeBack": "Welcome back",
       "emailPlaceholder": "your@email.com",
@@ -292,7 +323,18 @@
       "createAccount": "Create account",
       "orContinueWith": "Or continue with",
       "continueWithGoogle": "Continue with Google",
-      "invalidResponse": "Authentication response was invalid. Please try again or contact support."
+      "invalidResponse": "Authentication response was invalid. Please try again or contact support.",
+      "emailRequired": "Please enter your email and password.",
+      "invalidCredentials": "Invalid email or password.",
+      "somethingWrong": "Something went wrong. Please try again.",
+      "description": "Sign in to your account to continue shopping",
+      "enterCredentials": "Enter your credentials to access your account",
+      "emailLabel": "Email",
+      "passwordLabel": "Password",
+      "signingIn": "Signing in...",
+      "or": "or",
+      "emailLinkOrPhone": "Sign in with email link or phone",
+      "allRightsReserved": "All rights reserved."
     },
     "register": {
       "title": "Create Account",
@@ -313,11 +355,23 @@
       "fullNameRequired": "Full name is required.",
       "usernameRequired": "Username is required.",
       "passwordMinLength": "Password must be at least 8 characters.",
-      "authBg": "Authentication background"
+      "invalidEmail": "Please enter a valid email address.",
+      "passwordRules": "Password must contain letters and numbers.",
+      "passwordMismatch": "Passwords do not match.",
+      "registrationFailed": "Registration failed. Please try again.",
+      "backToHome": "Back to home",
+      "createYourAccount": "Create your account",
+      "joinDescription": "Join PixelStack and start your shopping journey today",
+      "fillDetails": "Fill in the details below to get started",
+      "creatingAccount": "Creating account...",
+      "or": "or",
+      "alreadyHaveAccount": "Already have an account?",
+      "signIn": "Sign in",
+      "allRightsReserved": "All rights reserved."
     },
     "authPage": {
-      "authBg": "Authentication background",
       "title": "Welcome",
+      "authBg": "Authentication background",
       "emailPhonePlaceholder": "Enter your email or phone",
       "enterEmailPhone": "Please enter your email or phone number.",
       "errorOccurred": "An error occurred. Please try again.",
@@ -327,7 +381,26 @@
       "builtForPerformance": "Built for performance",
       "hereToHelp": "We're here to help",
       "brandName": "PixelStack",
-      "brandTagline": "Enterprise E-Commerce"
+      "brandTagline": "Enterprise E-Commerce",
+      "backToHome": "Back to home",
+      "welcomeBack": "Welcome back",
+      "signInDescription": "Sign in to your account to continue",
+      "emailOrPhone": "Email or Phone",
+      "rememberMe": "Remember me",
+      "sending": "Sending...",
+      "continue": "Continue",
+      "or": "or",
+      "signInWithPassword": "Sign in with password",
+      "checkInbox": "Check your inbox",
+      "verificationSent": "We sent a verification link to {email}",
+      "backToLogin": "Back to login",
+      "dontHaveAccount": "Don't have an account?",
+      "signUp": "Sign up",
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "help": "Help",
+      "allRightsReserved": "All rights reserved.",
+      "support247": "24/7 Support"
     },
     "completeProfile": {
       "title": "Complete Profile",
@@ -397,11 +470,39 @@
   },
   "dashboard": {
     "title": "Dashboard",
+    "tabs": {
+      "profile": "Profile",
+      "orders": "Orders",
+      "wallet": "Wallet",
+      "tickets": "Tickets",
+      "addresses": "Addresses",
+      "contact": "Contact",
+      "security": "Security",
+      "data": "Data"
+    },
+    "loadingDashboard": "Loading your dashboard...",
+    "errorProfile": "Error: Profile information not loaded. Please try again.",
+    "myDashboard": "My Dashboard",
+    "savingChanges": "Saving changes...",
     "overview": {
       "title": "Overview",
       "featureUnderDev": "This feature is currently under development.",
       "changesSaved": "Changes saved successfully!",
-      "errorSaving": "Error saving changes."
+      "errorSaving": "Error saving changes.",
+      "accountInformation": "Account Information",
+      "username": "Username",
+      "memberSince": "Member Since",
+      "role": "Role",
+      "notSet": "Not set",
+      "unknown": "Unknown",
+      "newUser": "New User",
+      "verified": "Verified",
+      "active": "Active",
+      "user": "User",
+      "orders": "Orders",
+      "tickets": "Tickets",
+      "wallet": "Wallet",
+      "addresses": "Addresses"
     },
     "security": {
       "title": "Security & Recent Activity",
@@ -418,7 +519,8 @@
       "revokeFailed": "Failed to revoke session",
       "revokeAllSuccess": "All other sessions revoked successfully",
       "revokeAllFailed": "Failed to revoke sessions",
-      "revokeConfirm": "Are you sure you want to revoke all other sessions? You will remain logged in on this device."
+      "revokeConfirm": "Are you sure you want to revoke all other sessions? You will remain logged in on this device.",
+      "searchByIp": "Search by IP or device..."
     },
     "contact": {
       "title": "Contact Information",
@@ -457,7 +559,18 @@
       "title": "Tickets",
       "subjectPlaceholder": "Brief description of your issue",
       "descriptionPlaceholder": "Provide detailed information about your issue...",
-      "failedCreate": "Failed to create ticket"
+      "failedCreate": "Failed to create ticket",
+      "yourRequests": "Your requests and questions",
+      "newTicket": "New Ticket",
+      "cancel": "Cancel",
+      "subject": "Subject",
+      "priority": "Priority",
+      "priorityLow": "Low Priority",
+      "priorityMedium": "Medium Priority",
+      "priorityHigh": "High Priority",
+      "description": "Description",
+      "typeMessage": "Type your message...",
+      "searchByIp": "Search by IP or device..."
     },
     "dataManagement": {
       "title": "Data Management",
@@ -477,7 +590,8 @@
       "typeDelete": "Please type DELETE to confirm",
       "deleteSuccess": "Account deleted successfully",
       "deleteFailed": "Failed to delete account",
-      "deleting": "Deleting..."
+      "deleting": "Deleting...",
+      "deletePlaceholder": "DELETE"
     },
     "settings": {
       "title": "Settings"

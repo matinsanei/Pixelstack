@@ -1,84 +1,120 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
+import React, { useState, useEffect } from "react";
 
-const KEY = 'pixelstack_splash_ts';
-const INTERVAL = 20 * 60 * 1000;
+const SPLASH_INTERVAL = 30 * 60 * 1000;
+const SPLASH_DURATION = 1800;
 
-const squares = [
-  { delay: 0, color: 'bg-indigo-500', size: 'w-8 h-8' },
-  { delay: 0.1, color: 'bg-violet-500', size: 'w-8 h-8' },
-  { delay: 0.2, color: 'bg-blue-500', size: 'w-8 h-8' },
-  { delay: 0.3, color: 'bg-indigo-400', size: 'w-8 h-8' },
-];
+function shouldShowSplash(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const last = localStorage.getItem("ps_splash_ts");
+    if (!last) return true;
+    return Date.now() - Number(last) > SPLASH_INTERVAL;
+  } catch {
+    return true;
+  }
+}
 
-export function SplashScreen() {
-  const [show, setShow] = useState(false);
-  const [exit, setExit] = useState(false);
+function markSplashShown() {
+  try {
+    localStorage.setItem("ps_splash_ts", String(Date.now()));
+  } catch {}
+}
+
+export default function SplashScreen() {
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const lastShown = localStorage.getItem(KEY);
-    if (lastShown && Date.now() - Number(lastShown) < INTERVAL) return;
+    if (!shouldShowSplash()) return;
 
-    setShow(true);
-    localStorage.setItem(KEY, String(Date.now()));
+    setVisible(true);
+    const timer = setTimeout(() => {
+      setVisible(false);
+      markSplashShown();
+    }, SPLASH_DURATION);
 
-    const exitTimer = setTimeout(() => setExit(true), 2200);
-    const hideTimer = setTimeout(() => setShow(false), 2800);
-
-    return () => {
-      clearTimeout(exitTimer);
-      clearTimeout(hideTimer);
-    };
+    return () => clearTimeout(timer);
   }, []);
 
-  if (!show) return null;
+  if (!visible) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white dark:bg-[#0a0a0b]"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-white dark:bg-[#0c0c0e]"
       style={{
-        opacity: exit ? 0 : 1,
-        transition: 'opacity 0.6s ease-in-out',
+        animation: `splashFadeOut 0.5s ease-in ${SPLASH_DURATION - 500}ms forwards`,
       }}
     >
-      <div className="grid grid-cols-2 gap-2 mb-8" style={{
-        opacity: exit ? 0 : 1,
-        transform: exit ? 'scale(0.95)' : 'scale(1)',
-        transition: 'all 0.4s ease-in-out',
-      }}>
-        {squares.map((s, i) => (
-          <div
-            key={i}
-            className={`${s.size} ${s.color} rounded-xl`}
-            style={{
-              opacity: 0,
-              animation: `splashSquare 0.4s ease-out ${s.delay}s forwards`,
-            }}
-          />
-        ))}
-      </div>
-
-      <p
-        className="text-sm text-neutral-400 dark:text-neutral-600 font-medium tracking-wide"
-        style={{
-          opacity: 0,
-          animation: 'splashText 0.4s ease-out 0.5s forwards',
-        }}
-      >
-        PixelStack
-      </p>
-
       <style>{`
-        @keyframes splashSquare {
-          from { opacity: 0; transform: scale(0); }
-          to { opacity: 1; transform: scale(1); }
+        @keyframes splashFadeOut {
+          to { opacity: 0; pointer-events: none; }
         }
-        @keyframes splashText {
-          from { opacity: 0; transform: translateY(4px); }
-          to { opacity: 1; transform: translateY(0); }
+        @keyframes splashLogoIn {
+          0% { opacity: 0; transform: scale(0.8); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes splashLineGrow {
+          0% { width: 0; }
+          100% { width: 48px; }
+        }
+        @keyframes splashDotPulse {
+          0%, 100% { opacity: 0.3; }
+          50% { opacity: 1; }
         }
       `}</style>
+
+      {/* Subtle grid */}
+      <div
+        className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
+        style={{
+          backgroundImage:
+            "linear-gradient(#e5e7eb 1px, transparent 1px), linear-gradient(90deg, #e5e7eb 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
+        }}
+      />
+
+      <div className="relative flex flex-col items-center gap-5">
+        {/* Logo */}
+        <div
+          className="w-16 h-16 rounded-2xl bg-[#6366f1] dark:bg-[#818cf8] flex items-center justify-center shadow-lg shadow-indigo-500/20"
+          style={{ animation: "splashLogoIn 0.6s cubic-bezier(0.16, 1, 0.3, 1)" }}
+        >
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+            <rect x="2" y="2" width="12" height="12" rx="3" fill="white" opacity="0.9" />
+            <rect x="18" y="2" width="12" height="12" rx="3" fill="white" opacity="0.6" />
+            <rect x="2" y="18" width="12" height="12" rx="3" fill="white" opacity="0.6" />
+            <rect x="18" y="18" width="12" height="12" rx="3" fill="white" opacity="0.35" />
+          </svg>
+        </div>
+
+        {/* Brand */}
+        <div className="text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+            PixelStack
+          </h1>
+          <p className="text-xs mt-1.5 tracking-[0.25em] uppercase text-gray-400 dark:text-gray-500 font-medium">
+            Enterprise
+          </p>
+        </div>
+
+        {/* Line */}
+        <div
+          className="h-px bg-gray-200 dark:bg-gray-800"
+          style={{ animation: "splashLineGrow 0.8s ease 0.4s both" }}
+        />
+
+        {/* Dots */}
+        <div className="flex gap-2">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="w-1.5 h-1.5 rounded-full bg-[#6366f1] dark:bg-[#818cf8]"
+              style={{ animation: `splashDotPulse 1.2s ease ${i * 0.2}s infinite` }}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

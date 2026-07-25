@@ -105,7 +105,7 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
 
         <input
           type="text"
-          placeholder="Search by IP or device..."
+          placeholder={t("searchByIp")}
           className="w-full mb-6 px-4 py-3 bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 outline-none"
           value={search}
           onChange={(e) => setSearch(e.target.value)}

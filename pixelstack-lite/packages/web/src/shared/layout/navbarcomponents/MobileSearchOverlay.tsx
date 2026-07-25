@@ -6,6 +6,7 @@ import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import api from "@/services/api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
+import { useTranslations } from "next-intl";
 
 interface Suggestion {
   id: string | number;
@@ -26,7 +27,8 @@ const SuggestionItem = memo<{
   isSelected: boolean;
   onClick: () => void;
   onMouseEnter: () => void;
-}>(({ suggestion, isSelected, onClick, onMouseEnter }) => (
+  typeLabel: string;
+}>(({ suggestion, isSelected, onClick, onMouseEnter, typeLabel }) => (
   <li
     className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all duration-200 ${
       isSelected
@@ -62,7 +64,7 @@ const SuggestionItem = memo<{
         {suggestion.name}
       </p>
       <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-        {suggestion.type === "product" ? "Product" : "Category"}
+        {typeLabel}
       </p>
     </div>
 
@@ -85,13 +87,29 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
   ({ searchOpen, setSearchOpen }) => {
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
+    const t = useTranslations("nav");
 
     const [searchValue, setSearchValue] = useState("");
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(-1);
     const [isLoading, setIsLoading] = useState(false);
+    const [mounted, setMounted] = useState(false);
+    const [visible, setVisible] = useState(false);
 
     const debouncedSearch = useDebounce(searchValue, 300);
+
+    useEffect(() => {
+      if (searchOpen) {
+        setMounted(true);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => setVisible(true));
+        });
+      } else {
+        setVisible(false);
+        const timer = setTimeout(() => setMounted(false), 300);
+        return () => clearTimeout(timer);
+      }
+    }, [searchOpen]);
 
     useEffect(() => {
       if (debouncedSearch.length > 1) {
@@ -120,7 +138,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
 
     useEffect(() => {
       if (searchOpen && inputRef.current) {
-        setTimeout(() => inputRef.current?.focus(), 150);
+        setTimeout(() => inputRef.current?.focus(), 350);
       }
     }, [searchOpen]);
 
@@ -132,10 +150,13 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
     }, [searchOpen]);
 
     const closeOverlay = useCallback(() => {
-      setSearchOpen(false);
-      setSearchValue("");
-      setSuggestions([]);
-      setSelectedIndex(-1);
+      setVisible(false);
+      setTimeout(() => {
+        setSearchOpen(false);
+        setSearchValue("");
+        setSuggestions([]);
+        setSelectedIndex(-1);
+      }, 300);
     }, [setSearchOpen]);
 
     const handleSuggestionClick = useCallback(
@@ -203,7 +224,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
               <Icon name="Search" size={28} className="text-gray-300 dark:text-gray-600" />
             </div>
             <p className="text-sm text-gray-400 dark:text-gray-500">
-              Search for products and categories
+              {t("searchIdeas")}
             </p>
           </div>
         );
@@ -216,24 +237,29 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
               <Icon name="SearchX" size={28} className="text-gray-300 dark:text-gray-600" />
             </div>
             <p className="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-1">
-              No results found
+              {t("common.noResults")}
             </p>
             <p className="text-xs text-gray-400 dark:text-gray-500">
-              Try different keywords
+              {t("common.tryDifferentKeywords")}
             </p>
           </div>
         );
       }
 
       return null;
-    }, [searchValue, isLoading, suggestions.length]);
+    }, [searchValue, isLoading, suggestions.length, t]);
 
-    if (!searchOpen) return null;
+    if (!mounted) return null;
 
     return (
       <div
-        className="fixed inset-0 z-[9999] bg-white dark:bg-gray-950 flex flex-col"
-        style={{ touchAction: "none" }}
+        className="fixed inset-0 z-[9999] flex flex-col transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+        style={{
+          touchAction: "none",
+          opacity: visible ? 1 : 0,
+          transform: visible ? "translateY(0)" : "translateY(100%)",
+          backgroundColor: "var(--search-bg, white)",
+        }}
       >
         <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
           <div className="px-4 py-3">
@@ -242,7 +268,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                 type="button"
                 className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors active:scale-95"
                 onClick={closeOverlay}
-                aria-label="Close search"
+                aria-label={t("common.close")}
               >
                 <Icon name="ArrowRight" size={24} />
               </button>
@@ -257,7 +283,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                 <input
                   ref={inputRef}
                   type="text"
-                  placeholder="Search products..."
+                  placeholder={t("searchPlaceholder")}
                   dir="auto"
                   className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl outline-none ps-11 pe-10 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/20"
                   value={searchValue}
@@ -274,7 +300,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                     type="button"
                     className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors active:scale-95"
                     onClick={() => setSearchValue("")}
-                    aria-label="Clear search"
+                    aria-label={t("common.clearSearch")}
                   >
                     <Icon name="X" size={14} className="text-gray-500 dark:text-gray-400" />
                   </button>
@@ -288,13 +314,13 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
           {isLoading ? (
             <div className="flex items-center justify-center gap-2 py-8 text-gray-400 dark:text-gray-500">
               <Icon name="LoaderCircle" size={18} className="animate-spin" />
-              <span className="text-sm font-medium">Searching...</span>
+              <span className="text-sm font-medium">{t("common.searching")}</span>
             </div>
           ) : suggestions.length > 0 ? (
             <div className="px-3 py-2">
               {categoryResults.length > 0 && (
                 <div className="mb-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 block mb-1">Categories</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 block mb-1">{t("common.categories")}</span>
                   <ul className="space-y-0.5">
                     {categoryResults.map((sugg, idx) => (
                       <SuggestionItem
@@ -303,6 +329,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                         isSelected={selectedIndex === idx}
                         onClick={() => handleSuggestionClick(sugg)}
                         onMouseEnter={() => setSelectedIndex(idx)}
+                        typeLabel={t("common.categories")}
                       />
                     ))}
                   </ul>
@@ -310,7 +337,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
               )}
               {productResults.length > 0 && (
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 block mb-1">Products</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 block mb-1">{t("common.products")}</span>
                   <ul className="space-y-0.5">
                     {productResults.map((sugg, idx) => (
                       <SuggestionItem
@@ -319,6 +346,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                         isSelected={selectedIndex === categoryResults.length + idx}
                         onClick={() => handleSuggestionClick(sugg)}
                         onMouseEnter={() => setSelectedIndex(categoryResults.length + idx)}
+                        typeLabel={t("common.products")}
                       />
                     ))}
                   </ul>

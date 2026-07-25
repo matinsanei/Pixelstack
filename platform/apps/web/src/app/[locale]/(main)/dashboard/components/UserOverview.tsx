@@ -26,6 +26,7 @@ interface UserOverviewProps {
 
 const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
   const t = useTranslations("dashboard.overview");
+  const tc = useTranslations("dashboard");
   const { profile } = data;
   const { user } = useAuth();
 
@@ -35,7 +36,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
     user?.firstName ||
     profile?.username ||
     profile?.email ||
-    "New User";
+    t("newUser");
 
   return (
     <section className="space-y-5">
@@ -46,7 +47,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
             {profile?.avatarUrl ? (
               <Image
                 src={profile.avatarUrl}
-                alt="User avatar"
+                alt={t("user")}
                 width={96}
                 height={96}
                 className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl object-cover border border-gray-200 dark:border-white/10"
@@ -74,7 +75,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
             <div className="flex items-center gap-1.5 mt-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 rounded-full text-xs font-medium">
                 <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
-                {profile?.isVerified ? "Verified" : "Active"}
+                {profile?.isVerified ? t("verified") : t("active")}
               </span>
             </div>
           </div>
@@ -85,7 +86,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl overflow-hidden transition-colors duration-300">
         <div className="px-5 py-4 border-b border-gray-100 dark:border-white/5">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">
-            Account Information
+            {t("accountInformation")}
           </h3>
         </div>
 
@@ -95,9 +96,9 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               <Icon name="User" className="w-4 h-4 text-gray-500 dark:text-gray-400" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-gray-400 dark:text-gray-500">Username</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500">{t("username")}</p>
               <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                {profile?.username || user?.firstName || profile?.email?.split("@")[0] || "Not set"}
+                {profile?.username || user?.firstName || profile?.email?.split("@")[0] || t("notSet")}
               </p>
             </div>
           </div>
@@ -107,11 +108,11 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               <Icon name="Calendar" className="w-4 h-4 text-gray-500 dark:text-gray-400" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-gray-400 dark:text-gray-500">Member Since</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500">{t("memberSince")}</p>
               <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
                 {profile?.createdAt
                   ? new Date(profile.createdAt).toLocaleDateString("en-US", { month: 'long', day: 'numeric', year: 'numeric' })
-                  : "Unknown"}
+                  : t("unknown")}
               </p>
             </div>
           </div>
@@ -121,9 +122,9 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               <Icon name="Award" className="w-4 h-4 text-gray-500 dark:text-gray-400" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-gray-400 dark:text-gray-500">Role</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500">{t("role")}</p>
               <p className="text-sm font-medium text-gray-900 dark:text-white capitalize truncate">
-                {profile?.role || user?.roles?.[0] || "User"}
+              {profile?.role || user?.roles?.[0] || t("user")}
               </p>
             </div>
           </div>
@@ -133,10 +134,10 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
       {/* Quick Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: "Orders", value: "0" },
-          { label: "Tickets", value: "0" },
-          { label: "Wallet", value: "$0" },
-          { label: "Addresses", value: "0" },
+          { label: t("orders"), value: "0" },
+          { label: t("tickets"), value: "0" },
+          { label: t("wallet"), value: "$0" },
+          { label: t("addresses"), value: "0" },
         ].map((stat) => (
           <div
             key={stat.label}

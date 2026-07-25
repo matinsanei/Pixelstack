@@ -13,8 +13,6 @@ import { useTranslations } from 'next-intl';
 type AuthStep = 'input' | 'submitted_email' | 'awaiting_otp';
 type ApiError = { response?: { data?: { message?: string } } };
 
-// ---------- Memoised stateless components ----------
-
 const SkeletonForm = memo(() => (
   <div className="space-y-6 animate-pulse w-full">
     <div className="h-12 bg-[#18181f] rounded-xl w-full"></div>
@@ -26,8 +24,6 @@ SkeletonForm.displayName = 'SkeletonForm';
 const OtpForm = dynamic(() => import('@/shared/forms/OtpForm'), {
   loading: () => <SkeletonForm />,
 });
-
-// ---------- Main page component (memoised) ----------
 
 const UnifiedAuthPage: React.FC = () => {
   const t = useTranslations('auth.authPage');
@@ -59,42 +55,41 @@ const UnifiedAuthPage: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [identifier, rememberMe]
+    [identifier, rememberMe, t]
   );
 
   const renderContent = () => {
     switch (step) {
       case 'submitted_email':
         return (
-          <div className="text-center">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-green-900/30 rounded-full mb-6">
+          <div className="text-center animate-fadeInUp">
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-green-900/30 rounded-full mb-6 animate-scaleIn">
               <FiCheckCircle size={32} className="text-green-400" />
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-white mb-2 sm:mb-3">
-              Check your inbox
+              {t('checkInbox')}
             </h2>
             <p className="text-sm sm:text-base text-gray-400 mb-4 sm:mb-6">
-              We sent a verification link to{' '}
-              <span className="font-semibold text-white">{identifier}</span>
+              {t('verificationSent', { email: identifier })}
             </p>
             <button
               onClick={() => setStep('input')}
               className="text-sm text-purple-400 hover:underline font-medium"
             >
-              Back to login
+              {t('backToLogin')}
             </button>
           </div>
         );
 
       case 'awaiting_otp':
         return (
-          <div>
+          <div className="animate-fadeInUp">
             <OtpForm identifier={identifier} />
             <button
               onClick={() => setStep('input')}
               className="mt-4 sm:mt-6 text-sm text-purple-400 hover:underline font-medium"
             >
-              Back to login
+              {t('backToLogin')}
             </button>
           </div>
         );
@@ -102,23 +97,23 @@ const UnifiedAuthPage: React.FC = () => {
       case 'input':
       default:
         return (
-          <div>
-            <div className="text-center mb-5 sm:mb-6">
+          <div className="animate-fadeInUp">
+            <div className="text-center mb-5 sm:mb-6 animate-fadeInUp">
               <h2 className="text-xl sm:text-2xl font-bold text-white mb-1 sm:mb-2">
-                Welcome back
+                {t('welcomeBack')}
               </h2>
               <p className="text-xs sm:text-sm text-gray-400">
-                Sign in to your account to continue
+                {t('signInDescription')}
               </p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
-              <div>
+              <div className="animate-slideUp" style={{ animationDelay: '0.05s' }}>
                 <label
                   htmlFor="identifier"
                   className="block text-xs sm:text-sm font-medium text-gray-300 mb-1"
                 >
-                  Email or Phone
+                  {t('emailOrPhone')}
                 </label>
                 <input
                   id="identifier"
@@ -130,22 +125,23 @@ const UnifiedAuthPage: React.FC = () => {
                            border border-white/10
                            text-gray-100 placeholder-gray-500
                            focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
-                           transition-all text-sm"
+                           hover:border-white/20
+                           transition-all duration-200 text-sm"
                   required
                   autoFocus
                 />
               </div>
 
-              <div className="flex items-center">
+              <div className="flex items-center animate-slideUp" style={{ animationDelay: '0.1s' }}>
                 <input
                   type="checkbox"
                   id="remember"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-white/10 rounded bg-transparent"
+                  className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-white/10 rounded bg-transparent transition-all duration-200"
                 />
                 <label htmlFor="remember" className="ml-2 block text-sm text-gray-300">
-                  Remember me
+                  {t('rememberMe')}
                 </label>
               </div>
 
@@ -153,7 +149,9 @@ const UnifiedAuthPage: React.FC = () => {
                 type="submit"
                 className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700
                          text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)]
-                         transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                         active:scale-[0.98]
+                         transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm animate-slideUp"
+                style={{ animationDelay: '0.15s' }}
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -162,28 +160,30 @@ const UnifiedAuthPage: React.FC = () => {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                     </svg>
-                    Sending...
+                    {t('sending')}
                   </span>
                 ) : (
-                  'Continue'
+                  t('continue')
                 )}
               </button>
             </form>
 
-            <div className="my-4 sm:my-5 flex items-center">
+            <div className="my-4 sm:my-5 flex items-center animate-fadeIn" style={{ animationDelay: '0.2s' }}>
               <div className="flex-1 border-t border-white/10"></div>
-              <span className="px-4 text-sm text-gray-400">or</span>
+              <span className="px-4 text-sm text-gray-400">{t('or')}</span>
               <div className="flex-1 border-t border-white/10"></div>
             </div>
 
-            <GoogleLoginButton />
+            <div className="animate-slideUp" style={{ animationDelay: '0.25s' }}>
+              <GoogleLoginButton />
+            </div>
 
-            <div className="mt-5 sm:mt-6 text-center">
+            <div className="mt-5 sm:mt-6 text-center animate-fadeIn" style={{ animationDelay: '0.3s' }}>
               <Link
                 href="/auth/login"
                 className="text-sm text-purple-400 hover:underline font-medium"
               >
-                Sign in with password
+                {t('signInWithPassword')}
               </Link>
             </div>
           </div>
@@ -193,25 +193,46 @@ const UnifiedAuthPage: React.FC = () => {
 
   return (
     <main className="min-h-screen flex" dir="ltr">
-      {/* Left decorative panel – visible only on desktop, unchanged */}
+      <style>{`
+        @keyframes fadeInUp {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideUp {
+          from { opacity: 0; transform: translateY(16px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes scaleIn {
+          from { opacity: 0; transform: scale(0.8); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        .animate-fadeInUp { animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .animate-slideUp { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .animate-fadeIn { animation: fadeIn 0.5s ease both; }
+        .animate-scaleIn { animation: scaleIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      `}</style>
+
+      {/* Left decorative panel */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
-        <Image
-          src="/auth-bg.jpg"
+        <img
+          src="/images/auth-bg.jpg"
           alt={t('authBg')}
-          fill
-          className="object-cover opacity-80"
-          priority
+          className="absolute inset-0 w-full h-full object-cover opacity-80"
         />
-        <div className="absolute inset-0 gradient-place-holder-replacer" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
 
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
           <div>
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors"
+              className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors duration-200"
             >
               <FiArrowLeft size={20} />
-              <span className="font-semibold">Back to home</span>
+              <span className="font-semibold">{t('backToHome')}</span>
             </Link>
           </div>
 
@@ -224,7 +245,7 @@ const UnifiedAuthPage: React.FC = () => {
             </p>
 
             <div className="mt-12 space-y-4">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 animate-slideUp" style={{ animationDelay: '0.1s' }}>
                 <div className="w-12 h-12 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center">
                   <FiCheckCircle size={24} />
                 </div>
@@ -233,7 +254,7 @@ const UnifiedAuthPage: React.FC = () => {
                   <div className="text-sm text-gray-300">{t('enterpriseSecurity')}</div>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 animate-slideUp" style={{ animationDelay: '0.2s' }}>
                 <div className="w-12 h-12 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center">
                   <FiCheckCircle size={24} />
                 </div>
@@ -242,12 +263,12 @@ const UnifiedAuthPage: React.FC = () => {
                   <div className="text-sm text-gray-300">{t('builtForPerformance')}</div>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 animate-slideUp" style={{ animationDelay: '0.3s' }}>
                 <div className="w-12 h-12 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center">
                   <FiCheckCircle size={24} />
                 </div>
                 <div>
-                  <div className="font-semibold text-white">24/7 Support</div>
+                  <div className="font-semibold text-white">{t('support247')}</div>
                   <div className="text-sm text-gray-300">{t('hereToHelp')}</div>
                 </div>
               </div>
@@ -255,15 +276,14 @@ const UnifiedAuthPage: React.FC = () => {
           </div>
 
           <div className="text-sm text-gray-500">
-            © {new Date().getFullYear()} PixelStack. All rights reserved.
+            © {new Date().getFullYear()} PixelStack. {t('allRightsReserved')}
           </div>
         </div>
       </div>
 
-      {/* Right side – form, now fully responsive */}
+      {/* Right side – form */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#101015]">
         <div className="w-full max-w-sm sm:max-w-md">
-          {/* Mobile header */}
           <div className="lg:hidden mb-6 sm:mb-8 text-center">
             <h1 className="text-3xl font-bold text-white">{t('brandName')}</h1>
             <p className="text-gray-400 mt-2 text-sm">{t('brandTagline')}</p>
@@ -273,23 +293,22 @@ const UnifiedAuthPage: React.FC = () => {
             {renderContent()}
           </div>
 
-          {/* Footer links */}
-          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500">
+          <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500 animate-fadeIn" style={{ animationDelay: '0.35s' }}>
             <p className="text-sm">
-              Don&apos;t have an account?{' '}
+              {t('dontHaveAccount')}{' '}
               <Link href="/auth/register" className="text-purple-400 hover:underline font-medium">
-                Sign up
+                {t('signUp')}
               </Link>
             </p>
             <div className="mt-3 sm:mt-4 flex items-center justify-center gap-4 sm:gap-6">
               <Link href="/privacy" className="hover:text-white transition-colors text-xs sm:text-sm">
-                Privacy
+                {t('privacy')}
               </Link>
               <Link href="/terms" className="hover:text-white transition-colors text-xs sm:text-sm">
-                Terms
+                {t('terms')}
               </Link>
               <Link href="/help" className="hover:text-white transition-colors text-xs sm:text-sm">
-                Help
+                {t('help')}
               </Link>
             </div>
           </div>

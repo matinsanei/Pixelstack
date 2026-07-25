@@ -6,6 +6,7 @@ import Image from "next/image";
 import Button from "@/shared/ui/Button";
 import Container from "@/shared/ui/Container";
 import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
+import { useTranslations } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 
@@ -81,6 +82,7 @@ const ProductCard: React.FC<{
 }> = ({ product, onProductClick, onAddToCart }) => {
   const { name, thumbnail, pricing } = product;
   const price = pricing?.priceRange?.start?.gross;
+  const t = useTranslations("products");
 
   const media: StrapiMedia | null = thumbnail?.url
     ? { url: thumbnail.url, alternativeText: thumbnail.alt }
@@ -122,7 +124,7 @@ const ProductCard: React.FC<{
             </span>
           ) : (
             <span className="text-lg font-bold text-gray-500">
-              Price unavailable
+              {t("noProducts")}
             </span>
           )}
         </div>
@@ -135,9 +137,8 @@ const ProductCard: React.FC<{
             e.stopPropagation();
             onAddToCart(product.id);
           }}
-          aria-label={`Add ${name} to cart`}
         >
-          <span className="ml-2">Add to Cart</span>
+          <span className="ml-2">{t("addToCart")}</span>
           <FiShoppingCart />
         </Button>
       </div>

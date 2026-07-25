@@ -7,7 +7,7 @@ import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
 import SplashScreen from "@/shared/system/SplashScreen";
-import { inter } from "../fonts";
+import { inter, arad } from "../fonts";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -71,7 +71,7 @@ export default async function LocaleLayout({
     <html
       lang={locale}
       dir={direction}
-      className={`${inter.variable} ${theme === "light" ? "" : "dark"}`}
+      className={`${inter.variable} ${arad.variable} ${theme === "light" ? "" : "dark"}`}
       suppressHydrationWarning
     >
       <link rel="preconnect" href="https://media.pixelstack.cloud" />

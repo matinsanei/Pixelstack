@@ -1,7 +1,8 @@
 "use client";
 
-import React, { memo, useCallback } from "react";
+import React, { memo, useCallback, useMemo } from "react";
 import { useRouter, usePathname } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 
 interface NavLink {
@@ -14,16 +15,17 @@ interface NavBarProps {
   className?: string;
 }
 
-const navLinks: NavLink[] = [
-  { title: "Products", path: "/products", icon: "ShoppingBag" },
-  { title: "Categories", path: "/categories", icon: "Package" },
-  { title: "FAQ", path: "/faq", icon: "Phone" },
-  { title: "Blog", path: "/blog", icon: "Book" },
-];
-
 const NavBar: React.FC<NavBarProps> = () => {
   const router = useRouter();
   const pathname = usePathname();
+  const t = useTranslations("nav");
+
+  const navLinks: NavLink[] = useMemo(() => [
+    { title: t("products"), path: "/products", icon: "ShoppingBag" },
+    { title: t("categories"), path: "/categories", icon: "Package" },
+    { title: t("faq"), path: "/faq", icon: "Phone" },
+    { title: t("blog"), path: "/blog", icon: "Book" },
+  ], [t]);
 
   const navigateToPage = useCallback(
     (path: string) => {

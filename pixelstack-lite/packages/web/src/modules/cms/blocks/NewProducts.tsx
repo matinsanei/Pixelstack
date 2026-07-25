@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingCart, Eye } from '@phosphor-icons/react';
+import { useTranslations } from 'next-intl';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -168,6 +169,7 @@ const NewProducts: React.FC<NewProductsProps> = ({
 }) => {
   // Supports multiple possible backend field names
   const productList = enrichedProducts || items || props.data;
+  const t = useTranslations("products");
 
   // Safety guard: do not render the section if no products exist
   if (!Array.isArray(productList) || productList.length === 0) {
@@ -181,14 +183,14 @@ const NewProducts: React.FC<NewProductsProps> = ({
         <div className="flex items-end justify-between mb-8 pb-4 border-b border-gray-100">
           <div>
             <h2 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight mb-2 relative inline-block">
-              {title || "Latest Products"}
+              {title || t("title")}
 
               {/* Decorative accent dot */}
               <span className="absolute -top-1 -left-2 w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
             </h2>
 
             <p className="text-gray-500 text-sm hidden sm:block">
-              Recently added products this week
+              {t("subtitle")}
             </p>
           </div>
 
@@ -196,7 +198,7 @@ const NewProducts: React.FC<NewProductsProps> = ({
             href="/products"
             className="text-blue-600 text-sm font-semibold hover:text-blue-800 transition-colors flex items-center gap-1"
           >
-            View all
+            {t("viewAll")}
             <span>&larr;</span>
           </Link>
         </div>

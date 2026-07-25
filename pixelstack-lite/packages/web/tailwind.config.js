@@ -12,9 +12,10 @@ module.exports = {
       },
       fontFamily: {
         inter: ["var(--font-inter)"],
+        arad: ["var(--font-arad)"],
         estedad: ["var(--font-estedad)"],
-        body: ["var(--font-inter)", "var(--font-estedad)", "sans-serif"],
-        heading: ["var(--font-inter)", "var(--font-estedad)", "sans-serif"],
+        body: ["var(--font-arad)", "var(--font-inter)", "var(--font-estedad)", "sans-serif"],
+        heading: ["var(--font-arad)", "var(--font-inter)", "var(--font-estedad)", "sans-serif"],
       },
       colors: {
         primary: '#1E40AF',

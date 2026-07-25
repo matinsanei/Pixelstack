@@ -9,3 +9,11 @@ export const inter = localFont({
   preload: true,
   fallback: ["system-ui", "sans-serif"],
 });
+
+export const arad = localFont({
+  src: "../../public/fonts/AradVF.woff2",
+  variable: "--font-arad",
+  display: "swap",
+  preload: true,
+  fallback: ["Vazirmatn", "Estedad", "system-ui", "sans-serif"],
+});

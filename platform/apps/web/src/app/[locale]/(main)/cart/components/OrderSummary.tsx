@@ -5,6 +5,7 @@ import React, { useState, useCallback, useMemo, ChangeEvent } from "react";
 import clsx from "clsx";
 import Icon from "@/shared/ui/AppIcon";
 import Input from "@/shared/ui/Input";
+import { useTranslations } from "next-intl";
 
 /**
  * Order Summary Component
@@ -45,6 +46,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
   const [promoLoading, setPromoLoading] = useState<boolean>(false);
   const [promoError, setPromoError] = useState<string>("");
   const [promoSuccess, setPromoSuccess] = useState<string>("");
+  const t = useTranslations("cart");
 
   const formatPrice = useCallback((price: number) => {
     return new Intl.NumberFormat("en-US").format(price);
@@ -52,7 +54,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
 
   const handleApplyPromoCode = useCallback(async () => {
     if (!promoCode.trim()) {
-      setPromoError("Please enter a discount code.");
+      setPromoError(t("pleaseEnterDiscountCode"));
       return;
     }
 
@@ -65,14 +67,14 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
 
       if (result.success) {
         setPromoSuccess(
-          `Discount code applied successfully! ${result.discountPercent || 0}% discount`
+          t("discountApplied", { percent: result.discountPercent || 0 })
         );
         setPromoCode("");
       } else {
-        setPromoError(result.message || "Invalid discount code.");
+        setPromoError(result.message || t("invalidDiscountCode"));
       }
     } catch {
-      setPromoError("Failed to apply discount code.");
+      setPromoError(t("failedApplyDiscount"));
     } finally {
       setPromoLoading(false);
     }
@@ -81,18 +83,18 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
   const summaryItems = useMemo<SummaryItem[]>(() => {
     const items: SummaryItem[] = [
       {
-        label: "Subtotal",
+        label: t("subtotal"),
         value: subtotal,
         className: "text-text-primary",
       },
       {
-        label: "Shipping",
+        label: t("shipping"),
         value: shipping,
         className: "text-text-primary",
-        note: shipping === 0 ? "Free" : null,
+        note: shipping === 0 ? t("free") : null,
       },
       {
-        label: "Tax (VAT)",
+        label: t("tax"),
         value: tax,
         className: "text-text-primary",
       },
@@ -100,7 +102,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
 
     if (discount > 0) {
       items.push({
-        label: "Discount",
+        label: t("discount"),
         value: -discount,
         className: "text-success-600",
       });
@@ -114,7 +116,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
       <div className="p-6">
         <h2 className="text-xl font-bold text-primary-700 mb-6 flex items-center gap-2">
           <Icon name="Receipt" size={24} className="text-primary-600" />
-          Order Summary
+          {t("orderSummary")}
         </h2>
 
         <div className="space-y-4 mb-8">
@@ -144,13 +146,13 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
           <div className="bg-gradient-to-r from-secondary-50 to-secondary-100 rounded-xl p-4">
             <h3 className="text-sm font-semibold text-text-primary mb-3 flex items-center gap-2">
               <Icon name="Ticket" size={16} className="text-primary-600" />
-              Discount Code
+              {t("discountCode")}
             </h3>
 
             <div className="flex gap-2">
               <Input
                 type="text"
-                placeholder="Enter discount code"
+                placeholder={t("enterDiscountCode")}
                 value={promoCode}
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setPromoCode(e.target.value)
@@ -173,7 +175,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
                 {promoLoading ? (
                   <Icon name="Loader2" size={16} className="animate-spin" />
                 ) : (
-                  "Apply"
+                  t("apply")
                 )}
               </button>
             </div>
@@ -200,7 +202,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
           <div className="relative bg-white rounded-xl p-4">
             <div className="flex justify-between items-center">
               <span className="text-lg font-bold text-text-primary">
-                Total
+                {t("total")}
               </span>
 
               <div className="text-2xl font-black bg-gradient-to-r from-primary-600 to-accent-500 bg-clip-text text-transparent">
@@ -225,7 +227,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
             <Icon name="Loader2" size={20} className="animate-spin" />
           ) : (
             <>
-              <span>Proceed to Checkout</span>
+              <span>{t("proceedToCheckout")}</span>
               <Icon name="ArrowLeft" size={20} />
             </>
           )}
@@ -234,14 +236,14 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
         <div className="mt-6 flex flex-col items-center gap-4">
           <div className="flex items-center justify-center gap-2 text-sm text-secondary-600 bg-secondary-50 px-4 py-2 rounded-full transition-transform duration-200 hover:scale-105">
             <Icon name="Shield" size={16} className="text-success-600" />
-            <span>Secure Payment</span>
+            <span>{t("securePayment")}</span>
           </div>
 
           <div className="flex items-center justify-center gap-3">
             {[
-              { icon: "CreditCard", label: "Bank Card" },
-              { icon: "Smartphone", label: "Digital Wallet" },
-              { icon: "Banknote", label: "Cash Payment" },
+              { icon: "CreditCard", label: t("bankCard") },
+              { icon: "Smartphone", label: t("digitalWallet") },
+              { icon: "Banknote", label: t("cashPayment") },
             ].map((method) => (
               <div
                 key={method.icon}

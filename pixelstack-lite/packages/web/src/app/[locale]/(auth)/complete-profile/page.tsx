@@ -74,13 +74,13 @@ const CompleteProfileFormContent: React.FC = () => {
       {/* Left Side - Image */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
         <Image
-          src="/auth-bg.jpg"
+          src="/images/auth-bg.jpg"
           alt="Complete profile background"
           fill
           className="object-cover opacity-80"
           priority
         />
-        <div className="absolute inset-0 gradient-place-holder-replacer" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
         
         {/* Overlay Content */}
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
