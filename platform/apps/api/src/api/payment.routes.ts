@@ -399,10 +399,7 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
               }
             }
 
-            await db.execute(sql`
-              UPDATE orders SET saleor_order_id = ${saleorResult.checkoutId}
-              WHERE id = ${order.id}::uuid
-            `);
+            // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
 
             try {
               const { TRANSACTION_CREATE_MUTATION, CHECKOUT_COMPLETE_MUTATION } = await import('../services/cart-service/queries.js');
@@ -453,6 +450,11 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                     });
                     const saleorOrder = completeResult.data?.checkoutComplete?.order;
                     if (saleorOrder) {
+                      // Store the REAL Saleor Order ID (not checkout ID)
+                      await db.execute(sql`
+                        UPDATE orders SET saleor_order_id = ${saleorOrder.id}
+                        WHERE id = ${order.id}::uuid
+                      `);
                       logger.info(`[PaymentCallback] Saleor order #${saleorOrder.number} created for order ${order.id} (attempt ${attempt + 1})`);
                       break;
                     }

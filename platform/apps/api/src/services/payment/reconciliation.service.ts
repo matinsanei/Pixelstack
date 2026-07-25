@@ -125,10 +125,7 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       }
     }
 
-    await db.execute(sql`
-      UPDATE orders SET saleor_order_id = ${saleorResult.checkoutId}
-      WHERE id = ${order.orderId}::uuid
-    `);
+    // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
 
     const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
     if (!PAYMENT_APP_TOKEN) {
@@ -195,6 +192,12 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       await incrementRetryCount(order);
       return false;
     }
+
+    // Store the REAL Saleor Order ID (not checkout ID)
+    await db.execute(sql`
+      UPDATE orders SET saleor_order_id = ${saleorOrder.id}
+      WHERE id = ${order.orderId}::uuid
+    `);
 
     logger.info(`[Reconciliation] SUCCESS: Order ${order.orderNumber} reconciled → Saleor order #${saleorOrder.number}`);
     return true;
