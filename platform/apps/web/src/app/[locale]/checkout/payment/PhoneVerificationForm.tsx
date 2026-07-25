@@ -1,11 +1,10 @@
 // app/checkout/payment/PhoneVerificationForm.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import api from "@/services/api";
 import { toast } from "sonner";
 import Button from "@/shared/ui/Button";
-import Input from "@/shared/ui/Input";
 import { useAuth } from "@/core/providers/AuthContext";
 
 interface PhoneVerificationFormProps {
@@ -30,10 +29,55 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
   phone,
   onVerified,
 }) => {
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState<string[]>(["", "", "", "", "", ""]);
+  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [step, setStep] = useState<"send_code" | "verify_code">("send_code");
   const [isLoading, setIsLoading] = useState(false);
   const { updateUser } = useAuth();
+
+  const handleCodeChange = useCallback(
+    (index: number, value: string) => {
+      if (!/^\d*$/.test(value)) return;
+      const newCode = [...code];
+      newCode[index] = value.slice(0, 1);
+      setCode(newCode);
+      if (value && index < 5) {
+        inputRefs.current[index + 1]?.focus();
+      }
+    },
+    [code]
+  );
+
+  const handleCodeKeyDown = useCallback(
+    (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Backspace") {
+        if (!code[index] && index > 0) {
+          const newCode = [...code];
+          newCode[index - 1] = "";
+          setCode(newCode);
+          inputRefs.current[index - 1]?.focus();
+        }
+      }
+    },
+    [code]
+  );
+
+  const handleCodePaste = useCallback(
+    (e: React.ClipboardEvent<HTMLInputElement>) => {
+      e.preventDefault();
+      const pasteData = e.clipboardData.getData("text").trim();
+      if (!/^\d{6}$/.test(pasteData)) return;
+      const digits = pasteData.split("");
+      const newCode = [...code];
+      digits.forEach((digit, i) => {
+        if (i < 6) newCode[i] = digit;
+      });
+      setCode(newCode);
+      const lastFilledIndex = Math.min(5, digits.length - 1);
+      inputRefs.current[lastFilledIndex]?.focus();
+    },
+    [code]
+  );
 
   /**
    * Sends an OTP to the user's phone number.
@@ -64,10 +108,15 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
    */
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
+    const codeString = code.join("");
+    if (codeString.length !== 6) {
+      toast.error("Code must be 6 digits.");
+      return;
+    }
     setIsLoading(true);
 
     try {
-      const response = await api.post("/api/me/phone/verify-otp", { phone, code });
+      const response = await api.post("/api/me/phone/verify-otp", { phone, code: codeString });
 
       toast.success("Phone number verified successfully.");
 
@@ -103,16 +152,26 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
         </p>
 
         <div className="space-y-4">
-          <Input
-            type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="6-digit code"
-            dir="ltr"
-            maxLength={6}
-            className="w-full mt-1 text-center tracking-[0.5em]"
-            required
-          />
+          <div className="flex justify-center gap-2">
+            {code.map((digit, index) => (
+              <input
+                key={index}
+                ref={(el) => { inputRefs.current[index] = el; }}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={1}
+                value={digit}
+                onChange={(e) => handleCodeChange(index, e.target.value)}
+                onKeyDown={(e) => handleCodeKeyDown(index, e)}
+                onPaste={handleCodePaste}
+                autoFocus={index === 0}
+                disabled={isLoading}
+                aria-label={`Digit ${index + 1}`}
+                className="w-10 h-12 sm:w-12 sm:h-14 bg-surface border border-border text-text-primary text-center text-xl font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-150 placeholder-text-muted"
+              />
+            ))}
+          </div>
 
           <Button
             type="submit"
