@@ -31,6 +31,7 @@ export const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET!;
 // --- SMS ---
 export const SMS_API_KEY = process.env.SMS_API_KEY!;
 export const SMS_SENDER_NUMBER = process.env.SMS_SENDER_NUMBER!;
+export const OTP_DEBUG_MODE = process.env.OTP_DEBUG_MODE === 'true';
 
 // --- Email ---
 export const EMAIL_HOST = process.env.EMAIL_HOST!;
@@ -53,12 +54,31 @@ export const IS_PRODUCTION = NODE_ENV === 'production';
 const REQUIRED_VARS = [
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
+  'SALEOR_API_URL',
+  'SALEOR_ADMIN_AUTH_TOKEN',
+  'POSTGRES_PASSWORD',
+];
+
+const RECOMMENDED_VARS = [
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'SMS_API_KEY',
+  'SMS_SENDER_NUMBER',
+  'EMAIL_HOST',
+  'EMAIL_USER',
+  'EMAIL_PASS',
+  'EMAIL_FROM',
 ];
 
 const missing = REQUIRED_VARS.filter(v => !process.env[v]);
 if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
+}
+
+const missingRecommended = RECOMMENDED_VARS.filter(v => !process.env[v]);
+if (missingRecommended.length > 0) {
+  console.warn(`⚠️  Missing recommended environment variables (some features may be disabled): ${missingRecommended.join(', ')}`);
 }
 
 // JWT secret strength check: warn if short, crash only in production if very short (< 8 chars)

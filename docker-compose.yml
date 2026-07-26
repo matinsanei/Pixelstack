@@ -427,7 +427,7 @@ services:
       redis-server
       --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
       --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
-      --maxmemory 4gb
+      --maxmemory ${REDIS_MAXMEMORY:-2gb}
       --maxmemory-policy allkeys-lru
       --appendonly yes
       --appendfsync everysec
@@ -458,7 +458,7 @@ services:
       resources:
         limits:
           cpus: "${REDIS_MASTER_CPU_LIMIT:-0.8}"
-          memory: ${REDIS_MASTER_MEM_LIMIT:-1G}
+          memory: ${REDIS_MASTER_MEM_LIMIT:-2.5G}
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.redis-master.rule=HostSNI(`*`)"
@@ -475,7 +475,7 @@ services:
       --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
       --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
       --replicaof redis-master 6379
-      --maxmemory 4gb
+      --maxmemory ${REDIS_MAXMEMORY:-2gb}
       --maxmemory-policy allkeys-lru
       --appendonly yes
     ports:
@@ -492,7 +492,7 @@ services:
       resources:
         limits:
           cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
-          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-2.5G}
         reservations:
           memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
@@ -519,7 +519,7 @@ services:
       --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
       --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
       --replicaof redis-master 6379
-      --maxmemory 4gb
+      --maxmemory ${REDIS_MAXMEMORY:-2gb}
       --maxmemory-policy allkeys-lru
       --appendonly yes
     ports:
@@ -536,7 +536,7 @@ services:
       resources:
         limits:
           cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
-          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-2.5G}
         reservations:
           memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
@@ -918,8 +918,9 @@ services:
       # ✅ Postgres write: route through PgBouncer (transaction pooling)
       - DB_HOST=pgbouncer
       - DB_PORT=5432
-      # ✅ Postgres read: route directly to replica (no PgBouncer needed for reads)
+      # ✅ Postgres read: route directly to replicas (round-robin across read nodes)
       - DB_REPLICA_HOST=postgres-replica-1
+      - DB_REPLICA_HOSTS=postgres-replica-1,postgres-replica-2
       - DB_REPLICA_PORT=5432
       # ✅ Compatibility with database-pool.ts
       - DB_PRIMARY_HOST=pgbouncer
@@ -1236,8 +1237,8 @@ services:
       - DATABASE_HOST=postgres-primary
       - DATABASE_PORT=5432
       - DATABASE_NAME=strapi_core_db
-      - DATABASE_USERNAME=pixelstack
-      - DATABASE_PASSWORD=pixelstack_secure_password_2025
+      - DATABASE_USERNAME=${POSTGRES_USER:-pixelstack}
+      - DATABASE_PASSWORD=${POSTGRES_PASSWORD}
       - DATABASE_SSL=false
       # Production Mode Control (set STRAPI_PRODUCTION_MODE=true for production)
       # This variable is used by docker-entrypoint.sh to decide which mode to run
@@ -1246,11 +1247,11 @@ services:
       - PROXY_ENABLED=true
       - COOKIE_DOMAIN=cms.pixelstack.cloud
       - COOKIE_SECURE=true
-      - APP_KEYS=grFkMXq7YBF5tTushk4K1w==,OKsi7b8wIT96Fiyzdc8PWA==,JyrHky7ZfQzbya109Wqdkw==,7S4cvClgDBNGw6IQdFkKdA==
-      - API_TOKEN_SALT=bTVF09e9IGX+DClZMV7jD3CdIS6aTUAWX47ZgjIgnvI=
-      - ADMIN_JWT_SECRET=MXTYCk05uPaqhm+JSy8gC/LclluHLb2GiBvEoLq0ZEZApj1lBX9n20KLSoLrEY/R
-      - TRANSFER_TOKEN_SALT=Wlyr3corGN6A1rJV43P1zJQ2nWRZ5keVhcouxe9dhLg=
-      - JWT_SECRET=Dq9NFK5ISAgIyXDSxEFGTq/M0Jh3mm3I8RQLbfiMh0HJHUmkFQmWnexBMOoCeFxk
+      - APP_KEYS=${STRAPI_APP_KEYS}
+      - API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT}
+      - ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET}
+      - TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT}
+      - JWT_SECRET=${STRAPI_JWT_SECRET}
       # MinIO S3 Upload Configuration
       - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
       - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
@@ -1461,7 +1462,7 @@ services:
       - |
         export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
         python manage.py migrate
-        python manage.py populatedb --createsuperuser --superuser_password admin123
+        python manage.py populatedb --createsuperuser --superuser_password ${SALEOR_SUPERUSER_PASSWORD:-admin123}
         python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, "SITE_ID", 1), defaults={"domain":"api.pixelstack.cloud","name":"api.pixelstack.cloud"})'
         exec uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30
     restart: unless-stopped
@@ -1915,7 +1916,7 @@ services:
     container_name: varnish-cache
     restart: always
     environment:
-      - VARNISH_SIZE=10G
+      - VARNISH_SIZE=${VARNISH_SIZE:-2G}
       - VARNISH_HTTP_PORT=80
     command:
       - "-p"

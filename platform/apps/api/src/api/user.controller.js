@@ -202,7 +202,7 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
     }
 
     // ✅ Generate and store OTP code
-    const code = codeManager.storeCode(phone);
+    const code = await codeManager.storeCode(phone);
 
     // ✅ Send SMS (error handling inside service)
     await smsService.sendVerificationCode(phone, code);

@@ -1,7 +1,7 @@
 // src/services/sms.service.js
 import { Smsir } from 'smsir-js';
 import { logger } from '../utils/logger.js';
-import { SMS_API_KEY, SMS_SENDER_NUMBER } from '../config/index.js';
+import { SMS_API_KEY, SMS_SENDER_NUMBER, OTP_DEBUG_MODE } from '../config/index.js';
 
 if (!SMS_API_KEY || !SMS_SENDER_NUMBER) {
   logger.error('SMS_API_KEY or SMS_SENDER_NUMBER is not defined in your .env file.');
@@ -19,8 +19,12 @@ const smsir = new Smsir(SMS_API_KEY, SMS_SENDER_NUMBER);
 export const sendVerificationCode = async (phone, code) => {
   const TEMPLATE_ID = 123456;
 
+  // Debug mode: log OTP to console so it can be used during development
+  if (OTP_DEBUG_MODE) {
+    logger.warn(`[OTP DEBUG] Code for ${phone}: ${code}`);
+  }
+
   try {
-    // اطمینان از اینکه code همیشه یک رشته است
     const codeStr = typeof code === 'string' ? code : String(code);
 
     const response = await smsir.SendVerifyCode(phone, TEMPLATE_ID, [

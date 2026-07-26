@@ -82,13 +82,11 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
         return product.image;
       }
 
-      const SALEOR_URL =
-        process.env.NEXT_PUBLIC_SALEOR_URL || "http://saleor-api:8000";
       const relativePath = product.image.startsWith("/media")
         ? product.image
         : `/media/${product.image}`;
 
-      return `${SALEOR_URL}${relativePath}`;
+      return relativePath;
     }
 
     return undefined;

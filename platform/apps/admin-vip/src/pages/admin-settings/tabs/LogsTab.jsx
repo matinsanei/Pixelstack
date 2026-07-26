@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
-const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}` });
+const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}` });
 
 const SERVICES = ['custom-api', 'strapi-enterprise', 'web-frontend', 'postgres-primary', 'redis-master', 'artemis-api'];
 

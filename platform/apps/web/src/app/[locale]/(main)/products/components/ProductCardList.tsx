@@ -15,8 +15,6 @@ interface ProductCardListProps {
   isInWishlist?: boolean;
 }
 
-const SALEOR_URL =
-  process.env.NEXT_PUBLIC_SALEOR_URL || "http://saleor-api:8000";
 
 const ProductCardList: React.FC<ProductCardListProps> = ({
   product,
@@ -85,9 +83,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
       if (product.image.startsWith("http")) {
         return product.image;
       }
-      return `${SALEOR_URL}${
-        product.image.startsWith("/") ? "" : "/"
-      }${product.image}`;
+      return product.image.startsWith("/") ? product.image : `/${product.image}`;
     }
     return undefined;
   }, [product.image]);

@@ -12,7 +12,7 @@ export default function BackupsTab() {
   const [confirmText, setConfirmText] = useState('');
   const [statusMsg, setStatusMsg] = useState(null);
 
-  const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}` });
+  const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}` });
 
   const fetchBackups = useCallback(async () => {
     setLoading(true);

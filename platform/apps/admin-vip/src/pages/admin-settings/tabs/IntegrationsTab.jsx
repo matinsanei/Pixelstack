@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, CheckCircle, XCircle } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
-const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}` });
+const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}` });
 
 export default function IntegrationsTab() {
   const [integrations, setIntegrations] = useState([]);

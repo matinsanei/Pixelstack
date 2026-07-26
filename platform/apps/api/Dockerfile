@@ -3,7 +3,7 @@
 # ===================================================================
 
 # ===== STAGE 1: Builder =====
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 # 🔥 حذف کامل ArvanCloud و تنظیم مستقیم Nexus registry
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
@@ -37,7 +37,7 @@ COPY platform/apps/api/drizzle.config.ts ./apps/api/drizzle.config.ts
 RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continuing..."
 
 # ===== STAGE 2: Runner =====
-FROM node:18-alpine AS runner
+FROM node:20-alpine AS runner
 
 # 🔥 حذف کامل ArvanCloud (استفاده از آینه پیش‌فرض alpine)
 RUN apk add --no-cache curl docker-cli

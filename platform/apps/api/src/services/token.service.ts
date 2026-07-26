@@ -1,8 +1,8 @@
 // مسیر: apps/api/src/services/token.service.ts
-import jwt from 'jsonwebtoken';
-import { logger } from '../utils/logger.js';
+import jwt from "jsonwebtoken";
+import { logger } from "../utils/logger.js";
 
-interface TokenPayload {
+export interface TokenPayload {
   userId: string;
   roles?: string[];
   sid?: string; // Session ID
@@ -10,7 +10,7 @@ interface TokenPayload {
   [key: string]: any;
 }
 
-interface JWTSecrets {
+export interface JWTSecrets {
   access: string;
   refresh: string;
 }
@@ -25,7 +25,7 @@ interface JWTSecrets {
 export function issueTokenPair(
   payload: TokenPayload,
   sessionId: string,
-  secrets: JWTSecrets
+  secrets: JWTSecrets,
 ): { accessToken: string; refreshToken: string } {
   const accessTokenPayload = {
     ...payload,
@@ -39,14 +39,16 @@ export function issueTokenPair(
   };
 
   const accessToken = jwt.sign(accessTokenPayload, secrets.access, {
-    expiresIn: '15m',
+    expiresIn: "15m",
   });
 
   const refreshToken = jwt.sign(refreshTokenPayload, secrets.refresh, {
-    expiresIn: '7d',
+    expiresIn: "7d",
   });
 
-  logger.debug(`Token pair issued for user ${payload.userId}, session ${sessionId}`);
+  logger.debug(
+    `Token pair issued for user ${payload.userId}, session ${sessionId}`,
+  );
 
   return { accessToken, refreshToken };
 }
@@ -61,25 +63,25 @@ export function issueTokenPair(
 export function verifyToken(
   token: string,
   isRefreshToken: boolean,
-  secrets: JWTSecrets
+  secrets: JWTSecrets,
 ): TokenPayload {
   try {
     const secret = isRefreshToken ? secrets.refresh : secrets.access;
     const decoded = jwt.verify(token, secret) as TokenPayload;
-    
+
     logger.debug(`Token verified for user ${decoded.userId}`);
-    
+
     return decoded;
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {
-      logger.warn('Token expired:', error.message);
-      throw new Error('Token has expired');
+      logger.warn("Token expired:", error.message);
+      throw new Error("Token has expired");
     } else if (error instanceof jwt.JsonWebTokenError) {
-      logger.warn('Invalid token:', error.message);
-      throw new Error('Invalid token');
+      logger.warn("Invalid token:", error.message);
+      throw new Error("Invalid token");
     } else {
-      logger.error('Token verification error:', error);
-      throw new Error('Token verification failed');
+      logger.error("Token verification error:", error);
+      throw new Error("Token verification failed");
     }
   }
 }

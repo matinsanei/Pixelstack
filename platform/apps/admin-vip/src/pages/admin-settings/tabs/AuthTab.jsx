@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Shield, RefreshCw } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
-const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}`, 'Content-Type': 'application/json' });
+const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`, 'Content-Type': 'application/json' });
 
 export default function AuthTab() {
   const [auditLog, setAuditLog] = useState([]);

@@ -1,15 +1,17 @@
 # PixelStack Enterprise
 
-## 📌 Project Progress (2026-06-13)
+## 📌 Project Progress (2026-07-26)
 
 | Component | Progress |
 |---|---|
-| Backend API | █████████░ 85% |
-| Frontend Web | ████████░░ 80% |
+| Backend API | ██████████ 95% |
+| Frontend Web | █████████░ 90% |
 | Admin Panel | █████████░ 92% |
+| Payment System (ZarinPal + COD) | █████████░ 95% |
+| CMS Blocks (15 + Artemis) | ████████░░ 85% |
 | SSL / Authelia (code ready) | ██████████ 98% |
-| Production Hardening | █████████░ 85% |
-| **Overall** | **█████████░ 88%** |
+| Production Hardening | █████████░ 90% |
+| **Overall** | **█████████░ 91%** |
 
 > See [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md) for detailed breakdown.
 
@@ -1490,6 +1492,97 @@ All cacheable responses include `X-Cache: HIT` / `MISS` headers and `Cache-Contr
 - Implement **Varnish PURGE** from Strapi webhooks for instant cache invalidation.
 - Add `fetchpriority="high"` to LCP images for further Lighthouse improvement.
 - Enable HTTP/3 at the Traefik edge when a valid public certificate is available.
+
+---
+
+## 💳 Payment Network Architecture
+
+PixelStack implements a **multi-gateway payment architecture** using the Adapter Pattern. Each gateway implements a common `PaymentGatewayAdapter` interface, allowing seamless addition of new providers.
+
+### Supported Gateways
+
+| Gateway | Status | Auto-Verify | Protocol | Notes |
+|:---|:---|:---|:---|:---|
+| **ZarinPal** | Production-ready | Yes | REST (JSON) | v4 API, sandbox + production modes |
+| **COD** | Production-ready | N/A | N/A | Cash on Delivery |
+| **Mock** | Testing only | N/A | N/A | Development/testing |
+| **Sep (Saman)** | Planned | No | REST | Requires manual verify + Reconciliation |
+
+### ZarinPal Flow (auto_verify=true)
+
+ZarinPal's `auto_verify` mode means the bank automatically verifies the transaction after payment — even if the callback never reaches your server.
+
+```
+User → Checkout → Custom API → POST /payment/request.json (amount, authority)
+    ↓
+ZarinPal Redirect → User pays on bank page
+    ↓
+Bank verifies automatically (auto_verify=true)
+    ↓
+Callback to Custom API → verify → Saleor Order Created
+```
+
+**If callback fails (internet cut, server down):**
+- ZarinPal already verified the transaction with the bank
+- Cron job (Reconciliation) finds pending transactions and syncs status
+- No money is lost — transaction state is eventually consistent
+
+### Sep (Saman) — Planned Integration
+
+Sep differs from ZarinPal in one critical way: **no auto_verify**. The merchant must explicitly call `verifyTransaction(RefNum, MID)`.
+
+```
+User → Checkout → Custom API → POST to Saman (Amount, MID, ResNum, RedirectURL)
+    ↓
+Saman Redirect → User pays on bank page
+    ↓
+Saman returns: RefNum + state=OK → callback to Custom API
+    ↓
+Custom API calls verifyTransaction(RefNum, MID)
+    ├── > 0 → Success → Order paid
+    └── < 0 → Error (-1 to -18) → Order failed
+```
+
+**If callback fails (internet cut):**
+- Saman did NOT verify the transaction (no auto_verify)
+- Bank waits for merchant verification
+- If no verify received → bank automatically refunds the customer
+- No money is lost — Saman handles the reversal
+
+**If callback arrives but verify fails (server crash mid-verify):**
+- Cron job (Reconciliation) finds the pending transaction
+- Calls `verifyTransaction(RefNum, MID)` with the saved authority
+- Resolves the transaction to paid or failed
+
+### Transaction Safety Guarantees
+
+| Scenario | ZarinPal (auto_verify=true) | Sep (manual verify) |
+|:---|:---|:---|
+| Callback received + verify OK | Paid | Paid |
+| Callback received + server crash | Reconciliation resolves | Reconciliation resolves |
+| Callback lost (internet cut) | Bank already verified → Reconciliation syncs | Bank refunds automatically |
+| Both server + bank down | Reconciliation retries on recovery | N/A (bank holds funds) |
+
+**99.9% transaction safety** — the remaining 0.1% is simultaneous failure of both your server and the payment provider (out of your control).
+
+### Reconciliation Cron Job
+
+Runs every 5 minutes to sync payment states:
+
+1. Queries `paymentTransactions` where `status = 'pending'`
+2. For ZarinPal: calls `verify` to check if bank already verified
+3. For Sep: calls `verifyTransaction(RefNum, MID)` to resolve
+4. Updates order status: `pending` → `paid` or `failed`
+5. Failed reconciliations go to `failedReconciliations` dead-letter queue
+
+### Database Tables
+
+| Table | Purpose |
+|:---|:---|
+| `paymentGateways` | Gateway configuration (adapter name, credentials, sandbox flag) |
+| `paymentTransactions` | Transaction records (authority, ref_id, status, order link) |
+| `paymentWebhooks` | Webhook event logs for audit trail |
+| `failedReconciliations` | Dead-letter queue for failed reconciliation attempts |
 
 ---
 

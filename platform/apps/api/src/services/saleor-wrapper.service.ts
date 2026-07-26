@@ -1,0 +1,208 @@
+/**
+ * Saleor API Wrapper with Circuit Breaker & Caching
+ * Purpose: Wrap all Saleor calls with resilience patterns
+ */
+
+import { sql } from 'drizzle-orm';
+import { saleorDb } from '../config/saleor-db.js';
+import { saleorCircuitBreaker } from './circuit-breaker.service.js';
+import { multiTierGet, multiTierSet } from './multi-tier-cache.service.js';
+import { logger } from '../utils/logger.js';
+
+/**
+ * Get product variant price with circuit breaker + cache
+ */
+export async function getVariantPrice(variantId: number): Promise<number> {
+  const cacheKey = `saleor:price:${variantId}`;
+  
+  try {
+    return await multiTierGet(
+      cacheKey,
+      async () => {
+        // Wrap with circuit breaker
+        return saleorCircuitBreaker.execute(async () => {
+          const result = await saleorDb.execute(
+            sql`SELECT min_price FROM product_productvariant WHERE id = ${variantId}`
+          );
+          
+          const price = parseFloat((result.rows[0] as any)?.min_price) || 0;
+          
+          if (price <= 0) {
+            logger.warn(`[Saleor] Price is 0 for variant ${variantId}`);
+          }
+          
+          return price;
+        });
+      },
+      { l1TTL: 300, l2TTL: 600 } // 5-10 minutes cache
+    );
+  } catch (error: any) {
+    logger.error(`[Saleor] Failed to get price for variant ${variantId}:`, error.message);
+    
+    // Fallback: return 0 or last known price
+    return 0;
+  }
+}
+
+/**
+ * Get enriched product data with circuit breaker
+ */
+export async function getEnrichedProducts(variantIds: number[]) {
+  if (variantIds.length === 0) return [];
+  
+  const cacheKey = `saleor:products:${variantIds.sort().join(',')}`;
+  
+  try {
+    return await multiTierGet(
+      cacheKey,
+      async () => {
+        return saleorCircuitBreaker.execute(async () => {
+          const result = await saleorDb.execute(sql`
+            SELECT
+              pv.id AS variant_id,
+              pv.name AS variant_name,
+              p.id AS product_id,
+              p.name AS product_name,
+              p.slug AS product_slug,
+              p.thumbnail_url,
+              p.min_price,
+              p.currency
+            FROM product_productvariant pv
+            JOIN product_details_view p ON pv.product_id = p.id
+            WHERE pv.id = ANY(ARRAY[${sql.raw(variantIds.join(','))}]::int[])
+          `);
+          
+          return result.rows;
+        });
+      },
+      { l1TTL: 180, l2TTL: 300 } // 3-5 minutes
+    );
+  } catch (error: any) {
+    logger.error(`[Saleor] Failed to get enriched products:`, error.message);
+    
+    // Circuit breaker fallback
+    if (saleorCircuitBreaker.getStats().state === 'OPEN') {
+      return []; // Return empty array when service is down
+    }
+    
+    throw error;
+  }
+}
+
+/**
+ * Execute Saleor GraphQL query with circuit breaker
+ */
+export async function executeSaleorGraphQL<T = any>(
+  query: string,
+  variables: Record<string, any> = {},
+  cacheKey?: string,
+  cacheTTL: number = 300
+): Promise<T> {
+  const wrappedFn = async () => {
+    return saleorCircuitBreaker.execute(async () => {
+      const response = await fetch(process.env.SALEOR_API_URL || 'http://localhost:8000/graphql/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${process.env.SALEOR_ADMIN_AUTH_TOKEN || ''}`,
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Saleor API error: ${response.status} ${response.statusText}`);
+      }
+      
+      const data = (await response.json()) as {
+        data?: T;
+        errors?: Array<{ message?: string }>;
+      };
+
+      if (data.errors && data.errors.length > 0) {
+        throw new Error(`Saleor GraphQL errors: ${JSON.stringify(data.errors)}`);
+      }
+      
+      return data.data as T;
+    });
+  };
+  
+  // If cache key provided, use cache
+  if (cacheKey) {
+    return await multiTierGet(cacheKey, wrappedFn, { l1TTL: Math.min(cacheTTL, 60), l2TTL: cacheTTL });
+  }
+  
+  // Otherwise, execute directly
+  return await wrappedFn();
+}
+
+/**
+ * Invalidate Saleor cache for a specific product/variant
+ */
+export async function invalidateSaleorCache(type: 'product' | 'variant', id: number | string): Promise<void> {
+  const patterns = [
+    `saleor:price:${id}`,
+    `saleor:products:*${id}*`,
+    `saleor:${type}:${id}:*`,
+  ];
+  
+  for (const pattern of patterns) {
+    try {
+      const { multiTierInvalidate } = await import('./multi-tier-cache.service.js');
+      await multiTierInvalidate(pattern);
+      logger.info(`[Saleor] Invalidated cache pattern: ${pattern}`);
+    } catch (error) {
+      logger.error(`[Saleor] Failed to invalidate pattern ${pattern}:`, error);
+    }
+  }
+}
+
+/**
+ * Batch price update with cache warming
+ */
+export async function warmPriceCache(variantIds: number[]): Promise<void> {
+  logger.info(`[Saleor] Warming price cache for ${variantIds.length} variants`);
+  
+  try {
+    const result = await saleorCircuitBreaker.execute(async () => {
+      return await saleorDb.execute(sql`
+        SELECT id, min_price 
+        FROM product_productvariant 
+        WHERE id = ANY(ARRAY[${sql.raw(variantIds.join(','))}]::int[])
+      `);
+    });
+    
+    // Cache each price
+    for (const row of result.rows) {
+      const variantId = (row as any).id;
+      const price = parseFloat((row as any).min_price) || 0;
+      await multiTierSet(`saleor:price:${variantId}`, price, { l1TTL: 300, l2TTL: 600 });
+    }
+    
+    logger.info(`[Saleor] Warmed ${result.rows.length} prices`);
+  } catch (error) {
+    logger.error(`[Saleor] Failed to warm price cache:`, error);
+  }
+}
+
+/**
+ * Health check for Saleor service
+ */
+export async function checkSaleorHealth(): Promise<boolean> {
+  try {
+    const result = await saleorCircuitBreaker.execute(async () => {
+      return await saleorDb.execute(sql`SELECT 1 AS health_check`);
+    });
+    
+    return result.rows.length > 0;
+  } catch (error) {
+    logger.error('[Saleor] Health check failed:', error);
+    return false;
+  }
+}
+
+/**
+ * Get circuit breaker stats
+ */
+export function getSaleorCircuitStats() {
+  return saleorCircuitBreaker.getStats();
+}

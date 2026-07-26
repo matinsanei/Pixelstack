@@ -69,6 +69,7 @@ import healthRoutes from "./routes/health.routes.js";
 import metricsRoutes from "./routes/metrics.routes.js";
 import reconciliationRoutes from "./routes/reconciliation.routes.js";
 import cachePurgeRoutes from "./api/cache-purge.routes.js";
+import circuitBreakerRoutes from "./routes/circuit-breaker.routes.js";
 
 // --- Cache Monitoring Controller (mounted as router) ---
 import cacheMonitoringRouter from "./controllers/cache-monitoring.controller.js";
@@ -95,11 +96,6 @@ const ALLOWED_ORIGINS = [
   "http://127.0.0.1:4028",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174",
-  "http://192.168.183.128:3000",
-  "http://192.168.183.128:3001",
-  "http://192.168.183.128:4028",
-  "http://192.168.183.128:5173",
-  "http://192.168.183.128:5174",
   "http://pixelstack.local:3000",
   "http://pixelstack.local:3001",
 ];
@@ -226,6 +222,7 @@ export const createApp = (): Express => {
   apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
   apiRouter.use("/db", authMiddleware, adminAuthMiddleware, dbMonitoringRoutes);
   apiRouter.use("/reconciliation", authMiddleware, adminAuthMiddleware, reconciliationRoutes);
+  apiRouter.use("/circuit-breakers", authMiddleware, adminAuthMiddleware, circuitBreakerRoutes);
 
   // Admin dashboard sub-router
   const adminRouter = express.Router();

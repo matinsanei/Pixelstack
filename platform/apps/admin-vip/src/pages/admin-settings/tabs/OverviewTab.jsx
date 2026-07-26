@@ -16,7 +16,7 @@ export default function OverviewTab() {
 
   const fetchStatus = useCallback(async () => {
     try {
-      const token = localStorage.getItem('adminToken');
+      const token = sessionStorage.getItem('pixelstack_admin_token');
       const headers = { Authorization: `Bearer ${token}` };
       const [svcRes, resRes] = await Promise.all([
         fetch(`${API}/api/admin/system/status`, { headers }),
@@ -33,7 +33,7 @@ export default function OverviewTab() {
   const restart = async (service) => {
     setRestarting(service);
     try {
-      const token = localStorage.getItem('adminToken');
+      const token = sessionStorage.getItem('pixelstack_admin_token');
       await fetch(`${API}/api/admin/system/restart/${service}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

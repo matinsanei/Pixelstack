@@ -1,16 +1,21 @@
-import http from 'http';
-import cluster from 'cluster';
-import { createApp, ensureSaleorViews } from './app.js';
-import { PORT } from './config/index.js';
-import { logger } from './utils/logger.js';
-import { db } from './config/drizzle.js';
-import { warmAllCaches } from './services/cache-warming.service.js';
-import { initializeSearchIndex } from './services/search.service.js';
-import { startReconciliationCron, stopReconciliationCron } from './services/payment/reconciliation.service.js';
+import http from "http";
+import cluster from "cluster";
+import { createApp, ensureSaleorViews } from "./app.js";
+import { PORT } from "./config/index.js";
+import { logger } from "./utils/logger.js";
+import { db } from "./config/drizzle.js";
+import { warmAllCaches } from "./services/cache-warming.service.js";
+import { initializeSearchIndex } from "./services/search.service.js";
+import {
+  startReconciliationCron,
+  stopReconciliationCron,
+} from "./services/payment/reconciliation.service.js";
+import { primaryPool, replicaPools } from "./config/database-pool.js";
+import { initializeReplicaHealthMonitor } from "./services/replica-health.service.js";
 
 // Suppress console.log/info/warn/debug when LOG_LEVEL=error
-const _LOG_LEVEL = process.env.LOG_LEVEL || 'info';
-if (_LOG_LEVEL === 'error') {
+const _LOG_LEVEL = process.env.LOG_LEVEL || "info";
+if (_LOG_LEVEL === "error") {
   const noop = () => {};
   console.log = noop;
   console.info = noop;
@@ -19,60 +24,70 @@ if (_LOG_LEVEL === 'error') {
   // Keep console.error intact
 }
 
-const WORKERS = parseInt(process.env.WORKERS || '1', 10);
-const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const WORKERS = parseInt(process.env.WORKERS || "1", 10);
+const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const MAX_RESTARTS = 5;
 const RESTART_BACKOFF_MS = 5000;
 
 if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
-  logger.info(`Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`);
+  logger.info(
+    `Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`,
+  );
 
   // Run one-time startup tasks in master
-  ensureSaleorViews().catch(err => logger.error('Saleor DB init failed:', err));
+  ensureSaleorViews().catch((err) =>
+    logger.error("Saleor DB init failed:", err),
+  );
 
   // Crash loop protection
   const restartCounts = new Map<number, number>();
 
   for (let i = 0; i < WORKERS; i++) cluster.fork();
 
-  cluster.on('exit', (worker, code, signal) => {
+  cluster.on("exit", (worker, code, signal) => {
     const count = (restartCounts.get(worker.id || 0) || 0) + 1;
     restartCounts.set(worker.id || 0, count);
 
     if (count > MAX_RESTARTS) {
-      logger.error(`Worker ${worker.process.pid} crashed ${MAX_RESTARTS} times — exiting master`);
+      logger.error(
+        `Worker ${worker.process.pid} crashed ${MAX_RESTARTS} times — exiting master`,
+      );
       process.exit(1);
     }
 
     const delay = Math.min(count * RESTART_BACKOFF_MS, 30_000);
-    logger.warn(`Worker ${worker.process.pid} died [${signal || code}] — restarting in ${delay}ms (attempt ${count}/${MAX_RESTARTS})`);
+    logger.warn(
+      `Worker ${worker.process.pid} died [${signal || code}] — restarting in ${delay}ms (attempt ${count}/${MAX_RESTARTS})`,
+    );
     setTimeout(() => cluster.fork(), delay);
   });
 } else {
-  process.on('uncaughtException', (err) => {
-    logger.error('UNCAUGHT EXCEPTION! Shutting down...', err);
+  process.on("uncaughtException", (err) => {
+    logger.error("UNCAUGHT EXCEPTION! Shutting down...", err);
     process.exit(1);
   });
 
-  process.on('unhandledRejection', (reason) => {
-    logger.error('UNHANDLED REJECTION!', reason);
+  process.on("unhandledRejection", (reason) => {
+    logger.error("UNHANDLED REJECTION!", reason);
     if (IS_PRODUCTION) process.exit(1);
   });
 
   const startServer = async () => {
     try {
-      logger.info('Starting server initialization...');
+      logger.info("Starting server initialization...");
 
       if (!IS_PRODUCTION || WORKERS <= 1) {
-        ensureSaleorViews().catch(err => logger.error('Saleor DB init failed:', err));
+        ensureSaleorViews().catch((err) =>
+          logger.error("Saleor DB init failed:", err),
+        );
       }
 
       try {
-        const now = await db.execute('SELECT NOW()');
+        const now = await db.execute("SELECT NOW()");
         const ts = (now as any)?.rows?.[0]?.now || now;
         logger.info(`Connected to Postgres! Time: ${ts}`);
       } catch (err) {
-        logger.warn('Postgres test query failed', err as any);
+        logger.warn("Postgres test query failed", err as any);
       }
 
       const app = createApp();
@@ -81,9 +96,9 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
 
       // In-flight request tracking at HTTP level (before Express routing)
       let inflight = 0;
-      server.on('request', (_req, res) => {
+      server.on("request", (_req, res) => {
         inflight++;
-        res.on('finish', () => inflight--);
+        res.on("finish", () => inflight--);
       });
 
       server.listen(PORT, () => {
@@ -97,15 +112,52 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
           startReconciliationCron();
         }
 
-        Promise.allSettled([
-          warmAllCaches(),
-          initializeSearchIndex(),
-        ]).then(results => {
-          results.forEach((r, i) => {
-            if (r.status === 'rejected') logger.warn(`Startup task ${i} failed:`, r.reason);
-          });
-          logger.info('Background startup tasks complete');
-        });
+        const shouldRunStartupTasks =
+          !cluster.isWorker || cluster.worker?.id === 1;
+
+        if (shouldRunStartupTasks) {
+          // Initialize replica health monitoring
+          try {
+            const healthMonitor = initializeReplicaHealthMonitor(primaryPool);
+            
+            // Register all replicas
+            const replicaHosts = (process.env.DB_REPLICA_HOSTS || '').split(',').filter(h => h.trim());
+            const replicaPort = parseInt(process.env.DB_REPLICA_PORT || '6432');
+            
+            replicaHosts.forEach((host, index) => {
+              healthMonitor.registerReplica(host.trim(), replicaPort);
+              
+              // Start monitoring lag for each replica
+              if (replicaPools[index]) {
+                setInterval(async () => {
+                  await healthMonitor.checkReplicaLag(`${host.trim()}:${replicaPort}`);
+                }, 10000); // Check every 10 seconds
+              }
+            });
+            
+            // Start health monitoring
+            healthMonitor.startMonitoring(30000); // Log status every 30s
+            
+            logger.info(`[ReplicaHealth] Monitoring ${replicaHosts.length} replicas`);
+          } catch (error) {
+            logger.error('[ReplicaHealth] Failed to initialize monitoring:', error);
+          }
+          
+          // Run cache warming and search index
+          Promise.allSettled([warmAllCaches(), initializeSearchIndex()]).then(
+            (results) => {
+              results.forEach((r, i) => {
+                if (r.status === "rejected")
+                  logger.warn(`Startup task ${i} failed:`, r.reason);
+              });
+              logger.info("Background startup tasks complete");
+            },
+          );
+        } else {
+          logger.info(
+            `Skipping startup warm-up tasks on worker ${cluster.worker?.id ?? "unknown"}`,
+          );
+        }
       });
 
       const shutdown = (signal: string) => {
@@ -114,7 +166,7 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
 
         // Stop accepting new connections
         server.close(() => {
-          logger.info('HTTP server closed.');
+          logger.info("HTTP server closed.");
           process.exit(0);
         });
 
@@ -130,18 +182,19 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
 
         // Force exit after 30s
         setTimeout(() => {
-          logger.error(`Force exit after 30s (${inflight} requests still in-flight)`);
+          logger.error(
+            `Force exit after 30s (${inflight} requests still in-flight)`,
+          );
           process.exit(1);
         }, 30_000);
 
         waitForDrain();
       };
 
-      process.on('SIGTERM', () => shutdown('SIGTERM'));
-      process.on('SIGINT', () => shutdown('SIGINT'));
-
+      process.on("SIGTERM", () => shutdown("SIGTERM"));
+      process.on("SIGINT", () => shutdown("SIGINT"));
     } catch (err) {
-      logger.error('Fatal startup error:', err);
+      logger.error("Fatal startup error:", err);
       process.exit(1);
     }
   };

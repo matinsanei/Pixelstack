@@ -3,10 +3,16 @@
  * Purpose: Minimal functional version with TODO placeholders
  */
 
-import { multiTierSet } from './multi-tier-cache.service.js';
-import { getDbReplica } from '../config/database-pool.js';
-import { logger } from '../utils/logger.js';
-import { sql } from 'drizzle-orm';
+import { multiTierSet } from "./multi-tier-cache.service.js";
+import { readDb } from "../config/drizzle.js";
+import { logger } from "../utils/logger.js";
+import { sql } from "drizzle-orm";
+import { fetchBentoCategories } from "./bento-categories.service.js";
+import { fetchFiltersFromView } from "./filters.service.js";
+import { fetchProductDetails } from "./productDetails.service.js";
+import { searchProducts } from "./productsSearch.service.js";
+import { fetchSearchSuggestions } from "./search.service.js";
+import { warmPriceCache } from './saleor-wrapper.service.js';
 
 /**
  * Warm up user data (MVP)
@@ -15,16 +21,18 @@ export async function warmUserCache(limit: number = 1000): Promise<number> {
   logger.debug(`🔥 Warming user cache (limit: ${limit})...`);
 
   try {
-    const db = getDbReplica(); // used immediately below
+    const db = readDb;
 
     // TODO: Replace with real query once schema is finalized
-    const result = await db.execute(sql.raw(`
+    const result = await db.execute(
+      sql.raw(`
       SELECT id, email, first_name, last_name, role, is_active, metadata
       FROM users
       WHERE is_active = true
       ORDER BY id DESC
       LIMIT ${limit}
-    `));
+    `),
+    );
 
     let warmed = 0;
 
@@ -38,7 +46,6 @@ export async function warmUserCache(limit: number = 1000): Promise<number> {
 
     logger.debug(`✅ Warmed ${warmed} user caches`);
     return warmed;
-
   } catch (err) {
     logger.error("❌ Error warming user cache:", err);
     return 0;
@@ -49,34 +56,138 @@ export async function warmUserCache(limit: number = 1000): Promise<number> {
  * Warm products (MVP Placeholder)
  */
 export async function warmProductCache(): Promise<number> {
-  logger.info("⚠️ warmProductCache: TODO – not implemented yet");
-  return 0;
+  logger.info("🔥 Warming product cache...");
+
+  try {
+    const productListing = await searchProducts({ first: 20 });
+    const products = productListing.data?.products || [];
+
+    await multiTierSet("products:list:/api/products", productListing, {
+      l1TTL: 180,
+      l2TTL: 180,
+    });
+
+    const topProducts = products.slice(0, 8);
+    for (const product of topProducts) {
+      const details = await fetchProductDetails(product.slug);
+      if (!details) continue;
+
+      await multiTierSet(
+        `products:detail:/api/products/${product.slug}:slug=${product.slug}`,
+        details,
+        {
+          l1TTL: 300,
+          l2TTL: 300,
+        },
+      );
+    }
+
+    logger.info(`✅ Warmed product cache for ${topProducts.length} products`);
+    return topProducts.length;
+  } catch (err) {
+    logger.error("❌ Error warming product cache:", err);
+    return 0;
+  }
+}
+
+/**
+ * Warm product prices (NEW)
+ */
+export async function warmPrices(): Promise<number> {
+  logger.info("🔥 Warming product prices...");
+
+  try {
+    // Get top 100 variant IDs from most popular products
+    const result = await readDb.execute(sql.raw(`
+      SELECT DISTINCT ci.variant_id
+      FROM cart_items ci
+      JOIN carts c ON ci.cart_id = c.id
+      WHERE c.last_activity > NOW() - INTERVAL '7 days'
+      ORDER BY ci.variant_id
+      LIMIT 100
+    `));
+
+    const variantIds = result.rows.map((row: any) => parseInt(row.variant_id)).filter(id => !isNaN(id));
+
+    if (variantIds.length > 0) {
+      await warmPriceCache(variantIds);
+      logger.info(`✅ Warmed ${variantIds.length} product prices`);
+      return variantIds.length;
+    }
+
+    return 0;
+  } catch (err) {
+    logger.error("❌ Error warming prices:", err);
+    return 0;
+  }
 }
 
 /**
  * Warm categories (MVP Placeholder)
  */
 export async function warmCategoryCache(): Promise<number> {
-  logger.info("⚠️ warmCategoryCache: TODO – not implemented yet");
-  return 0;
+  logger.info("🔥 Warming category cache...");
+
+  try {
+    const [bentoCategories, filters, suggestions] = await Promise.all([
+      fetchBentoCategories(),
+      fetchFiltersFromView(),
+      fetchSearchSuggestions("product"),
+    ]);
+
+    await multiTierSet(
+      "bento:categories:/api/bento-categories",
+      bentoCategories,
+      {
+        l1TTL: 600,
+        l2TTL: 600,
+      },
+    );
+    await multiTierSet("filters:view:/api/filters", filters, {
+      l1TTL: 600,
+      l2TTL: 600,
+    });
+    await multiTierSet(
+      "search:suggestions:/api/search/suggestions:q=product",
+      {
+        success: true,
+        data: suggestions,
+      },
+      {
+        l1TTL: 60,
+        l2TTL: 60,
+      },
+    );
+
+    logger.info("✅ Warmed category/search cache");
+    return Array.isArray(bentoCategories?.data)
+      ? bentoCategories.data.length
+      : 0;
+  } catch (err) {
+    logger.error("❌ Error warming category cache:", err);
+    return 0;
+  }
 }
 
 /**
  * Warm config (MVP)
  */
 export async function warmConfigCache(): Promise<number> {
-  logger.info('🔥 Warming config cache...');
+  logger.info("🔥 Warming config cache...");
 
   try {
     // TODO: Replace static config with DB-driven config
-    await multiTierSet('config:app', { version: 'MVP' }, {
-      l1TTL: 3600,
-      l2TTL: 7200,
-    });
+    await multiTierSet(
+      "config:app",
+      { version: "MVP" },
+      {
+        l1TTL: 3600,
+        l2TTL: 7200,
+      },
+    );
 
-    logger.debug('✅ Config cache warmed');
+    logger.debug("✅ Config cache warmed");
     return 1;
-
   } catch (err) {
     logger.error("❌ Error warming config cache:", err);
     return 0;

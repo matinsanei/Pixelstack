@@ -3,15 +3,15 @@
  * Purpose: پیاده‌سازی L1 (Memory), L2 (Redis), L3 (Database) caching
  */
 
-import { LRUCache } from 'lru-cache';
-import { redisClient } from '../services/cache.service.js';
-import { logger } from '../utils/logger.js';
+import { LRUCache } from "lru-cache";
+import { redisClient } from "../services/cache.service.js";
+import { logger } from "../utils/logger.js";
 
 // ✅ L1 Cache: In-Memory LRU Cache
 const L1_CACHE = new LRUCache<string, any>({
-  max: 500,                    // حداکثر 500 item
-  ttl: 1000 * 60 * 5,         // 5 دقیقه TTL
-  updateAgeOnGet: true,        // Update age when accessed
+  max: 500, // حداکثر 500 item
+  ttl: 1000 * 60 * 5, // 5 دقیقه TTL
+  updateAgeOnGet: true, // Update age when accessed
   updateAgeOnHas: false,
 });
 
@@ -42,20 +42,17 @@ export async function multiTierGet<T>(
   key: string,
   databaseFetcher: () => Promise<T>,
   options: {
-    l1TTL?: number;      // L1 TTL in seconds
-    l2TTL?: number;      // L2 TTL in seconds
-    skipL1?: boolean;    // Skip L1 cache
-    skipL2?: boolean;    // Skip L2 cache
-  } = {}
+    l1TTL?: number; // L1 TTL in seconds
+    l2TTL?: number; // L2 TTL in seconds
+    skipL1?: boolean; // Skip L1 cache
+    skipL2?: boolean; // Skip L2 cache
+  } = {},
 ): Promise<T> {
   cacheStats.totalRequests++;
-  
+
   const {
-    /*
-    l1TTL = 300,         // 5 minutes
-    //TODO: fix l1TTL
-    */
-    l2TTL = 600,         // 10 minutes
+    l1TTL = 300, // 5 minutes
+    l2TTL = 600, // 10 minutes
     skipL1 = false,
     skipL2 = false,
   } = options;
@@ -78,14 +75,14 @@ export async function multiTierGet<T>(
       if (l2Data) {
         cacheStats.l2Hits++;
         logger.debug(`✅ L2 Cache HIT: ${key}`);
-        
+
         const parsed = JSON.parse(l2Data);
-        
+
         // Store in L1 for faster access next time
         if (!skipL1) {
-          L1_CACHE.set(key, parsed);
+          L1_CACHE.set(key, parsed, { ttl: l1TTL * 1000 });
         }
-        
+
         return parsed;
       }
       cacheStats.l2Misses++;
@@ -103,13 +100,13 @@ export async function multiTierGet<T>(
 
     // Store in L1 (Memory)
     if (!skipL1) {
-      L1_CACHE.set(key, dbData);
+      L1_CACHE.set(key, dbData, { ttl: l1TTL * 1000 });
     }
 
     return dbData;
   } catch (error) {
     logger.error(`❌ Multi-tier cache error for key ${key}:`, error);
-    
+
     // Fallback to database
     return await databaseFetcher();
   }
@@ -127,17 +124,9 @@ export async function multiTierSet<T>(
     l2TTL?: number;
     skipL1?: boolean;
     skipL2?: boolean;
-  } = {}
+  } = {},
 ): Promise<void> {
-  const {
-    /*
-    l1TTL = 300,
-    //TODO: fix l1TTL
-    */
-    l2TTL = 600,
-    skipL1 = false,
-    skipL2 = false,
-  } = options;
+  const { l1TTL = 300, l2TTL = 600, skipL1 = false, skipL2 = false } = options;
 
   try {
     // Set in L2 (Redis)
@@ -147,7 +136,7 @@ export async function multiTierSet<T>(
 
     // Set in L1 (Memory)
     if (!skipL1) {
-      L1_CACHE.set(key, value);
+      L1_CACHE.set(key, value, { ttl: l1TTL * 1000 });
     }
 
     logger.debug(`✅ Multi-tier SET: ${key}`);
@@ -186,27 +175,38 @@ export async function multiTierInvalidate(pattern: string): Promise<number> {
 
     // Clear from L1 (check all keys)
     for (const key of L1_CACHE.keys()) {
-      if (key.match(new RegExp(pattern.replace('*', '.*')))) {
+      if (key.match(new RegExp(pattern.replace("*", ".*")))) {
         L1_CACHE.delete(key);
         deletedCount++;
       }
     }
 
     // Clear from L2 (Redis) using SCAN
-    let cursor = '0';
+    let cursor = "0";
     do {
-      const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+      const [nextCursor, keys] = await redisClient.scan(
+        cursor,
+        "MATCH",
+        pattern,
+        "COUNT",
+        100,
+      );
       cursor = nextCursor;
       if (keys.length > 0) {
         const deleted = await redisClient.del(...keys);
         deletedCount += deleted;
       }
-    } while (cursor !== '0');
+    } while (cursor !== "0");
 
-    logger.debug(`✅ Invalidated ${deletedCount} keys matching pattern: ${pattern}`);
+    logger.debug(
+      `✅ Invalidated ${deletedCount} keys matching pattern: ${pattern}`,
+    );
     return deletedCount;
   } catch (error) {
-    logger.error(`❌ Multi-tier invalidate error for pattern ${pattern}:`, error);
+    logger.error(
+      `❌ Multi-tier invalidate error for pattern ${pattern}:`,
+      error,
+    );
     throw error;
   }
 }
@@ -220,19 +220,25 @@ export async function multiTierClear(): Promise<void> {
     L1_CACHE.clear();
 
     // Clear L2 — only cache keys, NOT sessions/rate-limits
-    const patterns = ['layout:*', 'product*', 'qcache:*', 'cache:*'];
+    const patterns = ["layout:*", "product*", "qcache:*", "cache:*"];
     for (const pattern of patterns) {
-      let cursor = '0';
+      let cursor = "0";
       do {
-        const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+        const [nextCursor, keys] = await redisClient.scan(
+          cursor,
+          "MATCH",
+          pattern,
+          "COUNT",
+          100,
+        );
         cursor = nextCursor;
         if (keys.length > 0) await redisClient.del(...keys);
-      } while (cursor !== '0');
+      } while (cursor !== "0");
     }
 
-    logger.debug('✅ All caches cleared');
+    logger.debug("✅ All caches cleared");
   } catch (error) {
-    logger.error('❌ Error clearing caches:', error);
+    logger.error("❌ Error clearing caches:", error);
     throw error;
   }
 }
@@ -242,23 +248,27 @@ export async function multiTierClear(): Promise<void> {
  */
 export function getCacheStats() {
   const totalHits = cacheStats.l1Hits + cacheStats.l2Hits + cacheStats.l3Hits;
-  const l1HitRate = cacheStats.totalRequests > 0 
-    ? (cacheStats.l1Hits / cacheStats.totalRequests) * 100 
-    : 0;
-  const l2HitRate = cacheStats.totalRequests > 0 
-    ? (cacheStats.l2Hits / cacheStats.totalRequests) * 100 
-    : 0;
-  const overallHitRate = cacheStats.totalRequests > 0 
-    ? ((cacheStats.l1Hits + cacheStats.l2Hits) / cacheStats.totalRequests) * 100 
-    : 0;
+  const l1HitRate =
+    cacheStats.totalRequests > 0
+      ? (cacheStats.l1Hits / cacheStats.totalRequests) * 100
+      : 0;
+  const l2HitRate =
+    cacheStats.totalRequests > 0
+      ? (cacheStats.l2Hits / cacheStats.totalRequests) * 100
+      : 0;
+  const overallHitRate =
+    cacheStats.totalRequests > 0
+      ? ((cacheStats.l1Hits + cacheStats.l2Hits) / cacheStats.totalRequests) *
+        100
+      : 0;
 
   return {
     ...cacheStats,
     l1Size: L1_CACHE.size,
     l1MaxSize: L1_CACHE.max,
-    l1HitRate: l1HitRate.toFixed(2) + '%',
-    l2HitRate: l2HitRate.toFixed(2) + '%',
-    overallHitRate: overallHitRate.toFixed(2) + '%',
+    l1HitRate: l1HitRate.toFixed(2) + "%",
+    l2HitRate: l2HitRate.toFixed(2) + "%",
+    overallHitRate: overallHitRate.toFixed(2) + "%",
     totalHits,
   };
 }
@@ -278,5 +288,5 @@ export function resetCacheStats() {
 // ✅ Export stats periodically (for monitoring)
 setInterval(() => {
   const stats = getCacheStats();
-    logger.debug('📊 Cache Stats:', stats);
+  logger.debug("📊 Cache Stats:", stats);
 }, 60000); // Every minute

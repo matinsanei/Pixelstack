@@ -31,11 +31,6 @@ interface ProductCardProps {
   isInWishlist?: boolean;
 }
 
-/**
- * Base Saleor media endpoint used for resolving relative image paths.
- */
-const SALEOR_URL =
-  process.env.NEXT_PUBLIC_SALEOR_URL || "http://saleor-api:8000";
 
 /**
  * Fallback image used when no product image is available.
@@ -123,7 +118,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
       relative = `/media/${relative.replace(/^\/+/, "")}`;
     }
 
-    const fullUrl = `${SALEOR_URL}${relative}`;
+    const fullUrl = relative;
 
     logger.log(
       `[ProductCard] Resolved relative image for product ${product.id}: ${fullUrl}`

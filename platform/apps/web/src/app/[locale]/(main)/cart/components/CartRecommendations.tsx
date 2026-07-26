@@ -16,7 +16,8 @@ interface RecommendedProduct {
   isAvailable: boolean;
 }
 
-const SALEOR_URL = process.env.NEXT_PUBLIC_SALEOR_URL || 'http://saleor-api:8000';
+// NOTE: Frontend should only connect to backend API, not directly to Saleor.
+// This URL is kept for reference but should be accessed through the backend.
 
 const CartRecommendations: React.FC = () => {
   const [products, setProducts] = useState<RecommendedProduct[]>([]);
@@ -57,7 +58,7 @@ const CartRecommendations: React.FC = () => {
     if (!image || image.trim() === '') return undefined;
     if (image.startsWith('http')) return image;
     const relativePath = image.startsWith('/media') ? image : `/media/${image}`;
-    return `${SALEOR_URL}${relativePath}`;
+    return relativePath;
   }, []);
 
   if (loading) {

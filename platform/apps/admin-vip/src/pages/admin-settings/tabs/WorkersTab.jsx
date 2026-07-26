@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, Cpu } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
-const auth = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}`, 'Content-Type': 'application/json' });
+const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`, 'Content-Type': 'application/json' });
 
 export default function WorkersTab() {
   const [workers, setWorkers] = useState(null);
