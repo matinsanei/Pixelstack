@@ -18,6 +18,7 @@ const ICON_IMPORTS: Record<string, () => Promise<{ default: PhosphorIcon }>> = {
   ArrowUp: () => import('@phosphor-icons/react').then(m => ({ default: m.ArrowUp })),
   ArrowUpFromLine: () => import('@phosphor-icons/react').then(m => ({ default: m.ArrowLineUp })),
   Award: () => import('@phosphor-icons/react').then(m => ({ default: m.Trophy })),
+  BarChart3: () => import('@phosphor-icons/react').then(m => ({ default: m.ChartBar })),
   BadgeCheck: () => import('@phosphor-icons/react').then(m => ({ default: m.CheckFat })),
   Banknote: () => import('@phosphor-icons/react').then(m => ({ default: m.Bank })),
   Binary: () => import('@phosphor-icons/react').then(m => ({ default: m.Binary })),

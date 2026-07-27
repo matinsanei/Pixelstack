@@ -1,10 +1,12 @@
 // src/app/(main)/product/[productSlug]/components/ProductHeroSection.tsx
-import React, { Suspense } from "react";
+import React, { Suspense, useCallback } from "react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import VariantSelectorButtons from "./VariantSelectorButtons";
 import TrustBadges from "./TrustBadges";
 import GallerySkeleton from "./GallerySkeleton";
+import { useCompare } from "../hooks/useCompare";
 import type { Variant } from "@/shared/types/variant";
 import type { ProductInfoForDisplay } from "../ProductDetailClient"; 
 
@@ -44,6 +46,12 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
   openLightbox,
 }) => {
   const t = useTranslations("product");
+  const router = useRouter();
+  const { isInCompare, toggleCompare } = useCompare();
+  const handleCompare = useCallback(() => {
+    const newSlugs = toggleCompare(productInfoForDisplay.slug);
+    router.push(`/compare?products=${newSlugs.join(",")}`);
+  }, [toggleCompare, productInfoForDisplay.slug, router]);
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
       {/* Gallery */}
@@ -215,6 +223,18 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               >
                 <Icon name="Share2" size={16} />
                 <span>{t('share')}</span>
+              </button>
+
+              <button
+                onClick={handleCompare}
+                className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border ${
+                  isInCompare(productInfoForDisplay.slug)
+                    ? "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/30 hover:bg-blue-100 dark:hover:bg-blue-500/20"
+                    : "bg-white dark:bg-[#141419] text-gray-600 dark:text-[#BDBDBD] border-gray-200 dark:border-white/10 hover:border-purple-300 dark:hover:border-purple-500/30 hover:bg-gray-50 dark:hover:bg-white/5"
+                }`}
+              >
+                <Icon name="BarChart3" size={16} />
+                <span>{isInCompare(productInfoForDisplay.id) ? t('inCompare') : t('compare')}</span>
               </button>
             </div>
           </div>

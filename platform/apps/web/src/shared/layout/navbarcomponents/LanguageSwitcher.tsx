@@ -11,7 +11,8 @@ export default function LanguageSwitcher() {
 
   const toggleLocale = () => {
     const next = locale === 'fa' ? 'en' : 'fa';
-    router.replace(pathname, {locale: next});
+    const search = typeof window !== 'undefined' ? window.location.search : '';
+    router.replace(`${pathname}${search}`, {locale: next});
   };
 
   return (

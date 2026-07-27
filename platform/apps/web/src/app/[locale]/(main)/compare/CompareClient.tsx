@@ -53,12 +53,12 @@ type FetchState =
 // CUSTOM HOOKS
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function useProductComparison(productIds: string[]) {
+function useProductComparison(slugs: string[]) {
   const [fetchState, setFetchState] = useState<FetchState>({ status: "idle" });
-  const idsKey = productIds.join(",");
+  const slugsKey = slugs.join(",");
 
   useEffect(() => {
-    if (productIds.length === 0) {
+    if (slugs.length === 0) {
       setFetchState({
         status: "error",
         message: "Please select at least one product to compare.",
@@ -71,14 +71,17 @@ function useProductComparison(productIds: string[]) {
     const fetchProducts = async () => {
       setFetchState({ status: "loading" });
       try {
-        const url = `${API_BASE_URL}/api/products/compare?ids=${idsKey}`;
-        const res = await fetch(url, {
-          credentials: "include",
-          signal: controller.signal,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data: ComparisonData = await res.json();
-        setFetchState({ status: "success", products: data.products });
+        const results = await Promise.all(
+          slugs.map(async (slug) => {
+            const res = await fetch(
+              `${API_BASE_URL}/api/products/${slug}?channel=default-channel`,
+              { signal: controller.signal }
+            );
+            if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
+            return transformToCompareProduct(await res.json());
+          })
+        );
+        setFetchState({ status: "success", products: results });
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
         setFetchState({
@@ -90,9 +93,66 @@ function useProductComparison(productIds: string[]) {
 
     fetchProducts();
     return () => controller.abort();
-  }, [idsKey]);
+  }, [slugsKey, slugs]);
 
   return fetchState;
+}
+
+function transformToCompareProduct(data: any): Product {
+  const attributes: ProductAttribute[] = [];
+
+  if (data.price) {
+    attributes.push({
+      key: "price", label: "Price", value: data.price,
+      type: "price", category: "General Information",
+    });
+  }
+  if (data.originalPrice && data.originalPrice > data.price) {
+    const discount = Math.round(((data.originalPrice - data.price) / data.originalPrice) * 100);
+    attributes.push({
+      key: "discount", label: "Discount", value: `${discount}%`,
+      type: "text", category: "General Information",
+    });
+  }
+  if (data.rating) {
+    attributes.push({
+      key: "rating", label: "Rating", value: data.rating,
+      type: "rating", category: "General Information",
+    });
+  }
+  if (data.category?.name) {
+    attributes.push({
+      key: "category", label: "Category", value: data.category.name,
+      type: "text", category: "General Information",
+    });
+  }
+  if (data.isAvailable !== undefined) {
+    attributes.push({
+      key: "availability", label: "Availability",
+      value: data.isAvailable,
+      type: "boolean", category: "General Information",
+    });
+  }
+  if (data.description && typeof data.description === "string") {
+    attributes.push({
+      key: "description", label: "Description",
+      value: data.description.slice(0, 200),
+      type: "text", category: "General Information",
+    });
+  }
+
+  const thumbnail = data.media?.[0]?.url || data.thumbnail?.url;
+
+  return {
+    id: data.slug,
+    name: data.name,
+    slug: data.slug,
+    image: thumbnail,
+    price: data.price,
+    originalPrice: data.originalPrice,
+    rating: data.rating,
+    attributes,
+  };
 }
 
 function useComparisonFilters(products: Product[]) {
@@ -217,12 +277,12 @@ export default function CompareClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const productIds = useMemo(
-    () => searchParams.get("products")?.split(",").filter(Boolean) ?? [],
+  const slugs = useMemo(
+    () => (searchParams.get("products")?.split(",").filter(Boolean) ?? []),
     [searchParams]
   );
 
-  const fetchState = useProductComparison(productIds);
+  const fetchState = useProductComparison(slugs);
   const products = fetchState.status === "success" ? fetchState.products : [];
 
   const {
@@ -235,20 +295,20 @@ export default function CompareClient() {
   } = useComparisonFilters(products);
 
   const handleRemoveProduct = useCallback(
-    (productId: string) => {
-      const newIds = productIds.filter((id) => id !== productId);
-      if (newIds.length === 0) {
+    (productSlug: string) => {
+      const newSlugs = slugs.filter((s) => s !== productSlug);
+      if (newSlugs.length === 0) {
         router.push("/products");
       } else {
-        router.push(`/compare?products=${newIds.join(",")}`);
+        router.push(`/compare?products=${newSlugs.join(",")}`);
       }
     },
-    [productIds, router]
+    [slugs, router]
   );
 
   const handleAddProduct = useCallback(() => {
-    console.log("Add product triggered");
-  }, []);
+    router.push("/products");
+  }, [router]);
 
   if (fetchState.status === "loading" || fetchState.status === "idle") {
     return <ComparePageSkeleton />;
