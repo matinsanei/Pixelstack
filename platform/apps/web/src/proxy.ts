@@ -7,14 +7,16 @@ import {routing} from './i18n/routing';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+const DOMAIN_NAME = process.env.NEXT_PUBLIC_DOMAIN_NAME || process.env.DOMAIN_NAME || 'pixelstack.cloud';
+
 const handleI18nRouting = createMiddleware(routing);
 
 const API_PREFIX = '/api/';
 
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
-  'http://pixelstack.cloud',
-  'https://pixelstack.cloud',
+  `http://${DOMAIN_NAME}`,
+  `https://${DOMAIN_NAME}`,
 ];
 
 const EXTRA_ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
@@ -139,7 +141,7 @@ export async function proxy(request: NextRequest) {
 
   response.headers.set(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: https: http: *.pixelstack.cloud; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self' https://cms.pixelstack.cloud http://cms.pixelstack.cloud; base-uri 'self'"
+    `default-src 'self'; img-src 'self' data: https: http: *.${DOMAIN_NAME}; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self' https://cms.${DOMAIN_NAME} http://cms.${DOMAIN_NAME}; base-uri 'self'`
   );
 
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');

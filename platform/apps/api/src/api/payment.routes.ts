@@ -7,7 +7,8 @@ import { paymentCheckoutRateLimit, paymentCallbackRateLimit } from '../middlewar
 import type { CartOwner } from '../types/cart.types.js';
 
 const router = Router();
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://pixelstack.cloud';
+const DOMAIN = process.env.DOMAIN_NAME || 'pixelstack.cloud';
+const FRONTEND_URL = process.env.FRONTEND_URL || `https://${DOMAIN}`;
 
 const SAFE_ERROR_MESSAGES: Record<string, string> = {
   'Cart is empty': 'Cart is empty',
@@ -363,7 +364,7 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
               phone: orderData.phone || '',
             };
 
-            let saleorEmail = 'guest@pixelstack.cloud';
+            let saleorEmail = `guest@${DOMAIN}`;
             if (userId) {
               const saleorUser = await ensureSaleorCustomer(userId);
               if (saleorUser) {

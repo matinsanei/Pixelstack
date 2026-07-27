@@ -41,10 +41,10 @@ services:
       - "--entrypoints.postgres.address=:5432"
       - "--entrypoints.redis.address=:6379"
       # ── Let's Encrypt (ACME TLS Challenge) ────────────────────────────────────
-      # Requires: DNS A record *.pixelstack.cloud → this server's IP
+      # Requires: DNS A record *.${DOMAIN_NAME} → this server's IP
       # Set LETSENCRYPT_EMAIL in .env before enabling
       #      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-      #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@pixelstack.cloud}"
+      #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
       #      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
       # ── Logging ───────────────────────────────────────────────────────────────
       - "--log.level=INFO"
@@ -98,7 +98,7 @@ services:
     labels:
       - "traefik.enable=true"
       # Secure Traefik dashboard (replaces --api.insecure=true)
-      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.pixelstack.cloud`)"
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.${DOMAIN_NAME}`)"
       - "traefik.http.routers.traefik-dashboard.entrypoints=websecure"
       - "traefik.http.routers.traefik-dashboard.tls=true"
 
@@ -107,7 +107,7 @@ services:
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1.2. Authelia — SSO / Authentication Portal
-  # ── Login page: https://auth.pixelstack.cloud
+  # ── Login page: https://auth.${DOMAIN_NAME}
   # ── Tier 1 (two_factor): redis, traefik, ops, alerts
   # ── Tier 2 (one_factor): prometheus, tracing, mail, db, monitor
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -148,7 +148,7 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.authelia.rule=Host(`auth.pixelstack.cloud`)"
+      - "traefik.http.routers.authelia.rule=Host(`auth.${DOMAIN_NAME}`)"
       - "traefik.http.routers.authelia.entrypoints=websecure"
       - "traefik.http.routers.authelia.tls=true" # ← فعال شود
       - "traefik.http.routers.authelia.service=authelia" # ← صریحاً سرویس را مشخص کن
@@ -216,7 +216,7 @@ services:
   #     start_period: 30s
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.ops-center.rule=Host(`ops.pixelstack.cloud`)"
+  #     - "traefik.http.routers.ops-center.rule=Host(`ops.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.ops-center.entrypoints=websecure"
   #     - "traefik.http.routers.ops-center.tls=true"
   #     - "traefik.http.routers.ops-center.middlewares=authelia@docker,monitoring-headers@file"
@@ -876,7 +876,7 @@ services:
     labels:
       - "traefik.enable=true"
       # Main S3 service (for media)
-      - "traefik.http.routers.minio-media.rule=Host(`media.pixelstack.cloud`)"
+      - "traefik.http.routers.minio-media.rule=Host(`media.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-media.entrypoints=websecure"
       - "traefik.http.routers.minio-media.tls=true"
       - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker"
@@ -932,7 +932,7 @@ services:
       # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
       - WORKERS=4
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
-      - PAYMENT_CALLBACK_URL=https://api.pixelstack.cloud
+      - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
       - SALEOR_PAYMENT_APP_TOKEN=9mLuIfVPStUl4QkpM7S3U3Se1djneq
       - LOG_LEVEL=debug
       # ✅ OpenTelemetry (disabled)
@@ -995,7 +995,7 @@ services:
       - "traefik.enable=true"
 
       # Main API router
-      - "traefik.http.routers.custom-api.rule=Host(`api.pixelstack.cloud`)"
+      - "traefik.http.routers.custom-api.rule=Host(`api.${DOMAIN_NAME}`)"
       - "traefik.http.routers.custom-api.entrypoints=websecure"
       - "traefik.http.routers.custom-api.tls=true"
 
@@ -1003,7 +1003,7 @@ services:
       - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file"
 
       # Admin Panel API router
-      - "traefik.http.routers.admin-api-backend.rule=Host(`admin.pixelstack.cloud`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.admin-api-backend.rule=Host(`admin.${DOMAIN_NAME}`) && PathPrefix(`/api/`)"
       - "traefik.http.routers.admin-api-backend.entrypoints=websecure"
       - "traefik.http.routers.admin-api-backend.tls=true"
 
@@ -1022,11 +1022,12 @@ services:
       context: .
       dockerfile: ./platform/apps/web/Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud # این کلید ماجراست
-        - NEXT_PUBLIC_MEDIA_URL=https://media.pixelstack.cloud
-        - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
+        - NEXT_PUBLIC_API_URL=https://api.${DOMAIN_NAME} # این کلید ماجراست
+        - NEXT_PUBLIC_MEDIA_URL=https://media.${DOMAIN_NAME}
+        - NEXT_PUBLIC_STRAPI_API_URL=https://cms.${DOMAIN_NAME}
+        - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
         - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
-        - NPM_REGISTRY=http://pixelstack.cloud:4873/repository/npm-proxy/
+        - NPM_REGISTRY=http://${DOMAIN_NAME}:4873/repository/npm-proxy/
 
     container_name: pixelstack_web_frontend
     volumes:
@@ -1039,10 +1040,10 @@ services:
 
     # Map domains to host machine for Traefik routing
     extra_hosts:
-      - "media.pixelstack.cloud:host-gateway"
-      - "api-saleor.pixelstack.cloud:host-gateway"
-      - "api.pixelstack.cloud:host-gateway"
-      - "cms.pixelstack.cloud:host-gateway"
+      - "media.${DOMAIN_NAME}:host-gateway"
+      - "api-saleor.${DOMAIN_NAME}:host-gateway"
+      - "api.${DOMAIN_NAME}:host-gateway"
+      - "cms.${DOMAIN_NAME}:host-gateway"
 
     environment:
       - NODE_ENV=production
@@ -1057,10 +1058,13 @@ services:
       # Since the main domain is set to 80, no need for port.
 
       # 1. Your dedicated backend address (Custom API)
-      - NEXT_PUBLIC_API_URL=https://api.pixelstack.cloud
+      - NEXT_PUBLIC_API_URL=https://api.${DOMAIN_NAME}
 
       # 2. Public Strapi address (for loading images in browser)
-      - NEXT_PUBLIC_STRAPI_API_URL=https://cms.pixelstack.cloud
+      - NEXT_PUBLIC_STRAPI_API_URL=https://cms.${DOMAIN_NAME}
+
+      # Domain name for dynamic configuration
+      - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
 
       # ================== Server Side Settings (Server Side / Docker) ==================
       # Addresses that Next.js itself uses from inside the container.
@@ -1072,7 +1076,7 @@ services:
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
       # ✅ Strapi preview secret (must match PREVIEW_SECRET in .env)
       - PREVIEW_SECRET=${PREVIEW_SECRET}
-      - PREVIEW_PUBLIC_URL=https://pixelstack.cloud
+      - PREVIEW_PUBLIC_URL=https://${DOMAIN_NAME}
 
       # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
       - SALEOR_API_URL=https://saleor-api:8000/graphql/
@@ -1083,7 +1087,7 @@ services:
 
       # 6. MinIO Media Server URLs
       # Public URL (for client-side image requests)
-      - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.pixelstack.cloud}
+      - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.${DOMAIN_NAME}}
       # Internal URL (for server-side image optimization - CRITICAL FIX)
       - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
 
@@ -1124,7 +1128,7 @@ services:
     # ✅ ENABLED: Direct Traefik routing (HTTP only)
     labels:
       - "traefik.enable=false"
-    #        - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
+    #        - "traefik.http.routers.web-frontend.rule=Host(`${DOMAIN_NAME}`)"
     #        - "traefik.http.routers.web-frontend.entrypoints=websecure"
     #        - "traefik.http.routers.web-frontend.tls=true"
     #        - "traefik.http.routers.web-frontend.middlewares=web-compress"
@@ -1141,23 +1145,25 @@ services:
       context: ./platform
       dockerfile: apps/admin-vip/Dockerfile
       args:
-        - VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
-        - VITE_ADMIN_API_URL=https://api.pixelstack.cloud
+        - VITE_API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
+        - VITE_ADMIN_API_URL=https://api.${DOMAIN_NAME}
+        - VITE_DOMAIN_NAME=${DOMAIN_NAME}
         - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
     container_name: pixelstack_admin_frontend
     dns:
       - 8.8.8.8
       - 1.1.1.1
     environment:
-      - VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
-      - VITE_ADMIN_API_URL=https://api.pixelstack.cloud
+      - VITE_API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
+      - VITE_ADMIN_API_URL=https://api.${DOMAIN_NAME}
+      - VITE_DOMAIN_NAME=${DOMAIN_NAME}
     env_file:
       - .env
     extra_hosts:
-      - "media.pixelstack.cloud:host-gateway"
-      - "api-saleor.pixelstack.cloud:host-gateway"
-      - "api.pixelstack.cloud:host-gateway"
-      - "cms.pixelstack.cloud:host-gateway"
+      - "media.${DOMAIN_NAME}:host-gateway"
+      - "api-saleor.${DOMAIN_NAME}:host-gateway"
+      - "api.${DOMAIN_NAME}:host-gateway"
+      - "cms.${DOMAIN_NAME}:host-gateway"
     depends_on:
       custom-api:
         condition: service_healthy
@@ -1181,7 +1187,7 @@ services:
       start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.admin-frontend.rule=Host(`admin.pixelstack.cloud`)"
+      - "traefik.http.routers.admin-frontend.rule=Host(`admin.${DOMAIN_NAME}`)"
       - "traefik.http.routers.admin-frontend.entrypoints=websecure"
       - "traefik.http.routers.admin-frontend.tls=true"
       - "traefik.http.routers.admin-frontend.priority=50"
@@ -1209,7 +1215,7 @@ services:
   #     start_period: 60s
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.serverfrontend.rule=Host(`control.pixelstack.cloud`)"
+  #     - "traefik.http.routers.serverfrontend.rule=Host(`control.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.serverfrontend.entrypoints=web"
   #     - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
 
@@ -1243,9 +1249,9 @@ services:
       # Production Mode Control (set STRAPI_PRODUCTION_MODE=true for production)
       # This variable is used by docker-entrypoint.sh to decide which mode to run
       - STRAPI_PRODUCTION_MODE=${STRAPI_PRODUCTION_MODE:-false}
-      - PUBLIC_URL=https://cms.pixelstack.cloud
+      - PUBLIC_URL=https://cms.${DOMAIN_NAME}
       - PROXY_ENABLED=true
-      - COOKIE_DOMAIN=cms.pixelstack.cloud
+      - COOKIE_DOMAIN=cms.${DOMAIN_NAME}
       - COOKIE_SECURE=true
       - APP_KEYS=${STRAPI_APP_KEYS}
       - API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT}
@@ -1257,9 +1263,9 @@ services:
       - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - MINIO_BUCKET=strapi-uploads
       - MINIO_ENDPOINT=http://minio-lb:9000
-      - MINIO_PUBLIC_URL=https://media.pixelstack.cloud/strapi-uploads
+      - MINIO_PUBLIC_URL=https://media.${DOMAIN_NAME}/strapi-uploads
       # Preview
-      - CLIENT_URL=${CLIENT_URL:-https://pixelstack.cloud}
+      - CLIENT_URL=${CLIENT_URL:-https://${DOMAIN_NAME}}
       - PREVIEW_SECRET=${PREVIEW_SECRET}
     networks:
       - pixelstack-network
@@ -1298,26 +1304,26 @@ services:
       - "traefik.http.services.cms-production.loadbalancer.server.port=1337"
       - "traefik.http.services.cms-development.loadbalancer.server.port=5173"
 
-      # ── Production (cms.pixelstack.cloud) ────────
+      # ── Production (cms.${DOMAIN_NAME}) ────────
       # HTTP
-      - "traefik.http.routers.cms-http.rule=Host(`cms.pixelstack.cloud`)"
+      - "traefik.http.routers.cms-http.rule=Host(`cms.${DOMAIN_NAME}`)"
       - "traefik.http.routers.cms-http.entrypoints=web"
       - "traefik.http.routers.cms-http.service=cms-production"
 
       # HTTPS (HTTP/2)
-      - "traefik.http.routers.cms-https.rule=Host(`cms.pixelstack.cloud`)"
+      - "traefik.http.routers.cms-https.rule=Host(`cms.${DOMAIN_NAME}`)"
       - "traefik.http.routers.cms-https.entrypoints=websecure"
       - "traefik.http.routers.cms-https.tls=true"
       - "traefik.http.routers.cms-https.service=cms-production"
 
-      # ── Development (dev-cms.pixelstack.cloud) ───
+      # ── Development (dev-cms.${DOMAIN_NAME}) ───
       # HTTP
-      - "traefik.http.routers.cms-dev-http.rule=Host(`dev-cms.pixelstack.cloud`)"
+      - "traefik.http.routers.cms-dev-http.rule=Host(`dev-cms.${DOMAIN_NAME}`)"
       - "traefik.http.routers.cms-dev-http.entrypoints=web"
       - "traefik.http.routers.cms-dev-http.service=cms-development"
       #//FIXME: Add and fix vite setting for dev mode !
       # HTTPS (HTTP/2)
-      - "traefik.http.routers.cms-dev-https.rule=Host(`dev-cms.pixelstack.cloud`)"
+      - "traefik.http.routers.cms-dev-https.rule=Host(`dev-cms.${DOMAIN_NAME}`)"
       - "traefik.http.routers.cms-dev-https.entrypoints=websecure"
       - "traefik.http.routers.cms-dev-https.tls=true"
       - "traefik.http.routers.cms-dev-https.service=cms-development"
@@ -1365,7 +1371,7 @@ services:
       - PRETTY_LOGS=true
 
       # Security
-      - CORS_ORIGIN=http://cms.pixelstack.cloud,https://cms.pixelstack.cloud,http://localhost:1337
+      - CORS_ORIGIN=http://cms.${DOMAIN_NAME},https://cms.${DOMAIN_NAME},http://localhost:1337
       - REDIS_HOST=redis-master
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
@@ -1397,7 +1403,7 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.pixelstack.cloud`)"
+      - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.${DOMAIN_NAME}`)"
       - "traefik.http.routers.artemis-api.entrypoints=websecure"
       - "traefik.http.routers.artemis-api.tls=true"
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
@@ -1411,7 +1417,7 @@ services:
       dockerfile: apps/artemis-electron/Dockerfile
       args:
         - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
-        - VITE_CUSTOM_API_URL=${VITE_CUSTOM_API_URL:-https://api.pixelstack.cloud}
+        - VITE_CUSTOM_API_URL=${VITE_CUSTOM_API_URL:-https://api.${DOMAIN_NAME}}
     expose:
       - "80"
     volumes:
@@ -1431,7 +1437,7 @@ services:
       - pixelstack-network
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.pixelstack.cloud`)"
+      - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.${DOMAIN_NAME}`)"
       - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
       - "traefik.http.routers.artemis-frontend.tls=true"
 
@@ -1463,7 +1469,7 @@ services:
         export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
         python manage.py migrate
         python manage.py populatedb --createsuperuser --superuser_password ${SALEOR_SUPERUSER_PASSWORD:-admin123}
-        python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, "SITE_ID", 1), defaults={"domain":"api.pixelstack.cloud","name":"api.pixelstack.cloud"})'
+        python manage.py shell -c 'from django.conf import settings; from django.contrib.sites.models import Site; Site.objects.update_or_create(pk=getattr(settings, "SITE_ID", 1), defaults={"domain":"api.${DOMAIN_NAME}","name":"api.${DOMAIN_NAME}"})'
         exec uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30
     restart: unless-stopped
     networks:
@@ -1503,7 +1509,7 @@ services:
       - saleor-media:/app/media
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
-      - PUBLIC_URL=https://api.pixelstack.cloud/
+      - PUBLIC_URL=https://api.${DOMAIN_NAME}/
       - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
       - RSA_PRIVATE_KEY=/app/private_key.pem
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
@@ -1511,26 +1517,26 @@ services:
       - DB_CONN_MAX_AGE=60
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
-      - DASHBOARD_URL=https://dashboard.pixelstack.cloud
-      - ALLOWED_HOSTS=api.pixelstack.cloud,api-saleor.pixelstack.cloud,localhost,127.0.0.1,saleor-api
-      - SITE_SETTINGS_DOMAIN=api.pixelstack.cloud
-      - ALLOWED_CLIENT_HOSTS=dashboard.pixelstack.cloud,pixelstack.cloud,127.0.0.1:3000,127.0.0.1:9000
+      - DASHBOARD_URL=https://dashboard.${DOMAIN_NAME}
+      - ALLOWED_HOSTS=api.${DOMAIN_NAME},api-saleor.${DOMAIN_NAME},localhost,127.0.0.1,saleor-api
+      - SITE_SETTINGS_DOMAIN=api.${DOMAIN_NAME}
+      - ALLOWED_CLIENT_HOSTS=dashboard.${DOMAIN_NAME},${DOMAIN_NAME},127.0.0.1:3000,127.0.0.1:9000
       - SITE_SETTINGS_NAME=PixelStack
       - EMAIL_URL=smtp://mailpit:1025
-      - DEFAULT_FROM_EMAIL=noreply@pixelstack.cloud
+      - DEFAULT_FROM_EMAIL=noreply@${DOMAIN_NAME}
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
-      - AWS_MEDIA_CUSTOM_DOMAIN=media.pixelstack.cloud/saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=https:"
       - AWS_QUERYSTRING_AUTH=False
-      - MEDIA_URL=https://media.pixelstack.cloud/
-      - THUMBNAIL_URL=https://media.pixelstack.cloud/saleor-media/thumbnails/
-      - DOMAIN=api.pixelstack.cloud
+      - MEDIA_URL=https://media.${DOMAIN_NAME}/
+      - THUMBNAIL_URL=https://media.${DOMAIN_NAME}/saleor-media/thumbnails/
+      - DOMAIN=api.${DOMAIN_NAME}
       - ENABLE_SSL=false
       - USE_X_FORWARDED_HOST=true
       - OTEL_SERVICE_NAME=saleor-api
@@ -1545,14 +1551,14 @@ services:
       - "traefik.enable=true"
 
       # HTTPS Routers
-      - "traefik.http.routers.saleor-api.rule=Host(`api.pixelstack.cloud`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
+      - "traefik.http.routers.saleor-api.rule=Host(`api.${DOMAIN_NAME}`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
       - "traefik.http.routers.saleor-api.entrypoints=websecure"
       - "traefik.http.routers.saleor-api.tls=true"
 
       - "traefik.http.routers.saleor-api.service=saleor-api"
 
       # Dedicated API domain with CORS
-      - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.pixelstack.cloud`)"
+      - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.${DOMAIN_NAME}`)"
       - "traefik.http.routers.saleor-api-dedicated.entrypoints=websecure"
       - "traefik.http.routers.saleor-api-dedicated.tls=true"
 
@@ -1565,7 +1571,7 @@ services:
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
-      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://pixelstack.cloud,https://pixelstack.cloud,http://admin.pixelstack.cloud,https://admin.pixelstack.cloud,http://dashboard.pixelstack.cloud,https://dashboard.pixelstack.cloud,http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000,http://localhost:9001,http://127.0.0.1:9001"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://${DOMAIN_NAME},https://${DOMAIN_NAME},http://admin.${DOMAIN_NAME},https://admin.${DOMAIN_NAME},http://dashboard.${DOMAIN_NAME},https://dashboard.${DOMAIN_NAME},http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000,http://localhost:9001,http://127.0.0.1:9001"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
@@ -1575,7 +1581,7 @@ services:
     ports:
       - "9000:80"
     environment:
-      - API_URI=https://api-saleor.pixelstack.cloud/graphql/
+      - API_URI=https://api-saleor.${DOMAIN_NAME}/graphql/
     restart: unless-stopped
     networks:
       - pixelstack-network
@@ -1594,7 +1600,7 @@ services:
       start_period: 30s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.pixelstack.cloud`)"
+      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.${DOMAIN_NAME}`)"
       - "traefik.http.routers.saleor-dashboard.entrypoints=websecure"
       - "traefik.http.routers.saleor-dashboard.tls=true"
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
@@ -1690,26 +1696,26 @@ services:
       - saleor-media:/app/media
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
-      - PUBLIC_URL=https://api.pixelstack.cloud/
+      - PUBLIC_URL=https://api.${DOMAIN_NAME}/
       - SECRET_KEY=U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY
-      - MEDIA_URL=https://media.pixelstack.cloud/
-      - THUMBNAIL_URL=https://media.pixelstack.cloud/saleor-media/thumbnails/
+      - MEDIA_URL=https://media.${DOMAIN_NAME}/
+      - THUMBNAIL_URL=https://media.${DOMAIN_NAME}/saleor-media/thumbnails/
       - RSA_PRIVATE_KEY=/app/private_key.pem
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
       - EMAIL_URL=smtp://mailpit:1025
-      - DEFAULT_FROM_EMAIL=noreply@pixelstack.cloud
+      - DEFAULT_FROM_EMAIL=noreply@${DOMAIN_NAME}
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-      - DASHBOARD_URL=https://dashboard.pixelstack.cloud
-      - ALLOWED_HOSTS=api.pixelstack.cloud,api-saleor.pixelstack.cloud,localhost,127.0.0.1,saleor-api
-      - SITE_SETTINGS_DOMAIN=api.pixelstack.cloud
-      - ALLOWED_CLIENT_HOSTS=dashboard.pixelstack.cloud,pixelstack.cloud,127.0.0.1:3000,127.0.0.1:9000
+      - DASHBOARD_URL=https://dashboard.${DOMAIN_NAME}
+      - ALLOWED_HOSTS=api.${DOMAIN_NAME},api-saleor.${DOMAIN_NAME},localhost,127.0.0.1,saleor-api
+      - SITE_SETTINGS_DOMAIN=api.${DOMAIN_NAME}
+      - ALLOWED_CLIENT_HOSTS=dashboard.${DOMAIN_NAME},${DOMAIN_NAME},127.0.0.1:3000,127.0.0.1:9000
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
-      - AWS_MEDIA_CUSTOM_DOMAIN=media.pixelstack.cloud/saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
       - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - "AWS_S3_URL_PROTOCOL=https:"
@@ -1782,7 +1788,7 @@ services:
   #     start_period: 20s
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.jaeger.rule=Host(`tracing.pixelstack.cloud`)"
+  #     - "traefik.http.routers.jaeger.rule=Host(`tracing.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.jaeger.entrypoints=websecure"
   #     - "traefik.http.routers.jaeger.tls=true"
   #     - "traefik.http.routers.jaeger.middlewares=authelia@docker,monitoring-headers@file"
@@ -1820,7 +1826,7 @@ services:
       start_period: 10s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.mailpit.rule=Host(`mail.pixelstack.cloud`)"
+      - "traefik.http.routers.mailpit.rule=Host(`mail.${DOMAIN_NAME}`)"
       - "traefik.http.routers.mailpit.entrypoints=websecure"
       - "traefik.http.routers.mailpit.tls=true"
 
@@ -1832,7 +1838,7 @@ services:
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 9. Performance Layer - HAProxy + Varnish + NGINX Cluster
-  # ENTERPRISE MODE: Main entry point for pixelstack.cloud traffic
+  # ENTERPRISE MODE: Main entry point for ${DOMAIN_NAME} traffic
   # ═══════════════════════════════════════════════════════════════════════════════
 
   haproxy-lb:
@@ -1846,13 +1852,13 @@ services:
     volumes:
       - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - haproxy_logs:/var/log/haproxy
-    # HAProxy is an internal LB - NOT exposed via Traefik (web-frontend handles pixelstack.cloud)
+    # HAProxy is an internal LB - NOT exposed via Traefik (web-frontend handles ${DOMAIN_NAME})
     # Access directly via port 8080 (HTTP) or 8404 (stats) if needed
     labels:
       - "traefik.enable=true"
 
       # ── سایت اصلی ─────────────────────────────────────
-      - "traefik.http.routers.web-frontend.rule=Host(`pixelstack.cloud`)"
+      - "traefik.http.routers.web-frontend.rule=Host(`${DOMAIN_NAME}`)"
       - "traefik.http.routers.web-frontend.entrypoints=websecure"
       - "traefik.http.routers.web-frontend.tls=true"
       - "traefik.http.routers.web-frontend.middlewares=web-compress"
@@ -1862,7 +1868,7 @@ services:
       - "traefik.http.routers.web-frontend.service=web-frontend"
 
       # ── داشبورد HAProxy ───────────────────────────────
-      - "traefik.http.routers.haproxy-stats.rule=Host(`haproxy.pixelstack.cloud`)"
+      - "traefik.http.routers.haproxy-stats.rule=Host(`haproxy.${DOMAIN_NAME}`)"
       - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
       - "traefik.http.routers.haproxy-stats.tls=true"
       - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
@@ -2069,7 +2075,7 @@ services:
   #         cpus: "${PROMETHEUS_CPU_LIMIT:-1.0}"
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.prometheus.rule=Host(`prometheus.pixelstack.cloud`)"
+  #     - "traefik.http.routers.prometheus.rule=Host(`prometheus.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.prometheus.entrypoints=websecure"
   #     - "traefik.http.routers.prometheus.tls=true"
   #     - "traefik.http.routers.prometheus.middlewares=authelia@docker,monitoring-headers@file"
@@ -2087,7 +2093,7 @@ services:
   #     GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
   #     GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "grafana-clickhouse-datasource"
   #     GF_INSTALL_PLUGINS: redis-datasource,grafana-clock-panel
-  #     GF_SERVER_ROOT_URL: https://monitor.pixelstack.cloud
+  #     GF_SERVER_ROOT_URL: https://monitor.${DOMAIN_NAME}
   #     GF_SMTP_ENABLED: "false"
   #     GF_ANALYTICS_REPORTING_ENABLED: "false"
   #   volumes:
@@ -2121,7 +2127,7 @@ services:
   #         cpus: "${GRAFANA_CPU_LIMIT:-0.5}"
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.grafana.rule=Host(`monitor.pixelstack.cloud`)"
+  #     - "traefik.http.routers.grafana.rule=Host(`monitor.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.grafana.entrypoints=websecure"
   #     - "traefik.http.routers.grafana.tls=true"
   #     - "traefik.http.routers.grafana.middlewares=authelia@docker,monitoring-headers@file"
@@ -2189,7 +2195,7 @@ services:
   #   labels:
   #     - "traefik.enable=true"
   #     - "traefik.docker.network=pixelstack-network"
-  #     - "traefik.http.routers.pgadmin.rule=Host(`db.pixelstack.cloud`)"
+  #     - "traefik.http.routers.pgadmin.rule=Host(`db.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.pgadmin.entrypoints=websecure"
   #     - "traefik.http.routers.pgadmin.tls=true"
   #     - "traefik.http.routers.pgadmin.middlewares=pgadmin-headers,authelia@docker"
@@ -2270,7 +2276,7 @@ services:
   #     start_period: 15s
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.redis.rule=Host(`redis.pixelstack.cloud`)"
+  #     - "traefik.http.routers.redis.rule=Host(`redis.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.redis.entrypoints=websecure"
   #     - "traefik.http.routers.redis.tls=true"
   #     - "traefik.http.routers.redis.middlewares=authelia@docker,monitoring-headers@file"
@@ -2406,7 +2412,7 @@ services:
   #         cpus: "${ALERTMANAGER_CPU_LIMIT:-0.25}"
   #   labels:
   #     - "traefik.enable=true"
-  #     - "traefik.http.routers.alertmanager.rule=Host(`alerts.pixelstack.cloud`)"
+  #     - "traefik.http.routers.alertmanager.rule=Host(`alerts.${DOMAIN_NAME}`)"
   #     - "traefik.http.routers.alertmanager.entrypoints=websecure"
   #     - "traefik.http.routers.alertmanager.tls=true"
   #     - "traefik.http.routers.alertmanager.middlewares=authelia@docker,monitoring-headers@file"

@@ -42,6 +42,7 @@ ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_DOMAIN_NAME
 
 # NOTE:
 # API_BASE_URL is intentionally NOT set here as an ENV variable.
@@ -51,6 +52,7 @@ ARG NEXT_PUBLIC_API_URL
 
 # Set environment variables required during build
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_DOMAIN_NAME=$NEXT_PUBLIC_DOMAIN_NAME
 
 # 👈 Copy everything from the previous stage (including node_modules)
 COPY --from=deps /app .

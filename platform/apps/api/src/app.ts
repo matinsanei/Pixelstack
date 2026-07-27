@@ -78,14 +78,14 @@ import { ensureSaleorViews } from "./db/saleor-init.js";
 import { startMetricsLogging } from "./services/cache-monitoring.service.js";
 
 const ALLOWED_ORIGINS = [
-  "http://pixelstack.cloud",
-  "http://www.pixelstack.cloud",
-  "https://pixelstack.cloud",
-  "https://www.pixelstack.cloud",
-  "http://admin.pixelstack.cloud",
-  "https://admin.pixelstack.cloud",
-  "http://artemis.pixelstack.cloud",
-  "https://artemis.pixelstack.cloud",
+  `http://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `http://www.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `https://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `https://www.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `http://admin.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `https://admin.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `http://artemis.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `https://artemis.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
   "http://localhost:3000",
   "http://localhost:3001",
   "http://localhost:4028",

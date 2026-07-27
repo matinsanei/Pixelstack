@@ -24,11 +24,13 @@ RUN echo "registry=$NPM_CONFIG_REGISTRY" >> .npmrc \
 
 ARG VITE_API_URL=https://api-saleor.pixelstack.cloud/graphql/
 ARG VITE_ADMIN_API_URL=https://api.pixelstack.cloud
+ARG VITE_DOMAIN_NAME=pixelstack.cloud
 
 ENV NODE_ENV=production
 ENV GENERATE_SOURCEMAP=false
 ENV VITE_API_URL=${VITE_API_URL}
 ENV VITE_ADMIN_API_URL=${VITE_ADMIN_API_URL}
+ENV VITE_DOMAIN_NAME=${VITE_DOMAIN_NAME}
 
 RUN pnpm --filter admin-vip build
 

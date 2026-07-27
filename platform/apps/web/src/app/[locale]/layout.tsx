@@ -74,9 +74,9 @@ export default async function LocaleLayout({
       className={`${inter.variable} ${arad.variable} ${theme === "light" ? "" : "dark"}`}
       suppressHydrationWarning
     >
-      <link rel="preconnect" href="https://media.pixelstack.cloud" />
-      <link rel="preconnect" href="https://api.pixelstack.cloud" />
-      <link rel="dns-prefetch" href="https://cms.pixelstack.cloud" />
+      <link rel="preconnect" href={process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud'} />
+      <link rel="preconnect" href={process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud'} />
+      <link rel="dns-prefetch" href={process.env.NEXT_PUBLIC_STRAPI_API_URL || 'https://cms.pixelstack.cloud'} />
       <body className="font-body bg-background text-text-primary">
         <script
           dangerouslySetInnerHTML={{

@@ -16,7 +16,8 @@ export function generateTxRef(prefix = 'pxs'): string {
  * Enforces HTTPS in production.
  */
 export function buildCallbackUrl(_baseUrl: string, gatewaySlug: string, txId: string): string {
-  let publicUrl = process.env.PAYMENT_CALLBACK_URL || 'https://api.pixelstack.cloud';
+  const DOMAIN = process.env.DOMAIN_NAME || 'pixelstack.cloud';
+  let publicUrl = process.env.PAYMENT_CALLBACK_URL || `https://api.${DOMAIN}`;
 
   // Enforce HTTPS in production
   if (process.env.NODE_ENV === 'production' && publicUrl.startsWith('http://')) {

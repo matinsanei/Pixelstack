@@ -22,10 +22,11 @@ import NotFound from "pages/NotFound";
 // Admin Dashboard – Launcher for the real tools
 // ----------------------------------------------------------------------
 const AdminDashboard = () => {
-  const [logoSrc, setLogoSrc] = useState("https://artemis.pixelstack.cloud/logo.png");
+  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'pixelstack.cloud';
+  const [logoSrc, setLogoSrc] = useState(`https://artemis.${DOMAIN}/logo.png`);
 
   const handleLogoError = () => {
-    setLogoSrc("https://artemis.pixelstack.cloud/logo.png");
+    setLogoSrc(`https://artemis.${DOMAIN}/logo.png`);
   };
 
   return (

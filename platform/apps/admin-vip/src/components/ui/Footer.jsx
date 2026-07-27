@@ -2,6 +2,7 @@ import React from 'react';
 import Icon from '../AppIcon';
 
 const Footer = () => {
+  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'pixelstack.cloud';
   const currentYear = new Date().getFullYear();
 
   return (
@@ -34,7 +35,7 @@ const Footer = () => {
                 <Icon name="Github" size={20} />
               </a>
               <a
-                href="mailto:contact@pixelstack.cloud"
+                href={`mailto:contact@${DOMAIN}`}
                 className="text-slate-400 hover:text-white transition-colors duration-200"
               >
                 <Icon name="Mail" size={20} />

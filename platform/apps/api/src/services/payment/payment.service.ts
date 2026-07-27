@@ -5,8 +5,9 @@ import { getGateway } from './gateway-registry.js';
 import { buildCallbackUrl, buildReturnUrl } from './payment.utils.js';
 import type { PaymentStatus } from './payment.interface.js';
 
+const DOMAIN = process.env.DOMAIN_NAME || 'pixelstack.cloud';
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
-const FRONTEND_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://pixelstack.cloud';
+const FRONTEND_URL = process.env.NEXT_PUBLIC_BASE_URL || `https://${DOMAIN}`;
 
 export const paymentService = {
   async getAvailableGateways(currency?: string): Promise<any[]> {

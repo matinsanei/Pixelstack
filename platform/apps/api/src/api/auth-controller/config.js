@@ -35,7 +35,7 @@ export const cookieOptions = {
   httpOnly: true,
   secure: config.IS_PRODUCTION,
   sameSite: "lax",
-  domain: ".pixelstack.cloud",
+  domain: `.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { getAccessToken } from 'services/authStore';
+const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'pixelstack.cloud';
 import {
   Search, ShoppingCart, DollarSign, TrendingUp, TrendingDown,
   Package, CreditCard, Clock, CheckCircle, XCircle, AlertTriangle,
@@ -283,9 +284,8 @@ const OrdersManagement = () => {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="flex items-center justify-end gap-1">
-                              {o.saleorOrderId && (
-                                <a
-                                  href={`https://dashboard.pixelstack.cloud/dashboard/orders/${o.saleorOrderId}/`}
+                              <a
+                                  href={`https://dashboard.${DOMAIN}/dashboard/orders/${o.saleorOrderId}/`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="p-1.5 text-neutral-500 hover:text-indigo-400 transition-colors rounded-lg hover:bg-white/5"
@@ -344,7 +344,7 @@ const OrdersManagement = () => {
                 <div className="flex items-center gap-2">
                   {selectedOrder.saleorOrderId && (
                     <a
-                      href={`https://dashboard.pixelstack.cloud/dashboard/orders/${selectedOrder.saleorOrderId}/`}
+                      href={`https://dashboard.${DOMAIN}/dashboard/orders/${selectedOrder.saleorOrderId}/`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/20 text-indigo-300 rounded-lg text-xs font-medium hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"

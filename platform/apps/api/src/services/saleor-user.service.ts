@@ -9,7 +9,8 @@ const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
 
 function generateSyntheticEmail(userId: string): string {
   const shortId = userId.replace(/-/g, '').slice(0, 12);
-  return `user-${shortId}@pixelstack.cloud`;
+  const domain = process.env.DOMAIN_NAME || 'pixelstack.cloud';
+  return `user-${shortId}@${domain}`;
 }
 
 async function executeSaleorGraphQL(query: string, variables: any): Promise<any> {
@@ -67,7 +68,7 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
         channel: 'default-channel',
         firstName: 'Customer',
         lastName: userId.slice(0, 8),
-        redirectUrl: 'https://pixelstack.cloud',
+        redirectUrl: `https://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
       }
     });
 

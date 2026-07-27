@@ -101,11 +101,13 @@ export default async function ProductDetailPage({
     }
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
+
   // SEO breadcrumb structure
   const breadcrumbs = [
-    { name: t('home'), url: 'https://pixelstack.cloud' },
-    { name: t('products'), url: 'https://pixelstack.cloud/products' },
-    { name: product.name, url: `https://pixelstack.cloud/product/${productSlug}` },
+    { name: t('home'), url: siteUrl },
+    { name: t('products'), url: `${siteUrl}/products` },
+    { name: product.name, url: `${siteUrl}/product/${productSlug}` },
   ];
 
   return (

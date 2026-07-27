@@ -10,7 +10,7 @@
 import { MetadataRoute } from 'next';
 
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
-const BASE_URL = 'https://pixelstack.cloud';
+const BASE_URL = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
 
 async function getAllProducts() {
   // Skip during build time — API (custom-api) is only available at runtime

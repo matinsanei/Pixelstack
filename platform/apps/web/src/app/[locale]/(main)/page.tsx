@@ -108,8 +108,8 @@ export default async function HomePage() {
     <>
       <OrganizationSchema
         name="Pixel Stack"
-        url="https://pixelstack.cloud"
-        logo="https://pixelstack.cloud/logo.png"
+        url={process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud'}
+        logo={process.env.NEXT_PUBLIC_MEDIA_URL ? `${process.env.NEXT_PUBLIC_MEDIA_URL}/logo.png` : 'https://pixelstack.cloud/logo.png'}
         telephone="+98-21-12345678"
         socialLinks={[
           "https://instagram.com/ghaemplastic",

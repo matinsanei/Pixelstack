@@ -10,6 +10,27 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
+function getBaseDomain(): string {
+  const domain = process.env.NEXT_PUBLIC_DOMAIN_NAME || process.env.DOMAIN_NAME;
+  if (domain) return domain;
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (apiUrl) {
+    try {
+      const hostname = new URL(apiUrl).hostname;
+      const parts = hostname.split('.');
+      if (parts.length >= 2) {
+        if (parts[0] === 'api' || parts[0] === 'cms' || parts[0] === 'media' || parts[0] === 'admin' || parts[0] === 'dashboard' || parts[0] === 'artemis' || parts[0] === 'auth' || parts[0] === 'mail' || parts[0] === 'haproxy') {
+          return parts.slice(1).join('.');
+        }
+      }
+      return hostname;
+    } catch {}
+  }
+  return 'pixelstack.cloud';
+}
+
+const BASE_DOMAIN = getBaseDomain();
+
 /** @type {import('next').NextConfig} */
 
 // ===========================================================================
@@ -34,10 +55,10 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https://media.pixelstack.cloud https://api-saleor.pixelstack.cloud;
+  img-src 'self' data: blob: https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN};
   font-src 'self' data:;
-  connect-src 'self' https://api.pixelstack.cloud https://media.pixelstack.cloud http://api.pixelstack.cloud http://media.pixelstack.cloud;
-  frame-ancestors 'self' https://cms.pixelstack.cloud http://cms.pixelstack.cloud;
+  connect-src 'self' https://api.${BASE_DOMAIN} https://media.${BASE_DOMAIN} http://api.${BASE_DOMAIN} http://media.${BASE_DOMAIN};
+  frame-ancestors 'self' https://cms.${BASE_DOMAIN} http://cms.${BASE_DOMAIN};
   base-uri 'self';
   form-action 'self';
 `.replace(/\s{2,}/g, ' ').trim();
@@ -95,9 +116,9 @@ const nextConfig: NextConfig = {
     // If added to `env`, Turbopack bakes it as a compile-time constant,
     // which breaks the !process.env.API_BASE_URL checks in generateStaticParams/sitemap.
     // Server-side code reads it directly from process.env at runtime (standalone mode).
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud',
-    NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud',
-    NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || 'https://cms.pixelstack.cloud',
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || `http://api.${BASE_DOMAIN}`,
+    NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || `https://media.${BASE_DOMAIN}`,
+    NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || `https://cms.${BASE_DOMAIN}`,
   },
   
   // ===========================================================================
@@ -158,7 +179,7 @@ const nextConfig: NextConfig = {
   experimental: {
     // Server Actions (still experimental in Next.js 16)
     serverActions: {
-      allowedOrigins: ['pixelstack.cloud', 'www.pixelstack.cloud', 'localhost:3000'],
+      allowedOrigins: [`${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, 'localhost:3000'],
       bodySizeLimit: 2 * 1024 * 1024, // 2MB in bytes
     },
     
@@ -335,7 +356,7 @@ const nextConfig: NextConfig = {
       // MinIO Media Server - Production Domain
       { 
         protocol: 'http', 
-        hostname: 'media.pixelstack.cloud', 
+        hostname: `media.${BASE_DOMAIN}`, 
         pathname: '/**'
       },
       // MinIO Load Balancer - Internal Direct Access
@@ -348,24 +369,24 @@ const nextConfig: NextConfig = {
       // API Domain
       { 
         protocol: 'http', 
-        hostname: 'api.pixelstack.cloud',
+        hostname: `api.${BASE_DOMAIN}`,
         pathname: '/**'
       },
       { 
         protocol: 'https', 
-        hostname: 'api.pixelstack.cloud',
+        hostname: `api.${BASE_DOMAIN}`,
         pathname: '/**'
       },
       // Saleor API - accessible through Traefik
       { 
         protocol: 'http', 
-        hostname: 'api-saleor.pixelstack.cloud',
+        hostname: `api-saleor.${BASE_DOMAIN}`,
         pathname: '/**'
       },
       // CMS
       { 
         protocol: 'http', 
-        hostname: 'cms.pixelstack.cloud', 
+        hostname: `cms.${BASE_DOMAIN}`, 
         pathname: '/uploads/**' 
       },
       { 
@@ -382,7 +403,7 @@ const nextConfig: NextConfig = {
       },
       { 
       protocol: 'https',              
-      hostname: 'media.pixelstack.cloud',
+      hostname: `media.${BASE_DOMAIN}`,
       pathname: '/**'
     },
     ],
@@ -405,7 +426,7 @@ const nextConfig: NextConfig = {
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     
     // Custom loader: returns src unchanged so the BROWSER fetches directly from
-    // media.pixelstack.cloud via Traefik — bypasses Next.js 16 SSRF private IP check.
+    // media.${BASE_DOMAIN} via Traefik — bypasses Next.js 16 SSRF private IP check.
     // Strapi already generates large_/medium_/small_ variants, so no quality loss.
     loaderFile: './src/lib/image-loader.ts',
   },

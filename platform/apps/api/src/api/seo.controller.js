@@ -33,7 +33,7 @@ export const handleGetStructuredData = async (req, res, next) => {
           brand: { '@type': 'Brand', name: 'PixelStack' },
           offers: item.price ? {
             '@type': 'Offer',
-            url: `https://pixelstack.cloud/product/${item.slug}`,
+            url: `https://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}/product/${item.slug}`,
             priceCurrency: item.currency,
             price: item.price,
             availability: 'https://schema.org/InStock',
