@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FINACO — قائم پلاست | CTO Execution Playbook</title>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --ink:#111827;
+      --muted:#6b7280;
+      --line:#e5e7eb;
+      --panel:#f9fafb;
+      --panel2:#f3f4f6;
+      --purple:#6d28d9;
+      --purple2:#7c3aed;
+      --purple3:#ede9fe;
+      --good:#15803d;
+      --warn:#b45309;
+      --bad:#b91c1c;
+      --radius:18px;
+      --shadow:0 10px 30px rgba(17,24,39,.08);
+    }
+    @page{
+      size:A4;
+      margin:18mm 14mm 16mm 14mm;
+    }
+    *{box-sizing:border-box}
+    html,body{background:var(--bg); color:var(--ink); margin:0; padding:0; font-family: Vazirmatn, IRANSans, "Segoe UI", Tahoma, Arial, sans-serif; line-height:1.7}
+    body{direction:rtl; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+    a{color:var(--purple2); text-decoration:none}
+    .page-header{
+      position:fixed; top:0; left:0; right:0; z-index:50;
+      background:linear-gradient(90deg,var(--purple),var(--purple2));
+      color:#fff; height:18mm; padding:8px 14mm 6px;
+      display:flex; align-items:center; justify-content:space-between;
+      font-weight:700; letter-spacing:.2px;
+      box-shadow:0 2px 12px rgba(109,40,217,.22);
+    }
+    .page-header .subtitle{font-weight:500; opacity:.92; font-size:12px}
+    .page-footer{
+      position:fixed; bottom:0; left:0; right:0; z-index:50;
+      color:var(--muted); font-size:11px;
+      padding:5px 14mm 7px;
+      display:flex; align-items:center; justify-content:space-between;
+      border-top:1px solid var(--line);
+      background:#fff;
+    }
+    .page-footer .page-no:after{content: counter(page);}
+    .content{padding:24mm 0 18mm}
+    .cover{
+      min-height: calc(100vh - 42mm);
+      display:grid; place-items:center;
+      border:1px solid var(--line);
+      border-radius:28px;
+      overflow:hidden;
+      box-shadow:var(--shadow);
+      background:
+        radial-gradient(circle at top right, rgba(124,58,237,.14), transparent 38%),
+        radial-gradient(circle at bottom left, rgba(109,40,217,.09), transparent 36%),
+        #fff;
+      page-break-after:always;
+    }
+    .cover-inner{width:100%; padding:28mm 16mm 20mm}
+    .badge-row{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-start; margin-bottom:16px}
+    .badge{
+      border:1px solid rgba(109,40,217,.18);
+      background:var(--purple3);
+      color:var(--purple2);
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:12px;
+      font-weight:700;
+    }
+    h1,h2,h3,h4,p{margin:0 0 12px}
+    h1{
+      font-size:34px; line-height:1.2; margin-bottom:12px;
+      letter-spacing:-.2px;
+    }
+    .hero-note{font-size:15px; color:var(--muted); max-width:900px}
+    .hero-grid{display:grid; grid-template-columns:1.2fr .8fr; gap:18px; margin-top:22px}
+    .card{
+      background:#fff;
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      padding:16px 16px 14px;
+      box-shadow:var(--shadow);
+    }
+    .card h3{font-size:18px; margin-bottom:10px}
+    .metric-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+    .metric{
+      background:var(--panel);
+      border:1px solid var(--line);
+      border-radius:14px;
+      padding:12px;
+    }
+    .metric .k{font-size:12px; color:var(--muted); margin-bottom:4px}
+    .metric .v{font-size:15px; font-weight:700}
+    .summary-list{padding:0 18px 0 0; margin:0}
+    .summary-list li{margin-bottom:8px}
+    .section{page-break-after:always; margin-top:10mm}
+    .section:last-child{page-break-after:auto}
+    .section-title{
+      display:flex; align-items:flex-end; justify-content:space-between; gap:12px;
+      margin-bottom:14px; padding-bottom:8px; border-bottom:2px solid var(--purple3)
+    }
+    .section-title h2{font-size:24px; margin:0}
+    .section-title .small{color:var(--muted); font-size:12px}
+    .toc{
+      display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+    }
+    .toc a{
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px 14px; border:1px solid var(--line); border-radius:14px;
+      background:var(--panel);
+      color:var(--ink)
+    }
+    .toc a span:last-child{color:var(--muted); font-size:12px}
+    .grid-2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+    .grid-3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+    .grid-4{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px}
+    .pill{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:6px 10px; border-radius:999px; background:var(--purple3);
+      color:var(--purple2); font-size:12px; font-weight:700;
+    }
+    .quote{
+      border-right:4px solid var(--purple2);
+      background:linear-gradient(180deg,#fff, #fcfbff);
+      padding:14px 16px;
+      border-radius:14px;
+      border:1px solid var(--line);
+      color:#1f2937;
+    }
+    table{width:100%; border-collapse:collapse; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:#fff}
+    th,td{padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; font-size:13px}
+    th{background:var(--panel); text-align:right; color:#374151; font-size:12px; letter-spacing:.2px}
+    tr:last-child td{border-bottom:none}
+    .check{
+      display:inline-flex; width:16px; height:16px; border:1.6px solid #9ca3af; border-radius:4px; vertical-align:middle; margin-left:7px; transform:translateY(2px);
+    }
+    .status{
+      display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:999px; font-size:12px; font-weight:700;
+    }
+    .status.red{background:#fef2f2; color:var(--bad)}
+    .status.yellow{background:#fffbeb; color:var(--warn)}
+    .status.green{background:#ecfdf5; color:var(--good)}
+    .timeline{
+      display:grid; gap:10px;
+    }
+    .phase{
+      border:1px solid var(--line);
+      border-radius:18px;
+      padding:14px 15px;
+      background:linear-gradient(180deg,#fff, #fbfbfd);
+      box-shadow:var(--shadow);
+    }
+    .phase-head{display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; align-items:flex-start}
+    .phase-head h3{margin:0; font-size:18px}
+    .phase-head .meta{font-size:12px; color:var(--muted)}
+    .phase ul{margin:0; padding:0 18px 0 0}
+    .phase li{margin:5px 0}
+    .progress{
+      height:10px; background:#eee; border-radius:999px; overflow:hidden; margin-top:8px
+    }
+    .progress > div{height:100%; background:linear-gradient(90deg,var(--purple2),var(--purple)); width:0}
+    .bar-100{width:100%}.bar-90{width:90%}.bar-80{width:80%}.bar-75{width:75%}.bar-70{width:70%}.bar-60{width:60%}.bar-50{width:50%}.bar-40{width:40%}
+    .code{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      direction:ltr; text-align:left;
+      background:#0f172a; color:#e2e8f0;
+      padding:14px 16px; border-radius:16px; overflow:auto;
+      font-size:12px; line-height:1.7;
+      border:1px solid #1e293b;
+    }
+    .note{
+      background:var(--purple3);
+      border:1px solid rgba(109,40,217,.18);
+      border-radius:16px;
+      padding:14px 16px;
+    }
+    .note strong{color:var(--purple2)}
+    .small-muted{color:var(--muted); font-size:12px}
+    .page-break{page-break-after:always}
+    .two-col{
+      display:grid; grid-template-columns:1fr 1fr; gap:12px;
+    }
+    .kpi{
+      background:#fff;
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:14px;
+    }
+    .kpi .n{font-size:22px; font-weight:800; color:var(--purple2)}
+    .kpi .t{font-size:12px; color:var(--muted)}
+    .checklist{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap:10px;
+    }
+    .checkitem{
+      border:1px solid var(--line); border-radius:14px; background:var(--panel);
+      padding:11px 12px;
+    }
+    .checkitem .top{display:flex; align-items:center; gap:8px; font-weight:700}
+    .checkitem .desc{color:var(--muted); font-size:12px; margin-top:4px}
+    .footer-space{height:14px}
+    .muted{color:var(--muted)}
+    .accent-box{
+      border:1px solid rgba(109,40,217,.18);
+      background:linear-gradient(180deg,#f5f3ff,#ffffff);
+      border-radius:18px;
+      padding:16px;
+    }
+    .tight p, .tight li{margin-bottom:6px}
+    .avoid-break{break-inside:avoid; page-break-inside:avoid}
+    .toc a:hover{background:#f6f2ff}
+    .signature{
+      display:grid; grid-template-columns:1fr 1fr; gap:12px;
+    }
+    .signbox{
+      min-height:92px;
+      border:1px dashed #c4b5fd;
+      border-radius:16px;
+      padding:14px;
+      background:#fff;
+    }
+    .signbox .label{font-size:12px; color:var(--muted); margin-bottom:28px}
+    .section h3{font-size:18px}
+    .section h4{font-size:15px; margin-top:10px}
+    .legend{display:flex; gap:8px; flex-wrap:wrap}
+    .legend .status{border:1px solid transparent}
+    .muted-box{
+      background:var(--panel);
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:14px;
+    }
+    .sticky-cta{
+      background:linear-gradient(90deg,var(--purple2),var(--purple));
+      color:#fff; border-radius:18px; padding:16px;
+    }
+    .sticky-cta h3{margin:0 0 6px}
+    .sticky-cta p{margin:0; opacity:.93}
+    @media print{
+      .no-print{display:none !important}
+      .cover{min-height:auto}
+      .section{break-after:page}
+      .section:last-child{break-after:auto}
+      a{color:inherit; text-decoration:none}
+    }
+  </style>
+</head>
+<body>
+  <div class="page-header">
+    <div>
+      <div>FINACO — قائم پلاست</div>
+      <div class="subtitle">CTO Execution Playbook · RTL Print Edition</div>
+    </div>
+    <div class="subtitle">Professional operational checklist</div>
+  </div>
+  <div class="page-footer">
+    <div>Prepared from the supplied roadmap markdown</div>
+    <div>Page <span class="page-no"></span></div>
+  </div>
+
+  <main class="content">
+    <section class="cover">
+      <div class="cover-inner">
+        <div class="badge-row">
+          <span class="badge">۸ هفته</span>
+          <span class="badge">CTO-Level Checklist</span>
+          <span class="badge">Print Ready</span>
+          <span class="badge">RTL</span>
+          <span class="badge">No Emoji</span>
+        </div>
+        <h1>نقشه راه عملیات فیناکو<br>برای قائم پلاست</h1>
+        <p class="hero-note">
+          این سند برای اجرا، پیگیری، تحویل، و کنترل پروژه در سطح مدیریت فنی طراحی شده است.
+          ساختار آن برای مرور مدیرعامل، CTO، تیم اجرایی و چاپ روی A4 بهینه شده است.
+        </p>
+
+        <div class="hero-grid">
+          <div class="card">
+            <h3>خلاصه اجرایی</h3>
+            <p class="muted">
+              هدف این برنامه، راه‌اندازی یک فروشگاه اینترنتی خودکفا در ۸ هفته است؛
+              با تمرکز بر زیرساخت، استقرار، پرداخت، محتوا، امنیت، مانیتورینگ و تحویل نهایی.
+            </p>
+            <ul class="summary-list">
+              <li>دامنه، DNS و SSL در هفته اول</li>
+              <li>استقرار سرویس‌ها در هفته دوم</li>
+              <li>پرداخت، پیامک و اینماد در هفته سوم</li>
+              <li>محتوا، UX، Load Test و Security در هفته‌های بعد</li>
+              <li>تحویل نهایی و handover در هفته هشتم</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>شاخص‌های کلیدی</h3>
+            <div class="metric-grid">
+              <div class="metric"><div class="k">مدت</div><div class="v">۸ هفته</div></div>
+              <div class="metric"><div class="k">زیرساخت</div><div class="v">۸GB / ۴vCPU</div></div>
+              <div class="metric"><div class="k">هدف بار</div><div class="v">۵۰۰۰ همزمان</div></div>
+              <div class="metric"><div class="k">تحویل</div><div class="v">خودکفا</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="toc">
+      <div class="section-title">
+        <h2>فهرست</h2>
+        <div class="small">ساختار سند</div>
+      </div>
+      <div class="toc">
+        <a href="#vision"><span>۱. چشم‌انداز و اهداف</span><span>Executive</span></a>
+        <a href="#architecture"><span>۲. معماری فنی</span><span>System</span></a>
+        <a href="#timeline"><span>۳. برنامه زمانی هفته‌به‌هفته</span><span>Roadmap</span></a>
+        <a href="#critical-path"><span>۴. مسیر بحرانی و وابستگی‌ها</span><span>Dependencies</span></a>
+        <a href="#daily"><span>۵. برنامه روزانه</span><span>Operating Rhythm</span></a>
+        <a href="#review"><span>۶. نقاط بازبینی کد</span><span>Quality Gates</span></a>
+        <a href="#risk"><span>۷. مدیریت ریسک</span><span>Risk</span></a>
+        <a href="#exit"><span>۸. استراتژی خروج و نگهداری</span><span>Handover</span></a>
+        <a href="#dashboard"><span>۹. داشبورد پیگیری پیشرفت</span><span>Tracking</span></a>
+        <a href="#annex"><span>ضمیمه‌ها</span><span>Reference</span></a>
+      </div>
+    </section>
+
+    <section class="section" id="vision">
+      <div class="section-title">
+        <h2>۱. چشم‌انداز و اهداف</h2>
+        <div class="small">Vision / OKR</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card tight">
+          <h3>Vision</h3>
+          <div class="quote">
+            یک فروشگاه اینترنتی حرفه‌ای برای قائم پلاست که:
+            <br>• روی یک سرور کوچک اجرا شود
+            <br>• مقیاس‌پذیر باشد
+            <br>• امنیت پایه را داشته باشد
+            <br>• بعد از ۲ ماه بدون وابستگی به تیم فنی کار کند
+          </div>
+        </div>
+        <div class="card">
+          <h3>هدف نهایی</h3>
+          <p class="muted">پس از پایان برنامه، سیستم باید با حداقل نگهداری، فرآیندهای اصلی فروش، محتوا، و پشتیبانی را پوشش دهد.</p>
+          <div class="legend">
+            <span class="status green">عملیاتی</span>
+            <span class="status yellow">در حال اجرا</span>
+            <span class="status red">ریسک</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card avoid-break" style="margin-top:12px">
+        <h3>OKRs کلیدی</h3>
+        <table>
+          <thead><tr><th>هدف</th><th>معیار موفقیت</th><th>مهلت</th></tr></thead>
+          <tbody>
+            <tr><td>دامنه + SSL</td><td>HTTPS سبز در همه subdomainها</td><td>هفته ۱</td></tr>
+            <tr><td>دیپلوی کامل</td><td>همه سرویس‌ها healthy</td><td>هفته ۲</td></tr>
+            <tr><td>درگاه پرداخت</td><td>تراکنش تست موفق</td><td>هفته ۲</td></tr>
+            <tr><td>۱۰۰ محصول</td><td>Strapi populated و قابل نمایش</td><td>هفته ۳</td></tr>
+            <tr><td>Load Test</td><td>۱۰۰۰ concurrent user بدون crash</td><td>هفته ۴</td></tr>
+            <tr><td>Security Audit</td><td>CVE critical صفر</td><td>هفته ۵</td></tr>
+            <tr><td>خودکفایی</td><td>۲ ساعت maintenance در هفته</td><td>هفته ۸</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="section-title">
+        <h2>۲. معماری فنی</h2>
+        <div class="small">Resources / Services</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card avoid-break">
+          <h3>سرویس‌ها و نقش‌ها</h3>
+          <div class="accent-box">
+            <div>• Nginx: وب و reverse proxy</div>
+            <div>• Traefik: routing و SSL</div>
+            <div>• PostgreSQL: داده‌های اصلی</div>
+            <div>• Redis: cache و session</div>
+            <div>• Custom API: منطق کسب‌وکار</div>
+            <div>• Strapi: مدیریت محتوا</div>
+            <div>• Artemis: سرویس جانبی/داخلی</div>
+            <div>• MinIO: فایل و media</div>
+            <div>• Admin Panel و Frontend: تجربه کاربری</div>
+          </div>
+        </div>
+        <div class="card avoid-break">
+          <h3>بودجه حافظه</h3>
+          <table>
+            <thead><tr><th>سرویس</th><th>RAM</th></tr></thead>
+            <tbody>
+              <tr><td>PostgreSQL</td><td>۲GB</td></tr>
+              <tr><td>Redis</td><td>۲۵۶MB</td></tr>
+              <tr><td>Custom API</td><td>۵۱۲MB</td></tr>
+              <tr><td>Strapi CMS</td><td>۱GB</td></tr>
+              <tr><td>Web Frontend</td><td>۵۱۲MB</td></tr>
+              <tr><td>MinIO</td><td>۲۵۶MB</td></tr>
+              <tr><td>Admin + Artemis</td><td>۲۵۶MB</td></tr>
+              <tr><td>OS + Others</td><td>۱GB</td></tr>
+              <tr><th>جمع</th><th>~۵.۸GB</th></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3>نمای معماری</h3>
+        <div class="code">
+سرور ۸GB / ۴vCPU
+├─ Nginx :3001
+├─ Traefik :443/:80
+├─ PostgreSQL :5432
+├─ Redis :6379
+├─ Custom API :3000
+├─ Strapi :1337
+├─ Artemis :3100
+├─ MinIO :9000
+├─ Admin Panel :4028
+└─ Web Frontend : Next.js 16
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="timeline">
+      <div class="section-title">
+        <h2>۳. برنامه زمانی هفته‌به‌هفته</h2>
+        <div class="small">۸ فاز اجرایی</div>
+      </div>
+
+      <div class="timeline">
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۱ — Foundation</h3>
+            <div class="meta">زیرساخت، دامنه، سرور، وابستگی‌های خارجی</div>
+          </div>
+          <ul>
+            <li>خرید دامنه و تنظیم Cloudflare</li>
+            <li>ثبت‌نام درگاه پرداخت و دریافت API key</li>
+            <li>ثبت‌نام اینماد و آماده‌سازی مدارک</li>
+            <li>راه‌اندازی VPS، Docker و Security پایه</li>
+            <li>رفع خطاهای SSL script و تست DNS</li>
+            <li>Code Review 1: docker-compose.yml و .env</li>
+          </ul>
+          <div class="progress"><div class="bar-100"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۲ — Core Deploy</h3>
+            <div class="meta">SSL، استقرار کامل، تست سرویس‌ها</div>
+          </div>
+          <ul>
+            <li>گرفتن SSL و فعال‌سازی روی subdomainها</li>
+            <li>Deploy کامل همه سرویس‌ها</li>
+            <li>تنظیم proxy، CSP، CORS، cookies و SEO</li>
+            <li>اتصال نهایی Strapi و Admin panel</li>
+            <li>Code Review 2: frontend + backend integration</li>
+          </ul>
+          <div class="progress"><div class="bar-90"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۳ — Integrations</h3>
+            <div class="meta">پرداخت، پیامک، اینماد، محتوا</div>
+          </div>
+          <ul>
+            <li>پیاده‌سازی درگاه پرداخت و تست sandbox</li>
+            <li>اتصال پنل پیامکی و OTP</li>
+            <li>شروع ثبت محتوا و دسته‌بندی‌ها</li>
+            <li>اضافه کردن محصولات اولیه و صفحات استاتیک</li>
+            <li>Code Review 3: payment + security</li>
+          </ul>
+          <div class="progress"><div class="bar-80"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۴ — Content + Polish</h3>
+            <div class="meta">محتوا، UX، بهینه‌سازی</div>
+          </div>
+          <ul>
+            <li>تکمیل ۱۰۰ محصول</li>
+            <li>بهینه‌سازی تصاویر و SEO</li>
+            <li>تست UX از ثبت‌نام تا خرید</li>
+            <li>تحلیل کلی Google Analytics و cleanup</li>
+            <li>Code Review 4: full codebase</li>
+          </ul>
+          <div class="progress"><div class="bar-75"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۵ — Load Testing + Performance</h3>
+            <div class="meta">پایداری، bottleneck، بهینه‌سازی</div>
+          </div>
+          <ul>
+            <li>ساخت سناریوهای k6</li>
+            <li>Load Test پایه و سنگین</li>
+            <li>بهینه‌سازی worker count، pool size و queryها</li>
+            <li>Rate limiting و header cache</li>
+            <li>Code Review 5: performance paths</li>
+          </ul>
+          <div class="progress"><div class="bar-70"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۶ — Security Hardening</h3>
+            <div class="meta">امنیت، audit، firewall</div>
+          </div>
+          <ul>
+            <li>Security audit و CVE scan</li>
+            <li>UFW، Fail2ban، Crowdsec</li>
+            <li>Docker non-root و read-only</li>
+            <li>Security headers و SSL test</li>
+            <li>Code Review 6: final security review</li>
+          </ul>
+          <div class="progress"><div class="bar-60"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۷ — Documentation + Monitoring</h3>
+            <div class="meta">مانیتورینگ، backup، آموزش</div>
+          </div>
+          <ul>
+            <li>Uptime monitoring و alerting</li>
+            <li>Backup روزانه دیتابیس و هفتگی فایل‌ها</li>
+            <li>Runbook و Disaster Recovery</li>
+            <li>آموزش تیم و تولید ویدیو کوتاه</li>
+            <li>Code Review 7: docs + backup strategy</li>
+          </ul>
+          <div class="progress"><div class="bar-50"></div></div>
+        </div>
+
+        <div class="phase avoid-break">
+          <div class="phase-head">
+            <h3>هفته ۸ — Final Polish + Handover</h3>
+            <div class="meta">تحویل نهایی، انتقال، GO LIVE</div>
+          </div>
+          <ul>
+            <li>تست نهایی end-to-end</li>
+            <li>انتقال credentialها و دسترسی‌ها</li>
+            <li>بارگذاری SOP و آموزش تیم</li>
+            <li>راه‌اندازی داشبورد monitoring</li>
+            <li>GO LIVE و رصد ۲۴ ساعته</li>
+          </ul>
+          <div class="progress"><div class="bar-40"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="critical-path">
+      <div class="section-title">
+        <h2>۴. مسیر بحرانی و وابستگی‌ها</h2>
+        <div class="small">Critical Path</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card avoid-break">
+          <h3>مسیر بحرانی</h3>
+          <div class="code">
+خرید دامنه
+  ↓
+اتصال Cloudflare
+  ↓
+DNS Propagation
+  ↓
+SSL Setup
+  ↓
+Deploy
+  ↓
+Frontend Edits
+  ↓
+Payment API Key
+  ↓
+اتصال درگاه
+  ↓
+Full Test
+          </div>
+        </div>
+        <div class="card avoid-break">
+          <h3>ماتریس وابستگی‌ها</h3>
+          <table>
+            <thead><tr><th>کار</th><th>وابسته به</th><th>Blocked by</th></tr></thead>
+            <tbody>
+              <tr><td>SSL</td><td>DNS propagation</td><td>دامنه، Cloudflare</td></tr>
+              <tr><td>Deploy</td><td>SSL، VPS، Docker</td><td>همه چیز</td></tr>
+              <tr><td>درگاه پرداخت</td><td>API key provider</td><td>بیرونی</td></tr>
+              <tr><td>اینماد</td><td>SSL، محتوا</td><td>دامنه</td></tr>
+              <tr><td>Load Test</td><td>Deploy کامل</td><td>—</td></tr>
+              <tr><td>Frontend</td><td>API</td><td>Deploy</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3>کارهای موازی</h3>
+        <div class="grid-3">
+          <div class="kpi"><div class="n">A</div><div class="t">DNS → SSL → Deploy → Frontend</div></div>
+          <div class="kpi"><div class="n">B</div><div class="t">درگاه پرداخت → تست</div></div>
+          <div class="kpi"><div class="n">C</div><div class="t">اینماد → نصب</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="daily">
+      <div class="section-title">
+        <h2>۵. برنامه روزانه</h2>
+        <div class="small">Operating Rhythm</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card avoid-break">
+          <h3>ساختار روز کاری</h3>
+          <div class="code">
+07:00 - 07:30  بیدار شدن + صبحانه
+07:30 - 08:00  بررسی progress و اولویت‌ها
+08:00 - 10:00  Deep Work 1
+10:15 - 12:00  Deep Work 2
+13:00 - 14:30  کار سبک: محتوا / تست / مستندات
+15:00 - 16:30  Debug / Fix / Follow-up
+17:00 - 18:00  مرور روز و lessons learned
+18:00 - 19:00  استراحت / ورزش
+19:00 - 21:00  زمان شخصی
+21:00 - 22:00  مطالعه سبک
+22:00 - 07:00  خواب
+          </div>
+        </div>
+        <div class="card avoid-break">
+          <h3>قانون طلایی</h3>
+          <div class="sticky-cta">
+            <h3>بعد از ۱۰ ساعت کار متمرکز، کیفیت افت می‌کند.</h3>
+            <p>بیشتر از ۱۰ ساعت کار عمیق در روز توصیه نمی‌شود. حفظ انرژی، خروجی را بالا نگه می‌دارد.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="review">
+      <div class="section-title">
+        <h2>۶. نقاط بازبینی کد</h2>
+        <div class="small">Quality Gates</div>
+      </div>
+
+      <div class="card avoid-break">
+        <table>
+          <thead><tr><th>گیت</th><th>هفته</th><th>Scope</th><th>Reviewer</th><th>زمان</th></tr></thead>
+          <tbody>
+            <tr><td>CR-1</td><td>۱</td><td>docker-compose.yml, .env, ssl.sh</td><td>خودت + AI</td><td>۱h</td></tr>
+            <tr><td>CR-2</td><td>۲</td><td>Frontend + Backend integration</td><td>خودت + AI</td><td>۲h</td></tr>
+            <tr><td>CR-3</td><td>۳</td><td>Payment + SMS integration</td><td>خودت + AI</td><td>۲h</td></tr>
+            <tr><td>CR-4</td><td>۴</td><td>Full codebase</td><td>خودت + AI</td><td>۳h</td></tr>
+            <tr><td>CR-5</td><td>۵</td><td>Performance critical paths</td><td>خودت + AI</td><td>۱h</td></tr>
+            <tr><td>CR-6</td><td>۶</td><td>Security audit</td><td>خودت + AI</td><td>۳h</td></tr>
+            <tr><td>CR-7</td><td>۷</td><td>Docs + backup strategy</td><td>خودت + AI</td><td>۱h</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3>چک‌لیست هر Code Review</h3>
+        <div class="checklist">
+          <div class="checkitem"><div class="top"><span class="check"></span>امنیت</div><div class="desc">credential در کد نباشد</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>امنیت</div><div class="desc">SQL injection و XSS پوشش داده شود</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>پرفورمنس</div><div class="desc">N+1 query نداشته باشد</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>پرفورمنس</div><div class="desc">cache درست استفاده شود</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>پایداری</div><div class="desc">error handling کامل باشد</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>پایداری</div><div class="desc">fallback برای down شدن سرویس داشته باشد</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>نگهداری</div><div class="desc">naming و readability مناسب باشد</div></div>
+          <div class="checkitem"><div class="top"><span class="check"></span>تست</div><div class="desc">edge caseها پوشش داده شوند</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="risk">
+      <div class="section-title">
+        <h2>۷. مدیریت ریسک</h2>
+        <div class="small">Risk Matrix / Mitigation</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card avoid-break">
+          <h3>Risk Matrix</h3>
+          <table>
+            <thead><tr><th>ریسک</th><th>احتمال</th><th>تأثیر</th><th>راهکار</th></tr></thead>
+            <tbody>
+              <tr><td>API key درگاه دیر برسد</td><td>زیاد</td><td>زیاد</td><td>ثبت‌نام همزمان دو provider</td></tr>
+              <tr><td>DNS propagation طول بکشد</td><td>متوسط</td><td>متوسط</td><td>از روز ۱ شروع شود</td></tr>
+              <tr><td>Strapi build fail</td><td>متوسط</td><td>زیاد</td><td>backup config و restart strategy</td></tr>
+              <tr><td>سرور کرش کند</td><td>کم</td><td>زیاد</td><td>backup روزانه و snapshot هفتگی</td></tr>
+              <tr><td>SSL fail</td><td>کم</td><td>متوسط</td><td>Origin Certificate fallback</td></tr>
+              <tr><td>DDoS</td><td>کم</td><td>متوسط</td><td>Cloudflare proxy و rate limiting</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card avoid-break">
+          <h3>Risk Mitigation Plan</h3>
+          <div class="code">
+مشکل: درگاه API key دیر می‌آید
+  راهکار: ثبت‌نام همزمان در چند provider
+  fallback: provider جایگزین
+
+مشکل: سرور کرش کرد
+  راهکار: backup دیتابیس هر ۶ ساعت
+  بازیابی: کمتر از ۲ ساعت
+
+مشکل: SSL expired / failed
+  راهکار: cron job بررسی expiry
+  fallback: acme.sh جداگانه
+          </div>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top:12px">
+        <strong>اصل مدیریت ریسک:</strong> هر وابستگی بیرونی باید از روز اول هم ثبت شود و هم برای آن fallback در نظر گرفته شود.
+      </div>
+    </section>
+
+    <section class="section" id="exit">
+      <div class="section-title">
+        <h2>۸. استراتژی خروج و نگهداری</h2>
+        <div class="small">Handover / Maintenance</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card avoid-break">
+          <h3>مدل انتقال</h3>
+          <div class="code">
+هفته ۱-۴: تو همه‌کاره
+هفته ۵-۶: تو + تیم
+هفته ۷-۸: تیم + نظارت تو
+بعد از هفته ۸: فقط ۲ ساعت maintenance در هفته
+          </div>
+        </div>
+        <div class="card avoid-break">
+          <h3>برنامه نگهداری</h3>
+          <table>
+            <thead><tr><th>کار</th><th>فرکانس</th><th>زمان</th></tr></thead>
+            <tbody>
+              <tr><td>بررسی لاگ‌ها</td><td>روزانه</td><td>۵ دقیقه</td></tr>
+              <tr><td>uptime monitoring</td><td>روزانه</td><td>۲ دقیقه</td></tr>
+              <tr><td>آپدیت امنیتی</td><td>هفتگی</td><td>۳۰ دقیقه</td></tr>
+              <tr><td>Backup verification</td><td>هفتگی</td><td>۱۵ دقیقه</td></tr>
+              <tr><td>SSL expiry check</td><td>ماهانه</td><td>۵ دقیقه</td></tr>
+              <tr><td>Restore test</td><td>ماهانه</td><td>۱ ساعت</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3>Runbook Emergency</h3>
+        <div class="code">
+docker ps | grep -E "(pixelstack|traefik)"
+docker logs pixelstack-traefik --tail=50
+docker restart pixelstack-traefik pixelstack-custom-api
+./pixelstack down && ./pixelstack up
+systemctl restart docker
+./pixelstack up --build
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="dashboard">
+      <div class="section-title">
+        <h2>۹. داشبورد پیگیری پیشرفت</h2>
+        <div class="small">Progress Tracker</div>
+      </div>
+
+      <div class="card avoid-break">
+        <div class="code" style="background:#f8fafc; color:#111827; border-color:#e5e7eb">
+پروژه: قائم پلاست (فیناکو)
+آخرین به‌روزرسانی: روز ۰
+
+Phase 0: Foundation      [□□□□□□□□□□] 0%
+Phase 1: Core Deploy     [□□□□□□□□□□] 0%
+Phase 2: Integrations    [□□□□□□□□□□] 0%
+Phase 3: Content         [□□□□□□□□□□] 0%
+Phase 4: Load Testing    [□□□□□□□□□□] 0%
+Phase 5: Security        [□□□□□□□□□□] 0%
+Phase 6: Documentation   [□□□□□□□□□□] 0%
+Phase 7: Handover        [□□□□□□□□□□] 0%
+
+Overall                 [□□□□□□□□□□] 0%
+Days elapsed: 0 / 56
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card avoid-break">
+          <h3>Weekly Check-in Template</h3>
+          <div class="code">
+## Weekly Check-in — هفته [X]
+
+### Progress
+- کاری که باید انجام میشد
+- کاری که واقعاً انجام شد
+- کاری که عقب افتاد
+
+### Blockers
+- مشکل ۱
+- مشکل ۲
+
+### Health
+- روحیه
+- انرژی
+- خواب
+
+### Plan for next week
+- اولویت ۱
+- اولویت ۲
+- اولویت ۳
+
+### Notes
+- درس‌های این هفته
+- چیزهایی که باید تغییر کند
+          </div>
+        </div>
+        <div class="card avoid-break">
+          <h3>Final Checklist</h3>
+          <div class="checklist">
+            <div class="checkitem"><div class="top"><span class="check"></span>همه سرویس‌ها healthy</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>SSL سبز</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>درگاه پرداخت فعال</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>SMS فعال</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>محصولات کامل</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>Load test قبول</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>Security hardening کامل</div></div>
+            <div class="checkitem"><div class="top"><span class="check"></span>Backup خودکار</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="annex">
+      <div class="section-title">
+        <h2>ضمیمه‌ها</h2>
+        <div class="small">References / Sign-off</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card avoid-break">
+          <h3>لینک‌های مفید</h3>
+          <table>
+            <thead><tr><th>منبع</th><th>لینک</th></tr></thead>
+            <tbody>
+              <tr><td>Cloudflare Dashboard</td><td>dash.cloudflare.com</td></tr>
+              <tr><td>Let’s Encrypt Status</td><td>letsencrypt.status.io</td></tr>
+              <tr><td>SSL Checker</td><td>ssllabs.com/ssltest</td></tr>
+              <tr><td>Load Test (k6)</td><td>k6.io</td></tr>
+              <tr><td>اینماد</td><td>enamad.ir</td></tr>
+              <tr><td>زرین‌پال</td><td>zarinpal.com</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card avoid-break">
+          <h3>امضای تأیید</h3>
+          <div class="signature">
+            <div class="signbox"><div class="label">تأیید CTO / Technical Lead</div></div>
+            <div class="signbox"><div class="label">تأیید Owner / Business</div></div>
+          </div>
+          <div class="footer-space"></div>
+          <div class="small-muted">این صفحه برای چاپ و امضا طراحی شده است.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
