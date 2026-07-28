@@ -644,6 +644,29 @@ process.on("SIGTERM", async () => {
 });
 
 /**
+ * Fetches page metadata (title, slug) for SEO.
+ * Lightweight — only retrieves the page title, not the full layout.
+ */
+export async function fetchPageMeta(pageSlug) {
+  const context = { pageSlug, function: "fetchPageMeta" };
+  try {
+    const response = await strapiClient.get("/api/pages", {
+      params: { "filters[slug][$eq]": pageSlug },
+      timeout: 3000,
+    });
+    const page = response.data?.data?.[0];
+    if (!page) return null;
+    return {
+      title: page.title || pageSlug,
+      slug: page.slug || pageSlug,
+    };
+  } catch (error) {
+    logger.warn("Failed to fetch page metadata", { ...context, error: error.message });
+    return null;
+  }
+}
+
+/**
  * Clears all Redis layout cache entries for a given slug, or all layout
  * entries if no slug is provided. Called by the cache-purge controller.
  *

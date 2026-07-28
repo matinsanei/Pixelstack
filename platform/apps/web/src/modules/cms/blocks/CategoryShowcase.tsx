@@ -3,6 +3,7 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
+import { useTranslations } from 'next-intl';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@phosphor-icons/react';
 
 // ============================================================================
@@ -113,6 +114,7 @@ const CategoryShowcaseItem = ({
   imageUrl: string;
   altText: string;
 }) => {
+  const t = useTranslations();
   const [isVisible, setIsVisible] = useState(false);
   const itemRef = useRef<HTMLDivElement>(null);
 
@@ -137,7 +139,7 @@ const CategoryShowcaseItem = ({
   return (
     <Link
       href={category.link || '/'}
-      aria-label={`مشاهده دسته‌بندی ${category.title}`}
+      aria-label={`${t('product.filterByCategory')} ${category.title}`}
       className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 rounded-lg"
     >
       <div ref={itemRef} className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg">
@@ -170,8 +172,9 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   categories,
   fallbackImage,
   isLoading = false,
-  loop = false, // پیش‌فرض حلقه غیرفعال
+  loop = false,
 }) => {
+  const t = useTranslations();
   if (!categories?.length) return null;
 
   // ============================================================
@@ -232,7 +235,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   // رندر
   // ============================================================
   return (
-    <section className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
+    <section dir="ltr" className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
       <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
         {title && (
           <header className="mb-6 flex items-center justify-between">
@@ -247,7 +250,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
               <button
                 onClick={scrollPrev}
                 className="p-2 rounded-full bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                aria-label="قبلی"
+                aria-label={t('common.previous')}
                 disabled={!emblaApi?.canScrollPrev()}
               >
                 <ChevronRight className="w-5 h-5" />
@@ -255,7 +258,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
               <button
                 onClick={scrollNext}
                 className="p-2 rounded-full bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                aria-label="بعدی"
+                aria-label={t('common.next')}
                 disabled={!emblaApi?.canScrollNext()}
               >
                 <ChevronLeft className="w-5 h-5" />
@@ -308,7 +311,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                     ? 'bg-purple-600 dark:bg-purple-400 w-6'
                     : 'bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500'
                 }`}
-                aria-label={`رفتن به اسلاید ${index + 1}`}
+                aria-label={`${t('product.goToSlide')} ${index + 1}`}
               />
             ))}
           </div>

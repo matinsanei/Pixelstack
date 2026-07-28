@@ -19,10 +19,14 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
   const { postSlug } = await params;
   const t = await getTranslations("blog");
   const post = await getPostBySlug(postSlug);
+  const siteUrl = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
   if (!post) return { title: t("noPosts") };
   return {
     title: post.title,
     description: post.excerpt || t("checkBackSoon"),
+    alternates: {
+      canonical: `${siteUrl}/blog/${postSlug}`,
+    },
     openGraph: {
       title: post.title,
       description: post.excerpt || "",

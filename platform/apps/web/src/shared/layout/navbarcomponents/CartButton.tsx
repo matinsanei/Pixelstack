@@ -30,7 +30,7 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
         className="text-gray-900 dark:text-zinc-200"
       />
       {cartItemsCount > 0 && (
-        <span className="absolute -top-1.5 -right-1.5 
+        <span className="absolute -top-1.5 -end-1.5 
                        bg-blue-600 dark:bg-blue-500 
                        text-white text-xs font-bold 
                        rounded-full w-5 h-5 

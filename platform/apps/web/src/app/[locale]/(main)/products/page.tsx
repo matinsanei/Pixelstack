@@ -1,6 +1,8 @@
 // src/app/(main)/products/page.tsx
 
 import { Suspense } from "react";
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { logger } from "@/lib/logger";
 import ProductListingClient from "./ProductListingClient";
 
@@ -10,6 +12,7 @@ import {
   SortValue,
   FilterItem,
   ALL_SORT_VALUES,
+  sortMap,
 } from "@/shared/types/filters";
 import { ErrorBoundary } from "@/shared/utils/ErrorBoundary";
 
@@ -26,6 +29,18 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
  */
 
 export const revalidate = 60;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("common");
+  return {
+    title: t("products"),
+    description: t("defaultDescription"),
+    openGraph: {
+      title: t("products"),
+      description: t("defaultDescription"),
+    },
+  };
+}
 
 /**
  * Smart SSR/Client detection for selecting the correct API endpoint.
@@ -161,7 +176,7 @@ async function ProductListDataContainer({
 
   const initialSort = isValidSortValue(sortParam || "")
     ? (sortParam as SortValue)
-    : "newest";
+    : "relevance";
 
   if (!urlSearchParams.has("sort")) {
     urlSearchParams.set("sort", initialSort);
@@ -199,10 +214,10 @@ async function ProductListDataContainer({
       search: urlSearchParams.get("search") || undefined,
     };
 
+    const sortMapping = sortMap[initialSort] || sortMap.relevance;
     const sortBy = {
-      field:
-        initialSort === "newest" ? "CREATED_AT" : initialSort || "CREATED_AT",
-      direction: "DESC",
+      field: sortMapping.field,
+      direction: sortMapping.direction,
     };
 
     const body = JSON.stringify({
@@ -303,10 +318,3 @@ export default async function ProductListingPage({
   );
 }
 
-/**
- * Page metadata
- */
-export const metadata = {
-  title: "Products",
-  description: "Browse our product catalog and discover high‑quality items.",
-};

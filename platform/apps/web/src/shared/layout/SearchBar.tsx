@@ -133,7 +133,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
     <div className="relative w-full max-w-4xl mx-auto" ref={searchContainerRef}>
       <form onSubmit={handleSearchSubmit} className="relative">
         <div className="relative flex items-center bg-white/80 dark:bg-[#1c1c22]/80 backdrop-blur-sm rounded-xl border border-gray-200/80 dark:border-white/5 transition-colors duration-200 focus-within:border-gray-300 dark:focus-within:border-white/10">
-          <div className="pl-3 text-gray-400 dark:text-gray-500">
+          <div className="ps-3 text-gray-400 dark:text-gray-500">
             <Icon name="Search" size={16} />
           </div>
 
@@ -171,7 +171,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
       </form>
 
       {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-2 w-full bg-white dark:bg-[#1c1c22] rounded-xl border border-gray-200 dark:border-white/5 shadow-xl overflow-hidden z-50 max-h-[60vh] sm:max-h-96 overflow-y-auto">
+        <div className="absolute top-full inset-x-0 mt-2 w-full bg-white dark:bg-[#1c1c22] rounded-xl border border-gray-200 dark:border-white/5 shadow-xl overflow-hidden z-50 max-h-[60vh] sm:max-h-96 overflow-y-auto">
           {isLoading ? (
             <div className="p-5 text-center text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
               <Icon name="LoaderCircle" className="animate-spin" size={16} />

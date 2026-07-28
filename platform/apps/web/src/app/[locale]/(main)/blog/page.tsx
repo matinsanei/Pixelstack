@@ -1,9 +1,22 @@
 import React, { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { getBlogPosts, BlogPost } from '@/features/blog/services/blog.api.service';
 import BlogCard from '@/features/blog/BlogCard';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('blog');
+  return {
+    title: t('title'),
+    description: t('latestArticlesDesc'),
+    openGraph: {
+      title: t('title'),
+      description: t('latestArticlesDesc'),
+    },
+  };
+}
 
 const fetchPosts = async (): Promise<BlogPost[]> => {
   try {

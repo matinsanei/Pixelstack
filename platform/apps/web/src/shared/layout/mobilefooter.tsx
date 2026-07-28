@@ -91,7 +91,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
   };
 
   const footerClasses = `
-    lg:hidden fixed bottom-2 left-3 right-3 z-[100]
+    lg:hidden fixed bottom-2 inset-x-3 z-[100]
     flex items-center justify-evenly px-3 gap-2 rounded-[20px]
     mx-auto max-w-lg transition-all duration-300 ease-out py-2.5 mb-1
     safe-area-bottom
@@ -105,8 +105,8 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
         ...getGlassStyles(),
         position: "fixed",
         bottom: "0.5rem",
-        left: "0.75rem",
-        right: "0.75rem",
+        insetInlineStart: "0.75rem",
+        insetInlineEnd: "0.75rem",
         borderRadius: "20px",
         overflow: "hidden",
         zIndex: 100,
@@ -140,7 +140,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
 
         {/* Decorative edges */}
         <div
-          className="absolute top-0 left-0 right-0 h-[1px] rounded-t-[20px]"
+          className="absolute top-0 inset-x-0 h-[1px] rounded-t-[20px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent)"
@@ -148,7 +148,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
         <div
-          className="absolute bottom-0 left-0 right-0 h-[1px] rounded-b-[20px]"
+          className="absolute bottom-0 inset-x-0 h-[1px] rounded-b-[20px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(90deg, transparent, rgba(0,0,0,0.4), transparent)"
@@ -156,7 +156,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
         <div
-          className="absolute top-0 bottom-0 left-0 w-[1px] rounded-l-[20px]"
+          className="absolute inset-y-0 start-0 w-[1px] rounded-l-[20px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)"
@@ -164,7 +164,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
         <div
-          className="absolute top-0 bottom-0 right-0 w-[1px] rounded-r-[20px]"
+          className="absolute inset-y-0 end-0 w-[1px] rounded-r-[20px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)"
@@ -247,7 +247,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
                 `}
               />
               {link.path === "/cart" && cartItemsCount > 0 && (
-                <span className="absolute -top-1.5 -right-2 bg-blue-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-[0_1px_5px_rgba(59,130,246,0.5)] animate-pulse">
+                <span className="absolute -top-1.5 -end-2 bg-blue-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-[0_1px_5px_rgba(59,130,246,0.5)] animate-pulse">
                   {cartItemsCount > 99 ? "99+" : cartItemsCount}
                 </span>
               )}

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Sparkle as Sparkles, TrendUp as TrendingUp } from "@phosphor-icons/react";
@@ -56,13 +57,14 @@ const PromoCard: React.FC<{
   card: PromoCardData;
   variant?: "side" | "bottom";
 }> = ({ card, variant = "bottom" }) => {
+  const pt = useTranslations();
   const media = extractMedia(card.image);
   const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, {
     priority: false,
     rootMargin: "200px",
     maxQuality: 'medium',
   });
-  const alt = media?.alternativeText || card.title || "Image";
+  const alt = media?.alternativeText || card.title || pt('common.heroImage');
   
   // نسبت ابعاد داینامیک بر اساس جایگاه کارت
   const aspect = variant === "side" ? "aspect-[4/3] sm:aspect-square lg:aspect-[4/3]" : "aspect-[4/3] md:aspect-[16/9] lg:aspect-[4/3]";
@@ -123,7 +125,7 @@ const PromoCard: React.FC<{
           </p>
         )}
         <div className="mt-auto pt-4 flex items-center gap-1.5 text-blue-600 dark:text-blue-400 text-xs sm:text-sm font-semibold">
-          Explore
+          {pt('common.explore')}
           <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
         </div>
       </div>
@@ -142,6 +144,7 @@ const MainHeroPanel: React.FC<{
   buttonLink?: string;
   image?: MediaObject[] | MediaObject | null;
 }> = ({ title, subtitle, buttonText, buttonLink, image }) => {
+  const mt = useTranslations();
   const media = extractMedia(image);
   const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'original' });
   const alt = media?.alternativeText || title;
@@ -168,7 +171,7 @@ const MainHeroPanel: React.FC<{
       <div className="relative h-full flex flex-col justify-end p-6 sm:p-8 lg:p-12 lg:w-3/4 xl:w-2/3">
         <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs font-semibold w-fit shadow-sm">
           <TrendingUp className="w-3.5 h-3.5" />
-          Featured Collection
+          {mt('common.featuredCollection')}
         </div>
 
         <div className="space-y-4">
@@ -212,6 +215,7 @@ const HeroGrid: React.FC<HeroGridProps> = ({
   side_cards = [],
   bottom_cards = [],
 }) => {
+  const t = useTranslations();
   const allCards = [...side_cards, ...bottom_cards];
 
   return (

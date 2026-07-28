@@ -150,6 +150,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
 
   return (
     <section
+      dir="ltr"
       className={clsx(
         "relative w-full py-2 sm:py-3 lg:py-4 overflow-hidden",
         "bg-gradient-to-b from-white via-white/90 to-white dark:from-[#0c0c0e] dark:via-[#101015] dark:to-[#0c0c0e]",

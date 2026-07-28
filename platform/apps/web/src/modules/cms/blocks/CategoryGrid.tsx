@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { FiArrowRight, FiGrid } from "react-icons/fi";
 import clsx from "clsx";
 import useEmblaCarousel from "embla-carousel-react";
@@ -145,7 +146,7 @@ const CategoryCard = ({ item, layout, upgradeTrigger }: { item: CategoryItem; la
 
 const CategoryGrid: React.FC<CategoryGridProps> = ({
   title,
-  subtitle = "Discover trending collections curated just for you.",
+  subtitle,
   IconItem,
   categories,
   isLoading = false,
@@ -153,6 +154,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   viewAllLink = "/categories",
   autoplaySpeed = 0,
 }) => {
+  const t = useTranslations();
   const items = categories ?? IconItem ?? [];
   const hasContent = items.length > 0;
 
@@ -207,7 +209,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   if (!hasContent && !isLoading) return null;
 
   return (
-    <section className="w-full pb-3 lg:pb-5">
+    <section dir="ltr" className="w-full pb-3 lg:pb-5">
       <div className="mx-auto max-w-[1600px] w-full px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 lg:mb-8">
@@ -228,7 +230,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
               className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 
                          hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors group self-center sm:self-end flex-shrink-0"
             >
-              View All
+              {t('common.viewAll')}
               <FiArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
           )}
@@ -277,7 +279,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
                          transition-all duration-200 shadow-lg shadow-indigo-500/20 active:scale-95"
             >
               <FiGrid className="w-4 h-4" />
-              View All Categories
+              {t('common.viewAllCategories')}
             </Link>
           </div>
         )}

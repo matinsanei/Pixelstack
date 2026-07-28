@@ -156,12 +156,10 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   products = [],
   onAddToCart,
 }) => {
+  const ft = useTranslations("products");
   const router = useRouter();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  /**
-   * Navigates to the product detail page.
-   */
   const handleProductClick = useCallback(
     (productSlug: string) => {
       router.push(`/product/${productSlug}`);
@@ -169,26 +167,15 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     [router]
   );
 
-  /**
-   * Scrolls the horizontal product list.
-   */
   const scroll = useCallback((direction: "next" | "prev") => {
     if (scrollContainerRef.current) {
       const scrollAmount = scrollContainerRef.current.offsetWidth;
-
       scrollContainerRef.current.scrollBy({
         left: direction === "next" ? scrollAmount : -scrollAmount,
         behavior: "smooth",
       });
     }
   }, []);
-
-  /**
-   * Prevent rendering when no products exist.
-   */
-  if (!products || products.length === 0) {
-    return null;
-  }
 
   return (
     <section className="py-12 bg-gray-50/50">
@@ -206,7 +193,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
             <button
               onClick={() => scroll("prev")}
               className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
-              aria-label="Previous slide"
+              aria-label={ft("prevSlide")}
             >
               <FiChevronRight size={20} />
             </button>
@@ -214,7 +201,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
             <button
               onClick={() => scroll("next")}
               className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
-              aria-label="Next slide"
+              aria-label={ft("nextSlide")}
             >
               <FiChevronLeft size={20} />
             </button>

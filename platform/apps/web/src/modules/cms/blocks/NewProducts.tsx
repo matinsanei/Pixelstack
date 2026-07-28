@@ -63,6 +63,7 @@ const ProductCard: React.FC<{
   product: ProductData;
   onAddToCart?: (id: string | number) => void;
 }> = ({ product, onAddToCart }) => {
+  const pt = useTranslations();
   const { name, slug, thumbnail, pricing } = product;
   const priceObj = pricing?.priceRange?.start?.gross;
 
@@ -93,7 +94,7 @@ const ProductCard: React.FC<{
 
           {/* Badge: New Product */}
           <div className="absolute top-3 right-3 bg-blue-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
-            New
+{pt('common.new')}
           </div>
 
           {/* Action Overlay (visible on hover for desktop devices) */}
@@ -108,7 +109,7 @@ const ProductCard: React.FC<{
                 hover:bg-blue-600 transition-colors shadow-lg
                 flex items-center justify-center
               "
-              title="Add to cart"
+              title={pt('products.addToCart')}
             >
               <ShoppingCart size={18} />
             </button>
@@ -131,7 +132,7 @@ const ProductCard: React.FC<{
             {priceObj ? (
               <div className="flex flex-col items-start">
                 <span className="text-gray-400 text-[10px] font-light">
-                  Price:
+                  {pt('common.price')}
                 </span>
 
                 <div className="flex items-center gap-1 text-gray-900">
@@ -140,13 +141,13 @@ const ProductCard: React.FC<{
                   </span>
 
                   <span className="text-xs font-light text-gray-500">
-                    Toman
+                    {pt('common.toman')}
                   </span>
                 </div>
               </div>
             ) : (
               <span className="text-gray-400 text-xs">
-                Contact for price
+                {pt('common.contactForPrice')}
               </span>
             )}
           </div>
@@ -169,7 +170,7 @@ const NewProducts: React.FC<NewProductsProps> = ({
 }) => {
   // Supports multiple possible backend field names
   const productList = enrichedProducts || items || props.data;
-  const t = useTranslations("products");
+  const t = useTranslations();
 
   // Safety guard: do not render the section if no products exist
   if (!Array.isArray(productList) || productList.length === 0) {
@@ -183,14 +184,14 @@ const NewProducts: React.FC<NewProductsProps> = ({
         <div className="flex items-end justify-between mb-8 pb-4 border-b border-gray-100">
           <div>
             <h2 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight mb-2 relative inline-block">
-              {title || t("title")}
+              {title || t("products.title")}
 
               {/* Decorative accent dot */}
               <span className="absolute -top-1 -left-2 w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
             </h2>
 
             <p className="text-gray-500 text-sm hidden sm:block">
-              {t("subtitle")}
+              {t("products.subtitle")}
             </p>
           </div>
 
@@ -198,7 +199,7 @@ const NewProducts: React.FC<NewProductsProps> = ({
             href="/products"
             className="text-blue-600 text-sm font-semibold hover:text-blue-800 transition-colors flex items-center gap-1"
           >
-            {t("viewAll")}
+            {t("products.viewAll")}
             <span>&larr;</span>
           </Link>
         </div>

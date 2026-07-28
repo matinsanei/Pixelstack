@@ -46,7 +46,7 @@ const MobileCategoryMenu: React.FC<MobileCategoryMenuProps> = ({ data }) => {
   };
 
   return (
-    <div className="bg-white h-full overflow-y-auto" dir="rtl">
+    <div className="bg-white h-full overflow-y-auto">
       {/* Categories List */}
       <div className="divide-y divide-gray-100">
         {data.map((category) => (

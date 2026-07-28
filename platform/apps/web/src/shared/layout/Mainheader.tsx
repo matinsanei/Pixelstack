@@ -201,8 +201,8 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const headerStyle: React.CSSProperties = variant === "dynamic"
     ? {
         top: `${top}px`,
-        left: `${leftRight}px`,
-        right: `${leftRight}px`,
+        insetInlineStart: `${leftRight}px`,
+        insetInlineEnd: `${leftRight}px`,
         height: `${height}px`,
         borderRadius: `${borderRadius}px`,
         paddingTop: `${innerPadding}px`,
@@ -210,7 +210,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
         transform: isHidden ? "translateY(-110%)" : "translateY(0)",
         transition: "all 0.25s cubic-bezier(0.64, 0, 0.36, 1)",
       }
-    : { top: 0, left: 0, right: 0, height: 56, borderRadius: 0 };
+    : { top: 0, insetInlineStart: 0, insetInlineEnd: 0, height: 56, borderRadius: 0 };
 
   return (
     <header
@@ -237,9 +237,9 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                 onChange={(e) => setSearchValue(e.target.value)}
                 onFocus={() => setSearchOpen(true)}
                 placeholder={t('common.searchPlaceholder')}
-                className="w-full h-10 pl-11 pr-3.5 text-sm bg-gray-100/90 dark:bg-zinc-800/90 border border-gray-300/60 dark:border-zinc-600/60 text-gray-900 dark:text-zinc-100 placeholder:text-gray-500 dark:placeholder:text-zinc-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-zinc-800 hover:border-gray-400 dark:hover:border-zinc-500 focus:bg-white dark:focus:bg-zinc-800 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
+                className="w-full h-10 ps-11 pe-3.5 text-sm bg-gray-100/90 dark:bg-zinc-800/90 border border-gray-300/60 dark:border-zinc-600/60 text-gray-900 dark:text-zinc-100 placeholder:text-gray-500 dark:placeholder:text-zinc-400 rounded-xl transition-all duration-200 outline-none hover:bg-gray-50 dark:hover:bg-zinc-800 hover:border-gray-400 dark:hover:border-zinc-500 focus:bg-white dark:focus:bg-zinc-800 focus:border-blue-500 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-blue-400/20"
               />
-              <div className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+              <div className="absolute start-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
                 <Icon name="Search" size={17} className="text-gray-500 dark:text-gray-400" />
                 {searchValue && (
                   <button onClick={() => setSearchValue("")} className="p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors">
@@ -250,7 +250,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
             </div>
 
             {searchOpen && (searchLoading || suggestions.length > 0) && (
-              <div className="absolute top-full left-0 right-0 mt-2 py-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xl z-50 max-h-80 overflow-y-auto">
+              <div className="absolute top-full inset-x-0 mt-2 py-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xl z-50 max-h-80 overflow-y-auto">
                 {searchLoading ? (
                   <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
                     <Icon name="LoaderCircle" size={16} className="animate-spin" />

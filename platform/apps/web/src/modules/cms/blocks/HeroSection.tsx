@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useTranslations } from 'next-intl';
 import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@phosphor-icons/react';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -81,6 +82,7 @@ const LazySlideImage: React.FC<{
 // ============================================================================
 
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
+  const t = useTranslations();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showNav, setShowNav] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,6 +95,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     duration: 30,
     align: 'center',
     containScroll: 'trimSnaps',
+    direction: 'ltr',
   });
 
   const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
@@ -133,6 +136,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
 
   return (
     <section
+      dir="ltr"
       className="relative w-full flex flex-col items-center pt-[56px] lg:pt-0"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -146,7 +150,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                 const mobileMedia = slide.image?.[0];
                 const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
                 const imageUrl = desktopMedia?.url;
-                const altText = desktopMedia?.alternativeText ?? slide.title ?? 'Hero';
+                const altText = desktopMedia?.alternativeText ?? slide.title ?? t('common.heroImage');
 
                 return (
                   <div
@@ -232,8 +236,8 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       <div className="hidden md:block">
         {(
           [
-            { pos: 'left-6', label: 'Previous', Icon: ArrowLeftCircle, action: scrollPrev },
-            { pos: 'right-6', label: 'Next', Icon: ArrowRightCircle, action: scrollNext },
+            { pos: 'left-6', label: t('common.previous'), Icon: ArrowLeftCircle, action: scrollPrev },
+            { pos: 'right-6', label: t('common.next'), Icon: ArrowRightCircle, action: scrollNext },
           ] as const
         ).map(({ pos, label, Icon, action }) => (
           <button
@@ -258,7 +262,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
             className={`transition-all duration-300 ${
               selectedIndex === idx ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
             } rounded-full`}
-            aria-label={`Go to slide ${idx + 1}`}
+            aria-label={`${t('product.goToSlide')} ${idx + 1}`}
           />
         ))}
       </div>

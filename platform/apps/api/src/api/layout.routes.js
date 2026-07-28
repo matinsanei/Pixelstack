@@ -1,5 +1,5 @@
 import express from 'express';
-import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPageLayout, getDraftProductLayout } from './layout.controller.js';
+import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPageLayout, getDraftProductLayout, getPageMetadata } from './layout.controller.js';
 import { cacheMiddleware } from '../middleware/cache.middleware.js';
 import { previewAuthMiddleware } from '../middleware/preview-auth.middleware.js';
 
@@ -24,5 +24,8 @@ router.get('/:slug',
   cacheMiddleware({ ttl: 600, keyPrefix: 'layout:page', varyBy: ['slug'] }),
   getPageLayout
 );
+
+// ── SEO metadata endpoint (lightweight, no layout fetch)
+router.get('/:slug/meta', getPageMetadata);
 
 export default router;

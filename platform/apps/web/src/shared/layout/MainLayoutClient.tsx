@@ -43,7 +43,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
         </div>
       )}
 
-      <main className="bg-white dark:bg-[#0c0c0e] transition-colors duration-300 overflow-x-hidden">
+      <main className="bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
         {children}
       </main>
 

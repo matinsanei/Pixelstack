@@ -76,28 +76,29 @@ export type ArrayFilterType = keyof Omit<ActiveFilters, "priceRange">;
  * Supported sorting values used in UI and API queries.
  */
 export type SortValue =
+  | "relevance"
+  | "most-viewed"
   | "newest"
-  | "oldest"
-  | "price-low"
-  | "price-high"
-  | "rating"
-  | "name-asc"
-  | "name-desc";
+  | "best-selling"
+  | "cheapest"
+  | "most-expensive"
+  | "fastest-delivery"
+  | "buyers-choice"
+  | "featured";
 
-/**
- * Mapping between UI sorting options and backend query parameters.
- */
 export const sortMap: Record<
   SortValue,
   { field: string; direction: "ASC" | "DESC" }
 > = {
+  relevance: { field: "RELEVANCE", direction: "DESC" },
+  "most-viewed": { field: "VIEW_COUNT", direction: "DESC" },
   newest: { field: "CREATED_AT", direction: "DESC" },
-  oldest: { field: "CREATED_AT", direction: "ASC" },
-  "price-low": { field: "MINIMAL_PRICE", direction: "ASC" },
-  "price-high": { field: "MINIMAL_PRICE", direction: "DESC" },
-  rating: { field: "RATING", direction: "DESC" },
-  "name-asc": { field: "NAME", direction: "ASC" },
-  "name-desc": { field: "NAME", direction: "DESC" },
+  "best-selling": { field: "SOLD_COUNT", direction: "DESC" },
+  cheapest: { field: "MINIMAL_PRICE", direction: "ASC" },
+  "most-expensive": { field: "MINIMAL_PRICE", direction: "DESC" },
+  "fastest-delivery": { field: "DELIVERY_TIME", direction: "ASC" },
+  "buyers-choice": { field: "BUYER_RATING", direction: "DESC" },
+  featured: { field: "FEATURED", direction: "DESC" },
 };
 
 /**

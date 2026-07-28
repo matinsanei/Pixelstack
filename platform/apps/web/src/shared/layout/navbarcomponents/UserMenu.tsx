@@ -59,7 +59,7 @@ const UserMenu: React.FC<UserMenuProps> = memo(
           onClick={() => setMenuOpen(false)}
         />
         <ul
-          className="absolute right-0 top-full mt-2 w-52 bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50"
+          className="absolute end-0 top-full mt-2 w-52 bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50"
           role="menu"
         >
           {menuList}

@@ -1,4 +1,5 @@
 import React, { FC } from "react";
+import { useTranslations } from "next-intl";
 
 // Assuming we have a dynamic component mapping strategy or we map known plugins
 // In a full implementation, you might dynamically import plugins here
@@ -26,10 +27,11 @@ interface ArtemisBlockRendererProps {
 }
 
 const ArtemisPreviewComponent: FC<{ plugin: PluginInstance }> = ({ plugin }) => {
+    const t = useTranslations();
     return (
         <div className="border border-purple-500 bg-purple-50 p-6 rounded-lg my-4 relative shadow-sm">
             <div className="absolute top-0 right-0 bg-purple-500 text-white text-xs px-2 py-1 rounded-bl-lg rounded-tr-lg font-bold">
-                Artemis Plugin ⚡
+                {t('common.artemisPlugin')} ⚡
             </div>
             <h3 className="text-lg font-semibold text-purple-800">
                 {plugin.manifest.displayName || plugin.manifest.name} <span className="text-sm font-normal text-purple-600">(v{plugin.manifest.version})</span>
@@ -40,7 +42,7 @@ const ArtemisPreviewComponent: FC<{ plugin: PluginInstance }> = ({ plugin }) => 
 
             {plugin.config && Object.keys(plugin.config).length > 0 && (
                 <div className="mt-4 p-3 bg-white rounded border border-purple-100 text-xs text-gray-500 font-mono overflow-auto">
-                    <strong>Config:</strong>
+                    <strong>{t('common.config')}</strong>
                     <pre className="mt-1">{JSON.stringify(plugin.config, null, 2)}</pre>
                 </div>
             )}

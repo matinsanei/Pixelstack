@@ -62,10 +62,10 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
 
     return (
       <div className="space-y-1">
-        <FilterSection title={t('priceRange')} isLoading={isLoading} icon="DollarSign">
+        <FilterSection title={t('priceRange')} isLoading={isLoading} icon="Wallet">
           <button
             onClick={() => setPriceOpen(!priceOpen)}
-            className="w-full flex items-center justify-between text-[13px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors py-1"
+            className="w-full flex items-center justify-between text-[13px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors py-1.5 px-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-white/[0.03]"
           >
             <span className="truncate">
               ${localMinPrice.toLocaleString()} — ${localMaxPrice.toLocaleString()}
@@ -121,7 +121,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
                     ${localMinPrice.toLocaleString()}
                   </span>
                 </div>
-                <div className="h-px w-4 bg-gray-200 dark:bg-white/10" />
+                <span className="text-[10px] text-gray-300 dark:text-gray-600">—</span>
                 <div className="bg-gray-50 dark:bg-white/[0.04] rounded-lg px-3 py-1.5 border border-gray-100 dark:border-white/[0.06]">
                   <span className="text-[11px] text-gray-400 dark:text-gray-500 block leading-none mb-0.5">{t('max')}</span>
                   <span className="text-xs font-semibold text-gray-900 dark:text-white tabular-nums">
@@ -272,7 +272,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
   if (isLoading) {
     return (
-      <div className="hidden lg:block w-72 p-4 space-y-4 rounded-2xl bg-gray-50 dark:bg-[#16161a] border border-gray-100 dark:border-white/[0.04]">
+      <div className="hidden lg:block p-4 space-y-4 rounded-2xl bg-white dark:bg-[#16161a] border border-gray-200/70 dark:border-white/[0.06] shadow-[0_8px_30px_-6px_rgba(0,0,0,0.06)] dark:shadow-black/5">
         <div className="h-4 bg-gray-200 dark:bg-white/[0.06] rounded w-1/3 animate-pulse" />
         <div className="h-16 bg-gray-200 dark:bg-white/[0.06] rounded-xl animate-pulse" />
         <div className="h-24 bg-gray-200 dark:bg-white/[0.06] rounded-xl animate-pulse" />
@@ -283,7 +283,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
 
   if (error || !filterData) {
     return (
-      <div className="hidden lg:block w-72 p-4 text-red-500 dark:text-red-400 bg-gray-50 dark:bg-[#16161a] rounded-2xl border border-gray-100 dark:border-white/[0.04] text-sm">
+      <div className="hidden lg:block p-4 text-red-500 dark:text-red-400 bg-white dark:bg-[#16161a] rounded-2xl border border-gray-200/70 dark:border-white/[0.06] shadow-[0_8px_30px_-6px_rgba(0,0,0,0.06)] dark:shadow-black/5 text-sm">
         {t('failedLoadFilters')}
       </div>
     );
@@ -292,17 +292,17 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   return (
     <>
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden lg:flex flex-col sticky top-20 bg-white dark:bg-[#16161a] border border-gray-100 dark:border-white/[0.04] rounded-2xl max-h-[calc(100vh-6rem)] overflow-hidden">
-        <div className="p-4 pb-3 border-b border-gray-100 dark:border-white/[0.04]">
-          <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-500/10 flex items-center justify-center">
-              <Icon name="Sliders" size={14} className="text-purple-500 dark:text-purple-400" />
+      <aside className="hidden lg:flex flex-col bg-white dark:bg-[#16161a] border border-gray-200/70 dark:border-white/[0.06] shadow-[0_8px_30px_-6px_rgba(0,0,0,0.06)] dark:shadow-black/5 rounded-2xl max-h-[calc(100vh-8rem)] overflow-y-auto">
+        <div className="p-4 pb-3 border-b border-gray-100 dark:border-white/[0.04] sticky top-0 bg-white/90 dark:bg-[#16161a]/90 backdrop-blur-sm z-10">
+          <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-sm shadow-purple-200 dark:shadow-purple-900/20">
+              <Icon name="Sliders" size={14} className="text-white" />
             </div>
             {t('filters')}
           </h2>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+        <div className="flex-1 p-4">
           <SidebarContent
             filterData={filterData}
             filters={filters}
@@ -315,10 +315,10 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
           />
         </div>
 
-        <div className="p-4 pt-3 border-t border-gray-100 dark:border-white/[0.04] bg-gray-50/50 dark:bg-[#16161a]">
+        <div className="p-4 pt-3 border-t border-gray-100 dark:border-white/[0.04] bg-gray-50/80 dark:bg-[#16161a] sticky bottom-0 backdrop-blur-sm">
           <button
             onClick={onClearFilters}
-            className="w-full text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white py-2.5 rounded-xl border border-gray-200 dark:border-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+            className="w-full text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white py-2.5 rounded-xl border border-gray-200 dark:border-white/[0.06] hover:bg-gray-100 dark:hover:bg-white/5 hover:border-gray-300 dark:hover:border-white/10 transition-all duration-200"
           >
             {t('clearAllFilters')}
           </button>
@@ -328,24 +328,24 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       {/* MOBILE SIDEBAR */}
       <>
         <div
-          className={`fixed inset-0 bg-black/50 backdrop-blur-md z-[105] lg:hidden transition-all duration-300 will-change-[opacity] ${
+          className={`fixed inset-0 bg-black/40 backdrop-blur-sm z-[105] lg:hidden transition-all duration-300 will-change-[opacity] ${
             isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
           }`}
           onClick={onClose}
         />
         <aside
-          className={`fixed top-0 right-0 h-full w-[85vw] max-w-[340px] bg-white dark:bg-[#16161a] shadow-2xl z-[105] flex flex-col lg:hidden border-l border-gray-100 dark:border-white/[0.04] will-change-[transform] transition-[transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`fixed top-0 right-0 h-full w-[85vw] max-w-[340px] bg-white dark:bg-[#16161a] shadow-2xl z-[105] flex flex-col lg:hidden border-l border-gray-200/70 dark:border-white/[0.06] will-change-[transform] transition-[transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             isOpen ? "translate-x-0" : "translate-x-full"
           }`}
           style={{ pointerEvents: isOpen ? "auto" : "none" }}
         >
           <div className="p-4 pb-3 border-b border-gray-100 dark:border-white/[0.04] flex items-center justify-between shrink-0">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-500/10 flex items-center justify-center">
-                <Icon name="Sliders" size={14} className="text-purple-500 dark:text-purple-400" />
-              </div>
-              {t('filters')}
-            </h2>
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-sm shadow-purple-200 dark:shadow-purple-900/20">
+              <Icon name="Sliders" size={14} className="text-white" />
+            </div>
+            {t('filters')}
+          </h2>
             <button
               onClick={onClose}
               className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -355,7 +355,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-4">
             <SidebarContent
               filterData={filterData}
               filters={filters}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { FC, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { useInView } from "react-intersection-observer";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
@@ -123,6 +124,7 @@ const FeatureItem: FC<{
 // ================================
 
 const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => {
+  const t = useTranslations();
   const { ref: sectionRef, inView } = useInView({
     triggerOnce: true,
     threshold: 0.1,
@@ -175,7 +177,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
                 >
                   <ProgressiveImage
                     media={main_image}
-                    alt="Platform Screenshot"
+                    alt={t('common.platformScreenshot')}
                     className="w-full h-full object-cover"
                     activate={inView}
                   />
@@ -206,7 +208,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
                     text-indigo-600 dark:text-indigo-400
                     text-xs sm:text-sm font-medium"
                   >
-                    Capabilities
+                    {t('common.capabilities')}
                   </span>
                 </div>
 

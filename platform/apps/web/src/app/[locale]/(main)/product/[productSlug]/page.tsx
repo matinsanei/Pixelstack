@@ -37,6 +37,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { productSlug } = await params;
   const product = await fetchProductBySlug(productSlug, 'default-channel');
+  const siteUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
 
   if (!product) {
     return {
@@ -48,6 +49,9 @@ export async function generateMetadata({
   return {
     title: product.name,
     description: product.seoDescription || product.description || product.name,
+    alternates: {
+      canonical: `${siteUrl}/product/${productSlug}`,
+    },
     openGraph: {
       title: product.name,
       description: product.seoDescription || product.description || '',

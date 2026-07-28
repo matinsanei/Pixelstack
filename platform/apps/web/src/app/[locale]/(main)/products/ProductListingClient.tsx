@@ -5,7 +5,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue } from '@/shared/types/filters';
+import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap } from '@/shared/types/filters';
 import api from '@/services/api';
 
 import FilterSidebar from './components/FilterSidebar';
@@ -110,7 +110,8 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       if (newFilters.features?.length) filter.features = newFilters.features.map(item => item.id);
       if (newSearchQuery) filter.search = newSearchQuery;
 
-      const sortBy = { field: newSort === 'newest' ? 'CREATED_AT' : newSort || 'CREATED_AT', direction: 'DESC' };
+      const sortMapping = sortMap[newSort] || sortMap.relevance;
+      const sortBy = { field: sortMapping.field, direction: sortMapping.direction };
       const afterCursor = append ? endCursorRef.current : null;
       const body = { first: 20, after: afterCursor, sortBy, filter };
 
@@ -159,7 +160,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       materials: searchParams.getAll('materials').map(id => ({ id, name: `Material ${id}` } as FilterItem)),
       features: searchParams.getAll('features').map(id => ({ id, name: `Feature ${id}` } as FilterItem)),
     };
-    const newSort = (searchParams.get('sort') as SortValue) || 'newest';
+    const newSort = (searchParams.get('sort') as SortValue) || 'relevance';
     const newSearchQuery = searchParams.get('search') || '';
     const newViewMode = (searchParams.get('view') === 'list' ? 'list' : 'grid') as 'grid' | 'list';
 
@@ -273,14 +274,16 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[288px_1fr] lg:gap-6 items-start">
-        <FilterSidebar
-          isOpen={isSidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          onClearFilters={handleClearFilters}
-          onPriceRangeChange={handlePriceRangeChange}
-        />
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <FilterSidebar
+            isOpen={isSidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            filters={filters}
+            onFilterChange={handleFilterChange}
+            onClearFilters={handleClearFilters}
+            onPriceRangeChange={handlePriceRangeChange}
+          />
+        </div>
 
         <div className="relative min-w-0">
           {/* Loading Overlay */}
@@ -297,75 +300,52 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
 {/* Toolbar */}
 <div className="relative z-30 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
-  
-  {/* ========== LEFT SIDE ========== */}
-  <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0 min-w-0">
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => setSidebarOpen(true)}
-      iconName="Filter"
-      iconPosition="right"
-      className="lg:hidden font-semibold border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 px-2 sm:px-3.5 h-8 sm:h-9 flex-shrink-0"
-      aria-label={t('openFilters')}
+
+  {/* ========== SORT CHIPS ========== */}
+  <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
+
+  {/* ========== FILTER BUTTON — mobile only ========== */}
+  <Button
+    variant="outline"
+    size="sm"
+    onClick={() => setSidebarOpen(true)}
+    iconName="Filter"
+    iconPosition="right"
+    className="lg:hidden font-semibold border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 px-2 sm:px-3.5 h-8 sm:h-9 flex-shrink-0"
+    aria-label={t('openFilters')}
+  >
+    <span className="hidden sm:inline">{t('filters')}</span>
+    {getActiveFiltersCount() > 0 && (
+      <span className="ml-1 sm:ml-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
+        {getActiveFiltersCount()}
+      </span>
+    )}
+  </Button>
+
+  {/* ========== VIEW TOGGLE — desktop only ========== */}
+  <div className="hidden md:flex items-center gap-0.5 bg-gradient-to-r from-purple-50/40 to-gray-50 dark:from-purple-500/[0.04] dark:to-white/[0.02] p-1 rounded-lg ring-1 ring-gray-200/50 dark:ring-white/[0.04]">
+    <button
+      onClick={() => handleViewModeChange('grid')}
+      className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
+        viewMode === 'grid'
+          ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
+          : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
+      }`}
+      title={t('gridView')}
     >
-      <span className="hidden sm:inline">{t('filters')}</span>
-      {getActiveFiltersCount() > 0 && (
-        <span className="ml-1 sm:ml-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
-          {getActiveFiltersCount()}
-        </span>
-      )}
-    </Button>
-
-    <div className="text-[11px] sm:text-sm font-medium text-gray-400 dark:text-gray-500 whitespace-nowrap flex-shrink-0">
-      {isFetching && !products.length ? (
-        <span className="flex items-center gap-1">
-          <Icon name="LoaderCircle" className="animate-spin" size={12} />
-          <span className="sm:hidden">...</span>
-          <span className="hidden sm:inline">{t('loading')}</span>
-        </span>
-      ) : (
-        <span className="flex items-baseline gap-1">
-          <span className="text-gray-900 dark:text-white text-sm sm:text-base font-bold leading-none">
-            {new Intl.NumberFormat('en-US').format(products.length)}
-          </span>
-          <span className="text-[10px] sm:text-sm whitespace-nowrap leading-none">
-            <span className="hidden sm:inline">products found</span>
-            <span className="sm:hidden">items</span>
-          </span>
-        </span>
-      )}
-    </div>
-  </div>
-
-  {/* ========== RIGHT SIDE ========== */}
-  <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
-    <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
-
-    <div className="hidden md:flex items-center gap-0.5 bg-gray-100 dark:bg-white/5 p-1 rounded-lg">
-      <button
-        onClick={() => handleViewModeChange('grid')}
-        className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
-          viewMode === 'grid'
-            ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm'
-            : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-        }`}
-        title={t('gridView')}
-      >
-        <Icon name="Grid3X3" size={16} />
-      </button>
-      <button
-        onClick={() => handleViewModeChange('list')}
-        className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
-          viewMode === 'list'
-            ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm'
-            : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-        }`}
-        title={t('listView')}
-      >
-        <Icon name="List" size={16} />
-      </button>
-    </div>
+      <Icon name="Grid3X3" size={16} />
+    </button>
+    <button
+      onClick={() => handleViewModeChange('list')}
+      className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
+        viewMode === 'list'
+          ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
+          : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
+      }`}
+      title={t('listView')}
+    >
+      <Icon name="List" size={16} />
+    </button>
   </div>
 </div>
 

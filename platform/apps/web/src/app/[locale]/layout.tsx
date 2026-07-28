@@ -25,12 +25,20 @@ export async function generateMetadata({
 }) {
   const { locale } = await params;
   const isFa = locale === "fa";
+  const baseUrl = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
 
   return {
     title: "PixelStack Store",
     description: isFa
       ? "فروش عمده و خرده فروشی محصولات پلاستیکی"
       : "Wholesale and retail of plastic products",
+    alternates: {
+      canonical: `${baseUrl}/${locale}`,
+      languages: {
+        en: `${baseUrl}/en`,
+        fa: `${baseUrl}/fa`,
+      },
+    },
   };
 }
 
@@ -96,12 +104,13 @@ export default async function LocaleLayout({
           }}
         />
         <CacheBuster />
+        <CacheBuster />
         <SplashScreen />
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
             <AuthProvider initialSession={initialSession}>
               <CartProvider>
-                <Toaster position="bottom-right" richColors duration={3000} />
+                <Toaster position={direction === "rtl" ? "bottom-left" : "bottom-right"} richColors duration={3000} />
                 {children}
                 <PerformanceMonitor />
               </CartProvider>

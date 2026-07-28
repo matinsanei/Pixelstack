@@ -94,13 +94,13 @@ const SearchBar: React.FC<SearchBarProps> = memo(
               <Icon
                 name="Search"
                 size={20}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400"
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400"
               />
               <input
                 ref={inputRef}
                 type="text"
                 placeholder="Search PixelStack..."
-                className="w-full h-10 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-lg outline-none pl-4 pr-10 text-base font-semibold focus:border-blue-500 transition-colors"
+                className="w-full h-10 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-lg outline-none ps-4 pe-10 text-base font-semibold focus:border-blue-500 transition-colors"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -108,7 +108,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
               />
             </div>
             {suggestions.length > 0 && (
-              <ul className="absolute right-0 left-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto animate-fade-in">
+              <ul className="absolute inset-x-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto animate-fade-in">
                 {suggestions.map((sugg, idx) => (
                   <li
                     key={sugg.label}
@@ -150,7 +150,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
             className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:shadow-sm transition-colors animate-fade-in"
             aria-label="Search"
           >
-            <Icon name="Search" size={20} className="ml-2" />
+            <Icon name="Search" size={20} className="ms-2" />
             <span className="text-sm font-medium">Search PixelStack...</span>
           </button>
         )}

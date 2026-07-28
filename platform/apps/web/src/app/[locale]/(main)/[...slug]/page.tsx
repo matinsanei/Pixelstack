@@ -4,11 +4,13 @@
 
 import ReactDOM from 'react-dom';
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import DynamicPageClient from "@/modules/cms/renderer/DynamicPageClient";
 import { logger } from "@/lib/logger";
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { fetchLayoutForPreview } from "@/lib/draft-helpers";
+import { getTranslations } from "next-intl/server";
 
 export const revalidate = 120;
 
@@ -51,6 +53,44 @@ async function fetchLayout(slug: string): Promise<any[] | null> {
     logger.error(`Layout fetch failed for slug: ${slug}`, error);
     return null;
   }
+}
+
+// ------------------------------------------------------------------
+// SEO Metadata — fetches page title from CMS
+// ------------------------------------------------------------------
+export async function generateMetadata({ params }: DynamicSlugPageProps): Promise<Metadata> {
+  const { slug: slugArray } = await params;
+  const slug = slugArray.join("/");
+  const t = await getTranslations("common");
+
+  const IS_SERVER = typeof window === "undefined";
+  const API_BASE_URL = IS_SERVER
+    ? process.env.API_BASE_URL || "http://custom-api:3000"
+    : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/layout/${slug}/meta`, {
+      next: { revalidate: 600 },
+    });
+    if (res.ok) {
+      const meta = await res.json();
+      return {
+        title: meta.title,
+        description: t("defaultDescription"),
+        openGraph: {
+          title: meta.title,
+          description: t("defaultDescription"),
+        },
+      };
+    }
+  } catch {
+    // Fallback silently
+  }
+
+  return {
+    title: slug.charAt(0).toUpperCase() + slug.slice(1),
+    description: t("defaultDescription"),
+  };
 }
 
 // ------------------------------------------------------------------

@@ -11,6 +11,25 @@ import { MetadataRoute } from 'next';
 
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 const BASE_URL = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
+const LOCALES = ['en', 'fa'] as const;
+
+function localize(path: string, locale: string): string {
+  return `${BASE_URL}/${locale}${path}`;
+}
+
+function forEachLocale(
+  path: string,
+  priority: number,
+  changeFrequency: string = 'weekly',
+  lastModified: Date = new Date()
+): MetadataRoute.Sitemap {
+  return LOCALES.map((locale) => ({
+    url: localize(path, locale),
+    lastModified,
+    changeFrequency: changeFrequency as 'weekly' | 'daily' | 'monthly',
+    priority,
+  }));
+}
 
 async function getAllProducts() {
   // Skip during build time — API (custom-api) is only available at runtime
@@ -43,46 +62,40 @@ async function getAllProducts() {
   }
 }
 
+async function getAllBlogPosts() {
+  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') return [];
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/blog-posts`, { next: { revalidate: 3600 } });
+    if (!response.ok) return [];
+    const data = await response.json();
+    return data?.data || [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products = await getAllProducts();
+  const blogPosts = await getAllBlogPosts();
   
   // Static pages
   const staticPages: MetadataRoute.Sitemap = [
-    {
-      url: BASE_URL,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1,
-    },
-    {
-      url: `${BASE_URL}/products`,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.9,
-    },
-    {
-      url: `${BASE_URL}/about-us`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.5,
-    },
-    {
-      url: `${BASE_URL}/contact`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.5,
-    },
+    ...forEachLocale('', 1, 'daily'),
+    ...forEachLocale('/products', 0.9, 'daily'),
+    ...forEachLocale('/blog', 0.7, 'daily'),
+    ...forEachLocale('/about-us', 0.5, 'monthly'),
+    ...forEachLocale('/contact', 0.5, 'monthly'),
   ];
   
-  // Product pages
-  const productPages: MetadataRoute.Sitemap = products.map((edge: { 
+  // Product pages — both locales
+  const productPages: MetadataRoute.Sitemap = products.flatMap((edge: { 
     node: { slug: string; updatedAt?: string } 
-  }) => ({
-    url: `${BASE_URL}/product/${edge.node.slug}`,
-    lastModified: new Date(edge.node.updatedAt || Date.now()),
-    changeFrequency: 'weekly' as const,
-    priority: 0.8,
-  }));
+  }) => forEachLocale(`/product/${edge.node.slug}`, 0.8, 'weekly', new Date(edge.node.updatedAt || Date.now())));
+
+  // Blog pages — both locales
+  const blogPages: MetadataRoute.Sitemap = (blogPosts as Array<{ slug: string; updatedAt?: string }>).flatMap((post) =>
+    forEachLocale(`/blog/${post.slug}`, 0.6, 'weekly', new Date(post.updatedAt || Date.now()))
+  );
   
-  return [...staticPages, ...productPages];
+  return [...staticPages, ...productPages, ...blogPages];
 }
