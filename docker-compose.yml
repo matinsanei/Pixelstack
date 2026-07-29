@@ -1742,7 +1742,7 @@ services:
       - HTTP_IP_FILTER_ENABLED=false
 
   createbuckets:
-    image: minio/mc:latest
+    image: amazon/aws-cli:2.22.35
     container_name: pixelstack_minio_setup
     depends_on:
       - minio-lb
@@ -1753,7 +1753,15 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - sleep 10 && mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025} && mc mb mycluster/saleor-media --ignore-existing && mc anonymous set download mycluster/saleor-media && mc mb mycluster/strapi-uploads --ignore-existing && mc anonymous set download mycluster/strapi-uploads
+      - |
+        sleep 10
+        aws s3api create-bucket --bucket saleor-media \
+          --endpoint-url http://minio-lb:9000 \
+          --region us-east-1 2>/dev/null && \
+        aws s3api create-bucket --bucket strapi-uploads \
+          --endpoint-url http://minio-lb:9000 \
+          --region us-east-1 2>/dev/null && \
+        echo "Buckets created successfully" || echo "Buckets may already exist"
     networks:
       - pixelstack-network
     healthcheck:
