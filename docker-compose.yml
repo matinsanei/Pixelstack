@@ -1750,14 +1750,10 @@ services:
       - minio-2
       - minio-3
       - minio-4
-    entrypoint: ["sh", "-c"]
-    command: >
-      sleep 10 &&
-      mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025} &&
-      mc mb mycluster/saleor-media --ignore-existing &&
-      mc anonymous set download mycluster/saleor-media &&
-      mc mb mycluster/strapi-uploads --ignore-existing &&
-      mc anonymous set download mycluster/strapi-uploads
+    entrypoint:
+      - /bin/sh
+      - -c
+      - sleep 10 && mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025} && mc mb mycluster/saleor-media --ignore-existing && mc anonymous set download mycluster/saleor-media && mc mb mycluster/strapi-uploads --ignore-existing && mc anonymous set download mycluster/strapi-uploads
     networks:
       - pixelstack-network
     healthcheck:
