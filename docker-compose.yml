@@ -893,6 +893,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   custom-api:
+    image: ghcr.io/soroosh-assa/pixel-cicd/custom-api:latest
     build:
       context: .
       dockerfile: ./platform/apps/api/Dockerfile
@@ -1017,7 +1018,7 @@ services:
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
   web-frontend:
-    image: pixelstack-web-frontend:latest
+    image: ghcr.io/soroosh-assa/pixel-cicd/web-frontend:latest
     build:
       context: .
       dockerfile: ./platform/apps/web/Dockerfile
@@ -1140,7 +1141,7 @@ services:
       - pixelstack-network
 
   admin-frontend:
-    image: pixelstack-admin-frontend:latest
+    image: ghcr.io/soroosh-assa/pixel-cicd/admin-frontend:latest
     build:
       context: ./platform
       dockerfile: apps/admin-vip/Dockerfile
@@ -1224,7 +1225,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   strapi-enterprise:
-    image: pixelstack-strapi-enterprise:latest
+    image: ghcr.io/soroosh-assa/pixel-cicd/strapi:latest
     container_name: pixelstack_cms
     hostname: strapi
     build:
@@ -1333,7 +1334,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   artemis-api:
-    image: pixelstack-artemis-api:latest
+    image: ghcr.io/soroosh-assa/pixel-cicd/artemis-api:latest
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     build:
@@ -1409,7 +1410,7 @@ services:
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
 
   artemis-frontend:
-    image: pixelstack-artemis-frontend:latest
+    image: ghcr.io/soroosh-assa/pixel-cicd/artemis-frontend:latest
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
     build:
