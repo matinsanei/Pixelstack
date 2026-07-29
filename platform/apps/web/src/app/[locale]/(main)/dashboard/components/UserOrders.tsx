@@ -5,6 +5,7 @@ import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 interface OrderItem {
   productName?: string;
@@ -28,32 +29,32 @@ interface Order {
 
 const statusConfig: Record<string, { label: string; color: string; icon: string }> = {
   pending: {
-    label: "Pending",
+    label: "statusPending",
     color: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300",
     icon: "Clock"
   },
   paid: {
-    label: "Paid",
+    label: "statusPaid",
     color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
     icon: "CheckCircle"
   },
   processing: {
-    label: "Processing",
+    label: "statusProcessing",
     color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
     icon: "RefreshCw"
   },
   shipped: {
-    label: "Shipped",
+    label: "statusShipped",
     color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
     icon: "Truck"
   },
   delivered: {
-    label: "Delivered",
+    label: "statusDelivered",
     color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
     icon: "CheckCircle"
   },
   cancelled: {
-    label: "Cancelled",
+    label: "statusCancelled",
     color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
     icon: "XCircle"
   },
@@ -64,6 +65,7 @@ const API_BASE_URL = typeof window === 'undefined'
   : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');
 
 const UserOrders: React.FC = () => {
+  const t = useTranslations("dashboard.orders");
   const { accessToken } = useAuth();
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -120,7 +122,7 @@ const UserOrders: React.FC = () => {
         setOrders(transformedOrders);
       } catch (err) {
         console.error('Error fetching orders:', err);
-        setError('Failed to load orders');
+        setError(t('loadError'));
       } finally {
         setLoading(false);
       }
@@ -166,10 +168,10 @@ const UserOrders: React.FC = () => {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h3 className="text-xl font-bold text-gray-900 dark:text-white">
-            My Orders
+            {t('myOrders')}
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Your recent orders
+            {t('yourRecentOrders')}
           </p>
         </div>
       </div>
@@ -185,7 +187,7 @@ const UserOrders: React.FC = () => {
           <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
             <Icon name="ShoppingBag" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
           </div>
-          <p className="text-gray-500 dark:text-gray-400">No orders yet</p>
+          <p className="text-gray-500 dark:text-gray-400">{t('noOrdersYet')}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -194,7 +196,7 @@ const UserOrders: React.FC = () => {
             return (
               <div
                 key={order.id}
-                onClick={() => router.push(`/en/dashboard/orders/${order.id}`)}
+                onClick={() => router.push(`/dashboard/orders/${order.id}`)}
                 className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-3 sm:p-4 md:p-5 hover:scale-[1.01] hover:border-purple-300 dark:hover:border-purple-700 cursor-pointer transition-all duration-300 opacity-0 animate-fade-in"
                 style={{ animationDelay: `${idx * 100}ms` }}
               >
@@ -220,7 +222,7 @@ const UserOrders: React.FC = () => {
                         {order.orderNumber}
                       </h4>
                       <span className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-medium flex-shrink-0 ${config?.color || ''}`}>
-                        {config?.label || order.status}
+                        {config ? t(config.label) : order.status}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -232,7 +234,7 @@ const UserOrders: React.FC = () => {
                         <span className="flex-shrink-0">•</span>
                         <span className="flex items-center gap-1 flex-shrink-0">
                           <Icon name="Package" className="w-3 h-3" />
-                          {order.items} {order.items === 1 ? 'item' : 'items'}
+                          {order.items} {order.items === 1 ? t('item') : t('items')}
                         </span>
                       </div>
                       <p className="font-bold text-gray-900 dark:text-white text-sm sm:text-base flex-shrink-0 whitespace-nowrap">{order.total}</p>

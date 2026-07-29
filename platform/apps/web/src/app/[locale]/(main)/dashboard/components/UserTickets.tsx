@@ -35,28 +35,34 @@ const statusColors: Record<string, string> = {
   closed: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 border-gray-200 dark:border-gray-700",
 };
 
-const statusLabels: Record<string, string> = {
-  open: "Open",
-  in_progress: "In Progress",
-  resolved: "Resolved",
-  closed: "Closed",
-};
-
 const priorityColors: Record<string, string> = {
   low: "text-gray-400 dark:text-gray-500",
   medium: "text-amber-500",
   high: "text-red-500",
 };
 
-const priorityLabels: Record<string, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
-
 const API_BASE_URL = typeof window === "undefined"
   ? (process.env.API_BASE_URL || "http://custom-api:3000")
   : (process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud");
+
+const statusLabel = (t: (key: string) => string, status: string) => {
+  switch (status) {
+    case "open": return t("statusOpen");
+    case "in_progress": return t("statusInProgress");
+    case "resolved": return t("statusResolved");
+    case "closed": return t("statusClosed");
+    default: return status;
+  }
+};
+
+const priorityLabel = (t: (key: string) => string, priority: string) => {
+  switch (priority) {
+    case "low": return t("priorityLow");
+    case "medium": return t("priorityMedium");
+    case "high": return t("priorityHigh");
+    default: return priority;
+  }
+};
 
 const UserTickets: React.FC = () => {
   const t = useTranslations("dashboard.tickets");
@@ -105,7 +111,7 @@ const UserTickets: React.FC = () => {
       setTickets(transformed);
     } catch (err) {
       console.error("Error fetching tickets:", err);
-      setError("Failed to load tickets");
+        setError(t('loadError'));
     } finally {
       setLoading(false);
     }
@@ -144,7 +150,7 @@ const UserTickets: React.FC = () => {
           id: c.id,
           ticketId: c.ticketId,
           authorId: c.authorId,
-          authorName: c.authorName?.trim() || (c.authorId === user?._id ? "You" : "Support"),
+          authorName: c.authorName?.trim() || (c.authorId === user?._id ? t('you') : t('support')),
           content: c.content,
           isInternal: c.isInternal || false,
           createdAt: new Date(c.createdAt || Date.now()).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
@@ -172,7 +178,7 @@ const UserTickets: React.FC = () => {
       setTimeout(() => commentsEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
     } catch (err) {
       console.error("Error adding comment:", err);
-      setError("Failed to send message");
+      setError(t('sendError'));
     } finally {
       setSendingComment(false);
     }
@@ -180,7 +186,7 @@ const UserTickets: React.FC = () => {
 
   const handleCreateTicket = async () => {
     if (!newTicket.subject.trim() || !newTicket.description.trim()) {
-      setError("Please fill in all fields");
+      setError(t('fillFields'));
       return;
     }
     setCreating(true);
@@ -200,7 +206,7 @@ const UserTickets: React.FC = () => {
       await fetchTickets();
     } catch (err) {
       console.error("Error creating ticket:", err);
-      setError(err instanceof Error ? err.message : "Failed to create ticket");
+      setError(err instanceof Error ? err.message : t('failedCreate'));
     } finally {
       setCreating(false);
     }
@@ -271,11 +277,11 @@ const UserTickets: React.FC = () => {
             <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate">{selectedTicket.subject}</h3>
             <div className="flex items-center gap-1.5 sm:gap-2 mt-1 flex-wrap">
               <span className={`px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-medium border ${statusColors[selectedTicket.status]}`}>
-                {statusLabels[selectedTicket.status]}
+                {statusLabel(t, selectedTicket.status)}
               </span>
               <span className={`flex items-center gap-1 text-[10px] sm:text-xs ${priorityColors[selectedTicket.priority]}`}>
                 <Icon name="AlertCircle" className="w-3 h-3" />
-                {priorityLabels[selectedTicket.priority]}
+                {priorityLabel(t, selectedTicket.priority)}
               </span>
               <span className="text-[10px] sm:text-xs text-gray-400 dark:text-gray-500">•</span>
               <span className="text-[10px] sm:text-xs text-gray-400 dark:text-gray-500">{selectedTicket.createdAt}</span>
@@ -292,7 +298,7 @@ const UserTickets: React.FC = () => {
 
         {/* Comments */}
         <div className="px-4 sm:px-6 py-3 sm:py-4">
-          <h4 className="text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 mb-3 sm:mb-4 uppercase tracking-wider">Messages</h4>
+          <h4 className="text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 mb-3 sm:mb-4 uppercase tracking-wider">{t('messages')}</h4>
 
           {commentsLoading ? (
             <div className="space-y-4">
@@ -311,7 +317,7 @@ const UserTickets: React.FC = () => {
               <div className="w-12 h-12 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-3">
                 <Icon name="MessageCircle" className="w-6 h-6 text-gray-400 dark:text-gray-500" />
               </div>
-              <p className="text-sm text-gray-400 dark:text-gray-500">No messages yet. Start the conversation below.</p>
+              <p className="text-sm text-gray-400 dark:text-gray-500">{t('noMessages')}</p>
             </div>
           ) : (
             <div className="space-y-4 max-h-96 overflow-y-auto pr-1 mb-4">
@@ -369,7 +375,7 @@ const UserTickets: React.FC = () => {
               ) : (
                 <Icon name="Send" className="w-4 h-4" />
               )}
-              Send
+              {t('send')}
             </button>
           </div>
         </div>
@@ -461,11 +467,11 @@ const UserTickets: React.FC = () => {
       {/* Filter Tabs */}
       <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
         {[
-          { id: "all", label: "All" },
-          { id: "open", label: "Open" },
-          { id: "in_progress", label: "In Progress" },
-          { id: "resolved", label: "Resolved" },
-          { id: "closed", label: "Closed" },
+          { id: "all", label: t('all') },
+          { id: "open", label: t('statusOpen') },
+          { id: "in_progress", label: t('statusInProgress') },
+          { id: "resolved", label: t('statusResolved') },
+          { id: "closed", label: t('statusClosed') },
         ].map((item) => (
           <button
             key={item.id}
@@ -488,7 +494,7 @@ const UserTickets: React.FC = () => {
             <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
               <Icon name="Inbox" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
             </div>
-            <p className="text-gray-500 dark:text-gray-400">No tickets found</p>
+            <p className="text-gray-500 dark:text-gray-400">{t('noTickets')}</p>
           </div>
         ) : (
           filteredTickets.map((ticket) => (
@@ -505,7 +511,7 @@ const UserTickets: React.FC = () => {
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <h4 className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base truncate">{ticket.subject}</h4>
                     <span className={`px-2 sm:px-3 py-0.5 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-medium border flex-shrink-0 ${statusColors[ticket.status]}`}>
-                      {statusLabels[ticket.status]}
+                      {statusLabel(t, ticket.status)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-[11px] sm:text-xs text-gray-500 dark:text-gray-400">

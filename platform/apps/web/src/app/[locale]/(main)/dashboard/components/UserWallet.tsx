@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
+import { useTranslations } from "next-intl";
 
 interface Transaction {
   id: string;
@@ -18,6 +19,7 @@ const API_BASE_URL = typeof window === 'undefined'
   : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');
 
 const UserWallet: React.FC = () => {
+  const t = useTranslations("dashboard.wallet");
   const { accessToken } = useAuth();
   const [balance, setBalance] = useState("$0.00");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -73,7 +75,7 @@ const UserWallet: React.FC = () => {
         setTransactions(transformedTransactions);
       } catch (err) {
         console.error('Error fetching wallet data:', err);
-        setError('Failed to load wallet data');
+        setError(t('loadError'));
       } finally {
         setLoading(false);
       }
@@ -137,7 +139,7 @@ const UserWallet: React.FC = () => {
       <div className="bg-gradient-to-br from-purple-600 to-purple-500 rounded-2xl p-6 mb-6 text-white shadow-lg shadow-purple-500/30">
         <div className="flex justify-between items-start mb-4">
           <div>
-            <p className="text-sm opacity-90 mb-1">Wallet Balance</p>
+            <p className="text-sm opacity-90 mb-1">{t('balance')}</p>
             <h2 className="text-3xl font-bold">{balance}</h2>
           </div>
           <div className="p-3 bg-white/20 rounded-xl backdrop-blur-sm">
@@ -147,11 +149,11 @@ const UserWallet: React.FC = () => {
         <div className="flex gap-3">
           <button className="flex-1 bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-xl py-2.5 px-4 text-sm font-medium transition-all flex items-center justify-center gap-2">
             <Icon name="Plus" className="w-4 h-4" />
-            Add Funds
+            {t('addFunds')}
           </button>
           <button className="flex-1 bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-xl py-2.5 px-4 text-sm font-medium transition-all flex items-center justify-center gap-2">
             <Icon name="ArrowDownToLine" className="w-4 h-4" />
-            Withdraw
+            {t('withdraw')}
           </button>
         </div>
       </div>
@@ -159,7 +161,7 @@ const UserWallet: React.FC = () => {
       {/* Transactions */}
       <div>
         <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
-          Recent Transactions
+          {t('recentTransactions')}
         </h3>
         
         {transactions.length === 0 ? (
@@ -167,7 +169,7 @@ const UserWallet: React.FC = () => {
             <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
               <Icon name="Wallet" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
             </div>
-            <p className="text-gray-500 dark:text-gray-400 text-sm">No transactions yet</p>
+            <p className="text-gray-500 dark:text-gray-400 text-sm">{t('noTransactions')}</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -212,8 +214,8 @@ const UserWallet: React.FC = () => {
                       {txn.type === "credit" ? "+" : "-"} {txn.amount}
                     </p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {txn.status === "completed" ? "Completed" : 
-                       txn.status === "pending" ? "Pending" : "Failed"}
+                      {txn.status === "completed" ? t('statusCompleted') : 
+                       txn.status === "pending" ? t('statusPending') : t('statusFailed')}
                     </p>
                   </div>
                 </div>

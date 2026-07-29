@@ -91,7 +91,7 @@ const ContactAuth: React.FC<ContactAuthProps> = ({ data, onUpdate }) => {
       {/* Security */}
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 transition-colors duration-300">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-          Security
+          {t('security')}
         </h3>
 
         <div className="flex flex-col sm:flex-row gap-3">
@@ -99,14 +99,14 @@ const ContactAuth: React.FC<ContactAuthProps> = ({ data, onUpdate }) => {
             className="flex items-center gap-2 px-4 py-2.5 bg-purple-100 dark:bg-purple-900/20 hover:bg-purple-200 dark:hover:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-xl text-sm font-medium transition-colors border border-purple-200 dark:border-purple-900/30"
           >
             <Icon name="Lock" className="w-4 h-4" />
-            Change Password
+            {t('changePassword')}
           </button>
 
           <button
             className="flex items-center gap-2 px-4 py-2.5 bg-purple-100 dark:bg-purple-900/20 hover:bg-purple-200 dark:hover:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-xl text-sm font-medium transition-colors border border-purple-200 dark:border-purple-900/30"
           >
             <Icon name="Shield" className="w-4 h-4" />
-            Enable Two-Factor Authentication
+            {t('enable2fa')}
           </button>
         </div>
       </div>

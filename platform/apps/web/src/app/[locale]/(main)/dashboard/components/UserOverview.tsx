@@ -70,7 +70,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
               {displayName}
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 truncate mt-0.5">
-              {profile?.role || user?.roles?.[0] || "User"}
+              {profile?.role || user?.roles?.[0] || t("roleUser")}
             </p>
             <div className="flex items-center gap-1.5 mt-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 rounded-full text-xs font-medium">

@@ -175,14 +175,14 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
             onClick={() => setShowDevicesModal(!showDevicesModal)}
           >
             <Icon name="Monitor" className="w-4 h-4" />
-            {showDevicesModal ? "Hide Devices" : "Manage Active Devices"}
+            {showDevicesModal ? t('hideDevices') : t('manageDevices')}
           </button>
           <button 
             className="flex items-center gap-2 px-4 py-2 bg-purple-100 dark:bg-purple-900/20 hover:bg-purple-200 dark:hover:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-xl text-sm font-medium transition-colors border border-purple-200 dark:border-purple-900/30"
             onClick={() => setShowPermissionsModal(!showPermissionsModal)}
           >
             <Icon name="Shield" className="w-4 h-4" />
-            {showPermissionsModal ? "Hide Permissions" : "View Permissions"}
+            {showPermissionsModal ? t('hidePermissions') : t('viewPermissions')}
           </button>
         </div>
       </div>
@@ -190,10 +190,10 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
       {/* Manage Devices Section - Inline */}
       {showDevicesModal && (
         <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Active Devices</h3>
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">{t('activeDevices')}</h3>
           
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-            You have {sessions.length} active session(s). You can revoke access from any device.
+            {t('activeSessions', { count: sessions.length })}
           </p>
 
           <div className="space-y-3">
@@ -206,19 +206,19 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <span className="font-medium text-gray-900 dark:text-white text-sm">
-                        {session.userAgent?.includes('Mobile') ? 'Mobile Device' : 'Desktop'}
+                        {session.userAgent?.includes('Mobile') ? t('mobileDevice') : t('desktop')}
                       </span>
                       {session.isCurrent && (
                         <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full text-xs font-medium border border-purple-200 dark:border-purple-900/30">
-                          Current
+                          {t('current')}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">
-                      IP: {session.ipAddress}
+                      {t('ipLabel')} {session.ipAddress}
                     </p>
                     <p className="text-xs text-gray-500 dark:text-gray-500">
-                      Last active: {new Date(session.lastUsedAt).toLocaleString('en-US')}
+                      {t('lastActive')} {new Date(session.lastUsedAt).toLocaleString('en-US')}
                     </p>
                   </div>
                   {!session.isCurrent && session.id != null && (
@@ -249,23 +249,23 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
       {/* Permissions Section - Inline */}
       {showPermissionsModal && (
         <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Account Permissions</h3>
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">{t('accountPermissions')}</h3>
 
           <div className="space-y-4">
             <div className="flex items-start gap-3 p-3 bg-purple-50 dark:bg-purple-900/20 rounded-xl border border-purple-200 dark:border-purple-900/30">
               <Icon name="CheckCircle" className="w-5 h-5 text-purple-600 dark:text-purple-400 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-medium text-purple-900 dark:text-purple-100 text-sm">Full Account Access</p>
+                <p className="font-medium text-purple-900 dark:text-purple-100 text-sm">{t('fullAccess')}</p>
                 <p className="text-xs text-purple-700 dark:text-purple-300 mt-1">
-                  You have full access to all account features
+                  {t('fullAccessDesc')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-medium text-gray-900 dark:text-white text-sm">Granted Permissions:</h4>
+              <h4 className="font-medium text-gray-900 dark:text-white text-sm">{t('grantedPermissions')}</h4>
               <div className="space-y-2">
-                {['View Orders', 'Manage Addresses', 'Create Tickets', 'Manage Wallet', 'Update Profile'].map((perm) => (
+                {[t('permissionViewOrders'), t('permissionManageAddresses'), t('permissionCreateTickets'), t('permissionManageWallet'), t('permissionUpdateProfile')].map((perm) => (
                   <div 
                     key={perm} 
                     className="flex items-center gap-2 p-2 bg-gray-50 dark:bg-[#2a2a30] rounded-lg"

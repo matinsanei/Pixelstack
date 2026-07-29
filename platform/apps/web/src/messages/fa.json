@@ -531,7 +531,8 @@
       "orders": "سفارشات",
       "tickets": "تیکت‌ها",
       "wallet": "کیف پول",
-      "addresses": "آدرس‌ها"
+      "addresses": "آدرس‌ها",
+      "roleUser": "کاربر"
     },
     "security": {
       "title": "امنیت و فعالیت اخیر",
@@ -549,7 +550,27 @@
       "revokeAllSuccess": "همه نشست‌های دیگر با موفقیت لغو شدند",
       "revokeAllFailed": "خطا در لغو نشست‌ها",
       "revokeConfirm": "آیا مطمئن هستید که می‌خواهید همه نشست‌های دیگر را لغو کنید؟ شما در این دستگاه وارد خواهید ماند.",
-      "searchByIp": "جستجو بر اساس آی‌پی یا دستگاه..."
+      "searchByIp": "جستجو بر اساس آی‌پی یا دستگاه...",
+      "current": "فعلی",
+      "hideDevices": "مخفی کردن دستگاه‌ها",
+      "manageDevices": "مدیریت دستگاه‌های فعال",
+      "hidePermissions": "مخفی کردن مجوزها",
+      "viewPermissions": "مشاهده مجوزها",
+      "activeDevices": "دستگاه‌های فعال",
+      "activeSessions": "شما {count} نشست فعال دارید. می‌توانید دسترسی هر دستگاهی را لغو کنید.",
+      "desktop": "دسکتاپ",
+      "mobileDevice": "دستگاه همراه",
+      "ipLabel": "آی‌پی:",
+      "lastActive": "آخرین فعالیت:",
+      "accountPermissions": "مجوزهای حساب",
+      "fullAccess": "دسترسی کامل به حساب",
+      "fullAccessDesc": "شما به تمام ویژگی‌های حساب دسترسی کامل دارید",
+      "grantedPermissions": "مجوزهای اعطا شده:",
+      "permissionViewOrders": "مشاهده سفارشات",
+      "permissionManageAddresses": "مدیریت آدرس‌ها",
+      "permissionCreateTickets": "ایجاد تیکت",
+      "permissionManageWallet": "مدیریت کیف پول",
+      "permissionUpdateProfile": "بروزرسانی پروفایل"
     },
     "contact": {
       "title": "اطلاعات تماس",
@@ -557,7 +578,10 @@
       "phone": "شماره تلفن",
       "saveEmail": "ذخیره ایمیل",
       "savePhone": "ذخیره تلفن",
-      "errorProfile": "خطا: اطلاعات پروفایل در دسترس نیست"
+      "errorProfile": "خطا: اطلاعات پروفایل در دسترس نیست",
+      "security": "امنیت",
+      "changePassword": "تغییر رمز عبور",
+      "enable2fa": "فعال کردن احراز هویت دو مرحله‌ای"
     },
     "addresses": {
       "title": "آدرس‌ها",
@@ -575,14 +599,43 @@
       "statePlaceholder": "NY",
       "zipLabel": "کد پستی",
       "zipPlaceholder": "10001",
-      "failedCreate": "خطا در ایجاد آدرس"
+      "failedCreate": "خطا در ایجاد آدرس",
+      "manageAddresses": "مدیریت آدرس‌های ذخیره شده شما",
+      "adding": "در حال افزودن...",
+      "addAddress": "افزودن آدرس",
+      "noAddresses": "آدرسی ذخیره نشده",
+      "default": "پیش‌فرض",
+      "postalCode": "کد پستی:",
+      "requiredFields": "لطفاً همه فیلدهای ضروری را پر کنید",
+      "loadError": "خطا در بارگذاری آدرس‌ها"
     },
     "orders": {
       "title": "سفارشات",
-      "noOrders": "هنوز سفارشی ثبت نشده است"
+      "noOrders": "هنوز سفارشی ثبت نشده است",
+      "myOrders": "سفارشات من",
+      "yourRecentOrders": "سفارشات اخیر شما",
+      "noOrdersYet": "هنوز سفارشی ثبت نشده",
+      "loadError": "خطا در بارگذاری سفارشات",
+      "item": "مورد",
+      "items": "مورد",
+      "statusPending": "در انتظار",
+      "statusPaid": "پرداخت شده",
+      "statusProcessing": "در حال پردازش",
+      "statusShipped": "ارسال شده",
+      "statusDelivered": "تحویل شده",
+      "statusCancelled": "لغو شده"
     },
     "wallet": {
-      "title": "کیف پول"
+      "title": "کیف پول",
+      "balance": "موجودی کیف پول",
+      "addFunds": "افزودن وجه",
+      "withdraw": "برداشت",
+      "recentTransactions": "تراکنش‌های اخیر",
+      "noTransactions": "هنوز تراکنشی ثبت نشده",
+      "loadError": "خطا در بارگذاری اطلاعات کیف پول",
+      "statusCompleted": "تکمیل شده",
+      "statusPending": "در انتظار",
+      "statusFailed": "ناموفق"
     },
     "tickets": {
       "title": "تیکت‌ها",
@@ -599,7 +652,21 @@
       "priorityHigh": "اولویت زیاد",
       "description": "توضیحات",
       "typeMessage": "پیام خود را بنویسید...",
-      "searchByIp": "جستجو بر اساس آی‌پی یا دستگاه..."
+      "searchByIp": "جستجو بر اساس آی‌پی یا دستگاه...",
+      "all": "همه",
+      "statusOpen": "باز",
+      "statusInProgress": "در حال انجام",
+      "statusResolved": "حل شده",
+      "statusClosed": "بسته شده",
+      "messages": "پیام‌ها",
+      "noMessages": "هنوز پیامی وجود ندارد. گفتگو را شروع کنید.",
+      "send": "ارسال",
+      "noTickets": "تیکتی یافت نشد",
+      "loadError": "خطا در بارگذاری تیکت‌ها",
+      "fillFields": "لطفاً همه فیلدها را پر کنید",
+      "sendError": "خطا در ارسال پیام",
+      "you": "شما",
+      "support": "پشتیبانی"
     },
     "dataManagement": {
       "title": "مدیریت داده‌ها",
@@ -620,7 +687,8 @@
       "deleteSuccess": "حساب با موفقیت حذف شد",
       "deleteFailed": "خطا در حذف حساب",
       "deleting": "در حال حذف...",
-      "deletePlaceholder": "DELETE"
+      "deletePlaceholder": "DELETE",
+      "cancel": "لغو"
     },
     "settings": {
       "title": "تنظیمات"

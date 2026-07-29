@@ -531,7 +531,8 @@
       "orders": "Orders",
       "tickets": "Tickets",
       "wallet": "Wallet",
-      "addresses": "Addresses"
+      "addresses": "Addresses",
+      "roleUser": "User"
     },
     "security": {
       "title": "Security & Recent Activity",
@@ -549,7 +550,27 @@
       "revokeAllSuccess": "All other sessions revoked successfully",
       "revokeAllFailed": "Failed to revoke sessions",
       "revokeConfirm": "Are you sure you want to revoke all other sessions? You will remain logged in on this device.",
-      "searchByIp": "Search by IP or device..."
+      "searchByIp": "Search by IP or device...",
+      "current": "Current",
+      "hideDevices": "Hide Devices",
+      "manageDevices": "Manage Active Devices",
+      "hidePermissions": "Hide Permissions",
+      "viewPermissions": "View Permissions",
+      "activeDevices": "Active Devices",
+      "activeSessions": "You have {count} active session(s). You can revoke access from any device.",
+      "desktop": "Desktop",
+      "mobileDevice": "Mobile Device",
+      "ipLabel": "IP:",
+      "lastActive": "Last active:",
+      "accountPermissions": "Account Permissions",
+      "fullAccess": "Full Account Access",
+      "fullAccessDesc": "You have full access to all account features",
+      "grantedPermissions": "Granted Permissions:",
+      "permissionViewOrders": "View Orders",
+      "permissionManageAddresses": "Manage Addresses",
+      "permissionCreateTickets": "Create Tickets",
+      "permissionManageWallet": "Manage Wallet",
+      "permissionUpdateProfile": "Update Profile"
     },
     "contact": {
       "title": "Contact Information",
@@ -557,7 +578,10 @@
       "phone": "Phone Number",
       "saveEmail": "Save Email",
       "savePhone": "Save Phone",
-      "errorProfile": "Error: Profile information is not available"
+      "errorProfile": "Error: Profile information is not available",
+      "security": "Security",
+      "changePassword": "Change Password",
+      "enable2fa": "Enable Two-Factor Authentication"
     },
     "addresses": {
       "title": "Addresses",
@@ -575,14 +599,43 @@
       "statePlaceholder": "NY",
       "zipLabel": "ZIP Code",
       "zipPlaceholder": "10001",
-      "failedCreate": "Failed to create address"
+      "failedCreate": "Failed to create address",
+      "manageAddresses": "Manage your saved addresses",
+      "adding": "Adding...",
+      "addAddress": "Add Address",
+      "noAddresses": "No addresses saved",
+      "default": "Default",
+      "postalCode": "Postal Code:",
+      "requiredFields": "Please fill in all required fields",
+      "loadError": "Failed to load addresses"
     },
     "orders": {
       "title": "Orders",
-      "noOrders": "No orders placed yet"
+      "noOrders": "No orders placed yet",
+      "myOrders": "My Orders",
+      "yourRecentOrders": "Your recent orders",
+      "noOrdersYet": "No orders yet",
+      "loadError": "Failed to load orders",
+      "item": "item",
+      "items": "items",
+      "statusPending": "Pending",
+      "statusPaid": "Paid",
+      "statusProcessing": "Processing",
+      "statusShipped": "Shipped",
+      "statusDelivered": "Delivered",
+      "statusCancelled": "Cancelled"
     },
     "wallet": {
-      "title": "Wallet"
+      "title": "Wallet",
+      "balance": "Wallet Balance",
+      "addFunds": "Add Funds",
+      "withdraw": "Withdraw",
+      "recentTransactions": "Recent Transactions",
+      "noTransactions": "No transactions yet",
+      "loadError": "Failed to load wallet data",
+      "statusCompleted": "Completed",
+      "statusPending": "Pending",
+      "statusFailed": "Failed"
     },
     "tickets": {
       "title": "Tickets",
@@ -599,7 +652,21 @@
       "priorityHigh": "High Priority",
       "description": "Description",
       "typeMessage": "Type your message...",
-      "searchByIp": "Search by IP or device..."
+      "searchByIp": "Search by IP or device...",
+      "all": "All",
+      "statusOpen": "Open",
+      "statusInProgress": "In Progress",
+      "statusResolved": "Resolved",
+      "statusClosed": "Closed",
+      "messages": "Messages",
+      "noMessages": "No messages yet. Start the conversation below.",
+      "send": "Send",
+      "noTickets": "No tickets found",
+      "loadError": "Failed to load tickets",
+      "fillFields": "Please fill in all fields",
+      "sendError": "Failed to send message",
+      "you": "You",
+      "support": "Support"
     },
     "dataManagement": {
       "title": "Data Management",
@@ -620,7 +687,8 @@
       "deleteSuccess": "Account deleted successfully",
       "deleteFailed": "Failed to delete account",
       "deleting": "Deleting...",
-      "deletePlaceholder": "DELETE"
+      "deletePlaceholder": "DELETE",
+      "cancel": "Cancel"
     },
     "settings": {
       "title": "Settings"

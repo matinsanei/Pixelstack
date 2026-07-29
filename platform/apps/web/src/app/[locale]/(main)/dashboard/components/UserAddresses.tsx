@@ -76,7 +76,7 @@ const UserAddresses: React.FC = () => {
       setAddresses(transformedAddresses);
     } catch (err) {
       console.error('Error fetching addresses:', err);
-      setError('Failed to load addresses');
+      setError(t('loadError'));
     } finally {
       setLoading(false);
     }
@@ -84,7 +84,7 @@ const UserAddresses: React.FC = () => {
 
   const handleCreateAddress = async () => {
     if (!newAddress.title.trim() || !newAddress.streetAddress1.trim() || !newAddress.city.trim() || !newAddress.postalCode.trim()) {
-      setError('Please fill in all required fields');
+      setError(t('requiredFields'));
       return;
     }
 
@@ -166,7 +166,7 @@ const UserAddresses: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
           <h3 className="text-xl font-bold text-gray-900 dark:text-white">{t('title')}</h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your saved addresses</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('manageAddresses')}</p>
         </div>
         <button
           onClick={() => setShowCreateModal(!showCreateModal)}
@@ -273,7 +273,7 @@ const UserAddresses: React.FC = () => {
                 disabled={creating}
                 className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-purple-500/30"
               >
-                {creating ? 'Adding...' : 'Add Address'}
+                {creating ? t('adding') : t('addAddress')}
               </button>
               <button
                 onClick={() => {
@@ -282,7 +282,7 @@ const UserAddresses: React.FC = () => {
                 }}
                 className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
               >
-                Cancel
+                {t('cancel')}
               </button>
             </div>
           </div>
@@ -294,7 +294,7 @@ const UserAddresses: React.FC = () => {
           <div className="w-16 h-16 mx-auto bg-gray-100 dark:bg-[#2a2a30] rounded-2xl flex items-center justify-center mb-4">
             <Icon name="MapPin" className="w-8 h-8 text-gray-400 dark:text-gray-500" />
           </div>
-          <p className="text-gray-500 dark:text-gray-400">No addresses saved</p>
+          <p className="text-gray-500 dark:text-gray-400">{t('noAddresses')}</p>
         </div>
       ) : (
         <div className="grid gap-4">
@@ -314,12 +314,12 @@ const UserAddresses: React.FC = () => {
                       {address.title}
                       {address.isDefault && (
                         <span className="text-xs px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full border border-purple-200 dark:border-purple-900/30">
-                          Default
+                          {t('default')}
                         </span>
                       )}
                     </h4>
                     <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 break-words">{address.fullAddress}</p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Postal Code: {address.postalCode}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('postalCode')} {address.postalCode}</p>
                   </div>
                 </div>
                 <div className="flex gap-2 sm:shrink-0">
