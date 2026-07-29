@@ -1966,10 +1966,9 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${VARNISH_CPU_LIMIT:-8.0}"
-          memory: ${VARNISH_MEM_LIMIT:-12G}
+          cpus: "${VARNISH_CPU_LIMIT:-2.0}"
         reservations:
-          cpus: "${VARNISH_CPU_RESERVE:-4.0}"
+          cpus: "${VARNISH_CPU_RESERVE:-0.5}"
           memory: ${VARNISH_MEM_RESERVE:-10G}
     ulimits:
       nofile:
