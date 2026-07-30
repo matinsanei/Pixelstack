@@ -34,7 +34,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 COPY platform/apps/api ./apps/api
 COPY platform/apps/api/drizzle.config.ts ./apps/api/drizzle.config.ts
 
-RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continuing..."
+RUN pnpm --filter api build
 
 # ===== STAGE 2: Runner =====
 FROM node:20-alpine AS runner
