@@ -13,6 +13,9 @@ docker-compose.prod.yml
 # Environment files (allowing for private repository)
 # .env
 # .env.local
+
+# Per-machine resource limits — each server generates its own
+.env.resources
 # .env.development
 # .env.test
 # .env.production
