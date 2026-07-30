@@ -22,44 +22,66 @@ const transformFromView = (row) => ({
 
 export const fetchRelatedProducts = async (productId) => {
   const numericId = fromGlobalId(productId);
-  if (!numericId) {
-    logger.warn(`Invalid Saleor ID: ${productId}`);
-    return [];
-  }
+  if (!numericId) return [];
 
   const target = await saleorDb.execute(sql`
     SELECT category_slug, min_price, max_price, dynamic_attributes
     FROM products_search_view WHERE id = ${numericId}
   `);
   const t = target.rows[0];
-  if (!t) {
-    logger.warn(`Product ${numericId} not found in search view`);
-    return [];
-  }
+  if (!t) return [];
 
   const attrs = JSON.stringify(t.dynamic_attributes || {});
 
-  const result = await saleorDb.execute(sql`
+  // Try category-filtered first; fall back to cross-category similarity
+  let result;
+  if (t.category_slug) {
+    result = await saleorDb.execute(sql`
+      SELECT p.*,
+        (
+          COALESCE((
+            SELECT COUNT(*) FROM jsonb_each(${attrs}::jsonb) ta
+            WHERE p.dynamic_attributes @> jsonb_build_object(ta.key, ta.value)
+          ), 0) * 6
+          +
+          GREATEST(0, 40 - ABS(p.min_price - ${t.min_price || 0}) * 100.0 /
+            NULLIF(GREATEST(${t.max_price || 0} - ${t.min_price || 0} + 1, 1), 0))
+          +
+          RANDOM() * 15
+        ) AS relevance_score
+      FROM products_search_view p
+      WHERE p.category_slug = ${t.category_slug} AND p.id != ${numericId}
+      ORDER BY relevance_score DESC
+      LIMIT 10
+    `);
+
+    if (result.rows.length >= 4) {
+      logger.info(`[Recommendations] Related: ${result.rows.length} in category ${t.category_slug}`);
+      return result.rows.map(transformFromView);
+    }
+  }
+
+  // Fallback: cross-category by attribute and price similarity
+  result = await saleorDb.execute(sql`
     SELECT p.*,
       (
         COALESCE((
           SELECT COUNT(*) FROM jsonb_each(${attrs}::jsonb) ta
           WHERE p.dynamic_attributes @> jsonb_build_object(ta.key, ta.value)
-        ), 0) * 6
+        ), 0) * 8
         +
-        GREATEST(0, 40 - ABS(p.min_price - ${t.min_price || 0}) * 100.0 /
+        GREATEST(0, 60 - ABS(p.min_price - ${t.min_price || 0}) * 100.0 /
           NULLIF(GREATEST(${t.max_price || 0} - ${t.min_price || 0} + 1, 1), 0))
         +
-        RANDOM() * 15
+        RANDOM() * 10
       ) AS relevance_score
     FROM products_search_view p
-    WHERE p.category_slug = ${t.category_slug}
-      AND p.id != ${numericId}
+    WHERE p.id != ${numericId}
     ORDER BY relevance_score DESC
     LIMIT 10
   `);
 
-  logger.info(`[Recommendations] Found ${result.rows.length} related products for ${t.category_slug}`);
+  logger.info(`[Recommendations] Related (fallback): ${result.rows.length} products`);
   return result.rows.map(transformFromView);
 };
 
@@ -73,25 +95,30 @@ export const fetchBundleProducts = async (productId) => {
   const t = target.rows[0];
   if (!t) return [];
 
-  const result = await saleorDb.execute(sql`
+  let result;
+  if (t.category_slug) {
+    result = await saleorDb.execute(sql`
+      SELECT *
+      FROM products_search_view
+      WHERE category_slug = ${t.category_slug} AND id != ${numericId}
+      ORDER BY COALESCE(rating, 0) DESC, RANDOM()
+      LIMIT 10
+    `);
+
+    if (result.rows.length >= 4) {
+      logger.info(`[Recommendations] Bundle: ${result.rows.length} in category ${t.category_slug}`);
+      return result.rows.map(transformFromView);
+    }
+  }
+
+  result = await saleorDb.execute(sql`
     SELECT *
     FROM products_search_view
-    WHERE category_slug = ${t.category_slug} AND id != ${numericId}
+    WHERE id != ${numericId}
     ORDER BY COALESCE(rating, 0) DESC, RANDOM()
     LIMIT 10
   `);
 
-  logger.info(`[Recommendations] Bundle: ${result.rows.length} products for ${t.category_slug}`);
-  return result.rows.map(transformFromView);
-};
-
-export const fetchSuggestedProducts = async () => {
-  const result = await saleorDb.execute(sql`
-    SELECT * FROM products_search_view
-    ORDER BY created_at DESC
-    LIMIT 10
-  `);
-
-  logger.info(`[Recommendations] Fetched ${result.rows.length} suggested products.`);
+  logger.info(`[Recommendations] Bundle (fallback): ${result.rows.length} products`);
   return result.rows.map(transformFromView);
 };
