@@ -2,9 +2,9 @@ name: PixelStack CI/CD — Enterprise
 
 on:
   push:
-    branches: [Reddy-Production, main, develop]
+    branches: [main]
   pull_request:
-    branches: [Reddy-Production, main]
+    branches: [main]
   workflow_dispatch:
     inputs:
       push_image:
@@ -149,7 +149,7 @@ jobs:
     name: "3 | Integration Tests"
     runs-on: ubuntu-latest
     needs: build-enterprise
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     services:
       postgres:
@@ -203,7 +203,7 @@ jobs:
     name: "4 | Deploy Production"
     runs-on: ubuntu-latest
     needs: [build-enterprise, integration-tests]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/Reddy-Production'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment:
       name: production
       url: https://pixelstack.cloud
@@ -226,7 +226,7 @@ jobs:
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
-            git pull origin Reddy-Production
+            git pull origin main
             docker compose down --remove-orphans
             docker compose pull
             docker compose build --parallel
