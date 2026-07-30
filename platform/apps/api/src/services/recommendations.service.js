@@ -1,4 +1,3 @@
-// src/services/recommendations.service.js
 import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
@@ -7,11 +6,8 @@ import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
 const MEDIA_BUCKET = 'saleor-media';
 
-/**
- * تبدیل یک ردیف از products_search_view به فرمت پیشنهاد
- */
 const transformFromView = (row) => ({
-  id: toGlobalId('Product', row.id),   // تبدیل به شناسه global برای فرانت‌اند
+  id: toGlobalId('Product', row.id),
   name: row.name,
   slug: row.slug,
   price: parseFloat(row.min_price) || 0,
@@ -21,12 +17,9 @@ const transformFromView = (row) => ({
   isAvailable: row.is_available,
   category: row.category_name || '',
   rating: row.rating || 4.5,
-  reviewCount: 20, // Mock
+  reviewCount: 20,
 });
 
-/**
- * دریافت محصولات مرتبط بر اساس دسته‌بندی (با حذف خود محصول)
- */
 export const fetchRelatedProducts = async (productId) => {
   const numericId = fromGlobalId(productId);
   if (!numericId) {
@@ -34,32 +27,64 @@ export const fetchRelatedProducts = async (productId) => {
     return [];
   }
 
-  // ۱. پیدا کردن category_slug از product_details_view
-  const categoryResult = await saleorDb.execute(sql`
-    SELECT category_slug FROM product_details_view WHERE id = ${numericId}
+  const target = await saleorDb.execute(sql`
+    SELECT category_slug, min_price, max_price, dynamic_attributes
+    FROM products_search_view WHERE id = ${numericId}
   `);
-
-  const categorySlug = categoryResult.rows[0]?.category_slug;
-  if (!categorySlug) {
-    logger.warn(`No category found for product ${numericId}`);
+  const t = target.rows[0];
+  if (!t) {
+    logger.warn(`Product ${numericId} not found in search view`);
     return [];
   }
 
-  // ۲. گرفتن ۱۰ محصول دیگر از همان دسته (به‌جز خود محصول)
+  const attrs = JSON.stringify(t.dynamic_attributes || {});
+
   const result = await saleorDb.execute(sql`
-    SELECT * FROM products_search_view
-    WHERE category_slug = ${categorySlug} AND id != ${numericId}
-    ORDER BY created_at DESC
+    SELECT p.*,
+      (
+        COALESCE((
+          SELECT COUNT(*) FROM jsonb_each(${attrs}::jsonb) ta
+          WHERE p.dynamic_attributes @> jsonb_build_object(ta.key, ta.value)
+        ), 0) * 6
+        +
+        GREATEST(0, 40 - ABS(p.min_price - ${t.min_price || 0}) * 100.0 /
+          NULLIF(GREATEST(${t.max_price || 0} - ${t.min_price || 0} + 1, 1), 0))
+        +
+        RANDOM() * 15
+      ) AS relevance_score
+    FROM products_search_view p
+    WHERE p.category_slug = ${t.category_slug}
+      AND p.id != ${numericId}
+    ORDER BY relevance_score DESC
     LIMIT 10
   `);
 
-  logger.info(`[Recommendations] Found ${result.rows.length} related products for category ${categorySlug}`);
+  logger.info(`[Recommendations] Found ${result.rows.length} related products for ${t.category_slug}`);
   return result.rows.map(transformFromView);
 };
 
-/**
- * دریافت ۱۰ محصول جدید (پیشنهاد عمومی)
- */
+export const fetchBundleProducts = async (productId) => {
+  const numericId = fromGlobalId(productId);
+  if (!numericId) return [];
+
+  const target = await saleorDb.execute(sql`
+    SELECT category_slug FROM products_search_view WHERE id = ${numericId}
+  `);
+  const t = target.rows[0];
+  if (!t) return [];
+
+  const result = await saleorDb.execute(sql`
+    SELECT *
+    FROM products_search_view
+    WHERE category_slug = ${t.category_slug} AND id != ${numericId}
+    ORDER BY COALESCE(rating, 0) DESC, RANDOM()
+    LIMIT 10
+  `);
+
+  logger.info(`[Recommendations] Bundle: ${result.rows.length} products for ${t.category_slug}`);
+  return result.rows.map(transformFromView);
+};
+
 export const fetchSuggestedProducts = async () => {
   const result = await saleorDb.execute(sql`
     SELECT * FROM products_search_view

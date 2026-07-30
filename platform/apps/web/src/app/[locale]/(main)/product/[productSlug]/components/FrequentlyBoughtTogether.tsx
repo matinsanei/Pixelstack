@@ -16,7 +16,7 @@ interface FrequentlyBoughtTogetherProps {
 
 const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ productId }) => {
   const t = useTranslations('product');
-  const { products, isLoading: loading } = useProductRecommendations('suggestions', productId);
+  const { products, isLoading: loading } = useProductRecommendations('bundle', productId);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Embla carousel configuration – smooth & responsive
