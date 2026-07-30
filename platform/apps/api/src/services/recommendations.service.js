@@ -122,3 +122,14 @@ export const fetchBundleProducts = async (productId) => {
   logger.info(`[Recommendations] Bundle (fallback): ${result.rows.length} products`);
   return result.rows.map(transformFromView);
 };
+
+export const fetchSuggestedProducts = async () => {
+  const result = await saleorDb.execute(sql`
+    SELECT * FROM products_search_view
+    ORDER BY created_at DESC
+    LIMIT 10
+  `);
+
+  logger.info(`[Recommendations] Suggested: ${result.rows.length} products`);
+  return result.rows.map(transformFromView);
+};
