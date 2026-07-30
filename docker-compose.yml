@@ -1470,13 +1470,16 @@ services:
         export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
         python manage.py migrate
         python manage.py shell -c '
+        import os;
         from django.contrib.auth import get_user_model;
         from django.conf import settings;
         from django.contrib.sites.models import Site;
         User = get_user_model();
         # Create superuser only if none exists
         if not User.objects.filter(is_superuser=True).exists():
-            User.objects.create_superuser("admin@example.com", "${SALEOR_SUPERUSER_PASSWORD:-admin123}");
+            user = User(email="admin@example.com", is_staff=True, is_superuser=True);
+            user.set_password(os.environ.get("SALEOR_SUPERUSER_PASSWORD", "admin123"));
+            user.save();
             print("Superuser created: admin@example.com");
         else:
             print("Superuser already exists, skipping");
