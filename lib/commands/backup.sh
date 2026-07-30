@@ -26,6 +26,8 @@ backup_create() {
   local PG_USER="${POSTGRES_USER:-pixelstack}"
   local PG_PASS="${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}"
   local SALEOR_PASS="${SALEOR_DB_PASSWORD:-strongSaleorPassword123}"
+  local MINIO_USER="${MINIO_ROOT_USER:-pixelstack}"
+  local MINIO_PASS="${MINIO_ROOT_PASSWORD:-pixelstack_minio_2025}"
 
   if ! docker_container_running "$pg_container"; then
     log_error "postgres-primary is not running."
@@ -73,7 +75,7 @@ backup_create() {
   pids+=($!)
 
   (
-    docker exec "$minio_container" mc alias set mycluster http://minio-lb:9000 minioadmin minio_secure_password_2025 >/dev/null 2>&1 \
+    docker exec "$minio_container" mc alias set mycluster http://minio-lb:9000 "$MINIO_USER" "$MINIO_PASS" >/dev/null 2>&1 \
     && docker exec "$minio_container" mc mirror --overwrite mycluster/saleor-media/ /tmp/minio-saleor-media/ >/dev/null 2>&1 \
     && docker cp "$minio_container":/tmp/minio-saleor-media "$target_dir/minio-saleor-media" \
     && docker exec "$minio_container" rm -rf /tmp/minio-saleor-media \
@@ -83,7 +85,7 @@ backup_create() {
   pids+=($!)
 
   (
-    docker exec "$minio_container" mc alias set mycluster http://minio-lb:9000 minioadmin minio_secure_password_2025 >/dev/null 2>&1 \
+    docker exec "$minio_container" mc alias set mycluster http://minio-lb:9000 "$MINIO_USER" "$MINIO_PASS" >/dev/null 2>&1 \
     && docker exec "$minio_container" mc mirror --overwrite mycluster/strapi-uploads/ /tmp/minio-strapi-uploads/ >/dev/null 2>&1 \
     && docker cp "$minio_container":/tmp/minio-strapi-uploads "$target_dir/minio-strapi-uploads" \
     && docker exec "$minio_container" rm -rf /tmp/minio-strapi-uploads \
@@ -123,6 +125,8 @@ backup_restore() {
   fi
 
   local PG_USER="${POSTGRES_USER:-pixelstack}"
+  local MINIO_USER="${MINIO_ROOT_USER:-pixelstack}"
+  local MINIO_PASS="${MINIO_ROOT_PASSWORD:-pixelstack_minio_2025}"
 
   log_warn "This will DROP and recreate all databases from: $target_dir/"
   confirm_action "Are you absolutely sure?" || return 0
@@ -168,7 +172,7 @@ backup_restore() {
   fi
 
   if [ -d "$target_dir/minio-saleor-media" ] || [ -d "$target_dir/minio-strapi-uploads" ]; then
-    docker exec "$minio_container" mc alias set mycluster http://minio-lb:9000 minioadmin minio_secure_password_2025 >/dev/null 2>&1
+    docker exec "$minio_container" mc alias set mycluster http://minio-lb:9000 "$MINIO_USER" "$MINIO_PASS" >/dev/null 2>&1
 
     if [ -d "$target_dir/minio-saleor-media" ]; then
       docker cp "$target_dir/minio-saleor-media" "$minio_container":/tmp/minio-saleor-media

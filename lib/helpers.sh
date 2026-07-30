@@ -70,10 +70,12 @@ require_command() {
 }
 
 load_env() {
+  local _saved_root="${PIXELSTACK_ROOT:-}"
   set -a
   [ -f "$PIXELSTACK_ROOT/.env" ] && source "$PIXELSTACK_ROOT/.env"
   [ -f "$PIXELSTACK_ROOT/.env.resources" ] && source "$PIXELSTACK_ROOT/.env.resources"
   set +a
+  [ -n "$_saved_root" ] && PIXELSTACK_ROOT="$_saved_root"
 }
 
 set_env_value() {
