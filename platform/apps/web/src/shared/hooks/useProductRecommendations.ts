@@ -19,7 +19,7 @@ interface RecommendationsApiResponse {
   // Add other potential fields if your API returns them, e.g., message, count
 }
 
-type RecommendationType = 'related' | 'bundle' | 'suggestions';
+type RecommendationType = 'related' | 'suggestions';
 
 // Custom hook for fetching product recommendations with enhanced features
 export const useProductRecommendations = (type: RecommendationType, productId: string | null = null) => {
@@ -44,8 +44,6 @@ export const useProductRecommendations = (type: RecommendationType, productId: s
     let url: string;
     if (type === 'related' && productId) {
       url = `/api/recommendations/related/${productId}`;
-    } else if (type === 'bundle' && productId) {
-      url = `/api/recommendations/bundle/${productId}`;
     } else {
       url = '/api/recommendations/suggestions';
     }
