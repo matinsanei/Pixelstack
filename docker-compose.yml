@@ -943,7 +943,7 @@ services:
       # ✅ Artemis API URL (docker service name, not localhost)
       - ARTEMIS_API_URL=http://artemis-api:3100
       # ✅ Cache purge — internal URLs for Next.js ISR revalidation and Varnish BAN/PURGE
-      - NEXTJS_INTERNAL_URL=http://web-frontend:3001
+      - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
       - SALEOR_WEBHOOK_SECRET=${SALEOR_WEBHOOK_SECRET:-}
@@ -956,7 +956,15 @@ services:
       - SALEOR_DB_USER=saleor
       - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
       - SALEOR_DB_NAME=saleor
+      # ✅ Backup — shared host directory so CLI and admin panel see the same backups
+      - BACKUP_DIR=${BACKUP_DIR:-/opt/pixelstack/backups}
+      - PG_HOST=postgres-primary
+      - PG_PORT=5432
+      - SALEOR_DB_HOST=saleor-db
+      - SALEOR_DB_PORT=5432
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio-lb:9000}
     volumes:
+      - ${BACKUP_DIR:-/opt/pixelstack/backups}:/opt/pixelstack/backups
       - ./platform/apps/api/src:/app/src:rw
       - ./cms-enterprise/src/components:/app/strapi-components:ro
     networks:

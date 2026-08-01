@@ -97,7 +97,7 @@ router.post('/saleor/product', verifyWebhookSignature, async (req, res) => {
     logger.info('✅ Multi-tier cache cleared');
 
     // 4. Revalidate Next.js ISR pages
-    const NEXTJS_URL = process.env.NEXTJS_INTERNAL_URL || 'http://web-frontend:3001';
+    const NEXTJS_URL = process.env.NEXTJS_INTERNAL_URL || 'http://web-frontend:3000';
     const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET || '';
 
     if (REVALIDATE_SECRET) {

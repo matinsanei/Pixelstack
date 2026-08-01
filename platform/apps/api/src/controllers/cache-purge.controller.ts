@@ -20,7 +20,7 @@ import { multiTierInvalidate } from "../services/multi-tier-cache.service.js";
 import { clearLayoutCache } from "../services/layout.service.js";
 
 const NEXTJS_URL =
-  process.env.NEXTJS_INTERNAL_URL || "http://web-frontend:3001";
+  process.env.NEXTJS_INTERNAL_URL || "http://web-frontend:3000";
 const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET || "";
 const VARNISH_URL = process.env.VARNISH_INTERNAL_URL || "http://varnish:80";
 

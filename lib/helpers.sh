@@ -121,6 +121,17 @@ ensure_resources_file() {
   fi
 }
 
+# Ensure the shared backup directory exists and is writable by the API container
+# (which runs as uid 1001 / gid 1001 / nodejs:nodejs after Dockerfile rebuild).
+# Called before `docker compose up` so a fresh VPS/cloud server works on the first
+# panel backup without manual steps.
+ensure_backup_dir() {
+  local backup_dir="${BACKUP_DIR:-$PIXELSTACK_ROOT/backups}"
+  mkdir -p "$backup_dir"
+  chown -R 1001:1001 "$backup_dir" 2>/dev/null || true
+  chmod 755 "$backup_dir"
+}
+
 compose_file_list() {
   local files=()
   files+=("$PIXELSTACK_ROOT/docker-compose.yml")

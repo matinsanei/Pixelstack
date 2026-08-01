@@ -23,6 +23,9 @@ backup_create() {
   local target_dir="${backup_dir}/${timestamp}"
   mkdir -p "$target_dir"
 
+  # Ensure the backups dir is writable by the API container (uid 1001 / gid 1001)
+  chown -R 1001:1001 "$backup_dir" 2>/dev/null || true
+
   local PG_USER="${POSTGRES_USER:-pixelstack}"
   local PG_PASS="${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}"
   local SALEOR_PASS="${SALEOR_DB_PASSWORD:-strongSaleorPassword123}"

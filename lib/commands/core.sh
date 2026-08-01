@@ -44,6 +44,7 @@ core_up() {
   ensure_docker_running
   ensure_compose_file
   ensure_resources_file
+  ensure_backup_dir
   local build_requested=0
   local requested_services=()
   local argument

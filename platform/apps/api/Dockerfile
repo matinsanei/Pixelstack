@@ -40,7 +40,11 @@ RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continui
 FROM node:20-alpine AS runner
 
 # 🔥 حذف کامل ArvanCloud (استفاده از آینه پیش‌فرض alpine)
-RUN apk add --no-cache curl docker-cli
+# postgresql-client → pg_dump/pg_restore/psql (backup/restore over TCP, no docker socket needed)
+# mc → MinIO Client (bucket mirror backup/restore over TCP)
+RUN apk add --no-cache curl docker-cli bash postgresql-client \
+ && curl -sfL "https://dl.min.io/client/mc/release/linux-amd64/mc" -o /usr/local/bin/mc \
+ && chmod +x /usr/local/bin/mc
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -59,7 +63,9 @@ COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY cms-enterprise/src/components ./strapi-components
 
 RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
-RUN chown -R nodejs:nodejs /app
+# Backup dir — owned by nodejs so the named volume inherits correct permissions (uid 1001 / gid 1001)
+RUN mkdir -p /opt/pixelstack/backups && chown -R 1001:1001 /opt/pixelstack/backups
+RUN chown -R 1001:1001 /app
 USER nodejs
 
 EXPOSE 3000

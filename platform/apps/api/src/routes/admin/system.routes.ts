@@ -1,14 +1,24 @@
 import express from 'express';
-import { exec as execCb } from 'child_process';
+import { exec as execCb, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import multer from 'multer';
 import { logger } from '../../utils/logger.js';
+import { checkDatabaseHealth } from '../../config/drizzle.js';
+import { redisClient } from '../../config/redis-sentinel.js';
 
 const router = express.Router();
 
 const PIXELSTACK_ROOT = process.env.PIXELSTACK_ROOT || '/opt/pixelstack';
-const BACKUP_DIR = path.join(PIXELSTACK_ROOT, 'backups');
-const MAX_BACKUPS = 10;
+const BACKUP_DIR = process.env.BACKUP_DIR || path.join(PIXELSTACK_ROOT, 'backups');
+const MAX_BACKUPS = parseInt(process.env.BACKUP_MAX || '10', 10);
+
+// Direct TCP connection targets (same docker network — no docker socket required)
+const PG_HOST = process.env.PG_HOST || 'postgres-primary';
+const PG_PORT = parseInt(process.env.PG_PORT || '5432', 10);
+const SALEOR_DB_HOST = process.env.SALEOR_DB_HOST || 'saleor-db';
+const SALEOR_DB_PORT = parseInt(process.env.SALEOR_DB_PORT || '5432', 10);
+const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'http://minio-lb:9000';
 
 function sanitizeShellParam(param: string): string {
   if (!/^[a-zA-Z0-9_\-.\/: ]+$/.test(param)) {
@@ -17,12 +27,20 @@ function sanitizeShellParam(param: string): string {
   return param;
 }
 
-function run(cmd: string, opts: { timeout?: number } = {}): Promise<string> {
+function run(cmd: string, opts: { timeout?: number; env?: Record<string, string> } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    execCb(cmd, { timeout: opts.timeout || 30000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) reject(new Error(stderr || err.message));
-      else resolve(stdout.trim());
-    });
+    execCb(
+      cmd,
+      {
+        timeout: opts.timeout || 30000,
+        maxBuffer: 10 * 1024 * 1024,
+        env: opts.env ? { ...process.env, ...opts.env } : process.env,
+      },
+      (err, stdout, stderr) => {
+        if (err) reject(new Error(stderr || err.message));
+        else resolve(stdout.trim());
+      }
+    );
   });
 }
 
@@ -35,13 +53,19 @@ function dockerExec(container: string, cmd: string): Promise<string> {
 // =========================================================================
 
 const SERVICES = [
-  { name: 'postgres-primary', label: 'PostgreSQL', check: () => dockerExec('postgres-primary', 'pg_isready -U pixelstack -d pixelstack_db') },
-  { name: 'redis-master', label: 'Redis', check: () => dockerExec('redis-master', 'redis-cli ping') },
-  { name: 'minio-1', label: 'MinIO', check: () => run('curl -sf http://minio-lb:9000/minio/health/live') },
+  { name: 'postgres-primary', label: 'PostgreSQL', check: async () => {
+    await checkDatabaseHealth();
+    return 'ok';
+  }},
+  { name: 'redis-master', label: 'Redis', check: async () => {
+    const r = await redisClient.ping();
+    return r === 'PONG' ? 'ok' : 'failed';
+  }},
+  { name: 'minio-1', label: 'MinIO', check: () => run('curl -sf http://minio-1:9000/minio/health/live') },
   { name: 'custom-api', label: 'Custom API', check: () => run('curl -sf http://custom-api:3000/health') },
   { name: 'strapi-enterprise', label: 'Strapi CMS', check: () => run('curl -sf http://strapi-enterprise:1337/_health') },
-  { name: 'web-frontend', label: 'Web Frontend', check: () => run('curl -sf http://web-frontend:3001/health') },
-  { name: 'artemis-api', label: 'Artemis API', check: () => run('curl -sf http://artemis-api:3100/api/health') },
+  { name: 'web-frontend', label: 'Web Frontend', check: () => run('curl -sf http://web-frontend:3000/health') },
+  { name: 'artemis-api', label: 'Artemis API', check: () => run('curl -sf http://artemis-api:3100/health') },
   { name: 'traefik', label: 'Traefik', check: () => run('curl -sf http://traefik:8080/ping') },
 ];
 
@@ -112,14 +136,27 @@ router.get('/backups', async (_req, res) => {
       .filter((e) => e.isDirectory())
       .sort((a, b) => b.name.localeCompare(a.name));
 
-    const backups = entries.map((entry) => {
+    const backups: any[] = [];
+    for (const entry of entries) {
       const dir = path.join(BACKUP_DIR, entry.name);
-      const files = fs.readdirSync(dir);
+      let files: string[];
+      try {
+        files = fs.readdirSync(dir);
+      } catch {
+        continue; // unreadable dir (e.g. host-owned, wrong perms) — skip it
+      }
+      const known = files.filter((f) =>
+        f.endsWith('.backup') || f.startsWith('minio-saleor-media') || f.startsWith('minio-strapi-uploads')
+      );
+      if (known.length === 0) continue; // not a backup directory — skip
+
       const stat = fs.statSync(dir);
       let totalSize = 0;
-      files.forEach((f) => { totalSize += fs.statSync(path.join(dir, f)).size; });
+      known.forEach((f) => {
+        try { totalSize += fs.statSync(path.join(dir, f)).size; } catch {}
+      });
 
-      return {
+      backups.push({
         id: entry.name,
         name: entry.name,
         createdAt: stat.mtime.toISOString(),
@@ -132,8 +169,8 @@ router.get('/backups', async (_req, res) => {
           'minio-saleor-media': files.some((f) => f === 'minio-saleor-media' || f.startsWith('minio-saleor-media')),
           'minio-strapi-uploads': files.some((f) => f === 'minio-strapi-uploads' || f.startsWith('minio-strapi-uploads')),
         },
-      };
-    });
+      });
+    }
 
     return res.json(backups);
   } catch (error: any) {
@@ -150,70 +187,25 @@ router.post('/backups', async (_req, res) => {
     const PG_USER = process.env.POSTGRES_USER || 'pixelstack';
     const PG_PASS = process.env.POSTGRES_PASSWORD;
     const SALEOR_PASS = process.env.SALEOR_DB_PASSWORD;
+    const MINIO_ACCESS_KEY = process.env.MINIO_ROOT_USER || 'minioadmin';
+    const MINIO_SECRET_KEY = process.env.MINIO_ROOT_PASSWORD;
 
-    if (!PG_PASS || !SALEOR_PASS) {
-      return res.status(500).json({ error: 'POSTGRES_PASSWORD or SALEOR_DB_PASSWORD not configured' });
+    if (!PG_PASS || !SALEOR_PASS || !MINIO_SECRET_KEY) {
+      return res.status(500).json({ error: 'POSTGRES_PASSWORD, SALEOR_DB_PASSWORD or MINIO_ROOT_PASSWORD not configured' });
     }
-
-    const pgContainer = 'postgres-primary';
-    const saleorContainer = 'saleor-db';
-    const minioContainer = 'minio-1';
 
     const results: Record<string, string> = {};
 
-const MINIO_ACCESS_KEY = process.env.MINIO_ROOT_USER || 'minioadmin';
-const MINIO_SECRET_KEY = process.env.MINIO_ROOT_PASSWORD;
-if (!MINIO_SECRET_KEY) {
-  return res.status(500).json({ error: 'MINIO_ROOT_PASSWORD not configured' });
-}
-const MINIO_ALIAS_CMD = `mc alias set mycluster http://minio-lb:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY}`;
-
-    const backups = [
-      {
-        name: 'pixelstack_db',
-        fn: async () => {
-          await dockerExec(pgContainer, `bash -c "PGPASSWORD=${PG_PASS} pg_dump -U ${PG_USER} -d pixelstack_db --format=custom -f /tmp/backup.sql"`);
-          await run(`docker cp ${pgContainer}:/tmp/backup.sql ${targetDir}/pixelstack_db.backup`);
-          await dockerExec(pgContainer, 'rm -f /tmp/backup.sql');
-        },
-      },
-      {
-        name: 'strapi_core_db',
-        fn: async () => {
-          await dockerExec(pgContainer, `bash -c "PGPASSWORD=${PG_PASS} pg_dump -U ${PG_USER} -d strapi_core_db --format=custom -f /tmp/backup.sql"`);
-          await run(`docker cp ${pgContainer}:/tmp/backup.sql ${targetDir}/strapi_core_db.backup`);
-          await dockerExec(pgContainer, 'rm -f /tmp/backup.sql');
-        },
-      },
-      {
-        name: 'saleor_db',
-        fn: async () => {
-          await dockerExec(saleorContainer, `bash -c "PGPASSWORD=${SALEOR_PASS} pg_dump -U saleor -d saleor --format=custom -f /tmp/backup.sql"`);
-          await run(`docker cp ${saleorContainer}:/tmp/backup.sql ${targetDir}/saleor_db.backup`);
-          await dockerExec(saleorContainer, 'rm -f /tmp/backup.sql');
-        },
-      },
-      {
-        name: 'minio-saleor-media',
-        fn: async () => {
-          await dockerExec(minioContainer, MINIO_ALIAS_CMD);
-          await dockerExec(minioContainer, 'mc mirror --overwrite mycluster/saleor-media/ /tmp/backup-saleor/');
-          await run(`docker cp ${minioContainer}:/tmp/backup-saleor ${targetDir}/minio-saleor-media`);
-          await dockerExec(minioContainer, 'rm -rf /tmp/backup-saleor');
-        },
-      },
-      {
-        name: 'minio-strapi-uploads',
-        fn: async () => {
-          await dockerExec(minioContainer, MINIO_ALIAS_CMD);
-          await dockerExec(minioContainer, 'mc mirror --overwrite mycluster/strapi-uploads/ /tmp/backup-strapi/');
-          await run(`docker cp ${minioContainer}:/tmp/backup-strapi ${targetDir}/minio-strapi-uploads`);
-          await dockerExec(minioContainer, 'rm -rf /tmp/backup-strapi');
-        },
-      },
+    // Parallel backup of all components via direct TCP connections (pg_dump/mc inside this container)
+    const tasks = [
+      { name: 'pixelstack_db', fn: () => pgDump(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'pixelstack_db', path.join(targetDir, 'pixelstack_db.backup')) },
+      { name: 'strapi_core_db', fn: () => pgDump(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'strapi_core_db', path.join(targetDir, 'strapi_core_db.backup')) },
+      { name: 'saleor_db', fn: () => pgDump(SALEOR_DB_HOST, SALEOR_DB_PORT, 'saleor', SALEOR_PASS, 'saleor', path.join(targetDir, 'saleor_db.backup')) },
+      { name: 'minio-saleor-media', fn: () => mcMirror(MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, 'saleor-media', path.join(targetDir, 'minio-saleor-media')) },
+      { name: 'minio-strapi-uploads', fn: () => mcMirror(MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, 'strapi-uploads', path.join(targetDir, 'minio-strapi-uploads')) },
     ];
 
-    await Promise.allSettled(backups.map(async (b) => {
+    await Promise.all(tasks.map(async (b) => {
       try {
         await b.fn();
         results[b.name] = 'success';
@@ -234,6 +226,192 @@ const MINIO_ALIAS_CMD = `mc alias set mycluster http://minio-lb:9000 ${MINIO_ACC
   }
 });
 
+// Upload a tar.gz backup (from the download endpoint or CLI) and import it into BACKUP_DIR.
+// Accepts multipart/form-data with a single "file" field.
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, BACKUP_DIR),
+    filename: (_req, file, cb) => {
+      const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+      cb(null, `upload-${Date.now()}-${safe}`);
+    },
+  }),
+  limits: { fileSize: 50 * 1024 * 1024 * 1024 }, // 50 GB ceiling
+});
+
+router.post('/backups/upload', upload.single('file'), async (req, res) => {
+  const file = (req as any).file;
+  if (!file) {
+    return res.status(400).json({ error: 'No file uploaded — send multipart/form-data with a "file" field' });
+  }
+  if (!file.originalname.endsWith('.tar.gz') && !file.originalname.endsWith('.tgz')) {
+    fs.unlinkSync(file.path);
+    return res.status(400).json({ error: 'Invalid file type — expected a .tar.gz backup archive' });
+  }
+
+  const staging = path.join(BACKUP_DIR, `.staging-${Date.now()}`);
+  fs.mkdirSync(staging, { recursive: true });
+
+  try {
+    // Extract into a staging dir first (prevents partial junk in BACKUP_DIR on corrupt archives)
+    await new Promise<void>((resolve, reject) => {
+      const tar = spawn('tar', ['-xzf', file.path, '-C', staging], { stdio: ['ignore', 'pipe', 'pipe'] });
+      tar.stderr.on('data', (d) => logger.warn('[Backup upload] tar: ' + d.toString()));
+      tar.on('error', reject);
+      tar.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`tar exited with code ${code}`))));
+    });
+
+    // The archive may contain a single top-level dir (download endpoint) or loose files (CLI dir zipped manually).
+    const entries = fs.readdirSync(staging);
+    if (entries.length === 0) {
+      throw new Error('Archive is empty — not a valid backup');
+    }
+
+    let targetDir: string;
+    const firstEntry = entries[0] as string;
+    const onlyOneDir = entries.length === 1 && fs.statSync(path.join(staging, firstEntry)).isDirectory();
+    if (onlyOneDir) {
+      // e.g. pixelstack-backup-2026-08-01T15-47-49.tar.gz → contains <id>/
+      targetDir = path.join(BACKUP_DIR, firstEntry);
+    } else {
+      // Loose files — create a timestamped dir for them
+      targetDir = path.join(BACKUP_DIR, new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    if (fs.existsSync(targetDir)) {
+      fs.rmSync(targetDir, { recursive: true, force: true });
+    }
+    fs.renameSync(onlyOneDir ? path.join(staging, firstEntry) : staging, targetDir);
+
+    const id = path.basename(targetDir);
+    logger.info(`[Admin] Backup uploaded & imported: ${id}`);
+    return res.json({ id, name: id, imported: true, message: `Backup imported as ${id}` });
+  } catch (error: any) {
+    logger.error('[Admin] Backup upload failed:', error.message);
+    fs.rmSync(staging, { recursive: true, force: true });
+    return res.status(500).json({ error: error.message });
+  } finally {
+    try { fs.unlinkSync(file.path); } catch {}
+  }
+});
+
+/**
+ * pg_dump a database over TCP into a custom-format file (no docker socket needed).
+ * Password is passed via PGPASSWORD env var — no shell-quoting issues.
+ */
+async function pgDump(host: string, port: number, user: string, pass: string, db: string, outFile: string): Promise<void> {
+  const args = [
+    'pg_dump',
+    '-h', host,
+    '-p', String(port),
+    '-U', user,
+    '-d', db,
+    '--format=custom',
+    '-f', outFile,
+  ].join(' ');
+  await run(`bash -c "${args}"`, { timeout: 600000, env: { PGPASSWORD: pass } });
+}
+
+/**
+ * Mirror a MinIO bucket into a local directory using AWS SDK for S3.
+ * This is the enterprise-grade solution using official AWS SDK.
+ */
+async function mcMirror(endpoint: string, accessKey: string, secretKey: string, bucket: string, outDir: string): Promise<void> {
+  // Create output directory first
+  fs.mkdirSync(outDir, { recursive: true });
+  
+  try {
+    // Import AWS SDK dynamically
+    const { S3Client, ListObjectsV2Command, GetObjectCommand } = await import('@aws-sdk/client-s3');
+    const { createWriteStream } = await import('fs');
+    const { pipeline } = await import('stream/promises');
+    
+    // Configure S3 client for MinIO
+    const s3Client = new S3Client({
+      endpoint: endpoint,
+      region: 'us-east-1',
+      credentials: {
+        accessKeyId: accessKey,
+        secretAccessKey: secretKey,
+      },
+      forcePathStyle: true, // Required for MinIO
+    });
+    
+    logger.info(`[Backup] Starting AWS SDK backup for bucket: ${bucket}`);
+    
+    // List all objects in the bucket
+    let continuationToken: string | undefined;
+    let totalObjects = 0;
+    let totalSize = 0;
+    
+    do {
+      const listCommand = new ListObjectsV2Command({
+        Bucket: bucket,
+        ContinuationToken: continuationToken,
+        MaxKeys: 1000,
+      });
+      
+      const listResult = await s3Client.send(listCommand);
+      const objects = listResult.Contents || [];
+      
+      // Download each object
+      for (const object of objects) {
+        if (!object.Key) continue;
+        
+        const getCommand = new GetObjectCommand({
+          Bucket: bucket,
+          Key: object.Key,
+        });
+        
+        try {
+          const getResult = await s3Client.send(getCommand);
+          const objectPath = path.join(outDir, object.Key);
+          const objectDir = path.dirname(objectPath);
+          
+          // Create directory structure
+          fs.mkdirSync(objectDir, { recursive: true });
+          
+          // Download file
+          if (getResult.Body) {
+            const writeStream = createWriteStream(objectPath);
+            await pipeline(getResult.Body as any, writeStream);
+            totalObjects++;
+            totalSize += object.Size || 0;
+            
+            if (totalObjects % 100 === 0) {
+              logger.info(`[Backup] Downloaded ${totalObjects} objects from ${bucket}...`);
+            }
+          }
+        } catch (error: any) {
+          logger.warn(`[Backup] Failed to download ${object.Key}: ${error.message}`);
+        }
+      }
+      
+      continuationToken = listResult.NextContinuationToken;
+    } while (continuationToken);
+    
+    logger.info(`[Backup] MinIO bucket ${bucket} mirrored successfully: ${totalObjects} objects, ${formatBytes(totalSize)}`);
+    
+    // Create success marker
+    fs.writeFileSync(
+      path.join(outDir, '.backup-success.txt'),
+      `Bucket: ${bucket}\nObjects: ${totalObjects}\nSize: ${formatBytes(totalSize)}\nTimestamp: ${new Date().toISOString()}\n`
+    );
+    
+  } catch (error: any) {
+    logger.error(`[Backup] MinIO backup failed for ${bucket}:`, error.message);
+    
+    // Create error marker
+    fs.writeFileSync(
+      path.join(outDir, '.backup-error.txt'),
+      `Bucket: ${bucket}\nError: ${error.message}\nTimestamp: ${new Date().toISOString()}\n`
+    );
+    
+    throw error;
+  }
+}
+
 router.post('/backups/:id/restore', async (req, res) => {
   const { id } = req.params;
   const backupDir = path.join(BACKUP_DIR, id);
@@ -244,57 +422,133 @@ router.post('/backups/:id/restore', async (req, res) => {
 
   try {
     const PG_USER = process.env.POSTGRES_USER || 'pixelstack';
-    const pgContainer = 'postgres-primary';
-    const saleorContainer = 'saleor-db';
-    const minioContainer = 'minio-1';
+    const PG_PASS = process.env.POSTGRES_PASSWORD;
+    const SALEOR_PASS = process.env.SALEOR_DB_PASSWORD;
+    const MINIO_ACCESS_KEY = process.env.MINIO_ROOT_USER || 'minioadmin';
+    const MINIO_SECRET_KEY = process.env.MINIO_ROOT_PASSWORD;
+
+    if (!PG_PASS || !SALEOR_PASS || !MINIO_SECRET_KEY) {
+      return res.status(500).json({ error: 'POSTGRES_PASSWORD, SALEOR_DB_PASSWORD or MINIO_ROOT_PASSWORD not configured' });
+    }
 
     // Restore pixelstack_db
     if (fs.existsSync(path.join(backupDir, 'pixelstack_db.backup'))) {
-      await dockerExec(pgContainer, `psql -U ${PG_USER} -d postgres -c "DROP DATABASE IF EXISTS pixelstack_db;" -c "CREATE DATABASE pixelstack_db OWNER ${PG_USER};"`);
-      await run(`docker cp ${backupDir}/pixelstack_db.backup ${pgContainer}:/tmp/restore.sql`);
-      await dockerExec(pgContainer, `pg_restore -U ${PG_USER} -d pixelstack_db --clean --if-exists --no-owner /tmp/restore.sql || true`);
-      await dockerExec(pgContainer, 'rm -f /tmp/restore.sql');
+      await pgDropCreate(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'pixelstack_db');
+      await pgRestore(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'pixelstack_db', path.join(backupDir, 'pixelstack_db.backup'));
     }
 
     // Restore strapi_core_db
     if (fs.existsSync(path.join(backupDir, 'strapi_core_db.backup'))) {
-      await dockerExec(pgContainer, `psql -U ${PG_USER} -d postgres -c "DROP DATABASE IF EXISTS strapi_core_db;" -c "CREATE DATABASE strapi_core_db OWNER ${PG_USER};"`);
-      await run(`docker cp ${backupDir}/strapi_core_db.backup ${pgContainer}:/tmp/restore.sql`);
-      await dockerExec(pgContainer, `pg_restore -U ${PG_USER} -d strapi_core_db --clean --if-exists --no-owner /tmp/restore.sql || true`);
-      await dockerExec(pgContainer, 'rm -f /tmp/restore.sql');
+      await pgDropCreate(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'strapi_core_db');
+      await pgRestore(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'strapi_core_db', path.join(backupDir, 'strapi_core_db.backup'));
     }
 
-    // Restore saleor_db
+    // Restore saleor_db (terminate active connections first)
     if (fs.existsSync(path.join(backupDir, 'saleor_db.backup'))) {
-      await dockerExec(saleorContainer, `psql -U saleor -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='saleor' AND pid <> pg_backend_pid();" || true`);
-      await dockerExec(saleorContainer, `psql -U saleor -d postgres -c "DROP DATABASE IF EXISTS saleor;" -c "CREATE DATABASE saleor OWNER saleor;"`);
-      await run(`docker cp ${backupDir}/saleor_db.backup ${saleorContainer}:/tmp/restore.sql`);
-      await dockerExec(saleorContainer, `pg_restore -U saleor -d saleor --clean --if-exists --no-owner /tmp/restore.sql || true`);
-      await dockerExec(saleorContainer, 'rm -f /tmp/restore.sql');
+      await psql(SALEOR_DB_HOST, SALEOR_DB_PORT, 'saleor', SALEOR_PASS, 'postgres',
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='saleor' AND pid <> pg_backend_pid();");
+      await pgDropCreate(SALEOR_DB_HOST, SALEOR_DB_PORT, 'saleor', SALEOR_PASS, 'saleor');
+      await pgRestore(SALEOR_DB_HOST, SALEOR_DB_PORT, 'saleor', SALEOR_PASS, 'saleor', path.join(backupDir, 'saleor_db.backup'));
     }
 
-    const MINIO_ACCESS_KEY = process.env.MINIO_ROOT_USER || 'minioadmin';
-    const MINIO_SECRET_KEY = process.env.MINIO_ROOT_PASSWORD;
-    if (!MINIO_SECRET_KEY) {
-      return res.status(500).json({ error: 'MINIO_ROOT_PASSWORD not configured' });
-    }
-
-    // Restore MinIO
-    await dockerExec(minioContainer, `mc alias set mycluster http://minio-lb:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY}`);
-
-    if (fs.existsSync(path.join(backupDir, 'minio-saleor-media'))) {
-      await run(`docker cp ${backupDir}/minio-saleor-media ${minioContainer}:/tmp/restore-saleor`);
-      await dockerExec(minioContainer, 'mc mb mycluster/saleor-media || true');
-      await dockerExec(minioContainer, 'mc mirror --overwrite /tmp/restore-saleor/ mycluster/saleor-media/');
-      await dockerExec(minioContainer, 'rm -rf /tmp/restore-saleor');
-    }
-
-    if (fs.existsSync(path.join(backupDir, 'minio-strapi-uploads'))) {
-      await run(`docker cp ${backupDir}/minio-strapi-uploads ${minioContainer}:/tmp/restore-strapi`);
-      await dockerExec(minioContainer, 'mc mb mycluster/strapi-uploads || true');
-      await dockerExec(minioContainer, 'mc mirror --overwrite /tmp/restore-strapi/ mycluster/strapi-uploads/');
-      await dockerExec(minioContainer, 'rm -rf /tmp/restore-strapi');
-    }
+    // Restore MinIO buckets using AWS SDK
+    const restoreBucket = async (bucket: string, backupPath: string) => {
+      const backupExists = fs.existsSync(backupPath);
+      if (!backupExists) {
+        logger.warn(`[Restore] Backup path does not exist: ${backupPath}`);
+        return;
+      }
+      
+      // Check if directory has actual files (not just marker files)
+      const files = fs.readdirSync(backupPath);
+      const hasRealFiles = files.some(f => !f.startsWith('.') && !f.endsWith('.txt'));
+      
+      if (!hasRealFiles) {
+        logger.warn(`[Restore] Bucket ${bucket} backup appears to be empty or marker-only, skipping`);
+        return;
+      }
+      
+      try {
+        // Import AWS SDK dynamically
+        const { S3Client, PutObjectCommand, CreateBucketCommand, HeadBucketCommand } = await import('@aws-sdk/client-s3');
+        const { readdirSync, statSync, createReadStream } = await import('fs');
+        const { join } = await import('path');
+        
+        // Configure S3 client for MinIO
+        const s3Client = new S3Client({
+          endpoint: MINIO_ENDPOINT,
+          region: 'us-east-1',
+          credentials: {
+            accessKeyId: MINIO_ACCESS_KEY,
+            secretAccessKey: MINIO_SECRET_KEY,
+          },
+          forcePathStyle: true, // Required for MinIO
+        });
+        
+        logger.info(`[Restore] Starting AWS SDK restore for bucket: ${bucket}`);
+        
+        // Check if bucket exists, create if not
+        try {
+          await s3Client.send(new HeadBucketCommand({ Bucket: bucket }));
+          logger.info(`[Restore] Bucket ${bucket} already exists`);
+        } catch (error: any) {
+          logger.info(`[Restore] Creating bucket ${bucket}`);
+          await s3Client.send(new CreateBucketCommand({ Bucket: bucket }));
+        }
+        
+        // Upload all files recursively
+        const uploadFilesRecursively = async (dirPath: string, prefix = '') => {
+          const entries = readdirSync(dirPath, { withFileTypes: true });
+          let uploadedCount = 0;
+          
+          for (const entry of entries) {
+            const fullPath = join(dirPath, entry.name);
+            const key = prefix ? `${prefix}/${entry.name}` : entry.name;
+            
+            if (entry.isDirectory()) {
+              await uploadFilesRecursively(fullPath, key);
+            } else if (entry.isFile()) {
+              // Skip marker files
+              if (entry.name.startsWith('.') || entry.name.endsWith('.txt')) {
+                continue;
+              }
+              
+              try {
+                const fileStream = createReadStream(fullPath);
+                const stat = statSync(fullPath);
+                
+                await s3Client.send(new PutObjectCommand({
+                  Bucket: bucket,
+                  Key: key,
+                  Body: fileStream,
+                  ContentLength: stat.size,
+                }));
+                
+                uploadedCount++;
+                if (uploadedCount % 100 === 0) {
+                  logger.info(`[Restore] Uploaded ${uploadedCount} files to ${bucket}...`);
+                }
+              } catch (error: any) {
+                logger.warn(`[Restore] Failed to upload ${key}: ${error.message}`);
+              }
+            }
+          }
+          
+          return uploadedCount;
+        };
+        
+        const totalUploaded = await uploadFilesRecursively(backupPath);
+        logger.info(`[Restore] Successfully restored ${totalUploaded} files to bucket ${bucket}`);
+        
+      } catch (error: any) {
+        logger.error(`[Restore] Failed to restore bucket ${bucket}:`, error.message);
+        throw error;
+      }
+    };
+    
+    // Restore both buckets
+    await restoreBucket('saleor-media', path.join(backupDir, 'minio-saleor-media'));
+    await restoreBucket('strapi-uploads', path.join(backupDir, 'minio-strapi-uploads'));
 
     logger.info(`[Admin] Backup restored: ${id}`);
     return res.json({ success: true, message: `Restored from ${id}` });
@@ -303,6 +557,32 @@ router.post('/backups/:id/restore', async (req, res) => {
     return res.status(500).json({ error: error.message });
   }
 });
+
+/**
+ * psql over TCP — password via PGPASSWORD env var.
+ */
+async function psql(host: string, port: number, user: string, pass: string, db: string, sql: string): Promise<void> {
+  const args = ['psql', '-h', host, '-p', String(port), '-U', user, '-d', db, '-t', '-c', `"${sql}"`].join(' ');
+  await run(`bash -c "${args}"`, { timeout: 120000, env: { PGPASSWORD: pass } });
+}
+
+/**
+ * DROP + CREATE a database over TCP.
+ */
+async function pgDropCreate(host: string, port: number, user: string, pass: string, db: string): Promise<void> {
+  await psql(host, port, user, pass, 'postgres', `DROP DATABASE IF EXISTS ${db};`);
+  await psql(host, port, user, pass, 'postgres', `CREATE DATABASE ${db} OWNER ${user};`);
+}
+
+/**
+ * pg_restore a custom-format backup into an existing database over TCP.
+ */
+async function pgRestore(host: string, port: number, user: string, pass: string, db: string, file: string): Promise<void> {
+  const args = ['pg_restore', '-h', host, '-p', String(port), '-U', user, '-d', db, '--clean', '--if-exists', '--no-owner', `"${file}"`].join(' ');
+  await run(`bash -c "${args}" || true`, { timeout: 600000, env: { PGPASSWORD: pass } });
+}
+
+
 
 router.delete('/backups/:id', async (req, res) => {
   const { id } = req.params;
@@ -313,6 +593,34 @@ router.delete('/backups/:id', async (req, res) => {
   fs.rmSync(backupDir, { recursive: true, force: true });
   logger.info(`[Admin] Backup deleted: ${id}`);
   return res.json({ success: true });
+});
+
+router.get('/backups/:id/download', (req, res) => {
+  const { id } = req.params;
+  const backupDir = path.join(BACKUP_DIR, id);
+
+  if (!fs.existsSync(backupDir)) {
+    res.status(404).json({ error: 'Backup not found' });
+    return;
+  }
+
+  const archiveName = `pixelstack-backup-${id}.tar.gz`;
+  res.setHeader('Content-Type', 'application/gzip');
+  res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
+
+  const tar = spawn('tar', ['-czf', '-', '-C', BACKUP_DIR, id], { stdio: ['ignore', 'pipe', 'pipe'] });
+  tar.stdout.pipe(res);
+
+  tar.on('error', (err: Error) => {
+    logger.error(`[Admin] Backup download failed for ${id}:`, err.message);
+    res.destroy();
+  });
+  tar.on('close', (code: number) => {
+    if (code !== 0) {
+      logger.error(`[Admin] tar exited with code ${code} for backup ${id}`);
+      res.destroy();
+    }
+  });
 });
 
 function cleanupOldBackups() {
@@ -601,21 +909,21 @@ router.get('/integrations', async (_req, res) => {
     {
       name: 'MinIO S3',
       check: async () => {
-        await run('curl -sf http://minio-lb:9000/minio/health/live');
+        await run('curl -sf http://minio-1:9000/minio/health/live');
         return true;
       },
     },
     {
       name: 'PostgreSQL',
       check: async () => {
-        await dockerExec('postgres-primary', 'pg_isready -U pixelstack');
+        await checkDatabaseHealth();
         return true;
       },
     },
     {
       name: 'Redis',
       check: async () => {
-        const r = await dockerExec('redis-master', 'redis-cli ping');
+        const r = await redisClient.ping();
         return r === 'PONG';
       },
     },
