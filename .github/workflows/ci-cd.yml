@@ -227,12 +227,19 @@ jobs:
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin main
-            # Pull images one by one with timeout — avoids parallel hangs on slow networks
+            GIT_SHA=$(git rev-parse --short HEAD)
+            REGISTRY="ghcr.io/soroosh-assa/pixel-cicd"
             for svc in web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend; do
               echo "=== Pulling $svc ==="
-              timeout 180 docker compose pull -q "$svc" 2>&1 || echo "WARN: pull failed for $svc, skipping"
+              # Try :latest first
+              timeout 300 docker compose pull -q "$svc" 2>&1 && continue
+              # Fallback: pull by SHA tag and retag
+              img="${REGISTRY}/${svc}:main-${GIT_SHA}"
+              echo "=== Fallback: pulling $img ==="
+              timeout 300 docker pull -q "$img" 2>&1 && \
+                docker tag "$img" "${REGISTRY}/${svc}:latest" || \
+                echo "WARN: pull failed for $svc, using existing image"
             done
-            # Rolling update — only recreates containers whose image changed
             docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
             docker image prune -f
             docker compose ps
