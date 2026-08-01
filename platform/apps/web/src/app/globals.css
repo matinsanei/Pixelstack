@@ -165,6 +165,28 @@ body {
   transform: translateY(0) scale(1);
 }
 
+/* ===== PRODUCT HERO ENTRANCE ===== */
+/* One-shot entrance for the product page top. transform+opacity only
+   (compositor thread — no layout/paint), no JS, no will-change, no library.
+   Disabled automatically by the global prefers-reduced-motion rule above. */
+@keyframes product-hero-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.product-hero-enter {
+  animation: product-hero-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.product-hero-enter-d1 { animation-delay: 60ms; }
+.product-hero-enter-d2 { animation-delay: 120ms; }
+
 /* ===== SCROLLBARS ===== */
 .custom-scrollbar {
   scrollbar-width: thin;

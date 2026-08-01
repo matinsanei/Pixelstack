@@ -27,15 +27,18 @@ const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
 
   return (
     <div
-      className={`fixed top-6 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-5 py-3 rounded-xl border shadow-lg backdrop-blur-sm transition-all duration-300 animate-in slide-in-from-top-2 ${toneClasses[toast.tone]}`}
+      className={`fixed top-20 sm:top-6 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2.5 sm:gap-3 w-[calc(100vw-2rem)] sm:w-auto sm:max-w-md px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl border shadow-lg backdrop-blur-sm transition-all duration-300 animate-fade-in ${toneClasses[toast.tone]}`}
       role="status"
       aria-live="polite"
     >
-      <Icon name={iconMap[toast.tone]} size={18} />
-      <span className="text-sm font-medium">{toast.message}</span>
+      <Icon name={iconMap[toast.tone]} size={18} className="flex-shrink-0" />
+      <span className="min-w-0 flex-1 text-[13px] sm:text-sm font-medium leading-snug">
+        {toast.message}
+      </span>
       <button
         onClick={onDismiss}
-        className="ml-2 opacity-60 hover:opacity-100 transition-opacity"
+        className="ms-2 flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity"
+        aria-label="Dismiss"
       >
         <Icon name="X" size={14} />
       </button>

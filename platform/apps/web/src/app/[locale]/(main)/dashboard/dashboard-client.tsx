@@ -77,7 +77,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
 
   // ─── Body scroll lock for mobile menu ───────────────────────────────────
   useEffect(() => {
-    if (isMobileMenuOpen && windowWidth < 768) {
+    if (isMobileMenuOpen && windowWidth < 1024) {
       document.documentElement.style.overflow = "hidden";
     } else {
       document.documentElement.style.overflow = "";
@@ -178,7 +178,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     onUpdate: handleUpdate,
   };
 
-  const isMobile = windowWidth < 768;
+  const isMobile = windowWidth < 1024;
 
   return (
     <>
@@ -215,7 +215,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                 ? `fixed top-0 right-0 z-[111] w-72 h-full overflow-y-auto border-l border-gray-200 dark:border-gray-800 shadow-2xl transition-transform duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform bg-white dark:bg-[#101015] ${
                     isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
                   }`
-                : "hidden md:block w-72 sticky top-24 h-fit"
+                : "hidden lg:block w-72 sticky top-24 h-fit"
               }
               rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-purple-500/10 border border-gray-200 dark:border-gray-800 p-5
             `}
@@ -233,7 +233,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
               </button>
             )}
 
-            <ul className="space-y-1 mt-12 md:mt-0">
+            <ul className="space-y-1 mt-12 lg:mt-0">
               {tabs.map((tab) => (
                 <li key={tab.id}>
                   <button

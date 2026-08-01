@@ -201,6 +201,8 @@ All tables use `text` columns for timestamps — write with `.toISOString()`, ob
 
 ## Project Rules
 
+- **Never touch the Lite version.** `pixelstack-lite/` is a separate, standalone project. Do not modify, sync, deploy, or migrate anything to/from it under any circumstances.
+- **Never sync or overwrite the root `CLAUDE.md`.** This file is the canonical, hand-maintained guidance for this repo. Do not regenerate, sync, copy, or overwrite it for any reason.
 - **Never commit or push without explicit user permission.** Always ask first.
 - **English-only code and UI text in CMS blocks.** No Persian/Farsi in blocks.
 - **No emojis in UI text.** Use lucide React icon components instead.

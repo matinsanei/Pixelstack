@@ -19,6 +19,17 @@ interface MobileFooterProps {
   tintColor?: string;
 }
 
+// KDE-Plasma-style morph: stays a floating pill until 500px, then docks flush to edges
+const FOOTER_FLOAT_BOTTOM = 8;
+const FOOTER_FLOAT_INSET = 12;
+const FOOTER_FLOAT_RADIUS = 20;
+const FOOTER_FLOAT_PADDING_Y = 10;
+const FOOTER_DOCK_BOTTOM = 0;
+const FOOTER_DOCK_INSET = 0;
+const FOOTER_DOCK_RADIUS = 0;
+const FOOTER_DOCK_PADDING_Y = 4;
+const MORPH_START = 500;
+
 const MobileFooter: React.FC<MobileFooterProps> = ({
   cartItemsCount = 0,
 }) => {
@@ -27,6 +38,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
   const footerRef = useRef<HTMLElement>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [touchedItem, setTouchedItem] = useState<string | null>(null);
+  const [isDocked, setIsDocked] = useState(false);
   const t = useTranslations("nav");
 
   const mobileMenuLinks: MobileMenuLink[] = useMemo(() => [
@@ -52,13 +64,37 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
     );
   };
 
+  // Follow the site theme (dark class on <html>), not the OS preference
   useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    setIsDarkMode(mediaQuery.matches);
+    const root = document.documentElement;
+    const sync = () => setIsDarkMode(root.classList.contains("dark"));
+    sync();
 
-    const handler = (e: MediaQueryListEvent) => setIsDarkMode(e.matches);
-    mediaQuery.addEventListener("change", handler);
-    return () => mediaQuery.removeEventListener("change", handler);
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  // Dock morph: flip a class once past the threshold — CSS transition does the animation (no per-frame writes)
+  useEffect(() => {
+    let ticking = false;
+
+    const update = () => {
+      ticking = false;
+      const docked = window.scrollY > MORPH_START;
+      setIsDocked((prev) => (prev === docked ? prev : docked));
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   // Generate enterprise-grade liquid glass styling based on theme
@@ -91,10 +127,10 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
   };
 
   const footerClasses = `
-    lg:hidden fixed bottom-2 inset-x-3 z-[100]
-    flex items-center justify-evenly px-3 gap-2 rounded-[20px]
-    mx-auto max-w-lg transition-all duration-300 ease-out py-2.5 mb-1
-    safe-area-bottom
+    lg:hidden fixed z-[100]
+    flex items-center justify-evenly px-3 gap-2
+    mx-auto max-w-lg
+    transition-[bottom,inset-inline-start,inset-inline-end,border-radius,padding-top,padding-bottom] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]
   `.trim();
 
   return (
@@ -104,19 +140,21 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
       style={{
         ...getGlassStyles(),
         position: "fixed",
-        bottom: "0.5rem",
-        insetInlineStart: "0.75rem",
-        insetInlineEnd: "0.75rem",
-        borderRadius: "20px",
+        bottom: isDocked ? FOOTER_DOCK_BOTTOM : FOOTER_FLOAT_BOTTOM,
+        insetInlineStart: isDocked ? FOOTER_DOCK_INSET : FOOTER_FLOAT_INSET,
+        insetInlineEnd: isDocked ? FOOTER_DOCK_INSET : FOOTER_FLOAT_INSET,
+        borderRadius: isDocked ? FOOTER_DOCK_RADIUS : FOOTER_FLOAT_RADIUS,
+        paddingTop: isDocked ? FOOTER_DOCK_PADDING_Y : FOOTER_FLOAT_PADDING_Y,
+        paddingBottom: isDocked ? FOOTER_DOCK_PADDING_Y : FOOTER_FLOAT_PADDING_Y,
         overflow: "hidden",
         zIndex: 100,
       }}
     >
       {/* Multi-layer glass visual layers */}
-      <div className="absolute inset-0 rounded-[20px] pointer-events-none z-0 overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
         {/* Primary gradient layer */}
         <div
-          className="absolute inset-0 rounded-[20px]"
+          className="absolute inset-0"
           style={{
             backgroundImage: isDarkMode
               ? "linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.1) 100%)"
@@ -126,7 +164,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
 
         {/* ✅ Fixed shimmer animation (no style conflict now) */}
         <div
-          className="absolute inset-0 rounded-[20px] opacity-40"
+          className="absolute inset-0 opacity-40"
           style={{
             backgroundImage: isDarkMode
               ? "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.1) 50%, transparent 75%)"
@@ -140,7 +178,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
 
         {/* Decorative edges */}
         <div
-          className="absolute top-0 inset-x-0 h-[1px] rounded-t-[20px]"
+          className="absolute top-0 inset-x-0 h-[1px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent)"
@@ -148,7 +186,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
         <div
-          className="absolute bottom-0 inset-x-0 h-[1px] rounded-b-[20px]"
+          className="absolute bottom-0 inset-x-0 h-[1px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(90deg, transparent, rgba(0,0,0,0.4), transparent)"
@@ -156,7 +194,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
         <div
-          className="absolute inset-y-0 start-0 w-[1px] rounded-l-[20px]"
+          className="absolute inset-y-0 start-0 w-[1px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)"
@@ -164,7 +202,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
           }}
         />
         <div
-          className="absolute inset-y-0 end-0 w-[1px] rounded-r-[20px]"
+          className="absolute inset-y-0 end-0 w-[1px]"
           style={{
             background: isDarkMode
               ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)"
@@ -174,18 +212,20 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
 
         {/* Sub-noise and reflection */}
         <div
-          className="absolute inset-0 opacity-[0.15] mix-blend-overlay rounded-[20px]"
+          className={`absolute inset-0 ${
+            isDarkMode ? "opacity-[0.15] mix-blend-overlay" : "opacity-[0.25] mix-blend-multiply"
+          }`}
           style={{
             backgroundImage:
               'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'200\'><filter id=\'noise\'><feTurbulence type=\'fractalNoise\' baseFrequency=\'0.9\' numOctaves=\'4\' stitchTiles=\'stitch\'/></filter><rect width=\'100%\' height=\'100%\' filter=\'url(%23noise)\' opacity=\'1\'/></svg>")',
             backgroundSize: "128px 128px",
+            filter: isDarkMode ? undefined : "grayscale(1) brightness(1.45)",
           }}
         />
       </div>
 
       {mobileMenuLinks.map((link) => {
         const isActive = isActivePage(link.path);
-        const isInactiveDark = !isActive && isDarkMode;
 
         return (
           <button
@@ -194,63 +234,27 @@ const MobileFooter: React.FC<MobileFooterProps> = ({
             onTouchStart={() => setTouchedItem(link.path)}
             onTouchEnd={() => setTouchedItem(null)}
             className={`
-              relative z-10 flex items-center justify-center w-12 h-12 rounded-2xl
+              relative z-10 flex flex-col items-center justify-center gap-1
+              w-14 ${isDocked ? "h-10" : "h-12"}
               transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-              hover:scale-105 active:scale-95 group overflow-hidden
+              active:scale-95
               ${touchedItem === link.path ? "scale-95" : ""}
               ${
                 isActive
-                  ? isDarkMode
-                    ? "text-white"
-                    : "text-gray-900"
-                  : `${
-                      isInactiveDark ? "text-white/60" : "text-gray-600"
-                    } hover:text-gray-900 dark:hover:text-white`
+                  ? "text-purple-600 dark:text-[#C084FC]"
+                  : "text-gray-500 dark:text-white/60 hover:text-gray-800 dark:hover:text-white/90"
               }
             `}
-            style={
-              isActive
-                ? {
-                    backgroundImage: isDarkMode
-                      ? "linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.08) 100%)"
-                      : "linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.75) 100%)",
-                    backdropFilter: "blur(12px)",
-                    WebkitBackdropFilter: "blur(12px)",
-                    boxShadow: isDarkMode
-                      ? "0 4px 16px rgba(255,255,255,0.1), inset 0 1px 0 rgba(255,255,255,0.15)"
-                      : "0 4px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.9)",
-                    border: isDarkMode
-                      ? "1px solid rgba(255,255,255,0.2)"
-                      : "1px solid rgba(0,0,0,0.08)",
-                  }
-                : {}
-            }
             aria-label={link.title}
+            aria-current={isActive ? "page" : undefined}
           >
-            <span className="relative flex items-center justify-center">
-              <Icon
-                name={link.icon}
-                size={22}
-                className={`
-                  transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-                  group-hover:scale-110
-                  ${touchedItem === link.path ? "scale-90" : ""}
-                  ${
-                    isActive
-                      ? isDarkMode
-                        ? "text-white"
-                        : "text-gray-900"
-                      : isInactiveDark
-                      ? "text-white/60"
-                      : "text-gray-600"
-                  }
-                `}
-              />
-              {link.path === "/cart" && cartItemsCount > 0 && (
-                <span className="absolute -top-1.5 -end-2 bg-blue-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-[0_1px_5px_rgba(59,130,246,0.5)] animate-pulse">
-                  {cartItemsCount > 99 ? "99+" : cartItemsCount}
-                </span>
-              )}
+            <Icon
+              name={link.icon}
+              size={isDocked ? 18 : 20}
+              strokeWidth={isActive ? 3 : 2}
+            />
+            <span className="text-[9.5px] font-semibold leading-none">
+              {link.title}
             </span>
           </button>
         );

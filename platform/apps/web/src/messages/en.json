@@ -193,6 +193,9 @@
     "compare": "Compare",
     "compareFull": "Compare full",
     "share": "Share",
+    "shareProduct": "Share product",
+    "notificationUpdates": "Notifications",
+    "viewAllFeatures": "View all features",
     "keyFeatures": "Key features",
     "brand": "Brand:",
     "outOf5": "out of 5",
@@ -289,6 +292,7 @@
     "item": "Item",
     "items": "Items",
     "subtotalItems": "Subtotal ({count} items)",
+    "lineTotal": "Total",
     "secureCheckout": "Secure checkout & money-back guarantee",
     "support247": "24/7 customer support — chat or email",
     "freeShipping": "Free shipping on orders over $50",
@@ -508,6 +512,9 @@
       "contact": "Contact",
       "security": "Security",
       "data": "Data"
+    },
+    "common": {
+      "logout": "Logout"
     },
     "loadingDashboard": "Loading your dashboard...",
     "errorProfile": "Error: Profile information not loaded. Please try again.",

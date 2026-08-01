@@ -7,6 +7,7 @@ import { useAuth } from './AuthContext';
 interface CartContextType {
   cart: CartData | null;
   isLoading: boolean;
+  isCartLoaded: boolean;
   error: string | null;
   addToCart: (variantId: string, quantity: number, channel: string) => Promise<void>;
   removeFromCart: (variantId: string) => Promise<void>;
@@ -51,6 +52,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const { accessToken } = useAuth();
   const [cart, setCart] = useState<CartData | null>(initialCart || null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCartLoaded, setIsCartLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Always-current ref so callbacks don't need accessToken in their dep array
@@ -238,8 +240,9 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   useEffect(() => {
     if (initialCart) {
       setCart(initialCart);
+      setIsCartLoaded(true);
     } else if (typeof window !== 'undefined') {
-      refreshCart();
+      refreshCart().finally(() => setIsCartLoaded(true));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -281,6 +284,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const value: CartContextType = {
     cart,
     isLoading,
+    isCartLoaded,
     error,
     addToCart,
     removeFromCart,

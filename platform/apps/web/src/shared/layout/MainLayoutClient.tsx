@@ -23,6 +23,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
 
   const isDashboardPage = pathname?.startsWith('/dashboard');
   const isProductDetailPage = pathname?.startsWith('/product/');
+  const isCartPage = pathname?.startsWith('/cart');
   const useStickyHeader = pathname !== '/';
 
   return (
@@ -50,7 +51,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
       {!isDashboardPage && (
         <>
           <FooterVisibility />
-          {!isProductDetailPage && <MobileFooter />}
+          {!isProductDetailPage && !isCartPage && <MobileFooter />}
         </>
       )}
     </>

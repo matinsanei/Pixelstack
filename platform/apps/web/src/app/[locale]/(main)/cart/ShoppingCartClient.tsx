@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -12,15 +12,22 @@ import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
+import StickyCheckoutBar from './components/StickyCheckoutBar';
 import { CartLine } from '@/shared/types';
 
 export default function ShoppingCartClient() {
   const t = useTranslations('cart');
   const router = useRouter();
   const { user } = useAuth();
-  const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { cart, isCartLoaded, updateQuantity, removeFromCart, clearCart } = useCart();
   const [processingItems, setProcessingItems] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(false);
+  const [contentVisible, setContentVisible] = useState(false);
+
+  useEffect(() => {
+    if (isCartLoaded) {
+      requestAnimationFrame(() => setContentVisible(true));
+    }
+  }, [isCartLoaded]);
 
   const handleQuantityChange = useCallback(async (variantId: string, newQuantity: number) => {
     if (newQuantity < 1) return;
@@ -40,14 +47,12 @@ export default function ShoppingCartClient() {
 
   const handleRemoveItem = useCallback(async (variantId: string) => {
     setProcessingItems(prev => new Set(prev).add(variantId));
-    setLoading(true);
     try {
       await removeFromCart(variantId);
       toast.success(t('itemRemoved'));
     } catch {
       toast.error(t('failedRemove'));
     } finally {
-      setLoading(false);
       setProcessingItems(prev => {
         const next = new Set(prev);
         next.delete(variantId);
@@ -79,14 +84,15 @@ export default function ShoppingCartClient() {
     }).format(amount);
   }, []);
 
-  if (loading) return <CartPageSkeleton />;
+  if (!isCartLoaded) return <CartPageSkeleton />;
 
   const isCartEmpty = !cart || cart.lines.length === 0;
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
+    <div className={`min-h-screen bg-white dark:bg-[#0c0c0e]${!isCartEmpty ? ' pb-28 lg:pb-0' : ''}`}>
+      <div className={`transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]${contentVisible ? ' opacity-100 translate-y-0' : ' opacity-0 translate-y-1.5'}`}>
       {/* HEADER */}
-      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-20 pb-4 sm:pb-3">
+      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-16 pb-4 sm:pb-4">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
           <div className="sm:hidden">
@@ -127,32 +133,30 @@ export default function ShoppingCartClient() {
 
           {/* Desktop Layout */}
           <div className="hidden sm:flex sm:items-center sm:justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="p-3 bg-purple-100 dark:bg-purple-500/10 rounded-xl">
-                <Icon name="ShoppingCart" size={32} className="text-purple-600 dark:text-[#C084FC]" />
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-purple-100 dark:bg-purple-500/10 rounded-lg">
+                <Icon name="ShoppingCart" size={20} className="text-purple-600 dark:text-[#C084FC]" />
               </div>
-              <div>
-                <h1 className="text-3xl md:text-4xl font-black text-gray-900 dark:text-[#E6E6E6]">
+              <div className="flex items-center gap-3">
+                <h1 className="text-xl md:text-2xl font-semibold tracking-tight text-gray-900 dark:text-[#E6E6E6]">
                   {t('title')}
                 </h1>
                 {!isCartEmpty && (
-                  <div className="flex items-center gap-2 mt-1">
-                    <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-3 py-1 rounded-full border border-purple-200 dark:border-white/5">
-                      <Icon name="Package" size={14} className="text-purple-600 dark:text-[#C084FC]" />
-                      <span className="text-sm font-bold text-purple-700 dark:text-[#C084FC]">
-                        {cart.lines.length} {cart.lines.length === 1 ? t('item') : t('items')}
-                      </span>
-                    </div>
-                  </div>
+                  <span className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-200 dark:border-white/5">
+                    <Icon name="Package" size={12} className="text-purple-600 dark:text-[#C084FC]" />
+                    <span className="text-xs font-semibold text-purple-700 dark:text-[#C084FC]">
+                      {cart.lines.length} {cart.lines.length === 1 ? t('item') : t('items')}
+                    </span>
+                  </span>
                 )}
               </div>
             </div>
             {!isCartEmpty && (
               <button
                 onClick={handleClearCart}
-                className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-500 dark:text-red-400 bg-transparent hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors border border-red-200 dark:border-red-500/20 hover:border-red-300 dark:hover:border-red-500/30"
               >
-                <Icon name="Trash2" size={16} />
+                <Icon name="Trash2" size={14} />
                 {t('clearCart')}
               </button>
             )}
@@ -180,7 +184,7 @@ export default function ShoppingCartClient() {
 
             {/* Order Summary + Info Panels */}
             <div className="lg:col-span-1">
-              <div className="bg-white dark:bg-[#141419]/70 dark:backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-white/10 p-6 sticky top-24 shadow-sm dark:shadow-black/20">
+              <div className="bg-white dark:bg-[#141419]/80 dark:backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-white/10 p-6 sticky top-24 shadow-lg shadow-purple-500/5 dark:shadow-[0_0_35px_rgba(0,0,0,0.35)]">
                 <h2 className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6] mb-6">
                   {t('orderSummary')}
                 </h2>
@@ -216,15 +220,14 @@ export default function ShoppingCartClient() {
                 {user ? (
                   <button
                     onClick={handleCheckout}
-                    className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
+                    className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all duration-200 shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] active:scale-[0.98] flex items-center justify-center gap-2"
                   >
                     {t('proceedToCheckout')}
-                    <Icon name="ArrowRight" size={20} />
                   </button>
                 ) : (
                   <Link
                     href={`/auth?redirect=/cart`}
-                    className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 flex items-center justify-center gap-2"
+                    className="w-full bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white py-3.5 rounded-xl font-bold transition-all duration-200 shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] active:scale-[0.98] flex items-center justify-center gap-2"
                   >
                     {t('signInToCheckout')}
                     <Icon name="LogIn" size={20} />
@@ -264,6 +267,17 @@ export default function ShoppingCartClient() {
       <CartBenefits />
       <CartRecommendations />
       <CartExpandableSection />
+      </div>
+
+      {!isCartEmpty && (
+        <StickyCheckoutBar
+          itemCount={cart.lines.length}
+          total={cart.totalPrice.gross.amount}
+          formatPrice={formatPrice}
+          isLoggedIn={!!user}
+          onCheckout={handleCheckout}
+        />
+      )}
     </div>
   );
 }
@@ -342,7 +356,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 
-          sm:ml-auto sm:flex-nowrap
+          sm:ms-auto sm:flex-nowrap
           border-t border-gray-100 dark:border-white/5 pt-3 sm:pt-0 sm:border-t-0
           mt-1 sm:mt-0"
         >
@@ -352,7 +366,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 
+          <div dir="ltr" className="flex items-center gap-2 sm:gap-3 
             bg-gray-100 dark:bg-[#0c0c0e] 
             rounded-full border border-gray-200 dark:border-white/10 p-1"
           >
@@ -387,9 +401,9 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             </button>
           </div>
 
-          <div className="text-right min-w-[70px] sm:min-w-[80px]">
+          <div className="text-end min-w-[70px] sm:min-w-[80px]">
             <div className="text-[10px] sm:text-xs text-gray-400 dark:text-[#9CA3AF] uppercase tracking-wide">
-              {t('total')}
+              {t('lineTotal')}
             </div>
             <div className="text-sm sm:text-base md:text-lg font-bold text-gray-900 dark:text-[#E6E6E6]">
               {formatPrice(lineTotal)}
@@ -441,15 +455,15 @@ function EmptyCartContent() {
 function CartPageSkeleton() {
   return (
     <div className="min-h-screen bg-white dark:bg-[#0c0c0e]">
-      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-20 pb-4">
+      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-16 pb-4">
         <div className="container mx-auto px-4">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-gray-200 dark:bg-gray-800 rounded-xl animate-pulse">
-              <Icon name="ShoppingCart" size={32} className="text-gray-300 dark:text-gray-700" />
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-gray-200 dark:bg-gray-800 rounded-lg animate-pulse">
+              <Icon name="ShoppingCart" size={20} className="text-gray-300 dark:text-gray-700" />
             </div>
             <div>
-              <div className="h-8 w-48 bg-gray-200 dark:bg-gray-800 rounded-lg animate-pulse" />
-              <div className="h-4 w-24 bg-gray-200 dark:bg-gray-800 rounded mt-2 animate-pulse" />
+              <div className="h-6 w-48 bg-gray-200 dark:bg-gray-800 rounded-lg animate-pulse" />
+              <div className="h-3.5 w-24 bg-gray-200 dark:bg-gray-800 rounded mt-1.5 animate-pulse" />
             </div>
           </div>
         </div>

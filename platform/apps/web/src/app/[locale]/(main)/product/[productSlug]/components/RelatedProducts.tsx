@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import useEmblaCarousel from 'embla-carousel-react';
 import { useProductRecommendations } from '@/shared/hooks/useProductRecommendations';
 import { convertToProductCardProduct } from '@/shared/utils/product-adapters';
@@ -22,11 +22,13 @@ interface RelatedProductsProps {
 
 const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
   const t = useTranslations('product');
+  const locale = useLocale();
+  const direction = locale === 'fa' ? 'rtl' : 'ltr';
   const { products, isLoading: loading } = useProductRecommendations('related', productId);
 
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: 'start',
-    direction: 'ltr',
+    direction,
     slidesToScroll: 1,
     dragFree: true,
     containScroll: 'trimSnaps',
@@ -90,14 +92,14 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
                 className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#141419] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-purple-300 dark:hover:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10 hover:text-purple-600 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 active:scale-95 shadow-sm"
                 aria-label={t('previousRelated')}
               >
-                <AppIcon icon="ChevronLeft" size={18} />
+                <AppIcon icon={direction === 'rtl' ? 'ChevronRight' : 'ChevronLeft'} size={18} />
               </button>
               <button
                 onClick={scrollNext}
                 className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#141419] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-purple-300 dark:hover:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10 hover:text-purple-600 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 active:scale-95 shadow-sm"
                 aria-label={t('nextRelated')}
               >
-                <AppIcon icon="ChevronRight" size={18} />
+                <AppIcon icon={direction === 'rtl' ? 'ChevronLeft' : 'ChevronRight'} size={18} />
               </button>
             </div>
           </div>
