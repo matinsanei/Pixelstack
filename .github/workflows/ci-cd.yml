@@ -227,8 +227,9 @@ jobs:
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin main
-            # Login to GHCR with the deploy token so we can pull private images
-            echo ${{ secrets.GHCR_TOKEN }} | docker login ghcr.io -u ${{ secrets.GHCR_USERNAME }} --password-stdin
+            # If you have already logged into GHCR on the server before,
+            # this step will skip. If not, uncomment and set your GHCR credentials:
+            # echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
             # Pull only images that changed (no build, no Nexus dependency)
             docker compose pull --ignore-pull-failures web-frontend custom-api admin-frontend strapi artemis-api artemis-frontend
             # Rolling update — only recreates containers whose image changed
