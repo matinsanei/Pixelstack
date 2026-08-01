@@ -231,9 +231,9 @@ jobs:
             # this step will skip. If not, uncomment and set your GHCR credentials:
             # echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
             # Pull only images that changed (no build, no Nexus dependency)
-            docker compose pull --ignore-pull-failures web-frontend custom-api admin-frontend strapi artemis-api artemis-frontend
+            docker compose pull --ignore-pull-failures web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
             # Rolling update — only recreates containers whose image changed
-            docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi artemis-api artemis-frontend
+            docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
             docker image prune -f
             docker compose ps
           ENDSSH
@@ -262,7 +262,7 @@ jobs:
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
             cd ${{ secrets.DEPLOY_PATH }}
             git reset --hard HEAD~1
-            docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi artemis-api artemis-frontend
+            docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
           ENDSSH
 
   # ═══════════════════════════════════════════════════════════
