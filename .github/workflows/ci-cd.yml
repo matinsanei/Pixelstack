@@ -227,11 +227,11 @@ jobs:
             set -e
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin main
-            # If you have already logged into GHCR on the server before,
-            # this step will skip. If not, uncomment and set your GHCR credentials:
-            # echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
-            # Pull only images that changed (no build, no Nexus dependency)
-            docker compose pull --ignore-pull-failures web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
+            # Pull images one by one with timeout — avoids parallel hangs on slow networks
+            for svc in web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend; do
+              echo "=== Pulling $svc ==="
+              timeout 180 docker compose pull -q "$svc" 2>&1 || echo "WARN: pull failed for $svc, skipping"
+            done
             # Rolling update — only recreates containers whose image changed
             docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
             docker image prune -f
