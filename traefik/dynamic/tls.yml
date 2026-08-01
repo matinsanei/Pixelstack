@@ -1,9 +1,9 @@
 tls:
   certificates:
-    - certFile: /certs/ghaemplast.crt
-      keyFile: /certs/ghaemplast.key
+    - certFile: /certs/ghaemplast-fullchain.pem
+      keyFile: /certs/ghaemplast-key.pem
   stores:
     default:
       defaultCertificate:
-        certFile: /certs/ghaemplast.crt
-        keyFile: /certs/ghaemplast.key
+        certFile: /certs/ghaemplast-fullchain.pem
+        keyFile: /certs/ghaemplast-key.pem
