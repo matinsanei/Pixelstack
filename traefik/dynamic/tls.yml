@@ -1,9 +1,9 @@
 tls:
   certificates:
-    - certFile: /certs/pixelstack.crt
-      keyFile: /certs/pixelstack.key
+    - certFile: /certs/ghaemplast.crt
+      keyFile: /certs/ghaemplast.key
   stores:
     default:
       defaultCertificate:
-        certFile: /certs/pixelstack.crt
-        keyFile: /certs/pixelstack.key
+        certFile: /certs/ghaemplast.crt
+        keyFile: /certs/ghaemplast.key

@@ -36,6 +36,7 @@ services:
       - "--entrypoints.web.http.redirections.entryPoint.permanent=true"
       # HTTP → HTTPS global redirect
       - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http.tls.certresolver=letsencrypt"
       - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
       - "--entrypoints.web.http.encodequerysemicolons=true"
       - "--entrypoints.postgres.address=:5432"
@@ -43,9 +44,9 @@ services:
       # ── Let's Encrypt (ACME TLS Challenge) ────────────────────────────────────
       # Requires: DNS A record *.${DOMAIN_NAME} → this server's IP
       # Set LETSENCRYPT_EMAIL in .env before enabling
-      #      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-      #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
-      #      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
       # ── Logging ───────────────────────────────────────────────────────────────
       - "--log.level=INFO"
       - "--accesslog=true"
@@ -70,7 +71,7 @@ services:
       - "16379:6379" # Redis TCP Router (external: 16379)
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
-      # - "./traefik/letsencrypt:/letsencrypt"
+      - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/logs:/logs"
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"

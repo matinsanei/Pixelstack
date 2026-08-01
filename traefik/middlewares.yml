@@ -47,7 +47,7 @@ http:
         customResponseHeaders:
           X-Frame-Options: "SAMEORIGIN"
           # Extra security but allowing the same origin to frame
-          Content-Security-Policy: "frame-ancestors 'self' https://db.pixelstack.cloud;"
+          Content-Security-Policy: "frame-ancestors 'self' https://db.ghaemplast.com;"
         # Standard security
         browserXssFilter: true
         contentTypeNosniff: true
