@@ -41,7 +41,7 @@ module.exports = ({ env }) => ({
     },
   },
   cookie: {
-    domain: env('COOKIE_DOMAIN', 'cms.pixelstack.cloud'),
+    domain: env('COOKIE_DOMAIN', 'cms.ghaemplast.com'),
     maxAge: 86400000,
     secure: env.bool('COOKIE_SECURE', true),
     httpOnly: true,
@@ -50,7 +50,7 @@ module.exports = ({ env }) => ({
   preview: {
     enabled: true,
     config: {
-      allowedOrigins: env('CLIENT_URL', 'https://pixelstack.cloud'),
+      allowedOrigins: env('CLIENT_URL', 'https://ghaemplast.com'),
 
       async handler(uid, { documentId }) {
         try {
@@ -68,7 +68,7 @@ module.exports = ({ env }) => ({
             return null;
           }
 
-          const clientUrl = env('CLIENT_URL', 'https://pixelstack.cloud');
+          const clientUrl = env('CLIENT_URL', 'https://ghaemplast.com');
           const previewSecret = env('PREVIEW_SECRET');
 
           const urlSearchParams = new URLSearchParams({

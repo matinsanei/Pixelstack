@@ -4,7 +4,7 @@ module.exports = (config) => {
   return mergeConfig(config, {
     server: {
       allowedHosts: [
-        'cms.pixelstack.cloud', 
+        'cms.ghaemplast.com', 
         'strapi',                 // برای ارتباط داخلی کانتینرها
         'localhost'
       ],

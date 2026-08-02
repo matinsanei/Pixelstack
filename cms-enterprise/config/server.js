@@ -1,7 +1,7 @@
 module.exports = ({ env }) => ({
   host: env('HOST', '0.0.0.0'),
   port: env.int('PORT', 1337),
-  url: env('PUBLIC_URL', 'https://cms.pixelstack.cloud'),
+  url: env('PUBLIC_URL', 'https://cms.ghaemplast.com'),
   app: {
     keys: env.array('APP_KEYS'),
   },
@@ -22,7 +22,8 @@ module.exports = ({ env }) => ({
         'data:',
         'blob:',
         'https://market-assets.strapi.io',
-        'http://media.pixelstack.cloud',
+        'http://media.ghaemplast.com',
+        'https://media.ghaemplast.com',
         'http://localhost:9005',
       ],
     },
