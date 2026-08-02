@@ -50,6 +50,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 
+# ⚡ Enable corepack so pnpm is available at runtime
+RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
+
 # 🔥 تنظیم مجدد Nexus registry برای مرحله runner (در صورت نیاز)
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
@@ -57,6 +60,7 @@ ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/apps/api/src ./src
 COPY --from=builder /app/apps/api/drizzle.config.ts ./drizzle.config.ts
+COPY --from=builder /app/apps/api/drizzle ./drizzle
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/package.json ./package.json
 COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml

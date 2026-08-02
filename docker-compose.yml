@@ -718,7 +718,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
     ports:
       - "9100:9000"
       - "9101:9001"
@@ -751,7 +751,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
     ports:
       - "9110:9000"
       - "9111:9001"
@@ -784,7 +784,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
     ports:
       - "9120:9000"
       - "9121:9001"
@@ -817,7 +817,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
       MINIO_PROMETHEUS_AUTH_TYPE: "public"
-      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:5115
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
     ports:
       - "9130:9000"
       - "9131:9001"
@@ -886,6 +886,12 @@ services:
       # Media cache headers middleware
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
+      # MinIO Console (admin UI) — https://console.ghaemplast.com
+      - "traefik.http.routers.minio-console.rule=Host(`console.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.minio-console.entrypoints=websecure"
+      - "traefik.http.routers.minio-console.tls=true"
+      - "traefik.http.routers.minio-console.service=minio-console"
+      - "traefik.http.services.minio-console.loadbalancer.server.port=9001"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 6. Core Applications (Custom Apps)
