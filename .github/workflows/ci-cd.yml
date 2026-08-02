@@ -224,11 +224,13 @@ jobs:
       - name: Deploy via SSH (infra-first + wait-for-healthy)
         run: |
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
-            set -e
+            set -euo pipefail
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin main
             GIT_SHA=$(git rev-parse --short HEAD)
             REGISTRY="ghcr.io/soroosh-assa/pixel-cicd"
+            # Compose Macro — pin the exact file and ignore stray override files
+            COMPOSE="docker compose -f docker-compose.yml"
 
             PULL_TIMEOUT_SECONDS=${PULL_TIMEOUT_SECONDS:-180}
             PULL_RETRIES=${PULL_RETRIES:-5}
@@ -245,7 +247,7 @@ jobs:
               local elapsed=0
               while [ "$elapsed" -lt "$timeout" ]; do
                 local status
-                status=$(docker compose ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk -v s="$svc" '$1==s{print $2}')
+                status=$($COMPOSE ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk -v s="$svc" '$1==s{print $2}')
                 if [ "$status" = "healthy" ]; then
                   echo "OK: $svc healthy"
                   return 0
@@ -258,50 +260,54 @@ jobs:
             }
 
             try_pull() {
-              local cmd="$1"
+              local img="$1"
               local label="$2"
               local attempt=1
               while [ "$attempt" -le "$PULL_RETRIES" ]; do
                 echo "=== $label (attempt $attempt/$PULL_RETRIES, timeout ${PULL_TIMEOUT_SECONDS}s) ==="
-                if timeout "$PULL_TIMEOUT_SECONDS" $cmd 2>&1; then
+                if timeout "$PULL_TIMEOUT_SECONDS" docker pull "$img" >/tmp/pull.log 2>&1; then
+                  echo "OK: pulled $label"
                   return 0
                 fi
+                tail -2 /tmp/pull.log
                 echo "WARN: $label failed (attempt $attempt)"
                 attempt=$((attempt + 1))
                 if [ "$attempt" -le "$PULL_RETRIES" ]; then
-                  echo "Waiting ${RETRY_WAIT_SECONDS}s before retry..."
                   sleep "$RETRY_WAIT_SECONDS"
                 fi
               done
               return 1
             }
 
+            # ── [1/5] Infra: start + wait healthy ──────────────────────────────
             echo "=== [1/5] Starting infrastructure (respects depends_on) ==="
-            docker compose up -d $INFRA_SERVICES
+            $COMPOSE up -d $INFRA_SERVICES
             for svc in postgres-primary redis-master pgbouncer minio-lb saleor-db; do
               wait_healthy "$svc" || exit 1
             done
 
+            # ── [2/5] Pull app images by explicit reference (not compose service) ──
             echo "=== [2/5] Pulling app images ==="
             for svc in $APP_SERVICES; do
-              if try_pull "docker compose pull -q \"$svc\"" "Pulling $svc"; then
-                continue
-              fi
-              img="${REGISTRY}/${svc}:main-${GIT_SHA}"
-              if try_pull "docker pull -q \"$img\"" "Pull SHA tag $img"; then
-                docker tag "$img" "${REGISTRY}/${svc}:latest"
-              else
-                echo "WARN: pull failed for $svc, using existing image"
+              img="${REGISTRY}/${svc}:latest"
+              if ! try_pull "$img" "$img"; then
+                if ! try_pull "${REGISTRY}/${svc}:main-${GIT_SHA}" "${REGISTRY}/${svc}:main-${GIT_SHA}"; then
+                  docker tag "${REGISTRY}/${svc}:main-${GIT_SHA}" "$img" 2>/dev/null \
+                    || { echo "WARN: pull failed for $svc, using existing image"; true; }
+                fi
               fi
             done
 
-            echo "=== [3/5] Starting Saleor (custom-api depends on saleor-api) ==="
-            docker compose up -d --no-deps $SALEOR_SERVICES
+            # ── [3/5] Start Saleor (custom-api depends on saleor-api) ──────────
+            echo "=== [3/5] Starting Saleor ==="
+            $COMPOSE up -d --no-deps $SALEOR_SERVICES
             wait_healthy saleor-api || exit 1
 
+            # ── [4/5] Deploy app services ──────────────────────────────────────
             echo "=== [4/5] Deploying app services ==="
-            docker compose up -d --no-deps $APP_SERVICES
+            $COMPOSE up -d --no-deps $APP_SERVICES
 
+            # ── [5/5] Verify all services healthy ──────────────────────────────
             echo "=== [5/5] Verifying all services healthy ==="
             for svc in $APP_SERVICES $SALEOR_SERVICES; do
               wait_healthy "$svc" || exit 1
@@ -309,7 +315,7 @@ jobs:
 
             docker image prune -f
             echo "=== Final state ==="
-            docker compose ps
+            $COMPOSE ps
           ENDSSH
 
       - name: Verify Deployment
