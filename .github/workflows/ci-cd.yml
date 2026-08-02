@@ -13,6 +13,12 @@ on:
         default: 'true'
         type: choice
         options: ['true', 'false']
+      bootstrap_stateful:
+        description: 'Run stateful bootstrap after deployment'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
 
 env:
   REGISTRY: ghcr.io
@@ -327,12 +333,47 @@ jobs:
           ENDSSH
 
   # ═══════════════════════════════════════════════════════════
+  # STAGE 4b: Bootstrap Stateful Layer
+  # ═══════════════════════════════════════════════════════════
+  bootstrap-stateful:
+    name: "4b | Bootstrap Stateful"
+    runs-on: ubuntu-latest
+    needs: deploy-production
+    if: >-
+      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && github.event.inputs.bootstrap_stateful == 'true') }}
+    environment:
+      name: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.8.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Add Server to Known Hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Run stateful bootstrap on server
+        run: |
+          ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
+            set -euo pipefail
+            cd ${{ secrets.DEPLOY_PATH }}
+            chmod +x scripts/bootstrap-stateful.sh
+            ./scripts/bootstrap-stateful.sh all
+          ENDSSH
+
+  # ═══════════════════════════════════════════════════════════
   # STAGE 5: Rollback on Failure
   # ═══════════════════════════════════════════════════════════
   rollback:
     name: "5 | Rollback"
     runs-on: ubuntu-latest
-    needs: deploy-production
+    needs: [deploy-production, bootstrap-stateful]
     if: failure()
 
     steps:
@@ -355,7 +396,7 @@ jobs:
   report:
     name: "6 | Pipeline Report"
     runs-on: ubuntu-latest
-    needs: [code-quality, build-enterprise]
+    needs: [code-quality, build-enterprise, deploy-production, bootstrap-stateful]
     if: always()
 
     steps:
@@ -367,3 +408,5 @@ jobs:
           echo "|-------|-----|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| 1 | Code Quality | ${{ needs.code-quality.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| 2 | Build Enterprise | ${{ needs.build-enterprise.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 4 | Deploy Production | ${{ needs.deploy-production.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 4b | Bootstrap Stateful | ${{ needs.bootstrap-stateful.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY

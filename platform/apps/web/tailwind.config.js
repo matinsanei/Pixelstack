@@ -11,11 +11,10 @@ module.exports = {
         'responsive-cards': 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
       },
       fontFamily: {
-        inter: ["var(--font-inter)"],
-        arad: ["var(--font-arad)"],
-        estedad: ["var(--font-estedad)"],
-        body: ["var(--font-arad)", "var(--font-inter)", "var(--font-estedad)", "sans-serif"],
-        heading: ["var(--font-arad)", "var(--font-inter)", "var(--font-estedad)", "sans-serif"],
+        inter: ["var(--font-inter)", "sans-serif"],
+        arad: ["var(--font-arad)", "sans-serif"],
+        body: ["var(--font-arad)", "var(--font-inter)", "sans-serif"],
+        heading: ["var(--font-arad)", "var(--font-inter)", "sans-serif"],
       },
       colors: {
         primary: '#1E40AF',

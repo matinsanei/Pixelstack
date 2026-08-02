@@ -940,7 +940,7 @@ services:
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
       - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
       - SALEOR_PAYMENT_APP_TOKEN=9mLuIfVPStUl4QkpM7S3U3Se1djneq
-      - LOG_LEVEL=debug
+      - LOG_LEVEL=error
       # ✅ OpenTelemetry (disabled)
       - OTEL_SERVICE_NAME=custom-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=
@@ -985,12 +985,6 @@ services:
         condition: service_healthy
       strapi-enterprise:
         condition: service_healthy
-    command:
-      [
-        "sh",
-        "-c",
-        'if [ "$NODE_ENV" = "development" ]; then pnpm --filter api dev; else node --max-old-space-size=512 --import ./dist/instrumentation.js dist/server.js; fi',
-      ]
     deploy:
       resources:
         limits:

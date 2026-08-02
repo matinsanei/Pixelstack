@@ -1,0 +1,44 @@
+name: PixelStack Stateful Bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 'What to bootstrap'
+        required: true
+        type: choice
+        options:
+          - all
+          - custom-api
+          - saleor
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: "Bootstrap ${{ github.event.inputs.scope }}"
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.8.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Add Server to Known Hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Run bootstrap script on server
+        run: |
+          ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
+            set -euo pipefail
+            cd ${{ secrets.DEPLOY_PATH }}
+            chmod +x scripts/bootstrap-stateful.sh
+            ./scripts/bootstrap-stateful.sh "${{ github.event.inputs.scope }}"
+          ENDSSH
