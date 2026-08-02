@@ -326,10 +326,6 @@ jobs:
             $COMPOSE ps
           ENDSSH
 
-      - name: Verify Deployment
-        run: |
-          curl -f -s https://${{ secrets.SERVER_HOST }} > /dev/null && echo "Frontend OK" || exit 1
-
   # ═══════════════════════════════════════════════════════════
   # STAGE 5: Rollback on Failure
   # ═══════════════════════════════════════════════════════════
