@@ -228,7 +228,6 @@ jobs:
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin main
             GIT_SHA=$(git rev-parse --short HEAD)
-            REGISTRY="ghcr.io/soroosh-assa/pixel-cicd"
             # Compose Macro — pin the exact file and ignore stray override files
             COMPOSE="docker compose -f docker-compose.yml"
 
@@ -288,11 +287,20 @@ jobs:
 
             # ── [2/5] Pull app images by explicit reference (not compose service) ──
             echo "=== [2/5] Pulling app images ==="
+            # Resolve the real image ref for each service straight from the
+            # merged compose config, so a service whose name != image name
+            # (e.g. strapi-enterprise -> strapi) is pulled correctly.
+            $COMPOSE config --format json > /tmp/compose.json
             for svc in $APP_SERVICES; do
-              img="${REGISTRY}/${svc}:latest"
+              img=$(python3 -c "import json; d=json.load(open('/tmp/compose.json')); print(d['services'].get('$svc',{}).get('image',''))")
+              if [ -z "$img" ]; then
+                echo "WARN: no image ref found for $svc, skipping pull"; continue
+              fi
+              base="${img%:*}"
               if ! try_pull "$img" "$img"; then
-                if ! try_pull "${REGISTRY}/${svc}:main-${GIT_SHA}" "${REGISTRY}/${svc}:main-${GIT_SHA}"; then
-                  docker tag "${REGISTRY}/${svc}:main-${GIT_SHA}" "$img" 2>/dev/null \
+                sha_img="${base}:main-${GIT_SHA}"
+                if ! try_pull "$sha_img" "$sha_img"; then
+                  docker tag "$sha_img" "$img" 2>/dev/null \
                     || { echo "WARN: pull failed for $svc, using existing image"; true; }
                 fi
               fi
