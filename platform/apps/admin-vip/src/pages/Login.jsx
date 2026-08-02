@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Hexagon } from 'lucide-react';
 import { setAccessToken } from 'services/authStore';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
 
 const Login = () => {
   const [email, setEmail] = useState('');

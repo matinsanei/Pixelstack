@@ -4,7 +4,7 @@
 
 import { getAccessToken, removeAccessToken } from './authStore';
 
-const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
 
 console.log('🔧 Admin API Configuration:');
 console.log('   API_BASE_URL:', API_BASE_URL);

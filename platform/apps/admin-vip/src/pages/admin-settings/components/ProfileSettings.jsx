@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Camera, Upload, Trash2, User, Mail, MapPin, Link, Briefcase, FileText, Info, Save } from 'lucide-react';
 
 const ProfileSettings = () => {
-  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'pixelstack.cloud';
+  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'ghaemplast.com';
   const [formData, setFormData] = useState({
     name: 'Matin Sanei',
     email: 'matin@example.com',

@@ -7,7 +7,7 @@ import {
   Calendar, Clock, ChevronLeft, ChevronRight, Eye, X,
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
 
 const ROLE_COLORS = {
   admin: 'text-amber-400 bg-amber-400/10 border-amber-400/20',

@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { getAccessToken } from 'services/authStore';
 import { Hexagon } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
 
 const AuthGate = ({ children }) => {
   const [state, setState] = useState('loading');

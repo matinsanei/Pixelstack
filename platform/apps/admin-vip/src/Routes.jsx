@@ -22,7 +22,7 @@ import NotFound from "pages/NotFound";
 // Admin Dashboard – Launcher for the real tools
 // ----------------------------------------------------------------------
 const AdminDashboard = () => {
-  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'pixelstack.cloud';
+  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'ghaemplast.com';
   const [logoSrc, setLogoSrc] = useState(`https://artemis.${DOMAIN}/logo.png`);
 
   const handleLogoError = () => {

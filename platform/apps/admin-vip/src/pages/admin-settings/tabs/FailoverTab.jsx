@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Zap } from 'lucide-react';
 
-const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const API = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
 const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`, 'Content-Type': 'application/json' });
 
 export default function FailoverTab() {

@@ -20,8 +20,8 @@ export default defineConfig({
     strictPort: true,
     // Allow local development hostnames + production/test hostnames used by PixelStack
     allowedHosts: [
-      'admin.pixelstack.cloud',
-      'pixelstack.cloud',
+      'admin.ghaemplast.com',
+      'ghaemplast.com',
       'all',
       '.amazonaws.com',
       '.builtwithrocket.new',

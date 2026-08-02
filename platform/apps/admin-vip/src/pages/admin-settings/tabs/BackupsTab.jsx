@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Download, Upload, Trash2, Plus, CheckCircle, XCircle, FileUp } from 'lucide-react';
 
-const API = import.meta.env.VITE_ADMIN_API_URL || 'http://api.pixelstack.cloud';
+const API = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
 
 export default function BackupsTab() {
   const [backups, setBackups] = useState([]);
