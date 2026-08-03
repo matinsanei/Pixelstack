@@ -11,9 +11,7 @@ export default defineConfig({
   dbCredentials: {
     url: dbUrl,
   },
-  
-  // 👇👇👇 این خط حیاتی رو اضافه کن 👇👇👇
-  // معنی: "همه چی رو مدیریت کن، به جز اونایی که اسمشون با pg_stat شروع میشه"
+
   tablesFilter: ["!pg_stat_statements*"],
   
   verbose: true,

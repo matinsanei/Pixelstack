@@ -939,7 +939,7 @@ services:
       - WORKERS=4
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
       - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
-      - SALEOR_PAYMENT_APP_TOKEN=9mLuIfVPStUl4QkpM7S3U3Se1djneq
+      - SALEOR_PAYMENT_APP_TOKEN=gmobOlfraOL2pcEUtKnTmqTytCEZec
       - LOG_LEVEL=error
       # ✅ OpenTelemetry (disabled)
       - OTEL_SERVICE_NAME=custom-api
@@ -1486,7 +1486,7 @@ services:
         # Create superuser only if none exists
         if not User.objects.filter(is_superuser=True).exists():
             user = User(email="admin@example.com", is_staff=True, is_superuser=True);
-            user.set_password(os.environ.get("SALEOR_SUPERUSER_PASSWORD", "admin123"));
+            user.set_password(os.environ.get("SALEOR_SUPERUSER_PASSWORD", "xE9vh9jQJGJHjeCHdy2aif6Q"));
             user.save();
             print("Superuser created: admin@example.com");
         else:
@@ -1605,7 +1605,7 @@ services:
     ports:
       - "9000:80"
     environment:
-      - API_URI=https://api-saleor.${DOMAIN_NAME}/graphql/
+      - API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
     restart: unless-stopped
     networks:
       - pixelstack-network
