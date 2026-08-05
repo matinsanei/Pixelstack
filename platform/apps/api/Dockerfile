@@ -72,7 +72,7 @@ RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
 RUN mkdir -p /opt/pixelstack/backups && chown -R 1001:1001 /opt/pixelstack/backups
 RUN chown -R 1001:1001 /app
 # Entrypoint runs as root to self-heal bind-mount ownership, then drops to nodejs
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY platform/apps/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 3000
