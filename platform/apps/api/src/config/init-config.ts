@@ -108,6 +108,5 @@ export function shouldLogError(error: unknown, config: InitConfig): boolean {
     'strapi',
     'redis'
   ];
-
-  return !suppressedPatterns.some(pattern => errorMessage.includes(pattern));
+  return !suppressedPatterns.some(pattern => new RegExp(pattern).test(errorMessage));
 }

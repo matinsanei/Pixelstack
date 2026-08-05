@@ -74,6 +74,17 @@ if [ "$MIGRATION_SUCCESS" = "false" ]; then
   echo "   Check database connection and migration scripts."
 fi
 
-# 5. Drop privileges and run the API (the app itself stays unprivileged).
-echo "Starting PixelStack Custom API..."
-exec su-exec nodejs node dist/server.js
+# 5. Execute command if provided, otherwise drop privileges and run the API.
+if [ $# -gt 0 ]; then
+  # Apply su-exec only if we are running as root and not explicitly asking for shell
+  if [ "$(id -u)" = "0" ] && [ "$1" != "sh" ] && [ "$1" != "bash" ]; then
+    echo "Executing custom command as nodejs..."
+    exec su-exec nodejs "$@"
+  else
+    echo "Executing custom command..."
+    exec "$@"
+  fi
+else
+  echo "Starting PixelStack Custom API..."
+  exec su-exec nodejs node dist/server.js
+fi
