@@ -7,8 +7,8 @@ import { paymentCheckoutRateLimit, paymentCallbackRateLimit } from '../middlewar
 import type { CartOwner } from '../types/cart.types.js';
 
 const router = Router();
-const DOMAIN = process.env.DOMAIN_NAME || 'pixelstack.cloud';
-const FRONTEND_URL = process.env.FRONTEND_URL || `https://${DOMAIN}`;
+const DOMAIN = process.env.DOMAIN_NAME || '';
+const FRONTEND_URL = process.env.FRONTEND_URL || (DOMAIN ? `https://${DOMAIN}` : '');
 
 const SAFE_ERROR_MESSAGES: Record<string, string> = {
   'Cart is empty': 'Cart is empty',

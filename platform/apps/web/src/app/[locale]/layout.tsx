@@ -13,6 +13,7 @@ import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { getServerSession } from "@/lib/auth";
+import { WEBSITE_URL, MEDIA_URL, PUBLIC_API_URL, STRAPI_API_URL } from "@/config/domains";
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -25,7 +26,7 @@ export async function generateMetadata({
 }) {
   const { locale } = await params;
   const isFa = locale === "fa";
-  const baseUrl = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
+  const baseUrl = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
 
   return {
     title: "PixelStack Store",
@@ -82,9 +83,9 @@ export default async function LocaleLayout({
       className={`${inter.variable} ${arad.variable} ${theme === "light" ? "" : "dark"}`}
       suppressHydrationWarning
     >
-      <link rel="preconnect" href={process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud'} />
-      <link rel="preconnect" href={process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud'} />
-      <link rel="dns-prefetch" href={process.env.NEXT_PUBLIC_STRAPI_API_URL || 'https://cms.pixelstack.cloud'} />
+      <link rel="preconnect" href={MEDIA_URL || ''} />
+      <link rel="preconnect" href={PUBLIC_API_URL || ''} />
+      <link rel="dns-prefetch" href={STRAPI_API_URL || ''} />
       <body className="font-body bg-background text-text-primary">
         <script
           dangerouslySetInnerHTML={{

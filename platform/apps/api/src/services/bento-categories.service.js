@@ -1,10 +1,11 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
-import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
+import { STRAPI_API_URL } from '../config/index.js';
+import { getSecret } from './secret-store.service.js';
 
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
-  headers: { 'Authorization': `Bearer ${STRAPI_API_TOKEN}` },
+  headers: { 'Authorization': `Bearer ${getSecret('STRAPI_API_TOKEN')}` },
   timeout: 5000,
 });
 

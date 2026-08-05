@@ -1,10 +1,11 @@
 import { draftMode } from 'next/headers';
 import { cookies } from 'next/headers';
+import { PUBLIC_API_URL, INTERNAL_API_URL } from '@/config/domains';
 
 const IS_SERVER = typeof window === 'undefined';
 const API_BASE_URL = IS_SERVER
-  ? process.env.API_BASE_URL || 'http://custom-api:3000'
-  : process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud';
+  ? process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL
+  : process.env.NEXT_PUBLIC_API_URL || PUBLIC_API_URL;
 
 async function getPreviewToken(): Promise<string | null> {
   try {

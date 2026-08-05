@@ -4,7 +4,8 @@ import { createClient } from 'redis';
 import axios from 'axios';
 import sanitizeHtml from 'sanitize-html';
 import { logger } from '../utils/logger.js';
-import { STRAPI_API_URL, STRAPI_API_TOKEN } from '../config/index.js';
+import { STRAPI_API_URL } from '../config/index.js';
+import { getSecret } from './secret-store.service.js';
 import qs from 'qs';
 
 // ---------------------------------------------------------------------------
@@ -23,14 +24,14 @@ redisClient.connect().catch((err) =>
 // ---------------------------------------------------------------------------
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
-  headers: { Authorization: `Bearer ${STRAPI_API_TOKEN}` },
+  headers: { Authorization: `Bearer ${getSecret('STRAPI_API_TOKEN')}` },
 });
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 const MEDIA_BASE_URL =
-  process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+  process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 
 const SANITIZE_OPTIONS = {
   allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'style']),

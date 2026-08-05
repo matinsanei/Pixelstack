@@ -17,7 +17,7 @@ export const revalidate = 120;
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
-  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+  : process.env.NEXT_PUBLIC_API_URL || '';
 
 // ------------------------------------------------------------------
 // Normalized layout fetching with robust error handling
@@ -66,7 +66,7 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
   const IS_SERVER = typeof window === "undefined";
   const API_BASE_URL = IS_SERVER
     ? process.env.API_BASE_URL || "http://custom-api:3000"
-    : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+    : process.env.NEXT_PUBLIC_API_URL || '';
 
   try {
     const res = await fetch(`${API_BASE_URL}/api/layout/${slug}/meta`, {

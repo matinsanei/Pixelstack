@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { getAccessToken } from 'services/authStore';
-const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'ghaemplast.com';
+const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || '';
 import {
   Search, ShoppingCart, DollarSign, TrendingUp, TrendingDown,
   Package, CreditCard, Clock, CheckCircle, XCircle, AlertTriangle,
@@ -10,7 +10,7 @@ import {
   Filter, ArrowUpDown, Truck, RotateCcw,
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 
 const STATUS_CONFIG = {
   pending: { label: 'Pending', color: 'text-amber-400', bg: 'bg-amber-400/10 border-amber-400/20' },
@@ -284,6 +284,7 @@ const OrdersManagement = () => {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="flex items-center justify-end gap-1">
+                              {o.saleorOrderId && (
                               <a
                                   href={`https://dashboard.${DOMAIN}/dashboard/orders/${o.saleorOrderId}/`}
                                   target="_blank"

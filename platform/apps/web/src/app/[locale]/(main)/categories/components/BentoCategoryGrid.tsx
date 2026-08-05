@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
+import { STRAPI_API_URL } from "@/config/domains";
 
 interface BentoItem {
   id: string | number;
@@ -16,7 +17,7 @@ interface BentoItem {
 
 const normalizeUrl = (url: string) => {
   if (url.startsWith("http")) return url;
-  const base = process.env.NEXT_PUBLIC_CMS_URL || "http://cms.pixelstack.cloud";
+  const base = process.env.NEXT_PUBLIC_CMS_URL || STRAPI_API_URL;
   return url.startsWith("/") ? `${base}${url}` : `${base}/${url}`;
 };
 

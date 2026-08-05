@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, RotateCcw, Server } from 'lucide-react';
 
-const API = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
+const API = import.meta.env.VITE_ADMIN_API_URL || '';
 
 function StatusDot({ status }) {
   const color = status === 'online' ? 'bg-emerald-400' : status === 'offline' ? 'bg-red-400' : 'bg-yellow-400';

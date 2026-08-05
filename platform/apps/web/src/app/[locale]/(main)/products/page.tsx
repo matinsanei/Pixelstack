@@ -52,7 +52,7 @@ const IS_SERVER = typeof window === "undefined";
 
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000" // Server → internal service mesh
-  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud"; // Browser → public API gateway
+  : process.env.NEXT_PUBLIC_API_URL || ''; // Browser → public API gateway
 
 /**
  * Fetch page layout definition from the backend layout service.

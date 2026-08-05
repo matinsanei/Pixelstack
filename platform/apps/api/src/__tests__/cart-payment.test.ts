@@ -253,8 +253,9 @@ describe("Payment Utils", () => {
   });
 
   it("buildCallbackUrl includes txId param", () => {
+    const domain = process.env.DOMAIN_NAME || '';
     const url = buildCallbackUrl(
-      "https://api.pixelstack.cloud",
+      `https://api.${domain}`,
       "zarinpal",
       "tx-123",
     );
@@ -265,8 +266,9 @@ describe("Payment Utils", () => {
   it("buildCallbackUrl forces HTTPS in production", () => {
     const original = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
+    const domain = process.env.DOMAIN_NAME || '';
     const url = buildCallbackUrl(
-      "http://api.pixelstack.cloud",
+      `http://api.${domain}`,
       "zarinpal",
       "tx-123",
     );
@@ -275,7 +277,8 @@ describe("Payment Utils", () => {
   });
 
   it("buildReturnUrl includes txId", () => {
-    const url = buildReturnUrl("https://pixelstack.cloud", "tx-456");
+    const domain = process.env.DOMAIN_NAME || '';
+    const url = buildReturnUrl(`https://${domain}`, "tx-456");
     expect(url).toContain("txId=tx-456");
     expect(url).toContain("/payment/success");
   });

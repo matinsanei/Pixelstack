@@ -150,7 +150,7 @@ const CartItem: React.FC<CartItemProps> = ({
             <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
               {/* Unit Price */}
               <div className="flex flex-col">
-                <span className="text-xs text-secondary-600 mb-1">Unit Price:</span>
+                <span className="text-xs text-secondary-600 mb-1">{t('unitPrice')}</span>
                 <div className="flex items-baseline gap-1">
                   <span className="text-lg font-bold bg-gradient-to-r from-primary-600 to-primary-700 bg-clip-text text-transparent">
                     {formatPersianNumber(formatPrice(item.price))}
@@ -161,7 +161,7 @@ const CartItem: React.FC<CartItemProps> = ({
 
               {/* Quantity Controls */}
               <div className="flex flex-col">
-                <span className="text-xs text-secondary-600 mb-1">Quantity:</span>
+                <span className="text-xs text-secondary-600 mb-1">{t('quantityLabel')}</span>
                 <div className="flex items-center bg-secondary-50 rounded-full p-1 w-fit">
                   <button
                     onClick={() => handleQuantityChange(item.quantity - 1)}
@@ -190,7 +190,7 @@ const CartItem: React.FC<CartItemProps> = ({
 
               {/* Total Price */}
               <div className="flex flex-col md:items-end">
-                <span className="text-xs text-secondary-600 mb-1">Total Price:</span>
+                <span className="text-xs text-secondary-600 mb-1">{t('totalPrice')}</span>
                 <div className="flex flex-col md:items-end">
                   <div className="text-xl font-bold text-primary-700 group-hover:scale-105 transition-transform duration-300">
                     {formatPersianNumber(formatPrice(item.price * item.quantity))} ﷼
@@ -215,7 +215,7 @@ const CartItem: React.FC<CartItemProps> = ({
                 <div className="flex items-center gap-2 bg-warning-50 text-warning-700 px-3 py-2 rounded-lg">
                   <Icon name="AlertTriangle" size={16} className="animate-pulse" />
                   <span className="text-sm font-medium">
-                    Only {formatPersianNumber(item.stock)} left in stock
+                    {t('onlyLeftInStock', { count: formatPersianNumber(item.stock) })}
                   </span>
                 </div>
               )}
@@ -223,7 +223,7 @@ const CartItem: React.FC<CartItemProps> = ({
               {!item.isAvailable && (
                 <div className="flex items-center gap-2 bg-error-50 text-error-700 px-3 py-2 rounded-lg">
                   <Icon name="AlertCircle" size={16} />
-                  <span className="text-sm font-medium">Unavailable</span>
+                  <span className="text-sm font-medium">{t('unavailable')}</span>
                 </div>
               )}
             </div>

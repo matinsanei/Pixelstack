@@ -3,16 +3,9 @@
 import React, { useMemo, useCallback } from "react";
 import { useRouter } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
+import Logo from "./navbarcomponents/Logo";
 import { useTranslations } from "next-intl";
-
-// White-label configuration - easily customizable
-const BRAND_CONFIG = {
-  name: "PixelStack",
-  tagline: "Enterprise E-Commerce Platform",
-  description: "A modern, scalable white-label e-commerce solution built for performance and customization.",
-  primaryColor: "#9333ea", // Purple
-  accentColor: "#7c3aed",
-};
+import { branding } from "@/config/branding";
 
 const GithubIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -106,62 +99,16 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(40,80,160,0.12),transparent_70%)] pointer-events-none dark:block hidden" />
   <div className="absolute inset-0 bg-[linear-gradient(120deg,rgba(255,255,255,0.03),transparent)] pointer-events-none dark:block hidden" />
 
-  <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-    {/* Main grid */}
-    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-10 lg:gap-14 mb-20">
-      
-      {/* Brand */}
-      <div className="col-span-2 space-y-7">
-        <div 
-          className="flex items-center gap-4 group cursor-pointer" 
-          onClick={() => router.push("/")}
-        >
-          <div className="relative">
-            {/* Glow */}
-            <div className="absolute inset-0 bg-purple-400 dark:bg-[#1f6feb] blur-2xl opacity-10 dark:opacity-20 group-hover:opacity-20 dark:group-hover:opacity-40 transition-all duration-300" />
-            <div className="relative w-12 h-12 bg-gradient-to-br from-purple-500 dark:from-[#1f6feb] to-purple-600 dark:to-[#0969da] rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20 dark:shadow-[0_0_25px_-8px_#1f6feb]">
-              <Icon name="Zap" size={24} color="white" strokeWidth={2.4} />
-            </div>
-          </div>
-
-          <div className="flex flex-col">
-            <span className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">
-              {BRAND_CONFIG.name}
-            </span>
-            <span className="text-xs text-gray-400 dark:text-gray-500 font-medium">
-              {BRAND_CONFIG.tagline}
-            </span>
-          </div>
-        </div>
-
-        <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed max-w-sm">
-          {BRAND_CONFIG.description}
-        </p>
-
-        {/* Social links refined */}
-        <div className="flex items-center gap-3">
-          {socialLinks.map((social) => (
-            <a
-              key={social.name}
-              href={social.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={social.name}
-              className="w-10 h-10 bg-gray-100 dark:bg-[#111318] hover:bg-purple-50 dark:hover:bg-[#1b1f24] border border-gray-200 dark:border-white/[0.08] hover:border-purple-400 dark:hover:border-[#1f6feb]/40
-              rounded-xl flex items-center justify-center transition-all duration-200 group backdrop-blur-sm"
-            >
-              {social.name === "GitHub" ? (
-                <GithubIcon className="w-[17px] h-[17px] text-gray-500 dark:text-gray-400 group-hover:text-purple-600 dark:group-hover:text-[#58a6ff] transition-colors" />
-              ) : (
-                <Icon
-                  name={social.icon}
-                  size={17}
-                  className="text-gray-500 dark:text-gray-400 group-hover:text-purple-600 dark:group-hover:text-[#58a6ff] transition-colors"
-                />
-              )}
-            </a>
-          ))}
-        </div>
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        {/* Main grid */}
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-10 lg:gap-14 mb-20">
+          
+          {/* Brand */}
+          <div className="col-span-2 space-y-7">
+            <Logo showText={false} size={48} />
+            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed max-w-sm">
+              {branding.companyDescription}
+            </p>
       </div>
 
       {/* nav sections unchanged, but with improved colors */}
@@ -198,16 +145,16 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-purple-50 dark:bg-[#1f6feb]/10 border border-purple-200 dark:border-[#1f6feb]/30 rounded-full">
           <Icon name="Mail" size={15} className="text-purple-600 dark:text-[#58a6ff]" />
           <span className="text-xs font-medium text-purple-600 dark:text-[#58a6ff]">
-            Stay Updated
+            {t('stayUpdated')}
           </span>
         </div>
 
         <h3 className="text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
-          Subscribe to our newsletter
+          {t('subscribeTitle')}
         </h3>
 
         <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto leading-relaxed">
-          Get the latest updates, articles, and resources delivered to your inbox weekly.
+          {t('subscribeDescription')}
         </p>
 
         <div className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto mt-7">
@@ -220,6 +167,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           />
 
           <button
+            disabled={true}
             className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 dark:bg-[#238636] dark:hover:bg-[#2ea043] text-white text-sm font-semibold
             rounded-lg shadow-lg shadow-purple-500/20 dark:shadow-[0_6px_25px_-10px_#238636] transition-all duration-200 inline-flex items-center justify-center gap-2"
           >
@@ -236,7 +184,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
         {/* left */}
         <div className="flex flex-col sm:flex-row items-center gap-4 text-xs text-gray-500">
-          <span>© {currentYear} {BRAND_CONFIG.name}. All rights reserved.</span>
+          <span>© {currentYear} {branding.companyName}. {t('allRightsReserved')}</span>
 
           <div className="flex items-center gap-4">
             {["Privacy", "Terms", "Security", "Status"].map((item, idx) => (

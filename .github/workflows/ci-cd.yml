@@ -13,12 +13,6 @@ on:
         default: 'true'
         type: choice
         options: ['true', 'false']
-      bootstrap_stateful:
-        description: 'Run stateful bootstrap after deployment'
-        required: false
-        default: 'true'
-        type: choice
-        options: ['true', 'false']
 
 env:
   REGISTRY: ghcr.io
@@ -203,200 +197,14 @@ jobs:
           REDIS_URL: redis://redis:6379
 
   # ═══════════════════════════════════════════════════════════
-  # STAGE 4: Deploy Production
-  # ═══════════════════════════════════════════════════════════
-  deploy-production:
-    name: "4 | Deploy Production"
-    runs-on: ubuntu-latest
-    needs: build-enterprise
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    environment:
-      name: production
-      url: https://ghaemplast.com
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.8.0
-        with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-
-      - name: Add Server to Known Hosts
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
-
-      - name: Deploy via SSH (infra-first + wait-for-healthy)
-        run: |
-          ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
-            set -euo pipefail
-            cd ${{ secrets.DEPLOY_PATH }}
-            git pull origin main
-            GIT_SHA=$(git rev-parse --short HEAD)
-            # Compose Macro — pin the exact file and ignore stray override files
-            COMPOSE="docker compose -f docker-compose.yml"
-
-            PULL_TIMEOUT_SECONDS=${PULL_TIMEOUT_SECONDS:-180}
-            PULL_RETRIES=${PULL_RETRIES:-5}
-            RETRY_WAIT_SECONDS=${RETRY_WAIT_SECONDS:-10}
-            HEALTH_TIMEOUT_SECONDS=${HEALTH_TIMEOUT_SECONDS:-300}
-
-            INFRA_SERVICES="postgres-primary postgres-replica-1 postgres-replica-2 pgbouncer redis-master redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 minio-1 minio-2 minio-3 minio-4 minio-lb saleor-db saleor-redis createbuckets"
-            SALEOR_SERVICES="saleor-api saleor-worker saleor-dashboard"
-            APP_SERVICES="web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend"
-
-            wait_healthy() {
-              local svc="$1"
-              local timeout="${2:-$HEALTH_TIMEOUT_SECONDS}"
-              local elapsed=0
-              while [ "$elapsed" -lt "$timeout" ]; do
-                local status
-                status=$($COMPOSE ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk -v s="$svc" '$1==s{print $2}')
-                if [ "$status" = "healthy" ]; then
-                  echo "OK: $svc healthy"
-                  return 0
-                fi
-                sleep 10
-                elapsed=$((elapsed + 10))
-              done
-              echo "ERROR: $svc not healthy after ${timeout}s (status=${status:-not running})"
-              return 1
-            }
-
-            try_pull() {
-              local img="$1"
-              local label="$2"
-              local attempt=1
-              while [ "$attempt" -le "$PULL_RETRIES" ]; do
-                echo "=== $label (attempt $attempt/$PULL_RETRIES, timeout ${PULL_TIMEOUT_SECONDS}s) ==="
-                if timeout "$PULL_TIMEOUT_SECONDS" docker pull "$img" >/tmp/pull.log 2>&1; then
-                  echo "OK: pulled $label"
-                  return 0
-                fi
-                tail -2 /tmp/pull.log
-                echo "WARN: $label failed (attempt $attempt)"
-                attempt=$((attempt + 1))
-                if [ "$attempt" -le "$PULL_RETRIES" ]; then
-                  sleep "$RETRY_WAIT_SECONDS"
-                fi
-              done
-              return 1
-            }
-
-            # ── [1/5] Infra: start + wait healthy ──────────────────────────────
-            echo "=== [1/5] Starting infrastructure (respects depends_on) ==="
-            $COMPOSE up -d $INFRA_SERVICES
-            for svc in postgres-primary redis-master pgbouncer minio-lb saleor-db; do
-              wait_healthy "$svc" || exit 1
-            done
-
-            # ── [2/5] Pull app images by explicit reference (not compose service) ──
-            echo "=== [2/5] Pulling app images ==="
-            # Resolve the real image ref for each service straight from the
-            # merged compose config, so a service whose name != image name
-            # (e.g. strapi-enterprise -> strapi) is pulled correctly.
-            $COMPOSE config --format json > /tmp/compose.json
-            for svc in $APP_SERVICES; do
-              img=$(python3 -c "import json; d=json.load(open('/tmp/compose.json')); print(d['services'].get('$svc',{}).get('image',''))")
-              if [ -z "$img" ]; then
-                echo "WARN: no image ref found for $svc, skipping pull"; continue
-              fi
-              base="${img%:*}"
-              if ! try_pull "$img" "$img"; then
-                sha_img="${base}:main-${GIT_SHA}"
-                if ! try_pull "$sha_img" "$sha_img"; then
-                  docker tag "$sha_img" "$img" 2>/dev/null \
-                    || { echo "WARN: pull failed for $svc, using existing image"; true; }
-                fi
-              fi
-            done
-
-            # ── [3/5] Start Saleor (custom-api depends on saleor-api) ──────────
-            echo "=== [3/5] Starting Saleor ==="
-            $COMPOSE up -d --no-deps $SALEOR_SERVICES
-            wait_healthy saleor-api || exit 1
-
-            # ── [4/5] Deploy app services ──────────────────────────────────────
-            echo "=== [4/5] Deploying app services ==="
-            $COMPOSE up -d --no-deps $APP_SERVICES
-
-            # ── [5/5] Verify all services healthy ──────────────────────────────
-            echo "=== [5/5] Verifying all services healthy ==="
-            for svc in $APP_SERVICES $SALEOR_SERVICES; do
-              wait_healthy "$svc" || exit 1
-            done
-
-            docker image prune -f
-            echo "=== Final state ==="
-            $COMPOSE ps
-          ENDSSH
-
-  # ═══════════════════════════════════════════════════════════
-  # STAGE 4b: Bootstrap Stateful Layer
-  # ═══════════════════════════════════════════════════════════
-  bootstrap-stateful:
-    name: "4b | Bootstrap Stateful"
-    runs-on: ubuntu-latest
-    needs: deploy-production
-    if: >-
-      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'workflow_dispatch' && github.event.inputs.bootstrap_stateful == 'true') }}
-    environment:
-      name: production
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.8.0
-        with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-
-      - name: Add Server to Known Hosts
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
-
-      - name: Run stateful bootstrap on server
-        run: |
-          ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
-            set -euo pipefail
-            cd ${{ secrets.DEPLOY_PATH }}
-            chmod +x scripts/bootstrap-stateful.sh
-            ./scripts/bootstrap-stateful.sh all
-          ENDSSH
-
-  # ═══════════════════════════════════════════════════════════
-  # STAGE 5: Rollback on Failure
-  # ═══════════════════════════════════════════════════════════
-  rollback:
-    name: "5 | Rollback"
-    runs-on: ubuntu-latest
-    needs: [deploy-production, bootstrap-stateful]
-    if: failure()
-
-    steps:
-      - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.8.0
-        with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-
-      - name: Rollback Deployment
-        run: |
-          ssh ${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
-            cd ${{ secrets.DEPLOY_PATH }}
-            git reset --hard HEAD~1
-            docker compose up -d --no-deps web-frontend custom-api admin-frontend strapi-enterprise artemis-api artemis-frontend
-          ENDSSH
-
-  # ═══════════════════════════════════════════════════════════
-  # STAGE 6: Report
+  # STAGE 4: Report
+  # Deployment is manual — this pipeline only builds & pushes
+  # images. No server is touched from CI.
   # ═══════════════════════════════════════════════════════════
   report:
-    name: "6 | Pipeline Report"
+    name: "4 | Pipeline Report"
     runs-on: ubuntu-latest
-    needs: [code-quality, build-enterprise, deploy-production, bootstrap-stateful]
+    needs: [code-quality, build-enterprise]
     if: always()
 
     steps:
@@ -408,5 +216,3 @@ jobs:
           echo "|-------|-----|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| 1 | Code Quality | ${{ needs.code-quality.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| 2 | Build Enterprise | ${{ needs.build-enterprise.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| 4 | Deploy Production | ${{ needs.deploy-production.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| 4b | Bootstrap Stateful | ${{ needs.bootstrap-stateful.result == 'success' && 'PASS' || 'FAIL' }} |" >> $GITHUB_STEP_SUMMARY

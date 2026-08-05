@@ -6,17 +6,26 @@ import createMiddleware from 'next-intl/middleware';
 import {routing} from './i18n/routing';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { DOMAIN_NAME } from './config/domains';
 
-const DOMAIN_NAME = process.env.NEXT_PUBLIC_DOMAIN_NAME || process.env.DOMAIN_NAME || 'pixelstack.cloud';
+const DOMAIN = DOMAIN_NAME;
 
-const handleI18nRouting = createMiddleware(routing);
+const handleI18nRouting = createMiddleware({
+  ...routing,
+  // Always default to Persian (fa) on first visit instead of detecting
+  // the browser's Accept-Language header (which would route English
+  // browsers to /en). Bilingual switching still works via /fa and /en.
+  localeDetection: false,
+});
 
 const API_PREFIX = '/api/';
 
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
-  `http://${DOMAIN_NAME}`,
-  `https://${DOMAIN_NAME}`,
+  `http://${DOMAIN}`,
+  `https://${DOMAIN}`,
+  `http://www.${DOMAIN}`,
+  `https://www.${DOMAIN}`,
 ];
 
 const EXTRA_ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
@@ -141,7 +150,7 @@ export async function proxy(request: NextRequest) {
 
   response.headers.set(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data: https: http: *.${DOMAIN_NAME}; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self' https://cms.${DOMAIN_NAME} http://cms.${DOMAIN_NAME}; base-uri 'self'`
+    `default-src 'self'; img-src 'self' data: https: http: *.${DOMAIN}; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self' https://cms.${DOMAIN} http://cms.${DOMAIN}; base-uri 'self'`
   );
 
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -159,6 +168,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.json|public|images|fonts|health).*)',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.json|public|images|fonts|health|.well-known).*)',
   ],
 };

@@ -9,7 +9,7 @@ import {
   AlertCircle, Clock3, Weight, CreditCard,
 } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 
 const HEALTH_CONFIG = {
   active:   { label: 'Active',    color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },

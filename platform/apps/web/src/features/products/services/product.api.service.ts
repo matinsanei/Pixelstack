@@ -7,6 +7,7 @@
 
 import { Product } from '@/shared/types/product';
 import { logger } from '@/lib/logger';
+import { PUBLIC_API_URL, INTERNAL_API_URL, normalizeUrl } from '@/config/domains';
 
 // ============================================================================
 // BASE URL CONFIGURATION
@@ -25,10 +26,10 @@ const IS_SERVER = typeof window === 'undefined';
  *   Public API endpoint exposed through the gateway.
  */
 const API_BASE = IS_SERVER
-  ? (process.env.API_BASE_URL || 'http://custom-api:3000')
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');
+  ? (process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL)
+  : (process.env.NEXT_PUBLIC_API_URL || PUBLIC_API_URL);
 
-const API_BASE_URL = API_BASE.replace(/\/$/, '');
+const API_BASE_URL = normalizeUrl(API_BASE);
 
 logger.log(
   `[ProductService] Runtime: ${IS_SERVER ? 'SERVER (SSR)' : 'CLIENT (Browser)'} | BaseURL: ${API_BASE_URL}`

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw } from 'lucide-react';
 
-const API = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
+const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}` });
 
 const SERVICES = ['custom-api', 'strapi-enterprise', 'web-frontend', 'postgres-primary', 'redis-master', 'artemis-api'];

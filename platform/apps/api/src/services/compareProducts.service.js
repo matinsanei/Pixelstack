@@ -15,7 +15,7 @@ const saleorPool = new pg.Pool({
   connectionTimeoutMillis: 10000,
 });
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
 
 export async function compareProductsService(ids) {

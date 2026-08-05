@@ -8,9 +8,10 @@
  */
 
 import { MetadataRoute } from 'next';
+import { WEBSITE_URL, INTERNAL_API_URL, PUBLIC_API_URL } from '@/config/domains';
 
-const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
-const BASE_URL = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
+const API_BASE_URL = process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL;
+const BASE_URL = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
 const LOCALES = ['en', 'fa'] as const;
 
 function localize(path: string, locale: string): string {

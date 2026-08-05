@@ -22,6 +22,13 @@
       "when": 1781559123338,
       "tag": "0002_clever_tenebrous",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1785862455627,
+      "tag": "0003_noisy_newton_destine",
+      "breakpoints": true
     }
   ]
 }

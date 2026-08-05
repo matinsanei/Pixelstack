@@ -33,7 +33,7 @@ export const handleGetStructuredData = async (req, res, next) => {
           brand: { '@type': 'Brand', name: 'PixelStack' },
           offers: item.price ? {
             '@type': 'Offer',
-            url: `https://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}/product/${item.slug}`,
+            url: `https://${process.env.DOMAIN_NAME || ''}/product/${item.slug}`,
             priceCurrency: item.currency,
             price: item.price,
             availability: 'https://schema.org/InStock',
@@ -47,8 +47,8 @@ export const handleGetStructuredData = async (req, res, next) => {
           '@context': 'https://schema.org/',
           '@type': 'Organization',
           name: process.env.COMPANY_NAME || 'PixelStack',
-          url: process.env.COMPANY_URL || 'https://pixelstack.cloud',
-          logo: process.env.COMPANY_LOGO_URL || 'https://pixelstack.cloud/logo.png',
+          url: process.env.COMPANY_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : ''),
+          logo: process.env.COMPANY_LOGO_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}/logo.png` : ''),
           description: process.env.COMPANY_DESCRIPTION || 'PixelStack Enterprise DXP Platform',
           contactPoint: {
             '@type': 'ContactPoint',

@@ -679,6 +679,16 @@ export const failedReconciliations = pgTable(
   }),
 );
 
+// ========================================
+// APP SETTINGS (DB-backed secrets)
+// ========================================
+
+export const appSettings = pgTable("app_settings", {
+  key: varchar("key", { length: 255 }).primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 // TypeScript types for type safety
 export type CartItem = {
   variantId: string;

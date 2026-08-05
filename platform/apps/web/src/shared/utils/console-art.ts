@@ -8,6 +8,8 @@ export function showConsoleArt(): void {
   shown = true
 
   const isDev = process.env.NODE_ENV !== 'production'
+  const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || ''
+  const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || ''
 
   const banner = `
 ┌──────────────────────────┐
@@ -40,8 +42,8 @@ export function showConsoleArt(): void {
 
   console.log('%c', '')
 
-  console.log('%cDocs: https://docs.pixelstack.cloud', styles.link)
-  console.log('%cContact: dev@pixelstack.cloud', styles.link)
+  console.log('%cDocs: ' + docsUrl, styles.link)
+  console.log('%cContact: ' + supportEmail, styles.link)
 
   console.groupEnd()
 }

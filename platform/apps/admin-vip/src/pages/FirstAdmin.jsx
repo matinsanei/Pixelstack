@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, User, ArrowRight, Hexagon, CheckCircle, Copy, AlertTriangle } from 'lucide-react';
 import { setAccessToken, getAccessToken } from 'services/authStore';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'https://api.ghaemplast.com';
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 
 const FirstAdmin = () => {
   const [fullName, setFullName] = useState('');

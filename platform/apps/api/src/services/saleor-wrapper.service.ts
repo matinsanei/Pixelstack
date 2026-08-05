@@ -8,6 +8,7 @@ import { saleorDb } from '../config/saleor-db.js';
 import { saleorCircuitBreaker } from './circuit-breaker.service.js';
 import { multiTierGet, multiTierSet } from './multi-tier-cache.service.js';
 import { logger } from '../utils/logger.js';
+import { getSecret } from './secret-store.service.js';
 
 /**
  * Get product variant price with circuit breaker + cache
@@ -104,7 +105,7 @@ export async function executeSaleorGraphQL<T = any>(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.SALEOR_ADMIN_AUTH_TOKEN || ''}`,
+          'Authorization': `Bearer ${getSecret('SALEOR_ADMIN_AUTH_TOKEN')}`,
         },
         body: JSON.stringify({ query, variables }),
       });

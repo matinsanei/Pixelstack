@@ -104,7 +104,7 @@ router.post('/', async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      domain: `.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+      domain: `.${process.env.DOMAIN_NAME || ''}`,
       path: '/',
     };
 

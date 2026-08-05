@@ -78,14 +78,14 @@ import { ensureSaleorViews } from "./db/saleor-init.js";
 import { startMetricsLogging } from "./services/cache-monitoring.service.js";
 
 const ALLOWED_ORIGINS = [
-  `http://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `http://www.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `https://${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `https://www.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `http://admin.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `https://admin.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `http://artemis.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
-  `https://artemis.${process.env.DOMAIN_NAME || 'pixelstack.cloud'}`,
+  `http://${process.env.DOMAIN_NAME || ''}`,
+  `http://www.${process.env.DOMAIN_NAME || ''}`,
+  `https://${process.env.DOMAIN_NAME || ''}`,
+  `https://www.${process.env.DOMAIN_NAME || ''}`,
+  `http://admin.${process.env.DOMAIN_NAME || ''}`,
+  `https://admin.${process.env.DOMAIN_NAME || ''}`,
+  `http://artemis.${process.env.DOMAIN_NAME || ''}`,
+  `https://artemis.${process.env.DOMAIN_NAME || ''}`,
   "http://localhost:3000",
   "http://localhost:3001",
   "http://localhost:4028",
@@ -135,12 +135,19 @@ export const createApp = (): Express => {
     }),
   );
 
-  // 2. Core Middlewares
-  app.use(compression({ level: 6 }));
-  app.use(cookieParser());
-  app.use(express.json({ limit: "256kb" }));
+   // 2. Core Middlewares
+   app.use(compression({ level: 6 }));
+   app.use(cookieParser());
 
-  // 3. Observability (Prometheus HTTP metrics)
+   // 3. Webhook routes need raw body for HMAC verification BEFORE json parsing
+   app.use("/api/webhooks", express.raw({ type: "application/json", limit: "256kb" }));
+
+   // Remove json middleware before webhooks to prevent double parsing
+   app._router.stack = app._router.stack.filter((layer: any) => {
+     return !(layer.name === 'jsonParser' && layer.path === '/api');
+   });
+
+  // 4. Observability (Prometheus HTTP metrics)
   app.use(metricsMiddleware());
   app.use(performanceMiddleware);
   app.use((req, _res, next) => {

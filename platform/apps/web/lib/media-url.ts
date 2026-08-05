@@ -25,7 +25,7 @@ export function getMediaUrl(): string {
   }
   
   // Client-side: use public domain
-  return process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+  return process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.${process.env.DOMAIN_NAME}` : '');
 }
 
 /**

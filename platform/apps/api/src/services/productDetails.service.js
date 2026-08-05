@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { cacheService } from './cache.service.js';
 import { logger } from '../utils/logger.js';
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
 
 /**

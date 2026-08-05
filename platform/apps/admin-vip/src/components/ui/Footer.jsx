@@ -2,7 +2,7 @@ import React from 'react';
 import Icon from '../AppIcon';
 
 const Footer = () => {
-  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || 'ghaemplast.com';
+  const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || '';
   const currentYear = new Date().getFullYear();
 
   return (

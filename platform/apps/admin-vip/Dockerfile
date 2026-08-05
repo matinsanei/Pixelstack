@@ -22,9 +22,9 @@ COPY apps/admin-vip ./apps/admin-vip
 RUN echo "registry=$NPM_CONFIG_REGISTRY" >> .npmrc \
  && pnpm install --filter admin-vip... --no-frozen-lockfile
 
-ARG VITE_API_URL=https://api-saleor.ghaemplast.com/graphql/
-ARG VITE_ADMIN_API_URL=https://api.ghaemplast.com
-ARG VITE_DOMAIN_NAME=ghaemplast.com
+ARG VITE_API_URL
+ARG VITE_ADMIN_API_URL
+ARG VITE_DOMAIN_NAME
 
 ENV NODE_ENV=production
 ENV GENERATE_SOURCEMAP=false

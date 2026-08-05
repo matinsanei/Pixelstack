@@ -18,7 +18,7 @@ interface OrganizationSchemaProps {
 
 export function OrganizationSchema({
   name = "Pixel Stack Platform",
-  url = "https://pixelstack.cloud",
+  url = "",
   logo = "/logo.png",
   telephone = "+98-21-12345678",
   socialLinks = [],

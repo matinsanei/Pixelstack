@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Header from '../../components/ui/Header';
-import { LayoutDashboard, Database, HardDrive, Server, Users, RefreshCw, AlertTriangle, Shield, Link2, Activity, ChevronDown } from 'lucide-react';
+import { LayoutDashboard, Database, HardDrive, Server, Users, RefreshCw, AlertTriangle, Shield, Link2, Activity, ChevronDown, Key } from 'lucide-react';
 
 import OverviewTab from './tabs/OverviewTab';
 import BackupsTab from './tabs/BackupsTab';
@@ -11,6 +11,7 @@ import LogsTab from './tabs/LogsTab';
 import FailoverTab from './tabs/FailoverTab';
 import AuthTab from './tabs/AuthTab';
 import IntegrationsTab from './tabs/IntegrationsTab';
+import EnvironmentSettings from './components/EnvironmentSettings';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -22,6 +23,7 @@ const TABS = [
   { id: 'failover', label: 'Failover & Chaos', icon: AlertTriangle },
   { id: 'auth', label: 'Access & Audit', icon: Shield },
   { id: 'integrations', label: 'Integrations', icon: Link2 },
+  { id: 'environment', label: 'Environment', icon: Shield },
 ];
 
 function Cpu(props) {
@@ -66,6 +68,7 @@ const AdminSettings = () => {
       case 'failover': return <FailoverTab />;
       case 'auth': return <AuthTab />;
       case 'integrations': return <IntegrationsTab />;
+      case 'environment': return <EnvironmentSettings />;
       default: return <OverviewTab />;
     }
   };

@@ -8,6 +8,10 @@
  * environment variables or a configuration management system.
  */
 
+import { DOMAIN_NAME, WEBSITE_URL } from './domains';
+
+const domain = DOMAIN_NAME;
+
 export const branding = {
   // Company Information
   companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'PixelStack',
@@ -15,16 +19,16 @@ export const branding = {
   companyDescription: process.env.NEXT_PUBLIC_COMPANY_DESCRIPTION || 'Your enterprise e-commerce platform for modern businesses',
   
   // Contact Information
-  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@pixelstack.cloud',
-  salesEmail: process.env.NEXT_PUBLIC_SALES_EMAIL || 'sales@pixelstack.cloud',
-  supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+1 (555) 123-4567',
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || `support@${domain}`,
+  salesEmail: process.env.NEXT_PUBLIC_SALES_EMAIL || `sales@${domain}`,
+  supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '',
   
   // Social Media
   social: {
-    twitter: process.env.NEXT_PUBLIC_TWITTER_URL || 'https://twitter.com/pixelstack',
-    linkedin: process.env.NEXT_PUBLIC_LINKEDIN_URL || 'https://linkedin.com/company/pixelstack',
-    github: process.env.NEXT_PUBLIC_GITHUB_URL || 'https://github.com/pixelstack',
-    instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || 'https://instagram.com/pixelstack',
+    twitter: process.env.NEXT_PUBLIC_TWITTER_URL || `https://twitter.com/${domain.replace(/\./g, '')}`,
+    linkedin: process.env.NEXT_PUBLIC_LINKEDIN_URL || '',
+    github: process.env.NEXT_PUBLIC_GITHUB_URL || '',
+    instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL || '',
   },
   
   // Legal
@@ -32,10 +36,10 @@ export const branding = {
   
   // URLs
   urls: {
-    website: process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://pixelstack.cloud',
-    docs: process.env.NEXT_PUBLIC_DOCS_URL || 'https://docs.pixelstack.cloud',
-    blog: process.env.NEXT_PUBLIC_BLOG_URL || 'https://blog.pixelstack.cloud',
-    status: process.env.NEXT_PUBLIC_STATUS_URL || 'https://status.pixelstack.cloud',
+    website: WEBSITE_URL || process.env.NEXT_PUBLIC_WEBSITE_URL || '',
+    docs: process.env.NEXT_PUBLIC_DOCS_URL || '',
+    blog: process.env.NEXT_PUBLIC_BLOG_URL || '',
+    status: process.env.NEXT_PUBLIC_STATUS_URL || '',
   },
   
   // Theme Colors (can be overridden via CSS variables)

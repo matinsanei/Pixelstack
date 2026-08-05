@@ -8,11 +8,10 @@ import axios from "axios";
 import { logger } from "../utils/logger.js";
 import {
   STRAPI_API_URL,
-  STRAPI_API_TOKEN,
   SALEOR_API_URL,
-  SALEOR_ADMIN_AUTH_TOKEN,
   CHANNEL,
 } from "../config/index.js";
+import { getSecret } from "./secret-store.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
 import path from "path";
@@ -42,8 +41,13 @@ const redisClient = sharedRedisClient;
 // =================================================================================
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
-  headers: { Authorization: `Bearer ${STRAPI_API_TOKEN}` },
   timeout: 5000,
+});
+
+// Tokens are DB-backed (secret-store) — resolve per request so updates apply live.
+strapiClient.interceptors.request.use((config) => {
+  config.headers.Authorization = `Bearer ${getSecret("STRAPI_API_TOKEN")}`;
+  return config;
 });
 
 const saleorClient = axios.create({
@@ -51,11 +55,16 @@ const saleorClient = axios.create({
   timeout: 5000,
   headers: {
     "Content-Type": "application/json",
-    Authorization: SALEOR_ADMIN_AUTH_TOKEN
-      ? `Bearer ${SALEOR_ADMIN_AUTH_TOKEN}`
-      : undefined,
     "Saleor-Channel": DEFAULT_SALEOR_CHANNEL,
   },
+});
+
+saleorClient.interceptors.request.use((config) => {
+  const token = getSecret("SALEOR_ADMIN_AUTH_TOKEN");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 // =================================================================================

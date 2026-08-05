@@ -24,7 +24,7 @@ export const revalidate = 300;
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
-  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+  : process.env.NEXT_PUBLIC_API_URL || '';
 
 // ============================================================================
 // SEO METADATA GENERATION
@@ -37,7 +37,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { productSlug } = await params;
   const product = await fetchProductBySlug(productSlug, 'default-channel');
-  const siteUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
+  const siteUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
 
   if (!product) {
     return {
@@ -105,7 +105,7 @@ export default async function ProductDetailPage({
     }
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud';
+  const siteUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
 
   // SEO breadcrumb structure
   const breadcrumbs = [

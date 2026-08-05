@@ -70,7 +70,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
       });
 
       const apiUrl = typeof window !== 'undefined'
-        ? (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud')
+        ? (process.env.NEXT_PUBLIC_API_URL || '')
         : (process.env.API_BASE_URL || 'http://custom-api:3000');
 
       const userResponse = await fetch(`${apiUrl}/api/auth/me`, {

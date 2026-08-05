@@ -14,7 +14,7 @@ export const revalidate = 60;
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
-  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+  : process.env.NEXT_PUBLIC_API_URL || '';
 
 const LayoutErrorFallback = memo(function LayoutErrorFallback() {
   return (
@@ -108,8 +108,8 @@ export default async function HomePage() {
     <>
       <OrganizationSchema
         name="Pixel Stack"
-        url={process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'https://pixelstack.cloud'}
-        logo={process.env.NEXT_PUBLIC_MEDIA_URL ? `${process.env.NEXT_PUBLIC_MEDIA_URL}/logo.png` : 'https://pixelstack.cloud/logo.png'}
+        url={process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || ''}
+        logo={process.env.NEXT_PUBLIC_MEDIA_URL ? `${process.env.NEXT_PUBLIC_MEDIA_URL}/logo.png` : '/logo.png'}
         telephone="+98-21-12345678"
         socialLinks={[
           "https://instagram.com/ghaemplastic",

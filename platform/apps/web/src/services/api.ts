@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import { logger } from '@/lib/logger';
+import { PUBLIC_API_URL, INTERNAL_API_URL, resolveApiBaseUrl } from '@/config/domains';
 
 /**
  * ======================================================================
@@ -19,7 +20,7 @@ const IS_SERVER = typeof window === 'undefined';
  * Public API domain routed through the edge proxy (Traefik).
  * Browser requests must NEVER hit the internal Docker network.
  */
-const PUBLIC_DOMAIN_API = process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud';
+const PUBLIC_DOMAIN_API = PUBLIC_API_URL;
 
 let resolvedBaseUrl = '';
 
@@ -34,7 +35,7 @@ if (IS_SERVER) {
   resolvedBaseUrl =
     process.env.API_BASE_URL ||
     process.env.NEXT_PUBLIC_API_URL ||
-    'http://custom-api:3000';
+    INTERNAL_API_URL;
 
   logger.log(`[API:SERVER] Using base URL: ${resolvedBaseUrl}`);
 } else {
@@ -49,7 +50,7 @@ if (IS_SERVER) {
 
 /* Normalize URL (remove trailing slash) */
 const API_BASE_URL =
-  resolvedBaseUrl.replace(/\/$/, '') || PUBLIC_DOMAIN_API;
+  resolvedBaseUrl.replace(/\/$/, '') || resolveApiBaseUrl() || PUBLIC_DOMAIN_API;
 
 const REQUEST_TIMEOUT = 10_000;
 const LOGOUT_IN_PROGRESS_KEY = 'pixelstack:logout-in-progress';

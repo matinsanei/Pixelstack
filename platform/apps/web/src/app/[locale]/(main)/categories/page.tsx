@@ -9,7 +9,7 @@ export const revalidate = 300;
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || "http://custom-api:3000"
-  : process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+  : process.env.NEXT_PUBLIC_API_URL || '';
 
 interface BentoItem {
   id: string | number;

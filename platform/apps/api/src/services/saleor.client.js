@@ -1,6 +1,7 @@
   import fetch from 'node-fetch';
-  import { SALEOR_API_URL, SALEOR_ADMIN_AUTH_TOKEN } from '../config/index.js';
+  import { SALEOR_API_URL } from '../config/index.js';
   import { logger } from '../utils/logger.js';
+  import { getSecret } from './secret-store.service.js';
 
   /**
    * یک تابع عمومی برای اجرای هر کوئری یا میوتیشن GraphQL در مقابل API Saleor.
@@ -10,8 +11,9 @@
    * @returns {Promise<object>} پاسخ JSON از API Saleor.
    */
   export const executeGraphQL = async (query, variables) => {
-    // چک می‌کنیم که توکن در متغیرهای محیطی تعریف شده باشد
-    if (!SALEOR_ADMIN_AUTH_TOKEN) {
+    const saleorToken = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+    // چک می‌کنیم که توکن تنظیم شده باشد (از .env یا دیتابیس)
+    if (!saleorToken) {
       logger.error('SALEOR_ADMIN_AUTH_TOKEN is not defined. The application cannot communicate with Saleor.');
       throw new Error('Saleor admin token is not configured.');
     }
@@ -21,7 +23,7 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${SALEOR_ADMIN_AUTH_TOKEN}`,
+          'Authorization': `Bearer ${saleorToken}`,
         },
         body: JSON.stringify({ query, variables }),
       });

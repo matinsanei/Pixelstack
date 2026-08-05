@@ -31,7 +31,7 @@ export default defineConfig({
       EMAIL_PORT: '1025',
       EMAIL_USER: '',
       EMAIL_PASS: '',
-      EMAIL_FROM: 'test@pixelstack.cloud',
+      EMAIL_FROM: 'test@localhost',
       SMS_API_KEY: 'test',
       SMS_SENDER_NUMBER: '30007732907350',
       SALEOR_API_URL: 'http://localhost:8000/graphql/',
@@ -41,7 +41,7 @@ export default defineConfig({
       GOOGLE_CLIENT_SECRET: '',
       ADMIN_EMAIL: '',
       ADMIN_PASSWORD: '',
-      DOMAIN_NAME: 'pixelstack.cloud',
+      DOMAIN_NAME: 'example.com',
     },
   },
 });

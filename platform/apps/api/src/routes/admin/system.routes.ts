@@ -6,6 +6,11 @@ import multer from 'multer';
 import { logger } from '../../utils/logger.js';
 import { checkDatabaseHealth } from '../../config/drizzle.js';
 import { redisClient } from '../../config/redis-sentinel.js';
+import {
+  DB_SECRET_KEYS,
+  getSecretStatus,
+  setSecret,
+} from '../../services/secret-store.service.js';
 
 const router = express.Router();
 
@@ -866,6 +871,33 @@ router.post('/redis/failover', async (_req, res) => {
     await dockerExec('redis-master', 'redis-cli sentinel failover mymaster');
     logger.warn('[Chaos] Redis Sentinel failover triggered');
     return res.json({ success: true, message: 'Redis Sentinel failover triggered' });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// =========================================================================
+// ENVIRONMENT SECRETS (DB-backed)
+// =========================================================================
+
+router.get('/environment', (_req, res) => {
+  // Masked — only status, never the token value
+  return res.json(DB_SECRET_KEYS.map(k => getSecretStatus(k)));
+});
+
+router.put('/environment/:key', async (req, res) => {
+  const key = req.params.key;
+  if (!(DB_SECRET_KEYS as readonly string[]).includes(key)) {
+    return res.status(400).json({ error: `Unknown or disallowed key: ${key}` });
+  }
+  const { value } = req.body || {};
+  if (typeof value !== 'string' || !value.trim()) {
+    return res.status(400).json({ error: 'A non-empty string `value` is required' });
+  }
+  try {
+    await setSecret(key, value);
+    logAdminAction('settings.update', (req as any).user?.email || 'admin', `Secret ${key} updated`);
+    return res.json({ success: true, message: `${key} updated` });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }

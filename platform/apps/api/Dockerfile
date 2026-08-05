@@ -42,7 +42,8 @@ FROM node:20-alpine AS runner
 # 🔥 حذف کامل ArvanCloud (استفاده از آینه پیش‌فرض alpine)
 # postgresql-client → pg_dump/pg_restore/psql (backup/restore over TCP, no docker socket needed)
 # mc → MinIO Client (bucket mirror backup/restore over TCP)
-RUN apk add --no-cache curl docker-cli bash postgresql-client \
+# su-exec → drop from root entrypoint to nodejs (uid 1001) after self-healing permissions
+RUN apk add --no-cache curl docker-cli bash postgresql-client su-exec \
  && curl -sfL "https://dl.min.io/client/mc/release/linux-amd64/mc" -o /usr/local/bin/mc \
  && chmod +x /usr/local/bin/mc
 
@@ -70,11 +71,13 @@ RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
 # Backup dir — owned by nodejs so the named volume inherits correct permissions (uid 1001 / gid 1001)
 RUN mkdir -p /opt/pixelstack/backups && chown -R 1001:1001 /opt/pixelstack/backups
 RUN chown -R 1001:1001 /app
-USER nodejs
+# Entrypoint runs as root to self-heal bind-mount ownership, then drops to nodejs
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:3000/health || exit 1
 
-CMD ["node", "dist/server.js"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

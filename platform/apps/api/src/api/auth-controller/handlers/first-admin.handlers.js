@@ -95,7 +95,7 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
     const accessToken = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
     const refreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: '7d' });
 
-    const DOMAIN = process.env.DOMAIN_NAME || 'pixelstack.cloud';
+    const DOMAIN = process.env.DOMAIN_NAME || '';
     const cookieOpts = {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',

@@ -1,5 +1,6 @@
 import { draftMode } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
+import { WEBSITE_URL } from '@/config/domains';
 
 const PREVIEW_SECRET = process.env.PREVIEW_SECRET;
 
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
   const draft = await draftMode();
   draft.enable();
 
-  const publicUrl = process.env.PREVIEW_PUBLIC_URL || 'https://pixelstack.cloud';
+  const publicUrl = process.env.PREVIEW_PUBLIC_URL || WEBSITE_URL || '';
 
   const response = NextResponse.redirect(new URL(url, publicUrl));
 

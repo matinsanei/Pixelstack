@@ -15,7 +15,7 @@ interface Address {
 
 const API_BASE_URL = typeof window === 'undefined'
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud');
+  : (process.env.NEXT_PUBLIC_API_URL || '');
 
 const UserAddresses: React.FC = () => {
   const t = useTranslations("dashboard.addresses");

@@ -144,7 +144,7 @@ const CartHeader: React.FC<CartHeaderProps> = ({ itemCount, onClearCart }) => {
                     size={18}
                     className="transition-transform duration-300 group-hover:scale-110"
                   />
-                  <span className="font-medium">Home</span>
+                  <span className="font-medium">{t('breadcrumbHome')}</span>
                 </Link>
 
                 <Icon
@@ -154,7 +154,7 @@ const CartHeader: React.FC<CartHeaderProps> = ({ itemCount, onClearCart }) => {
                 />
 
                 <span className="font-medium px-3 py-1.5 rounded-lg bg-gradient-to-r from-primary-50 to-accent-50 text-primary-700">
-                  Cart
+                  {t('breadcrumbCart')}
                 </span>
               </nav>
             </div>

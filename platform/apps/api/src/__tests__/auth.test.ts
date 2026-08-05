@@ -553,11 +553,12 @@ describe("Security — Attack Vectors", () => {
   });
 
   it("cookie security flags are correct in production", () => {
+    const domain = process.env.DOMAIN_NAME || '';
     const cookieConfig = {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax" as const,
-      domain: ".pixelstack.cloud",
+      domain: domain ? `.${domain}` : undefined,
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     };
@@ -565,6 +566,9 @@ describe("Security — Attack Vectors", () => {
     expect(cookieConfig.httpOnly).toBe(true);
     expect(cookieConfig.sameSite).toBe("lax");
     expect(cookieConfig.maxAge).toBe(604800000);
+    if (domain) {
+      expect(cookieConfig.domain).toBe(`.${domain}`);
+    }
   });
 });
 

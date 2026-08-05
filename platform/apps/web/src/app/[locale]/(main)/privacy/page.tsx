@@ -1,4 +1,7 @@
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
+import { DOMAIN_NAME } from '@/config/domains';
+
+const privacyEmail = process.env.NEXT_PUBLIC_PRIVACY_EMAIL || `privacy@${DOMAIN_NAME}`;
 
 export default function PrivacyPage() {
   const sections = [
@@ -63,7 +66,7 @@ Lodge a complaint with the relevant supervisory authority.`
       title: '7. Contact',
       content: `For privacy-related inquiries:
 
-Email: privacy@pixelstack.cloud
+Email: {privacyEmail}
 Response SLA: 48 hours
 
 For data subject access requests, please include proof of identity and specify the data you wish to access.`

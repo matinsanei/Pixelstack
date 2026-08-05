@@ -12,6 +12,11 @@ import {
 } from "./services/payment/reconciliation.service.js";
 import { primaryPool, replicaPools } from "./config/database-pool.js";
 import { initializeReplicaHealthMonitor } from "./services/replica-health.service.js";
+import {
+  loadSecretStore,
+  subscribeSecretInvalidations,
+} from "./services/secret-store.service.js";
+import { runSelfHeal } from "./db/self-heal.service.js";
 
 // Suppress console.log/info/warn/debug when LOG_LEVEL=error
 const _LOG_LEVEL = process.env.LOG_LEVEL || "info";
@@ -88,6 +93,19 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
         logger.info(`Connected to Postgres! Time: ${ts}`);
       } catch (err) {
         logger.warn("Postgres test query failed", err as any);
+      }
+
+      // Load DB-backed secrets into the in-memory cache + subscribe to updates.
+      // Runs in every worker so each has its own local cache; pub/sub keeps them in sync.
+      await loadSecretStore();
+      await subscribeSecretInvalidations();
+
+      // Self-heal: converge missing tables/views + verify env, then log a
+      // readiness report. Idempotent — safe on every boot.
+      try {
+        await runSelfHeal();
+      } catch (err) {
+        logger.warn("[SelfHeal] boot check failed (continuing):", err as any);
       }
 
       const app = createApp();

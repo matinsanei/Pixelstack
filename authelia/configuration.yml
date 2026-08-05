@@ -54,37 +54,43 @@ authentication_backend:
 #    → Services that can modify or destroy data/infra
 #
 #  Tier 2 — one_factor  (password only)
-#    → Read-only observability tools
+#    → Read-only observability tools + admin panels
 #
 access_control:
   default_policy: 'deny'
   rules:
     # ── Tier 1: CRITICAL — require password + TOTP ──────────────────────────
     - domain:
-        - 'redis.pixelstack.cloud'       # Can flush/delete all cache
-        - 'traefik.pixelstack.cloud'     # Can see/modify routing
-        - 'ops.pixelstack.cloud'         # Can restart/manage containers
-        - 'alerts.pixelstack.cloud'      # Can silence production alerts
+        - 'redis.ghaemplast.com'       # Can flush/delete all cache
+        - 'traefik.ghaemplast.com'     # Can see/modify routing
+        - 'ops.ghaemplast.com'         # Can restart/manage containers
+        - 'alerts.ghaemplast.com'      # Can silence production alerts
       policy: 'two_factor'
       subject: 'group:admins'
 
-    # ── Tier 2: MONITORING — password only ──────────────────────────────────
+    # ── Tier 2: MONITORING + ADMIN PANELS — password only ──────────────────
     - domain:
-        - 'prometheus.pixelstack.cloud'  # Metrics (read-only)
-        - 'tracing.pixelstack.cloud'     # Traces (read-only)
-        - 'mail.pixelstack.cloud'        # Dev email (read-only)
-        - 'db.pixelstack.cloud'          # Has its own login, extra layer
-        - 'monitor.pixelstack.cloud'     # Grafana (has its own login)
+        - 'prometheus.ghaemplast.com'  # Metrics (read-only)
+        - 'tracing.ghaemplast.com'     # Traces (read-only)
+        - 'mail.ghaemplast.com'        # Dev email (read-only)
+        - 'db.ghaemplast.com'          # Has its own login, extra layer
+        - 'monitor.ghaemplast.com'     # Grafana (has its own login)
+        - 'dashboard.ghaemplast.com'   # Saleor Dashboard
+        - 'api-saleor.ghaemplast.com'  # Saleor GraphQL / playground
+        - 'admin.ghaemplast.com'       # Admin VIP panel
+        - 'console.ghaemplast.com'     # MinIO console
+        - 'artemis.ghaemplast.com'     # Artemis UI
+        - 'artemis-api.ghaemplast.com' # Artemis API
       policy: 'one_factor'
-      subject: 'group:monitoring'
+      subject: 'group:admins'
 
 # ── Session ───────────────────────────────────────────────────────────────────
 session:
   secret: '${AUTHELIA_SESSION_SECRET}'
   cookies:
-    - domain: 'pixelstack.cloud'
-      authelia_url: 'https://auth.pixelstack.cloud'
-      default_redirection_url: 'https://pixelstack.cloud'
+    - domain: 'ghaemplast.com'
+      authelia_url: 'https://auth.ghaemplast.com'
+      default_redirection_url: 'https://ghaemplast.com'
       name: 'pixelstack_auth'
       same_site: 'lax'
       inactivity: '30m'
@@ -112,7 +118,7 @@ notifier:
   # smtp:  ← uncomment for real email notifications
   #   host: mailpit
   #   port: 1025
-  #   sender: 'auth@pixelstack.cloud'
+  #   sender: 'auth@ghaemplast.com'
   #   subject: '[PixelStack Auth] {title}'
   #   disable_html_emails: false
   #   disable_require_tls: true

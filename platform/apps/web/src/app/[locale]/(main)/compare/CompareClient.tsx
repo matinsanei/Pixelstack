@@ -11,7 +11,7 @@ import Icon from "@/shared/ui/AppIcon";
 
 const MAX_COMPARE_PRODUCTS = 4;
 const NAVBAR_HEIGHT = 60; // pixels reserved for the global navbar
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://api.pixelstack.cloud";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES

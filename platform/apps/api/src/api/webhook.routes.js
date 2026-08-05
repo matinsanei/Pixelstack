@@ -5,25 +5,24 @@ import { saleorDb } from '../config/saleor-db.js';
 import { clearLayoutCache } from '../services/layout.service.js';
 import { cacheService } from '../services/cache.service.js';
 import { logger } from '../utils/logger.js';
+import { getSecret } from '../services/secret-store.service.js';
 
 const router = express.Router();
 
-const SALEOR_WEBHOOK_SECRET = process.env.SALEOR_WEBHOOK_SECRET;
-
-if (!SALEOR_WEBHOOK_SECRET) {
-  logger.error('[Webhook] FATAL: SALEOR_WEBHOOK_SECRET not set — webhooks will reject all requests');
-}
-
 function verifyWebhookSignature(req, res, next) {
-  if (!SALEOR_WEBHOOK_SECRET) {
+  const secret = getSecret('SALEOR_WEBHOOK_SECRET');
+  if (!secret) {
     return res.status(500).json({ error: 'Webhook secret not configured' });
   }
   const signature = req.headers['saleor-signature'] || req.headers['x-saleor-signature'];
   if (!signature) {
     return res.status(401).json({ error: 'Missing signature' });
   }
-  const rawBody = JSON.stringify(req.body);
-  const expected = crypto.createHmac('sha256', SALEOR_WEBHOOK_SECRET).update(rawBody).digest('hex');
+  
+  // HMAC signature verification
+  // Saleor signs raw HTTP body bytes, not JSON.stringify(req.body)
+  const rawBody = req.body; // express.raw middleware attaches raw body to req.body
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
   if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
     return res.status(401).json({ error: 'Invalid signature' });
   }

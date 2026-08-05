@@ -8,10 +8,11 @@ import { FiArrowLeft, FiEye, FiEyeOff, FiCheck, FiX } from 'react-icons/fi';
 import { useAuth } from '@/core/providers/AuthContext';
 import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
 import { useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 
 const API_URL =
   typeof window !== 'undefined'
-    ? process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud'
+    ? process.env.NEXT_PUBLIC_API_URL || ''
     : process.env.API_BASE_URL || 'http://custom-api:3000';
 
 type ApiErr = { response?: { data?: { message?: string } }; message?: string };
@@ -28,6 +29,7 @@ const PasswordRule = memo(function PasswordRule({ met, label }: { met: boolean; 
 
 function RegisterPage() {
   const router = useRouter();
+  const locale = useLocale();
   const { accessToken, login, isLoading: authLoading } = useAuth();
 
   const [form, setForm] = useState({
@@ -141,7 +143,7 @@ function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen flex" dir="ltr">
+    <main className="min-h-screen flex" dir={locale === "fa" ? "rtl" : "ltr"}>
       <style>{`
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(12px); }

@@ -21,7 +21,7 @@ export default function imageLoader({ src, width, quality }: ImageLoaderProps): 
   const isServer = typeof window === 'undefined';
   const baseUrl = isServer
     ? process.env.INTERNAL_MEDIA_URL || 'http://minio-lb:9000'
-    : process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+    : process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.${process.env.DOMAIN_NAME}` : '');
 
   let imagePath = src;
   if (src.startsWith('http')) {
@@ -47,7 +47,7 @@ export default function imageLoader({ src, width, quality }: ImageLoaderProps): 
 export function directImageLoader({ src, width, quality }: ImageLoaderProps): string {
   const baseUrl = typeof window === 'undefined'
     ? process.env.INTERNAL_MEDIA_URL || 'http://minio-lb:9000'
-    : process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pixelstack.cloud';
+    : process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.${process.env.DOMAIN_NAME}` : '');
 
   // اگر src یک آدرس کامل است، query string را با width و quality اضافه کن
   if (src.startsWith('http')) {

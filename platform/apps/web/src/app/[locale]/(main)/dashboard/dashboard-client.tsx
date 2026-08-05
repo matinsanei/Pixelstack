@@ -92,7 +92,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     if (!accessToken || isRefetching) return;
     setIsRefetching(true);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://api.pixelstack.cloud";
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
       const headers = { Authorization: `Bearer ${accessToken}` };
       const [settingsRes, sessionsRes] = await Promise.all([
         fetch(`${apiUrl}/api/me/settings`, { headers, cache: "no-store" }),

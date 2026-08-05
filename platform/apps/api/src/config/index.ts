@@ -55,9 +55,12 @@ const REQUIRED_VARS = [
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
   'SALEOR_API_URL',
-  'SALEOR_ADMIN_AUTH_TOKEN',
   'POSTGRES_PASSWORD',
 ];
+
+// Tokens that may now live in the DB (app_settings) instead of .env, so they are
+// not hard-required at boot. They are validated by the secret store (secret-store.service.ts).
+const DB_BACKED_VARS = ['SALEOR_ADMIN_AUTH_TOKEN'];
 
 const RECOMMENDED_VARS = [
   'GOOGLE_CLIENT_ID',
@@ -74,6 +77,11 @@ const missing = REQUIRED_VARS.filter(v => !process.env[v]);
 if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
+}
+
+const missingDbBacked = DB_BACKED_VARS.filter(v => !process.env[v]);
+if (missingDbBacked.length > 0) {
+  console.warn(`ℹ️  DB-backed variable(s) not set in env (may be provided by app_settings): ${missingDbBacked.join(', ')}`);
 }
 
 const missingRecommended = RECOMMENDED_VARS.filter(v => !process.env[v]);

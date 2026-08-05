@@ -2,6 +2,9 @@
 
 import { Shield, Lock, Eye, Bug, Key, HardDrive as Server } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
+import { DOMAIN_NAME } from '@/config/domains';
+
+const securityEmail = process.env.NEXT_PUBLIC_SECURITY_EMAIL || `security@${DOMAIN_NAME}`;
 
 export default function SecurityPage() {
   return (
@@ -39,7 +42,7 @@ export default function SecurityPage() {
           If you discover a security vulnerability in PixelStack, please report it responsibly. We commit to acknowledging reports within 24 hours and providing a remediation timeline within 72 hours.
         </p>
         <div className="bg-white dark:bg-[#050505] border border-gray-200 dark:border-white/5 p-4 font-mono text-xs">
-          <span className="text-purple-600 dark:text-purple-400">security@pixelstack.cloud</span>
+          <span className="text-purple-600 dark:text-purple-400">{securityEmail}</span>
           <span className="text-gray-400 dark:text-gray-600 ml-4">— PGP key available on request</span>
         </div>
       </div>

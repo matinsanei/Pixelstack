@@ -12,7 +12,7 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 function getBaseDomain(): string {
   const domain = process.env.NEXT_PUBLIC_DOMAIN_NAME || process.env.DOMAIN_NAME;
-  if (domain) return domain;
+  if (domain) return domain.replace(/^www\./, '');
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   if (apiUrl) {
     try {
@@ -26,7 +26,7 @@ function getBaseDomain(): string {
       return hostname;
     } catch {}
   }
-  return 'pixelstack.cloud';
+  return '';
 }
 
 const BASE_DOMAIN = getBaseDomain();
@@ -116,7 +116,7 @@ const nextConfig: NextConfig = {
     // If added to `env`, Turbopack bakes it as a compile-time constant,
     // which breaks the !process.env.API_BASE_URL checks in generateStaticParams/sitemap.
     // Server-side code reads it directly from process.env at runtime (standalone mode).
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || `http://api.${BASE_DOMAIN}`,
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || `https://api.${BASE_DOMAIN}`,
     NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || `https://media.${BASE_DOMAIN}`,
     NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || `https://cms.${BASE_DOMAIN}`,
   },

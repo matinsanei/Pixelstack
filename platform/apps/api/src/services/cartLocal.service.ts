@@ -9,7 +9,7 @@ import type { EnrichedCartItem, CartOwner } from "../types/cart.types.js";
 import { getEnrichedProducts } from './saleor-wrapper.service.js';
 
 const MEDIA_BASE_URL =
-  process.env.NEXT_PUBLIC_MEDIA_URL || "https://media.pixelstack.cloud";
+  process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.${process.env.DOMAIN_NAME}` : '');
 const MEDIA_BUCKET = "saleor-media";
 
 function ownerClause(owner: CartOwner) {

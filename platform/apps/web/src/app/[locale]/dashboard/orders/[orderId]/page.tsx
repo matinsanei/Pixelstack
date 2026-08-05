@@ -7,7 +7,7 @@ import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://api.pixelstack.cloud';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 interface OrderItem {
   id: string;

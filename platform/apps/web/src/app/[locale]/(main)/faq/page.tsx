@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, memo } from 'react';
+import { DOMAIN_NAME } from '@/config/domains';
+
+const supportEmailFaq = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || `support@${DOMAIN_NAME}`;
 import {
   FiSearch,
   FiShoppingCart,
@@ -152,7 +155,7 @@ const ContactCta = memo(() => (
           Contact Support
         </Link>
         <a
-          href="mailto:support@pixelstack.cloud"
+          href={`mailto:${supportEmailFaq}`}
           className="w-full sm:w-auto px-6 py-3 bg-white dark:bg-neutral-800 text-gray-900 dark:text-white rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-neutral-700 transition-colors border border-gray-300 dark:border-neutral-700 text-sm sm:text-base text-center"
         >
           Email Us

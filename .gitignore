@@ -280,6 +280,8 @@ push_notification_config.*
 # Backup files
 *.backup
 *.bak
+# ...except workflow backups (deliberately versioned)
+!.github/workflows/*.bak
 *.tmp
 backup_*/
 backups/

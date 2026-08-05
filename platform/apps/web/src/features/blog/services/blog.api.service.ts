@@ -1,5 +1,6 @@
 // src/features/blog/services/blog.api.service.ts
 import { logger } from "@/lib/logger";
+import { PUBLIC_API_URL, INTERNAL_API_URL } from "@/config/domains";
 
 export interface CoverImage {
   url: string;
@@ -23,8 +24,8 @@ export interface BlogPost {
 }
 
 const API_BASE_URL = typeof window === 'undefined'
-  ? process.env.API_BASE_URL || 'http://custom-api:3000'
-  : process.env.NEXT_PUBLIC_API_URL || 'https://api.pixelstack.cloud';
+  ? process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL
+  : process.env.NEXT_PUBLIC_API_URL || PUBLIC_API_URL;
 
 const mapPost = (raw: any): BlogPost | null => {
   if (!raw) return null;

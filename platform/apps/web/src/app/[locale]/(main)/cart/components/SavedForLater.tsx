@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useCallback } from "react";
+import { useTranslations } from 'next-intl';
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 import Image from "next/image";
@@ -50,6 +51,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({
   onMoveToCart,
   onRemoveFromSaved,
 }) => {
+  const t = useTranslations('cart');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   /**
@@ -91,7 +93,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({
           <Icon name="Heart" size={20} className="text-secondary-600" />
 
           <h2 className="text-lg font-medium text-text-primary">
-            Saved for Later
+            {t('savedForLater')}
           </h2>
 
           <span className="bg-secondary-100 text-secondary-700 px-2 py-1 rounded-full text-sm font-medium">
@@ -191,7 +193,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({
                       iconName="ShoppingCart"
                       iconPosition="right"
                     >
-                      Add to Cart
+                      {t('addToCart')}
                     </Button>
 
                     <Button
@@ -201,7 +203,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({
                       iconName="Trash2"
                       className="text-error-600 hover:text-error-700 hover:bg-error-50"
                     >
-                      Remove
+                      {t('remove')}
                     </Button>
                   </div>
                 </div>
@@ -215,7 +217,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({
           <div className="border-t border-border p-4 bg-secondary-25">
             <div className="flex items-center justify-between">
               <span className="text-sm text-secondary-600">
-                {formatPersianNumber(inStockItemsCount)} items available
+                {t('itemsAvailable', { count: formatPersianNumber(inStockItemsCount) })}
               </span>
 
               <Button
@@ -232,7 +234,7 @@ const SavedForLater: React.FC<SavedForLaterProps> = ({
                 iconName="ShoppingCart"
                 iconPosition="right"
               >
-                Add All to Cart
+                {t('addAllToCart')}
               </Button>
             </div>
           </div>

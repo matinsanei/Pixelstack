@@ -2,6 +2,9 @@
 
 import { Headphones, Envelope as Mail, ChatCircle as MessageSquare, Clock, FileText, Lightning as Zap } from '@phosphor-icons/react';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
+import { DOMAIN_NAME } from '@/config/domains';
+
+const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || `support@${DOMAIN_NAME}`;
 
 export default function SupportPage() {
   return (
@@ -34,10 +37,10 @@ export default function SupportPage() {
       <div className="space-y-6">
         <h2 className="text-xl font-black uppercase tracking-widest text-gray-900 dark:text-white">Contact</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <a href="mailto:support@pixelstack.cloud" className="group bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-6 hover:border-purple-500 transition-colors">
-            <Mail className="w-5 h-5 text-purple-600 mb-3" />
-            <h3 className="text-sm font-black uppercase text-gray-900 dark:text-white mb-1">Email</h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400">support@pixelstack.cloud</p>
+<a href={`mailto:${supportEmail}`} className="group bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-6 hover:border-purple-500 transition-colors">
+      <Mail className="w-6 h-6 text-purple-500 mb-4" />
+      <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Email Support</h3>
+      <p className="text-xs text-gray-500 dark:text-gray-400">{supportEmail}</p>
           </a>
           <a href="#" className="group bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-6 hover:border-purple-500 transition-colors">
             <MessageSquare className="w-5 h-5 text-purple-600 mb-3" />
