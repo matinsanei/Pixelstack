@@ -1672,7 +1672,7 @@ services:
       - "traefik.http.routers.saleor-api-dedicated.tls=true"
 
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
-      - "traefik.http.routers.saleor-api-dedicated.middlewares=authelia@docker,cors-headers"
+      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
 
       # Service
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"

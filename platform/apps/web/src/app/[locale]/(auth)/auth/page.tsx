@@ -8,7 +8,7 @@ import { FiCheckCircle, FiArrowLeft } from 'react-icons/fi';
 import api from '@/services/api';
 import toast from 'react-hot-toast';
 import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 
 type AuthStep = 'input' | 'submitted_email' | 'awaiting_otp';
 type ApiError = { response?: { data?: { message?: string } } };
@@ -192,7 +192,7 @@ const UnifiedAuthPage: React.FC = () => {
   };
 
   return (
-    <main className="min-h-screen flex" dir="ltr">
+    <main className="min-h-screen flex" dir={locale === "fa" ? "rtl" : "ltr"}>
       <style>{`
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(12px); }

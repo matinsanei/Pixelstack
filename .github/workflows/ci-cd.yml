@@ -55,10 +55,19 @@ jobs:
             path: ./platform/apps/admin-vip
             dockerfile: Dockerfile
             context: ./platform
+            build_args: |
+              VITE_API_URL=https://api-saleor.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}/graphql/
+              VITE_ADMIN_API_URL=https://api.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+              VITE_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
           - name: web-frontend
             path: ./platform/apps/web
             dockerfile: Dockerfile
             context: ./
+            build_args: |
+              NEXT_PUBLIC_API_URL=https://api.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+              NEXT_PUBLIC_MEDIA_URL=https://media.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+              NEXT_PUBLIC_STRAPI_API_URL=https://cms.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+              NEXT_PUBLIC_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
           - name: custom-api
             path: ./platform/apps/api
             dockerfile: Dockerfile
@@ -124,6 +133,7 @@ jobs:
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
             VCS_REF=${{ github.sha }}
             VERSION=${{ github.ref_name }}
+            ${{ matrix.service.build_args }}
 
       - name: Retry Build (on failure)
         if: steps.build.outcome == 'failure'
@@ -141,6 +151,7 @@ jobs:
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
             VCS_REF=${{ github.sha }}
             VERSION=${{ github.ref_name }}
+            ${{ matrix.service.build_args }}
 
   # ═══════════════════════════════════════════════════════════
   # STAGE 3: Integration Tests

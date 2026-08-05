@@ -54,31 +54,42 @@ jobs:
               echo "dockerfile=platform/apps/api/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./platform" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/custom-api" >> $GITHUB_OUTPUT
+              echo "build_args=" >> $GITHUB_OUTPUT
               ;;
             web-frontend)
               echo "dockerfile=platform/apps/web/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/web-frontend" >> $GITHUB_OUTPUT
+              echo "build_args=NEXT_PUBLIC_API_URL=https://api.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+NEXT_PUBLIC_MEDIA_URL=https://media.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+NEXT_PUBLIC_STRAPI_API_URL=https://cms.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+NEXT_PUBLIC_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}" >> $GITHUB_OUTPUT
               ;;
             admin-frontend)
               echo "dockerfile=platform/apps/admin-vip/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./platform" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/admin-frontend" >> $GITHUB_OUTPUT
+              echo "build_args=VITE_API_URL=https://api-saleor.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}/graphql/
+VITE_ADMIN_API_URL=https://api.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+VITE_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}" >> $GITHUB_OUTPUT
               ;;
             strapi-enterprise)
               echo "dockerfile=cms-enterprise/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./cms-enterprise" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/strapi" >> $GITHUB_OUTPUT
+              echo "build_args=" >> $GITHUB_OUTPUT
               ;;
             artemis-api)
               echo "dockerfile=cms-middleware/apps/artemis-api/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./cms-middleware" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/artemis-api" >> $GITHUB_OUTPUT
+              echo "build_args=" >> $GITHUB_OUTPUT
               ;;
             artemis-frontend)
               echo "dockerfile=cms-middleware/apps/artemis-electron/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./cms-middleware" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/artemis-frontend" >> $GITHUB_OUTPUT
+              echo "build_args=" >> $GITHUB_OUTPUT
               ;;
           esac
 
@@ -92,6 +103,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: false
+          build-args: |
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+            VCS_REF=${{ github.sha }}
+            VERSION=${{ github.ref_name }}
+            ${{ steps.vars.outputs.build_args }}
 
       # ═══════════════════════════════════════════════════════════
       # DEPLOY TO VPS (only the targeted service)
