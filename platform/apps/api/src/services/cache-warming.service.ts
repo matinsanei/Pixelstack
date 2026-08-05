@@ -13,7 +13,7 @@ import { fetchProductDetails } from "./productDetails.service.js";
 import { searchProducts } from "./productsSearch.service.js";
 import { fetchSearchSuggestions } from "./search.service.js";
 import { warmPriceCache } from './saleor-wrapper.service.js';
-
+import { getInitConfig, shouldLogError } from "../config/init-config.js";
 /**
  * Warm up user data (MVP)
  */
@@ -47,7 +47,9 @@ export async function warmUserCache(limit: number = 1000): Promise<number> {
     logger.debug(`✅ Warmed ${warmed} user caches`);
     return warmed;
   } catch (err) {
-    logger.error("❌ Error warming user cache:", err);
+    if (shouldLogError(err, getInitConfig())) {
+      logger.error("❌ Error warming user cache:", err);
+    }
     return 0;
   }
 }
@@ -85,7 +87,9 @@ export async function warmProductCache(): Promise<number> {
     logger.info(`✅ Warmed product cache for ${topProducts.length} products`);
     return topProducts.length;
   } catch (err) {
-    logger.error("❌ Error warming product cache:", err);
+    if (shouldLogError(err, getInitConfig())) {
+      logger.error("❌ Error warming product cache:", err);
+    }
     return 0;
   }
 }
@@ -164,7 +168,9 @@ export async function warmCategoryCache(): Promise<number> {
       ? bentoCategories.data.length
       : 0;
   } catch (err) {
-    logger.error("❌ Error warming category cache:", err);
+    if (shouldLogError(err, getInitConfig())) {
+      logger.error("❌ Error warming category cache:", err);
+    }
     return 0;
   }
 }
@@ -198,15 +204,37 @@ export async function warmConfigCache(): Promise<number> {
  * Warm all caches
  */
 export async function warmAllCaches(): Promise<void> {
+  const config = getInitConfig().cacheWarming;
+  if (!config.enabled) {
+    logger.info("Cache warming is disabled via config");
+    return;
+  }
+
+  if (config.delayMs > 0) {
+    logger.info(`Waiting ${config.delayMs}ms before starting cache warming...`);
+    await new Promise(resolve => setTimeout(resolve, config.delayMs));
+  }
+
   logger.info("🔥🔥🔥 Starting cache warming (MVP)");
 
   const start = Date.now();
   let total = 0;
 
-  total += await warmConfigCache();
-  total += await warmUserCache(100); // reduced for MVP
-  total += await warmProductCache();
-  total += await warmCategoryCache();
+  if (config.configCache.enabled) {
+    total += await warmConfigCache();
+  }
+
+  if (config.userCache.enabled) {
+    total += await warmUserCache(config.userCache.limit);
+  }
+
+  if (config.productCache.enabled) {
+    total += await warmProductCache();
+  }
+
+  if (config.categoryCache.enabled) {
+    total += await warmCategoryCache();
+  }
 
   const duration = Date.now() - start;
 

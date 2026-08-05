@@ -17,11 +17,11 @@ import {
   subscribeSecretInvalidations,
 } from "./services/secret-store.service.js";
 import { runSelfHeal } from "./db/self-heal.service.js";
-
+import { initOrchestrator } from "./services/init-orchestrator.service.js";
 // Suppress console.log/info/warn/debug when LOG_LEVEL=error
 const _LOG_LEVEL = process.env.LOG_LEVEL || "info";
 if (_LOG_LEVEL === "error") {
-  const noop = () => {};
+  const noop = () => { };
   console.log = noop;
   console.info = noop;
   console.warn = noop;
@@ -137,14 +137,14 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
           // Initialize replica health monitoring
           try {
             const healthMonitor = initializeReplicaHealthMonitor(primaryPool);
-            
+
             // Register all replicas
             const replicaHosts = (process.env.DB_REPLICA_HOSTS || '').split(',').filter(h => h.trim());
             const replicaPort = parseInt(process.env.DB_REPLICA_PORT || '6432');
-            
+
             replicaHosts.forEach((host, index) => {
               healthMonitor.registerReplica(host.trim(), replicaPort);
-              
+
               // Start monitoring lag for each replica
               if (replicaPools[index]) {
                 setInterval(async () => {
@@ -152,25 +152,36 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
                 }, 10000); // Check every 10 seconds
               }
             });
-            
+
             // Start health monitoring
             healthMonitor.startMonitoring(30000); // Log status every 30s
-            
+
             logger.info(`[ReplicaHealth] Monitoring ${replicaHosts.length} replicas`);
           } catch (error) {
             logger.error('[ReplicaHealth] Failed to initialize monitoring:', error);
           }
-          
-          // Run cache warming and search index
-          Promise.allSettled([warmAllCaches(), initializeSearchIndex()]).then(
-            (results) => {
-              results.forEach((r, i) => {
-                if (r.status === "rejected")
-                  logger.warn(`Startup task ${i} failed:`, r.reason);
-              });
-              logger.info("Background startup tasks complete");
-            },
-          );
+
+          // Register background tasks in enterprise orchestrator
+          initOrchestrator.registerTask({
+            name: "cacheWarming",
+            execute: warmAllCaches,
+            timeoutMs: 120000,
+            retries: 2,
+            isCritical: false,
+          });
+
+          initOrchestrator.registerTask({
+            name: "searchIndex",
+            execute: initializeSearchIndex,
+            timeoutMs: 60000,
+            retries: 2,
+            isCritical: false,
+          });
+
+          // Run background task sequence
+          initOrchestrator.executeStartupSequence().catch(err => {
+            logger.error("Background startup tasks failed:", err);
+          });
         } else {
           logger.info(
             `Skipping startup warm-up tasks on worker ${cluster.worker?.id ?? "unknown"}`,
