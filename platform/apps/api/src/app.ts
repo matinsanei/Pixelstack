@@ -142,12 +142,12 @@ export const createApp = (): Express => {
    // 3. Webhook routes need raw body for HMAC verification BEFORE json parsing
    app.use("/api/webhooks", express.raw({ type: "application/json", limit: "256kb" }));
 
-   // Remove json middleware before webhooks to prevent double parsing
-   app._router.stack = app._router.stack.filter((layer: any) => {
-     return !(layer.name === 'jsonParser' && layer.path === '/api');
-   });
+   // 4. Global JSON body parsing for all other routes.
+   //    express.raw() above sets req._body, so express.json() skips webhooks
+   //    and leaves their raw buffer intact for HMAC verification.
+   app.use(express.json({ limit: "256kb" }));
 
-  // 4. Observability (Prometheus HTTP metrics)
+  // 5. Observability (Prometheus HTTP metrics)
   app.use(metricsMiddleware());
   app.use(performanceMiddleware);
   app.use((req, _res, next) => {
