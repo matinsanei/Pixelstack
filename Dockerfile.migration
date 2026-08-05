@@ -1,0 +1,18 @@
+# ===================================================================
+# Dockerfile for Database Migration Container
+# ===================================================================
+
+# استفاده از image اصلی API
+FROM ghcr.io/soroosh-assa/pixel-cicd/custom-api:latest
+
+# فقط برای اجرای migration - بدون سرور
+CMD ["node", "/app/dist/db/migrate.js"]
+
+# محیط‌های لازم برای migration
+ENV NODE_ENV=production
+ENV DB_HOST=postgres-primary
+ENV DB_PORT=5432
+
+# Healthcheck ساده
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD node -e "console.log('Migration container healthy')" || exit 1

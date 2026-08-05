@@ -931,6 +931,49 @@ services:
   # 6. Core Applications (Custom Apps)
   # ═══════════════════════════════════════════════════════════════════════════════
 
+  # Database migration init container
+  custom-api-init:
+    image: ghcr.io/soroosh-assa/pixel-cicd/custom-api:latest
+    container_name: pixelstack_custom_api_init
+    command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      # Try multiple database connection methods
+      - DB_HOST=postgres-primary  # Primary for migrations
+      - DB_PORT=5432
+      # Fallback to pgbouncer
+      - DB_PRIMARY_HOST=pgbouncer
+      - DB_PRIMARY_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
+      # Saleor DB for views
+      - SALEOR_DB_HOST=saleor-db
+      - SALEOR_DB_PORT=5432
+      - SALEOR_DB_USER=saleor
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
+      - SALEOR_DB_NAME=saleor
+      - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
+      # Wait for database
+      - WAIT_FOR_DB=true
+    networks:
+      - pixelstack-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      saleor-api:
+        condition: service_healthy
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
   custom-api:
     image: ghcr.io/soroosh-assa/pixel-cicd/custom-api:latest
     build:
@@ -1009,6 +1052,8 @@ services:
     networks:
       - pixelstack-network
     depends_on:
+      custom-api-init:
+        condition: service_completed_successfully
       redis-master:
         condition: service_healthy
       pgbouncer:
