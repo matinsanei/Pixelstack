@@ -27,6 +27,7 @@ const OtpForm = dynamic(() => import('@/shared/forms/OtpForm'), {
 
 const UnifiedAuthPage: React.FC = () => {
   const t = useTranslations('auth.authPage');
+  const locale = useLocale();
   const [identifier, setIdentifier] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [step, setStep] = useState<AuthStep>('input');
@@ -107,7 +108,7 @@ const UnifiedAuthPage: React.FC = () => {
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4" dir="ltr">
               <div className="animate-slideUp" style={{ animationDelay: '0.05s' }}>
                 <label
                   htmlFor="identifier"
