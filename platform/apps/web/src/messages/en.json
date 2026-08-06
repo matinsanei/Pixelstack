@@ -113,9 +113,19 @@
     "searchPlaceholder": "Search products or categories...",
     "searchIdeas": "Search ideas, people...",
     "voiceChannels": "Voice Channels",
-    "createChannel": "Create Channel"
+    "createChannel": "Create Channel",
+    "common": {
+      "close": "Close",
+      "noResults": "No results found",
+      "searching": "Searching...",
+      "clearSearch": "Clear search",
+      "tryDifferentKeywords": "Try different keywords",
+      "categories": "Categories",
+      "products": "Products"
+    }
   },
   "footer": {
+    "description": "Your enterprise e-commerce platform for modern businesses",
     "emailPlaceholder": "Enter your email",
     "copyright": "All rights reserved",
     "privacyPolicy": "Privacy Policy",
@@ -228,7 +238,6 @@
     "carouselNext": "Next",
     "previousRecommendations": "Previous recommendations",
     "nextRecommendations": "Next recommendations",
-    "breadcrumb": "Breadcrumb",
     "close": "Close",
     "enterName": "Enter your name",
     "shareExperience": "Share your experience with this product..."
@@ -243,86 +252,88 @@
     "securePayment": "Secure Payment",
     "verifiedGateways": "Verified gateways"
   },
-    "cart": {
-      "title": "Shopping Cart",
-      "emptyTitle": "Your cart is empty",
-      "emptyDescription": "Looks like you haven't added anything to your cart yet.",
-      "startShopping": "Start Shopping",
-      "unknownProduct": "Unknown Product",
-      "whyShopWithUs": "Why Shop With Us",
-      "shoppingExperience": "Experience the best online shopping experience",
-      "fastShipping": "Free Shipping",
-      "freeOver50": "On orders over $50",
-      "returnPolicy": "Easy Returns",
-      "returnsDesc": "30-day return policy",
-      "support247": "24/7 Support",
-      "supportDesc": "Live chat & email",
-      "secureCheckout": "Secure Checkout",
-      "secureCheckoutDesc": "256-bit SSL encryption",
-      "authenticProducts": "100% Authentic Products",
-      "priceMatch": "Price Match Guarantee",
-      "lifetimeWarranty": "Lifetime Warranty on Select Items",
-      "unitPrice": "Unit Price",
-      "quantityLabel": "Quantity",
-      "totalPrice": "Total Price",
-      "onlyLeftInStock": "Only {count} left in stock",
-      "unavailable": "Unavailable",
-      "breadcrumbHome": "Home",
-      "breadcrumbCart": "Cart",
-      "savedForLater": "Saved for Later",
-      "addToCart": "Add to Cart",
-      "remove": "Remove",
-      "addAllToCart": "Add All to Cart",
-      "itemsAvailable": "{count} items available",
-      "browseProducts": "Browse Products",
-      "categories": "Product Categories",
-      "cartCleared": "Cart cleared",
-      "clearCart": "Clear Cart",
-      "percentDiscount": "% OFF",
-      "saveForLater": "Save for later",
-      "removeFromCart": "Remove from cart",
-      "total": "Total",
-      "item": "Item",
-      "items": "Items",
-      "proceedToCheckout": "Proceed to Checkout",
-      "signInToCheckout": "Sign in to Checkout",
-      "failedUpdate": "Failed to update quantity",
-      "itemRemoved": "Item removed from cart",
-      "failedRemove": "Failed to remove item",
-      "confirmClearCart": "Are you sure you want to clear your cart?",
-      "failedClear": "Failed to clear cart",
-      "orderSummary": "Order Summary",
-      "subtotalItems": "Subtotal ({count} items)",
-      "shipping": "Shipping",
-      "continueShopping": "Continue Shopping",
-      "removeItem": "Remove item",
-      "decreaseQuantity": "Decrease quantity",
-      "increaseQuantity": "Increase quantity",
-      "lineTotal": "Total",
-      "empty": "Your cart is empty",
-      "emptyDesc": "Looks like you haven't added anything to your cart yet.",
-      "add": "Add",
-      "needAssistance": "Need Assistance?",
-      "supportDesc": "Our support team is available to help you with your purchase.",
-      "contactSupport": "Contact Support",
-      "liveChat": "Live Chat",
-      "pleaseEnterDiscountCode": "Please enter a discount code.",
-      "discountApplied": "Discount code applied successfully! {percent}% discount",
-      "invalidDiscountCode": "Invalid discount code.",
-      "failedApplyDiscount": "Failed to apply discount code.",
-      "subtotal": "Subtotal",
-      "free": "Free",
-      "tax": "Tax (VAT)",
-      "discount": "Discount",
-      "discountCode": "Enter discount code",
-      "enterDiscountCode": "Enter discount code",
-      "apply": "Apply",
-      "securePayment": "Secure Payment",
-      "bankCard": "Bank Card",
-      "digitalWallet": "Digital Wallet",
-      "cashPayment": "Cash Payment"
-    },
-    "categories": {
+  "cart": {
+    "title": "Shopping Cart",
+    "emptyTitle": "Your cart is empty",
+    "emptyDescription": "Looks like you haven't added anything to your cart yet.",
+    "startShopping": "Start Shopping",
+    "unknownProduct": "Unknown Product",
+    "whyShopWithUs": "Why Shop With Us",
+    "shoppingExperience": "Experience the best online shopping experience",
+    "fastShipping": "Free Shipping",
+    "freeOver50": "On orders over $50",
+    "returnPolicy": "Easy Returns",
+    "returnsDesc": "30-day return policy",
+    "support247": "24/7 Support",
+    "supportDesc": "Our support team is available to help you with your purchase.",
+    "secureCheckout": "Secure Checkout",
+    "secureCheckoutDesc": "256-bit SSL encryption",
+    "authenticProducts": "100% Authentic Products",
+    "priceMatch": "Price Match Guarantee",
+    "lifetimeWarranty": "Lifetime Warranty on Select Items",
+    "unitPrice": "Unit Price",
+    "quantityLabel": "Quantity",
+    "totalPrice": "Total Price",
+    "onlyLeftInStock": "Only {count} left in stock",
+    "unavailable": "Unavailable",
+    "breadcrumbHome": "Home",
+    "breadcrumbCart": "Cart",
+    "savedForLater": "Saved for Later",
+    "addToCart": "Add to Cart",
+    "remove": "Remove",
+    "addAllToCart": "Add All to Cart",
+    "itemsAvailable": "{count} items available",
+    "browseProducts": "Browse Products",
+    "categories": "Product Categories",
+    "cartCleared": "Cart cleared",
+    "clearCart": "Clear Cart",
+    "percentDiscount": "% OFF",
+    "saveForLater": "Save for later",
+    "removeFromCart": "Remove from cart",
+    "total": "Total",
+    "item": "Item",
+    "items": "Items",
+    "proceedToCheckout": "Proceed to Checkout",
+    "signInToCheckout": "Sign in to Checkout",
+    "failedUpdate": "Failed to update quantity",
+    "itemRemoved": "Item removed from cart",
+    "failedRemove": "Failed to remove item",
+    "confirmClearCart": "Are you sure you want to clear your cart?",
+    "failedClear": "Failed to clear cart",
+    "orderSummary": "Order Summary",
+    "subtotalItems": "Subtotal ({count} items)",
+    "shipping": "Shipping",
+    "continueShopping": "Continue Shopping",
+    "removeItem": "Remove item",
+    "decreaseQuantity": "Decrease quantity",
+    "increaseQuantity": "Increase quantity",
+    "lineTotal": "Total",
+    "empty": "Your cart is empty",
+    "emptyDesc": "Looks like you haven't added anything to your cart yet.",
+    "add": "Add",
+    "needAssistance": "Need Assistance?",
+    "contactSupport": "Contact Support",
+    "liveChat": "Live Chat",
+    "pleaseEnterDiscountCode": "Please enter a discount code.",
+    "discountApplied": "Discount code applied successfully! {percent}% discount",
+    "invalidDiscountCode": "Invalid discount code.",
+    "failedApplyDiscount": "Failed to apply discount code.",
+    "subtotal": "Subtotal",
+    "free": "Free",
+    "tax": "Tax (VAT)",
+    "discount": "Discount",
+    "discountCode": "Enter discount code",
+    "enterDiscountCode": "Enter discount code",
+    "apply": "Apply",
+    "securePayment": "Secure Payment",
+    "bankCard": "Bank Card",
+    "digitalWallet": "Digital Wallet",
+    "cashPayment": "Cash Payment",
+    "freeShipping": "Free Shipping",
+    "popularProducts": "Popular Products",
+    "returnHome": "Return Home"
+  },
+  "categories": {
     "title": "Categories",
     "subtitle": "Browse our product categories",
     "browseCategories": "Browse Categories",
@@ -360,7 +371,130 @@
     "clearFilters": "Clear filters",
     "stillHaveQuestions": "Still have questions?",
     "supportAvailable": "Our support team is available 24/7 to help you with any questions or concerns.",
-    "emailUs": "Email Us"
+    "emailUs": "Email Us",
+    "noResultsDesc": "We couldn't find any FAQs matching your search. Try different keywords or browse by category.",
+    "contactSupport": "Contact Support",
+    "categories": {
+      "all": "All",
+      "orders": "Orders",
+      "shipping": "Shipping",
+      "returns": "Returns",
+      "support": "Support",
+      "account": "Account",
+      "payment": "Payment"
+    },
+    "items": {
+      "order-1": {
+        "q": "How do I place an order?",
+        "a": "To place an order, browse our catalog, add items to your cart, and proceed to checkout. You'll need to provide shipping information and payment details. Once confirmed, you'll receive an order confirmation email with tracking information."
+      },
+      "order-2": {
+        "q": "Can I modify my order after placing it?",
+        "a": "Orders can be modified within 1 hour of placement. After that, the order enters our fulfillment process and cannot be changed. Contact our support team immediately if you need to make changes."
+      },
+      "order-3": {
+        "q": "How do I cancel an order?",
+        "a": "You can cancel your order from your account dashboard if it hasn't been shipped yet. Navigate to 'My Orders', select the order, and click 'Cancel Order'. If the order has already shipped, you'll need to initiate a return instead."
+      },
+      "order-4": {
+        "q": "Do I need an account to place an order?",
+        "a": "No, you can checkout as a guest. However, creating an account allows you to track orders, save addresses, view order history, and enjoy faster checkout on future purchases."
+      },
+      "order-5": {
+        "q": "What payment methods do you accept?",
+        "a": "We accept all major credit cards (Visa, Mastercard, American Express), PayPal, Apple Pay, Google Pay, and bank transfers for enterprise customers. All transactions are secured with industry-standard encryption."
+      },
+      "shipping-1": {
+        "q": "What are your shipping options?",
+        "a": "We offer Standard Shipping (5-7 business days), Express Shipping (2-3 business days), and Overnight Shipping (next business day). Shipping costs are calculated based on weight, dimensions, and destination."
+      },
+      "shipping-2": {
+        "q": "Do you offer free shipping?",
+        "a": "Yes! We offer free standard shipping on orders over $100 within the continental US. Express and overnight shipping are available at additional cost. International orders may have different thresholds."
+      },
+      "shipping-3": {
+        "q": "How can I track my order?",
+        "a": "Once your order ships, you'll receive a tracking number via email. You can also track your order by logging into your account and viewing the order details. Real-time tracking updates are available through our carrier partners."
+      },
+      "shipping-4": {
+        "q": "Do you ship internationally?",
+        "a": "Yes, we ship to over 150 countries worldwide. International shipping times vary by destination (typically 7-21 business days). Customs duties and taxes are the responsibility of the recipient."
+      },
+      "shipping-5": {
+        "q": "What if my package is lost or damaged?",
+        "a": "All shipments are insured. If your package is lost or arrives damaged, contact our support team within 48 hours with photos (for damage claims). We'll file a claim with the carrier and send a replacement or issue a refund."
+      },
+      "returns-1": {
+        "q": "What is your return policy?",
+        "a": "We offer a 30-day return policy for most items. Products must be unused, in original packaging, and in resalable condition. Some items like personalized products, perishables, and intimate items are non-returnable for hygiene reasons."
+      },
+      "returns-2": {
+        "q": "How do I initiate a return?",
+        "a": "Log into your account, go to 'My Orders', select the order, and click 'Return Items'. Choose the items you want to return, select a reason, and print the prepaid return label. Drop off the package at any authorized carrier location."
+      },
+      "returns-3": {
+        "q": "Who pays for return shipping?",
+        "a": "For defective or incorrect items, we provide a prepaid return label at no cost. For returns due to buyer's remorse or size/color changes, a $7.99 return shipping fee will be deducted from your refund."
+      },
+      "returns-4": {
+        "q": "When will I receive my refund?",
+        "a": "Refunds are processed within 3-5 business days after we receive and inspect your return. The refund will be issued to your original payment method. Please allow 5-10 business days for the credit to appear on your statement."
+      },
+      "returns-5": {
+        "q": "Can I exchange an item instead of returning it?",
+        "a": "Yes! During the return process, you can select 'Exchange' and choose a different size, color, or variant. We'll ship the replacement as soon as we receive your return. Exchanges are subject to product availability."
+      },
+      "support-1": {
+        "q": "How can I contact customer support?",
+        "a": "Our support team is available 24/7 via live chat, email (support@pixelstack.cloud), or phone (1-800-PIXEL-STACK). For urgent issues, live chat provides the fastest response time (typically under 2 minutes)."
+      },
+      "support-2": {
+        "q": "What are your business hours?",
+        "a": "Our customer support operates 24/7/365. Phone support is available Monday-Friday 8AM-8PM EST, Saturday-Sunday 9AM-6PM EST. Live chat and email support are available around the clock."
+      },
+      "support-3": {
+        "q": "Do you offer technical support for products?",
+        "a": "Yes, we provide comprehensive technical support for all products we sell. Our technical specialists can help with setup, troubleshooting, and product usage. Extended support plans are available for enterprise customers."
+      },
+      "support-4": {
+        "q": "How do I report a problem with my order?",
+        "a": "Contact our support team immediately with your order number and a description of the issue. For damaged or defective items, please include photos. We'll work quickly to resolve the issue and ensure your satisfaction."
+      },
+      "account-1": {
+        "q": "How do I create an account?",
+        "a": "Click 'Sign In' at the top of any page, then select 'Create Account'. You can register using your email, phone number, or sign up instantly with Google. Account creation takes less than 30 seconds."
+      },
+      "account-2": {
+        "q": "I forgot my password. What should I do?",
+        "a": "Click 'Sign In', then 'Forgot Password'. Enter your email or phone number, and we'll send you a verification code to reset your password. For security, password reset links expire after 1 hour."
+      },
+      "account-3": {
+        "q": "How do I update my account information?",
+        "a": "Log into your account and navigate to 'Account Settings'. You can update your email, phone number, shipping addresses, payment methods, and communication preferences. Changes are saved automatically."
+      },
+      "account-4": {
+        "q": "Can I delete my account?",
+        "a": "Yes, you can delete your account from Account Settings > Privacy > Delete Account. This action is permanent and will remove all your data, order history, and saved information. Active orders must be completed or cancelled first."
+      },
+      "payment-1": {
+        "q": "Is my payment information secure?",
+        "a": "Absolutely. We use industry-standard SSL encryption and are PCI DSS Level 1 certified. We never store your full credit card information on our servers. All payment processing is handled by certified payment processors."
+      },
+      "payment-2": {
+        "q": "Why was my payment declined?",
+        "a": "Payment declines can occur due to insufficient funds, incorrect card details, expired cards, or fraud prevention measures. Contact your bank or try a different payment method. Our support team can help troubleshoot payment issues."
+      },
+      "payment-3": {
+        "q": "Do you offer payment plans or financing?",
+        "a": "Yes! We partner with Affirm and Klarna to offer flexible payment plans. Choose 'Pay in 4' for interest-free installments, or select longer terms with competitive rates. Approval is instant and based on a soft credit check."
+      },
+      "payment-4": {
+        "q": "Can I use multiple payment methods for one order?",
+        "a": "Currently, we support one payment method per order. However, you can use gift cards or store credit in combination with a primary payment method to split the total."
+      }
+    },
+    "callSupport": "Call Support",
+    "supportNumberLabel": "Support Number"
   },
   "auth": {
     "backToHome": "Back to home",
@@ -386,7 +520,8 @@
       "signingIn": "Signing in...",
       "or": "or",
       "emailLinkOrPhone": "Sign in with email link or phone",
-      "allRightsReserved": "All rights reserved."
+      "allRightsReserved": "All rights reserved.",
+      "backToHome": "Back to Home"
     },
     "register": {
       "title": "Create Account",
@@ -460,7 +595,26 @@
       "usernamePlaceholder": "Enter your username",
       "usernameEmpty": "Username cannot be empty.",
       "success": "Profile completed successfully!",
-      "error": "Error completing profile."
+      "error": "Error completing profile.",
+      "backToHome": "Back to home",
+      "almostThere": "Almost there!",
+      "stepHint": "Just one more step to complete your profile and access your enterprise dashboard",
+      "featureUsername": "Unique Username",
+      "featureUsernameDesc": "Choose your identity",
+      "featureAccess": "Instant Access",
+      "featureAccessDesc": "Get started immediately",
+      "featureFeatures": "Full Features",
+      "featureFeaturesDesc": "Access all platform capabilities",
+      "chooseUsernameDesc": "Choose a unique username to get started",
+      "usernameLabel": "Username",
+      "usernameHint": "Use letters, numbers, and underscores only",
+      "processing": "Processing...",
+      "submit": "Complete Profile & Continue",
+      "loading": "Loading...",
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "help": "Help",
+      "allRightsReserved": "All rights reserved"
     },
     "otp": {
       "invalidLength": "Code must be 6 digits.",
@@ -727,7 +881,26 @@
     "tryAgain": "Try Again",
     "backToHome": "Back to Home",
     "details": "Error Details",
-    "errorId": "Error ID:"
+    "errorId": "Error ID:",
+    "loadFailedTitle": "Failed to load products",
+    "loadFailedDescription": "Please try again later or contact support if the problem persists.",
+    "contactSupport": "Contact Support"
+  },
+  "notFound": {
+    "errorCode": "Error code: {code}",
+    "title": "This page doesn't exist",
+    "description": "The link you followed may be broken, or the page may have been removed. Let's get you back on a more productive path.",
+    "backHome": "Go to Homepage",
+    "visitSupport": "Visit Help Center",
+    "searchHint": "Try searching for what you need"
+  },
+  "layoutError": {
+    "connectionError": "Connection Error",
+    "title": "Unable to Load Page",
+    "description": "We couldn't fetch the layout for this page. Please check your connection or try again in a moment.",
+    "backHome": "Go to Homepage",
+    "retry": "Retry",
+    "maintenanceHint": "If the problem persists, the site administrator may be performing maintenance."
   },
   "status": {
     "title": "System Status",
@@ -779,5 +952,27 @@
   "needHelp": {
     "title": "Need help?",
     "subtitle": "Our team is ready to assist you."
+  },
+  "cartExpandable": {
+    "sectionTitle": "Support Center",
+    "sectionDesc": "Find answers to the most common questions about shipping, returns, and secure payments.",
+    "shipTitle": "Shipping Information",
+    "shipContent": "Orders are processed within 1–2 business days. Free standard shipping is available for orders above $50. Standard delivery takes 3–5 business days; expedited delivery takes 1–2 business days.",
+    "returnTitle": "Return & Refund Policy",
+    "returnContent": "Unused products in original packaging can be returned within 30 days of delivery for a full refund. To initiate a return, please contact our support team.",
+    "payTitle": "Payment Methods",
+    "payContent": "We accept Visa, MasterCard, American Express, PayPal, and Apple Pay. Every transaction is protected by 256‑bit SSL encryption.",
+    "faqTitle": "Frequently Asked Questions",
+    "faqTrackingLabel": "Order tracking:",
+    "faqTrackingText": "You will receive a tracking link via email as soon as your order ships.",
+    "faqIntlLabel": "International shipping:",
+    "faqIntlText": "Yes, we ship worldwide. Additional customs fees may apply and are the responsibility of the buyer.",
+    "faqChangeLabel": "Order changes:",
+    "faqChangeText": "Contact our support team within one hour of purchase to modify your order.",
+    "secureTitle": "Secure Shopping Guarantee",
+    "secureContent": "Your payment information is processed securely. We never store credit card details on our servers. All transactions are encrypted and comply with PCI DSS standards.",
+    "contactLine": "Still need assistance?",
+    "contactLink": "Contact our support team",
+    "sectionHeading": "We're Here to Help"
   }
 }

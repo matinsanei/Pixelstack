@@ -10,6 +10,7 @@ import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { fetchProductLayoutForPreview } from "@/lib/draft-helpers";
 import { logger } from "@/lib/logger";
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 
 // ============================================================================
 // NEXT.JS PERFORMANCE CONFIGURATION
@@ -95,7 +96,7 @@ export default async function ProductDetailPage({
   } else {
     try {
       const layoutUrl = `${API_BASE_URL}/api/layout/product/${productSlug}`;
-      const res = await fetch(layoutUrl, { next: { revalidate: 300 } });
+      const res = await fetchWithTimeout(layoutUrl, { next: { revalidate: 300 } });
       if (res.ok) {
         const baseLayout = await res.json();
         additionalBlocks = await enrichLayoutWithArtemisCode(baseLayout);

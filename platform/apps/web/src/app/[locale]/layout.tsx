@@ -105,10 +105,9 @@ export default async function LocaleLayout({
           }}
         />
         <CacheBuster />
-        <CacheBuster />
-        <SplashScreen />
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
+            <SplashScreen />
             <AuthProvider initialSession={initialSession}>
               <CartProvider>
                 <Toaster position={direction === "rtl" ? "bottom-left" : "bottom-right"} richColors duration={3000} />

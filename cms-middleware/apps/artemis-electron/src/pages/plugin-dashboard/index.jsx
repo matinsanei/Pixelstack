@@ -15,7 +15,28 @@ import PluginDetailModal from '../../components/PluginDetailModal';
 import { Package, Database, Settings,ClipboardCheck , RefreshCw, Trash2, AlertCircle, Sparkles, Search, Filter, Zap ,Brain, Eraser } from 'lucide-react';
 
 const SELECTED_PLUGIN_KEY = 'artemis_selected_plugin_id';
-const CUSTOM_API_BASE = import.meta.env.VITE_CUSTOM_API_URL || 'https://api.pixelstack.cloud';
+
+// Resolve a sibling service origin. Prefer an explicit env var; otherwise derive
+// it from the current host (all services share ONE parent domain), e.g.
+// artemis.ghaemplast.com → admin.ghaemplast.com / api.ghaemplast.com.
+// Never hardcode the domain so the purge-cache flow works on whichever domain
+// Artemis is deployed on.
+function deriveSubdomainUrl(envKey, subdomain, fallback) {
+  if (import.meta.env[envKey]) return import.meta.env[envKey];
+  if (typeof window !== 'undefined') {
+    const parts = window.location.hostname.split('.');
+    if (parts.length >= 2) {
+      return `https://${subdomain}.${parts.slice(1).join('.')}`;
+    }
+  }
+  return fallback;
+}
+
+const CUSTOM_API_BASE = deriveSubdomainUrl(
+  'VITE_CUSTOM_API_URL',
+  'api',
+  'https://api.pixelstack.cloud',
+);
 
 // ==========================================
 // کامپوننت‌های داخلی
@@ -169,9 +190,8 @@ const handlePluginCardClick = (plugin) => {
 
   const openAdminLoginPopup = () => {
     return new Promise((resolve) => {
-      const adminUrl = import.meta.env.VITE_ADMIN_URL || 'https://admin.pixelstack.cloud';
       const popup = window.open(
-        `${adminUrl}/login?returnTo=artemis`,
+        `${deriveSubdomainUrl('VITE_ADMIN_URL', 'admin', 'https://admin.pixelstack.cloud')}/login?returnTo=artemis`,
         'adminLogin',
         'width=500,height=600,left=200,top=100'
       );

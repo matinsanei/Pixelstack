@@ -8,7 +8,7 @@
  */
 
 import { eq } from "drizzle-orm";
-import { db, readDb } from "../config/drizzle.js";
+import { db } from "../config/drizzle.js";
 import { redisClient, redisPubSubClient } from "../config/redis-sentinel.js";
 import { appSettings } from "../db/schema.js";
 import { logger } from "../utils/logger.js";
@@ -37,9 +37,12 @@ async function ensureTable(): Promise<void> {
   );
 }
 
+// Secret reads go to the primary (`db`), NOT the replica (`readDb`).
+// Secrets are written via `db` and re-read immediately on admin updates; a slow
+// replica would drop/return stale values and break service auth (read-after-write).
 async function fetchFromDb(key: string): Promise<string | null> {
   try {
-    const rows = await readDb
+    const rows = await db
       .select({ value: appSettings.value })
       .from(appSettings)
       .where(eq(appSettings.key, key))
@@ -116,7 +119,7 @@ export async function loadSecretStore(): Promise<void> {
 
     let rows: Array<{ key: string; value: string }> = [];
     try {
-      rows = await readDb
+      rows = await db
         .select({ key: appSettings.key, value: appSettings.value })
         .from(appSettings);
     } catch (err) {

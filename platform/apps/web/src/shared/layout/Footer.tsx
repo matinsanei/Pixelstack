@@ -4,7 +4,7 @@ import React, { useMemo, useCallback } from "react";
 import { useRouter } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import Logo from "./navbarcomponents/Logo";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import { branding } from "@/config/branding";
 
 const GithubIcon = ({ className }: { className?: string }) => (
@@ -18,50 +18,52 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const t = useTranslations('footer');
   const tc = useTranslations('common');
+  const locale = useLocale();
+  const companyName = locale === 'fa' ? branding.companyNameFa : branding.companyName;
 
   const footerSections = useMemo(
     () => [
       {
-        title: "Product",
+        title: t('sectionProduct'),
         links: [
-          { name: "Features", path: "/features" },
-          { name: "Pricing", path: "/pricing" },
-          { name: "Documentation", path: "/docs" },
-          { name: "API Reference", path: "/api" },
-          { name: "Changelog", path: "/changelog" },
+          { name: t('features'), path: "/features" },
+          { name: t('pricing'), path: "/pricing" },
+          { name: t('documentation'), path: "/docs" },
+          { name: t('apiReference'), path: "/api" },
+          { name: t('changelog'), path: "/changelog" },
         ],
       },
       {
-        title: "Company",
+        title: t('sectionCompany'),
         links: [
-          { name: "About", path: "/about" },
-          { name: "Blog", path: "/blog" },
-          { name: "Careers", path: "/careers" },
-          { name: "Contact", path: "/contact" },
-          { name: "Partners", path: "/partners" },
+          { name: t('about'), path: "/about" },
+          { name: t('blog'), path: "/blog" },
+          { name: t('careers'), path: "/careers" },
+          { name: t('contact'), path: "/contact" },
+          { name: t('partners'), path: "/partners" },
         ],
       },
       {
-        title: "Resources",
+        title: t('sectionResources'),
         links: [
-          { name: "Community", path: "/community" },
-          { name: "Support", path: "/support" },
-          { name: "Status", path: "/status" },
-          { name: "Security", path: "/security" },
-          { name: "White Label", path: "/white-label" },
+          { name: t('community'), path: "/community" },
+          { name: t('support'), path: "/support" },
+          { name: t('status'), path: "/status" },
+          { name: t('security'), path: "/security" },
+          { name: t('whiteLabel'), path: "/white-label" },
         ],
       },
       {
-        title: "Legal",
+        title: t('sectionLegal'),
         links: [
-          { name: "Privacy", path: "/privacy" },
-          { name: "Terms", path: "/terms" },
-          { name: "License", path: "/license" },
-          { name: "Cookies", path: "/cookies" },
+          { name: t('privacy'), path: "/privacy" },
+          { name: t('terms'), path: "/terms" },
+          { name: t('license'), path: "/license" },
+          { name: t('cookies'), path: "/cookies" },
         ],
       },
     ],
-    []
+    [t]
   );
 
   const socialLinks = useMemo(
@@ -105,9 +107,9 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           
           {/* Brand */}
           <div className="col-span-2 space-y-7">
-            <Logo showText={false} size={48} />
+            <Logo showText size={48} />
             <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed max-w-sm">
-              {branding.companyDescription}
+              {t('description')}
             </p>
       </div>
 
@@ -184,17 +186,22 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
         {/* left */}
         <div className="flex flex-col sm:flex-row items-center gap-4 text-xs text-gray-500">
-          <span>© {currentYear} {branding.companyName}. {t('allRightsReserved')}</span>
+          <span>© {currentYear} {companyName}. {t('allRightsReserved')}</span>
 
           <div className="flex items-center gap-4">
-            {["Privacy", "Terms", "Security", "Status"].map((item, idx) => (
-              <React.Fragment key={item}>
+            {[
+              { key: "privacy", path: "/privacy" },
+              { key: "terms", path: "/terms" },
+              { key: "security", path: "/security" },
+              { key: "status", path: "/status" },
+            ].map((item, idx) => (
+              <React.Fragment key={item.key}>
                 {idx > 0 && <span className="text-gray-300 dark:text-white/[0.08]">•</span>}
                 <button
-                  onClick={() => handleLinkClick(`/${item.toLowerCase()}`)}
+                  onClick={() => handleLinkClick(item.path)}
                   className="hover:text-purple-600 dark:hover:text-[#58a6ff] transition-colors duration-150"
                 >
-                  {item}
+                  {t(item.key)}
                 </button>
               </React.Fragment>
             ))}

@@ -540,6 +540,7 @@ export const carts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     guestId: varchar("guest_id", { length: 36 }).unique(),
     items: jsonb("items").default([]).notNull(), // [{ variantId, quantity, addedAt }]
+    metadata: jsonb("metadata").default({}), // { email, shippingAddress, deliveryMethod, ... }
     lastActivity: timestamp("last_activity").defaultNow(),
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),

@@ -74,9 +74,9 @@ export default function WorkersTab() {
           <div className="px-4 py-3 border-b border-white/10 text-sm font-medium text-neutral-300">Running Workers</div>
           <div className="divide-y divide-white/5">
             {workers.workers.map((w, i) => (
-              <div key={i} className="flex items-center gap-4 px-4 py-3">
-                <Cpu className="w-4 h-4 text-neutral-500" />
-                <div className="flex-1 grid grid-cols-4 gap-4 text-sm">
+              <div key={i} className="flex items-start gap-3 px-4 py-3">
+                <Cpu className="w-4 h-4 text-neutral-500 flex-shrink-0 mt-0.5" />
+                <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-sm">
                   <div><span className="text-neutral-500">PID:</span> <span className="text-white">{w.pid}</span></div>
                   <div><span className="text-neutral-500">CPU:</span> <span className="text-white">{w.cpu}</span></div>
                   <div><span className="text-neutral-500">MEM:</span> <span className="text-white">{w.mem}</span></div>

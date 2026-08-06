@@ -136,7 +136,7 @@ const OrdersManagement = () => {
       <Header />
       <div className="p-6 max-w-[1400px] mx-auto pt-24">
         {/* Page Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between flex-wrap gap-3 mb-8">
           <div>
             <div className="flex items-center gap-3">
               <ShoppingCart className="w-7 h-7 text-indigo-400" />
@@ -176,8 +176,8 @@ const OrdersManagement = () => {
         )}
 
         {/* Filters */}
-        <div className="flex items-center gap-3 mb-6 flex-wrap">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
+          <div className="relative flex-1 max-w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
             <input
               type="text"
@@ -190,7 +190,7 @@ const OrdersManagement = () => {
           <select
             value={statusFilter}
             onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none"
+            className="w-full sm:w-auto px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none"
           >
             <option value="">All Status</option>
             {Object.entries(STATUS_CONFIG).map(([k, v]) => (
@@ -200,7 +200,7 @@ const OrdersManagement = () => {
           <select
             value={paymentFilter}
             onChange={e => { setPaymentFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none"
+            className="w-full sm:w-auto px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none"
           >
             <option value="">All Payments</option>
             {Object.entries(PAYMENT_STATUS_CONFIG).map(([k, v]) => (
@@ -223,7 +223,7 @@ const OrdersManagement = () => {
           </div>
         ) : (
           <>
-            <div className="bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
+            <div className="hidden md:block bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -311,9 +311,39 @@ const OrdersManagement = () => {
               </div>
             </div>
 
+            {/* Mobile: order cards */}
+            <div className="md:hidden space-y-3">
+              {orders.map(o => {
+                const sc = STATUS_CONFIG[o.status] || STATUS_CONFIG.pending;
+                const pc = PAYMENT_STATUS_CONFIG[o.paymentStatus] || PAYMENT_STATUS_CONFIG.unpaid;
+                return (
+                  <button key={o.id} onClick={() => fetchOrderDetail(o.id)}
+                    className="w-full text-left bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:bg-white/[0.05] transition-colors">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-white font-mono text-sm truncate">{o.orderNumber}</p>
+                        <p className="text-xs text-neutral-500 truncate mt-0.5">
+                          {o.user ? `${o.user.firstName} ${o.user.lastName}` : 'Guest'} · {o.itemCount} item{o.itemCount !== 1 ? 's' : ''}
+                        </p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-neutral-600 flex-shrink-0 mt-1" />
+                    </div>
+                    <div className="flex items-center gap-2 mt-3 flex-wrap">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${sc.bg} ${sc.color}`}>{sc.label}</span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${pc.bg} ${pc.color}`}>{pc.label}</span>
+                      <span className="ml-auto text-xs text-neutral-500">{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : '—'}</span>
+                    </div>
+                    <p className="text-sm text-white font-medium mt-3">
+                      {formatCurrency(o.totalAmount)} <span className="text-neutral-500 text-xs">{o.currency}</span>
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between mt-4">
+              <div className="flex items-center justify-between flex-wrap gap-3 mt-4">
                 <p className="text-xs text-neutral-500">
                   Showing {(page - 1) * LIMIT + 1}-{Math.min(page * LIMIT, total)} of {total}
                 </p>
@@ -337,7 +367,7 @@ const OrdersManagement = () => {
         {selectedOrder && (
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setSelectedOrder(null)}>
             <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-between p-6 border-b border-white/10 sticky top-0 bg-neutral-900 z-10">
+              <div className="flex items-center justify-between flex-wrap gap-3 p-6 border-b border-white/10 sticky top-0 bg-neutral-900 z-10">
                 <div>
                   <h2 className="text-lg font-semibold text-white">Order {selectedOrder.orderNumber}</h2>
                   <p className="text-xs text-neutral-500 mt-1">ID: {selectedOrder.id}</p>

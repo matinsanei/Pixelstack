@@ -3,70 +3,48 @@
 
 import React, { useState } from 'react';
 import Icon from '@/shared/ui/AppIcon';
+import { useTranslations } from 'next-intl';
 
-interface ExpandableItem {
-  title: string;
-  content: string | React.ReactNode;
-}
-
-const defaultItems: ExpandableItem[] = [
-  {
-    title: 'Shipping Information',
-    content:
-      'Orders are processed within 1–2 business days. Free standard shipping is available for orders above $50. Standard delivery takes 3–5 business days; expedited delivery takes 1–2 business days.',
-  },
-  {
-    title: 'Return & Refund Policy',
-    content:
-      'Unused products in original packaging can be returned within 30 days of delivery for a full refund. To initiate a return, please contact our support team.',
-  },
-  {
-    title: 'Payment Methods',
-    content:
-      'We accept Visa, MasterCard, American Express, PayPal, and Apple Pay. Every transaction is protected by 256‑bit SSL encryption.',
-  },
-  {
-    title: 'Frequently Asked Questions',
-    content: (
-      <ul className="list-disc pl-4 space-y-1.5">
-        <li><span className="font-medium">Order tracking:</span> You will receive a tracking link via email as soon as your order ships.</li>
-        <li><span className="font-medium">International shipping:</span> Yes, we ship worldwide. Additional customs fees may apply and are the responsibility of the buyer.</li>
-        <li><span className="font-medium">Order changes:</span> Contact our support team within one hour of purchase to modify your order.</li>
-      </ul>
-    ),
-  },
-  {
-    title: 'Secure Shopping Guarantee',
-    content:
-      'Your payment information is processed securely. We never store credit card details on our servers. All transactions are encrypted and comply with PCI DSS standards.',
-  },
-];
-
-interface CartExpandableSectionProps {
-  items?: ExpandableItem[];
-}
-
-const CartExpandableSection: React.FC<CartExpandableSectionProps> = ({ items = defaultItems }) => {
+const CartExpandableSection: React.FC = () => {
+  const t = useTranslations('cartExpandable');
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const toggle = (index: number) => {
     setOpenIndex(openIndex === index ? null : index);
   };
 
+  const items: { title: string; content: React.ReactNode }[] = [
+    { title: t('shipTitle'), content: t('shipContent') },
+    { title: t('returnTitle'), content: t('returnContent') },
+    { title: t('payTitle'), content: t('payContent') },
+    {
+      title: t('faqTitle'),
+      content: (
+        <ul className="list-disc ps-5 space-y-1.5">
+          <li><span className="font-medium">{t('faqTrackingLabel')}</span> {t('faqTrackingText')}</li>
+          <li><span className="font-medium">{t('faqIntlLabel')}</span> {t('faqIntlText')}</li>
+          <li><span className="font-medium">{t('faqChangeLabel')}</span> {t('faqChangeText')}</li>
+        </ul>
+      ),
+    },
+    { title: t('secureTitle'), content: t('secureContent') },
+  ];
+
   return (
     <section className="py-12 md:py-16 bg-white dark:bg-[#0c0c0e]  transition-colors duration-300">
       <div className="container mx-auto px-4">
         {/* Section Header – Enterprise Style */}
         <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-purple-100 dark:bg-purple-500/10 mb-4">
-            <Icon name="HelpCircleIcon" size={24} className="text-purple-600 dark:text-[#C084FC]" />
-          </div>
-          <h2 className="text-2xl md:text-3xl font-black text-gray-900 dark:text-[#E6E6E6]">
-            Support Center
+          <span className="inline-flex items-center gap-2 px-3 py-1 bg-purple-50 dark:bg-white/5 border border-purple-200 dark:border-white/10 backdrop-blur-sm text-xs font-bold tracking-widest uppercase text-purple-600 dark:text-purple-400 shadow-[0_0_15px_rgba(124,58,237,0.08)] dark:shadow-[0_0_15px_rgba(124,58,237,0.15)]">
+            {t('sectionTitle')}
+          </span>
+          <h2 className="mt-4 text-2xl md:text-3xl font-black uppercase tracking-tight text-gray-900 dark:text-[#E6E6E6]">
+            {t('sectionHeading')}
           </h2>
           <p className="text-sm text-gray-500 dark:text-[#9CA3AF] mt-2 max-w-xl mx-auto">
-            Find answers to the most common questions about shipping, returns, and secure payments.
+            {t('sectionDesc')}
           </p>
+          <div className="mt-6 mx-auto w-16 h-px bg-gradient-to-r from-transparent via-purple-500 to-transparent" />
         </div>
 
         {/* Accordion – Clean & Professional */}
@@ -84,7 +62,7 @@ const CartExpandableSection: React.FC<CartExpandableSectionProps> = ({ items = d
               >
                 <button
                   onClick={() => toggle(idx)}
-                  className="w-full flex items-center justify-between p-5 text-left transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-white/5 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
+                  className="w-full flex items-center justify-between p-5 text-start transition-colors duration-200 hover:bg-gray-50 dark:hover:bg-white/5 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
                   aria-expanded={isOpen}
                 >
                   <span className="text-base md:text-lg font-semibold text-gray-800 dark:text-[#E6E6E6] group-hover:text-purple-600 dark:group-hover:text-[#C084FC]">
@@ -115,12 +93,12 @@ const CartExpandableSection: React.FC<CartExpandableSectionProps> = ({ items = d
         {/* Contact Footer */}
         <div className="mt-10 text-center">
           <p className="text-sm text-gray-500 dark:text-[#9CA3AF]">
-            Still need assistance?{' '}
+            {t('contactLine')}{' '}
             <a
               href="/contact"
               className="inline-flex items-center gap-1 text-purple-600 dark:text-[#C084FC] font-medium hover:underline transition-all"
             >
-              Contact our support team
+              {t('contactLink')}
               <Icon name="ArrowRight" size={14} />
             </a>
           </p>

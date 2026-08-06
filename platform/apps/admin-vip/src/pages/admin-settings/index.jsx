@@ -11,7 +11,7 @@ import LogsTab from './tabs/LogsTab';
 import FailoverTab from './tabs/FailoverTab';
 import AuthTab from './tabs/AuthTab';
 import IntegrationsTab from './tabs/IntegrationsTab';
-import EnvironmentSettings from './components/EnvironmentSettings';
+import EnvironmentTab from './tabs/EnvironmentTab';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -68,7 +68,7 @@ const AdminSettings = () => {
       case 'failover': return <FailoverTab />;
       case 'auth': return <AuthTab />;
       case 'integrations': return <IntegrationsTab />;
-      case 'environment': return <EnvironmentSettings />;
+      case 'environment': return <EnvironmentTab />;
       default: return <OverviewTab />;
     }
   };

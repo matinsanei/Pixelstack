@@ -56,7 +56,7 @@ export default function OverviewTab() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4">
           <div className="text-2xl font-bold text-emerald-400">{online}</div>
           <div className="text-sm text-emerald-300/70">Services Online</div>
@@ -103,7 +103,7 @@ export default function OverviewTab() {
       {resources && (
         <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
           <div className="text-sm font-medium text-neutral-300 mb-3">System Resources</div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <div className="text-xs text-neutral-500 mb-1">CPU</div>
               <div className="h-2 rounded-full bg-white/10">

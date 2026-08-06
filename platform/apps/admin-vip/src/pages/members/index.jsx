@@ -111,15 +111,15 @@ const Members = () => {
           </div>
         )}
 
-        <div className="flex items-center gap-3 mb-6">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
+          <div className="relative flex-1 max-w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
             <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search by name, email, phone..."
               className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
           </div>
           <select value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }}
-            className="px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none">
+            className="px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none sm:w-auto">
             <option value="">All Roles</option>
             <option value="admin">Admin</option>
             <option value="customer">Customer</option>
@@ -139,7 +139,7 @@ const Members = () => {
           </div>
         ) : (
           <>
-            <div className="bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
+            <div className="hidden md:block bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-white/10">
@@ -190,8 +190,44 @@ const Members = () => {
               </table>
             </div>
 
+            {/* Mobile: member cards */}
+            <div className="md:hidden space-y-3">
+              {members.map(m => (
+                <button key={m.id} onClick={() => fetchMemberDetail(m.id)}
+                  className="w-full text-left bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:bg-white/[0.05] transition-colors">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-sm font-semibold text-white flex-shrink-0">
+                        {m.firstName?.[0]}{m.lastName?.[0]}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-white font-medium truncate">{m.firstName} {m.lastName}</p>
+                        <p className="text-xs text-neutral-500 truncate">{m.email}</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-neutral-600 flex-shrink-0 mt-2" />
+                  </div>
+                  <div className="flex items-center gap-2 mt-3">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ROLE_COLORS[m.role] || 'text-neutral-400 bg-neutral-500/10'}`}>
+                      {m.role}
+                    </span>
+                    {m.isActive ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Active
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-red-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-400" />Inactive
+                      </span>
+                    )}
+                    <span className="ml-auto text-xs text-neutral-500">Joined {m.createdAt ? new Date(m.createdAt).toLocaleDateString() : '—'}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
             {totalPages > 1 && (
-              <div className="flex items-center justify-between mt-4">
+              <div className="flex items-center justify-between flex-wrap gap-3 mt-4">
                 <p className="text-xs text-neutral-500">Showing {(page - 1) * LIMIT + 1}-{Math.min(page * LIMIT, total)} of {total}</p>
                 <div className="flex items-center gap-2">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}

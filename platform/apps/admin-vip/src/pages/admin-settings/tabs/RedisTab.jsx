@@ -43,7 +43,7 @@ export default function RedisTab() {
       <h2 className="text-xl font-semibold text-white">Redis Management</h2>
 
       {redis && (
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="rounded-xl bg-white/[0.02] border border-white/10 p-4">
             <div className="text-xs text-neutral-500">Version</div>
             <div className="text-lg font-bold text-white">{redis.version}</div>

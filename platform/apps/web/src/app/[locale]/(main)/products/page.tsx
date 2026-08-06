@@ -15,6 +15,7 @@ import {
   sortMap,
 } from "@/shared/types/filters";
 import { ErrorBoundary } from "@/shared/utils/ErrorBoundary";
+import ProductErrorFallback from "@/shared/system/ProductErrorFallback";
 
 // =========================================================================
 // +++ ARTEMIS INTEGRATION +++
@@ -119,16 +120,6 @@ const parseFiltersFromParams = (
 
   return filters;
 };
-
-/**
- * Generic UI fallback used when product loading fails.
- */
-const ErrorFallback = () => (
-  <div className="text-center py-10 text-error-600">
-    <h2 className="text-xl font-semibold">Failed to load products</h2>
-    <p>Please try again later or contact support if the problem persists.</p>
-  </div>
-);
 
 /**
  * Server-side data loader responsible for:
@@ -295,7 +286,7 @@ async function ProductListDataContainer({
       endpoint: `${API_BASE_URL}/api/products`,
     });
 
-    return <ErrorFallback />;
+    return <ProductErrorFallback />;
   }
 }
 
@@ -309,7 +300,7 @@ export default async function ProductListingPage({
 }) {
   return (
     <div className="pt-[5px] lg:pt-[4px] min-h-screen bg-white dark:bg-gray-950">
-      <ErrorBoundary fallback={<ErrorFallback />}>
+      <ErrorBoundary fallback={<ProductErrorFallback />}>
         <Suspense fallback={<ProductListingSkeleton />}>
           <ProductListDataContainer searchParams={searchParams} />
         </Suspense>

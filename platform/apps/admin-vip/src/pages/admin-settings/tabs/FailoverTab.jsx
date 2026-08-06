@@ -73,7 +73,7 @@ export default function FailoverTab() {
             </div>
 
             {confirmAction === action.id && (
-              <div className="mt-3 p-3 rounded-lg bg-red-500/5 border border-red-500/20 flex items-center gap-2">
+              <div className="mt-3 p-3 rounded-lg bg-red-500/5 border border-red-500/20 flex flex-wrap items-center gap-2">
                 <span className="text-xs text-red-300">Type <strong>{action.confirm}</strong>:</span>
                 <input
                   value={confirmText}

@@ -881,7 +881,7 @@ router.post('/redis/failover', async (_req, res) => {
 // =========================================================================
 
 router.get('/environment', (_req, res) => {
-  // Masked — only status, never the token value
+  // Masked — only status, never the token value.
   return res.json(DB_SECRET_KEYS.map(k => getSecretStatus(k)));
 });
 

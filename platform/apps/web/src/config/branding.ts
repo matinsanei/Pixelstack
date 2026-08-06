@@ -14,7 +14,8 @@ const domain = DOMAIN_NAME;
 
 export const branding = {
   // Company Information
-  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'PixelStack',
+  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'Ghaemplast',
+  companyNameFa: process.env.NEXT_PUBLIC_COMPANY_NAME_FA || process.env.NEXT_PUBLIC_COMPANY_NAME || 'قائم پلاست',
   companyTagline: process.env.NEXT_PUBLIC_COMPANY_TAGLINE || 'Enterprise E-Commerce Platform',
   companyDescription: process.env.NEXT_PUBLIC_COMPANY_DESCRIPTION || 'Your enterprise e-commerce platform for modern businesses',
   
@@ -56,6 +57,22 @@ export const branding = {
     emailAuth: process.env.NEXT_PUBLIC_ENABLE_EMAIL_AUTH !== 'false',
     passwordAuth: process.env.NEXT_PUBLIC_ENABLE_PASSWORD_AUTH !== 'false',
     rememberMe: process.env.NEXT_PUBLIC_ENABLE_REMEMBER_ME !== 'false',
+  },
+
+  // Auth page hero highlights (white-label via env). Empty strings fall back to defaults.
+  authHighlights: {
+    secure: {
+      title: process.env.NEXT_PUBLIC_AUTH_HIGHLIGHT_1_TITLE || '',
+      description: process.env.NEXT_PUBLIC_AUTH_HIGHLIGHT_1_DESC || '',
+    },
+    performance: {
+      title: process.env.NEXT_PUBLIC_AUTH_HIGHLIGHT_2_TITLE || '',
+      description: process.env.NEXT_PUBLIC_AUTH_HIGHLIGHT_2_DESC || '',
+    },
+    support: {
+      title: process.env.NEXT_PUBLIC_AUTH_HIGHLIGHT_3_TITLE || '',
+      description: process.env.NEXT_PUBLIC_AUTH_HIGHLIGHT_3_DESC || '',
+    },
   },
   
   // SEO

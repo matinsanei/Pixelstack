@@ -9,6 +9,8 @@ import { useAuth } from '@/core/providers/AuthContext';
 import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
 import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
+import Logo from '@/shared/layout/navbarcomponents/Logo';
+import { branding } from '@/config/branding';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -23,6 +25,7 @@ function LoginForm() {
   const locale = useLocale();
   const { accessToken, login, isLoading: authLoading } = useAuth();
   const t = useTranslations('auth.login');
+  const companyName = locale === 'fa' ? branding.companyNameFa : branding.companyName;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -114,7 +117,7 @@ function LoginForm() {
         .animate-fadeIn { animation: fadeIn 0.5s ease both; }
         .animate-shake { animation: shake 0.5s ease; }
       `}</style>
-      {/* Left decorative panel – hidden on mobile, unchanged on desktop */}
+      {/* Left decorative panel – hidden on mobile */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
         <img
           src="/images/auth-bg.jpg"
@@ -123,47 +126,58 @@ function LoginForm() {
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
         <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors"
-          >
-            <FiArrowLeft size={20} />
-            <span className="font-semibold">{t('backToHome')}</span>
-          </Link>
+          <div>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors"
+            >
+              <FiArrowLeft size={20} />
+              <span className="font-semibold">{t('backToHome')}</span>
+            </Link>
+            <div className="mt-8 flex items-center gap-3">
+              <Logo showText={false} size={48} />
+              <span className="text-3xl font-bold text-white">{companyName}</span>
+            </div>
+          </div>
           <div className="max-w-md">
             <h1 className="text-5xl font-bold mb-6 leading-tight text-white">{t('welcomeBack')}</h1>
             <p className="text-xl text-gray-300 leading-relaxed">
               {t('description')}
             </p>
           </div>
-          <p className="text-sm text-gray-500">© {new Date().getFullYear()} PixelStack. {t('allRightsReserved')}</p>
+          <p className="text-sm text-gray-500">© {new Date().getFullYear()} {companyName}. {t('allRightsReserved')}</p>
         </div>
       </div>
 
       {/* Right side – form container */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#101015]">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]">
         <div className="w-full max-w-sm sm:max-w-md">
-          {/* Mobile back link */}
-          <div className="lg:hidden mb-4 sm:mb-6">
+          {/* Mobile brand + back link */}
+          <div className="lg:hidden mb-6 flex flex-col items-center">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-gray-400 hover:text-purple-300 transition-colors text-sm"
+              className="inline-flex items-center gap-2 text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-300 transition-colors text-sm self-start"
             >
               <FiArrowLeft size={16} />
               {t('backToHome')}
             </Link>
+            <div className="mt-4 flex items-center gap-3">
+              <Logo showText={false} size={44} />
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{companyName}</h1>
+            </div>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('description')}</p>
           </div>
 
-          <div className="rounded-2xl shadow-[0_0_35px_rgba(0,0,0,0.35)] bg-[#141419] border border-white/10 p-5 sm:p-6">
+          <div className="rounded-2xl shadow-[0_0_35px_rgba(99,102,241,0.1)] bg-white dark:bg-[#141419] border border-gray-200 dark:border-white/10 p-5 sm:p-6">
             <div className="text-center mb-5 sm:mb-6 animate-fadeInUp">
-              <h2 className="text-xl sm:text-2xl font-bold text-white mb-1 sm:mb-2">{t('signIn')}</h2>
-              <p className="text-xs sm:text-sm text-gray-400">
+              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-1 sm:mb-2">{t('signIn')}</h2>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
                 {t('enterCredentials')}
               </p>
             </div>
 
             {error && (
-              <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-900/20 border border-red-500/40 rounded-xl text-sm text-red-300 animate-shake">
+              <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-500/40 rounded-xl text-sm text-red-600 dark:text-red-300 animate-shake">
                 {error}
               </div>
             )}
@@ -172,7 +186,7 @@ function LoginForm() {
               <div className="animate-slideUp" style={{ animationDelay: '0.05s' }}>
                 <label
                   htmlFor="email"
-                  className="block text-xs sm:text-sm font-medium text-gray-300 mb-1"
+                  className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
                 >
                   {t('emailLabel')}
                 </label>
@@ -184,14 +198,14 @@ function LoginForm() {
                   required
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t('emailPlaceholder')}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
                 />
               </div>
 
               <div className="animate-slideUp" style={{ animationDelay: '0.1s' }}>
                 <label
                   htmlFor="password"
-                  className="block text-xs sm:text-sm font-medium text-gray-300 mb-1"
+                  className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
                 >
                   {t('passwordLabel')}
                 </label>
@@ -204,7 +218,7 @@ function LoginForm() {
                     required
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t('passwordPlaceholder')}
-                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#18181f] border border-white/10 text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-white/20 transition-all duration-200 text-sm"
+                    className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
                   />
                   <button
                     type="button"
@@ -249,9 +263,9 @@ function LoginForm() {
             </form>
 
             <div className="my-4 sm:my-5 flex items-center animate-fadeIn" style={{ animationDelay: '0.2s' }}>
-              <div className="flex-1 border-t border-white/10"></div>
-              <span className="px-4 text-sm text-gray-400">{t('or')}</span>
-              <div className="flex-1 border-t border-white/10"></div>
+              <div className="flex-1 border-t border-gray-200 dark:border-white/10"></div>
+              <span className="px-4 text-sm text-gray-500 dark:text-gray-400">{t('or')}</span>
+              <div className="flex-1 border-t border-gray-200 dark:border-white/10"></div>
             </div>
 
             <div className="animate-slideUp" style={{ animationDelay: '0.25s' }}>

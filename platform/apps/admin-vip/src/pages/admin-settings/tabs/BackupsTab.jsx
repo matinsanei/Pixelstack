@@ -122,11 +122,11 @@ export default function BackupsTab() {
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 className="text-xl font-semibold text-white">System Backups</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-500 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-500 disabled:opacity-50 w-full sm:w-auto"
           >
             <FileUp className="w-4 h-4" />
             {uploading ? 'Uploading...' : 'Import Backup'}
@@ -135,7 +135,7 @@ export default function BackupsTab() {
           <button
             onClick={createBackup}
             disabled={creating}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-500 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-500 disabled:opacity-50 w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             {creating ? 'Creating...' : 'Create Backup'}
@@ -163,12 +163,12 @@ export default function BackupsTab() {
         <div className="space-y-3">
           {backups.map((backup) => (
             <div key={backup.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
                 <div>
                   <div className="text-sm font-medium text-white">{backup.name}</div>
                   <div className="text-xs text-neutral-500">{new Date(backup.createdAt).toLocaleString()} — {backup.sizeHuman}</div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => downloadBackup(backup)}
                     className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-indigo-600/20 border border-indigo-500/30 text-xs text-indigo-300 hover:bg-indigo-600/30"
@@ -205,12 +205,12 @@ export default function BackupsTab() {
               {confirmRestore === backup.id && (
                 <div className="mt-4 p-4 rounded-lg bg-red-500/5 border border-red-500/20">
                   <p className="text-sm text-red-300 mb-2">Type <strong>RESTORE</strong> to confirm. This will DROP and recreate all databases.</p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <input
                       value={confirmText}
                       onChange={(e) => setConfirmText(e.target.value)}
                       placeholder="Type RESTORE"
-                      className="flex-1 px-3 py-1.5 rounded-md bg-white/5 border border-white/10 text-sm text-white placeholder-neutral-500"
+                      className="flex-1 min-w-32 px-3 py-1.5 rounded-md bg-white/5 border border-white/10 text-sm text-white placeholder-neutral-500"
                     />
                     <button
                       onClick={() => restoreBackup(backup.id)}

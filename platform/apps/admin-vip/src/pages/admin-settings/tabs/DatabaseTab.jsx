@@ -64,7 +64,7 @@ export default function DatabaseTab() {
 
       {/* Status */}
       {dbStatus && (
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="rounded-xl bg-white/[0.02] border border-white/10 p-4">
             <div className="text-xs text-neutral-500">Connections</div>
             <div className="text-xl font-bold text-white">{dbStatus.connections?.total || 0}</div>

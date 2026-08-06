@@ -11,6 +11,7 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 import { getTranslations } from "next-intl/server";
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 
 export const revalidate = 120;
 
@@ -26,7 +27,7 @@ async function fetchLayout(slug: string): Promise<any[] | null> {
   const url = `${API_BASE_URL}/api/layout/${slug}`;
 
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       next: { revalidate: 120 },
       headers: { Accept: "application/json" },
     });
@@ -69,7 +70,7 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
     : process.env.NEXT_PUBLIC_API_URL || '';
 
   try {
-    const res = await fetch(`${API_BASE_URL}/api/layout/${slug}/meta`, {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/api/layout/${slug}/meta`, {
       next: { revalidate: 600 },
     });
     if (res.ok) {
