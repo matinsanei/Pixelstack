@@ -53,6 +53,52 @@ function dockerExec(container: string, cmd: string): Promise<string> {
   return run(`docker exec ${container} ${cmd}`, { timeout: 60000 });
 }
 
+/**
+ * Spawn a binary directly with an argument array (no shell), so arguments containing
+ * quotes/spaces/special chars are passed through verbatim.
+ *
+ * Replaces the old `run(\`bash -c "${args}"\`)` pattern, where nesting the SQL inside
+ * double quotes caused /bin/sh to close the quotes early — truncating the SQL to
+ * `-c DROP` (psql: "ERROR: syntax error at end of input LINE 1: DROP") and leaving an
+ * empty token behind ("/bin/sh: : Permission denied"). Used for backup/restore.
+ */
+function spawnCmd(
+  bin: string,
+  args: string[],
+  opts: { timeout?: number; env?: Record<string, string>; tolerateErrors?: boolean } = {}
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timeout = opts.timeout || 60000;
+    const child = spawn(bin, args, {
+      env: { ...process.env, ...opts.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`${bin} timed out after ${timeout}ms with args: ${args.join(' ')}`));
+    }, timeout);
+
+    child.stdout.on('data', (d) => { stdout += d.toString(); });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0 || opts.tolerateErrors) {
+        if (stderr.trim()) logger.warn(`[${bin}] ${stderr.trim()}`);
+        resolve(stdout.trim());
+      } else {
+        reject(new Error(stderr.trim() || `${bin} exited with code ${code}`));
+      }
+    });
+  });
+}
+
 // =========================================================================
 // SYSTEM STATUS
 // =========================================================================
@@ -306,16 +352,11 @@ router.post('/backups/upload', upload.single('file'), async (req, res) => {
  * Password is passed via PGPASSWORD env var — no shell-quoting issues.
  */
 async function pgDump(host: string, port: number, user: string, pass: string, db: string, outFile: string): Promise<void> {
-  const args = [
+  await spawnCmd(
     'pg_dump',
-    '-h', host,
-    '-p', String(port),
-    '-U', user,
-    '-d', db,
-    '--format=custom',
-    '-f', outFile,
-  ].join(' ');
-  await run(`bash -c "${args}"`, { timeout: 600000, env: { PGPASSWORD: pass } });
+    ['-h', host, '-p', String(port), '-U', user, '-d', db, '--format=custom', '-f', outFile],
+    { timeout: 600000, env: { PGPASSWORD: pass } }
+  );
 }
 
 /**
@@ -567,8 +608,11 @@ router.post('/backups/:id/restore', async (req, res) => {
  * psql over TCP — password via PGPASSWORD env var.
  */
 async function psql(host: string, port: number, user: string, pass: string, db: string, sql: string): Promise<void> {
-  const args = ['psql', '-h', host, '-p', String(port), '-U', user, '-d', db, '-t', '-c', `"${sql}"`].join(' ');
-  await run(`bash -c "${args}"`, { timeout: 120000, env: { PGPASSWORD: pass } });
+  await spawnCmd(
+    'psql',
+    ['-h', host, '-p', String(port), '-U', user, '-d', db, '-t', '-c', sql],
+    { timeout: 120000, env: { PGPASSWORD: pass } }
+  );
 }
 
 /**
@@ -583,8 +627,11 @@ async function pgDropCreate(host: string, port: number, user: string, pass: stri
  * pg_restore a custom-format backup into an existing database over TCP.
  */
 async function pgRestore(host: string, port: number, user: string, pass: string, db: string, file: string): Promise<void> {
-  const args = ['pg_restore', '-h', host, '-p', String(port), '-U', user, '-d', db, '--clean', '--if-exists', '--no-owner', `"${file}"`].join(' ');
-  await run(`bash -c "${args}" || true`, { timeout: 600000, env: { PGPASSWORD: pass } });
+  await spawnCmd(
+    'pg_restore',
+    ['-h', host, '-p', String(port), '-U', user, '-d', db, '--clean', '--if-exists', '--no-owner', file],
+    { timeout: 600000, env: { PGPASSWORD: pass }, tolerateErrors: true }
+  );
 }
 
 
