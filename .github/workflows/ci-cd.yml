@@ -207,11 +207,11 @@ jobs:
           DATABASE_URL: postgresql://postgres:testpass@postgres:5432/testdb
           REDIS_URL: redis://redis:6379
 
-  # ═══════════════════════════════════════════════════════════
-  # STAGE 4: Report
-  # Deployment is manual — this pipeline only builds & pushes
-  # images. No server is touched from CI.
-  # ═══════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════
+# STAGE 4: Report
+# Deployment is manual — this pipeline only builds & pushes
+# images. No server is touched from CI.
+# ═══════════════════════════════════════════════════════════
   report:
     name: "4 | Pipeline Report"
     runs-on: ubuntu-latest
