@@ -477,14 +477,18 @@ router.post('/backups/:id/restore', async (req, res) => {
       return res.status(500).json({ error: 'POSTGRES_PASSWORD, SALEOR_DB_PASSWORD or MINIO_ROOT_PASSWORD not configured' });
     }
 
-    // Restore pixelstack_db
+    // Restore pixelstack_db (terminate active connections first)
     if (fs.existsSync(path.join(backupDir, 'pixelstack_db.backup'))) {
+      await psql(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'postgres',
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='pixelstack_db' AND pid <> pg_backend_pid();");
       await pgDropCreate(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'pixelstack_db');
       await pgRestore(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'pixelstack_db', path.join(backupDir, 'pixelstack_db.backup'));
     }
 
-    // Restore strapi_core_db
+    // Restore strapi_core_db (terminate active connections first)
     if (fs.existsSync(path.join(backupDir, 'strapi_core_db.backup'))) {
+      await psql(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'postgres',
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='strapi_core_db' AND pid <> pg_backend_pid();");
       await pgDropCreate(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'strapi_core_db');
       await pgRestore(PG_HOST, PG_PORT, PG_USER, PG_PASS, 'strapi_core_db', path.join(backupDir, 'strapi_core_db.backup'));
     }

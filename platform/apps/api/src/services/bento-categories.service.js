@@ -2,6 +2,7 @@ import axios from 'axios';
 import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL } from '../config/index.js';
 import { getSecret } from './secret-store.service.js';
+import { isStrapiContentTypeMissing } from '../utils/strapi-errors.js';
 
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
@@ -24,6 +25,8 @@ const strapiClient = axios.create({
  *     - icon (string)
  *     - order (integer)
  */
+const FALLBACK = { data: [], heroImage: null, heroTitle: 'Browse Categories', heroSubtitle: '' };
+
 export async function fetchBentoCategories() {
   try {
     const response = await strapiClient.get('/api/bento-categories', {
@@ -41,7 +44,7 @@ export async function fetchBentoCategories() {
     const entry = response.data?.data?.[0] || null;
 
     if (!entry) {
-      return { data: [], heroImage: null, heroTitle: 'Browse Categories', heroSubtitle: '' };
+      return FALLBACK;
     }
 
     const items = (entry.items || [])
@@ -64,6 +67,12 @@ export async function fetchBentoCategories() {
       heroSubtitle: entry.hero_subtitle || '',
     };
   } catch (error) {
+    if (isStrapiContentTypeMissing(error)) {
+      logger.warn(
+        `Strapi content type "bento-category" not created yet (HTTP ${error.response?.status} on /api/bento-categories). Returning fallback data.`
+      );
+      return FALLBACK;
+    }
     logger.error('Failed to fetch bento categories', { error: error.message });
     throw new Error('Failed to fetch bento categories from Strapi');
   }

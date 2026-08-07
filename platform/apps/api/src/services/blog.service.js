@@ -6,6 +6,7 @@ import sanitizeHtml from 'sanitize-html';
 import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL } from '../config/index.js';
 import { getSecret } from './secret-store.service.js';
+import { isStrapiContentTypeMissing } from '../utils/strapi-errors.js';
 import qs from 'qs';
 
 // ---------------------------------------------------------------------------
@@ -174,8 +175,20 @@ export async function fetchBlogPosts() {
     { encodeValuesOnly: true }
   );
 
-  const { data } = await strapiClient.get(`/api/posts?${query}`);
-  const rawPosts = data?.data ?? [];
+  let rawPosts;
+  try {
+    const { data } = await strapiClient.get(`/api/posts?${query}`);
+    rawPosts = data?.data ?? [];
+  } catch (error) {
+    if (isStrapiContentTypeMissing(error)) {
+      logger.warn(
+        `Strapi content type "post" not created yet (HTTP ${error.response?.status} on /api/posts). Returning empty post list.`
+      );
+      rawPosts = [];
+    } else {
+      throw error;
+    }
+  }
 
   const enrichedPosts = rawPosts.map(enrichPost).filter(Boolean);
 
@@ -204,8 +217,19 @@ export async function fetchPostBySlug(slug) {
     { encodeValuesOnly: true }
   );
 
-  const { data } = await strapiClient.get(`/api/posts?${query}`);
-  const rawPost = data?.data?.[0];
+  let rawPost;
+  try {
+    const { data } = await strapiClient.get(`/api/posts?${query}`);
+    rawPost = data?.data?.[0];
+  } catch (error) {
+    if (isStrapiContentTypeMissing(error)) {
+      logger.warn(
+        `Strapi content type "post" not created yet (HTTP ${error.response?.status} on /api/posts). Post "${slug}" treated as not found.`
+      );
+      return null;
+    }
+    throw error;
+  }
 
   if (!rawPost) {
     logger.warn(`[BLOG_SERVICE] Post with slug "${slug}" not found.`);
@@ -233,8 +257,19 @@ export async function fetchDraftPostBySlug(slug) {
     { encodeValuesOnly: true }
   );
 
-  const { data } = await strapiClient.get(`/api/posts?${query}`);
-  const rawPost = data?.data?.[0];
+  let rawPost;
+  try {
+    const { data } = await strapiClient.get(`/api/posts?${query}`);
+    rawPost = data?.data?.[0];
+  } catch (error) {
+    if (isStrapiContentTypeMissing(error)) {
+      logger.warn(
+        `Strapi content type "post" not created yet (HTTP ${error.response?.status} on /api/posts). Draft post "${slug}" treated as not found.`
+      );
+      return null;
+    }
+    throw error;
+  }
 
   if (!rawPost) return null;
 

@@ -440,7 +440,7 @@ services:
         reservations:
           memory: ${PGBOUNCER_MEM_RESERVE:-32M}
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-pixelstack}", "-h", "127.0.0.1", "-p", "5432"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -1488,7 +1488,7 @@ services:
           memory: ${ARTEMIS_API_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
-      interval: 30s
+      interval: 60s
       timeout: 10s
       retries: 3
       start_period: 30s
