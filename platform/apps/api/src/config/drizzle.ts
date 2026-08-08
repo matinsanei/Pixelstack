@@ -56,7 +56,9 @@ const pool = new Pool({
 
   ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
 
-  statement_timeout: 30000,
+  // Passed via the `options` startup parameter (PostgreSQL rejects
+  // statement_timeout as a raw startup param — 08P01).
+  options: "-c statement_timeout=30000",
 });
 
 // ==============================
