@@ -2,7 +2,13 @@ import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '../config/index.js';
 
-const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
+// PUBLIC_API_URL is the browser-visible base URL for building the Google
+// redirect/callback URI. API_BASE_URL is internal (docker service name) and
+// must NOT be used here.
+const API_BASE_URL =
+  process.env.PUBLIC_API_URL ||
+  process.env.API_BASE_URL ||
+  'http://localhost:3000';
 const GOOGLE_REDIRECT_URI = `${API_BASE_URL}/api/auth/google/callback`;
 
 const oAuth2Client = new OAuth2Client(

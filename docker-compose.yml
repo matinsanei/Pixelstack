@@ -1017,6 +1017,9 @@ services:
       # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
       - WORKERS=4
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
+      # ✅ Public-facing base URL for building browser-visible links (OAuth/email/payment callbacks).
+      #    Deliberately separate from API_BASE_URL which stays internal (http://custom-api:3000).
+      - PUBLIC_API_URL=https://api.${DOMAIN_NAME}
       - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
       - SALEOR_PAYMENT_APP_TOKEN=gmobOlfraOL2pcEUtKnTmqTytCEZec
       - LOG_LEVEL=error
@@ -1439,7 +1442,7 @@ services:
       # Core
       - NODE_ENV=production
       - PORT=3100
-      - LOG_LEVEL=info
+      - LOG_LEVEL=warn
 
       # Database (PostgreSQL via PgBouncer for 700k users)
       - DATABASE_URL=postgres://pixelstack:pixelstack_secure_password_2025@postgres-primary:5432/pixelstack_db

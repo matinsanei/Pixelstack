@@ -6,7 +6,14 @@ import { buildCallbackUrl, buildReturnUrl } from './payment.utils.js';
 import type { PaymentStatus } from './payment.interface.js';
 
 const DOMAIN = process.env.DOMAIN_NAME || '';
-const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
+// PUBLIC_API_URL / PAYMENT_CALLBACK_URL are the browser-visible base URLs for
+// building gateway callback links. API_BASE_URL is internal (docker service
+// name) and must NOT be used here.
+const API_BASE_URL =
+  process.env.PAYMENT_CALLBACK_URL ||
+  process.env.PUBLIC_API_URL ||
+  process.env.API_BASE_URL ||
+  'http://custom-api:3000';
 const FRONTEND_URL = process.env.NEXT_PUBLIC_BASE_URL || (DOMAIN ? `https://${DOMAIN}` : '');
 
 export const paymentService = {

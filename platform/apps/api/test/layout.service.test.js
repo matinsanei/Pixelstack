@@ -7,7 +7,11 @@ vi.mock('axios', () => {
     const mockAxiosInstance = {
         get: vi.fn(),
         post: vi.fn(),
-        defaults: { baseURL: '', headers: {} }
+        defaults: { baseURL: '', headers: {} },
+        interceptors: {
+            request: { use: vi.fn((fn) => fn), eject: vi.fn() },
+            response: { use: vi.fn((fn) => fn), eject: vi.fn() }
+        }
     };
     return {
         default: {
@@ -17,16 +21,23 @@ vi.mock('axios', () => {
         }
     };
 });
-vi.mock('redis', () => ({
-    createClient: vi.fn().mockReturnValue({
-        on: vi.fn(),
-        connect: vi.fn().mockResolvedValue(true),
-        get: vi.fn(),
-        setEx: vi.fn(),
-        flushAll: vi.fn().mockResolvedValue(true),
-        isOpen: true,
-        quit: vi.fn(),
-    }),
+vi.mock('ioredis', () => ({
+    Redis: vi.fn().mockImplementation(() => ({
+        on: vi.fn().mockReturnThis(),
+        get: vi.fn().mockResolvedValue(null),
+        set: vi.fn().mockResolvedValue('OK'),
+        setEx: vi.fn().mockResolvedValue('OK'),
+        del: vi.fn().mockResolvedValue(1),
+        flushAll: vi.fn().mockResolvedValue('OK'),
+        quit: vi.fn().mockResolvedValue('OK'),
+        disconnect: vi.fn(),
+        status: 'ready',
+        ttl: vi.fn().mockResolvedValue(-1),
+        expire: vi.fn().mockResolvedValue(1),
+        keys: vi.fn().mockResolvedValue([]),
+        mget: vi.fn().mockResolvedValue([]),
+        mset: vi.fn().mockResolvedValue('OK'),
+    })),
 }));
 vi.mock('../src/utils/logger.js', () => ({
     logger: {

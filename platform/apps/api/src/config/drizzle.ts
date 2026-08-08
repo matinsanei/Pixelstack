@@ -55,16 +55,13 @@ const pool = new Pool({
   keepAliveInitialDelayMillis: 10000,
 
   ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
+
+  statement_timeout: 30000,
 });
 
 // ==============================
 //  PRIMARY POOL EVENTS
 // ==============================
-pool.on("connect", (client) => {
-  logger.debug("New client connected to pool");
-  client.query("SET statement_timeout = 30000").catch(() => {});
-});
-
 pool.on("remove", () => {
   logger.debug("Client removed from pool");
 });

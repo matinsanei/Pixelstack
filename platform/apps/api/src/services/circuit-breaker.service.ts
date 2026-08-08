@@ -83,12 +83,32 @@ class CircuitBreaker {
     }
 
     try {
-      const result = await fn();
+      const result = await this.withTimeout(fn);
       this.onSuccess();
       return result;
     } catch (error) {
       this.onFailure();
       throw error;
+    }
+  }
+
+  /**
+   * Run fn with a hard execution timeout so slow operations fail fast.
+   */
+  private async withTimeout<T>(fn: () => Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        fn(),
+        new Promise<T>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Circuit breaker ${this.name} timed out after ${this.config.timeout}ms`)),
+            this.config.timeout,
+          );
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 

@@ -2,7 +2,13 @@ import nodemailer from 'nodemailer';
 import { EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS, EMAIL_FROM } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 
-const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
+// PUBLIC_API_URL is the browser-visible base URL for building magic-link
+// verify links. API_BASE_URL is internal (docker service name) and must NOT
+// be used here.
+const API_BASE_URL =
+  process.env.PUBLIC_API_URL ||
+  process.env.API_BASE_URL ||
+  'http://localhost:3000';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3001';
 
 const transporter = nodemailer.createTransport({
