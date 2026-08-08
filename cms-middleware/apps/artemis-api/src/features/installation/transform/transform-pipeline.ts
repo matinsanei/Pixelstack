@@ -25,6 +25,8 @@ export class TransformPipeline {
       extractExternalDepsPass,
       localImportsPass,
       stripTypesPass,
+      // NOTE: tailwind-to-inline runs BEFORE jsx-element pass
+      // because it needs to access JSX nodes (className attributes)
       jsxElementPass,
       jsxFragmentPass,
       exportDefaultPass,
@@ -35,16 +37,19 @@ export class TransformPipeline {
   }
 
   async apply(ast: t.File, moduleId: string, state: any = {}): Promise<t.File> {
-    // 1. Run standard synchronous passes
+    // CRITICAL ORDER: tailwind-to-inline MUST run before jsx-element pass
+    // because it needs to access JSX className attributes directly.
+    // After jsx-element pass converts JSX to React.createElement(), the
+    // className attributes become string props — much harder to process.
+    if (state.useTailwindInline) {
+      logger.debug('[Pipeline] Running Enterprise pass: tailwind-to-inline (pre-JSX)');
+      await tailwindToInlinePass(ast, state);
+    }
+
+    // Run standard synchronous passes
     for (const pass of this.passes) {
       logger.debug(`[Pipeline] Running pass: ${pass.name}`);
       traverse(ast, pass.visitor, undefined, state);
-    }
-
-    // 2. Run specialized asynchronous passes (Enterprise Features)
-    if (state.useTailwindInline) {
-      logger.debug('[Pipeline] Running Enterprise pass: tailwind-to-inline');
-      await tailwindToInlinePass(ast, state);
     }
 
     return ast;

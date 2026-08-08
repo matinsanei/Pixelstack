@@ -100,6 +100,34 @@ async function resolveClassesToStyle(classes: string): Promise<Record<string, st
 }
 
 /**
+ * Filters out classes that cannot be converted to inline styles.
+ * These include pseudo-classes (:hover, :focus), responsive prefixes (md:, lg:),
+ * dark mode (dark:), and other state-dependent utilities.
+ */
+function filterInlineableClasses(classes: string): string {
+  return classes
+    .split(/\s+/)
+    .filter(cls => {
+      // Skip empty
+      if (!cls) return false;
+      // Skip pseudo-classes: hover:, focus:, active:, etc.
+      if (/^(hover|focus|active|visited|first|last|odd|even|disabled|checked|placeholder|file|peer|group|has|not|is|where):/.test(cls)) return false;
+      // Skip responsive prefixes: sm:, md:, lg:, xl:, 2xl:
+      if (/^(sm|md|lg|xl|2xl):/.test(cls)) return false;
+      // Skip dark mode: dark:
+      if (/^dark:/.test(cls)) return false;
+      // Skip print: and other at-rules
+      if (/^(print|motion|contrast|reduced|forced):/.test(cls)) return false;
+      // Skip data- attributes: data-[...]:
+      if (/^data-/.test(cls)) return false;
+      // Skip peer- and group- variants
+      if (/^(peer|group)[-[]/.test(cls)) return false;
+      return true;
+    })
+    .join(' ');
+}
+
+/**
  * Tailwind-to-Inline Style Pass - Enterprise Edition
  * 
  * DESIGN RATIONALE:
@@ -160,8 +188,12 @@ export async function tailwindToInlinePass(ast: t.File, state: { useTailwindInli
 
     if (!classValue) continue;
 
+    // Filter out non-inlineable classes (hover:, md:, dark:, etc.)
+    const inlineableClasses = filterInlineableClasses(classValue);
+    if (!inlineableClasses) continue;
+
     try {
-      const styles = await resolveClassesToStyle(classValue);
+      const styles = await resolveClassesToStyle(inlineableClasses);
       if (Object.keys(styles).length === 0) continue;
 
       // Find or create 'style' attribute

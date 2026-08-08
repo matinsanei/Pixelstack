@@ -1,26 +1,19 @@
-/**
- * @fileoverview Structured Logging Configuration
- * @module config/logger
- * 
- * Production-grade logging with Pino for high-performance structured logs.
- */
-
 import pino from 'pino';
 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const usePrettyLogs = isDevelopment || process.env.PRETTY_LOGS === 'true';
 
 export const logger = pino({
-  level: process.env.LOG_LEVEL || (isDevelopment ? 'debug' : 'info'),
-  
-  // Performance: Disable in production unless explicitly requested, use pino-pretty in dev
+  level: process.env.LOG_LEVEL || (isDevelopment ? 'info' : 'warn'),
+
   transport: usePrettyLogs
     ? {
         target: 'pino-pretty',
         options: {
           colorize: true,
-          translateTime: 'HH:MM:ss Z',
-          ignore: 'pid,hostname',
+          translateTime: 'HH:MM:ss',
+          ignore: 'pid,hostname,service,version,environment',
+          singleLine: true,
         },
       }
     : undefined,
@@ -32,21 +25,17 @@ export const logger = pino({
     environment: process.env.NODE_ENV || 'development',
   },
 
-  // Timestamp format
-  timestamp: pino.stdTimeFunctions.isoTime,
+  timestamp: false,
 
-  // Serializers for common objects
   serializers: {
-    req: pino.stdSerializers.req,
-    res: pino.stdSerializers.res,
     err: pino.stdSerializers.err,
   },
 
-  // Redact sensitive fields
   redact: {
     paths: [
       'req.headers.authorization',
       'req.headers["x-api-key"]',
+      'req.headers.cookie',
       'password',
       'token',
       'secret',
@@ -57,42 +46,25 @@ export const logger = pino({
 });
 
 /**
- * Request logging middleware
+ * Compact request logging — only errors and slow requests
  */
 export function requestLogger() {
   return (req: any, res: any, next: any) => {
     const startTime = Date.now();
     const requestId = req.headers['x-request-id'] || `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
     req.id = requestId;
-    req.log = logger.child({ requestId });
 
-    // Log request
-    req.log.info(
-      {
-        req: {
-          method: req.method,
-          url: req.url,
-          headers: req.headers,
-          query: req.query,
-        },
-      },
-      'Incoming request'
-    );
-
-    // Log response
     res.on('finish', () => {
       const duration = Date.now() - startTime;
-      req.log.info(
-        {
-          res: {
-            statusCode: res.statusCode,
-            headers: res.getHeaders(),
-          },
-          duration,
-        },
-        'Request completed'
-      );
+      // Only log errors and slow requests (>1s)
+      if (res.statusCode >= 400 || duration > 1000) {
+        logger.warn({
+          method: req.method,
+          url: req.url,
+          status: res.statusCode,
+          duration: `${duration}ms`,
+        });
+      }
     });
 
     next();

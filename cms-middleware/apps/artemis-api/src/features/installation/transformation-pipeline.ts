@@ -17,6 +17,12 @@ export async function transformComponent(
 ): Promise<{ code: string; css?: string; manifest?: DependencyManifest }> {
   const { componentId, entryFile = 'Component.tsx', pluginDir } = options;
   const fullEntryPath = path.resolve(pluginDir, entryFile);
+
+  const resolvedBase = path.resolve(pluginDir);
+  if (!fullEntryPath.startsWith(resolvedBase + path.sep) && fullEntryPath !== resolvedBase) {
+    throw new Error(`Path traversal detected: entryFile resolves outside plugin directory`);
+  }
+
   logger.info({ fullEntryPath, componentId }, '[Pipeline] Challenger bundling started');
 
   try {
@@ -28,6 +34,6 @@ export async function transformComponent(
     return { code: result.code, css: result.css, manifest: result.manifest };
   } catch (err: any) {
     logger.error({ err, componentId }, '[Pipeline] Challenger bundling failed');
-    throw new Error(`Bundling failed for ${componentId}: ${err.message}`);
+    throw new Error(`Bundling failed for ${componentId}`);
   }
 }

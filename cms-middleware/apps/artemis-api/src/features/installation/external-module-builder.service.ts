@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as os from 'os';
 import fs from 'fs-extra';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { createRequire } from 'module';
 import * as esbuild from 'esbuild';
 import { logger } from '../../config/logger';
@@ -112,6 +112,14 @@ export default { render };
    * Redirects 'react' and 'react-dom' to our internal bridges.
    */
   public async getOrBuildModule(packageName: string, version: string): Promise<string> {
+    // Validate package name format (npm naming rules)
+    if (!/^[a-zA-Z0-9@][a-zA-Z0-9._/-]*$/.test(packageName)) {
+      throw new Error(`Invalid package name: ${packageName}`);
+    }
+    if (!/^\d+\.\d+\.\d+/.test(version) && !/^[a-z]/.test(version)) {
+      throw new Error(`Invalid version: ${version}`);
+    }
+
     // Escape slashes for folder names (e.g., @scope/pkg -> @scope__pkg)
     const safePkgName = packageName.replace(/\//g, '__');
     const moduleNameWithVersion = `${safePkgName}@${version}`;
@@ -136,7 +144,7 @@ export default { render };
       
       if (!fs.existsSync(path.join(installPath, 'node_modules', packageName))) {
         logger.info({ packageName, version, registry: this.registryUrl }, '[Module Builder] Installing package from Nexus');
-        execSync(`npm install ${packageName}@${version} --registry=${this.registryUrl} --no-save --no-package-lock --workspaces=false`, {
+        execFileSync('npm', ['install', `${packageName}@${version}`, `--registry=${this.registryUrl}`, '--no-save', '--no-package-lock', '--workspaces=false'], {
           cwd: installPath,
           stdio: 'pipe',
           env: { ...process.env, NPM_CONFIG_REGISTRY: this.registryUrl }

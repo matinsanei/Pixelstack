@@ -17,16 +17,41 @@ export function resolveModules(
 ): Map<string, ResolvedModule> {
   const modules = new Map<string, ResolvedModule>();
 
+  function isPathSafe(resolvedPath: string, baseDir: string): boolean {
+    const resolvedBase = path.resolve(baseDir);
+    const resolved = path.resolve(resolvedPath);
+    return resolved.startsWith(resolvedBase + path.sep) || resolved === resolvedBase;
+  }
+
   function resolveFile(importPath: string, fromFile: string): string {
     const dir = path.dirname(fromFile);
     const extensions = ['.tsx', '.ts', '.jsx', '.js'];
+
+    // Block absolute paths and parent traversal outside baseDir
+    if (path.isAbsolute(importPath) || importPath.startsWith('..')) {
+      const candidate = path.resolve(dir, importPath);
+      if (!isPathSafe(candidate, baseDir)) {
+        throw new Error(`Path traversal blocked: ${importPath} resolves outside plugin directory`);
+      }
+    }
+
     for (const ext of extensions) {
       const full = path.resolve(dir, importPath + ext);
-      if (fs.existsSync(full)) return full;
+      if (fs.existsSync(full)) {
+        if (!isPathSafe(full, baseDir)) {
+          throw new Error(`Path traversal blocked: ${importPath} resolves outside plugin directory`);
+        }
+        return full;
+      }
     }
     // try exact path
     const directFull = path.resolve(dir, importPath);
-    if (fs.existsSync(directFull)) return directFull;
+    if (fs.existsSync(directFull)) {
+      if (!isPathSafe(directFull, baseDir)) {
+        throw new Error(`Path traversal blocked: ${importPath} resolves outside plugin directory`);
+      }
+      return directFull;
+    }
     logger.error(
       `Cannot resolve module: ${importPath} from ${fromFile}`
     );

@@ -6,6 +6,11 @@ export const templateLiteralsPass: TransformPass = {
   name: 'template-literals',
   visitor: {
     TemplateLiteral(path) {
+      // Skip TemplateLiterals inside TaggedTemplateExpression
+      if (t.isTaggedTemplateExpression(path.parent)) {
+        return;
+      }
+
       const quasis = path.node.quasis;
       const expressions = path.node.expressions;
 

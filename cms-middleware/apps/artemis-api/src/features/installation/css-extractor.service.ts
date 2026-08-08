@@ -179,15 +179,88 @@ export class CssExtractorService {
     // Generate the scoped, tokenized UnoCSS portion.
     const { css: scopedCss } = await this.processBundle(jsCode, pluginId);
 
-    // Concatenate: external CSS first (so scoped rules can override if needed),
-    // then our scoped CSS.
-    const combinedCss = [...externalCss, scopedCss]
+    // Self-contained CSS variable definitions
+    // These ensure the plugin works even if the host doesn't have Tailwind/CSS variables
+    const cssVariables = this.generateCSSVariables();
+
+    // Concatenate: CSS variables first → external CSS → scoped CSS
+    const combinedCss = [cssVariables, ...externalCss, scopedCss]
       .filter(Boolean)
       .join('\n');
 
-    // Optionally, cache the combined result. For simplicity we skip caching here;
-    // the scoped part is already cached, and external CSS rarely changes independently.
     return { css: combinedCss };
+  }
+
+  /**
+   * Generate self-contained CSS variable definitions.
+   * This ensures the plugin works on ANY host, even without Tailwind.
+   */
+  private generateCSSVariables(): string {
+    return `
+/* Artemis Self-Contained Theme Variables */
+.artemis-root {
+  /* Grays */
+  --art-gray-50: #f9fafb; --art-gray-100: #f3f4f6; --art-gray-200: #e5e7eb;
+  --art-gray-300: #d1d5db; --art-gray-400: #9ca3af; --art-gray-500: #6b7280;
+  --art-gray-600: #4b5563; --art-gray-700: #374151; --art-gray-800: #1f2937;
+  --art-gray-900: #111827; --art-gray-950: #030712;
+  --art-white: #ffffff; --art-black: #000000;
+
+  /* Blues */
+  --art-blue-50: #eff6ff; --art-blue-100: #dbeafe; --art-blue-200: #bfdbfe;
+  --art-blue-300: #93c5fd; --art-blue-400: #60a5fa; --art-blue-500: #3b82f6;
+  --art-blue-600: #2563eb; --art-blue-700: #1d4ed8; --art-blue-800: #1e40af;
+  --art-blue-900: #1e3a8a; --art-blue-950: #172554;
+
+  /* Greens */
+  --art-green-50: #f0fdf4; --art-green-100: #dcfce7; --art-green-200: #bbf7d0;
+  --art-green-300: #86efac; --art-green-400: #4ade80; --art-green-500: #22c55e;
+  --art-green-600: #16a34a; --art-green-700: #15803d; --art-green-800: #166534;
+  --art-green-900: #14532d; --art-green-950: #052e16;
+
+  /* Reds */
+  --art-red-50: #fef2f2; --art-red-100: #fee2e2; --art-red-200: #fecaca;
+  --art-red-300: #fca5a5; --art-red-400: #f87171; --art-red-500: #ef4444;
+  --art-red-600: #dc2626; --art-red-700: #b91c1c; --art-red-800: #991b1b;
+  --art-red-900: #7f1d1d; --art-red-950: #450a0a;
+
+  /* Yellows */
+  --art-yellow-50: #fefce8; --art-yellow-100: #fef9c3; --art-yellow-200: #fef08a;
+  --art-yellow-300: #fde047; --art-yellow-400: #facc15; --art-yellow-500: #eab308;
+  --art-yellow-600: #ca8a04; --art-yellow-700: #a16207; --art-yellow-800: #854d0e;
+  --art-yellow-900: #713f12; --art-yellow-950: #422006;
+
+  /* Purples */
+  --art-purple-50: #faf5ff; --art-purple-100: #f3e8ff; --art-purple-200: #e9d5ff;
+  --art-purple-300: #d8b4fe; --art-purple-400: #c084fc; --art-purple-500: #a855f7;
+  --art-purple-600: #9333ea; --art-purple-700: #7e22ce; --art-purple-800: #6b21a8;
+  --art-purple-900: #581c87; --art-purple-950: #3b0764;
+
+  /* Pinks */
+  --art-pink-50: #fdf2f8; --art-pink-100: #fce7f3; --art-pink-200: #fbcfe8;
+  --art-pink-300: #f9a8d4; --art-pink-400: #f472b6; --art-pink-500: #ec4899;
+  --art-pink-600: #db2777; --art-pink-700: #be185d; --art-pink-800: #9d174d;
+  --art-pink-900: #831843; --art-pink-950: #500724;
+
+  /* Indigos */
+  --art-indigo-50: #eef2ff; --art-indigo-100: #e0e7ff; --art-indigo-200: #c7d2fe;
+  --art-indigo-300: #a5b4fc; --art-indigo-400: #818cf8; --art-indigo-500: #6366f1;
+  --art-indigo-600: #4f46e5; --art-indigo-700: #4338ca; --art-indigo-800: #3730a3;
+  --art-indigo-900: #312e81; --art-indigo-950: #1e1b4b;
+
+  /* Teals */
+  --art-teal-50: #f0fdfa; --art-teal-100: #ccfbf1; --art-teal-200: #99f6e4;
+  --art-teal-300: #5eead4; --art-teal-400: #2dd4bf; --art-teal-500: #14b8a6;
+  --art-teal-600: #0d9488; --art-teal-700: #0f766e; --art-teal-800: #115e59;
+  --art-teal-900: #134e4a; --art-teal-950: #042f2e;
+
+  /* Oranges */
+  --art-orange-50: #fff7ed; --art-orange-100: #ffedd5; --art-orange-200: #fed7aa;
+  --art-orange-300: #fdba74; --art-orange-400: #fb923c; --art-orange-500: #f97316;
+  --art-orange-600: #ea580c; --art-orange-700: #c2410c; --art-orange-800: #9a3412;
+  --art-orange-900: #7c2d12; --art-orange-950: #431407;
+}
+`.trim();
   }
 }
 

@@ -40,17 +40,8 @@ export async function getBundledCode(
       }
 
       case "npm": {
-        const packageName = sourceUrl;
-        const packageDir = path.join(
-          pluginsDir,
-          "npm",
-          packageName.replace("/", "-"),
-        );
-        const nodeModulesDir = path.join(
-          packageDir,
-          "node_modules",
-          packageName,
-        );
+        pluginDir = path.join(pluginsDir, "npm", sourceUrl.replace("/", "-"));
+        const nodeModulesDir = path.join(pluginDir, "node_modules", sourceUrl);
         const manifestPath = path.join(nodeModulesDir, "artemis-plugin.json");
         const manifestData = await fs.readFile(manifestPath, "utf-8");
         const manifest: PluginManifest = JSON.parse(manifestData);
@@ -62,15 +53,11 @@ export async function getBundledCode(
         const repoName = sourceUrl
           .replace("https://github.com/", "")
           .replace(".git", "");
-        const repoDir = path.join(
-          pluginsDir,
-          "github",
-          repoName.replace("/", "-"),
-        );
-        const manifestPath = path.join(repoDir, "artemis-plugin.json");
+        pluginDir = path.join(pluginsDir, "github", repoName.replace("/", "-"));
+        const manifestPath = path.join(pluginDir, "artemis-plugin.json");
         const manifestData = await fs.readFile(manifestPath, "utf-8");
         const manifest: PluginManifest = JSON.parse(manifestData);
-        rawCode = await readComponentSource(repoDir, manifest);
+        rawCode = await readComponentSource(pluginDir, manifest);
         break;
       }
 
@@ -164,6 +151,7 @@ export async function getBundledBackendCode(
       target: "node18",
       write: false,
       minify: false,
+      nodePaths: [path.join(process.cwd(), 'node_modules')],
     });
 
     let bundledCode = result.outputFiles?.[0]?.text || "";
