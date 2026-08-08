@@ -55,15 +55,16 @@ const pool = new Pool({
   keepAliveInitialDelayMillis: 10000,
 
   ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
-
-  // Passed via the `options` startup parameter (PostgreSQL rejects
-  // statement_timeout as a raw startup param — 08P01).
-  options: "-c statement_timeout=30000",
 });
 
 // ==============================
 //  PRIMARY POOL EVENTS
 // ==============================
+pool.on("connect", (client) => {
+  logger.debug("New client connected to pool");
+  client.query("SET statement_timeout = 30000").catch(() => {});
+});
+
 pool.on("remove", () => {
   logger.debug("Client removed from pool");
 });
