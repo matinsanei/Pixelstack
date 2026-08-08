@@ -365,3 +365,6 @@ docker-compose.yml.ssl-backup
 xray-qr.png
 private_key.pem
 .env
+
+# WordPress plugin
+.amadest-plugin/
