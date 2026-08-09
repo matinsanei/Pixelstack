@@ -6,7 +6,6 @@ export const PORT = parseInt(process.env.PORT || '3000', 10);
 
 // --- Strapi ---
 export const STRAPI_API_URL = process.env.STRAPI_API_URL || 'http://strapi:1337';
-export const STRAPI_API_TOKEN = process.env.STRAPI_API_TOKEN || '';
 
 // --- Admin Credentials (NO hardcoded fallback — crash if missing) ---
 export const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
@@ -20,7 +19,6 @@ export const JWT_MAGIC_LINK_SECRET = process.env.JWT_MAGIC_LINK_SECRET || '';
 
 // --- Saleor ---
 export const SALEOR_API_URL = process.env.SALEOR_API_URL!;
-export const SALEOR_ADMIN_AUTH_TOKEN = process.env.SALEOR_ADMIN_AUTH_TOKEN!;
 export const CHANNEL = process.env.CHANNEL || 'default-channel';
 export const SALEOR_MEDIA_URL = process.env.SALEOR_MEDIA_URL || 'http://localhost:8000/media/';
 
@@ -58,9 +56,9 @@ const REQUIRED_VARS = [
   'POSTGRES_PASSWORD',
 ];
 
-// Tokens that may now live in the DB (app_settings) instead of .env, so they are
-// not hard-required at boot. They are validated by the secret store (secret-store.service.ts).
-const DB_BACKED_VARS = ['SALEOR_ADMIN_AUTH_TOKEN'];
+// Tokens that live ONLY in the DB (app_settings), entered via the admin panel.
+// They are intentionally absent from .env/compose — the process env is never
+// consulted for them (see secret-store.service.ts getSecret).
 
 const RECOMMENDED_VARS = [
   'GOOGLE_CLIENT_ID',
@@ -77,11 +75,6 @@ const missing = REQUIRED_VARS.filter(v => !process.env[v]);
 if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
-}
-
-const missingDbBacked = DB_BACKED_VARS.filter(v => !process.env[v]);
-if (missingDbBacked.length > 0) {
-  console.warn(`ℹ️  DB-backed variable(s) not set in env (may be provided by app_settings): ${missingDbBacked.join(', ')}`);
 }
 
 const missingRecommended = RECOMMENDED_VARS.filter(v => !process.env[v]);

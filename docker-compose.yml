@@ -997,9 +997,10 @@ services:
       - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
       # Saleor & Strapi
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - SALEOR_ADMIN_AUTH_TOKEN=${SALEOR_ADMIN_AUTH_TOKEN:-xpWtvIkeI7eEO8NHqAYSMEj9PDFTpr}
       - STRAPI_API_URL=http://strapi-enterprise:1337
-      - STRAPI_API_TOKEN=${STRAPI_API_TOKEN}
+      # Note: SALEOR_ADMIN_AUTH_TOKEN, SALEOR_WEBHOOK_SECRET and STRAPI_API_TOKEN
+      # are intentionally absent here — they are DB-backed and entered only via
+      # the admin panel (Settings → Environment). The process env never carries them.
       # ✅ Postgres write: route through PgBouncer (transaction pooling)
       - DB_HOST=pgbouncer
       - DB_PORT=5432
@@ -1033,7 +1034,6 @@ services:
       - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
-      - SALEOR_WEBHOOK_SECRET=${SALEOR_WEBHOOK_SECRET:-}
       # ✅ Strapi preview secret (must match PREVIEW_SECRET in .env)
       - PREVIEW_SECRET=${PREVIEW_SECRET}
 

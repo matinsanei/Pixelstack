@@ -141,6 +141,8 @@ export interface ResilientClientConfig {
   retryDelay?: number;
   circuitBreaker?: CircuitBreakerConfig;
   headers?: Record<string, string>;
+  /** Dynamic headers evaluated per request (supports DB-backed secrets). */
+  headersProvider?: () => Record<string, string>;
 }
 
 export class ResilientHttpClient {
@@ -150,10 +152,12 @@ export class ResilientHttpClient {
   private retryDelay: number;
   private requestCount: number = 0;
   private errorCount: number = 0;
+  private headersProvider: (() => Record<string, string>) | undefined;
 
   constructor(config: ResilientClientConfig) {
     this.retries = config.retries || 3;
     this.retryDelay = config.retryDelay || 1000;
+    this.headersProvider = config.headersProvider;
 
     // Create axios instance with connection pooling
     this.client = axios.create({
@@ -181,6 +185,14 @@ export class ResilientHttpClient {
     this.client.interceptors.request.use(
       (config) => {
         this.requestCount++;
+
+        if (this.headersProvider) {
+          const dynamic = this.headersProvider();
+          if (Object.keys(dynamic).length > 0) {
+            Object.assign(config.headers, dynamic);
+          }
+        }
+
         console.log(`[HTTP] Request ${this.requestCount}: ${config.method?.toUpperCase()} ${config.url}`);
         return config;
       },
@@ -324,9 +336,9 @@ export const strapiClient = new ResilientHttpClient({
     successThreshold: 2,
     timeout: 30000, // 30 seconds
   },
-  headers: {
+  headersProvider: () => ({
     'Authorization': `Bearer ${getSecret('STRAPI_API_TOKEN')}`,
-  },
+  }),
 });
 
 // Saleor E-commerce Client

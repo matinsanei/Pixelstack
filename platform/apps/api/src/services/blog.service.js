@@ -25,7 +25,13 @@ redisClient.connect().catch((err) =>
 // ---------------------------------------------------------------------------
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
-  headers: { Authorization: `Bearer ${getSecret('STRAPI_API_TOKEN')}` },
+});
+
+// Token is read at request time from the DB-backed secret store, so a panel
+// update takes effect on the very next request — no process restart needed.
+strapiClient.interceptors.request.use((config) => {
+  config.headers.Authorization = `Bearer ${getSecret('STRAPI_API_TOKEN')}`;
+  return config;
 });
 
 // ---------------------------------------------------------------------------

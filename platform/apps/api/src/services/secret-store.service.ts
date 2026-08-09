@@ -68,23 +68,48 @@ async function upsertToDb(key: string, value: string): Promise<void> {
 //  PUBLIC API
 // =============================
 
-/** Synchronous in-memory read. Falls back to process.env, then ''. Zero latency. */
+/**
+ * Synchronous in-memory read. Zero latency.
+ *
+ * DB-managed tokens (DB_SECRET_KEYS) are ONLY ever read from the DB cache —
+ * the process env is never consulted. These tokens are panel-only: setting
+ * them in .env/compose is ignored by design. All other keys fall back to
+ * process.env as before.
+ */
 export function getSecret(key: string): string {
+  if ((DB_SECRET_KEYS as readonly string[]).includes(key)) {
+    return cache.get(key) ?? "";
+  }
   return cache.get(key) ?? process.env[key] ?? "";
 }
 
-/** Masked status for the admin API — never exposes the token value. */
-export function getSecretStatus(key: string): { key: string; set: boolean } {
-  return { key, set: Boolean(getSecret(key)) };
+/**
+ * Masked status for the admin API — never exposes the token value itself,
+ * only whether it is set plus the last 5 characters (for human verification).
+ */
+export function getSecretStatus(key: string): {
+  key: string;
+  set: boolean;
+  last5: string | null;
+} {
+  const value = getSecret(key);
+  return {
+    key,
+    set: Boolean(value),
+    last5: value ? value.slice(-5) : null,
+  };
 }
 
 /** Persist a secret and propagate to all workers instantly. */
 export async function setSecret(key: string, value: string): Promise<void> {
-  const trimmed = value.trim();
-  if (!trimmed) throw new Error("value is required");
+  // Strip control characters (CR/LF/TAB) — e.g. a token pasted with a trailing
+  // newline would otherwise poison the Authorization header with an invalid
+  // character and fail every upstream request.
+  const clean = value.replace(/[\r\n\t]+/g, "").trim();
+  if (!clean) throw new Error("value is required");
 
-  cache.set(key, trimmed);
-  await upsertToDb(key, trimmed);
+  cache.set(key, clean);
+  await upsertToDb(key, clean);
 
   try {
     await redisClient.publish(CHANNEL, key);
@@ -132,18 +157,18 @@ export async function loadSecretStore(): Promise<void> {
       dbKeys.add(row.key);
     }
 
-    // Seed missing known keys from .env (one-time migration of existing deployments)
-    let seeded = 0;
-    for (const k of DB_SECRET_KEYS) {
-      if (!dbKeys.has(k) && process.env[k]) {
-        cache.set(k, process.env[k]!);
-        await upsertToDb(k, process.env[k]!);
-        seeded++;
-      }
+    // The DB is the single source of truth for these tokens — never seed from
+    // process.env. Unset keys stay unset until an admin enters them via the
+    // panel (PUT /api/admin/system/environment/:key).
+    const unsetKeys = DB_SECRET_KEYS.filter((k) => !dbKeys.has(k));
+    if (unsetKeys.length > 0) {
+      logger.warn(
+        `[SecretStore] DB-managed token(s) not set yet (enter via admin panel → Settings → Environment): ${unsetKeys.join(", ")}`,
+      );
     }
 
     logger.info(
-      `[SecretStore] loaded ${rows.length} setting(s) into cache${seeded ? `, seeded ${seeded} from .env` : ""}`,
+      `[SecretStore] loaded ${rows.length} setting(s) into cache`,
     );
   } catch (err) {
     logger.error("[SecretStore] init failed:", err);

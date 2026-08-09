@@ -22,6 +22,9 @@ export default function EnvironmentTab() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
+  const isSet = (key) => Boolean(status[key] && status[key].set);
+  const last5 = (key) => (status[key] && status[key].last5) || null;
+
   const fetchStatus = async () => {
     setLoading(true);
     setMessage(null);
@@ -30,8 +33,8 @@ export default function EnvironmentTab() {
       if (res.ok) {
         const data = await res.json();
         const map = {};
-        (Array.isArray(data) ? data : []).forEach(({ key, set }) => {
-          map[key] = Boolean(set);
+        (Array.isArray(data) ? data : []).forEach(({ key, set, last5 }) => {
+          map[key] = { set: Boolean(set), last5: last5 || null };
         });
         setStatus(map);
       } else {
@@ -114,18 +117,26 @@ export default function EnvironmentTab() {
             <div className="flex items-center gap-2 mb-1">
               <Key className="w-4 h-4 text-indigo-400" />
               <label className="text-sm font-medium text-white">{key}</label>
-              {status[key] && (
+              {isSet(key) && (
                 <span className="inline-flex items-center gap-1 ml-2 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs">
                   <CheckCircle2 className="w-3 h-3" /> Set
                 </span>
               )}
             </div>
             <p className="text-xs text-neutral-500 mb-3">{DESCRIPTIONS[key] || 'Sensitive authentication secret'}</p>
+            {isSet(key) && last5(key) && (
+              <div className="flex items-center gap-2 mb-3 text-xs text-neutral-400">
+                <span>Last 5 chars:</span>
+                <code className="px-2 py-1 rounded-md bg-white/5 border border-white/10 font-mono text-emerald-300 tracking-widest">
+                  {last5(key)}
+                </code>
+              </div>
+            )}
             <input
               type="password"
               value={values[key] || ''}
               onChange={(e) => handleChange(key, e.target.value)}
-              placeholder={status[key] ? '••••••••••••' : `Enter ${key.replace(/_/g, ' ').toLowerCase()}...`}
+              placeholder={isSet(key) ? '••••••••••••' : `Enter ${key.replace(/_/g, ' ').toLowerCase()}...`}
               autoComplete="off"
               className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
             />

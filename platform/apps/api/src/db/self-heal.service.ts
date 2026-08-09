@@ -309,7 +309,7 @@ export async function runSelfHeal(): Promise<ReadinessReport> {
   );
   report.env.adminManaged.forEach((a) =>
     logger.info(
-      `[SelfHeal] Admin-managed secret ${a.key}: ${a.set ? "SET (via app_settings/env)" : "NOT SET"}`,
+      `[SelfHeal] Admin-managed secret ${a.key}: ${a.set ? "SET (via app_settings)" : "NOT SET (enter via admin panel → Settings → Environment)"}`,
     ),
   );
 
