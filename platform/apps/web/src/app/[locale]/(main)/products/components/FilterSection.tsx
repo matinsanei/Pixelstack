@@ -10,7 +10,9 @@ interface FilterSectionProps {
   items?: FilterItem[];
   filterType?: ArrayFilterType;
   activeFilters?: FilterItem[];
-  onFilterToggle?: (filterType: ArrayFilterType, item: FilterItem) => void;
+  onFilterToggle?: (filterType: ArrayFilterType, item: FilterItem, groupKey?: string) => void;
+  /** Identifies which dynamic attribute group this section belongs to */
+  groupKey?: string;
   icon?: string;
   children?: React.ReactNode;
 }
@@ -22,6 +24,7 @@ const FilterSection: React.FC<FilterSectionProps> = ({
   filterType,
   activeFilters = [],
   onFilterToggle,
+  groupKey,
   icon,
   children,
 }) => {
@@ -75,7 +78,7 @@ const FilterSection: React.FC<FilterSectionProps> = ({
           return (
             <button
               key={item.id}
-              onClick={() => onFilterToggle(filterType, item)}
+              onClick={() => onFilterToggle(filterType, item, groupKey)}
               className={`w-full flex items-center justify-between py-[7px] px-2.5 rounded-xl transition-all duration-150 group cursor-pointer ${
                 isActive
                   ? "bg-purple-50/80 dark:bg-purple-500/[0.08]"

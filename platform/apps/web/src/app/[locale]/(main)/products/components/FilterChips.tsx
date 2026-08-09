@@ -58,6 +58,18 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
     pushArray(activeFilters.brands, "brands");
     pushArray(activeFilters.features, "features");
 
+    // Dynamic attribute chips — value encodes "<slug>:<valueName>"
+    for (const [slug, items] of Object.entries(activeFilters.attributes || {})) {
+      (items || []).forEach((item) =>
+        chips.push({
+          id: `attributes-${slug}-${item.id}`,
+          label: item.name,
+          type: "attributes",
+          value: `${slug}:${item.id}`,
+        })
+      );
+    }
+
     return chips;
   };
 

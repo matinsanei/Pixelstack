@@ -47,20 +47,23 @@ export async function compareProductsService(ids) {
         max_price,
         rating,
         thumbnail_url,
-        dynamic_attributes
-      FROM products_search_view
+        attributes_json
+      FROM product_details_view
       WHERE id IN (${placeholders})
     `;
 
     const result = await saleorPool.query(queryText, numericIds);
 
     const products = result.rows.map(row => {
-      const dynamicAttrs = row.dynamic_attributes || {};
+      // Rich array from the view: [{ slug, name, type, unit, visible, values: [...] }]
+      const rawAttrs = Array.isArray(row.attributes_json) ? row.attributes_json : [];
 
-      const attributes = Object.entries(dynamicAttrs).map(([key, value]) => ({
-        key,
-        label: key,
-        value: value,
+      const attributes = rawAttrs.map(attr => ({
+        key: attr.slug,
+        label: attr.name || attr.slug,
+        value: (Array.isArray(attr.values) ? attr.values : [])
+          .map(v => v.name)
+          .join(', '),
         type: 'text',
         category: null,
       }));

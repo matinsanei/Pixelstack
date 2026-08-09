@@ -1118,6 +1118,8 @@ services:
         - NEXT_PUBLIC_MEDIA_URL=https://media.${DOMAIN_NAME}
         - NEXT_PUBLIC_STRAPI_API_URL=https://cms.${DOMAIN_NAME}
         - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
+        - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Ghaemplast}
+        - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-قائم پلاست}
         - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
         - NPM_REGISTRY=http://${DOMAIN_NAME}:4873/repository/npm-proxy/
 
@@ -1157,6 +1159,10 @@ services:
 
       # Domain name for dynamic configuration
       - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
+
+      # White-label brand name (browser tab title / SEO / schema)
+      - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Ghaemplast}
+      - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-قائم پلاست}
 
       # ================== Server Side Settings (Server Side / Docker) ==================
       # Addresses that Next.js itself uses from inside the container.

@@ -386,13 +386,17 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               <Icon name="Shield" size={14} className="text-blue-500" />
               <span>{productInfoForDisplay.warranty}</span>
             </div>
-            <div className="w-px h-4 bg-gray-200 dark:bg-white/10" />
-            <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-[#9CA3AF]">
-              <Icon name="Award" size={14} className="text-amber-500" />
-              <span>
-                {t("brand")} {productInfoForDisplay.brand}
-              </span>
-            </div>
+            {productInfoForDisplay.brand && (
+              <>
+                <div className="w-px h-4 bg-gray-200 dark:bg-white/10" />
+                <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-[#9CA3AF]">
+                  <Icon name="Award" size={14} className="text-amber-500" />
+                  <span>
+                    {t("brand")} {productInfoForDisplay.brand}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

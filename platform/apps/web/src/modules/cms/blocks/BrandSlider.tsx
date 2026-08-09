@@ -42,16 +42,16 @@ const BrandItem: React.FC<{ brand: BrandLogo; upgradeTrigger?: number }> = ({ br
   }, [upgradeTrigger, forceUpgrade]);
 
   return (
-    <div className="embla__slide flex-[0_0_50%] sm:flex-[0_0_33.33%] md:flex-[0_0_25%] lg:flex-[0_0_20%] min-w-0 rounded-2xl shadow-md hover:shadow-xl transition-all duration-300">
+    <div className="embla__slide flex-[0_0_50%] sm:flex-[0_0_33.33%] md:flex-[0_0_25%] lg:flex-[0_0_20%] min-w-0">
       <Link
         href={brand.link || '#'}
-        className="block h-16 relative rounded-lg transition-all duration-300 hover:scale-105 hover:shadow-xl"
+        className="block h-16 relative"
       >
         <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
           <Image
             src={src}
             alt={brand.name || 'Brand logo'}
-            className={`object-contain rounded-lg`}
+            className="object-contain"
             fill
             sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
             fetchPriority="low"
@@ -91,11 +91,11 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
   if (!brands || brands.length === 0) return null;
 
   return (
-    <section className="py-6 bg-white rounded-3xl shadow-md hover:shadow-xl transition-all duration-300">
+    <section className="w-full py-6 sm:py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 className="text-3xl font-bold text-gray-800 text-center mb-8">{title}</h2>
-        <div className="embla overflow-hidden rounded-3xl" ref={emblaRef}>
-          <div className="embla__container flex gap-0" style={{ transform: 'translateZ(0)' }}>
+        <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 dark:text-gray-100 text-center mb-8">{title}</h2>
+        <div className="embla" ref={emblaRef}>
+          <div className="embla__container flex gap-2 sm:gap-3" style={{ transform: 'translateZ(0)' }}>
             {brands.map((brand) => (
               <BrandItem key={brand.id} brand={brand} upgradeTrigger={upgradeMap[brand.id]} />
             ))}

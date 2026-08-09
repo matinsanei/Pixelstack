@@ -8,14 +8,14 @@ import { logger } from "../../../utils/logger.js";
 
 export const handleRegister = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, full_name } = req.body;
     if (!email || !password) {
       const error = new Error("Email and password are required.");
       error.statusCode = 400;
       throw error;
     }
 
-    const newUser = await userService.registerWithEmailPassword(email, password, injectedServices);
+    const newUser = await userService.registerWithEmailPassword(email, password, full_name);
 
     try {
       const jti = randomUUID();

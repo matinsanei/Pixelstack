@@ -51,14 +51,16 @@ export async function searchProducts(params) {
   }
 
   // Dynamic attribute filters (JSONB)
+  // dynamic_attributes is a jsonb_object_agg(slug -> ARRAY of value names).
+  // Object containment `@>` on the whole column is accelerated by the GIN index
+  // idx_products_search_attrs. Semantics: selected values within one attribute
+  // must ALL be present (AND); attributes are AND-ed across keys.
   if (Object.keys(attributes).length > 0) {
     for (const [attrKey, attrValues] of Object.entries(attributes)) {
       if (Array.isArray(attrValues) && attrValues.length > 0) {
-        // Filter: at least one of the selected values matches
-        const valueConditions = attrValues.map(v =>
-          sql`dynamic_attributes -> ${attrKey} @> ${JSON.stringify([v])}::jsonb`
+        conditions.push(
+          sql`dynamic_attributes @> ${JSON.stringify({ [attrKey]: attrValues })}::jsonb`
         );
-        conditions.push(sql`(${sql.join(valueConditions, sql` OR `)})`);
       }
     }
   }

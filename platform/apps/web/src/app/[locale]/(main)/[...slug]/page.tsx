@@ -12,6 +12,7 @@ import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 import { getTranslations } from "next-intl/server";
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
+import { branding } from "@/config/branding";
 
 export const revalidate = 120;
 
@@ -60,9 +61,20 @@ async function fetchLayout(slug: string): Promise<any[] | null> {
 // SEO Metadata — fetches page title from CMS
 // ------------------------------------------------------------------
 export async function generateMetadata({ params }: DynamicSlugPageProps): Promise<Metadata> {
-  const { slug: slugArray } = await params;
+  const { slug: slugArray, locale } = await params;
   const slug = slugArray.join("/");
   const t = await getTranslations("common");
+
+  const isFa = locale === "fa";
+  const brandTitle = isFa ? branding.companyNameFa : branding.companyName;
+
+  // Home page: brand name from frontend env (build-time), never CMS placeholder.
+  if (!slug) {
+    return {
+      title: brandTitle,
+      description: t("defaultDescription"),
+    };
+  }
 
   const IS_SERVER = typeof window === "undefined";
   const API_BASE_URL = IS_SERVER
@@ -76,10 +88,10 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
     if (res.ok) {
       const meta = await res.json();
       return {
-        title: meta.title,
+        title: meta.title || brandTitle,
         description: t("defaultDescription"),
         openGraph: {
-          title: meta.title,
+          title: meta.title || brandTitle,
           description: t("defaultDescription"),
         },
       };
@@ -89,7 +101,7 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
   }
 
   return {
-    title: slug.charAt(0).toUpperCase() + slug.slice(1),
+    title: `${slug.charAt(0).toUpperCase() + slug.slice(1)} | ${brandTitle}`,
     description: t("defaultDescription"),
   };
 }
@@ -98,7 +110,7 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
 // Page component with typed params (Next.js 15+ Promise convention)
 // ------------------------------------------------------------------
 interface DynamicSlugPageProps {
-  params: Promise<{ slug: string[] }>;
+  params: Promise<{ locale: string; slug: string[] }>;
 }
 
 export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) {

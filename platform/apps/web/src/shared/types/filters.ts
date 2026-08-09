@@ -35,6 +35,23 @@ export interface FilterItem {
 }
 
 /**
+ * Facet value inside a dynamic attribute filter group.
+ */
+export interface FilterAttributeValue {
+  value: string;
+  count: number;
+}
+
+/**
+ * Dynamic attribute facet group (key = attribute slug, label = display name).
+ */
+export interface FilterAttributeGroup {
+  key: string;
+  label: string;
+  values: FilterAttributeValue[];
+}
+
+/**
  * Filter metadata returned from the API.
  * Used to populate filter panels and available options.
  */
@@ -42,6 +59,8 @@ export interface FilterData {
   categories: FilterItem[];
   brands: FilterItem[];
   materials: FilterItem[];
+  /** Fully dynamic attribute facet groups (brand, material, features, ...) */
+  attributes: FilterAttributeGroup[];
 
   /** Global price range derived from catalog data */
   priceRange: {
@@ -64,6 +83,8 @@ export interface ActiveFilters {
   brands?: FilterItem[];
   materials?: FilterItem[];
   features?: FilterItem[];
+  /** Dynamic attribute selections keyed by attribute slug */
+  attributes?: Record<string, FilterItem[]>;
 }
 
 /**

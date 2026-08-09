@@ -118,6 +118,22 @@ const parseFiltersFromParams = (
     );
   }
 
+  // Dynamic attribute filters: ?attributes=<slug>:<valueName>
+  const attributeFilters: Record<string, FilterItem[]> = {};
+  for (const raw of searchParams.getAll("attributes")) {
+    const separatorIndex = raw.indexOf(":");
+    if (separatorIndex <= 0) continue;
+    const slug = raw.slice(0, separatorIndex);
+    const valueName = raw.slice(separatorIndex + 1);
+    if (!attributeFilters[slug]) attributeFilters[slug] = [];
+    if (!attributeFilters[slug].some((f) => f.id === valueName)) {
+      attributeFilters[slug].push({ id: valueName, name: valueName });
+    }
+  }
+  if (Object.keys(attributeFilters).length > 0) {
+    filters.attributes = attributeFilters;
+  }
+
   return filters;
 };
 
@@ -144,7 +160,7 @@ async function ProductListDataContainer({
    * Only allow specific query parameters to propagate to the API.
    * This prevents unwanted or malicious query injection.
    */
-  const validKeys = ["minPrice", "maxPrice", "sort", "search", "categories"];
+  const validKeys = ["minPrice", "maxPrice", "sort", "search", "categories", "attributes"];
 
   validKeys.forEach((key) => {
     const value = resolvedSearchParams[key];
@@ -192,6 +208,17 @@ async function ProductListDataContainer({
   try {
     const url = `${API_BASE_URL}/api/products`;
 
+    // Build dynamic attribute filter map from ?attributes=<slug>:<valueName>
+    const attributeFilters: Record<string, string[]> = {};
+    for (const raw of urlSearchParams.getAll("attributes")) {
+      const separatorIndex = raw.indexOf(":");
+      if (separatorIndex <= 0) continue;
+      const slug = raw.slice(0, separatorIndex);
+      const valueName = raw.slice(separatorIndex + 1);
+      if (!attributeFilters[slug]) attributeFilters[slug] = [];
+      if (!attributeFilters[slug].includes(valueName)) attributeFilters[slug].push(valueName);
+    }
+
     const filter = {
       price: {
         gte: urlSearchParams.get("minPrice")
@@ -203,6 +230,7 @@ async function ProductListDataContainer({
       },
       categories: urlSearchParams.getAll("categories"),
       search: urlSearchParams.get("search") || undefined,
+      ...(Object.keys(attributeFilters).length ? { attributes: attributeFilters } : {}),
     };
 
     const sortMapping = sortMap[initialSort] || sortMap.relevance;

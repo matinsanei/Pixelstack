@@ -8,7 +8,7 @@ import type { InjectedServices, User } from './types.js';
 export async function registerWithEmailPassword(
   email: string,
   password: string,
-
+  fullName?: string,
 ): Promise<User> {
   try {
     logger.info(`[Auth] Registering new user with email: ${email}`);
@@ -27,11 +27,17 @@ export async function registerWithEmailPassword(
 
     const passwordHash = await hashPassword(password);
 
+    const nameSegments = (fullName || '').trim().split(/\s+/).filter(Boolean);
+    const firstName = nameSegments[0] ?? null;
+    const lastName = nameSegments.length > 1 ? nameSegments.slice(1).join(' ') : null;
+
     const inserted = await db
       .insert(users)
       .values({
         email,
         passwordHash,
+        firstName,
+        lastName,
         isActive: false,
         isVerified: false,
         role: 'customer',

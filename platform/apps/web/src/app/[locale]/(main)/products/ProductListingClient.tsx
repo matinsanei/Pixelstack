@@ -105,9 +105,12 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       if (newFilters.priceRange?.min || newFilters.priceRange?.max)
         filter.price = { gte: newFilters.priceRange.min || undefined, lte: newFilters.priceRange.max || undefined };
       if (newFilters.categories?.length) filter.categories = newFilters.categories.map(item => item.id);
-      if (newFilters.brands?.length) filter.brands = newFilters.brands.map(item => item.id);
-      if (newFilters.materials?.length) filter.materials = newFilters.materials.map(item => item.id);
-      if (newFilters.features?.length) filter.features = newFilters.features.map(item => item.id);
+      // Fully dynamic attribute filters: { [attributeSlug]: [valueName, ...] }
+      const attributeFilters: Record<string, string[]> = {};
+      for (const [slug, items] of Object.entries(newFilters.attributes || {})) {
+        if (items?.length) attributeFilters[slug] = items.map(item => item.id);
+      }
+      if (Object.keys(attributeFilters).length) filter.attributes = attributeFilters;
       if (newSearchQuery) filter.search = newSearchQuery;
 
       const sortMapping = sortMap[newSort] || sortMap.relevance;
@@ -150,15 +153,26 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   );
 
   useEffect(() => {
+    // Parse dynamic attribute filters from URL: ?attributes=<slug>:<valueName>
+    const attributeFilters: Record<string, FilterItem[]> = {};
+    for (const raw of searchParams.getAll('attributes')) {
+      const separatorIndex = raw.indexOf(':');
+      if (separatorIndex <= 0) continue;
+      const slug = raw.slice(0, separatorIndex);
+      const valueName = raw.slice(separatorIndex + 1);
+      if (!attributeFilters[slug]) attributeFilters[slug] = [];
+      if (!attributeFilters[slug].some((f) => f.id === valueName)) {
+        attributeFilters[slug].push({ id: valueName, name: valueName });
+      }
+    }
+
     const newFilters: ActiveFilters = {
       priceRange: {
         min: searchParams.get('minPrice') ? parseInt(searchParams.get('minPrice')!, 10) : null,
         max: searchParams.get('maxPrice') ? parseInt(searchParams.get('maxPrice')!, 10) : null,
       },
       categories: searchParams.getAll('categories').map(id => ({ id, name: `Category ${id}` } as FilterItem)),
-      brands: searchParams.getAll('brands').map(id => ({ id, name: `Brand ${id}` } as FilterItem)),
-      materials: searchParams.getAll('materials').map(id => ({ id, name: `Material ${id}` } as FilterItem)),
-      features: searchParams.getAll('features').map(id => ({ id, name: `Feature ${id}` } as FilterItem)),
+      attributes: Object.keys(attributeFilters).length ? attributeFilters : undefined,
     };
     const newSort = (searchParams.get('sort') as SortValue) || 'relevance';
     const newSearchQuery = searchParams.get('search') || '';
@@ -190,6 +204,16 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     updateQueryString(filterType, newValues.map(item => item.id.toString()));
   }, [updateQueryString]);
 
+  const handleAttributesChange = useCallback((groupKey: string, newValues: FilterItem[]) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('attributes');
+    const next = { ...(filters.attributes || {}), [groupKey]: newValues };
+    for (const [slug, items] of Object.entries(next)) {
+      (items || []).forEach(item => params.append('attributes', `${slug}:${item.id}`));
+    }
+    router.push(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [searchParams, filters.attributes, pathname, router]);
+
   const handlePriceRangeChange = useCallback((priceRange: { min: number | null; max: number | null }) => {
     const params = new URLSearchParams(searchParams.toString());
     if (priceRange.min != null) params.set('minPrice', priceRange.min.toString());
@@ -205,12 +229,23 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
   const handleRemoveFilter = useCallback((filterType: keyof ActiveFilters, valueToRemove: string | number | null) => {
     if (filterType === 'priceRange') handlePriceRangeChange({ min: null, max: null });
-    else if (valueToRemove != null) {
+    else if (filterType === 'attributes' && valueToRemove != null) {
+      // valueToRemove is "<slug>:<valueName>"
+      const raw = valueToRemove.toString();
+      const separatorIndex = raw.indexOf(':');
+      if (separatorIndex > 0) {
+        const slug = raw.slice(0, separatorIndex);
+        const valueName = raw.slice(separatorIndex + 1);
+        const current = filters.attributes?.[slug] || [];
+        const next = current.filter(item => item.id !== valueName);
+        handleAttributesChange(slug, next);
+      }
+    } else if (valueToRemove != null) {
       const currentValues = searchParams.getAll(filterType);
       const newValues = currentValues.filter(id => id !== valueToRemove.toString());
       updateQueryString(filterType, newValues);
     }
-  }, [searchParams, handlePriceRangeChange, updateQueryString]);
+  }, [searchParams, filters.attributes, handlePriceRangeChange, updateQueryString, handleAttributesChange]);
 
   const handleViewModeChange = useCallback((newViewMode: 'grid' | 'list') => {
     setViewMode(newViewMode);
@@ -248,9 +283,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const getActiveFiltersCount = useCallback(() => {
     let count = 0;
     if (filters.priceRange?.min || filters.priceRange?.max) count += 1;
-    ['categories', 'materials', 'brands', 'features'].forEach(filterType => {
-      if (filters[filterType as ArrayFilterType]?.length) count += filters[filterType as ArrayFilterType]!.length;
-    });
+    if (filters.categories?.length) count += filters.categories.length;
+    for (const items of Object.values(filters.attributes || {})) {
+      if (items?.length) count += items.length;
+    }
     return count;
   }, [filters]);
 
@@ -280,6 +316,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             onClose={() => setSidebarOpen(false)}
             filters={filters}
             onFilterChange={handleFilterChange}
+            onAttributesChange={handleAttributesChange}
             onClearFilters={handleClearFilters}
             onPriceRangeChange={handlePriceRangeChange}
           />

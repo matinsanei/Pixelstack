@@ -14,6 +14,7 @@ import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { getServerSession } from "@/lib/auth";
 import { WEBSITE_URL, MEDIA_URL, PUBLIC_API_URL, STRAPI_API_URL } from "@/config/domains";
+import { branding } from "@/config/branding";
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -29,7 +30,7 @@ export async function generateMetadata({
   const baseUrl = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
 
   return {
-    title: "PixelStack Store",
+    title: isFa ? branding.companyNameFa : branding.companyName,
     description: isFa
       ? "فروش عمده و خرده فروشی محصولات پلاستیکی"
       : "Wholesale and retail of plastic products",

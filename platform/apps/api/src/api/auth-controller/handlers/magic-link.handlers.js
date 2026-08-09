@@ -71,7 +71,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
         { expiresIn: "1h" }
       );
 
-      return res.redirect(`${FRONTEND_URL}/complete-profile`);
+      return res.redirect(`${FRONTEND_URL}/complete-profile?token=${completeProfileToken}`);
     } else {
       const user = await userService.findUserById(decoded.userId);
       if (!user || user.status !== "active") {

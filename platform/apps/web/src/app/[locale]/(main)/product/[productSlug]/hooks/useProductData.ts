@@ -1,7 +1,7 @@
 // src/app/(main)/product/[productSlug]/hooks/useProductData.ts
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useTranslations } from "next-intl";
-import type { Product } from "@/shared/types/product";
+import type { Product, ProductAttribute } from "@/shared/types/product";
 import type { Variant } from "@/shared/types/variant";
 import type { Specification } from "../components/ProductTabs";
 
@@ -44,9 +44,66 @@ export function useProductData(product: Product | null, productSlug: string) {
     }
   }, [variants, productSlug]);
 
+  // ==========================================================================
+  // GENERIC attribute derivation — no dependency on attribute name/type/count.
+  // ==========================================================================
+  const NON_FEATURE_TYPES = useMemo(
+    () =>
+      new Set([
+        "FILE",
+        "REFERENCES",
+        "REFERENCE",
+        "SINGLE_REFERENCE",
+        "RICH_TEXT",
+        "PLAIN_TEXT",
+      ]),
+    []
+  );
+
+  const visibleAttributes = useCallback((attrs: ProductAttribute[] | undefined) => {
+    return (attrs || []).filter(
+      (a) => a.visible !== false && Array.isArray(a.values) && a.values.length > 0
+    );
+  }, []);
+
+  const toFeatures = useCallback(
+    (attrs: ProductAttribute[] | undefined) =>
+      visibleAttributes(attrs)
+        .filter((a) => !NON_FEATURE_TYPES.has(String(a.type || "").toUpperCase()))
+        .slice(0, 6)
+        .map((a) => ({
+          label: a.name,
+          value: a.values.map((v) => v.name).join(", "),
+        })),
+    [visibleAttributes, NON_FEATURE_TYPES]
+  );
+
+  const toSpecifications = useCallback(
+    (attrs: ProductAttribute[] | undefined) =>
+      visibleAttributes(attrs).map((a) => ({
+        label: a.name,
+        value: a.values.map((v) => v.name).join(", "),
+      })),
+    [visibleAttributes]
+  );
+
+  const deriveBrand = useCallback(
+    (attrs: ProductAttribute[] | undefined) => {
+      const candidate = visibleAttributes(attrs).find((a) => {
+        const type = String(a.type || "").toUpperCase();
+        return (type === "DROPDOWN" || type === "SWATCH") && a.values.length === 1;
+      });
+      return candidate ? candidate.values[0].name : "";
+    },
+    [visibleAttributes]
+  );
+
   const productInfoForDisplay = useMemo<ProductInfoForDisplay | null>(() => {
     if (!product) return null;
     const baseStock = (product as any).stock ?? 999;
+    const productAttrs = product.attributes || [];
+    const variantAttrs = selectedVariant?.attributes || [];
+
     const baseInfo: ProductInfoForDisplay = {
       id: product.id,
       name: product.name,
@@ -58,15 +115,10 @@ export function useProductData(product: Product | null, productSlug: string) {
       sku: product.externalReference || product.id,
       category: product.category?.name,
       categorySlug: product.category?.slug,
-      brand: "Redragon",
+      brand: deriveBrand(productAttrs),
       warranty: t('warranty'),
-      features: [
-        { label: t('connectivity'), value: "Wired" },
-        { label: t('interface'), value: "USB" },
-        { label: t('lighting'), value: "RGB" },
-        { label: t('switchColor'), value: "Blue" },
-      ],
-      specifications: [],
+      features: toFeatures(productAttrs),
+      specifications: [...toSpecifications(productAttrs), ...toSpecifications(variantAttrs)],
       usageInstructions: [],
       careInstructions: [],
       images: product.media?.map((img: any) => img.url) || [],
@@ -90,7 +142,7 @@ export function useProductData(product: Product | null, productSlug: string) {
       };
     }
     return baseInfo;
-  }, [product, selectedVariant]);
+  }, [product, selectedVariant, deriveBrand, toFeatures, toSpecifications, t]);
 
   const breadcrumbProduct = useMemo(() => ({
     id: productInfoForDisplay?.id || product?.id || "",

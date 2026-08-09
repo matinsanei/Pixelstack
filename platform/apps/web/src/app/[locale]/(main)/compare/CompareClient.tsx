@@ -141,6 +141,23 @@ function transformToCompareProduct(data: any): Product {
     });
   }
 
+  // Fully dynamic product-level attributes from the API
+  if (Array.isArray(data.attributes)) {
+    for (const attr of data.attributes) {
+      if (!attr || !attr.name) continue;
+      const attrValues: Array<{ name?: string }> = Array.isArray(attr.values)
+        ? attr.values
+        : [];
+      attributes.push({
+        key: attr.slug || attr.name,
+        label: attr.name,
+        value: attrValues.map((v) => v.name).filter(Boolean).join(", "),
+        type: "text",
+        category: "Attributes",
+      });
+    }
+  }
+
   const thumbnail = data.media?.[0]?.url || data.thumbnail?.url;
 
   return {

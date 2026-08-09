@@ -294,6 +294,7 @@ async function fetchProductFromAPI(
         },
         media: [],
         sku: v.sku || '',
+        attributes: v.attributes || [],
       }));
 
       // ⚡ ساخت Product با همان فیلدهایی که ProductDetailClient انتظار دارد
@@ -320,6 +321,7 @@ async function fetchProductFromAPI(
         isAvailable: data.isAvailable,
         media: data.media,
         variants: transformedVariants,
+        attributes: data.attributes || [],
       };
 
       setCachedProduct(cacheKey, product);

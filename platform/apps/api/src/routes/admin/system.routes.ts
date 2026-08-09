@@ -764,25 +764,24 @@ router.get('/db/connections', async (_req, res) => {
 
 router.get('/redis/status', async (_req, res) => {
   try {
-    const info = await dockerExec('redis-master', 'redis-cli info server memory keyspace stats | grep -E "^(redis_version|used_memory_human|connected_clients|total_commands_processed|keyspace_hits|keyspace_misses|db0)"');
-    const lines = info.split('\n').filter(Boolean);
-    const parsed: Record<string, string> = {};
-    lines.forEach((line) => {
-      const [key, val] = line.split(':');
-      if (key && val) parsed[key.trim()] = val.trim();
-    });
+    const infoRaw = await redisClient.info();
+    const parse = (key: string): string | undefined => {
+      const match = infoRaw.match(new RegExp(`^${key}:(.+)$`, 'm'));
+      return match && match[1] ? match[1].trim() : undefined;
+    };
 
-    const hitRate = parsed.keyspace_hits && parsed.keyspace_misses
-      ? Math.round((parseInt(parsed.keyspace_hits) / (parseInt(parsed.keyspace_hits) + parseInt(parsed.keyspace_misses))) * 100)
-      : 0;
+    const hits = parseInt(parse('keyspace_hits') || '0', 10) || 0;
+    const misses = parseInt(parse('keyspace_misses') || '0', 10) || 0;
+    const hitRate = hits + misses > 0 ? Math.round((hits / (hits + misses)) * 100) : 0;
+    const keys = await redisClient.dbsize();
 
     return res.json({
-      version: parsed.redis_version,
-      memory: parsed.used_memory_human,
-      clients: parsed.connected_clients,
-      commands: parsed.total_commands_processed,
+      version: parse('redis_version'),
+      memory: parse('used_memory_human'),
+      clients: parse('connected_clients'),
+      commands: parse('total_commands_processed'),
       hitRate,
-      keys: parsed.db0 || '0 keys',
+      keys: `${keys} keys`,
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
@@ -802,20 +801,18 @@ router.post('/redis/flush', async (req, res) => {
 
   try {
     if (pattern && pattern !== '*') {
-      const keys = await dockerExec('redis-master', `redis-cli keys "${pattern}"`);
-      if (keys) {
-        const count = keys.split('\n').filter(Boolean).length;
-        await dockerExec('redis-master', `redis-cli DEL ${keys.split('\n').filter(Boolean).join(' ')}`);
-        const adminId = (req as any).user?.userId || 'unknown';
-        logger.warn(`[Admin] Redis pattern flush: ${pattern} (${count} keys) by admin ${adminId}`);
-        return res.json({ success: true, deleted: count, pattern });
-      } else {
-        return res.json({ success: true, deleted: 0, pattern });
+      const keys = await redisClient.keys(pattern);
+      const count = keys.length;
+      if (count > 0) {
+        await redisClient.del(...keys);
       }
+      const adminId = (req as any).user?.userId || 'unknown';
+      logger.warn(`[Admin] Redis pattern flush: ${pattern} (${count} keys) by admin ${adminId}`);
+      return res.json({ success: true, deleted: count, pattern });
     } else {
       const adminId = (req as any).user?.userId || 'unknown';
       logger.warn(`[Admin] Redis FLUSHALL by admin ${adminId} — all cache and sessions wiped`);
-      await dockerExec('redis-master', 'redis-cli FLUSHALL');
+      await redisClient.flushall();
       return res.json({ success: true, message: 'All cache flushed', pattern: '*' });
     }
   } catch (error: any) {
@@ -919,8 +916,12 @@ router.post('/chaos/kill/:service', async (req, res) => {
 
 router.post('/redis/failover', async (_req, res) => {
   try {
-    await dockerExec('redis-master', 'redis-cli sentinel failover mymaster');
-    logger.warn('[Chaos] Redis Sentinel failover triggered');
+    if (!process.env.REDIS_SENTINEL_HOSTS) {
+      return res.status(400).json({ error: 'Redis Sentinel is not configured.' });
+    }
+    const masterName = process.env.REDIS_MASTER_NAME || 'mymaster';
+    const result = await redisClient.call('sentinel', 'failover', masterName);
+    logger.warn(`[Chaos] Redis Sentinel failover triggered: ${result}`);
     return res.json({ success: true, message: 'Redis Sentinel failover triggered' });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });

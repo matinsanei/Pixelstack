@@ -8,15 +8,9 @@ export const handleCompleteProfile = async (req, res, next) => {
   try {
     const { userId } = req.user;
     const { username } = req.body;
-    const deviceId = req.headers["x-device-id"];
+    const deviceId = req.headers["x-device-id"] || null;
 
-    if (!username || !deviceId) {
-      const error = new Error("Username and deviceId are required.");
-      error.statusCode = 400;
-      throw error;
-    }
-
-    const user = await userService.completeUserProfile(userId, username, injectedServices);
+    const user = await userService.completeUserProfile(userId, (username || "").trim(), injectedServices);
     const sessionInfo = getSessionInfo(req);
     const loginMethod = user.authMethods?.phone ? "otp" : "email-magiclink";
     const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, deviceId, loginMethod);

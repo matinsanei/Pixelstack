@@ -20,12 +20,20 @@ export default function RedisTab() {
   useEffect(() => { fetchRedis(); }, [fetchRedis]);
 
   const flush = async () => {
+    const flushAll = !flushPattern || flushPattern === '*';
+    const confirmed = window.confirm(
+      flushAll
+        ? 'FLUSH ALL Redis keys? All cache and sessions will be lost.'
+        : `Delete all keys matching "${flushPattern}"?`
+    );
+    if (!confirmed) return;
+
     setFlushing(true);
     try {
       const res = await fetch(`${API}/api/admin/system/redis/flush`, {
         method: 'POST',
         headers: auth(),
-        body: JSON.stringify({ pattern: flushPattern || '*' }),
+        body: JSON.stringify({ pattern: flushPattern || '*', confirm: true }),
       });
       const data = await res.json();
       if (res.ok) {

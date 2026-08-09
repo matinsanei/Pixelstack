@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/profile-management.service.ts
-import { db, users, eq, and, sql } from './config.js';
+import { db, users, eq } from './config.js';
 import { toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User } from './types.js';
@@ -12,31 +12,20 @@ export async function completeUserProfile(
   try {
     logger.info(`[Auth] Completing profile for user: ${userId}`);
 
-    const [existingUser] = await db
-      .select()
-      .from(users)
-      .where(
-        and(
-          eq(users.firstName, username),
-          sql`${users.id}::text <> ${userId}`
-        )
-      )
-      .limit(1);
+    const fields: Partial<typeof users.$inferInsert> = {
+      isActive: true,
+      isVerified: true,
+      updatedAt: new Date(),
+    };
 
-    if (existingUser) {
-      const error = new Error('Username is already taken.');
-      (error as any).statusCode = 409;
-      throw error;
+    // Optional display handle — not required, not unique, may contain any characters (incl. Persian).
+    if (username) {
+      fields.firstName = username;
     }
 
     const [updatedUser] = await db
       .update(users)
-      .set({
-        firstName: username,
-        isActive: true,
-        isVerified: true,
-        updatedAt: new Date(),
-      })
+      .set(fields)
       .where(eq(users.id, userId))
       .returning();
 

@@ -22,7 +22,7 @@ interface SidebarContentProps {
   localMaxPrice: number;
   handleSliderChange: (values: number | number[]) => void;
   handleSliderAfterChange: (values: number | number[]) => void;
-  handleFilterToggle: (filterType: ArrayFilterType, item: FilterItem) => void;
+  handleFilterToggle: (filterType: ArrayFilterType, item: FilterItem, groupKey?: string) => void;
   isLoading: boolean;
 }
 
@@ -34,6 +34,7 @@ interface FilterSidebarProps {
     filterType: ArrayFilterType,
     newValues: FilterItem[]
   ) => void;
+  onAttributesChange: (groupKey: string, newValues: FilterItem[]) => void;
   onClearFilters: () => void;
   onPriceRangeChange: (priceRange: {
     min: number | null;
@@ -143,25 +144,24 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
           onFilterToggle={handleFilterToggle}
         />
 
-        <FilterSection
-          title={t('materialType')}
-          isLoading={isLoading}
-          icon="Layers"
-          items={filterData.materials || []}
-          filterType="materials"
-          activeFilters={filters.materials || []}
-          onFilterToggle={handleFilterToggle}
-        />
-
-        <FilterSection
-          title={t('brand')}
-          isLoading={isLoading}
-          icon="Tag"
-          items={filterData.brands || []}
-          filterType="brands"
-          activeFilters={filters.brands || []}
-          onFilterToggle={handleFilterToggle}
-        />
+        {/* Fully dynamic attribute facet sections (brand, material, features, ...) */}
+        {(filterData.attributes || []).map((group) => (
+          <FilterSection
+            key={group.key}
+            title={group.label}
+            isLoading={isLoading}
+            icon="Layers"
+            items={(group.values || []).map((v) => ({
+              id: v.value,
+              name: v.value,
+              count: v.count,
+            }))}
+            filterType="attributes"
+            groupKey={group.key}
+            activeFilters={filters.attributes?.[group.key] || []}
+            onFilterToggle={handleFilterToggle}
+          />
+        ))}
       </div>
     );
   }
@@ -172,6 +172,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   onClose,
   filters,
   onFilterChange,
+  onAttributesChange,
   onClearFilters,
   onPriceRangeChange,
 }) => {
@@ -200,8 +201,9 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
         if (!cancelled && metadata.success && metadata.data) {
           setFilterData({
             categories: metadata.data.categories || [],
-            brands: metadata.data.brands || [],
-            materials: metadata.data.materials || [],
+            brands: [],
+            materials: [],
+            attributes: metadata.data.attributes || [],
             priceRange: metadata.data.priceRange || {
               min: 0,
               max: 10000000,
@@ -242,14 +244,23 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   }, [filters.priceRange, filterData]);
 
   const handleFilterToggle = useCallback(
-    (filterType: ArrayFilterType, item: FilterItem) => {
-      const currentValues = filters[filterType] || [];
+    (filterType: ArrayFilterType, item: FilterItem, groupKey?: string) => {
+      if (filterType === "attributes" && groupKey) {
+        const currentValues = filters.attributes?.[groupKey] || [];
+        const newValues = currentValues.some((f) => f.id === item.id)
+          ? currentValues.filter((f) => f.id !== item.id)
+          : [...currentValues, item];
+        onAttributesChange(groupKey, newValues);
+        return;
+      }
+      const currentList = filters[filterType];
+      const currentValues = Array.isArray(currentList) ? currentList : [];
       const newValues = currentValues.some((f) => f.id === item.id)
         ? currentValues.filter((f) => f.id !== item.id)
         : [...currentValues, item];
       onFilterChange(filterType, newValues);
     },
-    [filters, onFilterChange]
+    [filters, onFilterChange, onAttributesChange]
   );
 
   const handleSliderChange = useCallback((values: number | number[]) => {

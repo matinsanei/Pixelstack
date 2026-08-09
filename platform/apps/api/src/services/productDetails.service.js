@@ -15,7 +15,8 @@ const transformFromView = (row) => {
 
   const mediaArray = row.media_json || [];
   const variantsArray = row.variants_json || [];
-  const attributesObj = row.attributes_json || {};
+  // Rich array: [{ slug, name, type, unit, visible, sortOrder, values: [...] }]
+  const attributes = Array.isArray(row.attributes_json) ? row.attributes_json : [];
 
   // استخراج thumbnail (اولین تصویر)
   const firstImage = mediaArray.find(m => m.type === 'IMAGE') || mediaArray[0];
@@ -30,12 +31,6 @@ const transformFromView = (row) => {
     type: m.type,
   }));
 
-  // تبدیل attributes از jsonb به آرایه
-  const attributes = Object.entries(attributesObj).map(([name, value]) => ({
-    name,
-    value,
-  }));
-
   // تبدیل variants
   const variants = variantsArray.map(v => {
     let variantName = v.name;
@@ -47,6 +42,7 @@ const transformFromView = (row) => {
       name: variantName,
       stock: v.quantity_available,
       price: v.price ? parseFloat(v.price) : 0,
+      attributes: v.attributes || [],
     };
   });
 

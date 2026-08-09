@@ -36,7 +36,6 @@ function RegisterPage() {
 
   const [form, setForm] = useState({
     full_name: '',
-    username: '',
     email: '',
     password: '',
     confirmPassword: '',
@@ -68,7 +67,6 @@ function RegisterPage() {
 
   const validate = (): string | null => {
     if (!form.full_name.trim()) return t('fullNameRequired');
-    if (!form.username.trim()) return t('usernameRequired');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) return t('invalidEmail');
     if (!passwordRules.minLength) return t('passwordMinLength');
     if (!passwordRules.hasNumber || !passwordRules.hasLetter) return t('passwordRules');
@@ -96,7 +94,6 @@ function RegisterPage() {
         body: JSON.stringify({
           email: form.email,
           password: form.password,
-          username: form.username,
           full_name: form.full_name,
         }),
       });
@@ -255,23 +252,6 @@ function RegisterPage() {
                   onChange={handleChange}
                   placeholder={t('fullNamePlaceholder')}
                   autoComplete="name"
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
-                />
-              </div>
-
-              <div className="animate-slideUp" style={{ animationDelay: '0.1s' }}>
-                <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t('username')}
-                </label>
-                <input
-                  id="username"
-                  name="username"
-                  type="text"
-                  value={form.username}
-                  onChange={handleChange}
-                  placeholder={t('usernamePlaceholder')}
-                  autoComplete="username"
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
                 />

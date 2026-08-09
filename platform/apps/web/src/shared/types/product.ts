@@ -53,6 +53,39 @@ export interface BaseProduct {
 }
 
 /**
+ * Generic attribute value (dropdown option, multiselect item, swatch, scalar).
+ * Fully dynamic — never keyed by attribute slug/name in the UI.
+ */
+export interface AttributeValue {
+  id: string;
+  slug: string;
+  name: string;
+  /** Swatch hex color / file url when input_type is SWATCH or FILE */
+  value?: string | null;
+  numeric?: number | null;
+  boolean?: boolean | null;
+  rich?: string | null;
+}
+
+/**
+ * Generic attribute group rendered anywhere attributes are shown.
+ * `type` is the raw Saleor input_type (dropdown, multiselect, boolean,
+ * numeric, swatch, rich-text, plain-text, file, references, ...).
+ */
+export interface ProductAttribute {
+  id: string;
+  slug: string;
+  name: string;
+  type: string;
+  unit?: string | null;
+  visible: boolean;
+  sortOrder?: number | null;
+  /** Present only on variant-level attributes */
+  variantSelection?: boolean;
+  values: AttributeValue[];
+}
+
+/**
  * Full product representation used across product detail pages,
  * search results, and product listings.
  */
@@ -96,4 +129,7 @@ export interface Product extends BaseProduct {
   };
 
   variants?: Variant[];
+
+  /** Product-level attributes (generic — see ProductAttribute) */
+  attributes?: ProductAttribute[];
 }

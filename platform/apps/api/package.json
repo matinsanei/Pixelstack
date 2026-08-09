@@ -16,6 +16,8 @@
     "clean": "rimraf dist",
     "prebuild": "npm run clean",
     "build": "tsc && tsc-alias",
+    "postbuild": "node scripts/copy-sql.mjs",
+    "gen:views": "tsx scripts/gen-view-sql.ts",
     "//--- PRODUCTION ---": "",
     "start": "node dist/server.js",
     "//--- DATABASE (DRIZZLE) ---": "",

@@ -1,3 +1,5 @@
+import type { ProductAttribute } from './product';
+
 export interface Variant {
   id: string;
   name: string;
@@ -8,4 +10,6 @@ export interface Variant {
     priceUndiscounted?: { gross?: { amount: number } };
   };
   media?: { url: string }[];
+  /** Variant-level attributes (size, color, pack quantity, ...) — generic */
+  attributes?: ProductAttribute[];
 }

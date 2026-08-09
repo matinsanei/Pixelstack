@@ -32,13 +32,7 @@ const CompleteProfileFormContent: React.FC = () => {
   const router = useRouter();
   const { login } = useAuth();
 
-  const handleSubmit = useCallback(async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!username.trim()) {
-      toast.error(t('usernameEmpty'));
-      return;
-    }
-
+  const submitProfile = useCallback(async (usernameValue: string) => {
     setIsLoading(true);
     try {
       const token = searchParams.get('token');
@@ -52,7 +46,7 @@ const CompleteProfileFormContent: React.FC = () => {
 
       const response = await api.post(
         '/auth/complete-profile',
-        { username },
+        { username: usernameValue },
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -71,7 +65,16 @@ const CompleteProfileFormContent: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [username, searchParams, router, login]);
+  }, [searchParams, router, login, t]);
+
+  const handleSubmit = useCallback((e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    submitProfile(username.trim());
+  }, [username, submitProfile]);
+
+  const handleSkip = useCallback(() => {
+    submitProfile('');
+  }, [submitProfile]);
 
   return (
     <main className="min-h-screen flex" dir={locale === 'fa' ? 'rtl' : 'ltr'}>
@@ -185,7 +188,6 @@ const CompleteProfileFormContent: React.FC = () => {
                            text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500
                            focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
                            transition-all"
-                  required
                   autoFocus
                 />
                 <p className="mt-2 text-xs text-gray-500">
@@ -212,6 +214,17 @@ const CompleteProfileFormContent: React.FC = () => {
                   t('submit')
                 )}
               </button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  disabled={isLoading}
+                  className="text-sm text-gray-500 dark:text-gray-400 hover:text-purple-400 dark:hover:text-purple-400 font-medium transition-colors"
+                >
+                  {t('skip')}
+                </button>
+              </div>
             </form>
           </div>
 

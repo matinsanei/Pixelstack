@@ -3,6 +3,7 @@ import { searchProducts } from '../services/productsSearch.service.js';
 import { fetchProductDetails } from '../services/productDetails.service.js';
 import { compareProductsService } from '../services/compareProducts.service.js';
 import { fetchAnimatedBadgesMap } from '../services/layout.service.js';
+import { LEGACY_ATTRIBUTE_ALIASES } from '../config/attribute-aliases.js';
 
 /**
  * Normalize frontend filter payload into the flat format
@@ -57,17 +58,23 @@ function normalizeProductParams(body) {
   // Search
   const search = bodySearch || filter.search || '';
 
-  // Attributes (brands, materials, features)
+  // Attributes (fully dynamic — slug -> array of value names).
+  // Two surfaces: the new generic `filter.attributes` object (slug keyed) and the
+  // legacy `brands/materials/features` arrays which map to real slugs via config.
   const attributes = {};
-  const attrArrays = ['brands', 'materials', 'features'];
-  for (const key of attrArrays) {
-    const items = filter[key];
-    if (Array.isArray(items) && items.length > 0) {
-      attributes[key] = items;
+  const genericAttrs = bodyAttributes || (filter && typeof filter === 'object' ? filter.attributes : null);
+  if (genericAttrs && typeof genericAttrs === 'object' && !Array.isArray(genericAttrs)) {
+    for (const [attrKey, attrValues] of Object.entries(genericAttrs)) {
+      if (Array.isArray(attrValues) && attrValues.length > 0) {
+        attributes[attrKey] = attrValues;
+      }
     }
   }
-  if (bodyAttributes && typeof bodyAttributes === 'object') {
-    Object.assign(attributes, bodyAttributes);
+  for (const [alias, slug] of Object.entries(LEGACY_ATTRIBUTE_ALIASES)) {
+    const items = filter[alias];
+    if (Array.isArray(items) && items.length > 0) {
+      attributes[slug] = items;
+    }
   }
 
   return {
