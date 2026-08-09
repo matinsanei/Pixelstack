@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from '@phosphor-icons/react';
+import { useTranslations } from 'next-intl';
 
 interface EnterprisePageLayoutProps {
   tag: string;
@@ -10,11 +11,22 @@ interface EnterprisePageLayoutProps {
   highlight?: string;
   subtitle: string;
   children: React.ReactNode;
+  headingFont?: 'vazirmatn' | 'vazirmatn-bold' | 'shabnam' | 'ganjnameh';
 }
 
-export default function EnterprisePageLayout({ tag, title, highlight, subtitle, children }: EnterprisePageLayoutProps) {
+const HEADING_FONT_CLASS: Record<string, string> = {
+  vazirmatn: 'font-headings-vazirmatn',
+  'vazirmatn-bold': 'font-headings-vazirmatn-bold',
+  shabnam: 'font-headings-shabnam',
+  ganjnameh: 'font-headings-ganjnameh',
+};
+
+export default function EnterprisePageLayout({ tag, title, highlight, subtitle, children, headingFont }: EnterprisePageLayoutProps) {
+  const t = useTranslations('needHelp');
+  const headingClass = headingFont ? HEADING_FONT_CLASS[headingFont] : '';
+
   return (
-    <main className="relative min-h-screen bg-gray-50 dark:bg-[#050505] text-gray-800 dark:text-gray-200 font-mono selection:bg-purple-600 selection:text-white overflow-hidden">
+    <main className={`relative min-h-screen bg-gray-50 dark:bg-[#050505] text-gray-800 dark:text-gray-200 selection:bg-purple-600 selection:text-white overflow-hidden ${headingClass}`}>
 
       {/* Background pattern */}
       <div className="fixed inset-0 z-0 pointer-events-none">
@@ -31,7 +43,7 @@ export default function EnterprisePageLayout({ tag, title, highlight, subtitle, 
       {/* Hero */}
       <section className="relative z-10 pt-32 pb-16 px-4 sm:px-8 lg:px-24">
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-purple-50 dark:bg-white/5 border border-purple-200 dark:border-white/10 backdrop-blur-sm text-xs font-bold tracking-widest uppercase text-purple-600 dark:text-purple-400 mb-4 shadow-[0_0_15px_rgba(124,58,237,0.08)] dark:shadow-[0_0_15px_rgba(124,58,237,0.15)]">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-purple-50 dark:bg-white/5 border border-purple-200 dark:border-white/10 backdrop-blur-sm text-xs font-bold tracking-widest uppercase text-purple-600 dark:text-purple-400 mb-4 shadow-[0_0_15px_rgba(124,58,237,0.08)] dark:shadow-[0_0_15px_rgba(124,58,237,0.15)] font-mono">
             {tag}
           </div>
 
@@ -66,11 +78,11 @@ export default function EnterprisePageLayout({ tag, title, highlight, subtitle, 
       <section className="relative z-10 bg-purple-600 text-white py-12 px-4 border-t-2 border-purple-700 dark:border-black">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div>
-            <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">Need help?</h2>
-            <p className="text-sm font-bold text-purple-200 mt-1">Our team is ready to assist you.</p>
+            <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">{t('title')}</h2>
+            <p className="text-sm font-bold text-purple-200 mt-1">{t('subtitle')}</p>
           </div>
           <Link href="/support" className="bg-[#050505] text-white px-6 py-3 text-xs font-black uppercase tracking-widest hover:bg-white hover:text-black transition-colors flex items-center gap-3 border border-black">
-            Contact Support <ArrowUpRight className="w-4 h-4" />
+            {t('contactSupport')} <ArrowUpRight className="w-4 h-4" />
           </Link>
         </div>
       </section>

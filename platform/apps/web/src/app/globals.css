@@ -283,3 +283,32 @@ button, a, [role="button"] {
     perspective: 1000px;
   }
 }
+
+/* ===== COMPLEMENTARY HEADING FONTS (enterprise static pages) =====
+   Body text stays on Arad (font-body); only h1/h2/h3 inside a page wrapper
+   use the page's display font so the key message reads with intent. */
+.font-headings-vazirmatn h1,
+.font-headings-vazirmatn h2,
+.font-headings-vazirmatn h3 {
+  font-family: var(--font-vazirmatn), "Vazirmatn", system-ui, sans-serif;
+}
+
+/* Cookies page: map specifies Vazirmatn Bold (not Black) for headings. */
+.font-headings-vazirmatn-bold h1,
+.font-headings-vazirmatn-bold h2,
+.font-headings-vazirmatn-bold h3 {
+  font-family: var(--font-vazirmatn), "Vazirmatn", system-ui, sans-serif;
+  font-weight: 700;
+}
+
+.font-headings-shabnam h1,
+.font-headings-shabnam h2,
+.font-headings-shabnam h3 {
+  font-family: var(--font-shabnam), "Shabnam", system-ui, sans-serif;
+}
+
+.font-headings-ganjnameh h1,
+.font-headings-ganjnameh h2,
+.font-headings-ganjnameh h3 {
+  font-family: var(--font-ganjnameh), "GanjNamehSans", system-ui, sans-serif;
+}

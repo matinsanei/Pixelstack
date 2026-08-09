@@ -7,7 +7,7 @@ import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
 import SplashScreen from "@/shared/system/SplashScreen";
-import { inter, arad } from "../fonts";
+import { inter, arad, vazirmatn, shabnam, ganjnameh } from "../fonts";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -81,7 +81,9 @@ export default async function LocaleLayout({
     <html
       lang={locale}
       dir={direction}
-      className={`${inter.variable} ${arad.variable} ${theme === "light" ? "" : "dark"}`}
+      className={`${inter.variable} ${arad.variable} ${vazirmatn.variable} ${shabnam.variable} ${ganjnameh.variable} ${
+        theme === "light" ? "" : "dark"
+      }`}
       suppressHydrationWarning
     >
       <link rel="preconnect" href={MEDIA_URL || ''} />
@@ -92,15 +94,28 @@ export default async function LocaleLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
-                function setTheme(theme) {
-                  if (theme === 'dark') {
+                function applyTheme() {
+                  var saved = localStorage.getItem('theme');
+                  if (saved === 'dark') {
                     document.documentElement.classList.add('dark');
                   } else {
                     document.documentElement.classList.remove('dark');
                   }
                 }
-                var savedTheme = localStorage.getItem('theme');
-                setTheme(savedTheme || 'light');
+                applyTheme();
+
+                // React owns the <html> className (server-rendered without the
+                // imperatively-applied \`dark\` class). Any root re-render can
+                // rewrite it and silently drop the theme. Guard against that so
+                // dark mode can never be lost to a re-render.
+                try {
+                  new MutationObserver(function () {
+                    var saved = localStorage.getItem('theme');
+                    var hasDark = document.documentElement.classList.contains('dark');
+                    if (saved === 'dark' && !hasDark) document.documentElement.classList.add('dark');
+                    if (saved !== 'dark' && hasDark) document.documentElement.classList.remove('dark');
+                  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+                } catch (e) {}
               })();
             `,
           }}

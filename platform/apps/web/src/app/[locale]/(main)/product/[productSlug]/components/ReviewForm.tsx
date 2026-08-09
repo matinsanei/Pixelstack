@@ -65,7 +65,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
     e.preventDefault();
 
     if (rating === 0 || !comment.trim() || !authorName.trim()) {
-      setError("Please complete all required fields.");
+      setError(t("completeRequiredFields"));
       return;
     }
 
@@ -75,7 +75,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
 
     try {
       await submitReview({ productSlug, authorName, comment, rating });
-      setSuccess("Your review has been submitted and will be visible after moderation.");
+      setSuccess(t("reviewSubmitted"));
       setRating(0);
       setComment("");
       setAuthorName("");
@@ -84,7 +84,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
       if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError("An unexpected error occurred. Please try again.");
+        setError(t("unexpectedError"));
       }
     } finally {
       setIsLoading(false);
@@ -94,7 +94,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
   return (
     <div className="border-t border-gray-200 dark:border-white/10 pt-8">
       <h3 className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6] mb-5">
-        Write a review
+        {t("writeAReview")}
       </h3>
 
       <form onSubmit={handleSubmit} className="space-y-5 max-w-xl">
@@ -104,7 +104,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
             htmlFor="authorName"
             className="block text-sm font-medium text-gray-700 dark:text-[#BDBDBD] mb-1.5"
           >
-            Your name
+            {t("yourName")}
           </label>
           <input
             type="text"
@@ -120,7 +120,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
         {/* Rating selector */}
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-[#BDBDBD] mb-1.5">
-            Your rating
+            {t("yourRating")}
           </label>
           <StarRatingInput rating={rating} setRating={setRating} />
         </div>
@@ -131,7 +131,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
             htmlFor="comment"
             className="block text-sm font-medium text-gray-700 dark:text-[#BDBDBD] mb-1.5"
           >
-            Review
+            {t("reviewLabel")}
           </label>
           <textarea
             id="comment"
@@ -172,10 +172,10 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
-              <span>Submitting...</span>
+              <span>{t("submitting")}</span>
             </>
           ) : (
-            "Submit Review"
+            t("submitReview")
           )}
         </button>
       </form>

@@ -37,6 +37,16 @@ const FrequentlyBoughtTogether = React.lazy(
 const YouMayAlsoLike = React.lazy(() => import("./components/YouMayAlsoLike"));
 const Lightbox = React.lazy(() => import("./components/Lightbox"));
 
+// Chunk fallback for the lazy Lightbox — only visible if the preloaded chunk
+// somehow hasn't landed by the time the user opens the gallery.
+const LightboxFallback: React.FC = () => (
+  <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm">
+    <div className="flex items-center justify-center p-4 rounded-2xl bg-white/10">
+      <div className="w-9 h-9 border-2 border-white/20 border-t-purple-500 rounded-full animate-spin" />
+    </div>
+  </div>
+);
+
 export type { ProductInfoForDisplay } from "./hooks/useProductData";
 
 interface ProductDetailClientProps {
@@ -82,6 +92,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
 
   useEffect(() => {
     setIsClient(true);
+  }, []);
+
+  // Warm up the lazy Lightbox chunk on mount so opening the gallery never
+  // suspends at click time (which used to bubble to the router loading
+  // boundary and wipe the root theme class).
+  useEffect(() => {
+    import("./components/Lightbox").catch(() => {});
   }, []);
 
   const handleAddToCart = useCallback(
@@ -311,11 +328,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
 
       {/* Lightbox Modal */}
       {lightboxOpen && productInfoForDisplay && (
-        <Lightbox
-          images={productInfoForDisplay.images}
-          initialIndex={lightboxImageIndex}
-          onClose={() => setLightboxOpen(false)}
-        />
+        <Suspense fallback={<LightboxFallback />}>
+          <Lightbox
+            images={productInfoForDisplay.images}
+            initialIndex={lightboxImageIndex}
+            onClose={() => setLightboxOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Sticky mobile footer */}

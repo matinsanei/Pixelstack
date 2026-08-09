@@ -63,6 +63,23 @@ const Lightbox: React.FC<LightboxProps> = ({ images, initialIndex, onClose }) =>
     };
   }, []);
 
+  // Preload current + adjacent images so next/prev is instant, never a spinner.
+  useEffect(() => {
+    if (!images.length) return;
+    const indices = [
+      currentIndex,
+      (currentIndex + 1) % images.length,
+      (currentIndex - 1 + images.length) % images.length,
+    ];
+    for (const idx of indices) {
+      const src = images[idx];
+      if (typeof src === "string" && src) {
+        const img = new window.Image();
+        img.src = src;
+      }
+    }
+  }, [currentIndex, images]);
+
   const handleTouchStart = (e: React.TouchEvent) => {
     setTouchStart({ x: e.touches[0].clientX, y: e.touches[0].clientY });
   };
@@ -80,7 +97,7 @@ const Lightbox: React.FC<LightboxProps> = ({ images, initialIndex, onClose }) =>
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center will-change-transform ${
+      className={`fixed inset-0 z-[9999] flex items-center justify-center will-change-transform ${
         isClosing ? "pointer-events-none" : ""
       }`}
       role="dialog"

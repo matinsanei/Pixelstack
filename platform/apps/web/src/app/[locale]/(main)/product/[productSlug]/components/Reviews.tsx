@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import type { Review } from "@/features/reviews/services/review.api.service";
 import { getReviewsBySlug } from "@/features/reviews/services/review.api.service";
 import ReviewForm from "./ReviewForm";
@@ -11,6 +12,7 @@ interface ReviewsProps {
 }
 
 const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
+  const t = useTranslations("product");
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [refreshKey, setRefreshKey] = useState<number>(0);
@@ -80,7 +82,7 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
               ))}
             </div>
             <span className="text-xs text-gray-500 dark:text-[#9CA3AF] mt-1.5">
-              Based on {reviews.length} reviews
+              {t("basedOnReviews", { count: reviews.length })}
             </span>
           </div>
 
@@ -110,7 +112,7 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
       {/* Reviews List */}
       <div>
         <h3 className="text-lg font-bold text-gray-900 dark:text-[#E6E6E6] mb-5">
-          Customer Reviews
+          {t("customerReviews")}
         </h3>
 
         {isLoading ? (
@@ -174,10 +176,10 @@ const Reviews: React.FC<ReviewsProps> = ({ productSlug }) => {
               className="text-gray-300 dark:text-[#6B7280] mx-auto mb-3"
             />
             <p className="text-sm text-gray-500 dark:text-[#9CA3AF] mb-1">
-              No reviews have been submitted yet
+              {t("noReviewsYet")}
             </p>
             <p className="text-xs text-gray-400 dark:text-[#6B7280]">
-              Be the first to leave a review
+              {t("beFirstReview")}
             </p>
           </div>
         )}
