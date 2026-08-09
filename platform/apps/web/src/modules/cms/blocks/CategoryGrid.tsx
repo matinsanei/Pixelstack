@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { FiArrowRight, FiGrid } from "react-icons/fi";
+import { FiArrowRight } from "react-icons/fi";
 import clsx from "clsx";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
@@ -212,13 +212,13 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
     <section dir="ltr" className="w-full pb-3 lg:pb-5">
       <div className="mx-auto max-w-[1600px] w-full px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 lg:mb-8">
-          <div className="text-center sm:text-left m-5">
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white">
+        <header className="flex items-center justify-between gap-x-6 gap-y-3 flex-wrap mb-6 lg:mb-8 pb-4 border-b border-gray-100 dark:border-neutral-800">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-2 text-gray-500 dark:text-neutral-400 max-w-xl text-sm sm:text-base leading-relaxed">
+              <p className="mt-1.5 text-sm sm:text-base text-gray-500 dark:text-neutral-400 max-w-xl leading-relaxed">
                 {subtitle}
               </p>
             )}
@@ -227,10 +227,10 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
           {hasContent && viewAllLink && (
             <Link
               href={viewAllLink}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 
-                         hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors group self-center sm:self-end flex-shrink-0"
+              className="group inline-flex items-center gap-1.5 shrink-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400 
+                         hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors"
             >
-              {t('common.viewAll')}
+              {t('common.viewAllCategories')}
               <FiArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
           )}
@@ -267,20 +267,6 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
               : items.map((item) => (
                   <CategoryCard key={item.id} item={item} layout="grid" />
                 ))}
-          </div>
-        )}
-
-        {/* View All CTA – mobile only */}
-        {hasContent && viewAllLink && (
-          <div className="sm:hidden text-center mt-5">
-            <Link
-              href={viewAllLink}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 
-                         transition-all duration-200 shadow-lg shadow-indigo-500/20 active:scale-95"
-            >
-              <FiGrid className="w-4 h-4" />
-              {t('common.viewAllCategories')}
-            </Link>
           </div>
         )}
       </div>
