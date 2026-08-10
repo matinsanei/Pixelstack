@@ -2,6 +2,7 @@
 import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -23,7 +24,10 @@ export async function searchProducts(params) {
     after = null,
   } = params;
 
-  const conditions = [];
+  const { channelSlug } = RequestContextStore.get();
+  // Channel filter is always applied — the view is multi-channel so without
+  // this every product would appear once per channel in results.
+  const conditions = [sql`channel_slug = ${channelSlug}`];
 
   // Text search
   if (search) {
@@ -130,6 +134,8 @@ export async function searchProducts(params) {
   });
 
   // Count with same WHERE
+  // Note: whereClause already contains channel_slug filter so the count
+  // correctly reflects only the products visible in the active channel.
   const countQuery = sql`
     SELECT COUNT(*) as total FROM products_search_view ${whereClause}
   `;

@@ -634,7 +634,12 @@
       "invalidLength": "کد باید 6 رقم باشد.",
       "success": "با موفقیت وارد شدید!",
       "invalidResponse": "پاسخ سرور نامعتبر است.",
-      "invalidCode": "کد تأیید نامعتبر است."
+      "invalidCode": "کد تأیید نامعتبر است.",
+      "title": "کد تأیید را وارد کنید",
+      "description": "کد 6 رقمی به {phone} ارسال شد",
+      "verify": "تأیید و ادامه",
+      "verifying": "در حال تأیید...",
+      "digitAria": "رقم {number}"
     }
   },
   "checkout": {

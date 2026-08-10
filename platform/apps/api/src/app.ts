@@ -20,6 +20,7 @@ import {
   browsingRateLimit,
 } from "./middleware/rate-limiter.middleware.js";
 import { performanceMiddleware } from "./services/performance-monitor.service.js";
+import { requestContextMiddleware } from "./middleware/request-context.middleware.js";
 
 // --- Core Routes ---
 import authRoutes from "./api/auth.routes.js";
@@ -120,6 +121,8 @@ export const createApp = (): Express => {
         "Origin",
         "x-device-id",
         "x-preview-token",
+        "x-pixelstack-channel",
+        "x-pixelstack-locale",
         "Cache-Control",
         "Pragma",
         "Expires",
@@ -138,6 +141,9 @@ export const createApp = (): Express => {
    // 2. Core Middlewares
    app.use(compression({ level: 6 }));
    app.use(cookieParser());
+   // Inject per-request channel/locale context via AsyncLocalStorage.
+   // Must run before any route handler so RequestContextStore.get() is always populated.
+   app.use(requestContextMiddleware);
 
    // 3. Webhook routes need raw body for HMAC verification BEFORE json parsing
    app.use("/api/webhooks", express.raw({ type: "application/json", limit: "256kb" }));

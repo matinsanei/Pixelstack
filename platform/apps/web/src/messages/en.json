@@ -634,7 +634,12 @@
       "invalidLength": "Code must be 6 digits.",
       "success": "Successfully signed in!",
       "invalidResponse": "Invalid server response.",
-      "invalidCode": "Invalid verification code."
+      "invalidCode": "Invalid verification code.",
+      "title": "Enter verification code",
+      "description": "We sent a 6-digit code to {phone}",
+      "verify": "Verify & Continue",
+      "verifying": "Verifying...",
+      "digitAria": "Digit {number}"
     }
   },
   "checkout": {

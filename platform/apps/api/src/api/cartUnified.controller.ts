@@ -11,8 +11,11 @@ import type {
   EnrichedCartItem,
   CheckoutResult,
 } from "../types/cart.types.js";
+import { RequestContextStore } from "../core/request-context.js";
 
-const DEFAULT_CHANNEL = "default-channel";
+// DEFAULT_CHANNEL is resolved at call-time from the request context so the
+// channel can be overridden per-request via x-pixelstack-channel header.
+const getDefaultChannel = () => RequestContextStore.get().channelSlug;
 
 function getOwner(req: Request): CartOwner {
   if (req.user?.userId) return { type: "user", id: req.user.userId };
@@ -214,7 +217,7 @@ export async function checkout(
         ? cart.items
         : [];
       if (cartItems.length === 0) throw new ApiError(400, "Cart is empty");
-      const checkoutChannel = (req.body.channel as string) || DEFAULT_CHANNEL;
+      const checkoutChannel = (req.body.channel as string) || getDefaultChannel();
 
       return { cartItems, channel: checkoutChannel, cartId: cart.id };
     });
@@ -279,7 +282,7 @@ export async function guestCheckout(
         ? cart.items
         : [];
       if (cartItems.length === 0) throw new ApiError(400, "Cart is empty");
-      const checkoutChannel = (req.body.channel as string) || DEFAULT_CHANNEL;
+      const checkoutChannel = (req.body.channel as string) || getDefaultChannel();
 
       return { cartItems, channel: checkoutChannel, cartId: cart.id };
     });
@@ -359,7 +362,7 @@ export async function migrateGuestCart(
 async function createSaleorCheckout(
   userId: string | undefined,
   lines: Array<{ variantId: string; quantity: number }>,
-  channel = DEFAULT_CHANNEL,
+  channel = getDefaultChannel(),
 ): Promise<CheckoutResult> {
   try {
     logger.info(

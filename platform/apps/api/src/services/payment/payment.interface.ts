@@ -6,7 +6,7 @@
  * no gateway-specific code leaks into the service layer.
  */
 
-export type PaymentStatus = 'pending' | 'processing' | 'success' | 'failed' | 'refunded';
+export type PaymentStatus = 'pending' | 'processing' | 'success' | 'failed' | 'refunded' | 'refunding';
 
 export interface CreateTransactionInput {
   orderId: string;
@@ -52,6 +52,19 @@ export interface RefundResult {
   raw?: any;
 }
 
+export interface InquiryResult {
+  /** Gateway-specific status string (e.g. VERIFIED, PAID, IN_BANK, FAILED, REVERSED) */
+  status: string;
+  code: number;
+  message: string;
+}
+
+export interface UnverifiedTransaction {
+  authority: string;
+  amount: number;
+  date: string;
+}
+
 export interface PaymentGatewayConfig {
   [key: string]: any;
 }
@@ -71,4 +84,16 @@ export interface PaymentGatewayAdapter {
 
   /** Health check — can the gateway API be reached? */
   healthCheck?(config: PaymentGatewayConfig): Promise<boolean>;
+
+  /**
+   * Inquiry — returns the current status of a transaction without verifying it.
+   * Use this for status polling only; NEVER as a substitute for verify.
+   */
+  inquireTransaction?(gatewayTxId: string, config: PaymentGatewayConfig): Promise<InquiryResult>;
+
+  /**
+   * Returns the list of successful but unverified transactions (up to 100).
+   * Useful for background reconciliation: verify anything still in PAID state.
+   */
+  fetchUnverified?(config: PaymentGatewayConfig): Promise<UnverifiedTransaction[]>;
 }

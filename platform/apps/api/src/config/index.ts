@@ -19,7 +19,10 @@ export const JWT_MAGIC_LINK_SECRET = process.env.JWT_MAGIC_LINK_SECRET || '';
 
 // --- Saleor ---
 export const SALEOR_API_URL = process.env.SALEOR_API_URL!;
-export const CHANNEL = process.env.CHANNEL || 'default-channel';
+// DEFAULT_CHANNEL is the env-level fallback; per-request overrides are injected
+// via x-pixelstack-channel header and read from RequestContextStore.get().
+export const CHANNEL         = process.env.CHANNEL || 'default-channel';
+export const DEFAULT_LOCALE  = process.env.LOCALE  || 'en';
 export const SALEOR_MEDIA_URL = process.env.SALEOR_MEDIA_URL || 'http://localhost:8000/media/';
 
 // --- Google OAuth ---

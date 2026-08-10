@@ -2,6 +2,7 @@ import { db } from '../../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../cache.service.js';
+import { RequestContextStore } from '../../core/request-context.js';
 
 const MAX_RETRY_ATTEMPTS = 5;
 const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -84,7 +85,10 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     const cartService = await import('../cart.service.js');
     const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../saleor-user.service.js');
 
-    const saleorResult = await cartService.createCheckoutWithLines(lines, 'default-channel', userId);
+    // Use the channel from request context when available; falls back to env CHANNEL
+    // for background reconciliation runs where no HTTP context exists.
+    const { channelSlug: reconcileChannel } = RequestContextStore.get();
+    const saleorResult = await cartService.createCheckoutWithLines(lines, reconcileChannel, userId);
 
     if (orderData.notes) {
       const orderDataParsed = (() => {
@@ -164,11 +168,23 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     const saleorTotal = checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || Number(order.totalAmount);
     const saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || 'USD';
 
+    // Resolve gateway display name from the payment transaction record so the
+    // Saleor transaction log accurately reflects the real gateway used.
+    const gatewayNameRow = await db.execute(sql`
+      SELECT g.name FROM orders o
+      JOIN payment_transactions t ON t.order_id = o.id
+      JOIN payment_gateways g ON t.gateway_id = g.id
+      WHERE o.id = ${order.orderId}::uuid
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    `);
+    const reconcileGatewayName = String((gatewayNameRow.rows[0] as any)?.name || 'Payment');
+
     const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {
       id: saleorResult.checkoutId,
       transaction: {
-        name: 'ZarinPal',
-        message: 'Payment completed via reconciliation.',
+        name: reconcileGatewayName,
+        message: `Payment completed via ${reconcileGatewayName} (reconciliation).`,
         pspReference: `recon-${order.orderId}`,
         amountCharged: { currency: saleorCurrency, amount: saleorTotal },
       },
@@ -297,6 +313,67 @@ export function startReconciliationCron(): void {
     }
 
     try {
+      // ── Pass 1: ZarinPal unVerified sweep ──────────────────────────────
+      // Fetch all PAID-but-unverified authorities from ZarinPal and run
+      // verify on any that match a local pending transaction.
+      // This catches payments where the user closed the browser before
+      // the callback URL was hit, leaving us with a pending tx.
+      try {
+        const { getAllGateways } = await import('./gateway-registry.js');
+        const gateways = await getAllGateways();
+
+        for (const gw of gateways) {
+          if (!gw.adapter.fetchUnverified) continue;
+
+          const unverified = await gw.adapter.fetchUnverified(gw.config);
+          if (unverified.length === 0) continue;
+
+          logger.info(`[Reconciliation] ZarinPal unVerified sweep: ${unverified.length} pending on gateway ${gw.slug}`);
+
+          for (const zpTx of unverified) {
+            // Check if we have a local pending transaction for this authority
+            const localTx = await db.execute(sql`
+              SELECT id, order_id, status FROM payment_transactions
+              WHERE gateway_tx_id = ${zpTx.authority} AND status = 'pending'
+              LIMIT 1
+            `);
+
+            if (localTx.rows.length === 0) continue;
+
+            const tx = localTx.rows[0] as any;
+            logger.info(`[Reconciliation] Sweeping unverified authority=${zpTx.authority} (local tx=${tx.id})`);
+
+            try {
+              const verifyResult = await gw.adapter.verifyTransaction(
+                { gatewayTxId: zpTx.authority, callbackData: { Authority: zpTx.authority } },
+                gw.config,
+              );
+
+              if (verifyResult.status === 'success') {
+                await db.transaction(async (vtx) => {
+                  await vtx.execute(sql`
+                    UPDATE payment_transactions
+                    SET status = 'success', paid_at = NOW(),
+                        gateway_response = ${JSON.stringify(verifyResult.raw || {})}
+                    WHERE id = ${tx.id}::uuid
+                  `);
+                  await vtx.execute(sql`
+                    UPDATE orders SET payment_status = 'paid', paid_amount = ${zpTx.amount}
+                    WHERE id = ${tx.order_id}::uuid
+                  `);
+                });
+                logger.info(`[Reconciliation] Sweep-verified authority=${zpTx.authority} → order ${tx.order_id}`);
+              }
+            } catch (verifyErr: any) {
+              logger.warn(`[Reconciliation] Sweep verify failed for ${zpTx.authority}: ${verifyErr.message}`);
+            }
+          }
+        }
+      } catch (sweepErr: any) {
+        logger.warn(`[Reconciliation] unVerified sweep error (non-critical): ${sweepErr.message}`);
+      }
+
+      // ── Pass 2: Local stuck-order reconciliation ────────────────────────
       const stuck = await findStuckOrders();
       if (stuck.length === 0) return;
 

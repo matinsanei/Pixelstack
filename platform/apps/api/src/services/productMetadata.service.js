@@ -2,7 +2,8 @@
 
 import { productMetadataRepository } from '../repositories/productMetadata.repository.js';
 import { executeGraphQL } from './saleor.client.js'; 
-import { logger } from '../utils/logger.js';     
+import { logger } from '../utils/logger.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 /**
  * اطلاعات اضافی یک محصول را آپدیت یا ایجاد می‌کند
@@ -45,7 +46,7 @@ export const syncProductsFromSaleor = async () => {
   let cursor = null;
   let totalProductsFetched = 0;
   let newRecordsCreated = 0;
-  const channel = 'default-channel'; // یا هر کانالی که استفاده می‌کنی
+  const channel = RequestContextStore.get().channelSlug;
 
   logger.info('[Sync] Starting product sync from Saleor...');
 

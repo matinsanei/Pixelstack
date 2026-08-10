@@ -3,6 +3,7 @@ import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { cacheService } from './cache.service.js';
 import { logger } from '../utils/logger.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -82,22 +83,25 @@ const transformFromView = (row) => {
 /**
  * دریافت جزئیات محصول از Materialized View
  */
-export const fetchProductDetails = async (slug, channel = 'default-channel') => {
-  const cacheKey = `product_details_v1_${slug}`;
+export const fetchProductDetails = async (slug) => {
+  const { channelSlug } = RequestContextStore.get();
+  // Cache key is channel-scoped — different channels may expose different products.
+  const cacheKey = `product_details_v2_${channelSlug}_${slug}`;
   const cached = await cacheService.get(cacheKey);
 
   if (cached) {
-    logger.info(`[CACHE HIT] Serving product details for: ${slug}`);
+    logger.info(`[CACHE HIT] Serving product details for: ${slug} (channel: ${channelSlug})`);
     return cached;
   }
 
   try {
     const result = await saleorDb.execute(sql`
-      SELECT * FROM product_details_view WHERE slug = ${slug}
+      SELECT * FROM product_details_view
+      WHERE slug = ${slug} AND channel_slug = ${channelSlug}
     `);
 
     if (!result.rows.length) {
-      logger.warn(`[FETCH] Product not found in View: ${slug}`);
+      logger.warn(`[FETCH] Product not found in View: ${slug} (channel: ${channelSlug})`);
       return null;
     }
 
@@ -118,7 +122,8 @@ export const fetchProductDetails = async (slug, channel = 'default-channel') => 
 export const fetchProductsByVariantIds = async (variantIds) => {
   if (!variantIds || variantIds.length === 0) return {};
 
-  const cacheKey = `variant_products_v1_${variantIds.sort().join(',')}`;
+  const { channelSlug } = RequestContextStore.get();
+  const cacheKey = `variant_products_v2_${channelSlug}_${variantIds.sort().join(',')}`;
   const cached = await cacheService.get(cacheKey);
   if (cached) return cached;
 
@@ -135,7 +140,8 @@ export const fetchProductsByVariantIds = async (variantIds) => {
       FROM product_details_view p
       LEFT JOIN product_category cat ON p.category_id = cat.id,
            jsonb_array_elements(p.variants_json) v
-      WHERE (v->>'id') = ANY(string_to_array(${variantIds.join(',')}, ','))
+      WHERE p.channel_slug = ${channelSlug}
+        AND (v->>'id') = ANY(string_to_array(${variantIds.join(',')}, ','))
     `);
 
     const map = {};

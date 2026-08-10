@@ -34,6 +34,24 @@ const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const MAX_RESTARTS = 5;
 const RESTART_BACKOFF_MS = 5000;
 
+// Browser-visible base URL for building the Saleor webhook target link shown at startup.
+// PUBLIC_API_URL is the public address; falls back to DOMAIN_NAME/API_BASE_URL, then internal.
+const PUBLIC_API_URL =
+  process.env.PUBLIC_API_URL ||
+  process.env.API_BASE_URL ||
+  (process.env.DOMAIN_NAME ? `https://api.${process.env.DOMAIN_NAME}` : "http://custom-api:3000");
+
+const SALEOR_WEBHOOK_TARGET = `${PUBLIC_API_URL}/api/webhooks/saleor/product`;
+
+function logSaleorWebhookUrl(): void {
+  logger.info("══════════════════════════════════════════════════════════════");
+  logger.info("💡 Saleor Product Webhook Target URL (for Saleor Dashboard → Webhooks):");
+  logger.info(`   ${SALEOR_WEBHOOK_TARGET}`);
+  logger.info("   Events: product_created, product_updated, product_deleted");
+  logger.info("   Set the webhook secret as SALEOR_WEBHOOK_SECRET (admin panel).");
+  logger.info("══════════════════════════════════════════════════════════════");
+}
+
 if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
   logger.info(
     `Master ${process.pid}: spawning ${WORKERS} workers (Node ${process.version})`,
@@ -43,6 +61,8 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
   ensureSaleorViews().catch((err) =>
     logger.error("Saleor DB init failed:", err),
   );
+
+  logSaleorWebhookUrl();
 
   // Crash loop protection
   const restartCounts = new Map<number, number>();
@@ -86,6 +106,8 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
           logger.error("Saleor DB init failed:", err),
         );
       }
+
+      logSaleorWebhookUrl();
 
       try {
         const now = await db.execute("SELECT NOW()");

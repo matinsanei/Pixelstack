@@ -6,6 +6,24 @@
 --
 
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop product_details_view if channel_slug column is absent
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'product_details_view'
+         AND a.attname = 'channel_slug'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view') THEN
@@ -13,6 +31,7 @@ BEGIN
      SELECT p.id, p.name, p.slug, p.description_plaintext AS description,
         p.seo_title, p.seo_description, p.rating, p.created_at, p.updated_at,
         cat.id AS category_id, cat.name AS category_name, cat.slug AS category_slug,
+        ch.slug AS channel_slug,
         pc.is_published,
         COALESCE(stock.total_stock, 0::bigint) AS total_stock,
         (pc.is_published AND COALESCE(stock.total_stock, 0::bigint) > 0) AS is_available,
@@ -22,10 +41,8 @@ BEGIN
          ORDER BY pm.sort_order LIMIT 1) AS thumbnail_url,
         media.media_json, variants.variants_json, attrs.attributes_json
       FROM public.product_product p
-      JOIN public.product_productchannellisting pc
-        ON p.id = pc.product_id AND pc.channel_id = (
-          SELECT id FROM public.channel_channel WHERE slug::text = 'default-channel'
-        )
+      JOIN public.product_productchannellisting pc ON p.id = pc.product_id
+      JOIN public.channel_channel ch ON ch.id = pc.channel_id
       LEFT JOIN public.product_category cat ON p.category_id = cat.id
       LEFT JOIN LATERAL (
         SELECT sum(ws.quantity - ws.quantity_allocated) AS total_stock
@@ -123,8 +140,30 @@ BEGIN
     WHERE pc.is_published = true
     WITH NO DATA;
 
-    CREATE UNIQUE INDEX idx_product_details_id   ON public.product_details_view USING btree (id);
+    -- Composite unique index required for REFRESH CONCURRENTLY with multi-channel rows
+    CREATE UNIQUE INDEX idx_product_details_id_channel ON public.product_details_view USING btree (id, channel_slug);
+    -- Non-unique single-column indexes for backward-compatible API lookups
+    CREATE INDEX        idx_product_details_id    ON public.product_details_view USING btree (id);
     CREATE INDEX        idx_product_details_slug  ON public.product_details_view USING btree (slug);
+    CREATE INDEX        idx_product_details_chan  ON public.product_details_view USING btree (channel_slug);
+  END IF;
+END $$;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop products_search_view if channel_slug column is absent
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'channel_slug'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
   END IF;
 END $$;
 
@@ -134,6 +173,7 @@ BEGIN
     CREATE MATERIALIZED VIEW public.products_search_view AS
      SELECT p.id, p.name, p.slug, p.rating, p.created_at, p.category_id,
         cat.name AS category_name, cat.slug AS category_slug,
+        ch.slug AS channel_slug,
         pc.is_published,
         COALESCE(stock.total_stock, 0::bigint) AS total_stock,
         (pc.is_published AND COALESCE(stock.total_stock, 0::bigint) > 0) AS is_available,
@@ -143,10 +183,8 @@ BEGIN
          setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B')) AS search_vector,
         attrs.attrs AS dynamic_attributes
       FROM public.product_product p
-      JOIN public.product_productchannellisting pc
-        ON p.id = pc.product_id AND pc.channel_id = (
-          SELECT id FROM public.channel_channel WHERE slug::text = 'default-channel'
-        )
+      JOIN public.product_productchannellisting pc ON p.id = pc.product_id
+      JOIN public.channel_channel ch ON ch.id = pc.channel_id
       LEFT JOIN public.product_category cat ON p.category_id = cat.id
       LEFT JOIN LATERAL (
         SELECT sum(ws.quantity - ws.quantity_allocated) AS total_stock
@@ -192,11 +230,15 @@ BEGIN
     WHERE pc.is_published = true
     WITH NO DATA;
 
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_search_id      ON public.products_search_view USING btree (id);
-    CREATE INDEX IF NOT EXISTS idx_products_search_created  ON public.products_search_view USING btree (created_at DESC, id);
-    CREATE INDEX IF NOT EXISTS idx_products_search_price    ON public.products_search_view USING btree (min_price, max_price);
-    CREATE INDEX IF NOT EXISTS idx_products_search_search   ON public.products_search_view USING gin (search_vector);
-    CREATE INDEX IF NOT EXISTS idx_products_search_attrs    ON public.products_search_view USING gin (dynamic_attributes);
+    -- Composite unique index required for REFRESH CONCURRENTLY
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_search_id_channel ON public.products_search_view USING btree (id, channel_slug);
+    -- Non-unique single-column indexes for backward-compatible lookups
+    CREATE INDEX IF NOT EXISTS idx_products_search_id      ON public.products_search_view USING btree (id);
+    CREATE INDEX IF NOT EXISTS idx_products_search_chan    ON public.products_search_view USING btree (channel_slug);
+    CREATE INDEX IF NOT EXISTS idx_products_search_created ON public.products_search_view USING btree (created_at DESC, id);
+    CREATE INDEX IF NOT EXISTS idx_products_search_price   ON public.products_search_view USING btree (min_price, max_price);
+    CREATE INDEX IF NOT EXISTS idx_products_search_search  ON public.products_search_view USING gin (search_vector);
+    CREATE INDEX IF NOT EXISTS idx_products_search_attrs   ON public.products_search_view USING gin (dynamic_attributes);
   END IF;
 END $$;
 

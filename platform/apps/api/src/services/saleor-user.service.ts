@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import crypto from 'crypto';
 import { saleorGraphQLWithRetry, saleorGraphQLPublic } from './payment/saleor-client.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
 const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
@@ -65,7 +66,7 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
       input: {
         email: syntheticEmail,
         password: `pxs_${crypto.randomBytes(16).toString('hex')}_!`,
-        channel: 'default-channel',
+        channel: RequestContextStore.get().channelSlug,
         firstName: 'Customer',
         lastName: userId.slice(0, 8),
         redirectUrl: process.env.FRONTEND_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : ''),

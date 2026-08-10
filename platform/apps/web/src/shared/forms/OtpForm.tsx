@@ -5,6 +5,7 @@ import { useAuth } from '@/core/providers/AuthContext';
 import api from '@/services/api';
 import toast from 'react-hot-toast';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
+import { useTranslations } from 'next-intl';
 
 interface OtpFormProps {
   identifier: string;
@@ -17,6 +18,7 @@ interface VerifyResponse {
 }
 
 const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
+  const t = useTranslations('auth.otp');
   const [code, setCode] = useState(['', '', '', '', '', '']);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -83,7 +85,7 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
   const handleSubmitManually = useCallback(async () => {
     const codeString = code.join('');
     if (codeString.length !== 6) {
-      toast.error('Code must be 6 digits.');
+      toast.error(t('invalidLength'));
       return;
     }
 
@@ -105,31 +107,30 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
         router.push(`/complete-profile?token=${token}`);
       } else if (accessToken) {
         await login(accessToken);
-        toast.success('Successfully signed in!');
+        toast.success(t('success'));
         router.replace('/dashboard');
       } else {
-        toast.error('Invalid server response.');
+        toast.error(t('invalidResponse'));
       }
     } catch {
-      toast.error('Invalid verification code.');
+      toast.error(t('invalidCode'));
     } finally {
       setIsLoading(false);
     }
-  }, [code, identifier, login, router]);
+  }, [code, identifier, login, router, t]);
 
   return (
     <div className="w-full max-w-md mx-auto">
       {/* Header Section */}
-      <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center w-16 h-16 bg-zinc-800/50 dark:bg-zinc-900/60 rounded-full mb-4 border border-zinc-700 dark:border-zinc-800">
-          <FiShield size={32} className="text-zinc-400 dark:text-zinc-500" />
+      <div className="text-center mb-6 sm:mb-8">
+        <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-50 dark:bg-purple-500/10 rounded-full mb-4 border border-purple-100 dark:border-purple-500/20">
+          <FiShield size={32} className="text-purple-600 dark:text-purple-400" />
         </div>
-        <h2 className="text-2xl font-bold text-gray-200 dark:text-gray-100 mb-2 tracking-tight">
-          Enter verification code
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2 tracking-tight">
+          {t('title')}
         </h2>
-        <p className="text-zinc-500 dark:text-zinc-600 text-sm">
-          We sent a 6-digit code to{' '}
-          <span className="font-medium text-gray-300 dark:text-gray-300">{identifier}</span>
+        <p className="text-gray-500 dark:text-gray-400 text-sm break-words">
+          {t('description', { phone: identifier })}
         </p>
       </div>
 
@@ -139,15 +140,16 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
           e.preventDefault();
           handleSubmitManually();
         }}
-        className="space-y-8"
+        className="space-y-6 sm:space-y-8"
       >
-        {/* OTP Inputs - Monochrome Dark */}
-        <div className="flex justify-center gap-3">
+        {/* OTP Inputs */}
+        <div className="grid grid-cols-6 gap-1.5 sm:gap-3">
           {code.map((digit, index) => (
             <input
               key={index}
               ref={(el) => { inputRefs.current[index] = el; }}
               type="text"
+              dir="ltr"
               inputMode="numeric"
               pattern="[0-9]*"
               maxLength={1}
@@ -155,23 +157,22 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
               onChange={(e) => handleChange(index, e.target.value)}
               onKeyDown={(e) => handleKeyDown(index, e)}
               onPaste={handlePaste}
-              className="w-12 h-14 sm:w-14 sm:h-16
-                       bg-zinc-900/60 dark:bg-zinc-950/80
-                       border border-zinc-700 dark:border-zinc-800
-                       text-gray-200 dark:text-gray-100 text-center text-2xl font-bold
+              className="w-full min-w-0 h-12 sm:h-14
+                       bg-gray-100 dark:bg-[#18181f]
+                       border border-gray-200 dark:border-white/10
+                       text-gray-900 dark:text-gray-100 text-center text-lg sm:text-xl font-bold
                        rounded-xl
-                       focus:outline-none focus:ring-1 focus:ring-purple-500 focus:border-purple-500
+                       focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
                        transition-all duration-200
-                       shadow-sm dark:shadow-none
-                       placeholder-zinc-600 dark:placeholder-zinc-700"
+                       placeholder-gray-400 dark:placeholder-gray-500"
               autoFocus={index === 0}
               disabled={isLoading}
-              aria-label={`Digit ${index + 1}`}
+              aria-label={t('digitAria', { number: index + 1 })}
             />
           ))}
         </div>
 
-        {/* Submit Button - Solid Purple */}
+        {/* Submit Button */}
         <button
           type="submit"
           className="w-full rounded-xl py-3.5 px-4 
@@ -200,23 +201,12 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                 />
               </svg>
-              Verifying...
+              {t('verifying')}
             </span>
           ) : (
-            'Verify & Continue'
+            t('verify')
           )}
         </button>
-
-        {/* Back to login link (optional) */}
-        <div className="text-center">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="text-zinc-500 dark:text-zinc-600 hover:text-purple-400 dark:hover:text-purple-400 text-sm font-medium transition-colors"
-          >
-            ← Back to login
-          </button>
-        </div>
       </form>
     </div>
   );

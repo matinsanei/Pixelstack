@@ -36,6 +36,13 @@
       "when": 1785955720373,
       "tag": "0004_common_wind_dancer",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1786388153245,
+      "tag": "0005_elite_millenium_guard",
+      "breakpoints": true
     }
   ]
 }

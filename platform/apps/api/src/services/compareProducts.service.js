@@ -3,6 +3,7 @@ import pg from 'pg';
 import { logger } from '../utils/logger.js';
 import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 import { cacheService } from './cache.service.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 const saleorPool = new pg.Pool({
   host: process.env.SALEOR_DB_HOST || 'saleor-db',
@@ -27,9 +28,10 @@ export async function compareProductsService(ids) {
     return { products: [], categories: [] };
   }
 
-  // کش بر اساس ids سورت شده
+  // Cache key is channel-scoped so comparison results stay channel-accurate.
+  const { channelSlug } = RequestContextStore.get();
   const sortedIds = [...numericIds].sort((a, b) => a - b);
-  const cacheKey = `compare:${sortedIds.join(',')}`;
+  const cacheKey = `compare:${channelSlug}:${sortedIds.join(',')}`;
 
   const cached = await cacheService.get(cacheKey);
   if (cached) {
@@ -49,10 +51,10 @@ export async function compareProductsService(ids) {
         thumbnail_url,
         attributes_json
       FROM product_details_view
-      WHERE id IN (${placeholders})
+      WHERE id IN (${placeholders}) AND channel_slug = $${numericIds.length + 1}
     `;
 
-    const result = await saleorPool.query(queryText, numericIds);
+    const result = await saleorPool.query(queryText, [...numericIds, channelSlug]);
 
     const products = result.rows.map(row => {
       // Rich array from the view: [{ slug, name, type, unit, visible, values: [...] }]

@@ -92,12 +92,13 @@ router.get('/redirect/:txId', async (req: Request, res: Response) => {
  */
 router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middleware(), async (req: Request, res: Response) => {
   try {
-    const { gatewaySlug, shippingAddress, currency, shippingCost: shippingCostRaw, clientReferenceId } = req.body as {
+    const { gatewaySlug, shippingAddress, currency, shippingCost: shippingCostRaw, clientReferenceId, deliveryMethodSlug } = req.body as {
       gatewaySlug?: string;
       shippingAddress?: any;
       currency?: string;
       shippingCost?: number;
       clientReferenceId?: string;
+      deliveryMethodSlug?: string;
     };
 
     // === PRICE MANIPULATION GUARD ===
@@ -225,7 +226,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         ${currency || 'IRR'},
         ${subtotal.toString()},
         ${totalAmount.toString()},
-        ${JSON.stringify({ ...(shippingAddress || {}), email: safeMeta.email || '' })},
+        ${JSON.stringify({ ...(shippingAddress || {}), email: safeMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER' })},
         NULL
       )
       RETURNING id, order_number
@@ -309,6 +310,18 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
       const { db } = await import('../config/drizzle.js');
       const { sql } = await import('drizzle-orm');
 
+      // Resolve gateway display name from DB for accurate Saleor ledger labelling.
+      // Falls back to the URL slug if the transaction row is not yet readable.
+      const gatewayNameResult = await db.execute(sql`
+        SELECT g.name FROM payment_transactions t
+        JOIN payment_gateways g ON t.gateway_id = g.id
+        WHERE t.id = ${txId}::uuid
+        LIMIT 1
+      `);
+      const gatewayDisplayName = String(
+        (gatewayNameResult.rows[0] as any)?.name || gatewaySlug
+      );
+
       const orderResult = await db.execute(sql`
         SELECT o.id, o.user_id, o.saleor_order_id, o.total_amount
         FROM orders o
@@ -347,7 +360,9 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
             const cartService = await import('../services/cart.service.js');
             const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../services/saleor-user.service.js');
             const userId = order.user_id ? String(order.user_id) : undefined;
-            const saleorResult = await cartService.createCheckoutWithLines(lines, 'default-channel', userId);
+            const { RequestContextStore } = await import('../core/request-context.js');
+            const { channelSlug: callbackChannel } = RequestContextStore.get();
+            const saleorResult = await cartService.createCheckoutWithLines(lines, callbackChannel, userId);
 
             const orderMeta = await db.execute(sql`
               SELECT notes FROM orders WHERE id = ${order.id}::uuid
@@ -415,9 +430,10 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
 
                 const checkoutQuery = await paymentExecuteGraphQL(`
-                  query GetCheckoutTotal($id: ID!) {
+                  query GetCheckoutInfo($id: ID!) {
                     checkout(id: $id) {
                       totalPrice { gross { amount currency } }
+                      availableShippingMethods { id name }
                     }
                   }
                 `, { id: saleorResult.checkoutId });
@@ -426,11 +442,52 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                 const saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || 'USD';
                 logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
 
+                // ── Delivery method synchronization ──────────────────────────────────────
+                // Saleor's checkout state machine requires a valid delivery method before
+                // checkoutComplete for any product with is_shipping_required=True.
+                // We fetch available methods, fuzzy-match against the stored
+                // deliveryMethodSlug, and call checkoutDeliveryMethodUpdate first.
+                const availableShippingMethods: Array<{ id: string; name: string }> =
+                  checkoutQuery.data?.checkout?.availableShippingMethods || [];
+
+                if (availableShippingMethods.length > 0) {
+                  const deliverySlug = (orderData.deliveryMethodSlug || 'LOCAL_COURIER').toUpperCase();
+                  const SLUG_KEYWORDS: Record<string, string[]> = {
+                    LOCAL_COURIER:    ['local', 'courier', 'express'],
+                    NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal'],
+                    IN_PERSON:        ['in-person', 'pickup', 'store', 'walk'],
+                  };
+                  const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
+                  const selectedMethod =
+                    availableShippingMethods.find(m =>
+                      keywords.some(kw => m.name.toLowerCase().includes(kw))
+                    ) ?? availableShippingMethods[0]!;
+
+                  try {
+                    const { CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION } =
+                      await import('../services/cart-service/queries.js');
+                    const dmResult = await paymentExecuteGraphQL(
+                      CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
+                      { checkoutId: saleorResult.checkoutId, deliveryMethodId: selectedMethod.id },
+                    );
+                    const dmErrors = dmResult.data?.checkoutDeliveryMethodUpdate?.errors;
+                    if (dmErrors?.length) {
+                      logger.warn(`[PaymentCallback] checkoutDeliveryMethodUpdate errors: ${JSON.stringify(dmErrors)}`);
+                    } else {
+                      logger.info(`[PaymentCallback] Delivery method set: "${selectedMethod.name}" (${selectedMethod.id})`);
+                    }
+                  } catch (dmErr: any) {
+                    logger.warn(`[PaymentCallback] Delivery method update non-critical error: ${dmErr.message}`);
+                  }
+                } else {
+                  logger.info(`[PaymentCallback] No shipping methods available — checkout may be digital-only`);
+                }
+
                 const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {
                   id: saleorResult.checkoutId,
                   transaction: {
-                    name: 'ZarinPal',
-                    message: 'Payment completed via ZarinPal gateway.',
+                    name: gatewayDisplayName,
+                    message: `Payment completed via ${gatewayDisplayName}.`,
                     pspReference: txId,
                     amountCharged: {
                       currency: saleorCurrency,
