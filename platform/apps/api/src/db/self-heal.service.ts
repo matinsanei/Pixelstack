@@ -129,7 +129,7 @@ async function ensureMigrationTables(tables: Set<string>): Promise<{
       if (!stmt) continue;
 
       const createTableMatch = stmt.match(
-        /CREATE TABLE\s+(?:"?)([a-z0-9_]+)/i,
+        /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:"?)([a-z0-9_]+)/i,
       );
       if (createTableMatch) {
         // Flush pending block first
