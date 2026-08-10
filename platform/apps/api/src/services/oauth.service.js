@@ -136,7 +136,13 @@ const validateGooglePayload = (payload) => {
   }
 
   // email_verified (اختیاری)
-  if (payload.email_verified !== undefined && payload.email_verified !== true) {
+  // NOTE: the JWT (verifyIdToken) path returns a real boolean, but Google's
+  // legacy tokeninfo endpoint returns it as a STRING ("true"/"false").
+  // String() normalizes both so the fallback no longer rejects valid users.
+  if (
+    payload.email_verified !== undefined &&
+    String(payload.email_verified) !== 'true'
+  ) {
     throw new Error('Google auth: email not verified');
   }
 };
