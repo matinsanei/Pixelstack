@@ -640,6 +640,10 @@
       "verify": "Verify & Continue",
       "verifying": "Verifying...",
       "digitAria": "Digit {number}"
+    },
+    "callback": {
+      "loading": "Signing you in…",
+      "error": "Sign-in could not be completed."
     }
   },
   "checkout": {

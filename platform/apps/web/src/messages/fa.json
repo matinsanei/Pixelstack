@@ -640,6 +640,10 @@
       "verify": "تأیید و ادامه",
       "verifying": "در حال تأیید...",
       "digitAria": "رقم {number}"
+    },
+    "callback": {
+      "loading": "در حال ورود…",
+      "error": "ورود با موفقیت انجام نشد."
     }
   },
   "checkout": {
