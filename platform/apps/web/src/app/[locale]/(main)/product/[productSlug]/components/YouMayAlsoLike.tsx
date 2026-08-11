@@ -95,10 +95,10 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <div className="w-1 h-6 sm:h-7 md:h-8 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
             <h2 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6] truncate">
-              You May Also Like
+              {t('youMayAlsoLike')}
             </h2>
             <span className="hidden sm:inline text-[11px] md:text-xs font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap flex-shrink-0">
-              AI Pick
+              {t('aiPick')}
             </span>
           </div>
 

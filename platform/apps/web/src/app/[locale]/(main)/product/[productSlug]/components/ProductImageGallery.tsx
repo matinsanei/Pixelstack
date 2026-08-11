@@ -39,7 +39,7 @@ function ProductImageGallery({
   return (
     <div className="flex flex-col lg:flex-row gap-4">
       {/* Thumbnails */}
-      <div className="order-2 lg:order-1 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-y-auto lg:max-h-[600px] pb-2 lg:pb-0">
+      <div className="order-2 lg:order-1 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-y-auto lg:max-h-[600px] p-1 lg:pb-0">
         {imageList.map((img, idx) => (
           <button
             key={idx}

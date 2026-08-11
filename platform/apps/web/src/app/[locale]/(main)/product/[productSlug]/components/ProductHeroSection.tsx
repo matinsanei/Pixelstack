@@ -319,7 +319,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-2 overflow-x-clip lg:overflow-x-visible">
               <Tooltip
                 content={`Notifications\nاطلاعرسانیها`}
                 placement="bottom"

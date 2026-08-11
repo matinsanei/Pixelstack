@@ -25,7 +25,7 @@ export default function NotFound() {
             {/* Status badge */}
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-xs font-medium text-amber-600 dark:text-amber-400 mb-6 sm:mb-8">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              {t('errorCode')}
+              {t('errorCode', { code: 404 })}
             </span>
 
             {/* Icon */}

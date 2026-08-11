@@ -83,10 +83,10 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <div className="w-1 h-6 sm:h-7 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
               <h2 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6] truncate">
-                Frequently Bought Together
+                {t('frequentlyBoughtTogether')}
               </h2>
               <span className="hidden sm:inline text-[11px] font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 rounded-full flex-shrink-0">
-                Bundle & Save
+                {t('bundleAndSave')}
               </span>
             </div>
 
@@ -145,7 +145,7 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
               <div className="flex items-center gap-2">
                 <AppIcon icon="Package" size={18} className="text-purple-600 dark:text-[#C084FC]" />
                 <span className="text-sm font-medium text-purple-800 dark:text-purple-300">
-                  {selectedIds.size} product{selectedIds.size > 1 ? 's' : ''} selected for bundle
+                  {t('bundleSelected', { count: selectedIds.size })}
                 </span>
               </div>
               <Button
@@ -155,7 +155,7 @@ const FrequentlyBoughtTogether: React.FC<FrequentlyBoughtTogetherProps> = ({ pro
                 iconPosition="right"
                 className="!rounded-xl !bg-gradient-to-r from-purple-600 to-purple-500 hover:from-purple-700 hover:to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] dark:hover:from-[#9333EA] dark:hover:to-[#A855F7] !border-0 shadow-md shadow-purple-500/20 transition-all"
               >
-                Add All to Cart
+                {t('addAllToCart')}
               </Button>
             </div>
           )}

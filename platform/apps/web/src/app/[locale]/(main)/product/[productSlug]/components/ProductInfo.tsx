@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations, useLocale } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 
@@ -24,8 +25,11 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
   isInWishlist,
   isLoading,
 }) => {
+  const t = useTranslations("product");
+  const locale = useLocale();
+
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-US", {
+    new Intl.NumberFormat(locale, {
       style: "currency",
       currency: "USD",
       minimumFractionDigits: 0,
@@ -46,7 +50,8 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
         {discountPercent > 0 && (
           <div className="flex items-center gap-2">
             <span className="bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-sm">
-              -{discountPercent}% OFF
+              -{discountPercent}
+              {t("off")}
             </span>
             {product.originalPrice && (
               <span className="text-gray-400 line-through text-sm">
@@ -78,7 +83,7 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
         iconPosition="right"
         className="!rounded-xl !py-3.5 !font-bold !text-sm sm:!text-base"
       >
-        {product.stock === 0 ? "Out of Stock" : "Add to Cart"}
+        {product.stock === 0 ? t("outOfStock") : t("addToCart")}
       </Button>
 
       {/* Wishlist Toggle */}
@@ -93,7 +98,7 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
       >
         <Icon name="Heart" size={16} className={isInWishlist ? "fill-current" : ""} />
         <span>
-          {isInWishlist ? "Remove from Wishlist" : "Add to Wishlist"}
+          {isInWishlist ? t("inWishlist") : t("wishlist")}
         </span>
       </button>
 
@@ -108,8 +113,8 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
           className={product.stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}
         >
           {product.stock > 0
-            ? `${product.stock} items available`
-            : "Out of stock"}
+            ? t("itemsAvailable", { count: product.stock })
+            : t("outOfStock")}
         </span>
       </div>
     </div>
