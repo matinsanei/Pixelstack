@@ -19,10 +19,26 @@ interface SelectorOption {
 interface SelectorGroup {
   attributeSlug: string;
   attributeName: string;
+  attributeType: string;
   variantSelection: boolean;
   sortOrder?: number | null;
   options: SelectorOption[];
 }
+
+/**
+ * Attribute types that are informational only — never variant selectors.
+ * (matches Saleor input_type values, normalized to uppercase)
+ */
+const NON_SELECTOR_TYPES = new Set([
+  "DATE",
+  "DATE-TIME",
+  "FILE",
+  "RICH-TEXT",
+  "PLAIN-TEXT",
+  "REFERENCE",
+  "REFERENCES",
+  "SINGLE-REFERENCE",
+]);
 
 /**
  * Build per-attribute option groups from variant attribute selections.
@@ -38,6 +54,7 @@ function buildGroups(variants: Variant[]): SelectorGroup[] {
         group = {
           attributeSlug: attr.slug,
           attributeName: attr.name,
+          attributeType: String(attr.type || "").toUpperCase(),
           variantSelection: !!attr.variantSelection,
           sortOrder: attr.sortOrder ?? null,
           options: [],
@@ -69,11 +86,15 @@ function buildGroups(variants: Variant[]): SelectorGroup[] {
     ? groups.filter((g) => g.variantSelection)
     : groups;
 
-  return visibleGroups.sort(
-    (a, b) =>
-      (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
-      (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
-  );
+  // Drop informational attributes (dates, files, texts, ...) — they are not
+  // variant selectors and should not render as clickable chips.
+  return visibleGroups
+    .filter((g) => !NON_SELECTOR_TYPES.has(g.attributeType))
+    .sort(
+      (a, b) =>
+        (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
+        (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+    );
 }
 
 /**
@@ -125,9 +146,13 @@ function pickVariant(
  * VariantSelectorButtons
  *
  * Renders variant selection generically from variant attributes:
- * - One row per attribute, option chips (color swatches supported).
+ * - One row per selection-capable attribute; SWATCH attributes render as
+ *   color circles, everything else as option chips.
+ * - Informational attribute types (date, date-time, file, rich-text,
+ *   plain-text, references) are excluded — they are not variant selectors.
  * - Out-of-stock options are disabled and struck through.
- * - Falls back to plain variant-name buttons when variants carry no attributes.
+ * - Falls back to plain variant-name buttons when variants carry no
+ *   selection attributes.
  */
 const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
   variants,
@@ -191,56 +216,99 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
 
   return (
     <div className="space-y-4">
-      {groups.map((group) => (
-        <div key={group.attributeSlug} className="space-y-1.5">
-          <span className="text-xs font-semibold text-gray-500 dark:text-[#9CA3AF]">
-            {group.attributeName}
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {group.options.map((option) => {
-              const isSelected =
-                !!selectedVariantId && option.variantIds.includes(selectedVariantId);
-              const isAvailable = option.anyInStock;
-              const showSwatch =
-                !!option.color && /^#[0-9a-fA-F]{3,8}$/.test(option.color);
+      {groups.map((group) => {
+        const isSwatch = group.attributeType === "SWATCH";
 
-              return (
-                <button
-                  key={option.valueSlug}
-                  onClick={() => {
-                    const picked = pickVariant(
-                      variants,
-                      option.valueSlug,
-                      selectedVariantId
-                    );
-                    if (picked) onSelect(picked);
-                  }}
-                  disabled={!isAvailable}
-                  aria-label={`${group.attributeName}: ${option.valueName}`}
-                  className={`
-                    inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-xl border-2 transition-all duration-200
-                    ${
-                      !isAvailable
-                        ? "bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed line-through"
-                        : isSelected
-                          ? "bg-gray-900 text-white border-gray-900 shadow-md"
-                          : "bg-white text-gray-700 border-gray-200 hover:border-gray-400 hover:bg-gray-50"
-                    }
-                  `}
-                >
-                  {showSwatch && (
-                    <span
-                      className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0"
-                      style={{ backgroundColor: option.color as string }}
-                    />
-                  )}
-                  {option.valueName}
-                </button>
-              );
-            })}
+        return (
+          <div key={group.attributeSlug} className="space-y-1.5">
+            <span className="text-xs font-semibold text-gray-500 dark:text-[#9CA3AF]">
+              {group.attributeName}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {group.options.map((option) => {
+                const isSelected =
+                  !!selectedVariantId &&
+                  option.variantIds.includes(selectedVariantId);
+                const isAvailable = option.anyInStock;
+                const hexColor =
+                  option.color && /^#[0-9a-fA-F]{3,8}$/.test(option.color)
+                    ? option.color
+                    : null;
+
+                const handleClick = () => {
+                  const picked = pickVariant(
+                    variants,
+                    option.valueSlug,
+                    selectedVariantId
+                  );
+                  if (picked) onSelect(picked);
+                };
+
+                if (isSwatch) {
+                  return (
+                    <button
+                      key={option.valueSlug}
+                      onClick={handleClick}
+                      disabled={!isAvailable}
+                      aria-label={`${group.attributeName}: ${option.valueName}`}
+                      title={option.valueName}
+                      className={`
+                        relative flex flex-col items-center gap-1 px-1.5 py-1.5 rounded-xl border-2 transition-all duration-200
+                        ${
+                          !isAvailable
+                            ? "opacity-40 cursor-not-allowed"
+                            : isSelected
+                              ? "border-gray-900 dark:border-white bg-gray-50 dark:bg-white/5 shadow-md"
+                              : "border-transparent hover:border-gray-300 dark:hover:border-white/20 bg-transparent"
+                        }
+                      `}
+                    >
+                      <span
+                        className={`w-9 h-9 rounded-full border-2 border-black/10 dark:border-white/20 shrink-0 ${
+                          isAvailable ? "" : "grayscale"
+                        }`}
+                        style={{
+                          backgroundColor: hexColor || "#e5e7eb",
+                        }}
+                      />
+                      <span className="text-[11px] text-gray-600 dark:text-[#BDBDBD] max-w-[64px] truncate">
+                        {option.valueName}
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    key={option.valueSlug}
+                    onClick={handleClick}
+                    disabled={!isAvailable}
+                    aria-label={`${group.attributeName}: ${option.valueName}`}
+                    className={`
+                      inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-xl border-2 transition-all duration-200
+                      ${
+                        !isAvailable
+                          ? "bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed line-through"
+                          : isSelected
+                            ? "bg-gray-900 text-white border-gray-900 shadow-md"
+                            : "bg-white text-gray-700 border-gray-200 hover:border-gray-400 hover:bg-gray-50"
+                      }
+                    `}
+                  >
+                    {hexColor && (
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0"
+                        style={{ backgroundColor: hexColor }}
+                      />
+                    )}
+                    {option.valueName}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };

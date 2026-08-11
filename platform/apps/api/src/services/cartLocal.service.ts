@@ -7,6 +7,7 @@ import { saleorDb } from "../config/saleor-db.js";
 import { fromGlobalId } from "../utils/saleor-id.js";
 import type { EnrichedCartItem, CartOwner } from "../types/cart.types.js";
 import { getEnrichedProducts } from './saleor-wrapper.service.js';
+import { RequestContextStore } from "../core/request-context.js";
 
 const MEDIA_BASE_URL =
   process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.${process.env.DOMAIN_NAME}` : '');
@@ -76,8 +77,15 @@ export async function addItem(
   let price = 0;
   try {
     const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
+    const { channelSlug } = RequestContextStore.get();
     const r = await saleorDb.execute(
-      sql`SELECT min_price FROM product_productvariant WHERE id = ${numId}`,
+      sql`
+        SELECT pvc.price_amount AS min_price
+        FROM product_productvariantchannellisting pvc
+        JOIN channel_channel ch ON ch.slug = ${channelSlug}
+        WHERE pvc.variant_id = ${numId} AND pvc.channel_id = ch.id
+        LIMIT 1
+      `,
     );
     price = parseFloat((r.rows[0] as any)?.min_price) || 0;
     if (price <= 0) {
@@ -216,7 +224,8 @@ export async function enrichCartItems(
   // ✅ Use saleor-wrapper with cache + circuit breaker
   let productData;
   try {
-    productData = await getEnrichedProducts(numericIds);
+    const { channelSlug } = RequestContextStore.get();
+    productData = await getEnrichedProducts(numericIds, channelSlug);
   } catch (err: any) {
     logger.error(
       `[CartLocal] Failed to get enriched products for [${numericIds.join(",")}]: ${err.message}`,
@@ -254,6 +263,7 @@ export async function enrichCartItems(
             id: String((product as any).product_id),
             name: (product as any).product_name,
             slug: (product as any).product_slug,
+            variantName: (product as any).variant_name || null,
             image: (product as any).thumbnail_url
               ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${(product as any).thumbnail_url}`
               : undefined,

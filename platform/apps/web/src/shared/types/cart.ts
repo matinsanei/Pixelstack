@@ -62,6 +62,7 @@ export interface CartLine {
     id: string;
     name: string;
     slug: string;
+    variantName?: string | null;
     image?: string;
     price: number;
     currency: string;

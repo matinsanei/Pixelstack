@@ -48,10 +48,14 @@ export async function getVariantPrice(variantId: number): Promise<number> {
 /**
  * Get enriched product data with circuit breaker
  */
-export async function getEnrichedProducts(variantIds: number[]) {
+export async function getEnrichedProducts(
+  variantIds: number[],
+  channelSlug?: string,
+) {
   if (variantIds.length === 0) return [];
   
-  const cacheKey = `saleor:products:${variantIds.sort().join(',')}`;
+  const channel = channelSlug || 'default-channel';
+  const cacheKey = `saleor:products:${channel}:${variantIds.sort().join(',')}`;
   
   try {
     return await multiTierGet(
@@ -66,10 +70,17 @@ export async function getEnrichedProducts(variantIds: number[]) {
               p.name AS product_name,
               p.slug AS product_slug,
               p.thumbnail_url,
-              p.min_price,
+              variant_info.price AS min_price,
               p.currency
             FROM product_productvariant pv
-            JOIN product_details_view p ON pv.product_id = p.id
+            JOIN product_details_view p
+              ON pv.product_id = p.id AND p.channel_slug = ${channel}
+            LEFT JOIN LATERAL (
+              SELECT (v->>'price')::numeric AS price
+              FROM jsonb_array_elements(p.variants_json) v
+              WHERE v->>'id' = pv.id::text
+              LIMIT 1
+            ) variant_info ON true
             WHERE pv.id = ANY(ARRAY[${sql.raw(variantIds.join(','))}]::int[])
           `);
           

@@ -336,6 +336,12 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
               >
                 {product?.name || t('unknownProduct')}
               </Link>
+
+              {product?.variantName && (
+                <span className="block mt-0.5 text-xs text-gray-500 dark:text-[#9CA3AF]">
+                  {product.variantName}
+                </span>
+              )}
               
               <button
                 onClick={() => onRemove(item.variantId)}
