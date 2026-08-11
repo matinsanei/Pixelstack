@@ -8,6 +8,21 @@ import { RequestContextStore } from '../core/request-context.js';
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
 
+// ساخت URL کامل برای فایل‌های attribute (Saleor فقط مسیر نسبی ذخیره می‌کند)
+const buildFileUrl = (path) => (path ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${path}` : null);
+
+// تبدیل value های هر attribute — fileUrl نسبی → URL کامل
+const enrichValues = (values) => (values || []).map(v => ({
+  ...v,
+  fileUrl: buildFileUrl(v.fileUrl || null),
+}));
+
+// تبدیل attribute ها (هم سطح محصول هم سطح variant)
+const enrichAttributes = (attrs) => (attrs || []).map(a => ({
+  ...a,
+  values: enrichValues(a.values),
+}));
+
 /**
  * تبدیل ردیف View به فرمت API جزئیات محصول
  */
@@ -26,21 +41,6 @@ const transformFromView = (row) => {
   const thumbnailUrl = firstImage
     ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${firstImage.url}`
     : null;
-
-  // ساخت URL کامل برای فایل‌های attribute (Saleor فقط مسیر نسبی ذخیره می‌کند)
-  const buildFileUrl = (path) => (path ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${path}` : null);
-
-  // تبدیل value های هر attribute — fileUrl نسبی → URL کامل
-  const enrichValues = (values) => (values || []).map(v => ({
-    ...v,
-    fileUrl: buildFileUrl(v.fileUrl || null),
-  }));
-
-  // تبدیل attribute ها (هم سطح محصول هم سطح variant)
-  const enrichAttributes = (attrs) => (attrs || []).map(a => ({
-    ...a,
-    values: enrichValues(a.values),
-  }));
 
   // تبدیل media به فرمت API
   const media = mediaArray.map(m => ({

@@ -137,6 +137,11 @@ export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
       const originalJson = res.json.bind(res);
 
       res.json = function(data: any) {
+        // هرگز پاسخ‌های خطا را کش نکن — وگرنه بدنه‌ی 500 با status 200 سرو می‌شود
+        if (res.statusCode >= 400) {
+          return originalJson(data);
+        }
+
         const cacheTTL = ttl || getSmartTTL(cacheKey, data);
         const responseTime = Date.now() - startTime;
 
