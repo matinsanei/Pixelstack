@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import Tooltip from "@/shared/ui/Tooltip";
 import VariantSelectorButtons from "./VariantSelectorButtons";
+import ProductAttributeDetails from "./ProductAttributeDetails";
 import TrustBadges from "./TrustBadges";
 import GallerySkeleton from "./GallerySkeleton";
 import { useCompare } from "../hooks/useCompare";
@@ -182,6 +183,11 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               onSelect={setSelectedVariant}
               selectedVariantId={selectedVariant?.id}
             />
+          )}
+
+          {/* Informational variant attributes (dates, files, rich text, ...) */}
+          {selectedVariant && (
+            <ProductAttributeDetails attributes={selectedVariant.attributes} />
           )}
 
           {/* Quantity + Add to cart */}

@@ -703,7 +703,20 @@
     "addressRequired": "آدرس دقیق الزامی است.",
     "zipRequired": "لطفاً کد پستی معتبر وارد کنید.",
     "phoneVerified": "شماره تلفن با موفقیت تأیید شد.",
-    "sixDigitCode": "کد 6 رقمی"
+    "sixDigitCode": "کد 6 رقمی",
+    "loadingPaymentMethods": "در حال بارگذاری روش‌های پرداخت...",
+    "noPaymentMethods": "روش پرداختی در دسترس نیست.",
+    "selectPaymentMethod": "لطفاً روش پرداخت را انتخاب کنید.",
+    "noRedirectUrl": "آدرس هدایت از درگاه پرداخت دریافت نشد.",
+    "phoneVerification": "۲. تأیید شماره تلفن",
+    "verifyCodeIntro": "کد ۶ رقمی ارسال‌شده به {phone} را وارد کنید.",
+    "verifyCode": "تأیید کد",
+    "sendVerificationCode": "ارسال کد تأیید",
+    "verificationCodeSent": "کد تأیید به {phone} ارسال شد.",
+    "codeMustBe6": "کد باید ۶ رقم باشد.",
+    "verificationFailed": "ارسال کد تأیید ناموفق بود.",
+    "invalidVerificationCode": "کد تأیید نامعتبر است.",
+    "phoneVerifyIntro": "برای تکمیل سفارش شما، تأیید شماره تلفن الزامی است. کد تأیید به {phone} ارسال خواهد شد."
   },
   "dashboard": {
     "title": "داشبورد",

@@ -12,6 +12,8 @@ interface SelectorOption {
   valueName: string;
   /** Swatch hex when the attribute values carry one */
   color?: string | null;
+  /** Absolute image URL when the swatch/file value has an uploaded image */
+  image?: string | null;
   variantIds: string[];
   anyInStock: boolean;
 }
@@ -69,6 +71,7 @@ function buildGroups(variants: Variant[]): SelectorGroup[] {
             valueSlug: value.slug,
             valueName: value.name,
             color: value.value || null,
+            image: value.fileUrl || null,
             variantIds: [],
             anyInStock: false,
           };
@@ -264,13 +267,22 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
                       `}
                     >
                       <span
-                        className={`w-9 h-9 rounded-full border-2 border-black/10 dark:border-white/20 shrink-0 ${
+                        className={`w-9 h-9 rounded-full border-2 border-black/10 dark:border-white/20 shrink-0 overflow-hidden ${
                           isAvailable ? "" : "grayscale"
                         }`}
                         style={{
                           backgroundColor: hexColor || "#e5e7eb",
                         }}
-                      />
+                      >
+                        {option.image && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={option.image}
+                            alt={option.valueName}
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                      </span>
                       <span className="text-[11px] text-gray-600 dark:text-[#BDBDBD] max-w-[64px] truncate">
                         {option.valueName}
                       </span>

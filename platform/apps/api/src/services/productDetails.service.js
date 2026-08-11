@@ -17,13 +17,30 @@ const transformFromView = (row) => {
   const mediaArray = row.media_json || [];
   const variantsArray = row.variants_json || [];
   // Rich array: [{ slug, name, type, unit, visible, sortOrder, values: [...] }]
-  const attributes = Array.isArray(row.attributes_json) ? row.attributes_json : [];
+  const attributes = enrichAttributes(
+    Array.isArray(row.attributes_json) ? row.attributes_json : []
+  );
 
   // استخراج thumbnail (اولین تصویر)
   const firstImage = mediaArray.find(m => m.type === 'IMAGE') || mediaArray[0];
   const thumbnailUrl = firstImage
     ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${firstImage.url}`
     : null;
+
+  // ساخت URL کامل برای فایل‌های attribute (Saleor فقط مسیر نسبی ذخیره می‌کند)
+  const buildFileUrl = (path) => (path ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${path}` : null);
+
+  // تبدیل value های هر attribute — fileUrl نسبی → URL کامل
+  const enrichValues = (values) => (values || []).map(v => ({
+    ...v,
+    fileUrl: buildFileUrl(v.fileUrl || null),
+  }));
+
+  // تبدیل attribute ها (هم سطح محصول هم سطح variant)
+  const enrichAttributes = (attrs) => (attrs || []).map(a => ({
+    ...a,
+    values: enrichValues(a.values),
+  }));
 
   // تبدیل media به فرمت API
   const media = mediaArray.map(m => ({
@@ -43,7 +60,7 @@ const transformFromView = (row) => {
       name: variantName,
       stock: v.quantity_available,
       price: v.price ? parseFloat(v.price) : 0,
-      attributes: v.attributes || [],
+      attributes: enrichAttributes(v.attributes || []),
     };
   });
 

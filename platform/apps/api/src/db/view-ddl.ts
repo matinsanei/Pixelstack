@@ -22,8 +22,20 @@
 
 export const CREATE_VIEWS_SQL = `
 -- ════════════════════════════════════════════════════════════════════════════
--- Schema evolution: drop product_details_view if channel_slug column is absent
+-- Schema evolution: drop product_details_view if its definition predates the
+-- fileUrl/dateTime attribute value fields
 -- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_matviews
+       WHERE matviewname = 'product_details_view' AND definition ILIKE '%file_url%'
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
@@ -98,15 +110,14 @@ BEGIN
                 'type', a.input_type, 'unit', a.unit, 'visible', a.visible_in_storefront,
                 'variantSelection', avt.variant_selection, 'sortOrder', avt.sort_order,
                 'values', (
-                  SELECT COALESCE(jsonb_agg(
+SELECT COALESCE(jsonb_agg(
                       jsonb_build_object(
                         'id', av.id, 'slug', av.slug, 'name', av.name,
                         'value', av.value, 'numeric', av.numeric,
-                        'boolean', av.boolean, 'rich', av.rich_text
+                        'boolean', av.boolean, 'rich', av.rich_text,
+                        'fileUrl', av.file_url, 'dateTime', av.date_time
                       ) ORDER BY av.id, av.slug), '[]'::jsonb)
-                  FROM public.attribute_assignedvariantattribute avaa
-                  JOIN public.attribute_assignedvariantattributevalue avav
-                    ON avav.assignment_id = avaa.id
+                  FROM public.attribute_assignedvariantattributevalue avav
                   JOIN public.attribute_attributevalue av ON av.id = avav.value_id
                   WHERE avaa.variant_id = pv.id AND av.attribute_id = a.id
                 )
@@ -133,7 +144,8 @@ BEGIN
                   jsonb_build_object(
                     'id', av.id, 'slug', av.slug, 'name', av.name,
                     'value', av.value, 'numeric', av.numeric,
-                    'boolean', av.boolean, 'rich', av.rich_text
+                    'boolean', av.boolean, 'rich', av.rich_text,
+                    'fileUrl', av.file_url, 'dateTime', av.date_time
                   ) ORDER BY av.id, av.slug), '[]'::jsonb)
               FROM public.attribute_attributevalue av
               JOIN public.attribute_assignedproductattributevalue apa

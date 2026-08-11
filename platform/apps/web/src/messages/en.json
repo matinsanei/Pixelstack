@@ -703,7 +703,20 @@
     "addressRequired": "Exact address is required.",
     "zipRequired": "Enter a valid ZIP code.",
     "phoneVerified": "Phone number verified successfully.",
-    "sixDigitCode": "6-digit code"
+    "sixDigitCode": "6-digit code",
+    "loadingPaymentMethods": "Loading payment methods...",
+    "noPaymentMethods": "No payment methods available.",
+    "selectPaymentMethod": "Please select a payment method",
+    "noRedirectUrl": "No redirect URL received from payment gateway",
+    "phoneVerification": "2. Phone Number Verification",
+    "verifyCodeIntro": "Enter the 6-digit verification code sent to {phone}.",
+    "verifyCode": "Verify Code",
+    "sendVerificationCode": "Send Verification Code",
+    "verificationCodeSent": "Verification code sent to {phone}.",
+    "codeMustBe6": "Code must be 6 digits.",
+    "verificationFailed": "Failed to send verification code.",
+    "invalidVerificationCode": "The verification code is invalid.",
+    "phoneVerifyIntro": "To complete your order, your phone number must be verified. A verification code will be sent to {phone}."
   },
   "dashboard": {
     "title": "Dashboard",

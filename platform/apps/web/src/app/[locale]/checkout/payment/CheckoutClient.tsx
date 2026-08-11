@@ -29,11 +29,12 @@ interface CustomStepperProps {
 }
 
 const CustomStepper: React.FC<CustomStepperProps> = ({ currentStep }) => {
+  const t = useTranslations('checkout');
   const steps = [
-    { id: 1, label: 'Address' },
-    { id: 2, label: 'Phone' },
-    { id: 3, label: 'Delivery' },
-    { id: 4, label: 'Payment' },
+    { id: 1, label: t('steps.address') },
+    { id: 2, label: t('steps.phone') },
+    { id: 3, label: t('steps.delivery') },
+    { id: 4, label: t('steps.payment') },
   ];
 
   return (
@@ -87,6 +88,7 @@ interface ShippingAddressFormProps {
 }
 
 const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading }) => {
+  const t = useTranslations('checkout');
   const [address, setAddress] = useState<AddressData>({
     firstName: '',
     lastName: '',
@@ -101,12 +103,12 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
 
   const validate = () => {
     const newErrors: Partial<AddressData> = {};
-    if (!address.firstName) newErrors.firstName = 'First name is required';
-    if (!address.lastName) newErrors.lastName = 'Last name is required';
-    if (!address.city) newErrors.city = 'City is required';
-    if (!address.phone || !/^\+?\d{7,15}$/.test(address.phone.replace(/\s/g, ''))) newErrors.phone = 'Enter a valid phone number';
-    if (!address.streetAddress1) newErrors.streetAddress1 = 'Exact address is required';
-    if (!address.postalCode || !/^\d{5,10}$/.test(address.postalCode)) newErrors.postalCode = 'Enter a valid postal code (e.g., 10001)';
+    if (!address.firstName) newErrors.firstName = t('firstNameRequired');
+    if (!address.lastName) newErrors.lastName = t('lastNameRequired');
+    if (!address.city) newErrors.city = t('cityRequired');
+    if (!address.phone || !/^\+?\d{7,15}$/.test(address.phone.replace(/\s/g, ''))) newErrors.phone = t('phoneRequired');
+    if (!address.streetAddress1) newErrors.streetAddress1 = t('addressRequired');
+    if (!address.postalCode || !/^\d{5,10}$/.test(address.postalCode)) newErrors.postalCode = t('zipRequired');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -130,12 +132,12 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
     >
       <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
         <Icon name="MapPin" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
-        1. Shipping Address
+        {t('shippingAddress')}
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-            First Name <span className="text-red-500">*</span>
+            {t('firstName')} <span className="text-red-500">*</span>
           </label>
           <Input
             type="text"
@@ -150,7 +152,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-            Last Name <span className="text-red-500">*</span>
+            {t('lastName')} <span className="text-red-500">*</span>
           </label>
           <Input
             type="text"
@@ -167,7 +169,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-            City <span className="text-red-500">*</span>
+            {t('city')} <span className="text-red-500">*</span>
           </label>
           <Input
             type="text"
@@ -182,9 +184,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-            Phone Number (for coordination)
+            {t('phoneLabel')}
           </label>
-          <Tooltip content="Phone number is used for order notifications">
+          <Tooltip content={t('phoneTooltip')}>
             <Input
               type="tel"
               name="phone"
@@ -199,7 +201,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
       </div>
       <div className="mt-5">
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-          Exact Address <span className="text-red-500">*</span>
+          {t('exactAddress')} <span className="text-red-500">*</span>
         </label>
         <textarea
           name="streetAddress1"
@@ -213,7 +215,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
       </div>
       <div className="mt-5">
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-          ZIP / Postal Code <span className="text-red-500">*</span>
+          {t('zipCode')} <span className="text-red-500">*</span>
         </label>
         <Input
           type="text"
@@ -232,7 +234,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           disabled={loading}
           className="mt-6 bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/30 transition-all duration-200 hover:scale-[1.02]"
         >
-          {loading ? 'Saving...' : 'Confirm and Save Address'}
+          {loading ? t('saving') : t('confirmAddress')}
         </Button>
     </form>
   );
@@ -251,10 +253,11 @@ interface DeliveryMethodsProps {
 }
 
 const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, loading }) => {
+  const t = useTranslations('checkout');
   if (!checkout?.availableShippingMethods?.length) {
     return (
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 text-center">
-        <p className="text-gray-500 dark:text-gray-400">Please enter your address first to see delivery methods.</p>
+        <p className="text-gray-500 dark:text-gray-400">{t('enterAddressFirst')}</p>
       </div>
     );
   }
@@ -263,7 +266,7 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
     <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
       <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
         <Icon name="Truck" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
-        3. Delivery Method
+        {t('deliveryMethod')}
       </h2>
       <div className="space-y-3">
         {checkout.availableShippingMethods.map((method: DeliveryMethod) => (
@@ -311,17 +314,19 @@ interface PaymentMethodsProps {
   loading: boolean;
 }
 
-const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod, gateways, loading }) => (
+const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod, gateways, loading }) => {
+  const t = useTranslations('checkout');
+  return (
   <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
     <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
       <Icon name="CreditCard" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
-      4. Payment Method
+      {t('paymentMethod')}
     </h2>
     <div className="space-y-3">
       {loading ? (
-        <p className="text-gray-500 dark:text-gray-400">Loading payment methods...</p>
+        <p className="text-gray-500 dark:text-gray-400">{t('loadingPaymentMethods')}</p>
       ) : gateways.length === 0 ? (
-        <p className="text-gray-500 dark:text-gray-400">No payment methods available.</p>
+        <p className="text-gray-500 dark:text-gray-400">{t('noPaymentMethods')}</p>
       ) : (
         gateways.map((gw) => (
           <div
@@ -369,12 +374,13 @@ const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSele
           onChange={() => setSelectedMethod('cod')}
         />
         <label htmlFor="cash-on-delivery" className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
-          Cash on Delivery (for some areas)
+          {t('cashOnDelivery')}
         </label>
       </div>
     </div>
   </div>
-);
+  );
+};
 
 interface OrderSummaryProps {
   checkout: CartData | null;
@@ -384,6 +390,7 @@ interface OrderSummaryProps {
 }
 
 const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment }) => {
+  const t = useTranslations('checkout');
   if (!checkout) return null;
 
   return (
@@ -391,19 +398,19 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
       <div>
         <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
           <Icon name="ShoppingBag" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
-          Order Summary
+          {t('orderSummary')}
         </h2>
         <div className="space-y-3 text-sm">
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
-            <span>Subtotal</span>
+            <span>{t('subtotal')}</span>
             <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.subtotalPrice.gross.amount)}</span>
           </div>
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
-            <span>Shipping Cost</span>
+            <span>{t('shippingCost')}</span>
             <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.shippingPrice.gross.amount)}</span>
           </div>
           <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white pt-4 border-t border-gray-200 dark:border-white/5 mt-2">
-            <span>Total Amount</span>
+            <span>{t('totalAmount')}</span>
             <span className="text-purple-600 dark:text-purple-400">{formatUSD(checkout.totalPrice.gross.amount)}</span>
           </div>
         </div>
@@ -423,12 +430,12 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
         {!isReadyForPayment || isSubmitting ? (
           <>
             <Icon name="Loader2" size={20} className="animate-spin mr-2" />
-            {!isReadyForPayment ? 'Preparing...' : 'Processing...'}
+            {!isReadyForPayment ? t('preparing') : t('processing')}
           </>
         ) : (
           <>
             <Icon name="ShieldCheck" size={20} className="mr-2" />
-            Pay and Complete Order
+            {t('payAndComplete')}
           </>
         )}
       </Button>
@@ -650,7 +657,7 @@ const CheckoutClient: React.FC = () => {
     }
 
     if (!paymentMethod) {
-      setPaymentError('Please select a payment method');
+      setPaymentError(t('selectPaymentMethod'));
       return;
     }
 
@@ -684,7 +691,7 @@ const CheckoutClient: React.FC = () => {
       if (redirectUrl) {
         window.location.href = redirectUrl;
       } else {
-        throw new Error('No redirect URL received from payment gateway');
+        throw new Error(t('noRedirectUrl'));
       }
     } catch (e: unknown) {
       setPaymentError((e as Error).message || t('errorStarting'));

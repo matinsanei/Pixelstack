@@ -6,6 +6,7 @@ import api from "@/services/api";
 import { toast } from "sonner";
 import Button from "@/shared/ui/Button";
 import { useAuth } from "@/core/providers/AuthContext";
+import { useTranslations } from "next-intl";
 
 interface PhoneVerificationFormProps {
   phone: string;
@@ -29,6 +30,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
   phone,
   onVerified,
 }) => {
+  const t = useTranslations("checkout");
   const [code, setCode] = useState<string[]>(["", "", "", "", "", ""]);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [step, setStep] = useState<"send_code" | "verify_code">("send_code");
@@ -89,14 +91,13 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
     try {
       await api.post("/api/me/phone/send-otp", { phone });
 
-      toast.success(`Verification code sent to ${phone}.`);
+      toast.success(t("verificationCodeSent", { phone }));
       setStep("verify_code");
     } catch (error: unknown) {
       const apiError = error as { response?: { data?: { message?: string } } };
 
       toast.error(
-        apiError.response?.data?.message ||
-          "Failed to send verification code."
+        apiError.response?.data?.message || t("verificationFailed")
       );
     } finally {
       setIsLoading(false);
@@ -110,7 +111,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
     e.preventDefault();
     const codeString = code.join("");
     if (codeString.length !== 6) {
-      toast.error("Code must be 6 digits.");
+      toast.error(t("codeMustBe6"));
       return;
     }
     setIsLoading(true);
@@ -118,7 +119,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
     try {
       const response = await api.post("/api/me/phone/verify-otp", { phone, code: codeString });
 
-      toast.success("Phone number verified successfully.");
+      toast.success(t("phoneVerified"));
 
       updateUser(response.data.user);
       onVerified();
@@ -126,7 +127,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
       const apiError = error as { response?: { data?: { message?: string } } };
 
       toast.error(
-        apiError.response?.data?.message || "The verification code is invalid."
+        apiError.response?.data?.message || t("invalidVerificationCode")
       );
     } finally {
       setIsLoading(false);
@@ -143,12 +144,11 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
         className="bg-surface p-6 rounded-lg shadow-md border border-border"
       >
         <h2 className="text-lg font-semibold text-text-primary mb-4">
-          2. Phone Number Verification
+          {t("phoneVerification")}
         </h2>
 
         <p className="text-sm text-text-secondary mb-4">
-          Enter the 6‑digit verification code sent to{" "}
-          <b dir="ltr">{phone}</b>.
+          {t("verifyCodeIntro", { phone })}
         </p>
 
         <div className="space-y-4">
@@ -179,7 +179,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
             fullWidth
             loading={isLoading}
           >
-            Verify Code
+            {t("verifyCode")}
           </Button>
         </div>
       </form>
@@ -195,12 +195,11 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
       className="bg-surface p-6 rounded-lg shadow-md border border-border"
     >
       <h2 className="text-lg font-semibold text-text-primary mb-4">
-        2. Phone Number Verification
+        {t("phoneVerification")}
       </h2>
 
       <p className="text-sm text-text-secondary mb-4">
-        To complete your order, your phone number must be verified.
-        A verification code will be sent to <b dir="ltr">{phone}</b>.
+        {t("phoneVerifyIntro", { phone })}
       </p>
 
       <Button
@@ -209,7 +208,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
         fullWidth
         loading={isLoading}
       >
-        Send Verification Code
+        {t("sendVerificationCode")}
       </Button>
     </form>
   );

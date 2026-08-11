@@ -65,6 +65,10 @@ export interface AttributeValue {
   numeric?: number | null;
   boolean?: boolean | null;
   rich?: string | null;
+  /** Absolute URL to the uploaded file (FILE type values, SWATCH images) */
+  fileUrl?: string | null;
+  /** ISO date / datetime (DATE and DATE-TIME type values) */
+  dateTime?: string | null;
 }
 
 /**
