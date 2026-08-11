@@ -8,6 +8,10 @@ export interface ToastData {
   id: string;
   message: string;
   tone: "success" | "info" | "error";
+  action?: {
+    label: string;
+    href: string;
+  };
 }
 
 interface ToastProps {
@@ -35,6 +39,14 @@ const Toast: React.FC<ToastProps> = ({ toast, onDismiss }) => {
       <span className="min-w-0 flex-1 text-[13px] sm:text-sm font-medium leading-snug">
         {toast.message}
       </span>
+      {toast.action && (
+        <a
+          href={toast.action.href}
+          className="flex-shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 border border-black/5 dark:border-white/15 shadow-sm transition-colors"
+        >
+          {toast.action.label}
+        </a>
+      )}
       <button
         onClick={onDismiss}
         className="ms-2 flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity"

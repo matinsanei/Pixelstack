@@ -260,7 +260,12 @@
     "beFirstReview": "Be the first to leave a review",
     "completeRequiredFields": "Please complete all required fields.",
     "reviewSubmitted": "Your review has been submitted and will be visible after moderation.",
-    "unexpectedError": "An unexpected error occurred. Please try again."
+    "unexpectedError": "An unexpected error occurred. Please try again.",
+    "addedToCart": "Product added to cart successfully",
+    "selectVariant": "Please select a variant",
+    "outOfStockToast": "This product is out of stock",
+    "linkCopied": "Product link copied",
+    "viewCart": "View Cart"
   },
   "trustBadges": {
     "fastShipping": "Fast Shipping",

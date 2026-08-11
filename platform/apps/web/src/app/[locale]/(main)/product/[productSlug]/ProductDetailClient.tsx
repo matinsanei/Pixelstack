@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import { useParams } from "next/navigation";
 import Head from "next/head";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import { Product } from "@/shared/types/product";
 import { useCart } from "@/core/providers/CartContext";
 import Toast from "./components/Toast";
@@ -64,6 +64,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   const productSlug =
     typeof params.productSlug === "string" ? params.productSlug : "";
   const t = useTranslations("product");
+  const locale = useLocale();
   const { addToCart } = useCart();
   const [, startTransition] = useTransition();
   const [isClient, setIsClient] = useState(false);
@@ -104,20 +105,23 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   const handleAddToCart = useCallback(
     async (qty: number = 1) => {
       if (!selectedVariant) {
-        showToast("Please select a variant", "info");
+        showToast(t("selectVariant"), "info");
         return;
       }
       if (productInfoForDisplay && productInfoForDisplay.stock <= 0) {
-        showToast("This product is out of stock", "error");
+        showToast(t("outOfStockToast"), "error");
         return;
       }
       setIsAddingToCart(true);
       try {
         startTransition(() => {});
         await addToCart(selectedVariant.id, qty, channelSlug);
-        showToast("Product added to cart successfully", "success");
+        showToast(t("addedToCart"), "success", {
+          label: t("viewCart"),
+          href: `/${locale}/cart`,
+        });
       } catch (error: any) {
-        showToast(`Error: ${error.message || "Unknown error"}`, "error");
+        showToast(error.message || t("unexpectedError"), "error");
       } finally {
         setIsAddingToCart(false);
       }
@@ -128,6 +132,8 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       channelSlug,
       addToCart,
       showToast,
+      t,
+      locale,
       startTransition,
     ],
   );
@@ -150,9 +156,9 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       } catch {}
     } else {
       await navigator.clipboard.writeText(url);
-      showToast("Product link copied", "info");
+      showToast(t("linkCopied"), "info");
     }
-  }, [initialProduct?.name, showToast]);
+  }, [initialProduct?.name, showToast, t]);
 
   const handleNotify = useCallback(() => {
     showToast(t("notificationUpdates"), "info");

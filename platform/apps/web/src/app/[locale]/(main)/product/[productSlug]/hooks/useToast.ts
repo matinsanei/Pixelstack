@@ -6,9 +6,13 @@ export function useToast() {
   const [toast, setToast] = useState<ToastData | null>(null);
 
   const showToast = useCallback(
-    (message: string, tone: "success" | "info" | "error" = "success") => {
+    (
+      message: string,
+      tone: "success" | "info" | "error" = "success",
+      action?: ToastData["action"],
+    ) => {
       const id = `${Date.now()}`;
-      setToast({ id, message, tone });
+      setToast({ id, message, tone, action });
       setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 4000);
     },
     []
