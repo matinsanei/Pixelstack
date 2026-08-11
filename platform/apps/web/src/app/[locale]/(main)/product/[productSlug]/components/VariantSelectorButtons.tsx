@@ -164,6 +164,7 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
 }) => {
   const groups = useMemo(() => buildGroups(variants), [variants]);
   const hasAttributes = groups.length > 0;
+  const selectedVariant = variants.find((v) => v.id === selectedVariantId);
 
   // Fallback: plain variant buttons (no attribute data available)
   if (!hasAttributes) {
@@ -229,9 +230,21 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
             </span>
             <div className="flex flex-wrap gap-2">
               {group.options.map((option) => {
+                // Highlight only the value actually set on the selected variant.
+                // For single-value types (swatch/dropdown/boolean/numeric) the
+                // first assigned value is the representative one — this avoids
+                // lighting up every chip when variants share attribute values.
+                const attrOnSelected = (selectedVariant?.attributes || []).find(
+                  (a) => a.slug === group.attributeSlug
+                );
+                const isMulti = group.attributeType === "MULTISELECT";
                 const isSelected =
                   !!selectedVariantId &&
-                  option.variantIds.includes(selectedVariantId);
+                  (isMulti
+                    ? (attrOnSelected?.values || []).some(
+                        (v) => v.slug === option.valueSlug
+                      )
+                    : attrOnSelected?.values?.[0]?.slug === option.valueSlug);
                 const isAvailable = option.anyInStock;
                 const hexColor =
                   option.color && /^#[0-9a-fA-F]{3,8}$/.test(option.color)
