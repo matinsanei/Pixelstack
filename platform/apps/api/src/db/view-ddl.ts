@@ -36,6 +36,22 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop product_details_view if its variant attribute values
+-- subquery is missing the avaa join (returns every variant's values)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_matviews
+       WHERE matviewname = 'product_details_view'
+         AND definition ILIKE '%avav.assignment_id = avaa.id%'
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
@@ -117,7 +133,9 @@ SELECT COALESCE(jsonb_agg(
                         'boolean', av.boolean, 'rich', av.rich_text,
                         'fileUrl', av.file_url, 'dateTime', av.date_time
                       ) ORDER BY av.id, av.slug), '[]'::jsonb)
-                  FROM public.attribute_assignedvariantattributevalue avav
+                  FROM public.attribute_assignedvariantattribute avaa
+                  JOIN public.attribute_assignedvariantattributevalue avav
+                    ON avav.assignment_id = avaa.id
                   JOIN public.attribute_attributevalue av ON av.id = avav.value_id
                   WHERE avaa.variant_id = pv.id AND av.attribute_id = a.id
                 )
