@@ -18,6 +18,9 @@ export function toLegacyUser(user: typeof users.$inferSelect): User {
     firstName: user.firstName || '',
     lastName: user.lastName || '',
 
+    profileImage: user.profileImage || undefined,
+    avatarUrl: user.profileImage || undefined,
+
     isActive: user.isActive ?? false,
     isVerified: user.isVerified ?? false,
 

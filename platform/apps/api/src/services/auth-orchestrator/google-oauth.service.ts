@@ -18,12 +18,23 @@ export async function findOrCreateUserByGoogle(
       .limit(1);
 
     if (existingUser) {
+      const updates: any = { lastLogin: new Date() };
+      // Keep the Google avatar fresh for returning users too — previously only
+      // NEW users got profileImage stored, so existing accounts never showed
+      // their picture.
+      if (googleUserInfo.picture) {
+        updates.profileImage = googleUserInfo.picture;
+      }
+
       await db
         .update(users)
-        .set({ lastLogin: new Date() })
+        .set(updates)
         .where(eq(users.id, existingUser.id));
 
       existingUser.lastLogin = new Date();
+      if (googleUserInfo.picture) {
+        existingUser.profileImage = googleUserInfo.picture;
+      }
 
       logger.info(`[Auth] Existing Google user logged in: ${existingUser.id}`);
       return toLegacyUser(existingUser);

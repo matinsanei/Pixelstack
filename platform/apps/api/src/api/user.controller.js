@@ -48,6 +48,7 @@ export const getUserSettings = async (req, res, next) => {
       firstName: user.firstName,
       lastName: user.lastName,
       profileImage: user.profileImage,
+      avatarUrl: user.profileImage, // alias consumed by the storefront Profile
       role: user.role,
       isVerified: user.isVerified,
       createdAt: user.createdAt,
@@ -158,6 +159,7 @@ export const updateUserSettings = async (req, res, next) => {
       firstName: updatedUser.firstName,
       lastName: updatedUser.lastName,
       profileImage: updatedUser.profileImage,
+      avatarUrl: updatedUser.profileImage, // alias consumed by the storefront Profile
       preferences: updatedUser.metadata?.preferences || {},
       notifications: updatedUser.metadata?.notifications || {},
       language: updatedUser.metadata?.language || 'fa',

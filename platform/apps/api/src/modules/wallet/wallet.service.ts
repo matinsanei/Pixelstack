@@ -11,17 +11,12 @@ export class WalletService {
   // Get or Create Wallet (NEVER returns null)
   // =============================================
   async getOrCreateWallet(userId: string) {
-    let wallet = await walletRepository.findByUserId(userId);
+    // createIfNotExists is atomic (ON CONFLICT DO NOTHING) so parallel
+    // first-touch requests can't race into a unique-violation 500.
+    const wallet = await walletRepository.createIfNotExists(userId);
 
     if (!wallet) {
-      const created = await walletRepository.create(userId);
-
-      if (!created) {
-        throw new Error(`Failed to create wallet for user ${userId}`);
-      }
-
-      logger.info(`[Wallet] Created wallet for user ${userId}`);
-      wallet = created;
+      throw new Error(`Failed to create wallet for user ${userId}`);
     }
 
     return wallet; // Always non-null

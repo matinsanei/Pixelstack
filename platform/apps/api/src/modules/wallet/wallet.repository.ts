@@ -21,6 +21,24 @@ export class WalletRepository {
     return result[0];
   }
 
+  /**
+   * Race-safe wallet creation: INSERT ... ON CONFLICT (user_id) DO NOTHING.
+   * Concurrent requests (e.g. GET /api/wallet + GET /api/wallet/transactions)
+   * can both observe "no wallet yet" and both INSERT — the loser would hit the
+   * unique constraint and 500. With ON CONFLICT the loser gets an empty result
+   * and we fall back to SELECTing the row the winner inserted.
+   */
+  async createIfNotExists(userId: string) {
+    const result = await db
+      .insert(wallets)
+      .values({ userId })
+      .onConflictDoNothing({ target: wallets.userId })
+      .returning();
+
+    if (result[0]) return result[0];
+    return this.findByUserId(userId);
+  }
+
   async update(id: string, data: Partial<typeof wallets.$inferInsert>) {
     const result = await db.update(wallets).set({ ...data, updatedAt: new Date() }).where(eq(wallets.id, id)).returning();
     return result[0] ?? null;

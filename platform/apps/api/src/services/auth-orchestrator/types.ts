@@ -7,6 +7,8 @@ export interface User {
   passwordHash?: string | null;
   firstName?: string | null;
   lastName?: string | null;
+  profileImage?: string | null;
+  avatarUrl?: string | null;
   isActive: boolean;
   isVerified: boolean;
   role: string;
