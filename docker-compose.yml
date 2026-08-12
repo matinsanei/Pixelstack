@@ -1418,6 +1418,7 @@ services:
 
       # Secure CMS /admin specifically (Independent Route)
       - "traefik.http.routers.cms-admin-https.rule=Host(`cms.${DOMAIN_NAME}`) && PathPrefix(`/admin`)"
+      - "traefik.http.routers.cms-admin-https.priority=100"
       - "traefik.http.routers.cms-admin-https.entrypoints=websecure"
       - "traefik.http.routers.cms-admin-https.tls=true"
       - "traefik.http.routers.cms-admin-https.service=cms-production"
