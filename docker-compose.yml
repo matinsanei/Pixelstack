@@ -911,7 +911,7 @@ services:
       - "traefik.http.routers.minio-media.rule=Host(`media.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-media.entrypoints=websecure"
       - "traefik.http.routers.minio-media.tls=true"
-      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,secure-headers@file"
+      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,media-security@docker"
       - "traefik.http.routers.minio-media.service=minio-media"
       # Internal port of Nginx container (same as load balancer)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
@@ -1023,7 +1023,7 @@ services:
       - PUBLIC_API_URL=https://api.${DOMAIN_NAME}
       - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
       - SALEOR_PAYMENT_APP_TOKEN=gmobOlfraOL2pcEUtKnTmqTytCEZec
-      - LOG_LEVEL=error
+      - LOG_LEVEL=debug
       # ✅ OpenTelemetry (disabled)
       - OTEL_SERVICE_NAME=custom-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=
@@ -1415,7 +1415,13 @@ services:
       - "traefik.http.routers.cms-https.entrypoints=websecure"
       - "traefik.http.routers.cms-https.tls=true"
       - "traefik.http.routers.cms-https.service=cms-production"
-      - "traefik.http.routers.cms-https.middlewares=authelia@docker"
+
+      # Secure CMS /admin specifically (Independent Route)
+      - "traefik.http.routers.cms-admin-https.rule=Host(`cms.${DOMAIN_NAME}`) && PathPrefix(`/admin`)"
+      - "traefik.http.routers.cms-admin-https.entrypoints=websecure"
+      - "traefik.http.routers.cms-admin-https.tls=true"
+      - "traefik.http.routers.cms-admin-https.service=cms-production"
+      - "traefik.http.routers.cms-admin-https.middlewares=authelia@docker"
 
       # ── Development (dev-cms.${DOMAIN_NAME}) ───
       # HTTP
@@ -1710,7 +1716,7 @@ services:
       - "traefik.http.routers.saleor-api.rule=Host(`api.${DOMAIN_NAME}`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
       - "traefik.http.routers.saleor-api.entrypoints=websecure"
       - "traefik.http.routers.saleor-api.tls=true"
-      - "traefik.http.routers.saleor-api.middlewares=secure-headers@file"
+      - "traefik.http.routers.saleor-api.middlewares=api-security@docker"
       - "traefik.http.routers.saleor-api.service=saleor-api"
 
       # Dedicated API domain with CORS
@@ -1719,10 +1725,20 @@ services:
       - "traefik.http.routers.saleor-api-dedicated.tls=true"
 
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
-      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers,secure-headers@file"
+      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers,api-security@docker"
 
       # Service
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
+
+      # Lightweight Security Middlewares (does not enforce cross origin block like secure-headers@file)
+      - "traefik.http.middlewares.media-security.headers.forceSTSHeader=true"
+      - "traefik.http.middlewares.media-security.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.media-security.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.media-security.headers.customResponseHeaders.Server="
+      - "traefik.http.middlewares.api-security.headers.forceSTSHeader=true"
+      - "traefik.http.middlewares.api-security.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.api-security.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.api-security.headers.customResponseHeaders.Server="
 
       # CORS middleware
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
