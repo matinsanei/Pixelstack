@@ -911,7 +911,7 @@ services:
       - "traefik.http.routers.minio-media.rule=Host(`media.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-media.entrypoints=websecure"
       - "traefik.http.routers.minio-media.tls=true"
-      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker"
+      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,secure-headers@file"
       - "traefik.http.routers.minio-media.service=minio-media"
       # Internal port of Nginx container (same as load balancer)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
@@ -1415,6 +1415,7 @@ services:
       - "traefik.http.routers.cms-https.entrypoints=websecure"
       - "traefik.http.routers.cms-https.tls=true"
       - "traefik.http.routers.cms-https.service=cms-production"
+      - "traefik.http.routers.cms-https.middlewares=authelia@docker"
 
       # ── Development (dev-cms.${DOMAIN_NAME}) ───
       # HTTP
@@ -1569,6 +1570,30 @@ services:
     command:
       - |
         export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
+
+        # Security Patch: Disable GraphQL Introspection dynamically
+        if ! grep -q "disable_introspection_middleware" /app/saleor/settings.py; then
+          cat << 'EOF' > /app/saleor/core/disable_introspection_middleware.py
+        import json
+        from django.http import JsonResponse
+        def introspection_blocker(get_response):
+            def middleware(request):
+                if request.path.rstrip('/') == '/graphql' and request.method == 'POST':
+                    try:
+                        body_bytes = request.body
+                        if body_bytes:
+                            body = json.loads(body_bytes.decode('utf-8'))
+                            query = str(body.get('query', ''))
+                            if '__schema' in query:
+                                return JsonResponse({"errors": [{"message": "GraphQL introspection is disabled"}]}, status=400)
+                    except Exception:
+                        pass
+                return get_response(request)
+            return middleware
+        EOF
+          echo -e "\nMIDDLEWARE.insert(0, 'saleor.core.disable_introspection_middleware.introspection_blocker')\n" >> /app/saleor/settings.py
+        fi
+
         python manage.py migrate
         python manage.py shell --no-imports -c '
         import os;
@@ -1684,7 +1709,7 @@ services:
       - "traefik.http.routers.saleor-api.rule=Host(`api.${DOMAIN_NAME}`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
       - "traefik.http.routers.saleor-api.entrypoints=websecure"
       - "traefik.http.routers.saleor-api.tls=true"
-
+      - "traefik.http.routers.saleor-api.middlewares=secure-headers@file"
       - "traefik.http.routers.saleor-api.service=saleor-api"
 
       # Dedicated API domain with CORS
@@ -1693,7 +1718,7 @@ services:
       - "traefik.http.routers.saleor-api-dedicated.tls=true"
 
       - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
-      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers"
+      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers,secure-headers@file"
 
       # Service
       - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"

@@ -7,7 +7,6 @@ import { logger } from "./utils/logger.js";
 import { errorHandler } from "./utils/errorHandler.js";
 import {
   metricsMiddleware,
-  metricsHandler,
 } from "./services/metrics.service.js";
 import { adminAuthMiddleware } from "./middlewares/adminAuth.middleware.js";
 import { authMiddleware } from "./middlewares/auth.middleware.js";
@@ -138,20 +137,20 @@ export const createApp = (): Express => {
     }),
   );
 
-   // 2. Core Middlewares
-   app.use(compression({ level: 6 }));
-   app.use(cookieParser());
-   // Inject per-request channel/locale context via AsyncLocalStorage.
-   // Must run before any route handler so RequestContextStore.get() is always populated.
-   app.use(requestContextMiddleware);
+  // 2. Core Middlewares
+  app.use(compression({ level: 6 }));
+  app.use(cookieParser());
+  // Inject per-request channel/locale context via AsyncLocalStorage.
+  // Must run before any route handler so RequestContextStore.get() is always populated.
+  app.use(requestContextMiddleware);
 
-   // 3. Webhook routes need raw body for HMAC verification BEFORE json parsing
-   app.use("/api/webhooks", express.raw({ type: "application/json", limit: "256kb" }));
+  // 3. Webhook routes need raw body for HMAC verification BEFORE json parsing
+  app.use("/api/webhooks", express.raw({ type: "application/json", limit: "256kb" }));
 
-   // 4. Global JSON body parsing for all other routes.
-   //    express.raw() above sets req._body, so express.json() skips webhooks
-   //    and leaves their raw buffer intact for HMAC verification.
-   app.use(express.json({ limit: "256kb" }));
+  // 4. Global JSON body parsing for all other routes.
+  //    express.raw() above sets req._body, so express.json() skips webhooks
+  //    and leaves their raw buffer intact for HMAC verification.
+  app.use(express.json({ limit: "256kb" }));
 
   // 5. Observability (Prometheus HTTP metrics)
   app.use(metricsMiddleware());
@@ -167,8 +166,7 @@ export const createApp = (): Express => {
   // 5. Health probes — no auth, no rate limit (Kubernetes/load-balancer)
   app.use("/health", healthRoutes);
 
-  // 6. Prometheus metrics scrape endpoint
-  app.get("/metrics", metricsHandler);
+  // 6. Prometheus metrics scrape endpoint (Removed public /metrics, accessible via /internal/metrics)
 
   // 7. Extended metrics + performance (JSON, Prometheus)
   // Protected: only internal / admin can scrape
