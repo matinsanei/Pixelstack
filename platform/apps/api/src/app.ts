@@ -7,6 +7,7 @@ import { logger } from "./utils/logger.js";
 import { errorHandler } from "./utils/errorHandler.js";
 import {
   metricsMiddleware,
+  metricsHandler,
 } from "./services/metrics.service.js";
 import { adminAuthMiddleware } from "./middlewares/adminAuth.middleware.js";
 import { authMiddleware } from "./middlewares/auth.middleware.js";
@@ -166,7 +167,16 @@ export const createApp = (): Express => {
   // 5. Health probes — no auth, no rate limit (Kubernetes/load-balancer)
   app.use("/health", healthRoutes);
 
-  // 6. Prometheus metrics scrape endpoint (Removed public /metrics, accessible via /internal/metrics)
+  // 6. Prometheus metrics scrape endpoint (Protected: Internal network / Prometheus only)
+  app.get("/metrics", (req, res, next) => {
+    // If request went through Traefik/LoadBalancer, it will have X-Forwarded-For.
+    // Prometheus scrapes directly over the docker overlay network via container ports, so it won't have this.
+    if (req.headers["x-forwarded-for"] || req.ips.length > 0) {
+      res.status(403).json({ error: "Access denied. Internal endpoint only." });
+      return;
+    }
+    next();
+  }, metricsHandler);
 
   // 7. Extended metrics + performance (JSON, Prometheus)
   // Protected: only internal / admin can scrape
