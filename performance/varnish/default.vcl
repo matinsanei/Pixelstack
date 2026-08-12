@@ -285,9 +285,7 @@ sub vcl_deliver {
     unset resp.http.Server;
     unset resp.http.X-Varnish;
     unset resp.http.Via;
-
-    # Add custom headers
-    set resp.http.X-Served-By = "Varnish-PixelStack";
+    unset resp.http.X-Served-By; # audit: don't disclose the cache layer
 
     return (deliver);
 }

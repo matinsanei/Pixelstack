@@ -50,14 +50,17 @@ const securityHeaders = [
   { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
 ];
 
-// Content Security Policy
+// Content Security Policy — tightened per security audit (drop wildcard
+// `https:`/`http:` from connect-src/img-src). Keep in sync with proxy.ts.
+// 'unsafe-eval' is required by Artemis (new Function()); 'unsafe-inline' stays
+// until a nonce-based script-src migration (follow-up task).
 const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob: https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN};
   font-src 'self' data:;
-  connect-src 'self' https://api.${BASE_DOMAIN} https://media.${BASE_DOMAIN} http://api.${BASE_DOMAIN} http://media.${BASE_DOMAIN};
+  connect-src 'self' https://api.${BASE_DOMAIN} https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN};
   frame-ancestors 'self' https://cms.${BASE_DOMAIN} http://cms.${BASE_DOMAIN};
   base-uri 'self';
   form-action 'self';

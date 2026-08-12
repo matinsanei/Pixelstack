@@ -56,6 +56,17 @@ function generateRequestId(): string {
   }
 }
 
+// Harden the NEXT_LOCALE cookie (audit [999961]/[95]) without disturbing the
+// existing attributes next-intl emits (Path, SameSite). HttpOnly is always safe
+// — routing reads it server-side. Secure only when the edge request is HTTPS.
+function hardenLocaleCookie(cookie: string, isHttps: boolean): string {
+  const lower = cookie.toLowerCase();
+  const extras: string[] = [];
+  if (!lower.includes('httponly')) extras.push('HttpOnly');
+  if (isHttps && !lower.includes('secure')) extras.push('Secure');
+  return extras.length ? `${cookie}; ${extras.join('; ')}` : cookie;
+}
+
 const isDev = process.env.NODE_ENV === 'development';
 
 function logRequest(data: object) {
@@ -87,7 +98,11 @@ export async function proxy(request: NextRequest) {
     const requestId = generateRequestId();
 
     response.headers.set('x-request-id', requestId);
-    response.headers.set('x-forwarded-for', ip);
+    // NOTE: X-Forwarded-For is a REQUEST header. Never reflect it back to the
+    // browser — doing so leaks the client IP and assists origin discovery.
+    // (see security audit finding [999979]). The IP stays available via
+    // getClientIP() for server-side logging below.
+    if (isDev) logRequest({ method, ip, requestId });
 
     if (isAllowedOrigin(origin)) {
       response.headers.set('Access-Control-Allow-Origin', origin!);
@@ -125,17 +140,23 @@ export async function proxy(request: NextRequest) {
     request: { headers: request.headers },
   });
 
-  // Copy Set-Cookie from i18n response
+  // Copy Set-Cookie from i18n response, hardening NEXT_LOCALE with the flags
+  // the audit flagged ([999961]/[95]): HttpOnly (next-intl reads it server-side
+  // via cookies(), so JS access isn't needed) and Secure when on HTTPS.
+  const isHttps = request.nextUrl.protocol === 'https:';
   const i18nCookies = i18nResponse.headers.getSetCookie?.() ?? [];
   for (const cookie of i18nCookies) {
-    response.headers.append('Set-Cookie', cookie);
+    if (cookie.startsWith('NEXT_LOCALE=')) {
+      response.headers.append('Set-Cookie', hardenLocaleCookie(cookie, isHttps));
+    } else {
+      response.headers.append('Set-Cookie', cookie);
+    }
   }
 
-  const ip = getClientIP(request);
   const requestId = generateRequestId();
 
   response.headers.set('x-request-id', requestId);
-  response.headers.set('x-forwarded-for', ip);
+  // X-Forwarded-For must not be reflected to the client — see audit [999979].
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('X-DNS-Prefetch-Control', 'on');
@@ -150,7 +171,11 @@ export async function proxy(request: NextRequest) {
 
   response.headers.set(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data: https: http: *.${DOMAIN}; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'self' https://cms.${DOMAIN} http://cms.${DOMAIN}; base-uri 'self'`
+    // Tightened per security audit: drop wildcard `https:`/`http:` from
+    // connect-src/img-src (those allowed arbitrary exfil + http downgrade).
+    // 'unsafe-eval' is required by Artemis (new Function() server-driven UI);
+    // 'unsafe-inline' is retained for now — nonce migration is a follow-up task.
+    `default-src 'self'; img-src 'self' data: blob: https://media.${DOMAIN} https://api-saleor.${DOMAIN}; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://api.${DOMAIN} https://media.${DOMAIN} https://api-saleor.${DOMAIN}; frame-ancestors 'self' https://cms.${DOMAIN} http://cms.${DOMAIN}; base-uri 'self'; form-action 'self'`
   );
 
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
