@@ -81,6 +81,7 @@ access_control:
         - 'console.ghaemplast.com'     # MinIO console
         - 'artemis.ghaemplast.com'     # Artemis UI
         - 'artemis-api.ghaemplast.com' # Artemis API
+        - 'cms.ghaemplast.com'         # CMS Admin panel
       policy: 'one_factor'
       subject: 'group:admins'
 
