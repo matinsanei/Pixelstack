@@ -1591,7 +1591,8 @@ services:
                 return get_response(request)
             return middleware
         EOF
-          echo -e "\nMIDDLEWARE.insert(0, 'saleor.core.disable_introspection_middleware.introspection_blocker')\n" >> /app/saleor/settings.py
+          echo "" >> /app/saleor/settings.py
+          echo "MIDDLEWARE.insert(0, 'saleor.core.disable_introspection_middleware.introspection_blocker')" >> /app/saleor/settings.py
         fi
 
         python manage.py migrate
