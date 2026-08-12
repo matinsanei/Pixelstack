@@ -1613,7 +1613,7 @@ services:
         - |
           import urllib.request, urllib.error, sys
           try:
-              req = urllib.request.Request('http://localhost:8000/graphql/', headers={'X-Forwarded-Proto': 'https'})
+              req = urllib.request.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'})
               urllib.request.urlopen(req, timeout=3)
               sys.exit(0)
           except urllib.error.HTTPError as e:
