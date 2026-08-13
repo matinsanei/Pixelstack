@@ -185,27 +185,27 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
       <Toaster position="top-right" />
 
       {/* ─── Mobile Header ─────────────────────────────────────────────────── */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-gradient-to-r from-[#101015] to-[#090910]/95 border-b border-gray-800/50">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
         <div className="flex items-center justify-between h-16 px-4">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2.5 bg-gray-800/50 rounded-xl active:scale-95 transition-all duration-200 hover:bg-purple-900/30 border border-gray-700/50"
+            className="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
           >
-            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-white" />
+            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-6 h-6" />
           </button>
-          <h1 className="text-lg font-bold text-white">{t("myDashboard")}</h1>
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{t("myDashboard")}</h1>
           <div className="flex items-center">
             {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 border-2 border-gray-800 overflow-hidden">
-                <img 
-                  src={dashboardData.profile.avatarUrl} 
+              <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                <img
+                  src={dashboardData.profile.avatarUrl}
                   alt={dashboardData.profile.firstName || "User"}
                   className="w-full h-full object-cover"
                 />
               </div>
             ) : dashboardData.profile?.firstName ? (
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 flex items-center justify-center border-2 border-gray-800">
-                <span className="text-xs font-bold text-white">
+              <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center border border-gray-200 dark:border-gray-700">
+                <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                   {dashboardData.profile.firstName.charAt(0)}
                 </span>
               </div>
@@ -216,11 +216,11 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
 
       {/* ─── Main Container ───────────────────────────────────────────────── */}
       <div className="pt-4 lg:pt-0 pb-20 md:pb-6 lg:pb-8 px-4 sm:px-6 lg:px-8 max-w-full">
-        <div className="flex flex-col lg:flex-row gap-4 md:gap-6">
+        <div className="flex flex-col lg:flex-row gap-4 md:gap-8">
 
           {/* ─── Overlay ───────────────────────────────────────────────────── */}
           <div
-            className={`fixed inset-0 z-[109] bg-black/40 transition-opacity duration-300 ease-in-out lg:hidden ${isMobileMenuOpen && isMounted ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"}`}
+            className={`fixed inset-0 z-[109] bg-black/50 backdrop-blur-sm transition-opacity duration-300 ease-in-out lg:hidden ${isMobileMenuOpen && isMounted ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"}`}
             onClick={handleOverlayClick}
           />
 
@@ -228,12 +228,11 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           <aside
             className={`
               ${isMobile
-                ? `fixed top-0 right-0 z-[111] w-80 h-full overflow-y-auto shadow-2xl transition-transform duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform bg-gradient-to-b from-[#101015] to-[#090910] ${
-                    isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
-                  }`
-                : "hidden lg:block w-80 sticky top-24 h-fit"
+                ? `fixed top-0 right-0 z-[111] w-[280px] sm:w-80 h-full overflow-y-auto bg-white dark:bg-gray-900 shadow-2xl transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
+                }`
+                : "hidden lg:block w-72 sticky top-24 h-fit bg-transparent"
               }
-              rounded-l-3xl border-r border-gray-800/50 p-6
+              p-6 lg:p-0
             `}
             style={{
               pointerEvents: !isMobile || isMobileMenuOpen ? "auto" : "none",
@@ -243,104 +242,73 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             {isMobile && (
               <button
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="absolute top-6 left-6 p-2.5 text-white rounded-xl hover:bg-purple-900/30 transition-all duration-200 border border-gray-700/50"
+                className="absolute top-5 right-5 p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                dir="ltr"
               >
                 <Icon name="X" className="w-5 h-5" />
               </button>
             )}
 
             {/* ─── User Profile Circle ───────────────────────────────────── */}
-            <div className="mb-8 mt-12 lg:mt-0 flex flex-col items-center">
-              <div className="relative mb-4">
-                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 flex items-center justify-center border-4 border-gray-800/50">
-                  {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
-                    <img 
-                      src={dashboardData.profile.avatarUrl} 
-                      alt={dashboardData.profile.firstName || "User"}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <Icon name="User" className="w-10 h-10 text-white" />
-                  )}
-                </div>
-                <div className="absolute -bottom-2 -right-2 w-10 h-10 rounded-full bg-green-500 border-4 border-gray-900 flex items-center justify-center">
-                  <Icon name="Check" className="w-5 h-5 text-white" />
-                </div>
+            <div className="mb-8 mt-4 lg:mt-0 flex flex-col items-center">
+              <div className="w-20 h-20 mb-4 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden border border-gray-200 dark:border-gray-700">
+                {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
+                  <img
+                    src={dashboardData.profile.avatarUrl}
+                    alt={dashboardData.profile.firstName || "User"}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Icon name="User" className="w-8 h-8 text-gray-400" />
+                )}
               </div>
-              
-              <h2 className="text-xl font-bold text-white text-center mb-1">
+
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white text-center mb-1">
                 {dashboardData.profile?.firstName ? dashboardData.profile.firstName : t("user")}
               </h2>
-              <p className="text-gray-400 text-sm text-center">
-                {dashboardData.profile?.email || "user@example.com"}
-              </p>
-            </div>
-
-            {/* ─── Navigation Tabs ───────────────────────────────────────── */}
-            <ul className="space-y-2">
-              {tabs.map((tab) => (
-                <li key={tab.id}>
-                  <button
-                    className={`
-                      w-full flex items-center gap-4 py-3.5 px-4 rounded-2xl transition-all duration-200 font-semibold group
-                      ${activeTab === tab.id
-                        ? "bg-gradient-to-r from-purple-600/20 to-blue-600/20 text-white border border-purple-500/30 shadow-lg shadow-purple-500/10"
-                        : "text-gray-300 hover:bg-gray-800/50 hover:text-white hover:translate-x-1"
-                      }
-                    `}
-                    onClick={() => handleTabChange(tab.id)}
-                  >
-                    <div className={`
-                      w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0
-                      ${activeTab === tab.id
-                        ? "bg-gradient-to-br from-purple-600 to-blue-500"
-                        : "bg-gray-800/70 group-hover:bg-purple-900/30"
-                      }
-                    `}>
-                      <Icon
-                        name={tab.icon as any}
-                        className={`
-                          w-5 h-5
-                          ${activeTab === tab.id
-                            ? "text-white"
-                            : "text-gray-400 group-hover:text-purple-300"
-                          }
-                        `}
-                      />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <span className="text-base font-semibold">{t(tab.labelKey)}</span>
-                    </div>
-                    {activeTab === tab.id && (
-                      <div className="w-2 h-2 rounded-full bg-gradient-to-r from-purple-500 to-blue-400 animate-pulse" />
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-
-            {/* ─── Logout Button ─────────────────────────────────────────── */}
-            <div className="mt-8 pt-6 border-t border-gray-800/50">
               <button
-                onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-3 py-4 px-4 rounded-2xl text-white bg-gradient-to-r from-red-600/20 to-red-500/20 border border-red-500/30 hover:from-red-600/30 hover:to-red-500/30 hover:border-red-400/50 transition-all duration-200 font-semibold group"
+                onClick={() => handleTabChange("overview")}
+                className="mt-3 px-6 py-2 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-medium rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
               >
-                <div className="w-10 h-10 rounded-xl bg-red-900/40 flex items-center justify-center group-hover:bg-red-800/50">
-                  <Icon name="LogOut" className="w-5 h-5 text-red-300" />
-                </div>
-                <span className="text-base">{t("common.logout")}</span>
+                Profile & Settings
               </button>
             </div>
 
-            {/* ─── Enterprise Badge ─────────────────────────────────────── */}
-            <div className="mt-6 pt-4 border-t border-gray-800/50">
-              <div className="flex items-center gap-3 text-gray-400 text-sm">
-                <Icon name="Shield" className="w-4 h-4 text-green-400" />
-                <span className="font-medium">Enterprise Edition</span>
-                <div className="ml-auto px-2 py-1 bg-gradient-to-r from-purple-700/30 to-blue-700/30 rounded-lg text-xs font-bold text-white">
-                  v3.2
-                </div>
-              </div>
+            {/* ─── Navigation Tabs ───────────────────────────────────────── */}
+            <ul className="space-y-1 mt-6">
+              {tabs.map((tab) => {
+                if (tab.id === "overview") return null; // Make it look like the image which doesn't list Profile in tabs directly
+                return (
+                  <li key={tab.id}>
+                    <button
+                      className={`
+                        w-full flex items-center gap-4 py-3 px-4 rounded-xl transition-colors font-medium
+                        ${activeTab === tab.id
+                          ? "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white"
+                          : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-900 dark:hover:text-white"
+                        }
+                      `}
+                      onClick={() => handleTabChange(tab.id)}
+                    >
+                      <Icon
+                        name={tab.icon as any}
+                        className={`w-5 h-5 flex-shrink-0 ${activeTab === tab.id ? "text-gray-900 dark:text-white" : "text-gray-500 dark:text-gray-400"}`}
+                      />
+                      <span className="text-sm">{t(tab.labelKey)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* ─── Logout Button ─────────────────────────────────────────── */}
+            <div className="mt-8 pt-4">
+              <button
+                onClick={handleLogout}
+                className="w-full flex justify-center py-3 px-4 rounded-xl text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors font-medium text-sm"
+              >
+                {t("common.logout")}
+              </button>
             </div>
           </aside>
 
