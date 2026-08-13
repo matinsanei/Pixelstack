@@ -730,7 +730,8 @@
     "codeMustBe6": "Code must be 6 digits.",
     "verificationFailed": "Failed to send verification code.",
     "invalidVerificationCode": "The verification code is invalid.",
-    "phoneVerifyIntro": "To complete your order, your phone number must be verified. A verification code will be sent to {phone}."
+    "phoneVerifyIntro": "To complete your order, your phone number must be verified. A verification code will be sent to {phone}.",
+    "tax": "Tax (VAT)"
   },
   "dashboard": {
     "title": "Dashboard",

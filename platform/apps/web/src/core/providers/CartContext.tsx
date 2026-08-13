@@ -23,15 +23,16 @@ interface CartProviderProps {
   initialCart?: CartData | null;
 }
 
-function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; shippingCost?: number; total?: number; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[] }): CartData {
+function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[] }): CartData {
   const lines = data.items || [];
-  
+
   const subtotal = data.subtotal ?? lines.reduce((sum: number, item: any) => {
     return sum + (item.product?.price || 0) * item.quantity;
   }, 0);
 
+  const tax = data.tax ?? 0;
   const shipping = data.shippingCost ?? data.deliveryMethod?.price?.amount ?? 0;
-  const total = data.total ?? (subtotal + shipping);
+  const total = data.total ?? (subtotal + tax + shipping);
 
   return {
     id: 'local-cart',
@@ -44,6 +45,7 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
     availableShippingMethods: data.availableShippingMethods || [],
     subtotalPrice: { gross: { amount: subtotal } },
     shippingPrice: { gross: { amount: shipping } },
+    tax,
     totalPrice: { gross: { amount: total } },
   };
 }

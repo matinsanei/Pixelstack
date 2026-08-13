@@ -20,6 +20,14 @@ export interface EnrichedCartItem extends BaseCartItem {
     image?: string;
     price: number;
     currency: string;
+    /** Saleor tax config resolved for this line (rate %, flags) — never hardcoded */
+    tax?: {
+      rate: number | null;
+      taxClass: string | null;
+      chargeTaxes: boolean;
+      displayGrossPrices: boolean;
+      pricesEnteredWithTax: boolean;
+    };
   } | null;
 }
 

@@ -71,7 +71,12 @@ export async function getEnrichedProducts(
               p.slug AS product_slug,
               p.thumbnail_url,
               variant_info.price AS min_price,
-              p.currency
+              p.currency,
+              p.tax_rate,
+              p.tax_class_name,
+              p.charge_taxes,
+              p.display_gross_prices,
+              p.prices_entered_with_tax
             FROM product_productvariant pv
             JOIN product_details_view p
               ON pv.product_id = p.id AND p.channel_slug = ${channel}

@@ -204,6 +204,14 @@ export default function ShoppingCartClient() {
                       </span>
                     </div>
                   )}
+                  {cart.tax != null && cart.tax > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500 dark:text-[#9CA3AF]">{t('tax')}</span>
+                      <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
+                        {formatPrice(cart.tax)}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="border-t border-gray-200 dark:border-white/10 pt-4 mb-6">

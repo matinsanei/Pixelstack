@@ -269,6 +269,16 @@ export async function enrichCartItems(
               : undefined,
             price: parseFloat((product as any).min_price) || 0,
             currency: (product as any).currency || "USD",
+            tax: {
+              rate:
+                (product as any).tax_rate != null
+                  ? parseFloat((product as any).tax_rate)
+                  : null,
+              taxClass: (product as any).tax_class_name || null,
+              chargeTaxes: !!(product as any).charge_taxes,
+              displayGrossPrices: !!(product as any).display_gross_prices,
+              pricesEnteredWithTax: !!(product as any).prices_entered_with_tax,
+            },
           }
         : null,
     };

@@ -165,6 +165,9 @@ export interface CartData {
     amount: number;
   };
 
+  /** Total tax amount (Saleor-config-driven, computed server-side) */
+  tax?: number;
+
   totalPrice: {
     gross: { amount: number };
   };

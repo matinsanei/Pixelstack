@@ -5,6 +5,7 @@ import { cacheService } from './cache.service.js';
 import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
 import parseCategoryPath from '../utils/category-path.js';
+import { computeLinePricing } from './tax.util.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -28,8 +29,6 @@ const enrichAttributes = (attrs) => (attrs || []).map(a => ({
   ...a,
   values: enrichValues(a.values),
 }));
-
-const roundMoney = (n) => Math.round(n * 100) / 100;
 
 /**
  * Tax info resolved from the view's Saleor-config columns (rate per channel
@@ -56,26 +55,11 @@ const buildTax = (row) => {
  * When taxes are not charged (charge_taxes=false) or no rate exists, net == gross.
  */
 const buildPricing = (row, tax) => {
-  const currency = row.currency || 'USD';
-  const entered = parseFloat(row.min_price) || 0;
-  const rateFactor = tax.rate != null && tax.chargeTaxes ? tax.rate / 100 : 0;
-
-  let net = entered;
-  let gross = entered;
-  if (rateFactor > 0) {
-    if (tax.pricesEnteredWithTax) {
-      gross = entered;
-      net = entered / (1 + rateFactor);
-    } else {
-      net = entered;
-      gross = entered * (1 + rateFactor);
-    }
-  }
-
+  const { net, gross } = computeLinePricing(row.min_price, tax);
   return {
-    currency,
-    net: { amount: roundMoney(net) },
-    gross: { amount: roundMoney(gross) },
+    currency: row.currency || 'USD',
+    net: { amount: net },
+    gross: { amount: gross },
     displayGrossPrices: tax.displayGrossPrices,
   };
 };

@@ -12,6 +12,7 @@ import type {
   CheckoutResult,
 } from "../types/cart.types.js";
 import { RequestContextStore } from "../core/request-context.js";
+import { computeLinePricing } from "../services/tax.util.js";
 
 // DEFAULT_CHANNEL is resolved at call-time from the request context so the
 // channel can be overridden per-request via x-pixelstack-channel header.
@@ -44,14 +45,25 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   `);
   const meta = (metaResult.rows[0] as any)?.metadata || {};
 
+  // Net subtotal + tax, computed per line from each product's Saleor tax config
+  // (never hardcoded). subtotal stays the net amount; total = net + tax + shipping.
   let subtotal = 0;
+  let tax = 0;
+  let appliedTaxRate = 0;
   for (const item of enrichedItems) {
-    subtotal += (item.product?.price || 0) * item.quantity;
+    const qty = item.quantity || 1;
+    const { net, taxAmount, rate } = computeLinePricing(
+      item.product?.price || 0,
+      item.product?.tax,
+    );
+    subtotal += net * qty;
+    tax += taxAmount * qty;
+    if (rate > 0) appliedTaxRate = Math.max(appliedTaxRate, rate);
   }
 
   const deliveryMethod = meta.deliveryMethod || null;
   const shippingCost = deliveryMethod?.price?.amount || 0;
-  const total = subtotal + shippingCost;
+  const total = subtotal + tax + shippingCost;
 
   return {
     data: {
@@ -64,6 +76,8 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
         { id: "express", name: "Express Shipping", price: { amount: 15 } },
       ],
       subtotal,
+      tax,
+      taxRate: appliedTaxRate || null,
       shippingCost,
       total,
     },

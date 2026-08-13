@@ -5,6 +5,7 @@ import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.js';
 import { paymentCheckoutRateLimit, paymentCallbackRateLimit } from '../middleware/rate-limiter.middleware.js';
 import type { CartOwner } from '../types/cart.types.js';
+import { computeLinePricing } from '../services/tax.util.js';
 
 const router = Router();
 const DOMAIN = process.env.DOMAIN_NAME || '';
@@ -169,21 +170,30 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       }
     }
 
+    // Net subtotal + tax computed per line from each product's Saleor tax config
+    // (never hardcoded). The gross total (net + tax + shipping) is what flows to
+    // the payment gateway via orders.total_amount.
     let subtotal = 0;
+    let tax = 0;
     const orderItems = enrichedItems.map((item: any) => {
-      const price = item.product?.price || 0;
       const qty = item.quantity || 1;
-      subtotal += price * qty;
+      const { net, taxAmount, rate } = computeLinePricing(
+        item.product?.price || 0,
+        item.product?.tax,
+      );
+      subtotal += net * qty;
+      tax += taxAmount * qty;
       return {
         variantId: item.variantId,
         productName: item.product?.name || '',
         quantity: qty,
-        unitPrice: price,
+        unitPrice: net,
+        taxRate: rate,
       };
     });
 
     // shippingCost already clamped to >= 0 at top of handler
-    const totalAmount = Math.max(subtotal, subtotal + shippingCost);
+    const totalAmount = subtotal + tax + shippingCost;
     const timestamp = Date.now().toString(36).toUpperCase();
     const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
     const orderNumber = `ORD-${timestamp}-${random}`;
@@ -218,13 +228,14 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     }
 
     const orderResult = await db.execute(sql`
-      INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, total_amount, notes, shipping_address_id)
+      INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, total_amount, notes, shipping_address_id)
       VALUES (
         ${userId || null}::uuid,
         ${orderNumber},
         ${clientReferenceId || null},
         ${currency || 'IRR'},
         ${subtotal.toString()},
+        ${tax.toString()},
         ${totalAmount.toString()},
         ${JSON.stringify({ ...(shippingAddress || {}), email: safeMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER' })},
         NULL
@@ -237,14 +248,15 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     await db.transaction(async (tx) => {
       for (const item of orderItems) {
         await tx.execute(sql`
-          INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price)
+          INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price, tax_rate)
           VALUES (
             ${orderId}::uuid,
             ${item.variantId || null},
             ${item.productName},
             ${item.quantity},
             ${item.unitPrice.toString()},
-            ${(item.unitPrice * item.quantity).toString()}
+            ${(item.unitPrice * item.quantity).toString()},
+            ${(item.taxRate ?? 0).toString()}
           )
         `);
       }
@@ -438,7 +450,9 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   }
                 `, { id: saleorResult.checkoutId });
 
-                const saleorTotal = checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || Number(order.total_amount);
+                // Report the amount actually charged at the gateway (net + tax +
+                // shipping) so Saleor's transaction record matches payment.
+                const saleorTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
                 const saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || 'USD';
                 logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
 

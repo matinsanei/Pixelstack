@@ -409,6 +409,12 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
             <span>{t('shippingCost')}</span>
             <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.shippingPrice.gross.amount)}</span>
           </div>
+          {checkout.tax != null && checkout.tax > 0 && (
+            <div className="flex justify-between text-gray-600 dark:text-gray-400">
+              <span>{t('tax')}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.tax)}</span>
+            </div>
+          )}
           <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white pt-4 border-t border-gray-200 dark:border-white/5 mt-2">
             <span>{t('totalAmount')}</span>
             <span className="text-purple-600 dark:text-purple-400">{formatUSD(checkout.totalPrice.gross.amount)}</span>
@@ -454,8 +460,9 @@ const CheckoutClient: React.FC = () => {
   const transformCartResponse = useCallback((result: any, currentCart: CartData | null): CartData => {
     const items = result.data?.items || result.items || [];
     const subtotal = result.data?.subtotal ?? currentCart?.subtotalPrice.gross.amount ?? 0;
+    const tax = result.data?.tax ?? currentCart?.tax ?? 0;
     const shipping = result.data?.shippingCost ?? currentCart?.shippingPrice.gross.amount ?? 0;
-    const total = result.data?.total ?? (subtotal + shipping);
+    const total = result.data?.total ?? (subtotal + tax + shipping);
     return {
       id: 'local-cart',
       lines: items,
@@ -467,6 +474,7 @@ const CheckoutClient: React.FC = () => {
       availableShippingMethods: result.data?.availableShippingMethods || currentCart?.availableShippingMethods || [],
       subtotalPrice: { gross: { amount: subtotal } },
       shippingPrice: { gross: { amount: shipping } },
+      tax,
       totalPrice: { gross: { amount: total } },
     };
   }, []);
@@ -508,8 +516,9 @@ const CheckoutClient: React.FC = () => {
       const result = await response.json();
       const items = result.data?.items || result.items || [];
       const subtotal = result.data?.subtotal ?? 0;
+      const tax = result.data?.tax ?? 0;
       const shipping = result.data?.shippingCost ?? 0;
-      const total = result.data?.total ?? (subtotal + shipping);
+      const total = result.data?.total ?? (subtotal + tax + shipping);
       const data: CartData = {
         id: 'local-cart',
         lines: items,
@@ -521,6 +530,7 @@ const CheckoutClient: React.FC = () => {
         availableShippingMethods: result.data?.availableShippingMethods || [],
         subtotalPrice: { gross: { amount: subtotal } },
         shippingPrice: { gross: { amount: shipping } },
+        tax,
         totalPrice: { gross: { amount: total } },
       };
       setCart(data);
