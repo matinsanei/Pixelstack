@@ -16,16 +16,31 @@ import { RequestContextStore } from '../core/request-context.js';
 export const fetchFiltersFromView = async () => {
   const { channelSlug } = RequestContextStore.get();
   try {
-    // 1. دسته‌بندی‌ها از View — scoped to active channel
+    // 1. دسته‌بندی‌ها — full category tree (parent + child) with channel-scoped,
+    //    subtree-aggregated counts. Each category's count includes every product
+    //    in its own subtree (via treebeard lft/rght), so a parent category
+    //    correctly reflects its subcategories. parentId + level let the frontend
+    //    render either a flat list or a nested tree.
     const categoriesQuery = await saleorDb.execute(sql`
-      SELECT
-        category_name AS name,
-        category_slug AS slug,
-        COUNT(*)::int AS count
-      FROM products_search_view
-      WHERE category_name IS NOT NULL AND channel_slug = ${channelSlug}
-      GROUP BY category_name, category_slug
-      ORDER BY count DESC
+      WITH cat_counts AS (
+        SELECT pc.id, count(*)::int AS cnt
+        FROM products_search_view psv
+        JOIN public.product_category pc ON pc.id = psv.category_id
+        WHERE psv.channel_slug = ${channelSlug}
+        GROUP BY pc.id
+      )
+      SELECT c.id, c.name, c.slug, c.parent_id, c.level,
+        COALESCE(t.total_count, 0)::int AS count
+      FROM public.product_category c
+      LEFT JOIN LATERAL (
+        SELECT sum(cc.cnt)::int AS total_count
+        FROM cat_counts cc
+        JOIN public.product_category pc ON pc.id = cc.id
+        WHERE pc.tree_id = c.tree_id AND pc.lft >= c.lft AND pc.rght <= c.rght
+      ) t ON true
+      WHERE c.tree_id <> 0
+        AND COALESCE(t.total_count, 0) > 0
+      ORDER BY c.tree_id, c.lft
     `);
 
     // 2. محدوده قیمت — channel-scoped
@@ -61,12 +76,16 @@ export const fetchFiltersFromView = async () => {
       ORDER BY ap.attribute_key
     `);
 
-    // تبدیل به فرمت API
+    // تبدیل به فرمت API — id همچنان slug است تا فیلتر فعلی بدون تغییر کار کند؛
+    // categoryId/parentId برای ساخت درخت در فرانت‌اند.
     const categories = categoriesQuery.rows.map(row => ({
       id: row.slug,
+      categoryId: String(row.id),
       name: row.name,
       slug: row.slug,
-      count: row.count,
+      parentId: row.parent_id != null ? String(row.parent_id) : null,
+      level: row.level,
+      count: row.count || 0,
     }));
 
     const attributes = attributesQuery.rows.map(row => ({

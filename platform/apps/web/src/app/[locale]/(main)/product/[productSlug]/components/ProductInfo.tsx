@@ -8,6 +8,12 @@ interface ProductInfoProductType {
   price: number;
   originalPrice?: number;
   stock: number;
+  netPrice?: number;
+  grossPrice?: number;
+  tax?: {
+    rate?: number | null;
+    chargeTaxes?: boolean;
+  } | null;
 }
 
 interface ProductInfoProps {
@@ -66,6 +72,24 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
             {formatPrice(product.price)}
           </span>
         </div>
+
+        {/* Tax line — driven entirely by Saleor's tax configuration */}
+        {product.tax?.chargeTaxes &&
+          product.tax.rate != null &&
+          product.tax.rate > 0 && (
+            <div className="flex items-center justify-between text-xs text-gray-500 dark:text-[#9CA3AF]">
+              <span>
+                {t("tax")} ({product.tax.rate}%)
+              </span>
+              <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                {(
+                  (product.grossPrice ?? product.price) -
+                  (product.netPrice ?? product.price)
+                ).toLocaleString()}{" "}
+                USD
+              </span>
+            </div>
+          )}
       </div>
 
       {/* Divider */}

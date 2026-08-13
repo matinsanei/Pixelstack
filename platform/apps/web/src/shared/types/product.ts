@@ -104,11 +104,22 @@ export interface Product extends BaseProduct {
   externalReference?: string;
 
   category?: {
+    id?: string;
     name: string;
     slug: string;
+    parent?: { id?: string; name: string; slug: string } | null;
+    root?: { id?: string; name: string; slug: string } | null;
+    path?: { id?: string; name: string; slug: string; level?: number }[];
   };
 
   pricing?: {
+    currency?: string;
+    /** Whether the storefront should display gross (tax-incl.) prices */
+    displayGrossPrices?: boolean;
+    /** Net (excl. tax) price — computed by the API from Saleor tax config */
+    net?: { amount: number };
+    /** Gross (incl. tax) price — computed by the API from Saleor tax config */
+    gross?: { amount: number };
     priceRange?: {
       start?: {
         gross?: {
@@ -121,6 +132,17 @@ export interface Product extends BaseProduct {
         };
       };
     };
+  };
+
+  /** Tax info resolved from Saleor's own configuration (never hardcoded) */
+  tax?: {
+    rate?: number | null;
+    taxClass?: string | null;
+    country?: string | null;
+    chargeTaxes?: boolean;
+    displayGrossPrices?: boolean;
+    pricesEnteredWithTax?: boolean;
+    calculationStrategy?: string | null;
   };
 
   media?: {

@@ -310,14 +310,26 @@ async function fetchProductFromAPI(
         reviewCount: data.reviewCount,
         externalReference: data.sku,
         category: data.category
-          ? { name: data.category.name, slug: data.category.slug }
+          ? {
+              id: data.category.id ?? undefined,
+              name: data.category.name,
+              slug: data.category.slug,
+              parent: data.category.parent ?? null,
+              root: data.category.root ?? null,
+              path: data.category.path ?? undefined,
+            }
           : undefined,
         pricing: {
+          currency: data.pricing?.currency ?? undefined,
+          displayGrossPrices: data.pricing?.displayGrossPrices ?? undefined,
+          net: data.pricing?.net,
+          gross: data.pricing?.gross,
           priceRange: {
             start: { gross: { amount: data.price ?? 0 } },
             stop: { gross: { amount: data.originalPrice ?? 0 } },
           },
         },
+        tax: data.tax,
         isAvailable: data.isAvailable,
         media: data.media,
         variants: transformedVariants,

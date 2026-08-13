@@ -272,7 +272,9 @@
     "selectVariant": "لطفاً یک واریانت را انتخاب کنید.",
     "outOfStockToast": "این محصول موجود نیست.",
     "linkCopied": "لینک محصول کپی شد.",
-    "viewCart": "مشاهده سبد خرید"
+    "viewCart": "مشاهده سبد خرید",
+    "tax": "مالیات (VAT)",
+    "totalWithTax": "قیمت نهایی (شامل مالیات)"
   },
   "trustBadges": {
     "fastShipping": "ارسال سریع",

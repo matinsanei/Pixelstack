@@ -9,6 +9,8 @@ interface Product {
   category: string;
   categorySlug: string;
   name: string;
+  /** Full root→leaf category path (if provided) for hierarchical breadcrumbs */
+  categoryPath?: Array<{ name: string; slug: string }>;
 }
 
 interface BreadcrumbItem {
@@ -30,10 +32,17 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({
   const breadcrumbs: BreadcrumbItem[] = [
     { name: t("home"), path: "/home-page" },
     { name: t("products"), path: "/products" },
-    {
-      name: product.category,
-      path: `/products?category=${product.categorySlug}`,
-    },
+    ...(product.categoryPath && product.categoryPath.length > 0
+      ? product.categoryPath.map((p) => ({
+          name: p.name,
+          path: `/products?category=${p.slug}`,
+        }))
+      : [
+          {
+            name: product.category,
+            path: `/products?category=${product.categorySlug}`,
+          },
+        ]),
     { name: product.name, path: null, current: true },
   ];
 

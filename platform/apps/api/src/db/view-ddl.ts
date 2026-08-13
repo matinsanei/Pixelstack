@@ -67,6 +67,25 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop product_details_view if tax/category-path columns are
+-- absent (read-model predates tax + category hierarchy support)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'product_details_view'
+         AND a.attname = 'tax_rate'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view') THEN
@@ -82,7 +101,10 @@ BEGIN
         (SELECT pm.image FROM public.product_productmedia pm
          WHERE pm.product_id = p.id AND pm.type::text = 'IMAGE'
          ORDER BY pm.sort_order LIMIT 1) AS thumbnail_url,
-        media.media_json, variants.variants_json, attrs.attributes_json
+        media.media_json, variants.variants_json, attrs.attributes_json,
+        tax.tax_rate, tax.tax_class_name, tax.charge_taxes, tax.display_gross_prices,
+        tax.prices_entered_with_tax, tax.tax_calculation_strategy, tax.tax_country,
+        catpath.category_path
       FROM public.product_product p
       JOIN public.product_productchannellisting pc ON p.id = pc.product_id
       JOIN public.channel_channel ch ON ch.id = pc.channel_id
@@ -182,6 +204,43 @@ SELECT COALESCE(jsonb_agg(
         LEFT JOIN public.attribute_attributeproduct ap
           ON ap.attribute_id = a.id AND ap.product_type_id = p.product_type_id
       ) attrs ON true
+      -- Tax: resolved entirely from Saleor's own configuration. Country = the
+      -- channel's default country; rate prefers the country-specific row and
+      -- falls back to the country-less default; flags come from the channel's
+      -- tax configuration (per-country overrides are handled in the service).
+      LEFT JOIN LATERAL (
+        SELECT
+          tc.name AS tax_class_name,
+          COALESCE(r.rate, r_def.rate) AS tax_rate,
+          COALESCE(pc_tax.charge_taxes, cfg.charge_taxes) AS charge_taxes,
+          COALESCE(pc_tax.display_gross_prices, cfg.display_gross_prices) AS display_gross_prices,
+          cfg.prices_entered_with_tax,
+          COALESCE(pc_tax.tax_calculation_strategy, cfg.tax_calculation_strategy) AS tax_calculation_strategy,
+          ch.default_country AS tax_country
+        FROM public.tax_taxclass tc
+        LEFT JOIN public.tax_taxclasscountryrate r
+          ON r.tax_class_id = tc.id AND r.country = ch.default_country
+        LEFT JOIN public.tax_taxclasscountryrate r_def
+          ON r_def.tax_class_id = tc.id AND r_def.country = ''
+        LEFT JOIN public.tax_taxconfiguration cfg
+          ON cfg.channel_id = ch.id
+        LEFT JOIN public.tax_taxconfigurationpercountry pc_tax
+          ON pc_tax.tax_configuration_id = cfg.id AND pc_tax.country = ch.default_country
+        WHERE tc.id = p.tax_class_id
+      ) tax ON true
+      -- Category path (root → leaf) via treebeard lft/rght. Excludes Saleor's
+      -- sentinel "Default Category" (tree_id = 0). Last element is the product's
+      -- own (immediate) category; first element is the root.
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(jsonb_agg(
+          jsonb_build_object('id', anc.id, 'name', anc.name, 'slug', anc.slug, 'level', anc.level)
+          ORDER BY anc.lft), '[]'::jsonb) AS category_path
+        FROM public.product_category anc
+        WHERE anc.tree_id = cat.tree_id
+          AND anc.tree_id <> 0
+          AND anc.lft <= cat.lft
+          AND anc.rght >= cat.rght
+      ) catpath ON true
     WHERE pc.is_published = true
     WITH NO DATA;
 
@@ -212,6 +271,25 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop products_search_view if tax/category-path columns are
+-- absent (read-model predates tax + category hierarchy support)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'tax_rate'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view') THEN
@@ -226,7 +304,10 @@ BEGIN
         media.thumbnail_url, media.thumbnail_alt,
         (setweight(to_tsvector('english', COALESCE(p.name, '')::text), 'A') ||
          setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B')) AS search_vector,
-        attrs.attrs AS dynamic_attributes
+        attrs.attrs AS dynamic_attributes,
+        tax.tax_rate, tax.tax_class_name, tax.charge_taxes, tax.display_gross_prices,
+        tax.prices_entered_with_tax, tax.tax_calculation_strategy, tax.tax_country,
+        catpath.category_path
       FROM public.product_product p
       JOIN public.product_productchannellisting pc ON p.id = pc.product_id
       JOIN public.channel_channel ch ON ch.id = pc.channel_id
@@ -272,6 +353,39 @@ BEGIN
         ) adist
         JOIN public.attribute_attribute a ON a.id = adist.id
       ) attrs ON true
+      -- Tax: resolved entirely from Saleor's own configuration (see comment in
+      -- product_details_view for the exact resolution rules).
+      LEFT JOIN LATERAL (
+        SELECT
+          tc.name AS tax_class_name,
+          COALESCE(r.rate, r_def.rate) AS tax_rate,
+          COALESCE(pc_tax.charge_taxes, cfg.charge_taxes) AS charge_taxes,
+          COALESCE(pc_tax.display_gross_prices, cfg.display_gross_prices) AS display_gross_prices,
+          cfg.prices_entered_with_tax,
+          COALESCE(pc_tax.tax_calculation_strategy, cfg.tax_calculation_strategy) AS tax_calculation_strategy,
+          ch.default_country AS tax_country
+        FROM public.tax_taxclass tc
+        LEFT JOIN public.tax_taxclasscountryrate r
+          ON r.tax_class_id = tc.id AND r.country = ch.default_country
+        LEFT JOIN public.tax_taxclasscountryrate r_def
+          ON r_def.tax_class_id = tc.id AND r_def.country = ''
+        LEFT JOIN public.tax_taxconfiguration cfg
+          ON cfg.channel_id = ch.id
+        LEFT JOIN public.tax_taxconfigurationpercountry pc_tax
+          ON pc_tax.tax_configuration_id = cfg.id AND pc_tax.country = ch.default_country
+        WHERE tc.id = p.tax_class_id
+      ) tax ON true
+      -- Category path (root → leaf) via treebeard lft/rght (see product_details_view).
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(jsonb_agg(
+          jsonb_build_object('id', anc.id, 'name', anc.name, 'slug', anc.slug, 'level', anc.level)
+          ORDER BY anc.lft), '[]'::jsonb) AS category_path
+        FROM public.product_category anc
+        WHERE anc.tree_id = cat.tree_id
+          AND anc.tree_id <> 0
+          AND anc.lft <= cat.lft
+          AND anc.rght >= cat.rght
+      ) catpath ON true
     WHERE pc.is_published = true
     WITH NO DATA;
 

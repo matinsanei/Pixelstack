@@ -272,7 +272,9 @@
     "selectVariant": "Please select a variant",
     "outOfStockToast": "This product is out of stock",
     "linkCopied": "Product link copied",
-    "viewCart": "View Cart"
+    "viewCart": "View Cart",
+    "tax": "Tax (VAT)",
+    "totalWithTax": "Total incl. tax"
   },
   "trustBadges": {
     "fastShipping": "Fast Shipping",

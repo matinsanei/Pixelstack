@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { cacheService } from './cache.service.js';
 import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
+import parseCategoryPath from '../utils/category-path.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -27,6 +28,57 @@ const enrichAttributes = (attrs) => (attrs || []).map(a => ({
   ...a,
   values: enrichValues(a.values),
 }));
+
+const roundMoney = (n) => Math.round(n * 100) / 100;
+
+/**
+ * Tax info resolved from the view's Saleor-config columns (rate per channel
+ * country, per-channel tax flags). Nothing is hardcoded — every value
+ * originates in Saleor's tax tables, denormalized into the materialized view.
+ */
+const buildTax = (row) => {
+  const rate = row.tax_rate != null ? parseFloat(row.tax_rate) : null;
+  return {
+    rate, // percent (e.g. 10 = 10%), null = no flat rate resolved
+    taxClass: row.tax_class_name || null,
+    country: row.tax_country || null,
+    chargeTaxes: !!row.charge_taxes,
+    displayGrossPrices: !!row.display_gross_prices,
+    pricesEnteredWithTax: !!row.prices_entered_with_tax,
+    calculationStrategy: row.tax_calculation_strategy || null,
+  };
+};
+
+/**
+ * Net/gross price pair. Mirrors Saleor semantics:
+ *   - prices_entered_with_tax=false → stored price is net, gross = net × (1+rate)
+ *   - prices_entered_with_tax=true  → stored price is gross, net = gross ÷ (1+rate)
+ * When taxes are not charged (charge_taxes=false) or no rate exists, net == gross.
+ */
+const buildPricing = (row, tax) => {
+  const currency = row.currency || 'USD';
+  const entered = parseFloat(row.min_price) || 0;
+  const rateFactor = tax.rate != null && tax.chargeTaxes ? tax.rate / 100 : 0;
+
+  let net = entered;
+  let gross = entered;
+  if (rateFactor > 0) {
+    if (tax.pricesEnteredWithTax) {
+      gross = entered;
+      net = entered / (1 + rateFactor);
+    } else {
+      net = entered;
+      gross = entered * (1 + rateFactor);
+    }
+  }
+
+  return {
+    currency,
+    net: { amount: roundMoney(net) },
+    gross: { amount: roundMoney(gross) },
+    displayGrossPrices: tax.displayGrossPrices,
+  };
+};
 
 /**
  * تبدیل ردیف View به فرمت API جزئیات محصول
@@ -74,6 +126,15 @@ const transformFromView = (row) => {
     ? variantsArray[0].sku
     : String(row.id);
 
+  // ── Tax — driven entirely by Saleor's own configuration (no hardcoding) ──
+  const tax = buildTax(row);
+
+  // ── Pricing — net/gross computed from the entered price + tax config ──
+  const pricing = buildPricing(row, tax);
+
+  // ── Category — full hierarchy (root → leaf path, parent, root) ──
+  const category = parseCategoryPath(row);
+
   return {
     id: row.id,
     name: row.name,
@@ -84,9 +145,14 @@ const transformFromView = (row) => {
     rating: row.rating,
     isAvailable: row.is_available,
 
+    // Backward-compatible price fields (entered / undiscounted price)
     price: parseFloat(row.min_price) || 0,
     originalPrice: parseFloat(row.max_price) || 0,
     currency: row.currency || 'USD',
+
+    // Rich pricing + tax (Saleor-config-driven, no hardcoding)
+    pricing,
+    tax,
 
     thumbnail: { url: thumbnailUrl, alt: firstImage?.alt || row.name },
     media,
@@ -94,11 +160,7 @@ const transformFromView = (row) => {
     variants,
     sku,
 
-    category: row.category_id ? {
-      id: row.category_id,
-      name: row.category_name,
-      slug: row.category_slug,
-    } : null,
+    category,
   };
 };
 

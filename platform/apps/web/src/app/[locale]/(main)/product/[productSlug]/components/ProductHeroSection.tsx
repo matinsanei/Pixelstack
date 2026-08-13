@@ -164,6 +164,32 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
             </div>
           </div>
 
+          {/* Tax breakdown — driven entirely by Saleor's tax configuration */}
+          {productInfoForDisplay.tax?.chargeTaxes &&
+            productInfoForDisplay.tax.rate != null &&
+            productInfoForDisplay.tax.rate > 0 && (
+              <div className="space-y-1.5 text-xs rounded-lg bg-gray-50/80 dark:bg-[#141419]/60 border border-gray-100 dark:border-white/5 px-3 py-2.5">
+                <div className="flex items-center justify-between text-gray-500 dark:text-[#9CA3AF]">
+                  <span>
+                    {t("tax")} ({productInfoForDisplay.tax.rate}%)
+                  </span>
+                  <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                    {(
+                      productInfoForDisplay.grossPrice -
+                      productInfoForDisplay.netPrice
+                    ).toLocaleString()}{" "}
+                    USD
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-gray-500 dark:text-[#9CA3AF]">
+                  <span>{t("totalWithTax")}</span>
+                  <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                    {productInfoForDisplay.grossPrice.toLocaleString()} USD
+                  </span>
+                </div>
+              </div>
+            )}
+
           {/* Stock badge */}
           <div
             className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border ${stockStatus.bg} ${stockStatus.color}`}

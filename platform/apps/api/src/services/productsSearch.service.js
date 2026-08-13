@@ -3,6 +3,7 @@ import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
+import parseCategoryPath from '../utils/category-path.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -36,14 +37,29 @@ export async function searchProducts(params) {
     );
   }
 
-  // Category filter — supports single slug or array of slugs
+  // Category filter — subtree-aware. Selecting a category matches every product
+  // whose category is that category OR any of its descendants (via treebeard
+  // lft/rght). This makes parent categories include subcategory products.
   const catSlugs = categories || (categorySlug ? [categorySlug] : null);
   if (catSlugs && catSlugs.length > 0) {
-    if (catSlugs.length === 1) {
-      conditions.push(sql`category_slug = ${catSlugs[0]}`);
-    } else {
-      conditions.push(sql`category_slug = ANY(${catSlugs})`);
-    }
+    const subtreeConds = catSlugs.map(slug => sql`
+      EXISTS (
+        SELECT 1 FROM public.product_category sel
+        WHERE sel.slug = ${slug}
+          AND EXISTS (
+            SELECT 1 FROM public.product_category pc
+            WHERE pc.id = products_search_view.category_id
+              AND pc.tree_id = sel.tree_id
+              AND pc.lft >= sel.lft
+              AND pc.rght <= sel.rght
+          )
+      )
+    `);
+    conditions.push(
+      subtreeConds.length === 1
+        ? subtreeConds[0]
+        : sql`(${sql.join(subtreeConds, sql` OR `)})`
+    );
   }
 
   // Price filter
@@ -99,7 +115,7 @@ export async function searchProducts(params) {
       total_stock, is_available,
       min_price, max_price, currency,
       thumbnail_url, thumbnail_alt,
-      created_at, category_name, category_slug
+      created_at, category_id, category_name, category_slug, category_path
     FROM products_search_view
     ${whereClause}
     ${orderClause}
@@ -129,6 +145,7 @@ export async function searchProducts(params) {
       },
       stock: row.total_stock,
       isAvailable: row.is_available,
+      category: parseCategoryPath(row),
       cursor: `${new Date(row.created_at).toISOString()}_${row.id}`,
     };
   });

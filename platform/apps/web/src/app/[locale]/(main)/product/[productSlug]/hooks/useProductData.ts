@@ -27,6 +27,18 @@ export interface ProductInfoForDisplay {
   price: number;
   originalPrice: number;
   stock: number;
+  /** Net (excl. tax) price — from API pricing, derived from Saleor tax config */
+  netPrice: number;
+  /** Gross (incl. tax) price — from API pricing, derived from Saleor tax config */
+  grossPrice: number;
+  /** Tax info from Saleor's configuration (rate, flags) — never hardcoded */
+  tax?: {
+    rate?: number | null;
+    taxClass?: string | null;
+    chargeTaxes?: boolean;
+    displayGrossPrices?: boolean;
+    pricesEnteredWithTax?: boolean;
+  } | null;
 }
 
 export function useProductData(product: Product | null, productSlug: string) {
@@ -125,6 +137,9 @@ export function useProductData(product: Product | null, productSlug: string) {
       isAvailable: !!product.isAvailable,
       price: product.pricing?.priceRange?.start?.gross?.amount || 0,
       originalPrice: product.pricing?.priceRange?.stop?.gross?.amount || 0,
+      netPrice: product.pricing?.net?.amount ?? product.price ?? 0,
+      grossPrice: product.pricing?.gross?.amount ?? product.price ?? 0,
+      tax: product.tax || null,
       stock: baseStock,
     };
 
@@ -153,6 +168,9 @@ export function useProductData(product: Product | null, productSlug: string) {
     image: productInfoForDisplay?.images?.[0],
     category: productInfoForDisplay?.category || t('uncategorized'),
     categorySlug: productInfoForDisplay?.categorySlug || "unknown",
+    categoryPath:
+      product?.category?.path?.map((p) => ({ name: p.name, slug: p.slug })) ||
+      [],
   }), [product, productInfoForDisplay]);
 
   const discountPercent = useMemo(() => {
