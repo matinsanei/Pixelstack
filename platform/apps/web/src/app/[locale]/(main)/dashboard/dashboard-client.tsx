@@ -185,18 +185,18 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
       <Toaster position="top-right" />
 
       {/* ─── Mobile Header ─────────────────────────────────────────────────── */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800">
         <div className="flex items-center justify-between h-16 px-4">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            className="p-2 text-gray-600 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-lg transition-colors"
           >
             <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-6 h-6" />
           </button>
           <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{t("myDashboard")}</h1>
           <div className="flex items-center">
             {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
-              <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+              <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-100 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700">
                 <img
                   src={dashboardData.profile.avatarUrl}
                   alt={dashboardData.profile.firstName || "User"}
@@ -204,8 +204,8 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                 />
               </div>
             ) : dashboardData.profile?.firstName ? (
-              <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center border border-gray-200 dark:border-gray-700">
-                <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+              <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-neutral-800 flex items-center justify-center border border-gray-200 dark:border-neutral-700">
+                <span className="text-xs font-semibold text-gray-600 dark:text-neutral-300">
                   {dashboardData.profile.firstName.charAt(0)}
                 </span>
               </div>
@@ -228,7 +228,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           <aside
             className={`
               ${isMobile
-                ? `fixed top-0 right-0 z-[111] w-[280px] sm:w-80 h-full overflow-y-auto bg-white dark:bg-gray-900 shadow-2xl transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
+                ? `fixed top-0 right-0 z-[111] w-[280px] sm:w-80 h-full overflow-y-auto bg-white dark:bg-neutral-900 shadow-2xl transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
                 }`
                 : "hidden lg:block w-72 sticky top-24 h-fit bg-transparent"
               }
@@ -242,7 +242,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             {isMobile && (
               <button
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="absolute top-5 right-5 p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                className="absolute top-5 right-5 p-2 text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-lg transition-colors"
                 dir="ltr"
               >
                 <Icon name="X" className="w-5 h-5" />
@@ -251,7 +251,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
 
             {/* ─── User Profile Circle ───────────────────────────────────── */}
             <div className="mb-8 mt-4 lg:mt-0 flex flex-col items-center">
-              <div className="w-20 h-20 mb-4 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden border border-gray-200 dark:border-gray-700">
+              <div className="w-20 h-20 mb-4 rounded-full bg-gray-100 dark:bg-neutral-800 flex items-center justify-center overflow-hidden border border-gray-200 dark:border-neutral-700">
                 {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
                   <img
                     src={dashboardData.profile.avatarUrl}
@@ -268,7 +268,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
               </h2>
               <button
                 onClick={() => handleTabChange("overview")}
-                className="mt-3 px-6 py-2 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-medium rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                className="mt-3 px-6 py-2 bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-neutral-200 text-sm font-medium rounded-full hover:bg-gray-200 dark:hover:bg-neutral-700 transition-colors"
               >
                 Profile & Settings
               </button>
@@ -284,15 +284,15 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                       className={`
                         w-full flex items-center gap-4 py-3 px-4 rounded-xl transition-colors font-medium
                         ${activeTab === tab.id
-                          ? "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white"
-                          : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-900 dark:hover:text-white"
+                          ? "bg-gray-100 dark:bg-neutral-800/80 text-gray-900 dark:text-white"
+                          : "text-gray-600 dark:text-neutral-400 hover:bg-gray-50 dark:hover:bg-neutral-800/50 hover:text-gray-900 dark:hover:text-white"
                         }
                       `}
                       onClick={() => handleTabChange(tab.id)}
                     >
                       <Icon
                         name={tab.icon as any}
-                        className={`w-5 h-5 flex-shrink-0 ${activeTab === tab.id ? "text-gray-900 dark:text-white" : "text-gray-500 dark:text-gray-400"}`}
+                        className={`w-5 h-5 flex-shrink-0 ${activeTab === tab.id ? "text-gray-900 dark:text-white" : "text-gray-500 dark:text-neutral-400"}`}
                       />
                       <span className="text-sm">{t(tab.labelKey)}</span>
                     </button>
@@ -305,7 +305,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             <div className="mt-8 pt-4">
               <button
                 onClick={handleLogout}
-                className="w-full flex justify-center py-3 px-4 rounded-xl text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors font-medium text-sm"
+                className="w-full flex justify-center py-3 px-4 rounded-xl text-gray-700 dark:text-neutral-300 bg-gray-100 dark:bg-neutral-800 hover:bg-gray-200 dark:hover:bg-neutral-700 transition-colors font-medium text-sm"
               >
                 {t("common.logout")}
               </button>
