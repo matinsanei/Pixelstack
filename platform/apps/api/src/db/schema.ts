@@ -306,6 +306,7 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "paid",
   "partially_paid",
   "refunded",
+  "paid_but_saleor_failed",
 ]);
 
 export const orders = pgTable(
@@ -318,6 +319,7 @@ export const orders = pgTable(
     orderNumber: varchar("order_number", { length: 50 }).notNull().unique(),
     clientReferenceId: varchar("client_reference_id", { length: 100 }).unique(),
     saleorOrderId: varchar("saleor_order_id", { length: 255 }),
+    saleorCheckoutId: varchar("saleor_checkout_id", { length: 255 }),
     status: orderStatusEnum("status").default("pending"),
     paymentStatus: paymentStatusEnum("payment_status").default("unpaid"),
     shippingAddressId: uuid("shipping_address_id").references(
@@ -594,6 +596,7 @@ export const paymentTransactionStatusEnum = pgEnum("payment_tx_status", [
   "success",
   "failed",
   "refunded",
+  "paid_but_saleor_failed",
 ]);
 
 export const paymentTransactions = pgTable(
