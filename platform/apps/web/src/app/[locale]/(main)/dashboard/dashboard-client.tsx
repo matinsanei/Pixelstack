@@ -185,16 +185,32 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
       <Toaster position="top-right" />
 
       {/* ─── Mobile Header ─────────────────────────────────────────────────── */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#101015]/95 border-b border-gray-200 dark:border-gray-800">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-gradient-to-r from-[#101015] to-[#090910]/95 border-b border-gray-800/50">
         <div className="flex items-center justify-between h-16 px-4">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 bg-gray-100 dark:bg-gray-800 rounded-xl active:scale-95 transition-transform"
+            className="p-2.5 bg-gray-800/50 rounded-xl active:scale-95 transition-all duration-200 hover:bg-purple-900/30 border border-gray-700/50"
           >
-            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-gray-700 dark:text-gray-300" />
+            <Icon name={isMobileMenuOpen ? "X" : "Menu"} className="w-5 h-5 text-white" />
           </button>
-          <h1 className="text-lg font-semibold text-gray-800 dark:text-gray-200">{t("myDashboard")}</h1>
-          <div className="w-9" />
+          <h1 className="text-lg font-bold text-white">{t("myDashboard")}</h1>
+          <div className="flex items-center">
+            {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 border-2 border-gray-800 overflow-hidden">
+                <img 
+                  src={dashboardData.profile.avatarUrl} 
+                  alt={dashboardData.profile.firstName || "User"}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            ) : dashboardData.profile?.firstName ? (
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 flex items-center justify-center border-2 border-gray-800">
+                <span className="text-xs font-bold text-white">
+                  {dashboardData.profile.firstName.charAt(0)}
+                </span>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -212,12 +228,12 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           <aside
             className={`
               ${isMobile
-                ? `fixed top-0 right-0 z-[111] w-72 h-full overflow-y-auto border-l border-gray-200 dark:border-gray-800 shadow-2xl transition-transform duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform bg-white dark:bg-[#101015] ${
+                ? `fixed top-0 right-0 z-[111] w-80 h-full overflow-y-auto shadow-2xl transition-transform duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform bg-gradient-to-b from-[#101015] to-[#090910] ${
                     isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
                   }`
-                : "hidden lg:block w-72 sticky top-24 h-fit"
+                : "hidden lg:block w-80 sticky top-24 h-fit"
               }
-              rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-purple-500/10 border border-gray-200 dark:border-gray-800 p-5
+              rounded-l-3xl border-r border-gray-800/50 p-6
             `}
             style={{
               pointerEvents: !isMobile || isMobileMenuOpen ? "auto" : "none",
@@ -227,49 +243,104 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             {isMobile && (
               <button
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="absolute top-4 left-4 p-2 text-gray-400 dark:text-gray-500 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                className="absolute top-6 left-6 p-2.5 text-white rounded-xl hover:bg-purple-900/30 transition-all duration-200 border border-gray-700/50"
               >
                 <Icon name="X" className="w-5 h-5" />
               </button>
             )}
 
-            <ul className="space-y-1 mt-12 lg:mt-0">
+            {/* ─── User Profile Circle ───────────────────────────────────── */}
+            <div className="mb-8 mt-12 lg:mt-0 flex flex-col items-center">
+              <div className="relative mb-4">
+                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-purple-600 to-blue-500 flex items-center justify-center border-4 border-gray-800/50">
+                  {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
+                    <img 
+                      src={dashboardData.profile.avatarUrl} 
+                      alt={dashboardData.profile.firstName || "User"}
+                      className="w-full h-full rounded-full object-cover"
+                    />
+                  ) : (
+                    <Icon name="User" className="w-10 h-10 text-white" />
+                  )}
+                </div>
+                <div className="absolute -bottom-2 -right-2 w-10 h-10 rounded-full bg-green-500 border-4 border-gray-900 flex items-center justify-center">
+                  <Icon name="Check" className="w-5 h-5 text-white" />
+                </div>
+              </div>
+              
+              <h2 className="text-xl font-bold text-white text-center mb-1">
+                {dashboardData.profile?.firstName ? dashboardData.profile.firstName : t("user")}
+              </h2>
+              <p className="text-gray-400 text-sm text-center">
+                {dashboardData.profile?.email || "user@example.com"}
+              </p>
+            </div>
+
+            {/* ─── Navigation Tabs ───────────────────────────────────────── */}
+            <ul className="space-y-2">
               {tabs.map((tab) => (
                 <li key={tab.id}>
                   <button
                     className={`
-                      w-full flex items-center gap-3 py-2.5 px-3.5 rounded-xl transition-colors duration-150 font-medium group
+                      w-full flex items-center gap-4 py-3.5 px-4 rounded-2xl transition-all duration-200 font-semibold group
                       ${activeTab === tab.id
-                        ? "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white"
-                        : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-900 dark:hover:text-white"
+                        ? "bg-gradient-to-r from-purple-600/20 to-blue-600/20 text-white border border-purple-500/30 shadow-lg shadow-purple-500/10"
+                        : "text-gray-300 hover:bg-gray-800/50 hover:text-white hover:translate-x-1"
                       }
                     `}
                     onClick={() => handleTabChange(tab.id)}
                   >
-                    <Icon
-                      name={tab.icon as any}
-                      className={`
-                        w-[18px] h-[18px] flex-shrink-0
-                        ${activeTab === tab.id
-                          ? "text-gray-900 dark:text-white"
-                          : "text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300"
-                        }
-                      `}
-                    />
-                    <span className="flex-1 text-sm truncate">{t(tab.labelKey)}</span>
+                    <div className={`
+                      w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0
+                      ${activeTab === tab.id
+                        ? "bg-gradient-to-br from-purple-600 to-blue-500"
+                        : "bg-gray-800/70 group-hover:bg-purple-900/30"
+                      }
+                    `}>
+                      <Icon
+                        name={tab.icon as any}
+                        className={`
+                          w-5 h-5
+                          ${activeTab === tab.id
+                            ? "text-white"
+                            : "text-gray-400 group-hover:text-purple-300"
+                          }
+                        `}
+                      />
+                    </div>
+                    <div className="flex-1 text-left">
+                      <span className="text-base font-semibold">{t(tab.labelKey)}</span>
+                    </div>
+                    {activeTab === tab.id && (
+                      <div className="w-2 h-2 rounded-full bg-gradient-to-r from-purple-500 to-blue-400 animate-pulse" />
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
 
-            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+            {/* ─── Logout Button ─────────────────────────────────────────── */}
+            <div className="mt-8 pt-6 border-t border-gray-800/50">
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center gap-3 py-2.5 px-3.5 rounded-xl text-gray-500 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-700 dark:hover:text-gray-300 transition-colors font-medium"
+                className="w-full flex items-center justify-center gap-3 py-4 px-4 rounded-2xl text-white bg-gradient-to-r from-red-600/20 to-red-500/20 border border-red-500/30 hover:from-red-600/30 hover:to-red-500/30 hover:border-red-400/50 transition-all duration-200 font-semibold group"
               >
-                <Icon name="LogOut" className="w-[18px] h-[18px] flex-shrink-0" />
-                <span className="text-sm">{t("common.logout")}</span>
+                <div className="w-10 h-10 rounded-xl bg-red-900/40 flex items-center justify-center group-hover:bg-red-800/50">
+                  <Icon name="LogOut" className="w-5 h-5 text-red-300" />
+                </div>
+                <span className="text-base">{t("common.logout")}</span>
               </button>
+            </div>
+
+            {/* ─── Enterprise Badge ─────────────────────────────────────── */}
+            <div className="mt-6 pt-4 border-t border-gray-800/50">
+              <div className="flex items-center gap-3 text-gray-400 text-sm">
+                <Icon name="Shield" className="w-4 h-4 text-green-400" />
+                <span className="font-medium">Enterprise Edition</span>
+                <div className="ml-auto px-2 py-1 bg-gradient-to-r from-purple-700/30 to-blue-700/30 rounded-lg text-xs font-bold text-white">
+                  v3.2
+                </div>
+              </div>
             </div>
           </aside>
 

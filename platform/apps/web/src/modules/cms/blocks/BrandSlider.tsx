@@ -94,7 +94,7 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
     <section className="w-full py-6 sm:py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 dark:text-gray-100 text-center mb-8">{title}</h2>
-        <div className="embla" ref={emblaRef}>
+        <div className="embla overflow-hidden" ref={emblaRef}>
           <div className="embla__container flex gap-2 sm:gap-3" style={{ transform: 'translateZ(0)' }}>
             {brands.map((brand) => (
               <BrandItem key={brand.id} brand={brand} upgradeTrigger={upgradeMap[brand.id]} />
