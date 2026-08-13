@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
+import MobileCategoryIconGrid from "./MobileCategoryIconGrid";
 import { STRAPI_API_URL } from "@/config/domains";
 
 interface BentoItem {
@@ -29,7 +30,10 @@ export default function BentoCategoryGrid({ items }: { items: BentoItem[] }) {
 
   return (
     <section className="max-w-6xl mx-auto px-4 py-6 sm:py-8 lg:py-10">
-      <div className="grid grid-cols-2 auto-rows-[150px] sm:auto-rows-[180px] lg:auto-rows-[210px] gap-3 sm:gap-4">
+      {/* Mobile (below md): icon grid. Desktop (md+): bento grid. */}
+      <MobileCategoryIconGrid items={items} />
+
+      <div className="hidden md:grid grid-cols-2 auto-rows-[150px] sm:auto-rows-[180px] lg:auto-rows-[210px] gap-3 sm:gap-4">
         <BentoCard
           item={first}
           className="row-span-2 col-span-1"

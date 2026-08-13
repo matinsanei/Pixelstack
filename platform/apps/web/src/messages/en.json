@@ -98,7 +98,14 @@
     "trendingCollections": "Discover trending collections curated just for you.",
     "viewAllCategories": "View All Categories",
     "category": "Category",
-    "featuredCollection": "Featured Collection"
+    "featuredCollection": "Featured Collection",
+    "browseCategories": "Browse Categories",
+    "browseCategoriesSubtitle": "Explore our wide range of products and accessories",
+    "statCategories": "Categories",
+    "statProducts": "Products",
+    "statBrands": "Brands",
+    "statSupport": "Support",
+    "searchCategories": "Search categories..."
   },
   "nav": {
     "home": "Home",

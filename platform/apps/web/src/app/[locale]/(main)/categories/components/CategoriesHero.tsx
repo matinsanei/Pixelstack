@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 
 interface HeroProps {
@@ -13,20 +14,21 @@ interface HeroProps {
 
 export default function CategoriesHero({
   backgroundImage,
-  title = "Browse Categories",
-  subtitle = "Explore our wide range of products and accessories",
+  title,
+  subtitle,
   itemCount,
 }: HeroProps) {
+  const t = useTranslations("common");
   const [searchQuery, setSearchQuery] = useState("");
 
   const stats = useMemo(
     () => [
-      { value: itemCount, label: "Categories" },
-      { value: "450+", label: "Products" },
-      { value: "50+", label: "Brands" },
-      { value: "24/7", label: "Support" },
+      { value: itemCount, label: t("statCategories") },
+      { value: "450+", label: t("statProducts") },
+      { value: "50+", label: t("statBrands") },
+      { value: "24/7", label: t("statSupport") },
     ],
-    [itemCount]
+    [itemCount, t]
   );
 
   return (
@@ -52,11 +54,15 @@ export default function CategoriesHero({
           <div className="max-w-6xl mx-auto px-4 w-full">
             <div className="max-w-2xl">
               <h1 className="text-2xl sm:text-3xl lg:text-5xl font-bold text-white drop-shadow-lg mb-1.5 sm:mb-2">
-                {title}
+                {title ?? t("browseCategories")}
               </h1>
-              {subtitle && (
+              {subtitle ? (
                 <p className="text-white/70 text-xs sm:text-sm lg:text-base mb-4 sm:mb-5">
                   {subtitle}
+                </p>
+              ) : (
+                <p className="text-white/70 text-xs sm:text-sm lg:text-base mb-4 sm:mb-5">
+                  {t("browseCategoriesSubtitle")}
                 </p>
               )}
 
@@ -66,7 +72,7 @@ export default function CategoriesHero({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search categories..."
+                  placeholder={t("searchCategories")}
                   className="w-full h-11 sm:h-12 ps-11 pe-4 bg-white/15 backdrop-blur-md border border-white/25 rounded-xl text-white placeholder:text-white/50 focus:outline-none focus:border-white/50 focus:bg-white/20 transition-all duration-200 text-sm sm:text-base"
                 />
                 <Icon

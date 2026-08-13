@@ -98,7 +98,14 @@
     "trendingCollections": "مجموعه‌های محبوب را کشف کنید که مخصوص شما گردآوری شده‌اند.",
     "viewAllCategories": "مشاهده همه دسته‌بندی‌ها",
     "category": "دسته‌بندی",
-    "featuredCollection": "مجموعه ویژه"
+    "featuredCollection": "مجموعه ویژه",
+    "browseCategories": "مرور دسته‌بندی‌ها",
+    "browseCategoriesSubtitle": "گستره وسیعی از محصولات و لوازم جانبی را مرور کنید",
+    "statCategories": "دسته‌بندی‌ها",
+    "statProducts": "محصولات",
+    "statBrands": "برندها",
+    "statSupport": "پشتیبانی",
+    "searchCategories": "جستجو در دسته‌بندی‌ها..."
   },
   "nav": {
     "home": "خانه",
