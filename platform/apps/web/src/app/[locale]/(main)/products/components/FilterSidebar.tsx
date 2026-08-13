@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useTranslations } from 'next-intl';
 import FilterSection from "./FilterSection";
+import CategoryTree from "./CategoryTree";
 import Icon from "@/shared/ui/AppIcon";
 import Slider from "rc-slider";
 import api from "@/services/api";
@@ -134,12 +135,10 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
           )}
         </FilterSection>
 
-        <FilterSection
+        <CategoryTree
           title={t('categories')}
           isLoading={isLoading}
-          icon="Folder"
           items={filterData.categories || []}
-          filterType="categories"
           activeFilters={filters.categories || []}
           onFilterToggle={handleFilterToggle}
         />

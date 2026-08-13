@@ -32,6 +32,15 @@ export interface FilterItem {
 
   /** Optional item count returned by aggregation queries */
   count?: number;
+
+  /** Numeric category id — used to build the nested category tree */
+  categoryId?: string;
+
+  /** Parent category id (null = root) — used to build the nested category tree */
+  parentId?: string | null;
+
+  /** Depth in the tree (0 = root) */
+  level?: number;
 }
 
 /**
