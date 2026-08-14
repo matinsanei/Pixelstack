@@ -1419,5 +1419,24 @@
     "contactLine": "Still need assistance?",
     "contactLink": "Contact our support team",
     "sectionHeading": "We're Here to Help"
+  },
+  "payment": {
+    "failedTitle": "Payment Failed",
+    "receivedTitle": "Payment Received",
+    "errorMissingTxId": "Transaction reference is missing. Please try again.",
+    "errorVerification": "Payment verification failed. Please try again.",
+    "errorCancelled": "You cancelled the payment.",
+    "errorInsufficientFunds": "Insufficient funds. Please try another payment method.",
+    "errorNetwork": "Network error. Please check your connection and try again.",
+    "unknownError": "Your payment could not be processed. Please try again.",
+    "paidButSaleorFailed": "Your payment was successful, but the order could not be finalized. The amount has been credited to your wallet.",
+    "paidButFailedBanner": "Your payment was successful. The amount has been credited to your wallet because the order could not be finalized. Please place the order again.",
+    "failedBanner": "No money has been charged from your account. You can safely try again.",
+    "errorDetails": "Error Details",
+    "reference": "Reference",
+    "errorCode": "Error Code",
+    "time": "Time",
+    "tryAgain": "Try Again",
+    "backToCart": "Back to Cart"
   }
 }
