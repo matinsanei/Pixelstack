@@ -84,8 +84,11 @@ export const paymentService = {
     }
 
     const order = orderResult.rows[0]!;
-    const amount = Number(order.total_amount);
-    const effectiveCurrency = currency || String(order.currency || 'IRR');
+    // Round to the integer the gateway actually transacts (ZarinPal deals in
+    // whole Rials) so the ledger, the gateway request/verify and Saleor's
+    // amountCharged all agree — no fractional drift.
+    const amount = Math.round(Number(order.total_amount));
+    const effectiveCurrency = currency || (order.currency ? String(order.currency) : null);
 
     const txResult = await db.execute(sql`
       INSERT INTO payment_transactions (order_id, gateway_id, amount, currency, status)
@@ -102,7 +105,9 @@ export const paymentService = {
       {
         orderId,
         amount,
-        currency: effectiveCurrency,
+        // Empty string is resolved by the gateway adapter to its own default;
+        // the real currency always comes from Saleor via order.currency.
+        currency: effectiveCurrency || '',
         description: `Order ${order.order_number}`,
         callbackUrl,
         returnUrl,

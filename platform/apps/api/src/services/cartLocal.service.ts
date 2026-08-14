@@ -200,6 +200,33 @@ export async function clearCart(owner: CartOwner): Promise<void> {
   logger.info(`[CartLocal] Cleared cart for ${owner.type} ${owner.id}`);
 }
 
+/**
+ * Remove only the given variant ids from the user's cart. Used after a
+ * successful online payment so the paid lines don't linger (and can't be
+ * re-ordered), while anything the user added in another tab during payment
+ * stays for the next purchase.
+ */
+export async function removeCartVariantIds(
+  owner: CartOwner,
+  variantIds: string[],
+): Promise<void> {
+  if (!variantIds || variantIds.length === 0) return;
+  const cart = await getOrCreateCart(owner, true);
+  const items = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
+  const set = new Set(variantIds.map((v) => String(v)));
+  const filtered = items.filter((it) => !set.has(String(it.variantId)));
+
+  if (filtered.length !== items.length) {
+    await db
+      .update(carts)
+      .set({ items: filtered, updatedAt: new Date() })
+      .where(eq(carts.id, cart.id));
+    logger.info(
+      `[CartLocal] Removed ${items.length - filtered.length} paid line(s) from cart ${owner.type}:${owner.id}`,
+    );
+  }
+}
+
 export async function getCartItems(
   owner: CartOwner,
 ): Promise<SchemaCartItem[]> {

@@ -554,9 +554,10 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   }
                 `, { id: saleorResult.checkoutId });
 
-                // Report the amount actually charged at the gateway (net + tax +
-                // shipping) so Saleor's transaction record matches payment.
-                const saleorTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
+                // Report the amount actually charged at the gateway (integer
+                // Rials) so Saleor's transaction record matches payment.
+                const rawTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
+                const saleorTotal = Math.round(rawTotal);
                 const saleorCurrency =
                   checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
                 logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
@@ -635,6 +636,29 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                         WHERE id = ${order.id}::uuid
                       `);
                       logger.info(`[PaymentCallback] Saleor order #${saleorOrder.number} created for order ${order.id} (attempt ${attempt + 1})`);
+                      // Remove the just-paid lines from the local cart so they can't be
+                      // re-ordered (multi-tab safety). Items added in another tab during
+                      // payment are kept. Authenticated users only — guest carts are
+                      // cookie-scoped and ephemeral.
+                      if (order.user_id) {
+                        try {
+                          const paidResult = await db.execute(sql`
+                            SELECT variant_id FROM order_items WHERE order_id = ${order.id}::uuid
+                          `);
+                          const paidVariantIds = (paidResult.rows as any[])
+                            .map((r) => String(r.variant_id))
+                            .filter(Boolean);
+                          if (paidVariantIds.length > 0) {
+                            const cartLocalService = await import('../services/cartLocal.service.js');
+                            await cartLocalService.removeCartVariantIds(
+                              { type: 'user', id: String(order.user_id) },
+                              paidVariantIds,
+                            );
+                          }
+                        } catch (cartErr: any) {
+                          logger.warn(`[PaymentCallback] Failed to clear paid items from cart: ${cartErr.message}`);
+                        }
+                      }
                       break;
                     }
                     const errs = completeResult.data?.checkoutComplete?.errors;
