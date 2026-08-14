@@ -85,21 +85,56 @@ const CustomStepper: React.FC<CustomStepperProps> = ({ currentStep }) => {
 interface ShippingAddressFormProps {
   onAddressUpdate: (address: AddressData) => void;
   loading: boolean;
+  accessToken?: string | null;
 }
 
-const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading }) => {
+const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading, accessToken }) => {
   const t = useTranslations('checkout');
+  const API_BASE_URL = typeof window === 'undefined'
+    ? (process.env.API_BASE_URL || 'http://custom-api:3000')
+    : (process.env.NEXT_PUBLIC_API_URL || '');
   const [address, setAddress] = useState<AddressData>({
     firstName: '',
     lastName: '',
     streetAddress1: '',
     city: '',
     postalCode: '',
-    country: 'US',
+    country: 'IR',
     phone: '',
   });
 
   const [errors, setErrors] = useState<Partial<AddressData>>({});
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [addressesLoading, setAddressesLoading] = useState(false);
+
+  // Load the user's saved addresses (from the dashboard) so they can pick one.
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+    setAddressesLoading(true);
+    fetch(`${API_BASE_URL}/api/addresses`, {
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    })
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((res) => { if (!cancelled) setSavedAddresses(res.data || []); })
+      .catch(() => { if (!cancelled) setSavedAddresses([]); })
+      .finally(() => { if (!cancelled) setAddressesLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken]);
+
+  const applySavedAddress = (a: any) => {
+    setAddress({
+      firstName: a.firstName || '',
+      lastName: a.lastName || '',
+      streetAddress1: a.addressLine1 || a.exactAddress || '',
+      city: a.city || '',
+      postalCode: a.postalCode || '',
+      country: 'IR',
+      phone: a.phone || '',
+    });
+    setErrors({});
+  };
 
   const validate = () => {
     const newErrors: Partial<AddressData> = {};
@@ -134,6 +169,41 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         <Icon name="MapPin" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
         {t('shippingAddress')}
       </h2>
+
+      {/* Saved addresses — pick one to auto-fill the form */}
+      {accessToken && savedAddresses.length > 0 && (
+        <div className="mb-6">
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+            <Icon name="Folder" className="text-purple-500" size={16} />
+            {t('savedAddresses')}
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {savedAddresses.map((a: any) => {
+              const title = a.label || a.fullName || [a.firstName, a.lastName].filter(Boolean).join(' ') || t('recentlyUsed');
+              const detail = [a.addressLine1, a.city].filter(Boolean).join(', ');
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => applySavedAddress(a)}
+                  className="text-left bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-500/40 hover:scale-[1.01] rounded-xl p-4 transition-all duration-200 group"
+                >
+                  <p className="text-sm font-semibold text-gray-900 dark:text-white truncate flex items-center gap-2">
+                    <Icon name="MapPin" className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                    {title}
+                  </p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 break-words">{detail}</p>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-4 text-center text-xs text-gray-400 dark:text-gray-500">— {t('orEnterNew')} —</div>
+        </div>
+      )}
+      {addressesLoading && (
+        <div className="text-xs text-gray-400 dark:text-gray-500 mb-4">{t('loadingSavedAddresses')}</div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
@@ -772,7 +842,7 @@ const CheckoutClient: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             {currentStep === 1 && (
-              <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} />
+              <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} />
             )}
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
               <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">

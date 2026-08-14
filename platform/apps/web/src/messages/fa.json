@@ -731,7 +731,11 @@
     "verificationFailed": "ارسال کد تأیید ناموفق بود.",
     "invalidVerificationCode": "کد تأیید نامعتبر است.",
     "phoneVerifyIntro": "برای تکمیل سفارش شما، تأیید شماره تلفن الزامی است. کد تأیید به {phone} ارسال خواهد شد.",
-    "tax": "مالیات (VAT)"
+    "tax": "مالیات (VAT)",
+    "savedAddresses": "آدرس‌های ذخیره‌شده",
+    "orEnterNew": "یا آدرس جدید وارد کنید",
+    "loadingSavedAddresses": "در حال بارگذاری آدرس‌های ذخیره‌شده…",
+    "recentlyUsed": "اخیرا استفاده شده"
   },
   "dashboard": {
     "title": "داشبورد",
@@ -826,16 +830,8 @@
       "title": "آدرس‌ها",
       "addNew": "افزودن آدرس جدید",
       "cancel": "لغو",
-      "titleLabel": "عنوان",
-      "titlePlaceholder": "خانه، محل کار، و غیره",
-      "streetLabel": "آدرس خیابان",
-      "streetPlaceholder": "خیابان اصلی 123",
-      "aptLabel": "آپارتمان، واحد و غیره",
-      "aptPlaceholder": "واحد 4B",
       "cityLabel": "شهر",
       "cityPlaceholder": "نیویورک",
-      "stateLabel": "ایالت",
-      "statePlaceholder": "NY",
       "zipLabel": "کد پستی",
       "zipPlaceholder": "10001",
       "failedCreate": "خطا در ایجاد آدرس",
@@ -846,7 +842,16 @@
       "default": "پیش‌فرض",
       "postalCode": "کد پستی:",
       "requiredFields": "لطفاً همه فیلدهای ضروری را پر کنید",
-      "loadError": "خطا در بارگذاری آدرس‌ها"
+      "loadError": "خطا در بارگذاری آدرس‌ها",
+      "firstNameLabel": "نام",
+      "firstNamePlaceholder": "علی",
+      "lastNameLabel": "نام خانوادگی",
+      "lastNamePlaceholder": "رضایی",
+      "phoneLabel": "شماره تلفن",
+      "phonePlaceholder": "۰۹۱۲ ۳۴۵ ۶۷۸۹",
+      "exactAddressLabel": "آدرس دقیق",
+      "exactAddressPlaceholder": "پلاک ۱۲، خیابان وصال، ...",
+      "recentlyUsed": "اخیرا استفاده شده"
     },
     "orders": {
       "title": "سفارشات",

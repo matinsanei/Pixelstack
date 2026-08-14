@@ -191,6 +191,8 @@ export const addresses = pgTable(
     isDefault: boolean("is_default").default(false),
     label: varchar("label", { length: 100 }),
     fullName: varchar("full_name", { length: 200 }),
+    firstName: varchar("first_name", { length: 100 }),
+    lastName: varchar("last_name", { length: 100 }),
     phone: varchar("phone", { length: 20 }),
     country: varchar("country", { length: 100 }),
     province: varchar("province", { length: 100 }),

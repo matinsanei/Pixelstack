@@ -731,7 +731,11 @@
     "verificationFailed": "Failed to send verification code.",
     "invalidVerificationCode": "The verification code is invalid.",
     "phoneVerifyIntro": "To complete your order, your phone number must be verified. A verification code will be sent to {phone}.",
-    "tax": "Tax (VAT)"
+    "tax": "Tax (VAT)",
+    "savedAddresses": "Saved addresses",
+    "orEnterNew": "or enter a new address",
+    "loadingSavedAddresses": "Loading your saved addresses…",
+    "recentlyUsed": "Recently used"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -826,16 +830,8 @@
       "title": "Addresses",
       "addNew": "Add New Address",
       "cancel": "Cancel",
-      "titleLabel": "Title",
-      "titlePlaceholder": "Home, Work, etc.",
-      "streetLabel": "Street Address",
-      "streetPlaceholder": "Main St 123",
-      "aptLabel": "Apartment, suite, etc",
-      "aptPlaceholder": "Apt 4B",
       "cityLabel": "City",
       "cityPlaceholder": "New York",
-      "stateLabel": "State",
-      "statePlaceholder": "NY",
       "zipLabel": "ZIP Code",
       "zipPlaceholder": "10001",
       "failedCreate": "Failed to create address",
@@ -846,7 +842,16 @@
       "default": "Default",
       "postalCode": "Postal Code:",
       "requiredFields": "Please fill in all required fields",
-      "loadError": "Failed to load addresses"
+      "loadError": "Failed to load addresses",
+      "firstNameLabel": "First name",
+      "firstNamePlaceholder": "Ali",
+      "lastNameLabel": "Last name",
+      "lastNamePlaceholder": "Rezaei",
+      "phoneLabel": "Phone number",
+      "phonePlaceholder": "0912 345 6789",
+      "exactAddressLabel": "Exact address",
+      "exactAddressPlaceholder": "No. 12, Vesal St., ...",
+      "recentlyUsed": "Recently used"
     },
     "orders": {
       "title": "Orders",

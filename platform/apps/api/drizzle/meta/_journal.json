@@ -57,6 +57,13 @@
       "when": 1786660713196,
       "tag": "0007_dusty_martin_li",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1786697796008,
+      "tag": "0008_equal_meltdown",
+      "breakpoints": true
     }
   ]
 }

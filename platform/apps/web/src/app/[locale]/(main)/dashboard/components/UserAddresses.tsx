@@ -7,15 +7,39 @@ import { useTranslations } from "next-intl";
 
 interface Address {
   id: string;
+  /** Display title — full name if set, otherwise "recently used" fallback */
   title: string;
-  fullAddress: string;
-  postalCode: string;
+  fullName?: string;
+  firstName?: string;
+  lastName?: string;
+  addressLine1?: string;
+  city?: string;
+  phone?: string;
+  postalCode?: string;
   isDefault: boolean;
 }
 
 const API_BASE_URL = typeof window === 'undefined'
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')
   : (process.env.NEXT_PUBLIC_API_URL || '');
+
+interface NewAddress {
+  firstName: string;
+  lastName: string;
+  city: string;
+  phone: string;
+  exactAddress: string;
+  postalCode: string;
+}
+
+const EMPTY_FORM: NewAddress = {
+  firstName: '',
+  lastName: '',
+  city: '',
+  phone: '',
+  exactAddress: '',
+  postalCode: '',
+};
 
 const UserAddresses: React.FC = () => {
   const t = useTranslations("dashboard.addresses");
@@ -25,14 +49,7 @@ const UserAddresses: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [newAddress, setNewAddress] = useState({
-    title: '',
-    streetAddress1: '',
-    streetAddress2: '',
-    city: '',
-    countryArea: '',
-    postalCode: '',
-  });
+  const [newAddress, setNewAddress] = useState<NewAddress>(EMPTY_FORM);
 
   const fetchAddresses = async () => {
     if (!accessToken) {
@@ -54,23 +71,19 @@ const UserAddresses: React.FC = () => {
 
       const responseData = await response.json();
 
-      // ✅ اصلاح: استفاده از data.data به جای data.addresses
+      // Map backend fields → display shape. The title falls back to
+      // "(Recently used)" when the user didn't set a name.
       const transformedAddresses: Address[] = (responseData.data || []).map((addr: Record<string, unknown>) => ({
-        id: (addr.id || addr.addressId || '') as string,
-        // ✅ اصلاح: استفاده از addr.label به جای addr.title
-        title: (addr.label || addr.type || 'Address') as string,
-        // ✅ اصلاح: استفاده از فیلدهای صحیح API
-        fullAddress: [
-          addr.addressLine1,
-          addr.addressLine2,
-          addr.city,
-          addr.province,
-          addr.country
-        ]
-          .filter(Boolean) // حذف مقادیر null و undefined
-          .join(', '),
-        postalCode: (addr.postalCode || addr.zipCode || 'N/A') as string,
-        isDefault: !!(addr.isDefault || addr.isDefaultShippingAddress),
+        id: (addr.id || '') as string,
+        fullName: (addr.fullName || '') as string,
+        firstName: (addr.firstName || '') as string,
+        lastName: (addr.lastName || '') as string,
+        addressLine1: (addr.addressLine1 || '') as string,
+        city: (addr.city || '') as string,
+        phone: (addr.phone || '') as string,
+        postalCode: (addr.postalCode || '') as string,
+        title: (addr.label || addr.fullName || '') as string,
+        isDefault: !!(addr.isDefault),
       }));
 
       setAddresses(transformedAddresses);
@@ -83,7 +96,13 @@ const UserAddresses: React.FC = () => {
   };
 
   const handleCreateAddress = async () => {
-    if (!newAddress.title.trim() || !newAddress.streetAddress1.trim() || !newAddress.city.trim() || !newAddress.postalCode.trim()) {
+    if (
+      !newAddress.firstName.trim() ||
+      !newAddress.lastName.trim() ||
+      !newAddress.city.trim() ||
+      !newAddress.exactAddress.trim() ||
+      !newAddress.postalCode.trim()
+    ) {
       setError(t('requiredFields'));
       return;
     }
@@ -98,7 +117,15 @@ const UserAddresses: React.FC = () => {
           'Authorization': `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(newAddress),
+        body: JSON.stringify({
+          firstName: newAddress.firstName,
+          lastName: newAddress.lastName,
+          city: newAddress.city,
+          phone: newAddress.phone,
+          exactAddress: newAddress.exactAddress,
+          postalCode: newAddress.postalCode,
+          country: 'IR',
+        }),
       });
 
       if (!response.ok) {
@@ -106,14 +133,7 @@ const UserAddresses: React.FC = () => {
         throw new Error(errorData.message || 'Failed to create address');
       }
 
-      setNewAddress({
-        title: '',
-        streetAddress1: '',
-        streetAddress2: '',
-        city: '',
-        countryArea: '',
-        postalCode: '',
-      });
+      setNewAddress(EMPTY_FORM);
       setShowCreateModal(false);
       await fetchAddresses();
     } catch (err) {
@@ -126,6 +146,7 @@ const UserAddresses: React.FC = () => {
 
   useEffect(() => {
     fetchAddresses();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
   // اسکلتون لودینگ
@@ -187,59 +208,35 @@ const UserAddresses: React.FC = () => {
           )}
 
           <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                {t('titleLabel')} <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={newAddress.title}
-                onChange={(e) => setNewAddress({ ...newAddress, title: e.target.value })}
-                placeholder={t('titlePlaceholder')}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                {t('streetLabel')} <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={newAddress.streetAddress1}
-                onChange={(e) => setNewAddress({ ...newAddress, streetAddress1: e.target.value })}
-                placeholder={t('streetPlaceholder')}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                {t('aptLabel')}
-              </label>
-              <input
-                type="text"
-                value={newAddress.streetAddress2}
-                onChange={(e) => setNewAddress({ ...newAddress, streetAddress2: e.target.value })}
-                placeholder={t('aptPlaceholder')}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
-              />
-            </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  {t('stateLabel')}
+                  {t('firstNameLabel')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
-                  value={newAddress.countryArea}
-                  onChange={(e) => setNewAddress({ ...newAddress, countryArea: e.target.value })}
-                  placeholder={t('statePlaceholder')}
+                  value={newAddress.firstName}
+                  onChange={(e) => setNewAddress({ ...newAddress, firstName: e.target.value })}
+                  placeholder={t('firstNamePlaceholder')}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
                 />
               </div>
 
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  {t('lastNameLabel')} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newAddress.lastName}
+                  onChange={(e) => setNewAddress({ ...newAddress, lastName: e.target.value })}
+                  placeholder={t('lastNamePlaceholder')}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                   {t('cityLabel')} <span className="text-red-500">*</span>
@@ -252,6 +249,32 @@ const UserAddresses: React.FC = () => {
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
                 />
               </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  {t('phoneLabel')}
+                </label>
+                <input
+                  type="tel"
+                  value={newAddress.phone}
+                  onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+                  placeholder={t('phonePlaceholder')}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                {t('exactAddressLabel')} <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                value={newAddress.exactAddress}
+                onChange={(e) => setNewAddress({ ...newAddress, exactAddress: e.target.value })}
+                placeholder={t('exactAddressPlaceholder')}
+                rows={2}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-[#1c1c22] text-gray-900 dark:text-white text-sm placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition-shadow resize-none"
+              />
             </div>
 
             <div>
@@ -298,45 +321,55 @@ const UserAddresses: React.FC = () => {
         </div>
       ) : (
         <div className="grid gap-4">
-          {addresses.map((address) => (
-            <div
-              key={address.id}
-              className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] transition-all duration-300"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-xl shrink-0">
-                    <Icon name={address.title === "Home" ? "Home" : "Briefcase"} 
-                          className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
-                      {address.title}
-                      {address.isDefault && (
-                        <span className="text-xs px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full border border-purple-200 dark:border-purple-900/30">
-                          {t('default')}
-                        </span>
+          {addresses.map((address) => {
+            const title = address.title || t('recentlyUsed');
+            const detail = [address.addressLine1, address.city].filter(Boolean).join(', ');
+            return (
+              <div
+                key={address.id}
+                className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:scale-[1.01] transition-all duration-300"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-xl shrink-0">
+                      <Icon name="MapPin" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
+                        {title}
+                        {address.isDefault && (
+                          <span className="text-xs px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full border border-purple-200 dark:border-purple-900/30">
+                            {t('default')}
+                          </span>
+                        )}
+                      </h4>
+                      {detail && (
+                        <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 break-words">{detail}</p>
                       )}
-                    </h4>
-                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 break-words">{address.fullAddress}</p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('postalCode')} {address.postalCode}</p>
+                      {address.phone && (
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('phoneLabel')}: {address.phone}</p>
+                      )}
+                      {address.postalCode && (
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('postalCode')} {address.postalCode}</p>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="flex gap-2 sm:shrink-0">
-                  <button
-                    className="p-2 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:scale-110 active:scale-90 transition-all"
-                  >
-                    <Icon name="Edit" className="w-5 h-5" />
-                  </button>
-                  <button
-                    className="p-2 text-gray-400 hover:text-red-500 hover:scale-110 active:scale-90 transition-all"
-                  >
-                    <Icon name="Trash" className="w-5 h-5" />
-                  </button>
+                  <div className="flex gap-2 sm:shrink-0">
+                    <button
+                      className="p-2 text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 hover:scale-110 active:scale-90 transition-all"
+                    >
+                      <Icon name="Edit" className="w-5 h-5" />
+                    </button>
+                    <button
+                      className="p-2 text-gray-400 hover:text-red-500 hover:scale-110 active:scale-90 transition-all"
+                    >
+                      <Icon name="Trash" className="w-5 h-5" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
