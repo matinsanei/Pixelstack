@@ -18,7 +18,7 @@ export default function LanguageSwitcher() {
   return (
     <button
       onClick={toggleLocale}
-      className="w-[36px] h-[34px] flex items-center justify-center rounded-xl
+      className="w-[37px] h-[34px] flex items-center justify-center rounded-xl
                  bg-gray-100 dark:bg-zinc-800
                  hover:bg-gray-200 dark:hover:bg-zinc-700
                  border border-gray-300/60 dark:border-zinc-600/60
