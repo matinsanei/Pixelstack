@@ -84,6 +84,12 @@ interface ShippingAddressFormProps {
   accessToken?: string | null;
 }
 
+// Shared input style for the shipping address form: higher contrast, larger
+// touch target, clearer placeholder text. `text-base` deliberately matches the
+// shared Input baseClass (so it wins the cascade) and prevents iOS auto-zoom.
+const SHIPPING_INPUT_CLS =
+  "w-full h-11 bg-white dark:bg-[#1c1c22] border-gray-300 dark:border-white/15 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-150 placeholder:text-gray-400 dark:placeholder:text-gray-500 dark:text-white text-base px-3.5";
+
 const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading, accessToken }) => {
   const t = useTranslations('checkout');
   const API_BASE_URL = typeof window === 'undefined'
@@ -210,9 +216,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
             name="firstName"
             value={address.firstName}
             onChange={handleChange}
-            className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+            className={SHIPPING_INPUT_CLS}
             required
-            placeholder="John"
+            placeholder={t('firstNamePlaceholder')}
           />
           {errors.firstName && <p className="text-red-500 text-xs mt-1 font-medium">{errors.firstName}</p>}
         </div>
@@ -225,9 +231,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
             name="lastName"
             value={address.lastName}
             onChange={handleChange}
-            className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+            className={SHIPPING_INPUT_CLS}
             required
-            placeholder="Doe"
+            placeholder={t('lastNamePlaceholder')}
           />
           {errors.lastName && <p className="text-red-500 text-xs mt-1 font-medium">{errors.lastName}</p>}
         </div>
@@ -242,9 +248,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
             name="city"
             value={address.city}
             onChange={handleChange}
-            className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+            className={SHIPPING_INPUT_CLS}
             required
-            placeholder="New York"
+            placeholder={t('cityPlaceholder')}
           />
           {errors.city && <p className="text-red-500 text-xs mt-1 font-medium">{errors.city}</p>}
         </div>
@@ -258,8 +264,8 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
               name="phone"
               value={address.phone}
               onChange={handleChange}
-              className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
-              placeholder="+1 234 567 890"
+              className={SHIPPING_INPUT_CLS}
+              placeholder={t('phonePlaceholder')}
             />
           </Tooltip>
           {errors.phone && <p className="text-red-500 text-xs mt-1 font-medium">{errors.phone}</p>}
@@ -273,9 +279,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           name="streetAddress1"
           value={address.streetAddress1}
           onChange={handleChange}
-          className="w-full bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow p-3 resize-none min-h-[80px] dark:text-white"
+          className="w-full bg-white dark:bg-[#1c1c22] border-gray-300 dark:border-white/15 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-150 placeholder:text-gray-400 dark:placeholder:text-gray-500 dark:text-white text-base p-3.5 resize-none min-h-[90px]"
           required
-          placeholder="123 Main Street, Suite 4B"
+          placeholder={t('exactAddressPlaceholder')}
         />
         {errors.streetAddress1 && <p className="text-red-500 text-xs mt-1 font-medium">{errors.streetAddress1}</p>}
       </div>
@@ -288,9 +294,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           name="postalCode"
           value={address.postalCode}
           onChange={handleChange}
-          className="w-full bg-gray-50 dark:bg-[#2a2a30] border-gray-200 dark:border-white/5 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow dark:text-white"
+          className={SHIPPING_INPUT_CLS}
           required
-          placeholder="10001"
+          placeholder={t('zipPlaceholder')}
         />
         {errors.postalCode && <p className="text-red-500 text-xs mt-1 font-medium">{errors.postalCode}</p>}
       </div>
