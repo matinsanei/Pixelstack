@@ -12,6 +12,11 @@ const SPLASH_DURATION = SWING_PERIOD * 1000 + FADE_DURATION + 400;
 
 function shouldShowSplash(): boolean {
   if (typeof window === "undefined") return false;
+  // Splash is a brand moment for the landing page ONLY. A 2.5s full-screen
+  // overlay on product/other pages destroys LCP (mobile Lighthouse was ~30)
+  // and is bad UX for users arriving mid-funnel (e.g. from search engines).
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/" && path !== "/fa" && path !== "/en") return false;
   try {
     const last = localStorage.getItem("ps_splash_ts");
     if (!last) return true;

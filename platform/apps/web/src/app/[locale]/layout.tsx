@@ -128,7 +128,13 @@ export default async function LocaleLayout({
               <CartProvider>
                 <Toaster position={direction === "rtl" ? "bottom-left" : "bottom-right"} richColors duration={3000} />
                 {children}
-                <PerformanceMonitor />
+                {/* Dev/diagnostic Web-Vitals + resource panel — only when explicitly
+                    enabled (NEXT_PUBLIC_ENABLE_PERF_MONITOR=true). Never ships to
+                    production by default: its PerformanceObserver + floating panel
+                    added JS, effects and main-thread work to every page. */}
+                {process.env.NEXT_PUBLIC_ENABLE_PERF_MONITOR === "true" && (
+                  <PerformanceMonitor />
+                )}
               </CartProvider>
             </AuthProvider>
           </NextIntlClientProvider>
