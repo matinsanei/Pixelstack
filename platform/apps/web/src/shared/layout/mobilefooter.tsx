@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useEffect, useRef, useState, useMemo } from "react";
-import { useRouter, usePathname } from "@/i18n/navigation";
+import { useRouter, usePathname, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 import { useCart } from "@/core/providers/CartContext";
@@ -46,6 +46,13 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     ],
     [t]
   );
+
+  // پیش‌کش همه مقصدهای فوتر تا نویگیشن مثل SPA فوری شود — حتی روی دستگاه‌های
+  // کم‌رم: چانک‌های JS و پیلود RSC جلوتر از کلیک دانلود می‌شوند و کلیک فقط
+  // سوییچ می‌کند (به‌جای صبر برای دانلود + هیدریشن).
+  useEffect(() => {
+    mobileMenuLinks.forEach((link) => router.prefetch(link.path));
+  }, [mobileMenuLinks, router]);
 
   const normalizePath = (p?: string | null) => {
     if (!p) return "/";
@@ -120,14 +127,14 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
         const isActive = isActivePage(link.path);
 
         return (
-          <button
+          <Link
             key={link.title}
-            onClick={() => router.push(link.path)}
+            href={link.path}
             onTouchStart={() => setTouchedItem(link.path)}
             onTouchEnd={() => setTouchedItem(null)}
             className={`
               relative z-10 flex flex-col items-center justify-center gap-1
-              w-14 h-full 
+              w-14 h-full
               transition-transform duration-300 ease-out
               ${touchedItem === link.path ? "scale-95" : ""}
               ${
@@ -166,7 +173,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
             >
               {link.title}
             </span>
-          </button>
+          </Link>
         );
       })}
     </footer>
