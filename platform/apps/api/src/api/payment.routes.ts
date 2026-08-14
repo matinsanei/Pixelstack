@@ -18,6 +18,8 @@ const SAFE_ERROR_MESSAGES: Record<string, string> = {
   'txId is required': 'Transaction ID is required',
   'No active cart session found': 'No active cart session found',
   'Invalid payment amount': 'Invalid payment amount',
+  'Insufficient stock': 'One or more items are out of stock. Please review your cart.',
+  'Insufficient stock for the line.': 'One or more items are out of stock. Please review your cart.',
 };
 
 function safeErrorMessage(error: any): string {
@@ -168,7 +170,22 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       quantity: item.quantity || 1,
     }));
 
-    const checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
+    // Create the Saleor checkout — this is where Saleor reserves stock when the
+    // reservation durations are enabled (Site settings). If stock is
+    // insufficient, stop here with a clear message BEFORE the user is sent to
+    // the gateway, so no money is taken for an impossible order.
+    let checkoutResult;
+    try {
+      checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
+    } catch (checkoutErr: any) {
+      const msg = String(checkoutErr?.message || '');
+      if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
+        logger.warn(`[PaymentCheckout] Stock check failed for ${owner.type}:${ownerVal}: ${msg}`);
+        res.status(409).json({ error: 'One or more items are out of stock. Please review your cart.' });
+        return;
+      }
+      throw checkoutErr;
+    }
     const checkoutId = checkoutResult.checkoutId;
     logger.info(`[PaymentCheckout] Created Saleor checkout ${checkoutId} for ${owner.type}:${ownerVal}`);
 

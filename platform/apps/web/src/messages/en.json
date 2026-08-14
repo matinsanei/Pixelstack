@@ -735,7 +735,8 @@
     "savedAddresses": "Saved addresses",
     "orEnterNew": "or enter a new address",
     "loadingSavedAddresses": "Loading your saved addresses…",
-    "recentlyUsed": "Recently used"
+    "recentlyUsed": "Recently used",
+    "resendCode": "Resend code"
   },
   "dashboard": {
     "title": "Dashboard",

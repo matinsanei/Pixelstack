@@ -735,7 +735,8 @@
     "savedAddresses": "آدرس‌های ذخیره‌شده",
     "orEnterNew": "یا آدرس جدید وارد کنید",
     "loadingSavedAddresses": "در حال بارگذاری آدرس‌های ذخیره‌شده…",
-    "recentlyUsed": "اخیرا استفاده شده"
+    "recentlyUsed": "اخیرا استفاده شده",
+    "resendCode": "ارسال مجدد کد"
   },
   "dashboard": {
     "title": "داشبورد",

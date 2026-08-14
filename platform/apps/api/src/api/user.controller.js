@@ -6,6 +6,15 @@ import { logger } from '../utils/logger.js';
 import * as smsService from '../services/sms.service.js';
 import * as codeManager from '../services/codeManager.js';
 
+// Convert Persian/Arabic-Indic digits to ASCII so the stored/compared phone is
+// always in the expected form regardless of the client's keyboard/locale.
+const toEnDigits = (value) => {
+  if (value == null) return '';
+  return String(value)
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+};
+
 /**
  * Get user settings/profile
  * @route GET /api/user/settings
@@ -182,7 +191,7 @@ export const updateUserSettings = async (req, res, next) => {
 export const handleSendPhoneVerificationOtp = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const { phone } = req.body;
+    const phone = toEnDigits(req.body.phone);
 
     if (!phone) {
       const error = new Error('Phone number is required.');
@@ -227,7 +236,8 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
 export const handleVerifyPhoneOtp = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const { phone, code } = req.body;
+    const phone = toEnDigits(req.body.phone);
+    const code = req.body.code;
 
     if (!phone || !code) {
       const error = new Error('Phone and code are required.');
@@ -260,7 +270,8 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
           isVerified: users.isVerified,
         });
     } catch (dbError) {
-      if (dbError.code === '23505') {
+      // Drizzle wraps the pg error — the SQLSTATE code lives on dbError.cause.
+      if (dbError.code === '23505' || dbError.cause?.code === '23505') {
         // unique_violation — phone already exists for another user
         const error = new Error('This phone number is already registered to another account. Please use a different number.');
         error.statusCode = 409;
