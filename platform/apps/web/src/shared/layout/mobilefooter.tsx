@@ -4,6 +4,7 @@ import React, { memo, useEffect, useRef, useState, useMemo } from "react";
 import { useRouter, usePathname } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
+import { useCart } from "@/core/providers/CartContext";
 
 interface MobileMenuLink {
   title: string;
@@ -30,12 +31,18 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
   const [isDocked, setIsDocked] = useState(false);
   const t = useTranslations("nav");
 
+  // تعداد واقعی اقلام سبد خرید از CartContext (نه هاردکد) — بج روی کلید سبد خرید
+  const { cart } = useCart();
+  const liveCartCount = cart?.lines?.reduce((s: number, l) => s + (l.quantity || 0), 0) ?? 0;
+  const cartCount = cartItemsCount > 0 ? cartItemsCount : liveCartCount;
+
   const mobileMenuLinks: MobileMenuLink[] = useMemo(
     () => [
       { title: t("home"), path: "/", icon: "Home" },
       { title: t("categories"), path: "/categories", icon: "Grid" },
       { title: t("products"), path: "/products", icon: "Package" },
       { title: t("dashboard"), path: "/dashboard", icon: "User" },
+      { title: t("cart"), path: "/cart", icon: "ShoppingCart" },
     ],
     [t]
   );
@@ -134,13 +141,18 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
           >
             {/* سایز آیکون در DOM ثابت است (22)؛ وزن fill/regular حالت فعال را
                 متمایز می‌کند و از scale برای واکنش به حالت docked استفاده می‌کنیم. */}
-            <div className={`transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom ${isDocked ? "scale-[0.88] translate-y-[2px]" : "scale-100 translate-y-0"}`}>
+            <div className={`relative transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom ${isDocked ? "scale-[0.88] translate-y-[2px]" : "scale-100 translate-y-0"}`}>
               <Icon
                 name={link.icon}
                 size={22}
                 // آیکون فعال با وزن fill (سیلوئت پر) — رنگ از رنگ متن دکمه می‌آید
                 weight={isActive ? "fill" : "regular"}
               />
+              {link.path === "/cart" && cartCount > 0 && (
+                <span className="absolute -top-2 -end-2 bg-blue-600 dark:bg-blue-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center shadow-md border-2 border-white dark:border-gray-950">
+                  {cartCount > 99 ? "99+" : cartCount}
+                </span>
+              )}
             </div>
 
             {/* تکست هم با scale و opacity انیمیت می‌شود */}

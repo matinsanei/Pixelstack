@@ -12,6 +12,7 @@ import { useParams } from "next/navigation";
 import Head from "next/head";
 import { useTranslations, useLocale } from "next-intl";
 import { Product } from "@/shared/types/product";
+import { formatMoney } from "@/lib/format-money";
 import { useCart } from "@/core/providers/CartContext";
 import Toast from "./components/Toast";
 import ProductHeroSection from "./components/ProductHeroSection";
@@ -346,10 +347,10 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       {/* Sticky mobile footer */}
       {productInfoForDisplay && (
         <StickyFooter
-          price={productInfoForDisplay.price.toLocaleString() + " USD"}
+          price={formatMoney(productInfoForDisplay.price, productInfoForDisplay.currency, locale)}
           originalPrice={
             discountPercent > 0
-              ? productInfoForDisplay.originalPrice.toLocaleString() + " USD"
+              ? formatMoney(productInfoForDisplay.originalPrice, productInfoForDisplay.currency, locale)
               : undefined
           }
           discountPercent={discountPercent > 0 ? discountPercent : undefined}
