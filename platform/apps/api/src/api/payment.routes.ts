@@ -239,11 +239,11 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       checkout = checkoutRes.data?.checkout;
     }
 
-    // ═══ Authoritative money from Saleor (amount), gateway currency (IRR) ═══
+    // ═══ Authoritative money from Saleor (amount) ═══
     const saleorTotal = Number(checkout.totalPrice?.gross?.amount || 0);
-    // Prefer the client-sent gateway currency (IRR for ZarinPal); fall back to
-    // the Saleor checkout currency, then IRR.
-    const saleorCurrency = currency || checkout.totalPrice?.gross?.currency || 'IRR';
+    // Currency always comes from the Saleor checkout (channel currency).
+    // The client-sent currency is honoured only when provided — never defaulted.
+    const saleorCurrency = currency || checkout.totalPrice?.gross?.currency;
     const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
     const saleorShipping = Number(checkout.shippingPrice?.gross?.amount || 0);
 
@@ -417,7 +417,7 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
       );
 
       const orderResult = await db.execute(sql`
-        SELECT o.id, o.user_id, o.saleor_order_id, o.saleor_checkout_id, o.total_amount
+        SELECT o.id, o.user_id, o.saleor_order_id, o.saleor_checkout_id, o.total_amount, o.currency
         FROM orders o
         JOIN payment_transactions t ON t.order_id = o.id
         WHERE t.id = ${txId}::uuid
@@ -540,7 +540,8 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                 // Report the amount actually charged at the gateway (net + tax +
                 // shipping) so Saleor's transaction record matches payment.
                 const saleorTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
-                const saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || 'USD';
+                const saleorCurrency =
+                  checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
                 logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
 
                 // ── Delivery method synchronization ──────────────────────────────────────

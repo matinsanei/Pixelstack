@@ -2,11 +2,13 @@ import React from "react";
 import { useTranslations, useLocale } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
+import { formatMoney } from "@/lib/format-money";
 
 interface ProductInfoProductType {
   id: string;
   price: number;
   originalPrice?: number;
+  currency?: string | null;
   stock: number;
   netPrice?: number;
   grossPrice?: number;
@@ -34,13 +36,7 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
   const t = useTranslations("product");
   const locale = useLocale();
 
-  const formatPrice = (price: number) =>
-    new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(price);
+  const formatPrice = (price: number) => formatMoney(price, product.currency, locale);
 
   const discountPercent =
     product.originalPrice && product.originalPrice > product.price

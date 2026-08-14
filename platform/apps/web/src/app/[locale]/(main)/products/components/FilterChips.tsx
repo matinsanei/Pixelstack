@@ -2,8 +2,9 @@
 "use client";
 
 import React from "react";
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import Icon from "@/shared/ui/AppIcon";
+import { formatNumber } from "@/lib/format-money";
 import type { ActiveFilters, FilterItem } from "@/shared/types/filters";
 
 type Chip = {
@@ -21,22 +22,20 @@ interface FilterChipsProps {
 
 const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter, onClearAll }) => {
   const t = useTranslations('common');
+  const locale = useLocale();
   const getFilterChips = (): Chip[] => {
     const chips: Chip[] = [];
 
-    const formatPrice = (price: number) =>
-      new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "USD",
-        minimumFractionDigits: 0,
-      }).format(price);
+    // Price range is currency-neutral here (no currency source on a filter chip),
+    // so it is formatted as a plain locale-aware number.
+    const formatPrice = (price: number) => formatNumber(price, locale);
 
     if (
       activeFilters.priceRange &&
       (activeFilters.priceRange.min != null || activeFilters.priceRange.max != null)
     ) {
       const { min, max } = activeFilters.priceRange;
-      const minLabel = min != null ? formatPrice(min) : "$0";
+      const minLabel = min != null ? formatPrice(min) : "0";
       const maxLabel = max != null ? formatPrice(max) : "∞";
 
       chips.push({

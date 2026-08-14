@@ -292,7 +292,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
         itemCount: enrichedItems.length,
         totalQuantity,
         estimatedTotal: Math.round(estimatedTotal),
-        estimatedCurrency: enrichedItems[0]?.product?.currency || 'USD',
+        estimatedCurrency: enrichedItems[0]?.product?.currency ?? null,
         isGuest: !cart.userId,
         customerName: cart.userFirstName
           ? `${cart.userFirstName} ${cart.userLastName || ''}`.trim()

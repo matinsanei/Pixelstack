@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
+import { formatMoney } from '@/lib/format-money';
 import { useCart } from '@/core/providers/CartContext';
 import { useAuth } from '@/core/providers/AuthContext';
 import { useTranslations } from 'next-intl';
@@ -77,12 +78,8 @@ export default function ShoppingCartClient() {
   }, [cart, router]);
 
   const formatPrice = useCallback((amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: 0,
-    }).format(amount);
-  }, []);
+    return formatMoney(amount, cart?.currency, 'fa-IR');
+  }, [cart?.currency]);
 
   if (!isCartLoaded) return <CartPageSkeleton />;
 

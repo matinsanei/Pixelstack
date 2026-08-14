@@ -7,6 +7,7 @@ import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
+import { formatNumber } from "@/lib/format-money";
 
 interface Category {
   name: string;
@@ -41,10 +42,8 @@ const EmptyCart: React.FC = () => {
   ];
 
   const formatPrice = useCallback((price: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(price);
+    // Static demo products have no currency from Saleor — format as plain number.
+    return formatNumber(price, "fa-IR");
   }, []);
 
   return (

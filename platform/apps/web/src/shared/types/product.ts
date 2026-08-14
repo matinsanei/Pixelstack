@@ -102,6 +102,8 @@ export interface Product extends BaseProduct {
   seoDescription?: string;
   reviewCount?: number;
   externalReference?: string;
+  /** Currency from the Saleor channel (propagated through the API) */
+  currency?: string | null;
 
   category?: {
     id?: string;

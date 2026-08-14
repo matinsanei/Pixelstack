@@ -26,6 +26,7 @@ export interface ProductInfoForDisplay {
   isAvailable: boolean;
   price: number;
   originalPrice: number;
+  currency?: string | null;
   stock: number;
   /** Net (excl. tax) price — from API pricing, derived from Saleor tax config */
   netPrice: number;
@@ -137,6 +138,7 @@ export function useProductData(product: Product | null, productSlug: string) {
       isAvailable: !!product.isAvailable,
       price: product.pricing?.priceRange?.start?.gross?.amount || 0,
       originalPrice: product.pricing?.priceRange?.stop?.gross?.amount || 0,
+      currency: product.currency ?? null,
       netPrice: product.pricing?.net?.amount ?? product.price ?? 0,
       grossPrice: product.pricing?.gross?.amount ?? product.price ?? 0,
       tax: product.tax || null,

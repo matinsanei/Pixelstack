@@ -64,6 +64,13 @@
       "when": 1786697796008,
       "tag": "0008_equal_meltdown",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1786705995571,
+      "tag": "0009_slow_aaron_stack",
+      "breakpoints": true
     }
   ]
 }

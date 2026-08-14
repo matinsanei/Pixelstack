@@ -168,6 +168,9 @@ export interface CartData {
   /** Total tax amount (Saleor-config-driven, computed server-side) */
   tax?: number;
 
+  /** Currency from the Saleor channel (propagated through the API) */
+  currency?: string | null;
+
   totalPrice: {
     gross: { amount: number };
   };

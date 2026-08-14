@@ -4,6 +4,7 @@ import React, { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
+import { formatMoney } from "@/lib/format-money";
 
 /**
  * Product entity definition used by ProductCard.
@@ -15,6 +16,7 @@ interface Product {
   image?: string;
   price?: number;
   originalPrice?: number;
+  currency?: string | null;
   rating?: number;
   isAvailable?: boolean;
   stock?: number;
@@ -82,8 +84,8 @@ const ProductCard: React.FC<ProductCardProps> = ({
    */
   const formatPrice = useCallback((price?: number): string => {
     if (price === undefined || price === null) return "";
-    return new Intl.NumberFormat("fa-IR").format(price);
-  }, []);
+    return formatMoney(price, product.currency, "fa-IR");
+  }, [product.currency]);
 
   /**
    * Calculates discount percentage if original price exists.

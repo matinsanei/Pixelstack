@@ -2,6 +2,7 @@
 
 import React, { useCallback, useMemo } from "react";
 import { logger } from "@/lib/logger";
+import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import SmartImage from "@/shared/ui/SmartImage";
@@ -16,6 +17,7 @@ interface Product {
   image?: string;
   price?: number;
   originalPrice?: number;
+  currency?: string | null;
   rating?: number;
   isAvailable?: boolean;
   stock?: number;
@@ -164,13 +166,8 @@ const ProductCard: React.FC<ProductCardProps> = ({
    */
   const formatPrice = useCallback((price?: number) => {
     if (typeof price !== "number") return "";
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(price);
-  }, []);
+    return formatMoney(price, product.currency, "fa-IR");
+  }, [product.currency]);
 
   return (
     <div

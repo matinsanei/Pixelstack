@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useClickOutside } from "@/shared/hooks/useClickOutside";
+import { formatNumber } from "@/lib/format-money";
 import api from "@/services/api";
 import Icon from "@/shared/ui/AppIcon";
 
@@ -103,7 +104,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
 
   const formatPrice = useCallback((price?: number) => {
     if (typeof price !== "number") return "";
-    return new Intl.NumberFormat("en-US").format(price);
+    return formatNumber(price);
   }, []);
 
   const handleSearchSubmit = useCallback(

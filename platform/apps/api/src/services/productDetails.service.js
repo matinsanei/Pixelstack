@@ -57,7 +57,7 @@ const buildTax = (row) => {
 const buildPricing = (row, tax) => {
   const { net, gross } = computeLinePricing(row.min_price, tax);
   return {
-    currency: row.currency || 'USD',
+    currency: row.currency ?? null,
     net: { amount: net },
     gross: { amount: gross },
     displayGrossPrices: tax.displayGrossPrices,
@@ -132,7 +132,7 @@ const transformFromView = (row) => {
     // Backward-compatible price fields (entered / undiscounted price)
     price: parseFloat(row.min_price) || 0,
     originalPrice: parseFloat(row.max_price) || 0,
-    currency: row.currency || 'USD',
+    currency: row.currency ?? null,
 
     // Rich pricing + tax (Saleor-config-driven, no hardcoding)
     pricing,
@@ -223,7 +223,7 @@ export const fetchProductsByVariantIds = async (variantIds) => {
         productSlug: row.product_slug,
         variantName: row.variant_name,
         price: parseFloat(row.price) || 0,
-        currency: row.currency || 'USD',
+        currency: row.currency ?? null,
         stock: parseInt(row.stock) || 0,
         thumbnail: thumbUrl,
         category: row.category_name || null,

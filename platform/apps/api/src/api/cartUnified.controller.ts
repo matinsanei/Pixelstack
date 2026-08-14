@@ -64,6 +64,8 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   const deliveryMethod = meta.deliveryMethod || null;
   const shippingCost = deliveryMethod?.price?.amount || 0;
   const total = subtotal + tax + shippingCost;
+  // Currency always comes from the Saleor channel (via the enriched items).
+  const currency = enrichedItems[0]?.product?.currency ?? null;
 
   return {
     data: {
@@ -80,6 +82,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
       taxRate: appliedTaxRate || null,
       shippingCost,
       total,
+      currency,
     },
   };
 }

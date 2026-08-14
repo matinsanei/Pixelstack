@@ -138,6 +138,7 @@ export async function searchProducts(params) {
       rating: row.rating,
       price: row.min_price,
       originalPrice: row.max_price,
+      currency: row.currency ?? null,
       image: fullImageUrl,
       thumbnail: {
         url: fullImageUrl,

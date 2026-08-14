@@ -575,7 +575,7 @@ export const paymentGateways = pgTable(
     icon: varchar("icon", { length: 500 }),
     isActive: boolean("is_active").default(true),
     config: jsonb("config").default({}),
-    supportedCurrencies: jsonb("supported_currencies").default(["USD"]),
+    supportedCurrencies: jsonb("supported_currencies").default([]),
     supports: jsonb("supports").default({
       refund: false,
       partialRefund: false,
@@ -613,7 +613,7 @@ export const paymentTransactions = pgTable(
       .references(() => paymentGateways.id),
     gatewayTxId: varchar("gateway_tx_id", { length: 255 }),
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
-    currency: varchar("currency", { length: 3 }).default("USD"),
+    currency: varchar("currency", { length: 3 }),
     status: paymentTransactionStatusEnum("status").default("pending"),
     redirectUrl: text("redirect_url"),
     callbackUrl: text("callback_url"),

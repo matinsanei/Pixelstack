@@ -204,7 +204,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
               sku: initialProduct.externalReference || initialProduct.id,
               offers: {
                 "@type": "Offer",
-                priceCurrency: "USD",
+                priceCurrency: productInfoForDisplay?.currency || undefined,
                 price: productInfoForDisplay?.price || 0,
                 availability: initialProduct.isAvailable
                   ? "https://schema.org/InStock"

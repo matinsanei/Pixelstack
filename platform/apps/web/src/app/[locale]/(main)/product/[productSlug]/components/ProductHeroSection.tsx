@@ -3,6 +3,7 @@ import React, { Suspense, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
+import { formatMoney } from "@/lib/format-money";
 import Tooltip from "@/shared/ui/Tooltip";
 import VariantSelectorButtons from "./VariantSelectorButtons";
 import ProductAttributeDetails from "./ProductAttributeDetails";
@@ -150,16 +151,13 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               )}
               {discountPercent > 0 && (
                 <span className="text-sm text-gray-400 dark:text-[#6B7280] line-through">
-                  {productInfoForDisplay.originalPrice.toLocaleString()} USD
+                  {formatMoney(productInfoForDisplay.originalPrice, productInfoForDisplay.currency, "fa-IR")}
                 </span>
               )}
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-gray-900 dark:text-[#E6E6E6]">
-                {productInfoForDisplay.price.toLocaleString()}
-              </span>
-              <span className="text-sm text-gray-400 dark:text-[#6B7280] font-medium">
-                USD
+                {formatMoney(productInfoForDisplay.price, productInfoForDisplay.currency, "fa-IR")}
               </span>
             </div>
           </div>
@@ -174,17 +172,17 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                     {t("tax")} ({productInfoForDisplay.tax.rate}%)
                   </span>
                   <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                    {(
-                      productInfoForDisplay.grossPrice -
-                      productInfoForDisplay.netPrice
-                    ).toLocaleString()}{" "}
-                    USD
+                    {formatMoney(
+                      productInfoForDisplay.grossPrice - productInfoForDisplay.netPrice,
+                      productInfoForDisplay.currency,
+                      "fa-IR",
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-gray-500 dark:text-[#9CA3AF]">
                   <span>{t("totalWithTax")}</span>
                   <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                    {productInfoForDisplay.grossPrice.toLocaleString()} USD
+                    {formatMoney(productInfoForDisplay.grossPrice, productInfoForDisplay.currency, "fa-IR")}
                   </span>
                 </div>
               </div>

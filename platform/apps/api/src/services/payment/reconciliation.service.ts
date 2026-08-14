@@ -14,6 +14,7 @@ interface StuckOrder {
   orderId: string;
   orderNumber: string;
   totalAmount: string;
+  currency: string | null;
   createdAt: Date | null;
   retryCount: number;
 }
@@ -25,6 +26,7 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
         o.id as order_id,
         o.order_number,
         o.total_amount,
+        o.currency,
         o.created_at,
         COALESCE((o.metadata->>'retry_count')::int, 0) as retry_count
       FROM orders o
@@ -38,6 +40,7 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
       orderId: String(row.order_id),
       orderNumber: row.order_number,
       totalAmount: row.total_amount,
+      currency: row.currency ?? null,
       createdAt: row.created_at,
       retryCount: row.retry_count,
     }));
@@ -166,7 +169,8 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     `, { id: saleorResult.checkoutId });
 
     const saleorTotal = checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || Number(order.totalAmount);
-    const saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || 'USD';
+    const saleorCurrency =
+      checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
 
     // Resolve gateway display name from the payment transaction record so the
     // Saleor transaction log accurately reflects the real gateway used.

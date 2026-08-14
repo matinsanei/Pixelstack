@@ -303,7 +303,7 @@ export const getTopProducts = async (limit: number = 5): Promise<any[]> => {
       slug: edge.node.slug,
       image: edge.node.thumbnail?.url,
       price: edge.node.defaultVariant?.pricing?.price?.gross?.amount || 0,
-      currency: edge.node.defaultVariant?.pricing?.price?.gross?.currency || 'USD',
+      currency: edge.node.defaultVariant?.pricing?.price?.gross?.currency ?? null,
       // TODO: Calculate actual sales and revenue from orders data
       sales: 0,
       revenue: 0,

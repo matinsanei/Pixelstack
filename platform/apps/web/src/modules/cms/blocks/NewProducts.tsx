@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingCart, Eye } from '@phosphor-icons/react';
 import { useTranslations } from 'next-intl';
+import { formatMoney } from '@/lib/format-money';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -48,11 +49,9 @@ interface NewProductsProps {
 // Helpers
 // ============================================================================
 
-// Formats price values using Persian locale numeric formatting
-const formatPrice = (amount: number) => {
-  return new Intl.NumberFormat('fa-IR', {
-    style: 'decimal',
-  }).format(amount);
+// Formats price values in the product's currency (from Saleor), locale-aware.
+const formatPrice = (amount: number, currency?: string | null) => {
+  return formatMoney(amount, currency, 'fa-IR');
 };
 
 // ============================================================================
@@ -137,7 +136,7 @@ const ProductCard: React.FC<{
 
                 <div className="flex items-center gap-1 text-gray-900">
                   <span className="text-lg font-bold">
-                    {formatPrice(priceObj.amount)}
+                    {formatPrice(priceObj.amount, priceObj.currency)}
                   </span>
 
                   <span className="text-xs font-light text-gray-500">

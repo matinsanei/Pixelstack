@@ -4,8 +4,10 @@
 
 import React, { useCallback, useMemo } from "react";
 import Link from "next/link";
+import { useLocale } from "next-intl";
 import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
+import { formatMoney } from "@/lib/format-money";
 import type { Product } from "@/shared/types/filters";
 
 interface ProductCardListProps {
@@ -22,6 +24,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
   onToggleWishlist,
   isInWishlist,
 }) => {
+  const locale = useLocale();
   const outOfStock = useMemo(
     () =>
       product.isAvailable === false ||
@@ -55,13 +58,8 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
     if (price === null || typeof price === "undefined") {
       return "N/A";
     }
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(price);
-  }, []);
+    return formatMoney(price, product.currency, locale);
+  }, [product.currency, locale]);
 
   const discountPercentage = useMemo(() => {
     if (

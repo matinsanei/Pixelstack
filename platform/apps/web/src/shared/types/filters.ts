@@ -175,6 +175,9 @@ export interface Product {
   /** Original price before discount */
   originalPrice?: number;
 
+  /** Currency from the Saleor channel (propagated through the API) */
+  currency?: string | null;
+
   /** Primary product image URL */
   image?: string;
 

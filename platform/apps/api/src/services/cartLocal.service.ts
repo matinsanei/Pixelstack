@@ -240,7 +240,7 @@ export async function enrichCartItems(
             name: "Product",
             slug: "",
             price: (item as any).price,
-            currency: "USD",
+            currency: null,
           }
         : null,
     })) as EnrichedCartItem[];
@@ -268,7 +268,7 @@ export async function enrichCartItems(
               ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${(product as any).thumbnail_url}`
               : undefined,
             price: parseFloat((product as any).min_price) || 0,
-            currency: (product as any).currency || "USD",
+            currency: (product as any).currency ?? null,
             tax: {
               rate:
                 (product as any).tax_rate != null

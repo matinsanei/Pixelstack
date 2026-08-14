@@ -303,6 +303,7 @@ async function fetchProductFromAPI(
         name: data.name,
         slug: data.slug,
         price: data.price ?? 0,
+        currency: data.currency ?? null,
         image: data.media?.[0]?.url,
         description: data.description,
         seoDescription: data.seoDescription,

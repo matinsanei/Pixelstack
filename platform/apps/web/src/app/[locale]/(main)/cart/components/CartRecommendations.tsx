@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
+import { formatMoney } from '@/lib/format-money';
 import api from '@/services/api';
 
 interface RecommendedProduct {
@@ -11,6 +12,7 @@ interface RecommendedProduct {
   slug: string;
   price: number;
   originalPrice?: number;
+  currency?: string | null;
   image?: string;
   rating?: number;
   isAvailable: boolean;
@@ -43,10 +45,6 @@ const CartRecommendations: React.FC = () => {
     };
 
     fetchRecommendations();
-  }, []);
-
-  const formatPrice = useCallback((price: number) => {
-    return new Intl.NumberFormat('en-US').format(price);
   }, []);
 
   const calculateDiscount = useCallback((original?: number, current?: number) => {
@@ -151,11 +149,11 @@ const CartRecommendations: React.FC = () => {
                     <div className="flex flex-col">
                       {discount > 0 && (
                         <span className="text-xs text-gray-400 dark:text-[#6B7280] line-through">
-                          ${formatPrice(product.originalPrice!)}
+                          {formatMoney(product.originalPrice!, product.currency, 'fa-IR')}
                         </span>
                       )}
                       <span className="text-base md:text-lg font-black text-gray-900 dark:text-[#E6E6E6]">
-                        ${formatPrice(product.price)}
+                        {formatMoney(product.price, product.currency, 'fa-IR')}
                       </span>
                     </div>
 

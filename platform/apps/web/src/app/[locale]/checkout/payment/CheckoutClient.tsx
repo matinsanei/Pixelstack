@@ -11,17 +11,13 @@ import { useAuth } from '@/core/providers/AuthContext';
 import Icon from '@/shared/ui/AppIcon';
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { Progress } from '@/shared/ui/Progress';
+import { formatMoney } from '@/lib/format-money';
 import { useTranslations, useLocale } from 'next-intl';
 
 // --- Utility Functions ---
 
-const formatUSD = (amount: number) => {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(amount);
-};
+const formatUSD = (amount: number, currency?: string | null) =>
+  formatMoney(amount, currency, 'fa-IR');
 
 // --- Enterprise Grade Custom Stepper Component ---
 interface CustomStepperProps {
@@ -361,7 +357,7 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
             />
             <label htmlFor={method.id} className="ml-3 flex justify-between w-full text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
               <span>{method.name}</span>
-              <span className="font-bold text-gray-900 dark:text-white">{formatUSD(method.price.amount)}</span>
+              <span className="font-bold text-gray-900 dark:text-white">{formatUSD(method.price.amount, checkout.currency)}</span>
             </label>
           </div>
         ))}
@@ -473,21 +469,21 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
         <div className="space-y-3 text-sm">
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
             <span>{t('subtotal')}</span>
-            <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.subtotalPrice.gross.amount)}</span>
+            <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.subtotalPrice.gross.amount, checkout.currency)}</span>
           </div>
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
             <span>{t('shippingCost')}</span>
-            <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.shippingPrice.gross.amount)}</span>
+            <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.shippingPrice.gross.amount, checkout.currency)}</span>
           </div>
           {checkout.tax != null && checkout.tax > 0 && (
             <div className="flex justify-between text-gray-600 dark:text-gray-400">
               <span>{t('tax')}</span>
-              <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.tax)}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatUSD(checkout.tax, checkout.currency)}</span>
             </div>
           )}
           <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white pt-4 border-t border-gray-200 dark:border-white/5 mt-2">
             <span>{t('totalAmount')}</span>
-            <span className="text-purple-600 dark:text-purple-400">{formatUSD(checkout.totalPrice.gross.amount)}</span>
+            <span className="text-purple-600 dark:text-purple-400">{formatUSD(checkout.totalPrice.gross.amount, checkout.currency)}</span>
           </div>
         </div>
       </div>
@@ -545,6 +541,7 @@ const CheckoutClient: React.FC = () => {
       subtotalPrice: { gross: { amount: subtotal } },
       shippingPrice: { gross: { amount: shipping } },
       tax,
+      currency: result.data?.currency ?? currentCart?.currency ?? null,
       totalPrice: { gross: { amount: total } },
     };
   }, []);
@@ -601,6 +598,7 @@ const CheckoutClient: React.FC = () => {
         subtotalPrice: { gross: { amount: subtotal } },
         shippingPrice: { gross: { amount: shipping } },
         tax,
+        currency: result.data?.currency ?? null,
         totalPrice: { gross: { amount: total } },
       };
       setCart(data);

@@ -4,9 +4,11 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useLocale } from "next-intl";
 import SmartImage from "@/shared/ui/SmartImage";
 import LottieBadge from "@/shared/ui/LottieBadge";
 import Icon from "@/shared/ui/AppIcon";
+import { formatMoney } from "@/lib/format-money";
 import type { Product } from "@/shared/types/filters";
 
 interface ProductCardGridProps {
@@ -16,23 +18,12 @@ interface ProductCardGridProps {
   isInWishlist?: boolean;
 }
 
-const formatCurrency = (price?: number | null): string => {
-  if (price === null || typeof price === "undefined") {
-    return "N/A";
-  }
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(price);
-};
-
 const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   product,
   onToggleWishlist,
   isInWishlist = false,
 }) => {
+  const locale = useLocale();
   const [isHeartAnimating, setIsHeartAnimating] = useState(false);
   const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -204,11 +195,11 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
             <div className="flex flex-col">
               {discountPercentage > 0 && (
                 <span className="text-xs text-gray-400 dark:text-gray-500 line-through mb-0.5">
-                  {formatCurrency(product.originalPrice)}
+                  {formatMoney(product.originalPrice, product.currency, locale)}
                 </span>
               )}
               <span className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white tracking-tight">
-                {formatCurrency(product.price)}
+                {formatMoney(product.price, product.currency, locale)}
               </span>
             </div>
 

@@ -38,7 +38,9 @@ export const paymentService = {
 
     if (currency) {
       gateways = gateways.filter((g: any) =>
-        !g.supportedCurrencies || g.supportedCurrencies.includes(currency)
+        !g.supportedCurrencies ||
+        g.supportedCurrencies.length === 0 ||
+        g.supportedCurrencies.includes(currency)
       );
     }
 
