@@ -80,30 +80,15 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const getGlassStyles = () => {
-    if (isDarkMode) {
-      return {
-        background: "linear-gradient(135deg, rgba(20,20,30,0.95) 0%, rgba(30,30,40,0.92) 100%)",
-        boxShadow: `
-          0 8px 32px rgba(0,0,0,0.5),
-          0 2px 8px rgba(0,0,0,0.4),
-          inset 0 1px 0 rgba(255,255,255,0.12),
-          inset 0 -1px 0 rgba(0,0,0,0.6)
-        `,
-        border: "1px solid rgba(255,255,255,0.1)",
-      };
-    }
-    return {
-      background: "linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.93) 100%)",
-      boxShadow: `
-        0 8px 32px rgba(31,38,135,0.12),
-        0 4px 16px rgba(31,38,135,0.08),
-        inset 0 1px 0 rgba(255,255,255,0.9),
-        inset 0 -1px 0 rgba(0,0,0,0.04)
-      `,
-      border: "1px solid rgba(255,255,255,0.6)",
-    };
-  };
+  const getGlassStyles = () => ({
+    background: isDarkMode ? "rgba(23,24,31,0.82)" : "rgba(255,255,255,0.78)",
+    backdropFilter: "blur(20px) saturate(160%)",
+    WebkitBackdropFilter: "blur(20px) saturate(160%)",
+    border: `1px solid ${isDarkMode ? "rgba(255,255,255,0.1)" : "rgba(127,127,127,0.14)"}`,
+    boxShadow: isDarkMode
+      ? "0 10px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)"
+      : "0 10px 32px rgba(31,38,135,0.12), inset 0 1px 0 rgba(255,255,255,0.7)",
+  });
 
   return (
     <footer
@@ -123,42 +108,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
         paddingBottom: isDocked ? "calc(6px + env(safe-area-inset-bottom))" : "10px",
       }}
     >
-      {/* --- لایه‌های گرافیکی نویز و شیشه (بدون هیچ تغییری) --- */}
-      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage: isDarkMode
-              ? "linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.1) 100%)"
-              : "linear-gradient(135deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.6) 100%)",
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-40"
-          style={{
-            backgroundImage: isDarkMode
-              ? "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.1) 50%, transparent 75%)"
-              : "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.6) 50%, transparent 75%)",
-            backgroundSize: "200% 100%",
-            backgroundRepeat: "no-repeat",
-            backgroundPosition: "0 0",
-            animation: "shimmer-effect 3s infinite linear",
-          }}
-        />
-        <div className="absolute top-0 inset-x-0 h-[1px]" style={{ background: isDarkMode ? "linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent)" : "linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent)" }} />
-        <div className="absolute bottom-0 inset-x-0 h-[1px]" style={{ background: isDarkMode ? "linear-gradient(90deg, transparent, rgba(0,0,0,0.4), transparent)" : "linear-gradient(90deg, transparent, rgba(0,0,0,0.08), transparent)" }} />
-        <div className="absolute inset-y-0 start-0 w-[1px]" style={{ background: isDarkMode ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)" : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)" }} />
-        <div className="absolute inset-y-0 end-0 w-[1px]" style={{ background: isDarkMode ? "linear-gradient(180deg, transparent, rgba(255,255,255,0.15), transparent)" : "linear-gradient(180deg, transparent, rgba(255,255,255,0.7), transparent)" }} />
-        <div
-          className={`absolute inset-0 ${isDarkMode ? "opacity-[0.15] mix-blend-overlay" : "opacity-[0.25] mix-blend-multiply"}`}
-          style={{
-            backgroundImage: 'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'200\'><filter id=\'noise\'><feTurbulence type=\'fractalNoise\' baseFrequency=\'0.9\' numOctaves=\'4\' stitchTiles=\'stitch\'/></filter><rect width=\'100%\' height=\'100%\' filter=\'url(%23noise)\' opacity=\'1\'/></svg>")',
-            backgroundSize: "128px 128px",
-            filter: isDarkMode ? undefined : "grayscale(1) brightness(1.45)",
-          }}
-        />
-      </div>
-
       {/* --- دکمه‌ها و آیکون‌ها --- */}
       {mobileMenuLinks.map((link) => {
         const isActive = isActivePage(link.path);
@@ -183,24 +132,24 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
             aria-label={link.title}
             aria-current={isActive ? "page" : undefined}
           >
-            {/* تغییر اصلی اینجاست: 
-              سایز آیکون در DOM همیشه ثابت است (20). 
-              ما از scale برای کوچک کردن آن استفاده می‌کنیم تا مرورگر لگ نزند. 
-            */}
-            <div className={`transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom ${isDocked ? "scale-[0.85] translate-y-[2px]" : "scale-100 translate-y-0"}`}>
+            {/* سایز آیکون در DOM ثابت است (22)؛ وزن fill/regular حالت فعال را
+                متمایز می‌کند و از scale برای واکنش به حالت docked استفاده می‌کنیم. */}
+            <div className={`transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom ${isDocked ? "scale-[0.88] translate-y-[2px]" : "scale-100 translate-y-0"}`}>
               <Icon
                 name={link.icon}
-                size={20} // سایز ثابت برای جلوگیری از Reflow
-                strokeWidth={isActive ? 3 : 2}
+                size={22}
+                // آیکون فعال با وزن fill (سیلوئت پر) — رنگ از رنگ متن دکمه می‌آید
+                weight={isActive ? "fill" : "regular"}
               />
             </div>
 
             {/* تکست هم با scale و opacity انیمیت می‌شود */}
-            <span 
+            <span
               className={`
-                text-[9.5px] font-semibold leading-none
+                text-[11px] leading-tight
+                ${isActive ? "font-bold" : "font-medium"}
                 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-top
-                ${isDocked ? "scale-90 opacity-70 -translate-y-[1px]" : "scale-100 opacity-100 translate-y-0"}
+                ${isDocked ? "scale-90 opacity-80 -translate-y-[1px]" : "scale-100 opacity-100 translate-y-0"}
               `}
             >
               {link.title}

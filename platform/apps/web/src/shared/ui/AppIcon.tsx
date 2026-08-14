@@ -83,6 +83,9 @@ interface AppIconProps {
   size?: number;
   color?: string;
   strokeWidth?: number;
+  /** Phosphor weight override — e.g. "fill" for a filled silhouette, or
+   *  "duotone". When omitted, derived from `strokeWidth`. */
+  weight?: "thin" | "light" | "regular" | "bold" | "fill" | "duotone";
   className?: string;
 }
 
@@ -98,10 +101,11 @@ const AppIcon: React.FC<AppIconProps> = ({
   size = 24,
   color = "currentColor",
   strokeWidth = 2,
+  weight: weightProp,
   className = "",
 }) => {
   const pascal = toPascalCase(name);
-  const weight = strokeWidthToWeight(strokeWidth);
+  const weight = weightProp || strokeWidthToWeight(strokeWidth);
 
   const StaticIcon = CRITICAL[pascal] || STATIC_ALIASES[pascal];
   if (StaticIcon) {

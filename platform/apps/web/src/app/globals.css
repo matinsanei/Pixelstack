@@ -118,10 +118,9 @@ body {
 
   *:focus { @apply outline-none; }
 
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { @apply bg-background; }
-  ::-webkit-scrollbar-thumb { @apply bg-secondary-300 rounded-md; }
-  ::-webkit-scrollbar-thumb:hover { @apply bg-secondary-400; }
+  /* اسکرولبار سراسری مخفی — صفحه همچنان اسکرول می‌شود، فقط نوار نمایش داده نمی‌شود */
+  ::-webkit-scrollbar { display: none; }
+  html { scrollbar-width: none; -ms-overflow-style: none; }
 
   ::selection { @apply bg-primary-100 text-primary-900; }
 
@@ -188,33 +187,8 @@ body {
 .product-hero-enter-d2 { animation-delay: 120ms; }
 
 /* ===== SCROLLBARS ===== */
-.custom-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: #DBEAFE #EFF6FF;
-}
-
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  background: #EFF6FF;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #DBEAFE;
-  border-radius: 8px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #93C5FD;
-}
-
-.dark .custom-scrollbar {
-  scrollbar-color: #4B5563 #1F2937;
-}
-
-.dark .custom-scrollbar::-webkit-scrollbar { background: #1F2937; }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #4B5563; }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6B7280; }
-
+/* اسکرولبارها به‌صورت سراسری مخفی هستند (خط‌های ::-webkit-scrollbar در base).
+   این utility برای هر عنصری که نیاز به بازنویسی دارد باقی می‌ماند. */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar {
   scrollbar-width: none;
