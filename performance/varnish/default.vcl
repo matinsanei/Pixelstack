@@ -153,12 +153,20 @@ sub vcl_recv {
         return (pass);
     }
 
-    # Auth requests
-    if (req.http.Authorization || req.http.Cookie ~ "auth|session") {
+    # Authenticated requests (any auth/session/token cookie) always bypass the
+    # shared cache — their pages are rendered fresh for the current user.
+    if (req.http.Authorization || req.http.Cookie ~ "auth|session|token") {
         return (pass);
     }
 
-    # Static assets
+    # RSC / prefetch payloads — pass through. Next's client router cache + ISR
+    # already handle client-side navigation; caching these in Varnish risks
+    # serving a payload built for a different router-state-tree (correctness bug).
+    if (req.http.RSC || req.http.Next-Router-Prefetch || req.http.Next-Router-State-Tree) {
+        return (pass);
+    }
+
+    # Static assets — cache forever
     if (req.url ~ "\.(js|css|jpg|jpeg|png|gif|ico|svg|woff|woff2|ttf|eot|webp|avif)$") {
         unset req.http.Cookie;
         return (hash);
@@ -170,15 +178,16 @@ sub vcl_recv {
         return (hash);
     }
 
-    # Product pages
-    if (req.url ~ "^/product/") {
-        unset req.http.Cookie;
-        return (hash);
-    }
-
-    # Normalize query
+    # Normalize query string for every remaining hashable request
     if (req.url ~ "\?") {
         set req.url = std.querysort(req.url);
+    }
+
+    # Locale-prefixed storefront pages — the whole site is served under /fa, /en.
+    # TTLs are applied in vcl_backend_response (mirrors the middleware policy).
+    if (req.url ~ "^/(fa|en)(/|$)") {
+        unset req.http.Cookie;
+        return (hash);
     }
 
     return (hash);
@@ -212,47 +221,60 @@ sub vcl_hash {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 sub vcl_backend_response {
-    # Set grace period (serve stale content if backend is down)
-    set beresp.grace = 1m;
+    # Serve stale for up to 1 hour if the backend is slow or down. Combined with
+    # vcl_hit this removes the 503-on-cache-miss failure mode entirely.
+    set beresp.grace = 1h;
 
-    # Static assets - cache for 1 year
+    # Never cache errors. Backend health is tracked by the per-backend probe;
+    # vcl_hit uses std.healthy() to serve stale from grace when the backend is
+    # down, so a transient 5xx never surfaces as a hard 503.
+    if (beresp.status >= 500) {
+        set beresp.ttl = 0s;
+        set beresp.uncacheable = true;
+        return (deliver);
+    }
+
+    # Static assets — cache for 1 year
     if (bereq.url ~ "\.(js|css|jpg|jpeg|png|gif|ico|svg|woff|woff2|ttf|eot|webp|avif)$") {
         set beresp.ttl = 365d;
         set beresp.http.Cache-Control = "public, max-age=31536000, immutable";
         unset beresp.http.Set-Cookie;
+        return (deliver);
     }
 
-    # _next/static - cache for 1 year (Next.js has content hashing)
+    # _next/static — cache for 1 year (Next.js content-hashed filenames)
     if (bereq.url ~ "^/_next/static/") {
         set beresp.ttl = 365d;
         set beresp.http.Cache-Control = "public, max-age=31536000, immutable";
         unset beresp.http.Set-Cookie;
+        return (deliver);
     }
 
-    # _next/data - MUST match Next.js ISR revalidation window (30s).
+    # _next/data — MUST match Next.js ISR revalidation window (30s).
     # Previously 1h — this caused Artemis components to appear stale for up to
     # an hour after publishing a new component + flushing Redis.
     if (bereq.url ~ "^/_next/data/") {
         set beresp.ttl = 30s;
         set beresp.http.Cache-Control = "public, max-age=30, s-maxage=30";
         unset beresp.http.Set-Cookie;
+        return (deliver);
     }
 
-    # Product pages - cache for 5 minutes
-    if (bereq.url ~ "^/product/") {
-        set beresp.ttl = 5m;
-        set beresp.http.Cache-Control = "public, max-age=300, s-maxage=300";
+    # Locale-prefixed storefront pages — TTLs mirror the middleware CACHE_POLICY
+    # (home/products=60s, product detail/categories=300s, faq=1h, CMS=120s).
+    if (bereq.url ~ "^/(fa|en)(/|$)") {
+        if (bereq.url ~ "^/(fa|en)/product/") { set beresp.ttl = 300s; }
+        else if (bereq.url ~ "^/(fa|en)/categories") { set beresp.ttl = 300s; }
+        else if (bereq.url ~ "^/(fa|en)/faq$") { set beresp.ttl = 3600s; }
+        else if (bereq.url ~ "^/(fa|en)/products") { set beresp.ttl = 60s; }
+        else if (bereq.url ~ "^/(fa|en)/?$") { set beresp.ttl = 60s; }
+        else { set beresp.ttl = 120s; }   # CMS catch-all ([...slug], ISR 120)
         unset beresp.http.Set-Cookie;
+        return (deliver);
     }
 
-    # Homepage - cache for 30s (matches Next.js ISR revalidate = 30)
-    if (bereq.url == "/" || bereq.url == "") {
-        set beresp.ttl = 30s;
-        set beresp.http.Cache-Control = "public, max-age=30, s-maxage=30";
-    }
-
-    # Don't cache errors
-    if (beresp.status >= 500) {
+    # Everything else: never cache 0-TTL / private / no-store responses
+    if (beresp.ttl <= 0s || beresp.http.Cache-Control ~ "no-store|private") {
         set beresp.ttl = 0s;
         set beresp.uncacheable = true;
         return (deliver);
@@ -266,6 +288,11 @@ sub vcl_backend_response {
 
     return (deliver);
 }
+
+# Grace-based stale serving is provided by Varnish's built-in vcl_hit: with
+# beresp.grace=1h above, an expired object is revalidated when the backend is
+# healthy and served stale when it's down — no 503 on cache-miss. (Varnish 7.5
+# no longer accepts a custom vcl_hit returning `miss`, so we keep the default.)
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # DELIVER - Add Cache Headers

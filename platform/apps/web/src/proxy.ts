@@ -32,6 +32,39 @@ const EXTRA_ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
 
 const WAF_BLOCKED_PATHS = ['/wp-admin', '/phpmyadmin', '/.env', '/.git'];
 
+// ---------------------------------------------------------------------------
+// SHARED-CACHE POLICY (Varnish / CDN / browser)
+// ---------------------------------------------------------------------------
+// next-intl's middleware reads the NEXT_LOCALE cookie on every request, which
+// opts every route into DYNAMIC rendering — Next then emits
+// `Cache-Control: no-store` for all pages. That silently disables the ENTIRE
+// cache chain (Next ISR → Varnish → browser) and forces a full backend render
+// on every single request: the #1 cause of slowdown under load.
+//
+// These rules re-assert an explicit cache policy per route, matching each
+// page's ISR revalidate window, so the HTML can be served from Varnish/CDN.
+// Rules are evaluated top-down; the first match wins. Dynamic/authenticated
+// routes (auth, dashboard, cart, checkout, payment, blog, search, API) are
+// intentionally ABSENT → they keep `no-store` and are never cached.
+const CACHE_POLICY: Array<{ pattern: RegExp; value: string }> = [
+  // Home — ISR revalidate 60s
+  { pattern: /^\/(fa|en)\/?$/, value: 'public, max-age=60, s-maxage=60, stale-while-revalidate=300' },
+  // Product list — ISR revalidate 60s
+  { pattern: /^\/(fa|en)\/products/, value: 'public, max-age=60, s-maxage=60, stale-while-revalidate=300' },
+  // Product detail — ISR revalidate 300s
+  { pattern: /^\/(fa|en)\/product\//, value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
+  // Categories — ISR revalidate 300s
+  { pattern: /^\/(fa|en)\/categories/, value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
+  // Static content pages (FAQ / support / license)
+  { pattern: /^\/(fa|en)\/faq$/, value: 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' },
+  // CMS content pages ([...slug], ISR revalidate 120s) — excludes every
+  // dynamic / authenticated route via negative lookahead.
+  {
+    pattern: /^\/(fa|en)\/(?!auth\/|dashboard|account|cart|checkout|payment|blog|search|order-success|products|product\/|categories)([\w-]+)(\/|$)/,
+    value: 'public, max-age=120, s-maxage=120, stale-while-revalidate=600',
+  },
+];
+
 function getClientIP(req: NextRequest): string {
   return (
     req.headers.get('cf-connecting-ip') ||
@@ -184,8 +217,13 @@ export async function proxy(request: NextRequest) {
     response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   }
 
-  if (pathname === '/') {
-    response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+  // Re-assert the shared-cache policy per route (overrides Next's no-store that
+  // the i18n middleware forces). First matching rule wins.
+  for (const rule of CACHE_POLICY) {
+    if (rule.pattern.test(pathname)) {
+      response.headers.set('Cache-Control', rule.value);
+      break;
+    }
   }
 
   return response;

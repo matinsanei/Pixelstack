@@ -2155,8 +2155,12 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    # Only start after the frontend it fronts is healthy — prevents the
+    # "503 on cache miss" right after `docker compose up` (varnish would
+    # otherwise run with a dead backend until its probe recovers).
     depends_on:
-      - web-frontend
+      web-frontend:
+        condition: service_healthy
 
   nginx-static:
     image: fholzer/nginx-brotli:latest
