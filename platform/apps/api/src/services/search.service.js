@@ -19,11 +19,12 @@ export const fetchSearchSuggestions = async (query) => {
   try {
     // 1. Product search — uses products_search_view which has search_vector (GIN indexed)
     const productResults = await saleorDb.execute(sql`
-      SELECT 
+      SELECT
         id,
         name,
         slug,
         min_price AS price,
+        currency,
         thumbnail_url AS image,
         'product' AS type,
         ts_rank(search_vector, plainto_tsquery('english', ${searchTerm})) AS rank
@@ -35,14 +36,15 @@ export const fetchSearchSuggestions = async (query) => {
 
     // 2. Category search — product_category has no search_vector, use ILIKE fallback
     const categoryResults = await saleorDb.execute(sql`
-      SELECT 
+      SELECT
         id,
         name,
         slug,
         0 AS price,
+        NULL AS currency,
         NULL AS image,
         'category' AS type,
-        CASE 
+        CASE
           WHEN lower(name) = lower(${searchTerm}) THEN 1.0
           WHEN lower(name) ILIKE '%' || lower(${searchTerm}) || '%' THEN 0.8
           ELSE 0.5
@@ -60,6 +62,7 @@ export const fetchSearchSuggestions = async (query) => {
         name: row.name,
         slug: row.slug,
         price: parseFloat(row.price) || 0,
+        currency: row.currency || null,
         image: row.image ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.image}` : null,
         type: row.type,
       })),
@@ -68,6 +71,7 @@ export const fetchSearchSuggestions = async (query) => {
         name: row.name,
         slug: row.slug,
         price: 0,
+        currency: null,
         image: null,
         type: row.type,
       })),

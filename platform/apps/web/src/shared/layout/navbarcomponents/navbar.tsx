@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useCallback, useMemo } from "react";
-import { useRouter, usePathname } from "@/i18n/navigation";
+import { usePathname, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 
@@ -16,7 +16,6 @@ interface NavBarProps {
 }
 
 const NavBar: React.FC<NavBarProps> = () => {
-  const router = useRouter();
   const pathname = usePathname();
   const t = useTranslations("nav");
 
@@ -27,22 +26,15 @@ const NavBar: React.FC<NavBarProps> = () => {
     { title: t("blog"), path: "/blog", icon: "Book" },
   ], [t]);
 
-  const navigateToPage = useCallback(
-    (path: string) => {
-      router.push(path);
-    },
-    [router]
-  );
-
   const isActivePage = useCallback((path: string) => pathname === path, [pathname]);
 
   return (
     <nav className="flex items-center gap-2">
       {navLinks.map((link, index) => (
-        <button
+        <Link
           key={link.title}
-          onClick={() => navigateToPage(link.path)}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm 
+          href={link.path}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm
                     transition-all duration-200 animate-fade-in
                     ${
                       isActivePage(link.path)
@@ -53,7 +45,7 @@ const NavBar: React.FC<NavBarProps> = () => {
         >
           <Icon name={link.icon} size={17} />
           {link.title}
-        </button>
+        </Link>
       ))}
     </nav>
   );

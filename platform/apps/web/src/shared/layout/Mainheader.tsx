@@ -3,6 +3,8 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
+import { useCart } from "@/core/providers/CartContext";
+import { formatMoney } from "@/lib/format-money";
 import Icon from "@/shared/ui/AppIcon";
 import Logo from "./navbarcomponents/Logo";
 import NavBar from "./navbarcomponents/navbar";
@@ -13,7 +15,7 @@ import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
 import LanguageSwitcher from "./navbarcomponents/LanguageSwitcher";
 import api from "@/services/api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 
 interface MenuItem {
   title: string;
@@ -29,6 +31,7 @@ interface Suggestion {
   slug: string;
   image?: string;
   price?: number;
+  currency?: string | null;
 }
 
 function useCartBump() {
@@ -54,8 +57,11 @@ interface MainHeaderProps {
 const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const { user, logout } = useAuth();
   const t = useTranslations();
+  const locale = useLocale();
   const cartBump = useCartBump();
-  const [cartItemsCount] = useState(0);
+
+  const { cart } = useCart();
+  const cartItemsCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 0), 0) ?? 0;
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
@@ -287,7 +293,9 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                           <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
                         </div>
                         {sugg.price != null && (
-                          <span className="text-sm font-bold text-primary-600 dark:text-primary-400">${sugg.price}</span>
+                          <span className="text-sm font-bold text-primary-600 dark:text-primary-400">
+                            {formatMoney(sugg.price, sugg.currency, locale)}
+                          </span>
                         )}
                       </div>
                     ))}
@@ -327,7 +335,9 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
 // ─── Mobile Header (simple sticky, no transforms, no lag) ───
 const MobileHeader: React.FC = () => {
   const cartBump = useCartBump();
-  const [cartItemsCount] = useState(0);
+  
+  const { cart } = useCart();
+  const cartItemsCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 0), 0) ?? 0;
   const [searchOpen, setSearchOpen] = useState(false);
   const t = useTranslations();
 
