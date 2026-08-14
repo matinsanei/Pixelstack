@@ -156,7 +156,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
                 weight={isActive ? "fill" : "regular"}
               />
               {link.path === "/cart" && cartCount > 0 && (
-                <span className="absolute -top-2 -end-2 bg-blue-600 dark:bg-blue-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center shadow-md border-2 border-white dark:border-gray-950">
+                <span className="absolute -top-2 -end-2 bg-purple-600 dark:bg-purple-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center shadow-md border-2 border-white dark:border-gray-950">
                   {cartCount > 99 ? "99+" : cartCount}
                 </span>
               )}
