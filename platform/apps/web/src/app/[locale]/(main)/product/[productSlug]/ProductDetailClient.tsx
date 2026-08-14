@@ -20,6 +20,7 @@ import AdditionalBlocksRenderer from "./components/AdditionalBlocksRenderer";
 import ProductNotFound from "./components/ProductNotFound";
 import StickyFooter from "./components/StickyFooter";
 import { useProductData } from "./hooks/useProductData";
+import { useDeferredReady } from "@/shared/hooks/useDeferredReady";
 import { useWishlist } from "./hooks/useWishlist";
 import { useToast } from "./hooks/useToast";
 
@@ -92,15 +93,28 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [quantity, setQuantity] = useState(1);
 
+  // Defer below-the-fold JS off the initial main thread (the ~1.5 MB payload is
+  // the dominant mobile TBT cost). Sections keep their skeleton until the user
+  // scrolls near them — no visible change, no layout shift.
+  const [tabsRef, tabsReady] = useDeferredReady<HTMLElement>();
+  const [recommendationsRef, recommendationsReady] = useDeferredReady<HTMLElement>();
+  const [mobileInfoRef, mobileInfoReady] = useDeferredReady<HTMLElement>();
+
   useEffect(() => {
     setIsClient(true);
   }, []);
 
-  // Warm up the lazy Lightbox chunk on mount so opening the gallery never
-  // suspends at click time (which used to bubble to the router loading
-  // boundary and wipe the root theme class).
+  // Warm up the lazy Lightbox chunk so opening the gallery never suspends at
+  // click time. Deferred to idle so the download doesn't compete with the LCP
+  // image or the initial JS on mobile.
   useEffect(() => {
-    import("./components/Lightbox").catch(() => {});
+    const warmup = () => import("./components/Lightbox").catch(() => {});
+    if (typeof requestIdleCallback !== "undefined") {
+      const id = requestIdleCallback(warmup, { timeout: 2000 });
+      return () => cancelIdleCallback(id);
+    }
+    const t = setTimeout(warmup, 1000);
+    return () => clearTimeout(t);
   }, []);
 
   const handleAddToCart = useCallback(
@@ -259,15 +273,15 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           </div>
         </section>
 
-        {/* Tabs - centered */}
-        <section id="product-tabs" className="w-full mt-16 scroll-mt-24">
+        {/* Tabs - centered (deferred until scrolled near → keeps TBT low) */}
+        <section id="product-tabs" ref={tabsRef} className="w-full mt-16 scroll-mt-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <Suspense
               fallback={
                 <div className="h-64 bg-gray-50 dark:bg-[#141419] rounded-2xl animate-pulse" />
               }
             >
-              {productInfoForDisplay && (
+              {productInfoForDisplay && tabsReady && (
                 <ProductTabs product={productInfoForDisplay} />
               )}
             </Suspense>
@@ -284,15 +298,15 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           </section>
         )}
 
-        {/* Mobile-only product info - centered */}
-        <section className="w-full mt-8 lg:hidden">
+        {/* Mobile-only product info - centered (deferred until scrolled near) */}
+        <section ref={mobileInfoRef} className="w-full mt-8 lg:hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <Suspense
               fallback={
                 <div className="h-24 bg-gray-50 dark:bg-[#141419] rounded-xl animate-pulse" />
               }
             >
-              {productInfoForDisplay && (
+              {productInfoForDisplay && mobileInfoReady && (
                 <ProductInfo
                   product={productInfoForDisplay}
                   onAddToCart={() => handleAddToCart(quantity)}
@@ -305,29 +319,29 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           </div>
         </section>
 
-        {/* Recommendations - centered */}
-        <section className="w-full mt-20 pb-16">
+        {/* Recommendations - centered (deferred until scrolled near → TBT stays low) */}
+        <section ref={recommendationsRef} className="w-full mt-20 pb-16">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
             <Suspense
               fallback={
                 <div className="h-48 bg-gray-50 dark:bg-[#141419] rounded-2xl animate-pulse" />
               }
             >
-              <RelatedProducts productId={initialProduct.id} />
+              {recommendationsReady && <RelatedProducts productId={initialProduct.id} />}
             </Suspense>
             <Suspense
               fallback={
                 <div className="h-48 bg-gray-50 dark:bg-[#141419] rounded-2xl animate-pulse" />
               }
             >
-              <FrequentlyBoughtTogether productId={initialProduct.id} />
+              {recommendationsReady && <FrequentlyBoughtTogether productId={initialProduct.id} />}
             </Suspense>
             <Suspense
               fallback={
                 <div className="h-48 bg-gray-50 dark:bg-[#141419] rounded-2xl animate-pulse" />
               }
             >
-              <YouMayAlsoLike productId={initialProduct.id} />
+              {recommendationsReady && <YouMayAlsoLike productId={initialProduct.id} />}
             </Suspense>
           </div>
         </section>

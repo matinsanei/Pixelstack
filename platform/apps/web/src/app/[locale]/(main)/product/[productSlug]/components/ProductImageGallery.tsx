@@ -72,6 +72,7 @@ function ProductImageGallery({
           fill
           className="object-contain p-4 transition-transform duration-300 group-hover:scale-105"
           priority
+          fetchPriority="high"
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 80vw, 600px"
         />
 
