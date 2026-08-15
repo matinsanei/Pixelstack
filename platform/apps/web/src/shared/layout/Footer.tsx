@@ -94,7 +94,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
       {/* nav sections unchanged, but with improved colors */}
       {footerSections.map((section, index) => (
         <div key={index} className="space-y-4">
-          <h3 className="text-xs font-semibold text-gray-900 dark:text-white/90 uppercase tracking-wider">
+          <h3 className="text-xs font-semibold text-gray-900 dark:text-white/90 uppercase tracking-wider whitespace-nowrap">
             {section.title}
           </h3>
           <ul className="space-y-2.5">
@@ -102,7 +102,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
               <li key={linkIndex}>
                 <button
                   onClick={() => handleLinkClick(link.path)}
-                  className="text-sm text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-[#58a6ff] transition-all duration-150 inline-flex items-center gap-1 group"
+                  className="text-sm text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-[#58a6ff] transition-all duration-150 inline-flex items-center gap-1 group whitespace-nowrap"
                 >
                   <span>{link.name}</span>
                   <Icon
