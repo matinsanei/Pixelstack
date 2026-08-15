@@ -1,17 +1,25 @@
 import { Suspense } from "react";
-import { Metadata } from "next";
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import CompareClient from "./CompareClient";
 
 /**
- * PixelStack Store
- * Product comparison page
- * Developed and maintained by PixelStack
+ * Product comparison page — Ghaem Plastic
  */
 
-export const metadata: Metadata = {
-  title: "Product Comparison | PixelStack",
-  description: "Compare products side-by-side and choose the best option.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "nav" });
+  const brand = locale === "fa" ? "قائم پلاست" : "Ghaemplast";
+  return {
+    title: `${t("compare")} | ${brand}`,
+    description: "Compare products side-by-side and choose the best option.",
+  };
+}
 
 export default function ComparePage() {
   return (

@@ -23,6 +23,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
         title: t('sectionCategories'),
         links: [
           { name: t('allCategories'), path: "/categories" },
+          { name: t('allProducts'), path: "/products" },
         ],
       },
       {

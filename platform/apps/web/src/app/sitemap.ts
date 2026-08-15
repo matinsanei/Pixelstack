@@ -84,8 +84,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...forEachLocale('', 1, 'daily'),
     ...forEachLocale('/products', 0.9, 'daily'),
     ...forEachLocale('/blog', 0.7, 'daily'),
-    ...forEachLocale('/about-us', 0.5, 'monthly'),
-    ...forEachLocale('/contact', 0.5, 'monthly'),
+    ...forEachLocale('/about', 0.5, 'monthly'),
+    ...forEachLocale('/support', 0.5, 'monthly'),
   ];
   
   // Product pages — both locales

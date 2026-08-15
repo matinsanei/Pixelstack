@@ -161,7 +161,8 @@
     "blogCardTitle": "Blog",
     "blogCardDesc": "Latest articles and buying guides",
     "faqCardTitle": "FAQ",
-    "faqCardDesc": "Answers about ordering, shipping & returns"
+    "faqCardDesc": "Answers about ordering, shipping & returns",
+    "allProducts": "All Products"
   },
   "megaMenu": {
     "allCategories": "All Categories",
@@ -406,119 +407,28 @@
       "all": "All",
       "orders": "Orders",
       "shipping": "Shipping",
-      "returns": "Returns",
-      "support": "Support",
-      "account": "Account",
-      "payment": "Payment"
+      "returns": "Returns"
     },
     "items": {
-      "order-1": {
-        "q": "How do I place an order?",
-        "a": "To place an order, browse our catalog, add items to your cart, and proceed to checkout. You'll need to provide shipping information and payment details. Once confirmed, you'll receive an order confirmation email with tracking information."
-      },
-      "order-2": {
-        "q": "Can I modify my order after placing it?",
-        "a": "Orders can be modified within 1 hour of placement. After that, the order enters our fulfillment process and cannot be changed. Contact our support team immediately if you need to make changes."
-      },
-      "order-3": {
-        "q": "How do I cancel an order?",
-        "a": "You can cancel your order from your account dashboard if it hasn't been shipped yet. Navigate to 'My Orders', select the order, and click 'Cancel Order'. If the order has already shipped, you'll need to initiate a return instead."
-      },
-      "order-4": {
-        "q": "Do I need an account to place an order?",
-        "a": "No, you can checkout as a guest. However, creating an account allows you to track orders, save addresses, view order history, and enjoy faster checkout on future purchases."
-      },
-      "order-5": {
-        "q": "What payment methods do you accept?",
-        "a": "We accept all major credit cards (Visa, Mastercard, American Express), PayPal, Apple Pay, Google Pay, and bank transfers for enterprise customers. All transactions are secured with industry-standard encryption."
+      "wholesale-1": {
+        "q": "Do you sell retail, or wholesale only?",
+        "a": "Both. We sell wholesale to restaurants, fast-food chains, caterers, and distributors at special bulk pricing, and we also serve retail customers for smaller quantities."
       },
       "shipping-1": {
-        "q": "What are your shipping options?",
-        "a": "We offer Standard Shipping (5-7 business days), Express Shipping (2-3 business days), and Overnight Shipping (next business day). Shipping costs are calculated based on weight, dimensions, and destination."
+        "q": "How is the freight cost to other cities calculated?",
+        "a": "For shipments outside Isfahan the freight is pas-kera (paid on delivery) via freight carrier, and depends on the weight of the cargo and your city. Inside Isfahan we offer fast courier delivery, calculated at checkout."
       },
-      "shipping-2": {
-        "q": "Do you offer free shipping?",
-        "a": "Yes! We offer free standard shipping on orders over $100 within the continental US. Express and overnight shipping are available at additional cost. International orders may have different thresholds."
-      },
-      "shipping-3": {
-        "q": "How can I track my order?",
-        "a": "Once your order ships, you'll receive a tracking number via email. You can also track your order by logging into your account and viewing the order details. Real-time tracking updates are available through our carrier partners."
-      },
-      "shipping-4": {
-        "q": "Do you ship internationally?",
-        "a": "Yes, we ship to over 150 countries worldwide. International shipping times vary by destination (typically 7-21 business days). Customs duties and taxes are the responsibility of the recipient."
-      },
-      "shipping-5": {
-        "q": "What if my package is lost or damaged?",
-        "a": "All shipments are insured. If your package is lost or arrives damaged, contact our support team within 48 hours with photos (for damage claims). We'll file a claim with the carrier and send a replacement or issue a refund."
+      "order-min-1": {
+        "q": "What is the minimum invoice amount to place an order?",
+        "a": "Retail orders have no minimum. For wholesale pricing, the minimum invoice is agreed with our sales team based on the product and volume — contact us to confirm."
       },
       "returns-1": {
-        "q": "What is your return policy?",
-        "a": "We offer a 30-day return policy for most items. Products must be unused, in original packaging, and in resalable condition. Some items like personalized products, perishables, and intimate items are non-returnable for hygiene reasons."
+        "q": "What should I do if the cargo is damaged in transit?",
+        "a": "Inspect the cargo at delivery. If it is damaged, note it on the carrier's delivery slip (بارنامه) in front of the driver and notify us within 48 hours with photos. If the claim is accepted, we will replace the goods or refund their price."
       },
-      "returns-2": {
-        "q": "How do I initiate a return?",
-        "a": "Log into your account, go to 'My Orders', select the order, and click 'Return Items'. Choose the items you want to return, select a reason, and print the prepaid return label. Drop off the package at any authorized carrier location."
-      },
-      "returns-3": {
-        "q": "Who pays for return shipping?",
-        "a": "For defective or incorrect items, we provide a prepaid return label at no cost. For returns due to buyer's remorse or size/color changes, a $7.99 return shipping fee will be deducted from your refund."
-      },
-      "returns-4": {
-        "q": "When will I receive my refund?",
-        "a": "Refunds are processed within 3-5 business days after we receive and inspect your return. The refund will be issued to your original payment method. Please allow 5-10 business days for the credit to appear on your statement."
-      },
-      "returns-5": {
-        "q": "Can I exchange an item instead of returning it?",
-        "a": "Yes! During the return process, you can select 'Exchange' and choose a different size, color, or variant. We'll ship the replacement as soon as we receive your return. Exchanges are subject to product availability."
-      },
-      "support-1": {
-        "q": "How can I contact customer support?",
-        "a": "Our support team is available 24/7 via live chat, email (support@pixelstack.cloud), or phone (1-800-PIXEL-STACK). For urgent issues, live chat provides the fastest response time (typically under 2 minutes)."
-      },
-      "support-2": {
-        "q": "What are your business hours?",
-        "a": "Our customer support operates 24/7/365. Phone support is available Monday-Friday 8AM-8PM EST, Saturday-Sunday 9AM-6PM EST. Live chat and email support are available around the clock."
-      },
-      "support-3": {
-        "q": "Do you offer technical support for products?",
-        "a": "Yes, we provide comprehensive technical support for all products we sell. Our technical specialists can help with setup, troubleshooting, and product usage. Extended support plans are available for enterprise customers."
-      },
-      "support-4": {
-        "q": "How do I report a problem with my order?",
-        "a": "Contact our support team immediately with your order number and a description of the issue. For damaged or defective items, please include photos. We'll work quickly to resolve the issue and ensure your satisfaction."
-      },
-      "account-1": {
-        "q": "How do I create an account?",
-        "a": "Click 'Sign In' at the top of any page, then select 'Create Account'. You can register using your email, phone number, or sign up instantly with Google. Account creation takes less than 30 seconds."
-      },
-      "account-2": {
-        "q": "I forgot my password. What should I do?",
-        "a": "Click 'Sign In', then 'Forgot Password'. Enter your email or phone number, and we'll send you a verification code to reset your password. For security, password reset links expire after 1 hour."
-      },
-      "account-3": {
-        "q": "How do I update my account information?",
-        "a": "Log into your account and navigate to 'Account Settings'. You can update your email, phone number, shipping addresses, payment methods, and communication preferences. Changes are saved automatically."
-      },
-      "account-4": {
-        "q": "Can I delete my account?",
-        "a": "Yes, you can delete your account from Account Settings > Privacy > Delete Account. This action is permanent and will remove all your data, order history, and saved information. Active orders must be completed or cancelled first."
-      },
-      "payment-1": {
-        "q": "Is my payment information secure?",
-        "a": "Absolutely. We use industry-standard SSL encryption and are PCI DSS Level 1 certified. We never store your full credit card information on our servers. All payment processing is handled by certified payment processors."
-      },
-      "payment-2": {
-        "q": "Why was my payment declined?",
-        "a": "Payment declines can occur due to insufficient funds, incorrect card details, expired cards, or fraud prevention measures. Contact your bank or try a different payment method. Our support team can help troubleshoot payment issues."
-      },
-      "payment-3": {
-        "q": "Do you offer payment plans or financing?",
-        "a": "Yes! We partner with Affirm and Klarna to offer flexible payment plans. Choose 'Pay in 4' for interest-free installments, or select longer terms with competitive rates. Approval is instant and based on a soft credit check."
-      },
-      "payment-4": {
-        "q": "Can I use multiple payment methods for one order?",
-        "a": "Currently, we support one payment method per order. However, you can use gift cards or store credit in combination with a primary payment method to split the total."
+      "pickup-1": {
+        "q": "Can I buy in person from the Isfahan warehouse?",
+        "a": "Yes. You can visit our warehouse in Isfahan to inspect and pick up your order directly. Contact us for the warehouse address and working hours."
       }
     },
     "callSupport": "Call Support",
@@ -966,20 +876,6 @@
     "retry": "Retry",
     "maintenanceHint": "If the problem persists, the site administrator may be performing maintenance."
   },
-  "status": {
-    "title": "System Status",
-    "services": "Services",
-    "recentIncidents": "Recent Incidents",
-    "apiGateway": "API Gateway",
-    "cmsService": "CMS Service",
-    "commerceEngine": "Commerce Engine",
-    "mediaCDN": "Media CDN",
-    "authService": "Auth Service",
-    "searchIndex": "Search Index",
-    "artemisRuntime": "Artemis Runtime",
-    "databaseCluster": "Database Cluster",
-    "cdnDelay": "CDN cache invalidation delay"
-  },
   "about": {
     "tag": "// ABOUT",
     "title": "About",
@@ -1195,165 +1091,32 @@
     "changesTitle": "Changes to This Policy",
     "changesDesc": "We may update this Cookie Policy from time to time. Any changes will be reflected on this page with an updated effective date. Significant changes will be communicated through platform notifications."
   },
-  "security": {
-    "tag": "// SECURITY",
-    "title": "Platform",
-    "highlight": "Security",
-    "subtitle": "PixelStack is engineered with security-first architecture. Every layer is designed to protect your data, your customers, and your business.",
-    "principlesTitle": "Security Principles",
-    "principles": [
-      {
-        "title": "Zero Trust Architecture",
-        "desc": "Every request is authenticated and authorized. No implicit trust between services."
-      },
-      {
-        "title": "End-to-End Encryption",
-        "desc": "TLS 1.3 for transport. AES-256 for data at rest. No exceptions."
-      },
-      {
-        "title": "Full Audit Logging",
-        "desc": "Every mutation is logged with actor identity, timestamp, and payload hash."
-      },
-      {
-        "title": "Vulnerability Disclosure",
-        "desc": "Responsible disclosure program with 90-day remediation commitment."
-      },
-      {
-        "title": "Secret Management",
-        "desc": "Hardware-backed secret storage. No plaintext credentials in code or config."
-      },
-      {
-        "title": "Infrastructure Isolation",
-        "desc": "Multi-tenant data isolation at the database level. No shared schemas."
-      }
-    ],
-    "reportTitle": "Report a Vulnerability",
-    "reportDesc": "If you discover a security vulnerability in PixelStack, please report it responsibly. We commit to acknowledging reports within 24 hours and providing a remediation timeline within 72 hours.",
-    "pgpNote": "— PGP key available on request",
-    "complianceTitle": "Compliance",
-    "compliance": [
-      {
-        "label": "SOC 2 Type II",
-        "status": "Certified"
-      },
-      {
-        "label": "GDPR",
-        "status": "Compliant"
-      },
-      {
-        "label": "ISO 27001",
-        "status": "In Progress"
-      },
-      {
-        "label": "PCI DSS",
-        "status": "Compliant"
-      }
-    ]
-  },
-  "community": {
-    "tag": "// COMMUNITY",
-    "title": "Join The",
-    "highlight": "Network",
-    "subtitle": "Connect with developers, share knowledge, and collaborate on building the future of edge-first commerce infrastructure.",
-    "channelsTitle": "Channels",
-    "channels": [
-      {
-        "name": "GitHub",
-        "desc": "Source code, issues, and pull requests",
-        "href": "#"
-      },
-      {
-        "name": "Discord",
-        "desc": "Real-time discussion and support",
-        "href": "#"
-      },
-      {
-        "name": "Forum",
-        "desc": "Deep technical discussions and RFCs",
-        "href": "#"
-      }
-    ],
-    "guidelinesTitle": "Community Guidelines",
-    "guidelines": [
-      "Be respectful and constructive in all interactions.",
-      "Share knowledge openly — the ecosystem grows when everyone contributes.",
-      "Report security vulnerabilities privately via the Security page.",
-      "No spam, self-promotion, or off-topic discussions in support channels.",
-      "Follow the PixelStack Code of Conduct at all times."
-    ]
-  },
   "support": {
     "tag": "// SUPPORT",
-    "title": "Enterprise",
+    "title": "Customer",
     "highlight": "Support",
-    "subtitle": "Dedicated technical support for PixelStack licensees. Our engineering team is available to resolve issues and optimize your deployment.",
-    "tiersTitle": "Support Tiers",
-    "tiers": [
-      {
-        "tier": "Critical",
-        "sla": "< 2 hours",
-        "desc": "System-down incidents, data integrity issues, and security vulnerabilities.",
-        "color": "text-red-500"
-      },
-      {
-        "tier": "Standard",
-        "sla": "< 24 hours",
-        "desc": "Configuration issues, integration questions, and deployment guidance.",
-        "color": "text-yellow-500"
-      },
-      {
-        "tier": "Advisory",
-        "sla": "< 72 hours",
-        "desc": "Feature requests, optimization recommendations, and architectural reviews.",
-        "color": "text-purple-600"
-      }
-    ],
-    "emailTitle": "Email Support",
-    "chatTitle": "Live Chat",
-    "chatDesc": "Available for critical-tier issues",
-    "beforeTitle": "Before You Contact Us",
-    "beforeItems": [
-      "Check the FAQ for common questions and solutions.",
-      "Review system status to ensure no ongoing incidents.",
-      "Include your license ID, environment details, and reproduction steps.",
-      "For security issues, use the dedicated Security page instead."
-    ],
-    "contactTitle": "Contact"
-  },
-  "whiteLabel": {
-    "tag": "// WHITE LABEL",
-    "title": "Enterprise",
-    "highlight": "White Label",
-    "subtitle": "Deploy PixelStack under your own brand. Full visual and structural customization with enterprise-grade isolation.",
-    "capabilitiesTitle": "Capabilities",
-    "capabilities": [
-      {
-        "title": "Full Brand Customization",
-        "desc": "Custom domain, logo, colors, typography, and email templates. Your brand, our engine."
-      },
-      {
-        "title": "Multi-Domain Support",
-        "desc": "Run multiple branded storefronts from a single PixelStack instance with shared backend."
-      },
-      {
-        "title": "Component Isolation",
-        "desc": "Each brand operates in complete structural isolation. No cross-contamination of data or state."
-      },
-      {
-        "title": "Admin Dashboard",
-        "desc": "Dedicated white-label management panel for configuring brand-specific settings at scale."
-      }
-    ],
-    "howTitle": "How It Works",
-    "howSteps": [
-      "Provision a new brand workspace through the admin dashboard.",
-      "Configure domain, theme, and brand assets via the visual editor.",
-      "Each brand receives an isolated database namespace and API key.",
-      "Deploy to production with zero-downtime blue-green deployment.",
-      "Manage all brands from a single unified control plane."
-    ],
-    "ctaTitle": "Interested in White Label?",
-    "ctaDesc": "White Label is available for Enterprise licensees. Contact our sales team to discuss your requirements and receive a custom deployment plan."
+    "subtitle": "Order tracking, freight follow-up, stock inquiries, and complaints — directly with our warehouse and sales team.",
+    "warehouseTitle": "Warehouse & Freight",
+    "warehouseDesc": "Track your cargo or ask about a shipment",
+    "warehousePhoneLabel": "Warehouse phone",
+    "warehousePhone": "0913-000-0000",
+    "salesTitle": "Sales Team",
+    "salesDesc": "Inquire about stock and wholesale prices",
+    "salesWhatsapp": "989130000000",
+    "salesTelegram": "ghaemplast",
+    "hoursTitle": "Warehouse Hours",
+    "hours": "Saturday to Thursday, 8:00 AM – 5:00 PM",
+    "hoursNote": "Orders placed outside working hours are processed on the next working day.",
+    "complaintTitle": "Register a Complaint",
+    "complaintDesc": "Tell us what happened — we respond quickly.",
+    "nameLabel": "Full name",
+    "phoneLabel": "Phone number",
+    "orderLabel": "Order / delivery-slip number (optional)",
+    "messageLabel": "Your message",
+    "submit": "Send via WhatsApp",
+    "formNote": "Submitting opens WhatsApp with your message pre-filled.",
+    "whatsapp": "WhatsApp",
+    "telegram": "Telegram"
   },
   "cookies": {
     "title": "Cookie Settings",
