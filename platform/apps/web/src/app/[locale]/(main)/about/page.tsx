@@ -63,7 +63,7 @@ export default function AboutPage() {
 
           <h1 className="text-4xl sm:text-5xl lg:text-7xl font-black uppercase tracking-tighter leading-[0.9] text-gray-900 dark:text-white">
             {t('title')}{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-purple-400 dark:from-purple-400 dark:to-gray-600">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r rtl:bg-gradient-to-l from-purple-600 to-purple-400 dark:from-purple-400 dark:to-gray-600">
               {t('highlight')}
             </span>
           </h1>
@@ -76,7 +76,7 @@ export default function AboutPage() {
 
       {/* Divider */}
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8 lg:px-24">
-        <div className="h-px bg-gradient-to-r from-purple-200 dark:from-purple-900/50 via-purple-300 dark:via-purple-800/30 to-transparent" />
+        <div className="h-px bg-gradient-to-r rtl:bg-gradient-to-l from-purple-200 dark:from-purple-900/50 via-purple-300 dark:via-purple-800/30 to-transparent" />
       </div>
 
       {/* ================= WHO WE ARE ================= */}

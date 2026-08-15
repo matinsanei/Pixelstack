@@ -49,7 +49,7 @@ const BlogHeader = async () => {
       </div>
 
       {/* Divider */}
-      <div className="mt-10 sm:mt-12 h-px bg-gradient-to-r from-purple-200 dark:from-purple-900/50 via-purple-300 dark:via-purple-800/30 to-transparent" />
+      <div className="mt-10 sm:mt-12 h-px bg-gradient-to-r rtl:bg-gradient-to-l from-purple-200 dark:from-purple-900/50 via-purple-300 dark:via-purple-800/30 to-transparent" />
     </section>
   );
 };
