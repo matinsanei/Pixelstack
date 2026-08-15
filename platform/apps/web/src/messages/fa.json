@@ -493,7 +493,15 @@
       "or": "یا",
       "alreadyHaveAccount": "قبلاً حساب دارید؟",
       "signIn": "ورود",
-      "allRightsReserved": "تمامی حقوق محفوظ است"
+      "allRightsReserved": "تمامی حقوق محفوظ است",
+      "accountCreated": "حساب شما ساخته شد!",
+      "accountCreatedSubtitle": "قدم آخر: ایمیل خود را تأیید کنید",
+      "verificationEmailSent": "یک ایمیل تأیید به {email} فرستادیم.",
+      "clickLinkToActivate": "روی دکمه داخل ایمیل کلیک کنید تا حسابتان فعال شود و وارد شوید.",
+      "checkSpam": "ایمیل را پیدا نکردید؟ پوشه هرزنامه یا اسپم را هم بررسی کنید.",
+      "goToLogin": "رفتن به صفحه ورود",
+      "backToHomeShort": "بازگشت به خانه",
+      "verificationPending": "در انتظار تأیید ایمیل"
     },
     "authPage": {
       "title": "خوش آمدید",

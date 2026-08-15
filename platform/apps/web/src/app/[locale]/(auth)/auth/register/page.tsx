@@ -32,7 +32,7 @@ const PasswordRule = memo(function PasswordRule({ met, label }: { met: boolean; 
 function RegisterPage() {
   const router = useRouter();
   const locale = useLocale();
-  const { accessToken, login, isLoading: authLoading } = useAuth();
+  const { accessToken, isLoading: authLoading } = useAuth();
 
   const [form, setForm] = useState({
     full_name: '',
@@ -47,6 +47,7 @@ function RegisterPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [registered, setRegistered] = useState(false);
 
   const passwordRules = {
     minLength: form.password.length >= 8,
@@ -104,36 +105,9 @@ function RegisterPage() {
         return;
       }
 
-      const registerData = await registerRes.json();
-
-      // Step 2: If register returns a token, use it; otherwise call login
-      let token: string | null = registerData?.accessToken || null;
-
-      if (!token) {
-        const loginRes = await fetch(`${API_URL}/api/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ email: form.email, password: form.password }),
-        });
-
-        if (!loginRes.ok) {
-          // Registration succeeded but auto-login failed; redirect to login page
-          router.push('/auth/login?registered=1');
-          return;
-        }
-
-        const loginData = await loginRes.json();
-        token = loginData?.accessToken || null;
-      }
-
-      if (!token) {
-        router.push('/auth/login?registered=1');
-        return;
-      }
-
-      await login(token);
-      router.replace('/dashboard');
+      // Registration succeeded — show the responsive success state instead of
+      // auto-signing-in, because the account must be email-verified first.
+      setRegistered(true);
     } catch (err: unknown) {
       const apiErr = err as ApiErr;
       setError(apiErr?.response?.data?.message || apiErr?.message || t('registrationFailed'));
@@ -162,12 +136,145 @@ function RegisterPage() {
           10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
           20%, 40%, 60%, 80% { transform: translateX(4px); }
         }
+        @keyframes successRing {
+          0% { transform: scale(0.6); opacity: 0; }
+          60% { transform: scale(1.05); opacity: 1; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes successPop {
+          0% { transform: scale(0); opacity: 0; }
+          60% { transform: scale(1.15); opacity: 1; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes checkDraw {
+          from { stroke-dashoffset: 48; }
+          to { stroke-dashoffset: 0; }
+        }
+        @keyframes ripple {
+          0% { transform: scale(0.8); opacity: 0.6; }
+          100% { transform: scale(2.4); opacity: 0; }
+        }
+        @keyframes floaty {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-8px); }
+        }
+        @keyframes confetti {
+          0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+          100% { transform: translateY(120px) rotate(360deg); opacity: 0; }
+        }
+        @keyframes shimmer {
+          0% { background-position: -200% 0; }
+          100% { background-position: 200% 0; }
+        }
         .animate-fadeInUp { animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
         .animate-slideUp { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
         .animate-fadeIn { animation: fadeIn 0.5s ease both; }
         .animate-shake { animation: shake 0.5s ease; }
+        .success-ring { animation: successRing 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .success-pop { animation: successPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+        .check-draw { stroke-dasharray: 48; stroke-dashoffset: 48; animation: checkDraw 0.5s 0.4s ease forwards; }
+        .ripple { animation: ripple 1.6s ease-out infinite; }
+        .ripple-delay { animation: ripple 1.6s ease-out 0.8s infinite; }
+        .floaty { animation: floaty 3.5s ease-in-out infinite; }
+        .confetti { animation: confetti 2.8s ease-in infinite; }
+        .shimmer-text {
+          background: linear-gradient(90deg, #7c3aed 0%, #a855f7 25%, #6366f1 50%, #a855f7 75%, #7c3aed 100%);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          background-clip: text;
+          -webkit-text-fill-color: transparent;
+          animation: shimmer 3s linear infinite;
+        }
       `}</style>
 
+      {registered ? (
+        <div className="relative w-full flex items-center justify-center p-4 sm:p-6 lg:p-8 overflow-hidden bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]">
+          {/* Floating decorative blobs */}
+          <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-purple-400/20 dark:bg-purple-500/10 blur-3xl floaty" />
+          <div className="absolute -bottom-32 -left-24 w-80 h-80 rounded-full bg-indigo-400/20 dark:bg-indigo-500/10 blur-3xl floaty" style={{ animationDelay: '1.2s' }} />
+
+          {/* Confetti pieces */}
+          <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+            {['left-1/4 top-6 bg-purple-500', 'left-1/2 top-10 bg-indigo-500', 'right-1/4 top-4 bg-fuchsia-500', 'left-1/3 top-1/2 bg-violet-400', 'right-1/3 top-1/3 bg-purple-400'].map((pos, i) => (
+              <span
+                key={i}
+                className={`absolute ${pos} w-2 h-2 rounded-sm opacity-0 confetti`}
+                style={{ animationDelay: `${i * 0.3}s` }}
+              />
+            ))}
+          </div>
+
+          <div className="relative w-full max-w-md">
+            {/* Animated success card */}
+            <div className="rounded-3xl bg-white dark:bg-[#141419] border border-gray-200 dark:border-white/10 shadow-[0_0_60px_rgba(99,102,241,0.15)] dark:shadow-[0_0_50px_rgba(168,85,247,0.08)] p-8 sm:p-10 text-center animate-slideUp">
+              {/* Check badge with ripple */}
+              <div className="relative inline-flex items-center justify-center mb-8">
+                <span className="absolute inset-0 rounded-full bg-purple-500/30 ripple" />
+                <span className="absolute inset-0 rounded-full bg-purple-500/20 ripple-delay" />
+                <div className="relative w-24 h-24 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center success-ring shadow-[0_0_35px_rgba(168,85,247,0.5)]">
+                  <svg viewBox="0 0 24 24" fill="none" className="w-12 h-12 text-white">
+                    <path
+                      d="M5 13l4 4L19 7"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="check-draw"
+                    />
+                  </svg>
+                </div>
+              </div>
+
+              <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-2 animate-fadeInUp">
+                {t('accountCreated')}
+              </h2>
+              <p className="text-sm sm:text-base text-gray-500 dark:text-gray-400 mb-8 animate-fadeInUp" style={{ animationDelay: '0.1s' }}>
+                {t('accountCreatedSubtitle')}
+              </p>
+
+              {/* Email delivery card */}
+              <div className="rounded-2xl bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 p-4 sm:p-5 mb-4 text-right animate-slideUp" style={{ animationDelay: '0.15s' }}>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-white dark:bg-[#1c1c22] flex items-center justify-center shrink-0 shadow-sm">
+                    <FiCheck className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 break-all" dir="ltr" style={{ textAlign: 'right' }}>
+                      {form.email}
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      {t('verificationEmailSent', { email: form.email })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed mb-2 animate-fadeIn" style={{ animationDelay: '0.25s' }}>
+                {t('clickLinkToActivate')}
+              </p>
+              <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1.5 mb-8 animate-fadeIn" style={{ animationDelay: '0.35s' }}>
+                <FiCheck size={14} className="shrink-0" />
+                {t('checkSpam')}
+              </p>
+
+              <Link
+                href="/auth/login"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] active:scale-[0.98] transition-all duration-200 text-sm animate-fadeInUp"
+                style={{ animationDelay: '0.45s' }}
+              >
+                {t('goToLogin')}
+              </Link>
+
+              <div className="mt-5 animate-fadeIn" style={{ animationDelay: '0.55s' }}>
+                <Link href="/" className="text-sm text-gray-400 dark:text-gray-500 hover:text-purple-500 dark:hover:text-purple-300 transition-colors duration-200">
+                  {t('backToHomeShort')}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Left decorative panel */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
         <img
@@ -396,6 +503,8 @@ function RegisterPage() {
           </div>
         </div>
       </div>
+      </>
+      )}
     </main>
   );
 }

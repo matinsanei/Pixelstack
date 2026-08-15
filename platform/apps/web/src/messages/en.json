@@ -493,7 +493,15 @@
       "or": "or",
       "alreadyHaveAccount": "Already have an account?",
       "signIn": "Sign in",
-      "allRightsReserved": "All rights reserved."
+      "allRightsReserved": "All rights reserved.",
+      "accountCreated": "Your account has been created!",
+      "accountCreatedSubtitle": "One last step: verify your email",
+      "verificationEmailSent": "We sent a verification email to {email}.",
+      "clickLinkToActivate": "Click the button inside the email to activate your account and sign in.",
+      "checkSpam": "Can't find the email? Check your Spam or Junk folder too.",
+      "goToLogin": "Go to sign in",
+      "backToHomeShort": "Back to home",
+      "verificationPending": "Awaiting email verification"
     },
     "authPage": {
       "title": "Welcome",
