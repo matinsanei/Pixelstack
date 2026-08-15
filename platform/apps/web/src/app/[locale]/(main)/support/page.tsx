@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   Phone as PhoneIcon,
-  WhatsappLogo,
   TelegramLogo,
   Clock,
   PaperPlaneTilt,
@@ -24,12 +23,15 @@ export default function SupportPage() {
   const [orderNo, setOrderNo] = useState('');
   const [message, setMessage] = useState('');
 
-  const whatsapp = t('salesWhatsapp');
-
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const body = `${message}\n\n— ${name}\n${t('phoneLabel')}: ${phone}\n${t('orderLabel')}: ${orderNo}`;
-    window.open(`https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}`, '_blank', 'noopener,noreferrer');
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    window.open(
+      `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(body)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   const inputClass =
@@ -60,24 +62,14 @@ export default function SupportPage() {
         <div className="bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-6">
           <h3 className="text-sm font-black uppercase text-gray-900 dark:text-white mb-1">{t('salesTitle')}</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">{t('salesDesc')}</p>
-          <div className="flex gap-3">
-            <a
-              href={`https://wa.me/${whatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-500 text-white text-xs font-bold rounded-lg transition-colors"
-            >
-              <WhatsappLogo className="w-4 h-4" /> {t('whatsapp')}
-            </a>
-            <a
-              href={`https://t.me/${t('salesTelegram')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-lg transition-colors"
-            >
-              <TelegramLogo className="w-4 h-4" /> {t('telegram')}
-            </a>
-          </div>
+          <a
+            href={`https://t.me/${t('salesTelegram')}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-lg transition-colors w-full"
+          >
+            <TelegramLogo className="w-4 h-4" /> {t('telegram')}
+          </a>
         </div>
       </div>
 

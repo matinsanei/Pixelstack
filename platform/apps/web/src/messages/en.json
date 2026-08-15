@@ -1102,7 +1102,6 @@
     "warehousePhone": "0913-000-0000",
     "salesTitle": "Sales Team",
     "salesDesc": "Inquire about stock and wholesale prices",
-    "salesWhatsapp": "989130000000",
     "salesTelegram": "ghaemplast",
     "hoursTitle": "Warehouse Hours",
     "hours": "Saturday to Thursday, 8:00 AM – 5:00 PM",
@@ -1113,9 +1112,8 @@
     "phoneLabel": "Phone number",
     "orderLabel": "Order / delivery-slip number (optional)",
     "messageLabel": "Your message",
-    "submit": "Send via WhatsApp",
-    "formNote": "Submitting opens WhatsApp with your message pre-filled.",
-    "whatsapp": "WhatsApp",
+    "submit": "Send via Telegram",
+    "formNote": "Submitting opens Telegram with your message pre-filled.",
     "telegram": "Telegram"
   },
   "cookies": {
