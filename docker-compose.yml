@@ -125,9 +125,9 @@ services:
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-ghaemplast},dc=com
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER=uid=admin,ou=people,dc=${DOMAIN_NAME_SANITIZED:-ghaemplast},dc=com
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_USERS_DN=ou=people
-      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USERS_FILTER=(&(|({username_attribute}={input})({mail_attribute}={input}))(|({object_category}={person})({object_category}={inetOrgPerson})))
+      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USERS_FILTER=(&(|({username_attribute}={input})({mail_attribute}={input}))(|(objectClass=person)(objectClass=inetOrgPerson)))
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_GROUPS_DN=ou=groups
-      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_GROUPS_FILTER=(&(|(member={dn})(uniqueMember={dn})(member={username}))(|({object_category}={groupOfNames})({object_category}={groupOfUniqueNames})({object_category}={posixGroup})))
+      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_GROUPS_FILTER=(&(|(member={dn})(uniqueMember={dn})(member={username}))(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup)))
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ATTRIBUTES_USERNAME=uid
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ATTRIBUTES_DISPLAY_NAME=displayName
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ATTRIBUTES_MAIL=mail

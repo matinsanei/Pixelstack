@@ -44,9 +44,9 @@ authentication_backend:
     base_dn: 'dc=ghaemplast,dc=com'
     user: 'uid=admin,ou=people,dc=ghaemplast,dc=com'
     additional_users_dn: 'ou=people'
-    users_filter: '(&(|({username_attribute}={input})({mail_attribute}={input}))(|({object_category}={person})({object_category}={inetOrgPerson})))'
+    users_filter: '(&(|({username_attribute}={input})({mail_attribute}={input}))(|(objectClass=person)(objectClass=inetOrgPerson)))'
     additional_groups_dn: 'ou=groups'
-    groups_filter: '(&(|(member={dn})(uniqueMember={dn})(member={username}))(|({object_category}={groupOfNames})({object_category}={groupOfUniqueNames})({object_category}={posixGroup})))'
+    groups_filter: '(&(|(member={dn})(uniqueMember={dn})(member={username}))(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup)))'
     attributes:
       username: 'uid'
       display_name: 'displayName'

@@ -15,14 +15,14 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as dotenv from 'dotenv';
-import { roles, userRoles, users } from './schema.js';
+import * as schema from './schema.js';
 import { sql } from 'drizzle-orm';
 
 dotenv.config();
 
 type SeedDb = ReturnType<typeof createSeedDb>;
 function createSeedDb(targetPool: Pool) {
-  return drizzle(targetPool);
+  return drizzle(targetPool, { schema });
 }
 
 // ─── default system + preset roles ─────────────────────────────────────────
@@ -144,7 +144,7 @@ export async function seedRoles(db: SeedDb): Promise<void> {
 
   for (const r of DEFAULT_ROLES) {
     await db
-      .insert(roles)
+      .insert(schema.roles)
       .values({
         slug: r.slug,
         name: r.name,
@@ -156,10 +156,10 @@ export async function seedRoles(db: SeedDb): Promise<void> {
         isDefault: r.isDefault,
         priority: r.priority,
       })
-      .onConflictDoNothing({ target: roles.slug });
+      .onConflictDoNothing({ target: schema.roles.slug });
   }
 
-  const all = await db.select({ slug: roles.slug, id: roles.id }).from(roles);
+  const all = await db.select({ slug: schema.roles.slug, id: schema.roles.id }).from(schema.roles);
   console.log(`   ✅ ${all.length} roles ensured`);
 }
 
@@ -167,13 +167,13 @@ export async function backfillUserRoles(db: SeedDb): Promise<void> {
   console.log('▶  Backfilling user_roles from legacy users.role...');
 
   const legacyUsers = await db
-    .select({ id: users.id, role: users.role })
-    .from(users)
+    .select({ id: schema.users.id, role: schema.users.role })
+    .from(schema.users)
     .where(
-      sql`NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = ${users.id})`,
+      sql`NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = ${schema.users.id})`,
     );
 
-  const all = await db.select({ slug: roles.slug, id: roles.id }).from(roles);
+  const all = await db.select({ slug: schema.roles.slug, id: schema.roles.id }).from(schema.roles);
   const roleBySlug = new Map(all.map((r) => [r.slug, r.id]));
 
   let inserted = 0;
@@ -186,9 +186,9 @@ export async function backfillUserRoles(db: SeedDb): Promise<void> {
       continue;
     }
     await db
-      .insert(userRoles)
+      .insert(schema.userRoles)
       .values({ userId: u.id, roleId })
-      .onConflictDoNothing({ target: [userRoles.userId, userRoles.roleId] });
+      .onConflictDoNothing({ target: [schema.userRoles.userId, schema.userRoles.roleId] });
     inserted += 1;
   }
 
@@ -212,4 +212,13 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+// Only run the standalone entrypoint when executed directly. Importing this
+// module (e.g. from migrate.ts or self-heal.service.ts) must NOT trigger a
+// side-effectful migration/seed against the database.
+if (
+  typeof process !== 'undefined' &&
+  process.argv[1] &&
+  process.argv[1].endsWith('seed-roles')
+) {
+  main();
+}

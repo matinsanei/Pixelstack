@@ -86,7 +86,16 @@ if (missingRecommended.length > 0) {
 }
 
 // JWT secret strength check: warn if short, crash only in production if very short (< 8 chars)
-const WEAK_JWT_VARS = REQUIRED_VARS.filter(v => {
+// Only the actual JWT secrets are length-checked — generic required vars like
+// SALEOR_API_URL / POSTGRES_PASSWORD must never be flagged as JWT secrets.
+const JWT_SECRET_VARS = [
+  'JWT_ACCESS_SECRET',
+  'JWT_REFRESH_SECRET',
+  'JWT_EMAIL_VERIFICATION_SECRET',
+  'JWT_MAGIC_LINK_SECRET',
+];
+
+const WEAK_JWT_VARS = JWT_SECRET_VARS.filter(v => {
   const val = process.env[v] || '';
   return val.length < 8;
 });
@@ -95,7 +104,7 @@ if (WEAK_JWT_VARS.length > 0) {
   process.exit(1);
 }
 
-const SHORT_JWT_VARS = REQUIRED_VARS.filter(v => {
+const SHORT_JWT_VARS = JWT_SECRET_VARS.filter(v => {
   const val = process.env[v] || '';
   return val.length >= 8 && val.length < 32;
 });

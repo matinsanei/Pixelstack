@@ -27,6 +27,7 @@ import { fileURLToPath } from "url";
 import { logger } from "../utils/logger.js";
 import { db, pool as mainPool } from "../config/drizzle.js";
 import { getSecret } from "../services/secret-store.service.js";
+import { seedRoles, backfillUserRoles } from "./seed-roles.js";
 
 // The only table the API itself owns outside of Drizzle-managed tables.
 const SELF_OWNED_TABLES = {
@@ -98,9 +99,13 @@ async function ensureSelfOwned(tables: Set<string>): Promise<string[]> {
 
 /**
  * Replay migration files for tables that are STILL missing in the live DB.
- * We execute only CREATE TABLE and the index statements that belong to a
- * currently-missing table — never DROP/ALTER — so this is safe to re-run and
- * never touches tables that already exist.
+ *
+ * We scan the Drizzle SQL files and execute the CREATE TABLE block for every
+ * table that is missing in the live database — never DROP/ALTER on existing
+ * tables — so this is safe to re-run. Each statement inside a block is
+ * executed individually with `IF NOT EXISTS` injected, so a companion
+ * statement that already exists (e.g. an index on a table that is present)
+ * can never abort the creation of the missing table.
  */
 async function ensureMigrationTables(tables: Set<string>): Promise<{
   createdMissing: string[];
@@ -124,6 +129,51 @@ async function ensureMigrationTables(tables: Set<string>): Promise<{
     // executed together when the target table was missing.
     let pendingBlock: { table: string; stmts: string[] } | null = null;
 
+    const flushBlock = async () => {
+      if (!pendingBlock || !pendingBlock.stmts.length) return;
+      const { table, stmts } = pendingBlock;
+      pendingBlock = null;
+
+      let created = false;
+      for (const raw of stmts) {
+        const stmt = raw.trim();
+        if (!stmt) continue;
+
+        // Idempotent variants — safe to replay against a partially-applied DB.
+        const idempotentStmt = stmt
+          .replace(/^CREATE TABLE /i, "CREATE TABLE IF NOT EXISTS ")
+          .replace(/^CREATE UNIQUE INDEX /i, "CREATE UNIQUE INDEX IF NOT EXISTS ")
+          .replace(/^CREATE INDEX /i, "CREATE INDEX IF NOT EXISTS ");
+
+        const isCreateTable = /^CREATE TABLE/i.test(idempotentStmt);
+        try {
+          await db.execute(idempotentStmt);
+          if (isCreateTable) created = true;
+        } catch (err) {
+          if (isCreateTable) {
+            logger.warn(
+              `[SelfHeal] Could not create missing table ${table}: ${
+                (err as Error).message
+              }`,
+            );
+            stillMissing.push(table);
+            return;
+          }
+          // Companion statement (constraint/index) already present — harmless.
+          logger.debug(
+            `[SelfHeal] Skipped companion statement for ${table} (already present?): ${
+              (err as Error).message
+            }`,
+          );
+        }
+      }
+
+      if (created) {
+        createdMissing.push(table);
+        tables.add(table);
+      }
+    };
+
     for (const raw of statements) {
       const stmt = raw.trim();
       if (!stmt) continue;
@@ -132,43 +182,24 @@ async function ensureMigrationTables(tables: Set<string>): Promise<{
         /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:"?)([a-z0-9_]+)/i,
       );
       if (createTableMatch) {
-        // Flush pending block first
-        if (pendingBlock) pendingBlock = null;
+        // Execute (not discard) the previous pending block first.
+        await flushBlock();
 
         const table = createTableMatch[1];
         if (!table) continue;
-        if (tables.has(table)) {
-          pendingBlock = null; // table exists — skip this CREATE block
-        } else {
+        if (!tables.has(table)) {
           pendingBlock = { table, stmts: [stmt] };
         }
         continue;
       }
 
       if (pendingBlock) {
-        // CREATE INDEX / UNIQUE INDEX / ADD CONSTRAINT that belongs to the
-        // missing table's block — bundle it in.
+        // CREATE INDEX / ALTER that belongs to the missing table's block.
         pendingBlock.stmts.push(stmt);
-        continue;
-      }
-
-      // No active block — skip DROP / ALTER on existing tables.
-    }
-
-    if (pendingBlock && pendingBlock.stmts.length) {
-      try {
-        await db.execute(pendingBlock.stmts.join(";\n"));
-        createdMissing.push(pendingBlock.table);
-        tables.add(pendingBlock.table);
-      } catch (err) {
-        logger.warn(
-          `[SelfHeal] Could not create missing table ${pendingBlock.table}: ${
-            (err as Error).message
-          }`,
-        );
-        stillMissing.push(pendingBlock.table);
       }
     }
+
+    await flushBlock();
   }
 
   return { createdMissing, stillMissing };
@@ -275,6 +306,20 @@ export async function runSelfHeal(): Promise<ReadinessReport> {
   const { createdMissing, stillMissing } = await ensureMigrationTables(liveTables);
   if (createdMissing.length) {
     logger.info(`[SelfHeal] Created missing table(s) via migrations: ${createdMissing.join(", ")}`);
+  }
+
+  // 2b. RBAC tables were just recreated — populate the default roles and
+  // backfill user-role links so the admin panel works without a redeploy.
+  if (createdMissing.some((t) => t === "roles" || t === "user_roles")) {
+    try {
+      await seedRoles(db);
+      await backfillUserRoles(db);
+      logger.info("[SelfHeal] Re-seeded roles after recreating missing RBAC tables.");
+    } catch (err) {
+      logger.warn(
+        `[SelfHeal] Role seed after table recreation failed: ${(err as Error).message}`,
+      );
+    }
   }
 
   const presentTables = liveTables;
