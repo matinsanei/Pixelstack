@@ -35,25 +35,35 @@ export async function initiateAuthProcess(
         .limit(1);
 
       if (!user) {
-        const inserted = await db
-          .insert(users)
-          .values({
-            phone: identifier,
-            isActive: false,
-            isVerified: false,
-            role: 'customer',
-            metadata: {},
-          })
-          .returning();
+        // Race-safe lazy create: two concurrent initiate calls for the same
+        // phone can both miss the SELECT above, but only one INSERT can win the
+        // unique index on phone. On 23505 we simply adopt the concurrent row
+        // instead of surfacing a 500 — idempotent and concurrency-proof.
+        try {
+          const inserted = await db
+            .insert(users)
+            .values({
+              phone: identifier,
+              isActive: false,
+              isVerified: false,
+              role: 'customer',
+              metadata: {},
+            })
+            .returning();
 
-        const newUser = inserted[0];
-        if (!newUser) {
-          const error = new Error('[Auth] Failed to create user for phone verification.');
-          (error as any).statusCode = 500;
-          throw error;
+          const newUser = inserted[0];
+          if (!newUser) {
+            const error = new Error('[Auth] Failed to create user for phone verification.');
+            (error as any).statusCode = 500;
+            throw error;
+          }
+
+          logger.info(`[Auth] New user created with phone: ${newUser.id}`);
+        } catch (error: any) {
+          const isUniqueViolation = error?.code === '23505' || error?.cause?.code === '23505';
+          if (!isUniqueViolation) throw error;
+          logger.info(`[Auth] Phone already created concurrently, reusing row: ${identifier}`);
         }
-
-        logger.info(`[Auth] New user created with phone: ${newUser.id}`);
       }
 
       const code = injectedServices.codes.storeCode(identifier);

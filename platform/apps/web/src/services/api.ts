@@ -304,13 +304,20 @@ api.interceptors.response.use(
      * Error Classification
      * ------------------------------ */
 
+    // Prefer the server-provided message (e.g. "Current password is incorrect.",
+    // "This email is already registered…") so the UI can surface actionable
+    // errors instead of generic ones. Falls back to a category message.
+    const serverMessage: string | undefined = (
+      error.response?.data as { message?: string } | undefined
+    )?.message;
+
     let apiError: ApiError;
 
     switch (status) {
       case 401:
         apiError = new ApiError(
           ApiErrorCode.UNAUTHORIZED,
-          `Unauthorized request to ${endpoint}`,
+          serverMessage || `Unauthorized request to ${endpoint}`,
           status
         );
         break;
@@ -318,16 +325,18 @@ api.interceptors.response.use(
       case 429:
         apiError = new ApiError(
           ApiErrorCode.RATE_LIMIT_EXCEEDED,
-          `Too many requests sent to ${endpoint}`,
+          serverMessage || `Too many requests sent to ${endpoint}`,
           status
         );
         break;
 
       case 400:
+      case 403:
+      case 409:
       case 422:
         apiError = new ApiError(
           ApiErrorCode.CLIENT_ERROR,
-          `Invalid request sent to ${endpoint}`,
+          serverMessage || `Invalid request sent to ${endpoint}`,
           status
         );
         break;
@@ -337,7 +346,7 @@ api.interceptors.response.use(
       case 503:
         apiError = new ApiError(
           ApiErrorCode.SERVER_ERROR,
-          `Server error occurred while calling ${endpoint}`,
+          serverMessage || `Server error occurred while calling ${endpoint}`,
           status
         );
         break;
@@ -345,7 +354,7 @@ api.interceptors.response.use(
       default:
         apiError = new ApiError(
           ApiErrorCode.NETWORK_ERROR,
-          `Network error while calling ${endpoint}: ${error.message}`,
+          serverMessage || `Network error while calling ${endpoint}: ${error.message}`,
           status
         );
         break;

@@ -146,7 +146,7 @@ const SecurityActivity: React.FC<SecurityActivityProps> = ({ data }) => {
                     <td className="p-4 text-gray-600 dark:text-gray-400 text-xs truncate max-w-xs">
                       {act.userAgent}
                       {act.isCurrent && (
-                        <span className="ml-2 px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full text-xs border border-purple-200 dark:border-purple-900/30">
+                        <span className="ms-2 px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded-full text-xs border border-purple-200 dark:border-purple-900/30">
                           Current
                         </span>
                       )}

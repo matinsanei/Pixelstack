@@ -18,10 +18,28 @@ const API_BASE_URL = typeof window === 'undefined'
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')
   : (process.env.NEXT_PUBLIC_API_URL || '');
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  IRR: "ریال",
+  IRT: "تومان",
+  USD: "$",
+  EUR: "€",
+};
+
+// Format wallet amounts with the channel currency (IRR for this store).
+// IRR/IRT are zero-decimal currencies — never show a trailing ".00".
+const formatAmount = (value: string | number, currency: string): string => {
+  const num = typeof value === "number" ? value : parseFloat(value || "0") || 0;
+  const symbol = CURRENCY_SYMBOLS[currency] || currency;
+  const formatted = num.toLocaleString("en-US", {
+    maximumFractionDigits: currency === "IRR" || currency === "IRT" ? 0 : 2,
+  });
+  return `${formatted} ${symbol}`.trim();
+};
+
 const UserWallet: React.FC = () => {
   const t = useTranslations("dashboard.wallet");
   const { accessToken } = useAuth();
-  const [balance, setBalance] = useState("$0.00");
+  const [balance, setBalance] = useState("0");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -56,16 +74,23 @@ const UserWallet: React.FC = () => {
         const walletData = await walletRes.json();
         const transactionsData = await transactionsRes.json();
 
-        setBalance(`$${(walletData.balance || 0).toFixed(2)}`);
+        // GET /api/wallet returns { success, data: wallet } where wallet carries
+        // { balance, lockedBalance, currency }. currency is the channel currency
+        // (IRR for this store) — never hardcode a `$` symbol.
+        const wallet = (walletData?.data || walletData) as { balance?: string | number; currency?: string };
+        const currency = wallet?.currency || "IRR";
+        const walletBalance = typeof wallet?.balance === "number" ? wallet.balance : parseFloat(wallet?.balance || "0") || 0;
+
+        setBalance(formatAmount(walletBalance, currency));
 
         const transformedTransactions: Transaction[] = (transactionsData.transactions || []).map((txn: Record<string, unknown>) => {
-          const amount = typeof txn.amount === 'number' ? txn.amount : 0;
+          const amount = typeof txn.amount === 'number' ? txn.amount : parseFloat((txn.amount as string) || '0') || 0;
           const createdAt = txn.createdAt || txn.date || new Date();
-          
+
           return {
             id: (txn.id || txn.transactionId || '') as string,
             type: ((txn.type as string)?.toLowerCase() || 'debit') as Transaction['type'],
-            amount: `$${Math.abs(amount).toFixed(2)}`,
+            amount: formatAmount(Math.abs(amount), currency),
             description: (txn.description || txn.note || 'Transaction') as string,
             date: new Date(createdAt as string | Date).toLocaleString('en-US'),
             status: ((txn.status as string)?.toLowerCase() || 'completed') as Transaction['status'],

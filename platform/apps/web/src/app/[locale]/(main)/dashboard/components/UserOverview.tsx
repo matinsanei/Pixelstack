@@ -136,7 +136,7 @@ const UserOverview: React.FC<UserOverviewProps> = ({ data }) => {
         {[
           { label: t("orders"), value: "0" },
           { label: t("tickets"), value: "0" },
-          { label: t("wallet"), value: "$0" },
+          { label: t("wallet"), value: "0" },
           { label: t("addresses"), value: "0" },
         ].map((stat) => (
           <div

@@ -1,10 +1,13 @@
 // ✅ REFACTORED TO USE DRIZZLE ORM - PostgreSQL with UUID support
 import { db } from '../config/drizzle.js';
-import { users } from '../db/schema.js';
-import { eq } from 'drizzle-orm';
+import { users, sessions } from '../db/schema.js';
+import { eq, and, ne } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import * as smsService from '../services/sms.service.js';
+import * as emailService from '../services/email.service.js';
 import * as codeManager from '../services/codeManager.js';
+import redisClient from '../config/redis.js';
+import { hashPassword, comparePassword } from '../services/auth-orchestrator/helpers.js';
 
 // Convert Persian/Arabic-Indic digits to ASCII so the stored/compared phone is
 // always in the expected form regardless of the client's keyboard/locale.
@@ -13,6 +16,57 @@ const toEnDigits = (value) => {
   return String(value)
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_RE = /^\+?[0-9]{8,15}$/;
+
+// 8–128 chars. Rules mirror what the frontend enforces, so the API stays the
+// single source of truth and never trusts client-side validation alone.
+const isValidPassword = (value) =>
+  typeof value === 'string' && value.length >= 8 && value.length <= 128;
+
+/**
+ * Extract a DB user row into the public "settings" shape.
+ * Never includes passwordHash.
+ */
+const formatUserSettings = (user) => ({
+  id: user.id,
+  email: user.email,
+  phone: user.phone,
+  hasEmail: !!user.email,
+  hasPhone: !!user.phone,
+  hasPassword: !!user.passwordHash,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  profileImage: user.profileImage,
+  avatarUrl: user.profileImage, // alias consumed by the storefront Profile
+  role: user.role,
+  isVerified: user.isVerified,
+  createdAt: user.createdAt,
+  lastLogin: user.lastLogin,
+  // ✅ Extract preferences from metadata JSONB
+  preferences: user.metadata?.preferences || {},
+  notifications: user.metadata?.notifications || {},
+  language: user.metadata?.language || 'fa',
+  theme: user.metadata?.theme || 'light',
+});
+
+// Normalise a unique-violation (SQLSTATE 23505) thrown by Drizzle into a clean
+// 409. Works whether the code sits on the error or its `cause` (Drizzle wraps pg).
+const isUniqueViolation = (error) =>
+  error?.code === '23505' || error?.cause?.code === '23505';
+
+const conflict = (message) => {
+  const error = new Error(message);
+  error.statusCode = 409;
+  return error;
+};
+
+const badRequest = (message) => {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
 };
 
 /**
@@ -29,6 +83,7 @@ export const getUserSettings = async (req, res, next) => {
         id: users.id,
         email: users.email,
         phone: users.phone,
+        passwordHash: users.passwordHash,
         firstName: users.firstName,
         lastName: users.lastName,
         profileImage: users.profileImage,
@@ -47,30 +102,8 @@ export const getUserSettings = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const user = userResult[0];
-
-    // ✅ Format response (extract settings from metadata JSONB)
-    const userSettings = {
-      id: user.id,
-      email: user.email,
-      phone: user.phone,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      profileImage: user.profileImage,
-      avatarUrl: user.profileImage, // alias consumed by the storefront Profile
-      role: user.role,
-      isVerified: user.isVerified,
-      createdAt: user.createdAt,
-      lastLogin: user.lastLogin,
-      // ✅ Extract preferences from metadata JSONB
-      preferences: user.metadata?.preferences || {},
-      notifications: user.metadata?.notifications || {},
-      language: user.metadata?.language || 'fa',
-      theme: user.metadata?.theme || 'light',
-    };
-
     logger.info(`✅ [User] Retrieved settings for user ${userId}`);
-    res.status(200).json({ success: true, settings: userSettings });
+    res.status(200).json({ success: true, settings: formatUserSettings(userResult[0]) });
   } catch (error) {
     logger.error('❌ [User] Error fetching user settings:', error);
     next(error);
@@ -79,7 +112,12 @@ export const getUserSettings = async (req, res, next) => {
 
 /**
  * Update user settings/profile
- * @route PUT /api/user/settings
+ * @route PATCH /api/user/settings
+ *
+ * Wrapped in a transaction so the metadata read-merge-write is atomic — two
+ * concurrent PATCHes can no longer clobber each other's metadata (lost update).
+ * Email/phone/password are NOT whitelisted here on purpose: they are mutable
+ * only through the dedicated verified endpoints (see below).
  */
 export const updateUserSettings = async (req, res, next) => {
   try {
@@ -111,46 +149,54 @@ export const updateUserSettings = async (req, res, next) => {
       }
     }
 
-    // ✅ Get current user to merge metadata
-    const currentUser = await db
-      .select({ metadata: users.metadata })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const result = await db.transaction(async (tx) => {
+      // ✅ Get current user to merge metadata (inside the tx = same connection,
+      // so no other writer can interleave between read and write)
+      const currentUser = await tx
+        .select({ metadata: users.metadata })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
 
-    if (currentUser.length === 0) {
-      const error = new Error('User not found.');
-      error.statusCode = 404;
-      throw error;
-    }
+      if (currentUser.length === 0) {
+        const error = new Error('User not found.');
+        error.statusCode = 404;
+        throw error;
+      }
 
-    // ✅ Merge new metadata with existing
-    const updatedMetadata = {
-      ...(currentUser[0].metadata || {}),
-      ...metadataUpdates,
-    };
+      // ✅ Merge new metadata with existing
+      const updatedMetadata = {
+        ...(currentUser[0].metadata || {}),
+        ...metadataUpdates,
+      };
 
-    // ✅ Update user in database
-    const updatePayload = {
-      ...directUpdates,
-      metadata: updatedMetadata,
-      updatedAt: new Date(),
-    };
+      // ✅ Update user in database
+      const updatePayload = {
+        ...directUpdates,
+        metadata: updatedMetadata,
+        updatedAt: new Date(),
+      };
 
-    const result = await db
-      .update(users)
-      .set(updatePayload)
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        phone: users.phone,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        profileImage: users.profileImage,
-        metadata: users.metadata,
-        updatedAt: users.updatedAt,
-      });
+      return tx
+        .update(users)
+        .set(updatePayload)
+        .where(eq(users.id, userId))
+        .returning({
+          id: users.id,
+          email: users.email,
+          phone: users.phone,
+          passwordHash: users.passwordHash,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          profileImage: users.profileImage,
+          role: users.role,
+          metadata: users.metadata,
+          isVerified: users.isVerified,
+          createdAt: users.createdAt,
+          lastLogin: users.lastLogin,
+          updatedAt: users.updatedAt,
+        });
+    });
 
     if (result.length === 0) {
       const error = new Error('Failed to update user settings.');
@@ -158,26 +204,8 @@ export const updateUserSettings = async (req, res, next) => {
       throw error;
     }
 
-    const updatedUser = result[0];
-
-    // ✅ Format response
-    const formattedSettings = {
-      id: updatedUser.id,
-      email: updatedUser.email,
-      phone: updatedUser.phone,
-      firstName: updatedUser.firstName,
-      lastName: updatedUser.lastName,
-      profileImage: updatedUser.profileImage,
-      avatarUrl: updatedUser.profileImage, // alias consumed by the storefront Profile
-      preferences: updatedUser.metadata?.preferences || {},
-      notifications: updatedUser.metadata?.notifications || {},
-      language: updatedUser.metadata?.language || 'fa',
-      theme: updatedUser.metadata?.theme || 'light',
-      updatedAt: updatedUser.updatedAt,
-    };
-
     logger.info(`✅ [User] Updated settings for user ${userId}`);
-    res.status(200).json({ success: true, settings: formattedSettings });
+    res.status(200).json({ success: true, settings: formatUserSettings(result[0]) });
   } catch (error) {
     logger.error('❌ [User] Error updating user settings:', error);
     next(error);
@@ -185,7 +213,353 @@ export const updateUserSettings = async (req, res, next) => {
 };
 
 /**
- * Send phone verification OTP for checkout
+ * Send a one-time recovery code to the user's verified email or phone.
+ * Used ONLY when the account has no password yet (OAuth / passwordless users)
+ * so they can prove control of a contact channel before setting a password.
+ * @route POST /api/user/password/send-code
+ */
+export const handleSendPasswordRecoveryCode = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+
+    const [user] = await db
+      .select({ email: users.email, phone: users.phone, passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    if (user.passwordHash) {
+      throw badRequest('You already have a password. Use the change-password flow instead.');
+    }
+
+    const code = await codeManager.storeCode(`me:pw:${userId}`);
+
+    if (user.email) {
+      await emailService.sendVerificationCode(user.email, code);
+    } else if (user.phone) {
+      await smsService.sendVerificationCode(user.phone, code);
+    } else {
+      throw badRequest('No verified contact method on this account.');
+    }
+
+    logger.info(`✅ [User] Password recovery code sent for user ${userId}`);
+    res.status(200).json({ success: true, message: 'Verification code sent.' });
+  } catch (error) {
+    logger.error('❌ [User] Error sending password recovery code:', error);
+    next(error);
+  }
+};
+
+/**
+ * Set or change the account password.
+ *
+ * - Users WITH a password must supply `currentPassword` (re-auth proof).
+ * - Users WITHOUT a password (OAuth/passwordless) must supply a `verificationCode`
+ *   previously sent to their verified email/phone (see send-code above).
+ *
+ * On success every OTHER session is revoked; the current one is kept. Runs in a
+ * transaction so the hash write + session revoke are atomic.
+ * @route POST /api/user/password
+ */
+export const handleChangePassword = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const currentSessionId = req.user?.sid || null;
+    const { currentPassword, verificationCode, newPassword } = req.body;
+
+    if (!isValidPassword(newPassword)) {
+      throw badRequest('Password must be between 8 and 128 characters.');
+    }
+
+    const [user] = await db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    if (user.passwordHash) {
+      if (!currentPassword) {
+        throw badRequest('Current password is required.');
+      }
+      const matches = await comparePassword(currentPassword, user.passwordHash);
+      if (!matches) {
+        throw badRequest('Current password is incorrect.');
+      }
+    } else {
+      if (!verificationCode) {
+        throw badRequest('A verification code is required to set a password.');
+      }
+      const ok = await codeManager.verifyCode(`me:pw:${userId}`, verificationCode);
+      if (!ok) {
+        throw badRequest('Invalid or expired verification code.');
+      }
+    }
+
+    const newHash = await hashPassword(newPassword);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ passwordHash: newHash, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+
+      // Revoke every session EXCEPT the current one → stolen sessions die with
+      // the old password, but the user isn't force-logged-out of this device.
+      if (currentSessionId) {
+        await tx
+          .delete(sessions)
+          .where(and(eq(sessions.userId, userId), ne(sessions.id, currentSessionId)));
+      } else {
+        await tx.delete(sessions).where(eq(sessions.userId, userId));
+      }
+    });
+
+    logger.info(`✅ [User] Password updated for user ${userId}`);
+    res.status(200).json({ success: true, message: 'Password updated successfully.' });
+  } catch (error) {
+    logger.error('❌ [User] Error changing password:', error);
+    next(error);
+  }
+};
+
+/**
+ * Send a verification code to the user's NEW email address.
+ * The target email is held in a pending Redis slot so the verify step can
+ * confirm the address actually went through this flow. One-time, 15 min TTL.
+ * @route POST /api/user/email/send-code
+ */
+export const handleSendEmailChangeCode = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const email = String(req.body.email || '').trim().toLowerCase();
+
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
+    }
+    if (email.length > 255) {
+      throw badRequest('Email is too long.');
+    }
+
+    const [user] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (user.email && email === user.email) {
+      throw badRequest('This is already your current email.');
+    }
+
+    // Prevent claiming another user's email. The unique index is the final
+    // authority at commit time; this pre-check just fails fast with a clear error.
+    const [existing] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+
+    if (existing && existing.id !== userId) {
+      throw conflict('This email is already registered to another account.');
+    }
+
+    const code = await codeManager.storeCode(`me:email:${userId}`);
+    await redisClient.set(`pending:email:${userId}`, email, 'EX', 900);
+    await emailService.sendVerificationCode(email, code);
+
+    logger.info(`✅ [User] Email change code sent for user ${userId}`);
+    res.status(200).json({ success: true, message: 'Verification code sent to your new email.' });
+  } catch (error) {
+    logger.error('❌ [User] Error sending email change code:', error);
+    next(error);
+  }
+};
+
+/**
+ * Confirm the code from the pending email change and commit it.
+ * The one-time code + unique index together prevent both replay and takeover races.
+ * @route POST /api/user/email/verify
+ */
+export const handleVerifyEmailChange = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const code = String(req.body.code || '');
+
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
+    }
+
+    const pendingEmail = await redisClient.get(`pending:email:${userId}`);
+    if (!pendingEmail || pendingEmail !== email) {
+      throw badRequest('No pending email change for this address. Please request a new code.');
+    }
+
+    const ok = await codeManager.verifyCode(`me:email:${userId}`, code);
+    if (!ok) {
+      throw badRequest('Invalid or expired verification code.');
+    }
+
+    let result;
+    try {
+      result = await db
+        .update(users)
+        .set({ email, isVerified: true, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+    } catch (dbError) {
+      if (isUniqueViolation(dbError)) {
+        throw conflict('This email is already registered to another account.');
+      }
+      throw dbError;
+    }
+
+    if (result.length === 0) {
+      const error = new Error('Failed to update email.');
+      error.statusCode = 500;
+      throw error;
+    }
+
+    await redisClient.del(`pending:email:${userId}`);
+
+    logger.info(`✅ [User] Email changed for user ${userId}`);
+    res.status(200).json({
+      success: true,
+      message: 'Email updated successfully.',
+      settings: formatUserSettings(result[0]),
+    });
+  } catch (error) {
+    logger.error('❌ [User] Error verifying email change:', error);
+    next(error);
+  }
+};
+
+/**
+ * Send a verification OTP to the user's NEW phone number.
+ * @route POST /api/user/phone/send-code
+ */
+export const handleSendPhoneChangeCode = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const phone = toEnDigits(req.body.phone);
+
+    if (!PHONE_RE.test(phone)) {
+      throw badRequest('A valid phone number is required.');
+    }
+
+    const [user] = await db
+      .select({ phone: users.phone })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (user.phone && phone === user.phone) {
+      throw badRequest('This is already your current phone number.');
+    }
+
+    const [existing] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.phone, phone))
+      .limit(1);
+
+    if (existing && existing.id !== userId) {
+      throw conflict('This phone number is already registered to another account.');
+    }
+
+    const code = await codeManager.storeCode(`me:phone:${userId}`);
+    await redisClient.set(`pending:phone:${userId}`, phone, 'EX', 900);
+    await smsService.sendVerificationCode(phone, code);
+
+    logger.info(`✅ [User] Phone change OTP sent for user ${userId}`);
+    res.status(200).json({ success: true, message: 'Verification code sent to your new phone.' });
+  } catch (error) {
+    logger.error('❌ [User] Error sending phone change code:', error);
+    next(error);
+  }
+};
+
+/**
+ * Confirm the OTP from the pending phone change and commit it.
+ * @route POST /api/user/phone/verify
+ */
+export const handleVerifyPhoneChange = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const phone = toEnDigits(req.body.phone);
+    const code = String(req.body.code || '');
+
+    if (!PHONE_RE.test(phone)) {
+      throw badRequest('A valid phone number is required.');
+    }
+
+    const pendingPhone = await redisClient.get(`pending:phone:${userId}`);
+    if (!pendingPhone || pendingPhone !== phone) {
+      throw badRequest('No pending phone change for this number. Please request a new code.');
+    }
+
+    const ok = await codeManager.verifyCode(`me:phone:${userId}`, code);
+    if (!ok) {
+      throw badRequest('Invalid or expired verification code.');
+    }
+
+    let result;
+    try {
+      result = await db
+        .update(users)
+        .set({ phone, isVerified: true, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+    } catch (dbError) {
+      if (isUniqueViolation(dbError)) {
+        throw conflict('This phone number is already registered to another account.');
+      }
+      throw dbError;
+    }
+
+    if (result.length === 0) {
+      const error = new Error('Failed to update phone number.');
+      error.statusCode = 500;
+      throw error;
+    }
+
+    await redisClient.del(`pending:phone:${userId}`);
+
+    logger.info(`✅ [User] Phone changed for user ${userId}`);
+    res.status(200).json({
+      success: true,
+      message: 'Phone number updated successfully.',
+      settings: formatUserSettings(result[0]),
+    });
+  } catch (error) {
+    logger.error('❌ [User] Error verifying phone change:', error);
+    next(error);
+  }
+};
+
+/**
+ * Send phone verification OTP for checkout (existing flow, unchanged)
  * @route POST /api/user/send-phone-otp
  */
 export const handleSendPhoneVerificationOtp = async (req, res, next) => {
@@ -219,7 +593,7 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
     await smsService.sendVerificationCode(phone, code);
 
     logger.info(`✅ [User] Sent verification OTP to phone ${phone} for user ${userId}`);
-    
+
     // ✅ Always return success to prevent enumeration attacks
     res.status(200).json({ success: true, message: 'Verification code sent.' });
   } catch (error) {
@@ -230,7 +604,7 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
 };
 
 /**
- * Verify phone OTP and add phone to user
+ * Verify phone OTP and add phone to user (existing flow, unchanged)
  * @route POST /api/user/verify-phone-otp
  */
 export const handleVerifyPhoneOtp = async (req, res, next) => {

@@ -3,7 +3,7 @@
 
 import { db } from '../config/drizzle.js';
 import { sessions } from '../db/schema.js';
-import { eq, and, gt, desc } from 'drizzle-orm';
+import { eq, and, gt, desc, ne } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -50,6 +50,45 @@ export const getActiveSessions = async (req, res, next) => {
         res.status(200).json({ success: true, sessions: formattedSessions });
     } catch (error) {
         logger.error('❌ [Sessions] Error fetching active sessions:', error);
+        next(error);
+    }
+};
+
+/**
+ * Revoke every session EXCEPT the current one. Called from the dashboard
+ * "sign out of other devices" action — the user stays logged in here.
+ * @route POST /api/sessions/revoke-all
+ */
+export const revokeAllSessions = async (req, res, next) => {
+    try {
+        const { userId, sid: currentSessionId } = req.user;
+
+        let result;
+        if (currentSessionId) {
+            result = await db
+                .delete(sessions)
+                .where(
+                    and(
+                        eq(sessions.userId, userId),
+                        ne(sessions.id, currentSessionId) // keep the current session
+                    )
+                )
+                .returning({ id: sessions.id });
+        } else {
+            result = await db
+                .delete(sessions)
+                .where(eq(sessions.userId, userId))
+                .returning({ id: sessions.id });
+        }
+
+        logger.info(`✅ [Sessions] Revoked ${result.length} session(s) for user ${userId} (kept current)`);
+        res.status(200).json({
+            success: true,
+            message: 'All other sessions revoked successfully.',
+            revoked: result.length,
+        });
+    } catch (error) {
+        logger.error('❌ [Sessions] Error revoking all sessions:', error);
         next(error);
     }
 };

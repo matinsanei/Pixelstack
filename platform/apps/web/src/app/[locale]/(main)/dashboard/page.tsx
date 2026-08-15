@@ -95,7 +95,7 @@ export default async function DashboardPage() {
 
   return (
     <DashboardLayoutClient>
-      <div className="w-full max-w-[1600px] mx-auto lg:pt-24 pb-20 lg:pb-8  md:pt-4">
+      <div className="w-full max-w-[1600px] mx-auto lg:pt-24 pb-20 lg:pb-8 md:pt-4 pt-20">
         <Suspense fallback={<DashboardSkeleton />}>
           <DashboardClient initialData={dashboardData} />
         </Suspense>

@@ -9,7 +9,7 @@ import api from "@/services/api";
 import type { Profile, DashboardData } from "@/shared/types";
 
 import UserOverview from "./components/UserOverview";
-import ContactAuth from "./components/ContactAuth";
+import AccountSecurity from "./components/AccountSecurity";
 import Icon from "@/shared/ui/AppIcon";
 import SecurityActivity from "./components/SecurityActivity";
 import DataManagement from "./components/DataManagement";
@@ -25,7 +25,7 @@ const tabs = [
   { id: "wallet", labelKey: "tabs.wallet", icon: "Wallet", component: UserWallet },
   { id: "tickets", labelKey: "tabs.tickets", icon: "MessageSquare", component: UserTickets },
   { id: "addresses", labelKey: "tabs.addresses", icon: "MapPin", component: UserAddresses },
-  { id: "contact", labelKey: "tabs.contact", icon: "Phone", component: ContactAuth },
+  { id: "contact", labelKey: "tabs.account", icon: "Mail", component: AccountSecurity },
   { id: "security", labelKey: "tabs.security", icon: "Shield", component: SecurityActivity },
   { id: "data", labelKey: "tabs.data", icon: "Database", component: DataManagement },
 ];
@@ -169,7 +169,15 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     );
   }
 
-  const ActiveComponent = tabs.find((tab) => tab.id === activeTab)?.component;
+  // Each tab component receives the full dashboard payload ({ profile, sessions })
+  // plus the profile-update callback; individual components pick what they need.
+  // Cast through `any` because the tab components have heterogeneous prop types.
+  const ActiveComponent = tabs.find((tab) => tab.id === activeTab)?.component as
+    | React.ComponentType<{
+        data: DashboardData;
+        onUpdate: (updatedProfileData: Partial<Profile>) => Promise<boolean>;
+      }>
+    | undefined;
   const componentProps = {
     data: {
       profile: dashboardData.profile,

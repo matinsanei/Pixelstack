@@ -225,7 +225,7 @@ const UserOrders: React.FC = () => {
                         {config ? t(config.label) : order.status}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 min-w-0">
                         <span className="flex items-center gap-1 flex-shrink-0">
                           <Icon name="Calendar" className="w-3 h-3" />

@@ -1683,8 +1683,8 @@ services:
       - SITE_SETTINGS_DOMAIN=api.${DOMAIN_NAME}
       - ALLOWED_CLIENT_HOSTS=dashboard.${DOMAIN_NAME},${DOMAIN_NAME},127.0.0.1:3000,127.0.0.1:9000
       - SITE_SETTINGS_NAME=PixelStack
-      - EMAIL_URL=smtp://mailpit:1025
-      - DEFAULT_FROM_EMAIL=noreply@${DOMAIN_NAME}
+      - EMAIL_URL=${EMAIL_URL}
+      - DEFAULT_FROM_EMAIL=${EMAIL_FROM}
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
       - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
       - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
@@ -1881,8 +1881,8 @@ services:
       - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
       - REDIS_URL=redis://saleor-redis:6379/0
       - CELERY_BROKER_URL=redis://saleor-redis:6379/1
-      - EMAIL_URL=smtp://mailpit:1025
-      - DEFAULT_FROM_EMAIL=noreply@${DOMAIN_NAME}
+      - EMAIL_URL=${EMAIL_URL}
+      - DEFAULT_FROM_EMAIL=${EMAIL_FROM}
       - EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
       - DASHBOARD_URL=https://dashboard.${DOMAIN_NAME}
       - ALLOWED_HOSTS=api.${DOMAIN_NAME},api-saleor.${DOMAIN_NAME},localhost,127.0.0.1,saleor-api

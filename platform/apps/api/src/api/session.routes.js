@@ -5,6 +5,7 @@ import { authMiddleware } from '../middlewares/auth.middleware.js'; // We'll imp
 const router = express.Router();
 
 router.get('/me', authMiddleware, sessionController.getActiveSessions);
+router.post('/revoke-all', authMiddleware, sessionController.revokeAllSessions);
 router.delete('/:sessionId', authMiddleware, sessionController.revokeSession);
 
 router.post('/device', authMiddleware, sessionController.associateDevice);

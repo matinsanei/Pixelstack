@@ -115,8 +115,15 @@ export interface ServerSession {
 
 export interface Profile {
   _id: string;
-  email: string;
-  phone?: string;
+  email: string | null;
+  phone?: string | null;
+  /** True when the account has a set email (even if not verified). */
+  hasEmail?: boolean;
+  /** True when the account has a set phone number. */
+  hasPhone?: boolean;
+  /** True when the account has a password (false for OAuth/passwordless users). */
+  hasPassword?: boolean;
+  isVerified?: boolean;
   username?: string;
   firstName?: string;
   roles: UserRole[];
