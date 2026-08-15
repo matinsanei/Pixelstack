@@ -120,6 +120,39 @@ export default async function LocaleLayout({
             `,
           }}
         />
+        {/* Global image safety net. If the server-side optimizer (/_next/image)
+            fails for ANY reason (upstream timeout, unsupported format, config
+            rejection, SSRF block), swap the <img> back to its ORIGINAL media URL
+            so the image still loads — exactly the pre-optimizer behavior that
+            always worked. Pure fallback: on the happy path this never runs, so
+            LCP stays on the fast optimizer path. Capture phase is required (img
+            errors don't bubble) and stopPropagation stops React's onError
+            (SmartImage/ProductCard placeholders) from overwriting the direct URL.
+            Guarded: only rewrites absolute-http srcs that carry a /_next/image?url=,
+            so a failing media URL can never loop back into the optimizer. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function () {
+                try {
+                  document.addEventListener('error', function (e) {
+                    var el = e.target;
+                    if (!el || el.tagName !== 'IMG') return;
+                    var src = el.src;
+                    if (!src || src.indexOf('/_next/image?') === -1) return;
+                    var m = src.match(/[?&]url=([^&]+)/);
+                    if (!m || !m[1]) return;
+                    var original;
+                    try { original = decodeURIComponent(m[1]); } catch (_) { return; }
+                    if (!original || original.indexOf('http') !== 0) return;
+                    e.stopPropagation();
+                    el.src = original;
+                  }, true);
+                } catch (e) {}
+              })();
+            `,
+          }}
+        />
         <CacheBuster />
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>

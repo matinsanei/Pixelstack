@@ -416,7 +416,11 @@ const nextConfig: NextConfig = {
     
     // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
     imageSizes: [32, 48, 64, 96, 128, 256, 384],
-    qualities: [60, 75, 85],
+
+    // Allowed optimizer qualities. Must cover every `quality` prop the app uses:
+    // SmartImage default 92, Lightbox 90, shared/ui/ProductCard 95, others 75/85.
+    // q outside this set → optimizer rejects with 400 (breaks all <img>).
+    qualities: [60, 75, 85, 90, 92, 95],
     // فرمت‌های بهینه (WebP و AVIF)
     formats: ['image/webp', 'image/avif'],
     
