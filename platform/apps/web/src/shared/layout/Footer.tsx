@@ -122,7 +122,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-20">
       <button
         onClick={() => handleLinkClick("/blog")}
-        className="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-purple-600 to-purple-500 text-white p-8 sm:p-10 text-start flex flex-col gap-4 shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:-translate-y-0.5 transition-all"
+        className="group relative overflow-hidden rounded-2xl bg-gradient-to-br rtl:bg-gradient-to-bl from-purple-600 to-purple-500 text-white p-8 sm:p-10 text-start flex flex-col gap-4 shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:-translate-y-0.5 transition-all"
       >
         <div className="flex items-center justify-between">
           <Icon name="Book" size={32} className="text-white/90" />
