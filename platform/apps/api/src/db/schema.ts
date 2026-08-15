@@ -696,6 +696,59 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// ========================================
+// 🛡️ ROLES & PERMISSIONS (Admin RBAC)
+// ========================================
+
+export const roles = pgTable(
+  "roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: varchar("slug", { length: 50 }).notNull().unique(),
+    name: varchar("name", { length: 100 }).notNull(),
+    description: text("description"),
+    color: varchar("color", { length: 20 }).default("#3b82f6"),
+    icon: varchar("icon", { length: 50 }).default("Shield"),
+    permissions: jsonb("permissions").default([]), // ["members.view", "orders.view", ...]
+    isSystem: boolean("is_system").default(false), // Founder/CTO — cannot be modified/removed
+    isDefault: boolean("is_default").default(false), // assigned to new members by default
+    priority: integer("priority").default(0), // lower = higher rank
+    isActive: boolean("is_active").default(true),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    slugIdx: uniqueIndex("idx_roles_slug").on(table.slug),
+    priorityIdx: index("idx_roles_priority").on(table.priority),
+    isActiveIdx: index("idx_roles_is_active").on(table.isActive),
+  }),
+);
+
+export const userRoles = pgTable(
+  "user_roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    assignedBy: uuid("assigned_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    userIdIdx: index("idx_user_roles_user_id").on(table.userId),
+    roleIdIdx: index("idx_user_roles_role_id").on(table.roleId),
+    uniquePair: uniqueIndex("idx_user_roles_unique_pair").on(
+      table.userId,
+      table.roleId,
+    ),
+  }),
+);
+
 // TypeScript types for type safety
 export type CartItem = {
   variantId: string;

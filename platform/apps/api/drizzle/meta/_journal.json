@@ -78,6 +78,13 @@
       "when": 1786990000000,
       "tag": "0010_saleor_connected",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1786823858273,
+      "tag": "0011_milky_tana_nile",
+      "breakpoints": true
     }
   ]
 }
