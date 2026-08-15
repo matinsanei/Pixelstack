@@ -427,10 +427,17 @@ const nextConfig: NextConfig = {
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
-    
-    // Custom loader: returns src unchanged so the BROWSER fetches directly from
-    // media.${BASE_DOMAIN} via Traefik — bypasses Next.js 16 SSRF private IP check.
-    // Strapi already generates large_/medium_/small_ variants, so no quality loss.
+
+    // The server-side optimizer (/_next/image) must fetch the upstream image.
+    // media.${BASE_DOMAIN} resolves to a private Docker IP (extra_hosts →
+    // host-gateway), which Next 16 SSRF protection rejects by default. This is
+    // safe here because `remotePatterns` above is a strict allowlist (only the
+    // trusted media / internal-minio / cms / unsplash hosts), so the optimizer
+    // can never be pointed at an arbitrary local/metadata address.
+    dangerouslyAllowLocalIP: true,
+
+    // Enterprise loader: routes every remote image through /_next/image so the
+    // optimizer resizes + converts (webp/avif). See src/lib/image-loader.ts.
     loaderFile: './src/lib/image-loader.ts',
   },
 
