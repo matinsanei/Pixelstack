@@ -5,6 +5,7 @@ import * as dotenv from 'dotenv';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
+import { seedRoles, backfillUserRoles } from './seed-roles.js';
 
 dotenv.config();
 
@@ -19,5 +20,8 @@ const db = drizzle(pool);
 console.log('Running migrations...');
 await migrate(db, { migrationsFolder: resolve(__dirname, '../../drizzle') });
 console.log('Migrations complete.');
+
+await seedRoles(db);
+await backfillUserRoles(db);
 
 await pool.end();

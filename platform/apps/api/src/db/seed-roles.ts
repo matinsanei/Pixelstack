@@ -20,10 +20,10 @@ import { sql } from 'drizzle-orm';
 
 dotenv.config();
 
-const pool = new Pool({
-  connectionString: `postgres://${process.env.POSTGRES_USER || 'pixelstack'}:${process.env.POSTGRES_PASSWORD}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || '5432'}/${process.env.POSTGRES_DB || 'pixelstack_db'}`,
-});
-const db = drizzle(pool);
+type SeedDb = ReturnType<typeof createSeedDb>;
+function createSeedDb(targetPool: Pool) {
+  return drizzle(targetPool);
+}
 
 // ─── default system + preset roles ─────────────────────────────────────────
 const DEFAULT_ROLES = [
@@ -139,7 +139,7 @@ const DEFAULT_ROLES = [
   },
 ];
 
-async function seedRoles(): Promise<void> {
+export async function seedRoles(db: SeedDb): Promise<void> {
   console.log('▶  Seeding roles...');
 
   for (const r of DEFAULT_ROLES) {
@@ -163,7 +163,7 @@ async function seedRoles(): Promise<void> {
   console.log(`   ✅ ${all.length} roles ensured`);
 }
 
-async function backfillUserRoles(): Promise<void> {
+export async function backfillUserRoles(db: SeedDb): Promise<void> {
   console.log('▶  Backfilling user_roles from legacy users.role...');
 
   const legacyUsers = await db
@@ -196,9 +196,13 @@ async function backfillUserRoles(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const pool = new Pool({
+    connectionString: `postgres://${process.env.POSTGRES_USER || 'pixelstack'}:${process.env.POSTGRES_PASSWORD}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || '5432'}/${process.env.POSTGRES_DB || 'pixelstack_db'}`,
+  });
+  const db = createSeedDb(pool);
   try {
-    await seedRoles();
-    await backfillUserRoles();
+    await seedRoles(db);
+    await backfillUserRoles(db);
     console.log('\n✅ Roles seed complete.');
   } catch (err) {
     console.error('\n❌ Seed failed:', (err as Error).message);
