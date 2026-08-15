@@ -32,9 +32,9 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
         title: t('sectionServices'),
         links: [
           { name: t('trackOrder'), path: "/dashboard" },
-          { name: t('shippingMethods'), path: "/support" },
+          { name: t('shippingMethods'), path: "/about#shipping" },
           { name: t('returnPolicy'), path: "/terms" },
-          { name: t('wholesaleGuide'), path: "/support" },
+          { name: t('wholesaleGuide'), path: "/about#why" },
         ],
       },
       {

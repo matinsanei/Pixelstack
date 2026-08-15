@@ -1,201 +1,202 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { 
-  Terminal, Cpu, Network, Database, 
-  ArrowUpRight, Binary 
+import Link from 'next/link';
+import {
+  Plant,
+  Coffee,
+  Cube,
+  Package,
+  Storefront,
+  HandCoins,
+  Truck,
+  MapPin,
+  Tag,
+  ShieldCheck,
+  Clock,
+  Headset,
+  ArrowUpRight,
 } from '@phosphor-icons/react';
 
-export default function AboutEnterprise() {
+interface AboutItem {
+  name: string;
+  desc: string;
+}
+
+/**
+ * About Ghaem Plastic — a real company page (wholesale/retail plastic
+ * products). Client component like the other static pages (cookies, support);
+ * still server-rendered by Next, so LCP stays fast. The leftover "platform
+ * manifesto" copy was dropped in favor of the actual business.
+ */
+export default function AboutPage() {
   const t = useTranslations('about');
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [scrollY, setScrollY] = useState(0);
 
-  useEffect(() => {
-    let ticking = false;
+  const products = t.raw('products') as AboutItem[];
+  const shipping = t.raw('shipping') as AboutItem[];
+  const why = t.raw('why') as AboutItem[];
 
-    const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          setScrollY(window.scrollY);
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  // Parallax calculations — native scroll-driven, GPU-free
-  // Hero fades and moves up
-  const heroY = Math.min(scrollY * 0.3, 150);
-  const heroOpacity = Math.max(1 - scrollY / 400, 0);
-
-  // Manifesto section fades in on scroll
-  const manifestoProgress = Math.max(0, Math.min((scrollY - 200) / 400, 1));
-  const manifestoY = 80 - manifestoProgress * 80;
-  const manifestoOpacity = manifestoProgress;
-
-  // Topology cards move at different speeds (3D Depth Effect)
-  const topologyTrigger = Math.max(0, scrollY - 600);
-  const topoY1 = Math.max(-40, 60 - topologyTrigger * 0.08);
-  const topoY2 = Math.max(-70, 90 - topologyTrigger * 0.12);
-  const topoY3 = Math.max(-100, 120 - topologyTrigger * 0.16);
+  const productIcons = [Plant, Coffee, Cube, Package];
+  const shippingIcons = [Storefront, HandCoins, Truck, MapPin];
+  const whyIcons = [Tag, ShieldCheck, Clock, Headset];
 
   return (
-    <main ref={containerRef} className="relative min-h-[220vh] bg-[#050505] text-gray-200 font-headings-vazirmatn selection:bg-purple-600 selection:text-white overflow-hidden">
-
-      {/* Persistent background grid pattern (Pure CSS) */}
+    <main className="relative min-h-screen bg-gray-50 dark:bg-[#050505] text-gray-800 dark:text-gray-200 selection:bg-purple-600 selection:text-white overflow-hidden font-headings-vazirmatn">
+      {/* Background pattern */}
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div 
-          className="absolute inset-0 opacity-[0.03]"
+        <div
+          className="absolute inset-0 opacity-[0.02] dark:opacity-[0.03]"
           style={{
-            backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)',
-            backgroundSize: '32px 32px'
+            backgroundImage: 'radial-gradient(#000 1px, transparent 1px)',
+            backgroundSize: '32px 32px',
           }}
         />
-        <div className="absolute top-0 w-full h-[50vh] bg-gradient-to-b from-purple-900/5 to-transparent blur-3xl" />
+        <div className="absolute top-0 w-full h-[40vh] bg-gradient-to-b from-purple-100/30 to-transparent dark:from-purple-900/5 dark:to-transparent blur-3xl" />
       </div>
 
-      {/* ================= SECTION 1: HERO (NATIVE PARALLAX) ================= */}
-      <section 
-        className="sticky top-0 h-screen flex flex-col items-center justify-center px-4 z-10"
-        style={{ 
-          transform: `translateY(${heroY}px)`, 
-          opacity: heroOpacity,
-          willChange: 'transform, opacity'
-        }}
-      >
-        <div className="text-center max-w-5xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/5 border border-white/10 backdrop-blur-sm text-xs font-bold tracking-widest uppercase text-purple-400 mb-4 shadow-[0_0_15px_rgba(124,58,237,0.15)] font-mono">
-            <Binary className="w-3.5 h-3.5" />
-            INIT_SYSTEM_MANIFESTO
+      {/* ================= HERO ================= */}
+      <section className="relative z-10 pt-32 pb-16 px-4 sm:px-8 lg:px-24">
+        <div className="max-w-5xl mx-auto space-y-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-purple-50 dark:bg-white/5 border border-purple-200 dark:border-white/10 backdrop-blur-sm text-xs font-bold tracking-widest uppercase text-purple-600 dark:text-purple-400 mb-4 shadow-[0_0_15px_rgba(124,58,237,0.08)] dark:shadow-[0_0_15px_rgba(124,58,237,0.15)] font-mono">
+            {t('tag')}
           </div>
 
-          <h1 className="text-5xl sm:text-7xl lg:text-8xl font-black uppercase tracking-tighter leading-[0.9] text-white">
-            {t('heroTitleA')}
-            <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-gray-600">
-              {t('heroTitleB')}
+          <h1 className="text-4xl sm:text-5xl lg:text-7xl font-black uppercase tracking-tighter leading-[0.9] text-gray-900 dark:text-white">
+            {t('title')}{' '}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-purple-400 dark:from-purple-400 dark:to-gray-600">
+              {t('highlight')}
             </span>
           </h1>
 
-          <p className="text-gray-500 text-sm sm:text-base max-w-2xl mx-auto font-bold mt-8">
-            {t('heroDesc')}
+          <p className="text-gray-500 dark:text-gray-500 text-sm sm:text-base max-w-2xl font-bold mt-4">
+            {t('subtitle')}
           </p>
         </div>
       </section>
 
-      {/* ================= SECTION 2: MANIFESTO ================= */}
-      <section 
-        className="relative z-20 min-h-screen flex items-center bg-[#0a0a0a] border-t border-white/10 px-4 sm:px-8 lg:px-24 dynamic-trigger"
-        style={{
-          transform: `translateY(${manifestoY}px)`,
-          opacity: manifestoOpacity,
-          willChange: 'transform, opacity'
-        }}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center max-w-7xl mx-auto py-24 w-full">
-          <div className="space-y-8">
-            <div className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight">
-              {t.rich('manifestoTitle', {
-                br: () => <br />,
-                illusion: (chunks) => <span className="text-purple-600">{chunks}</span>,
-              })}
-            </div>
-            <div className="space-y-6 text-gray-400 text-sm leading-relaxed border-l-2 border-purple-600 pl-6 font-bold">
-              <p>
-                {t('manifestoP1')}
-              </p>
-              <p className="text-gray-500 font-normal">
-                {t('manifestoP2')}
-              </p>
-            </div>
-          </div>
+      {/* Divider */}
+      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8 lg:px-24">
+        <div className="h-px bg-gradient-to-r from-purple-200 dark:from-purple-900/50 via-purple-300 dark:via-purple-800/30 to-transparent" />
+      </div>
 
-          {/* Terminal simulator */}
-          <div className="relative bg-[#050505] border border-white/10 p-6 shadow-[0_0_40px_rgba(124,58,237,0.05)] backdrop-blur-md">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-4">
-              <div className="flex gap-2 text-xs text-gray-500 font-mono">
-                <Terminal className="w-4 h-4" /> root@pixelstack/core
-              </div>
-              <div className="flex gap-1.5">
-                <div className="w-2 h-2 bg-gray-800" />
-                <div className="w-2 h-2 bg-gray-800" />
-                <div className="w-2 h-2 bg-purple-600" />
-              </div>
-            </div>
-            <div className="space-y-2 text-xs font-mono">
-              <p className="text-gray-600">{"// Bypassing traditional DOM tree..."}</p>
-              <p className="text-purple-400">{">"} CONNECTING TO EDGE_NODES [██████████] 100%</p>
-              <p className="text-green-400">{">"} AST_INJECTION_ROUTINE : ACTIVE</p>
-              <p className="text-gray-400">{">"} LATENCY: 0.00ms. RENDER STATE: IMMUTABLE.</p>
-            </div>
+      {/* ================= WHO WE ARE ================= */}
+      <section className="relative z-10 py-16 px-4 sm:px-8 lg:px-24">
+        <div className="max-w-5xl mx-auto space-y-6">
+          <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-widest text-gray-900 dark:text-white">
+            {t('whoTitle')}
+          </h2>
+          <div className="space-y-4 text-sm text-gray-600 dark:text-gray-400 leading-relaxed border-l-2 border-purple-200 dark:border-purple-900/30 pl-6 font-bold">
+            <p>{t('whoP1')}</p>
+            <p className="text-gray-500 dark:text-gray-500 font-normal">{t('whoP2')}</p>
           </div>
         </div>
       </section>
 
-      {/* ================= SECTION 3: SYSTEM TOPOLOGY (3D PARALLAX EFFECT) ================= */}
-      <section className="relative z-30 min-h-screen bg-[#050505] px-4 sm:px-8 lg:px-24 py-32 border-t border-white/5">
-        <div className="max-w-7xl mx-auto space-y-24">
-
-          <div className="text-center space-y-4">
-            <h2 className="text-3xl font-black uppercase tracking-widest text-white">{t('systemTopology')}</h2>
-            <p className="text-xs text-gray-500 font-bold">{t('coreLayers')}</p>
+      {/* ================= PRODUCTS ================= */}
+      <section id="products" className="relative z-10 py-16 px-4 sm:px-8 lg:px-24 bg-white dark:bg-[#0a0a0a] border-y border-gray-200 dark:border-white/[0.07]">
+        <div className="max-w-6xl mx-auto space-y-10">
+          <div className="space-y-2 text-center">
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-widest text-gray-900 dark:text-white">
+              {t('productsTitle')}
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-500 font-bold max-w-xl mx-auto">
+              {t('productsSubtitle')}
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-10 pt-12">
-
-            {/* Card 1: Commerce */}
-            <div 
-              className="bg-[#0a0a0a] border border-white/10 p-8 hover:border-purple-500 transition-colors group"
-              style={{ transform: `translateY(${topoY1}px)`, willChange: 'transform' }}
-            >
-              <Database className="w-8 h-8 text-purple-600 mb-6" />
-              <h3 className="text-lg font-black uppercase mb-3 text-white">{t('headlessCommerce')}</h3>
-              <p className="text-xs text-gray-400 leading-relaxed font-bold">{t('headlessCommerceDesc')}</p>
-            </div>
-
-            {/* Card 2: Deployment (mid-layer with different motion speed) */}
-            <div 
-              className="bg-[#0a0a0a] border border-white/10 p-8 hover:border-purple-500 transition-colors group md:-mt-6"
-              style={{ transform: `translateY(${topoY2}px)`, willChange: 'transform' }}
-            >
-              <Network className="w-8 h-8 text-purple-600 mb-6" />
-              <h3 className="text-lg font-black uppercase mb-3 text-white">{t('globalDeployment')}</h3>
-              <p className="text-xs text-gray-400 leading-relaxed font-bold">{t('globalDeploymentDesc')}</p>
-            </div>
-
-            {/* Card 3: AI */}
-            <div 
-              className="bg-[#0a0a0a] border border-white/10 p-8 hover:border-purple-500 transition-colors group"
-              style={{ transform: `translateY(${topoY3}px)`, willChange: 'transform' }}
-            >
-              <Cpu className="w-8 h-8 text-purple-600 mb-6" />
-              <h3 className="text-lg font-black uppercase mb-3 text-white">{t('contextualAI')}</h3>
-              <p className="text-xs text-gray-400 leading-relaxed font-bold">{t('contextualAIDesc')}</p>
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {products.map((p, i) => {
+              const Icon = productIcons[i] ?? Cube;
+              return (
+                <div
+                  key={p.name}
+                  className="bg-gray-50 dark:bg-[#050505] border border-gray-200 dark:border-white/10 p-6 hover:border-purple-400 dark:hover:border-purple-500/50 transition-colors group"
+                >
+                  <Icon className="w-8 h-8 text-purple-600 dark:text-purple-400 mb-4" />
+                  <h3 className="text-base font-black text-gray-900 dark:text-white mb-2">{p.name}</h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{p.desc}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* ================= SECTION 4: ENTERPRISE CTA ================= */}
-      <section className="relative z-40 bg-purple-600 text-white py-16 px-4 border-t-2 border-black">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8">
+      {/* ================= SHIPPING & DELIVERY ================= */}
+      <section id="shipping" className="relative z-10 py-16 px-4 sm:px-8 lg:px-24">
+        <div className="max-w-6xl mx-auto space-y-10">
+          <div className="space-y-2 text-center">
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-widest text-gray-900 dark:text-white">
+              {t('shippingTitle')}
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-500 font-bold max-w-xl mx-auto">
+              {t('shippingSubtitle')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            {shipping.map((s, i) => {
+              const Icon = shippingIcons[i] ?? Truck;
+              return (
+                <div
+                  key={s.name}
+                  className="bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-6 flex gap-4 items-start hover:border-purple-400 dark:hover:border-purple-500/50 transition-colors"
+                >
+                  <div className="shrink-0 w-11 h-11 bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-900/40 rounded-lg flex items-center justify-center">
+                    <Icon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-black text-gray-900 dark:text-white">{s.name}</h3>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{s.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ================= WHY US ================= */}
+      <section id="why" className="relative z-10 py-16 px-4 sm:px-8 lg:px-24 bg-white dark:bg-[#0a0a0a] border-t border-gray-200 dark:border-white/[0.07]">
+        <div className="max-w-6xl mx-auto space-y-10">
+          <div className="space-y-2 text-center">
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-widest text-gray-900 dark:text-white">
+              {t('whyTitle')}
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {why.map((w, i) => {
+              const Icon = whyIcons[i] ?? Tag;
+              return (
+                <div key={w.name} className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-5 h-5 text-purple-600 dark:text-purple-400 shrink-0" />
+                    <h3 className="text-sm font-black text-gray-900 dark:text-white">{w.name}</h3>
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{w.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ================= CTA ================= */}
+      <section className="relative z-10 bg-purple-600 text-white py-12 px-4 border-t-2 border-purple-700 dark:border-black">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div>
-            <h2 className="text-2xl font-black uppercase tracking-tight">{t('readyToBypass')}</h2>
-            <p className="text-sm font-bold text-purple-200 mt-2">{t('initInfrastructure')}</p>
+            <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">{t('ctaTitle')}</h2>
+            <p className="text-sm font-bold text-purple-200 mt-1">{t('ctaSubtitle')}</p>
           </div>
-          <button className="bg-[#050505] text-white px-8 py-4 text-xs font-black uppercase tracking-widest hover:bg-white hover:text-black transition-colors flex items-center gap-3 border border-black">
+          <Link
+            href="/support"
+            className="bg-[#050505] text-white px-6 py-3 text-xs font-black uppercase tracking-widest hover:bg-white hover:text-black transition-colors flex items-center gap-3 border border-black"
+          >
             {t('ctaButton')} <ArrowUpRight className="w-4 h-4" />
-          </button>
+          </Link>
         </div>
       </section>
-
     </main>
   );
 }

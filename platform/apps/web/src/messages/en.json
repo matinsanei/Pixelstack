@@ -975,25 +975,75 @@
     "cdnDelay": "CDN cache invalidation delay"
   },
   "about": {
-    "title": "About Us",
-    "compileIllusion": "The Compile Illusion",
-    "systemTopology": "System Topology",
-    "coreLayers": "THE CORE LAYERS OF ENTERPRISE DEPLOYMENT",
-    "headlessCommerce": "Headless Commerce",
-    "globalDeployment": "Global Deployment",
-    "contextualAI": "Contextual AI",
-    "heroTitleA": "We Don't Build.",
-    "heroTitleB": "We Execute.",
-    "heroDesc": "PixelStack is a decoupled, edge-first infrastructure engineered to obliterate static compile bottlenecks.",
-    "manifestoTitle": "Shattering <br/> the compile <illusion>illusion</illusion>.",
-    "manifestoP1": "The software industry accepted the build phase as an inherent tax. We rejected that premise entirely. By architecting the Artemis Runtime, we shifted the paradigm from static compilation to dynamic AST node injection at execution time.",
-    "manifestoP2": "Brutalist performance means: zero cold starts, complete structural component isolation, and enterprise scalability without legacy framework dependencies.",
-    "headlessCommerceDesc": "Edge-native transaction engines decoupled from the visual layer. Absolute logic separation.",
-    "globalDeploymentDesc": "Orchestrated multi-tenant scaling without manual provisioning. Infinite horizontal power.",
-    "contextualAIDesc": "Local LLM routing for predictive caching and automated syntax validation.",
-    "readyToBypass": "Ready to bypass the build?",
-    "initInfrastructure": "Initialize your enterprise infrastructure today.",
-    "ctaButton": "Deploy Now"
+    "tag": "// ABOUT",
+    "title": "About",
+    "highlight": "Ghaem Plastic",
+    "subtitle": "Wholesale and retail supplier of plastic products, plant-based containers, paper cups, aluminum containers, and foam packaging across Iran.",
+    "whoTitle": "Who We Are",
+    "whoP1": "Ghaem Plastic is an Isfahan-based supplier of disposable and reusable plastic products. We serve wholesale buyers (restaurants, fast-food chains, caterers, and distributors) and retail customers alike, with competitive wholesale pricing and reliable, fast delivery.",
+    "whoP2": "Our catalog focuses on everyday food-service packaging: plant-based (biodegradable) containers, paper cups, aluminum containers, and foam packaging. Every order is checked before dispatch, and our warehouse team makes sure the goods reach you in good condition and on time.",
+    "productsTitle": "Our Products",
+    "productsSubtitle": "Four product lines covering the daily needs of the food-service and packaging industry.",
+    "products": [
+      {
+        "name": "Plant-Based Containers",
+        "desc": "Biodegradable, eco-friendly tableware and containers made from plant materials — a sustainable alternative for food service."
+      },
+      {
+        "name": "Paper Cups",
+        "desc": "Quality paper cups for hot and cold drinks in multiple sizes, with compatible lids on request."
+      },
+      {
+        "name": "Aluminum Containers",
+        "desc": "Durable aluminum containers and trays that handle heat well — ideal for cooking, baking, and food transport."
+      },
+      {
+        "name": "Foam Packaging",
+        "desc": "Lightweight, insulating foam boxes and trays that keep food hot and protected during shipping."
+      }
+    ],
+    "shippingTitle": "Shipping & Delivery",
+    "shippingSubtitle": "Flexible delivery options so your order reaches you however is easiest.",
+    "shipping": [
+      {
+        "name": "In-Person Pickup",
+        "desc": "Collect your order directly from our warehouse in Isfahan and inspect it on the spot."
+      },
+      {
+        "name": "Cash on Delivery",
+        "desc": "For eligible orders, pay when the goods arrive at your door."
+      },
+      {
+        "name": "Fast Delivery in Isfahan",
+        "desc": "Same-day or next-day delivery within Isfahan by courier."
+      },
+      {
+        "name": "Nationwide via Carriers",
+        "desc": "Scheduled delivery to all provinces through corporate freight companies (Tipax and others)."
+      }
+    ],
+    "whyTitle": "Why Ghaem Plastic",
+    "why": [
+      {
+        "name": "Wholesale Pricing",
+        "desc": "Special pricing for bulk and wholesale buyers, with a proforma invoice on request."
+      },
+      {
+        "name": "Quality Checked",
+        "desc": "Every batch is inspected before dispatch to ensure consistent quality."
+      },
+      {
+        "name": "Reliable Delivery",
+        "desc": "On-time delivery through trusted carriers, in Isfahan and across the country."
+      },
+      {
+        "name": "Dedicated Support",
+        "desc": "Our team answers your questions before and after the order, and handles complaints quickly."
+      }
+    ],
+    "ctaTitle": "Ready to Order?",
+    "ctaSubtitle": "Contact us for wholesale pricing or to place your order.",
+    "ctaButton": "Contact Us"
   },
   "terms": {
     "tag": "// TERMS",
