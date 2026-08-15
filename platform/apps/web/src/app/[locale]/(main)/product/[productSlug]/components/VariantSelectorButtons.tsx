@@ -292,6 +292,8 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
                           <img
                             src={option.image}
                             alt={option.valueName}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                         )}

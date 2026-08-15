@@ -12,8 +12,7 @@ import GallerySkeleton from "./GallerySkeleton";
 import { useCompare } from "../hooks/useCompare";
 import type { Variant } from "@/shared/types/variant";
 import type { ProductInfoForDisplay } from "../ProductDetailClient";
-
-const ProductImageGallery = React.lazy(() => import("./ProductImageGallery"));
+import ProductImageGallery from "./ProductImageGallery";
 
 interface ProductHeroSectionProps {
   productInfoForDisplay: ProductInfoForDisplay;

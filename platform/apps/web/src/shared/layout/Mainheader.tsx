@@ -103,6 +103,15 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const innerPadding = calculateTransform(scrollY, transformStart, transformEnd, 6, 2);
 
   useEffect(() => {
+    // This subtree is CSS-hidden below `lg` (1024px); on mobile the scroll
+    // transforms are dead work that re-renders a hidden tree every scroll
+    // frame. Skip all of it on non-desktop widths (mobile uses MobileHeader).
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(min-width: 1024px)").matches
+    ) {
+      return;
+    }
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
       setScrollY(currentScrollY);

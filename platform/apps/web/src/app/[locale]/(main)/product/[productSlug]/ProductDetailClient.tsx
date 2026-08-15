@@ -16,7 +16,6 @@ import { formatMoney } from "@/lib/format-money";
 import { useCart } from "@/core/providers/CartContext";
 import Toast from "./components/Toast";
 import ProductHeroSection from "./components/ProductHeroSection";
-import AdditionalBlocksRenderer from "./components/AdditionalBlocksRenderer";
 import ProductNotFound from "./components/ProductNotFound";
 import StickyFooter from "./components/StickyFooter";
 import { useProductData } from "./hooks/useProductData";
@@ -38,6 +37,12 @@ const FrequentlyBoughtTogether = React.lazy(
 );
 const YouMayAlsoLike = React.lazy(() => import("./components/YouMayAlsoLike"));
 const Lightbox = React.lazy(() => import("./components/Lightbox"));
+// Code-split the entire CMS block tree (ComponentMap → 16 blocks + embla + the
+// Artemis host) out of the initial graph. The product page usually renders ZERO
+// blocks, yet this subtree was being parsed on every product page (~83KB).
+const AdditionalBlocksRenderer = React.lazy(
+  () => import("./components/AdditionalBlocksRenderer")
+);
 
 // Chunk fallback for the lazy Lightbox — only visible if the preloaded chunk
 // somehow hasn't landed by the time the user opens the gallery.
@@ -197,13 +202,11 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           name="description"
           content={initialProduct.seoDescription || initialProduct.description}
         />
-        {productInfoForDisplay?.images?.[0] && (
-          <link
-            rel="preload"
-            href={productInfoForDisplay.images[0]}
-            as="image"
-          />
-        )}
+        {/* NOTE: no manual <link rel="preload"> for the product image — the
+            priority <Image> in ProductImageGallery already emits a responsive
+            srcset preload. A raw full-resolution preload here previously
+            fetched the variant-swatch file at full size on the critical path
+            and competed with the LCP. */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -239,7 +242,9 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <Suspense
               fallback={
-                <div className="h-4 w-48 bg-gray-100 dark:bg-[#1e1e27] rounded animate-pulse mb-6" />
+                // h-6 (24px) matches BreadcrumbNavigation (text-xs + py-1);
+                // h-4 was 8px short → the hero below jumped up on swap (CLS).
+                <div className="h-6 w-48 bg-gray-100 dark:bg-[#1e1e27] rounded animate-pulse mb-6" />
               }
             >
               <BreadcrumbNavigation product={breadcrumbProduct} />
@@ -291,10 +296,16 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
         {/* CMS Dynamic Blocks – FULL WIDTH (no wrapper) */}
         {additionalBlocks && additionalBlocks.length > 0 && (
           <section className="w-full mt-16">
-            <AdditionalBlocksRenderer
-              blocks={additionalBlocks}
-              onAddToCart={handleBlockAddToCart}
-            />
+            <Suspense
+              fallback={
+                <div className="h-40 bg-gray-50 dark:bg-[#141419] rounded-2xl animate-pulse" />
+              }
+            >
+              <AdditionalBlocksRenderer
+                blocks={additionalBlocks}
+                onAddToCart={handleBlockAddToCart}
+              />
+            </Suspense>
           </section>
         )}
 
