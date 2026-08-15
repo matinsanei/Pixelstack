@@ -4,7 +4,7 @@ import React, { useState, useCallback, memo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import { FiCheckCircle, FiArrowLeft, FiArrowRight } from 'react-icons/fi';
+import { FiArrowLeft, FiArrowRight } from 'react-icons/fi';
 import api from '@/services/api';
 import toast from 'react-hot-toast';
 import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
@@ -12,7 +12,7 @@ import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
 import { useTranslations, useLocale } from 'next-intl';
 
-type AuthStep = 'input' | 'submitted_email' | 'awaiting_otp';
+type AuthStep = 'input' | 'awaiting_otp';
 type ApiError = { response?: { data?: { message?: string } } };
 
 const SkeletonForm = memo(() => (
@@ -62,12 +62,7 @@ const UnifiedAuthPage: React.FC = () => {
       setIsLoading(true);
       try {
         await api.post('/api/auth/initiate', { identifier, rememberMe });
-        const isEmail = identifier.includes('@');
-        if (isEmail) {
-          setStep('submitted_email');
-        } else {
-          setStep('awaiting_otp');
-        }
+        setStep('awaiting_otp');
       } catch (error) {
         const err = error as ApiError;
         toast.error(err.response?.data?.message || t('errorOccurred'));
@@ -80,27 +75,6 @@ const UnifiedAuthPage: React.FC = () => {
 
   const renderContent = () => {
     switch (step) {
-      case 'submitted_email':
-        return (
-          <div className="text-center animate-fadeInUp">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-green-900/30 rounded-full mb-6 animate-scaleIn">
-              <FiCheckCircle size={32} className="text-green-400" />
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2 sm:mb-3">
-              {t('checkInbox')}
-            </h2>
-            <p className="text-sm sm:text-base text-gray-500 dark:text-gray-400 mb-4 sm:mb-6">
-              {t('verificationSent', { email: identifier })}
-            </p>
-            <button
-              onClick={() => setStep('input')}
-              className="text-sm text-purple-400 hover:underline font-medium"
-            >
-              {t('backToLogin')}
-            </button>
-          </div>
-        );
-
       case 'awaiting_otp':
         return (
           <div className="animate-fadeInUp">

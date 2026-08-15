@@ -96,7 +96,8 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
       const deviceId = result.visitorId;
 
       const response = await api.post<VerifyResponse>('/api/auth/phone/magic-code/verify', {
-        phone: identifier,
+        phone: identifier.includes('@') ? undefined : identifier,
+        email: identifier.includes('@') ? identifier : undefined,
         code: codeString,
         deviceId,
       });

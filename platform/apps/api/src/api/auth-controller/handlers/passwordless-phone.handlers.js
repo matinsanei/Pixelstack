@@ -24,21 +24,24 @@ export const handleRequestPhoneOtp = async (req, res, next) => {
 
 export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
   try {
-    const { phone, code, deviceId } = req.body;
-    if (!phone || !code || !deviceId) {
-      const error = new Error("Phone, code, and deviceId are required.");
+    const { phone, email, code, deviceId } = req.body;
+    const identifier = email || phone;
+    if (!identifier || !code || !deviceId) {
+      const error = new Error("Phone/email, code, and deviceId are required.");
       error.statusCode = 400;
       throw error;
     }
 
-    const isValid = await injectedServices.codes.verifyCode(phone, code); // 👈 await اضافه شد
+    const isValid = await injectedServices.codes.verifyCode(identifier, code); // 👈 await اضافه شد
     if (!isValid) {
       const error = new Error("Invalid or expired login code.");
       error.statusCode = 400;
       throw error;
     }
 
-    const user = await userService.findUserByEmailOrPhone({ phone });
+    const user = await userService.findUserByEmailOrPhone(
+      email ? { email } : { phone }
+    );
 
     if (user.status === "inactive") {
       await userService.activateUserAccount(user.id);

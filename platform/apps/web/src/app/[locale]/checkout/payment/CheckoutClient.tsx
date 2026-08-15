@@ -651,6 +651,15 @@ const CheckoutClient: React.FC = () => {
     return !user.authMethods?.phone?.verified;
   }, [user, phoneVerifiedLocally]);
 
+  // Account phone that is already verified in the DB (shown on the phone tab
+  // instead of the OTP form when no verification is needed).
+  const verifiedAccountPhone = useMemo(() => {
+    if (phoneVerifiedLocally) return addressPhone;
+    if (!user) return null;
+    const p = user.authMethods?.phone;
+    return p?.verified ? p.number : null;
+  }, [user, phoneVerifiedLocally, addressPhone]);
+
   const handleAddressUpdate = async (address: AddressData) => {
     setAddressPhone(address.phone);
     setAddressUpdating(true);
@@ -697,6 +706,11 @@ const CheckoutClient: React.FC = () => {
 
   const handlePhoneVerified = () => {
     setPhoneVerifiedLocally(true);
+    fetchCart();
+    setCurrentStep(3);
+  };
+
+  const handleContinueVerifiedPhone = () => {
     fetchCart();
     setCurrentStep(3);
   };
@@ -864,6 +878,31 @@ const CheckoutClient: React.FC = () => {
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
               <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
                 <PhoneVerificationForm phone={addressPhone} onVerified={handlePhoneVerified} />
+              </div>
+            )}
+            {currentStep === 2 && isAddressSubmitted && !isPhoneVerificationRequired && (
+              <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-9 h-9 rounded-xl bg-green-50 dark:bg-green-500/10 flex items-center justify-center shrink-0">
+                    <Icon name="ShieldCheck" className="w-5 h-5 text-green-600 dark:text-green-400" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                      {t('phoneVerification')}
+                    </h2>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      {t('verifiedPhoneContinue', { phone: verifiedAccountPhone ?? '' })}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  fullWidth
+                  onClick={handleContinueVerifiedPhone}
+                  className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/25"
+                >
+                  {t('continueToDelivery')}
+                </Button>
               </div>
             )}
             {currentStep >= 3 && !isPhoneVerificationRequired && (

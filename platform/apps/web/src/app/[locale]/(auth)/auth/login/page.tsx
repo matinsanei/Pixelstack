@@ -51,11 +51,13 @@ function LoginForm() {
     setError('');
 
     try {
-      const res = await fetch(`${API_URL}/api/auth/login`, {
+      const isEmail = email.includes('@');
+      const endpoint = isEmail ? `${API_URL}/api/auth/login` : `${API_URL}/api/auth/phone/login`;
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(isEmail ? { email, password } : { phone: email, password }),
       });
 
       if (!res.ok) {
@@ -192,10 +194,12 @@ function LoginForm() {
                 </label>
                 <input
                   id="email"
-                  type="email"
+                  type="text"
                   value={email}
                   autoComplete="email"
                   required
+                  dir="ltr"
+                  inputMode="email"
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t('emailPlaceholder')}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"

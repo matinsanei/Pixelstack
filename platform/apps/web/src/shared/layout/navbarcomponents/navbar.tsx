@@ -24,7 +24,7 @@ const NavBar: React.FC<NavBarProps> = () => {
     { title: t("products"), path: "/products", icon: "ShoppingBag" },
     { title: t("categories"), path: "/categories", icon: "Package" },
     { title: t("faq"), path: "/faq", icon: "Phone" },
-    { title: t("blog"), path: "/blog", icon: "Book", featured: true },
+    { title: t("blog"), path: "/blog", icon: "Book" },
   ], [t]);
 
   const isActivePage = useCallback((path: string) => pathname === path, [pathname]);

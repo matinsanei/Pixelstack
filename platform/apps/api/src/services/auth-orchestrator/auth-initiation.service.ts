@@ -23,7 +23,7 @@ export async function initiateAuthProcess(
         throw error;
       }
 
-      const code = injectedServices.codes.storeCode(identifier);
+      const code = await injectedServices.codes.storeCode(identifier);
       await injectedServices.email.sendVerificationCode(identifier, code);
 
       logger.info(`[Auth] Verification email sent to: ${identifier}`);
@@ -66,7 +66,7 @@ export async function initiateAuthProcess(
         }
       }
 
-      const code = injectedServices.codes.storeCode(identifier);
+      const code = await injectedServices.codes.storeCode(identifier);
       await injectedServices.sms.sendVerificationCode(identifier, code);
 
       logger.info(`[Auth] Verification SMS sent to: ${identifier}`);

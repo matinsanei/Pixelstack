@@ -26,8 +26,8 @@ const BRAND = 'قائم پلاست';
 const BRAND_TAG = 'ظروف گیاهی · لیوان کاغذی · ظروف آلومینیومی · بسته‌بندی فوم';
 
 /**
- * Shared Ghaem Plastic email layout — purple brand, Vazirmatn, RTL, clean
- * card matching the storefront UI.
+ * Shared Ghaem Plastic email layout — flat B2B design, Vazirmatn, RTL.
+ * No gradients, minimal rounding, restrained single accent color.
  * @param {{title: string, message: string, ctaText?: string, ctaUrl?: string, code?: string, note?: string}} opts
  */
 function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
@@ -47,33 +47,36 @@ function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
       <style>
-        body { margin: 0; padding: 0; background-color: #f9fafb; font-family: 'Vazirmatn', Tahoma, Arial, sans-serif; }
-        .wrapper { padding: 32px 16px; }
-        .card { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden;
-                box-shadow: 0 10px 30px rgba(17,24,39,0.08); border: 1px solid #eef0f3; }
-        .header { background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%); padding: 36px 32px; text-align: center; }
-        .brand { color: #ffffff; font-size: 26px; font-weight: 800; letter-spacing: 0.5px; }
-        .tag { color: rgba(255,255,255,0.85); font-size: 12px; margin-top: 8px; }
-        .content { padding: 36px 32px; }
-        .title { font-size: 20px; font-weight: 800; color: #111827; margin: 0 0 14px; text-align: center; }
-        .message { font-size: 14px; line-height: 1.9; color: #4b5563; text-align: center; margin: 0; }
-        .btn-wrap { text-align: center; margin: 26px 0 8px; }
-        .btn { display: inline-block; background: #7c3aed; color: #ffffff; padding: 14px 40px; border-radius: 12px;
-               text-decoration: none; font-size: 15px; font-weight: 700; }
-        .code-box { text-align: center; margin: 24px 0 8px; padding: 22px; background: #f5f3ff;
-                    border: 1px dashed #c4b5fd; border-radius: 14px; }
-        .code-label { font-size: 12px; color: #7c3aed; font-weight: 700; margin-bottom: 8px; }
-        .code { font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #7c3aed; direction: ltr; }
-        .note { font-size: 12px; color: #9ca3af; text-align: center; line-height: 1.8; margin-top: 20px; }
-        .footer { background: #f9fafb; padding: 22px 32px; text-align: center; border-top: 1px solid #eef0f3; }
-        .footer .brand-sm { color: #6b7280; font-size: 13px; font-weight: 700; }
+        body { margin: 0; padding: 0; background-color: #f4f5f7; font-family: 'Vazirmatn', Tahoma, Arial, sans-serif; }
+        .wrapper { padding: 28px 16px; }
+        .card { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 6px; overflow: hidden;
+                box-shadow: 0 1px 3px rgba(17,24,39,0.06); border: 1px solid #e5e7eb; }
+        .topbar { height: 4px; background: #7c3aed; }
+        .header { padding: 28px 32px 8px; }
+        .brand { color: #1f2937; font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
+        .tag { color: #6b7280; font-size: 12px; margin-top: 6px; line-height: 1.8; }
+        .content { padding: 16px 32px 32px; }
+        .title { font-size: 19px; font-weight: 800; color: #111827; margin: 0 0 12px; text-align: center; }
+        .message { font-size: 14px; line-height: 2; color: #4b5563; text-align: center; margin: 0; }
+        .btn-wrap { text-align: center; margin: 24px 0 8px; }
+        .btn { display: inline-block; background: #7c3aed; color: #ffffff; padding: 12px 36px; border-radius: 4px;
+               text-decoration: none; font-size: 14px; font-weight: 700; }
+        .code-box { text-align: center; margin: 22px 0 8px; padding: 20px; background: #f9fafb;
+                    border: 1px solid #e5e7eb; border-radius: 4px; }
+        .code-label { font-size: 12px; color: #6b7280; font-weight: 700; margin-bottom: 10px; }
+        .code { font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #7c3aed; direction: ltr; }
+        .note { font-size: 12px; color: #9ca3af; text-align: center; line-height: 1.9; margin-top: 20px; }
+        .footer { background: #f4f5f7; padding: 18px 32px; text-align: center; border-top: 1px solid #e5e7eb; }
+        .footer .brand-sm { color: #4b5563; font-size: 12px; font-weight: 700; }
         .footer .sub { color: #9ca3af; font-size: 11px; margin-top: 4px; }
       </style>
     </head>
     <body>
       <div class="wrapper">
         <div class="card">
+          <div class="topbar"></div>
           <div class="header">
             <div class="brand">${BRAND}</div>
             <div class="tag">${BRAND_TAG}</div>
