@@ -7,12 +7,6 @@ import Logo from "./navbarcomponents/Logo";
 import { useTranslations, useLocale } from "next-intl";
 import { branding } from "@/config/branding";
 
-const GithubIcon = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-  </svg>
-);
-
 const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const router = useRouter();
   const currentYear = useMemo(() => new Date().getFullYear(), []);
@@ -21,59 +15,45 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const locale = useLocale();
   const companyName = locale === 'fa' ? branding.companyNameFa : branding.companyName;
 
+  // Footer navigation structured around Ghaem Plastic's actual business:
+  // product lines, customer service, about, and legal.
   const footerSections = useMemo(
     () => [
       {
-        title: t('sectionProduct'),
+        title: t('sectionProducts'),
         links: [
-          { name: t('features'), path: "/features" },
-          { name: t('pricing'), path: "/pricing" },
-          { name: t('documentation'), path: "/docs" },
-          { name: t('apiReference'), path: "/api" },
-          { name: t('changelog'), path: "/changelog" },
+          { name: t('plantContainers'), path: "/products?search=ظروف%20گیاهی" },
+          { name: t('paperCups'), path: "/products?search=لیوان%20کاغذی" },
+          { name: t('aluminumContainers'), path: "/products?search=ظروف%20آلومینیومی" },
+          { name: t('foamPackaging'), path: "/products?search=بسته%20بندی%20فوم" },
         ],
       },
       {
-        title: t('sectionCompany'),
+        title: t('sectionServices'),
         links: [
-          { name: t('about'), path: "/about" },
-          { name: t('blog'), path: "/blog" },
-          { name: t('careers'), path: "/careers" },
-          { name: t('contact'), path: "/contact" },
-          { name: t('partners'), path: "/partners" },
+          { name: t('trackOrder'), path: "/dashboard" },
+          { name: t('shippingMethods'), path: "/support" },
+          { name: t('returnPolicy'), path: "/terms" },
+          { name: t('wholesaleGuide'), path: "/support" },
         ],
       },
       {
-        title: t('sectionResources'),
+        title: t('sectionAboutUs'),
         links: [
-          { name: t('community'), path: "/community" },
-          { name: t('support'), path: "/support" },
-          { name: t('status'), path: "/status" },
-          { name: t('security'), path: "/security" },
-          { name: t('whiteLabel'), path: "/white-label" },
+          { name: t('contactWarehouse'), path: "/support" },
+          { name: t('aboutCompany'), path: "/about" },
+          { name: t('complaints'), path: "/support" },
         ],
       },
       {
         title: t('sectionLegal'),
         links: [
-          { name: t('privacy'), path: "/privacy" },
           { name: t('terms'), path: "/terms" },
-          { name: t('license'), path: "/license" },
-          { name: t('cookies'), path: "/cookies" },
+          { name: t('privacy'), path: "/privacy" },
         ],
       },
     ],
     [t]
-  );
-
-  const socialLinks = useMemo(
-    () => [
-      { name: "GitHub", icon: "Github", url: "https://github.com" },
-      { name: "Twitter", icon: "Twitter", url: "https://twitter.com" },
-      { name: "LinkedIn", icon: "Linkedin", url: "https://linkedin.com" },
-      { name: "Discord", icon: "MessageCircle", url: "https://discord.com" },
-    ],
-    []
   );
 
   const handleLinkClick = useCallback(
@@ -192,8 +172,6 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
             {[
               { key: "privacy", path: "/privacy" },
               { key: "terms", path: "/terms" },
-              { key: "security", path: "/security" },
-              { key: "status", path: "/status" },
             ].map((item, idx) => (
               <React.Fragment key={item.key}>
                 {idx > 0 && <span className="text-gray-300 dark:text-white/[0.08]">•</span>}
@@ -208,12 +186,18 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </div>
         </div>
 
-        {/* Built by badge */}
-        <div className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-[#0f1116] border border-gray-200 dark:border-white/[0.08] rounded-lg backdrop-blur-sm">
-          <span className="text-xs text-gray-500">{tc('builtWith')}</span>
-          <Icon name="Heart" size={14} className="text-red-500 animate-pulse" />
-          <span className="text-xs text-gray-500">{tc('by')}</span>
-          <span className="text-xs font-semibold text-purple-600 dark:text-[#58a6ff]">Matin Sanei</span>
+        {/* Powered by PixelStack — the platform signature (credit only; not
+            product copy). Small, soft gray, links to the platform site. */}
+        <div className="text-xs text-gray-500">
+          <span>{t('poweredBy')} </span>
+          <a
+            href={branding.urls.pixelstack}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-gray-400 hover:text-purple-600 dark:text-gray-500 dark:hover:text-[#58a6ff] transition-colors duration-150"
+          >
+            PixelStack
+          </a>
         </div>
       </div>
     </div>

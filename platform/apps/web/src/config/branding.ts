@@ -41,6 +41,8 @@ export const branding = {
     docs: process.env.NEXT_PUBLIC_DOCS_URL || '',
     blog: process.env.NEXT_PUBLIC_BLOG_URL || '',
     status: process.env.NEXT_PUBLIC_STATUS_URL || '',
+    // PixelStack platform site — used only for the footer credit line.
+    pixelstack: process.env.NEXT_PUBLIC_PIXELSTACK_URL || 'https://pixelstack.cloud',
   },
   
   // Theme Colors (can be overridden via CSS variables)
