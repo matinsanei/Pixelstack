@@ -63,6 +63,7 @@ import adminMembersRoutes from "./routes/admin/members.routes.js";
 import adminCartsRoutes from "./routes/admin/carts.routes.js";
 import adminSystemRoutes from "./routes/admin/system.routes.js";
 import adminOrdersRoutes from "./routes/admin/orders.routes.js";
+import adminRolesRoutes from "./routes/admin/roles.routes.js";
 
 // --- Monitoring Routes ---
 import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
@@ -258,6 +259,7 @@ export const createApp = (): Express => {
   adminRouter.use("/carts", adminCartsRoutes);
   adminRouter.use("/system", adminSystemRoutes);
   adminRouter.use("/orders", adminOrdersRoutes);
+  adminRouter.use("/roles", adminRolesRoutes);
 
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
