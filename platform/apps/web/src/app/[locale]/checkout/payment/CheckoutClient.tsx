@@ -1,7 +1,7 @@
 // app/checkout/payment/CheckoutClient.tsx
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Button from '@/shared/ui/Button';
 import PhoneVerificationForm from './PhoneVerificationForm';
@@ -569,6 +569,11 @@ const CheckoutClient: React.FC = () => {
   const [gatewaysLoading, setGatewaysLoading] = useState(true);
   const [phoneVerifiedLocally, setPhoneVerifiedLocally] = useState(false);
 
+  // Stable client reference for the whole checkout session — created once on
+  // mount and reused across Pay retries so a double-click / back+re-submit
+  // sends the same idempotency key to the server on every attempt.
+  const clientRefIdRef = useRef<string | null>(null);
+
   const fetchCart = useCallback(async () => {
     setLoading(true);
     try {
@@ -631,6 +636,14 @@ const CheckoutClient: React.FC = () => {
         .finally(() => setGatewaysLoading(false));
     }
   }, [isAuthLoading, fetchCart]);
+
+  // Initialise the checkout-session idempotency key exactly once per mount.
+  useEffect(() => {
+    if (!clientRefIdRef.current) {
+      clientRefIdRef.current = `ref-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const isPhoneVerificationRequired = useMemo(() => {
     if (phoneVerifiedLocally) return false;
@@ -749,7 +762,7 @@ const CheckoutClient: React.FC = () => {
     setPaymentError(null);
     setTransactionLoading(true);
 
-    const clientRefId = `ref-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+    const clientRefId = clientRefIdRef.current!;
 
     try {
       const response = await fetch('/api/payments/checkout', {

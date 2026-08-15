@@ -71,6 +71,13 @@
       "when": 1786705995571,
       "tag": "0009_slow_aaron_stack",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1786990000000,
+      "tag": "0010_saleor_connected",
+      "breakpoints": true
     }
   ]
 }

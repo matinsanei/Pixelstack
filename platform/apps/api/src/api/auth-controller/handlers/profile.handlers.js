@@ -40,8 +40,9 @@ export const handleGetUserProfile = async (req, res, next) => {
     const userProfile = {
       _id: user.id,
       email: user.authMethods?.email?.email || user.external?.saleorEmail,
-      phone: user.authMethods?.phone,
-      firstName: user.firstName,  
+      phone: user.authMethods?.phone?.number ?? user.phone ?? null,
+      authMethods: user.authMethods,
+      firstName: user.firstName,
       roles: user.roles,
       status: user.status,
     };

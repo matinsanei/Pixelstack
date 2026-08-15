@@ -66,10 +66,14 @@ export const paymentService = {
       throw new Error(`Order not found: ${orderId}`);
     }
 
-    // Idempotency: check if there's already a pending transaction for this order
+    // Idempotency: check if there's already a pending transaction for this order.
+    // Limited to the last 15 minutes so an abandoned/stale 'pending' transaction
+    // (e.g. a gateway page the user closed) does not trap the order forever —
+    // only a genuinely in-flight payment intent is reused.
     const existingTx = await db.execute(sql`
       SELECT id, status, redirect_url FROM payment_transactions
       WHERE order_id = ${orderId} AND gateway_id = ${gateway.dbId} AND status IN ('pending', 'processing')
+        AND created_at > now() - interval '15 minutes'
       ORDER BY created_at DESC LIMIT 1
     `);
 

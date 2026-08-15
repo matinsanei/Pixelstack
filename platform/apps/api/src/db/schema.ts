@@ -41,6 +41,7 @@ export const users = pgTable(
 
     // اتصال به سیستم‌های خارجی (backward compatibility)
     saleorId: text("saleor_id"),
+    saleorConnected: boolean("saleor_connected").default(false),
     strapiId: text("strapi_id"),
   },
   (table) => {

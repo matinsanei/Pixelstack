@@ -666,7 +666,13 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Phone number verified successfully.',
-      user: updatedUser,
+      user: {
+        ...updatedUser,
+        authMethods: {
+          email: updatedUser.email ? { email: updatedUser.email, verified: updatedUser.isVerified } : undefined,
+          phone: updatedUser.phone ? { number: updatedUser.phone, verified: updatedUser.isVerified } : undefined,
+        },
+      },
     });
   } catch (error) {
     logger.error('❌ [User] Error verifying phone OTP:', error);

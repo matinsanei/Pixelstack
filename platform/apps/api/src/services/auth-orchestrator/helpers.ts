@@ -40,8 +40,8 @@ export function toLegacyUser(user: typeof users.$inferSelect): User {
     lastLogin: user.lastLogin || undefined,
 
     authMethods: {
-      email: user.email ? { email: user.email } : undefined,
-      phone: user.phone || undefined,
+      email: user.email ? { email: user.email, verified: user.isVerified ?? false } : undefined,
+      phone: user.phone ? { number: user.phone, verified: user.isVerified ?? false } : undefined,
     },
 
     external: {

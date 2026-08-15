@@ -161,6 +161,54 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     `);
     const cartMeta = (cartMetaResult.rows[0] as any)?.metadata || {};
 
+    // ═══ Dedupe: same cart already has a recent unpaid order? ═══
+    // Fingerprint the cart lines so a double-click / back+re-submit on the
+    // same cart cannot create a second order, a second Saleor checkout, or a
+    // second ZarinPal intent. Authenticated orders are scoped by user_id;
+    // guest orders carry no owner column (user_id IS NULL), so fingerprint +
+    // unpaid + recency is the pragmatic scope for guests.
+    const fingerprint = enrichedItems
+      .map((it) => `${it.variantId}:${it.quantity || 1}`)
+      .sort()
+      .join('|');
+
+    const ownerScope = userId ? sql`AND user_id = ${userId}::uuid` : sql``;
+    const dupOrderResult = await db.execute(sql`
+      SELECT id, order_number, client_reference_id, total_amount, currency
+      FROM orders
+      WHERE payment_status = 'unpaid'
+        AND metadata->>'cart_fingerprint' = ${fingerprint}
+        AND created_at > now() - interval '30 minutes'
+        ${ownerScope}
+      ORDER BY created_at DESC
+      LIMIT 1
+    `);
+
+    if (dupOrderResult.rows.length > 0) {
+      const existingOrder = dupOrderResult.rows[0]!;
+      logger.warn(
+        `[PaymentCheckout] DUPLICATE CHECKOUT: reusing order ${existingOrder.id} (fingerprint ${fingerprint}) for ${owner.type}:${ownerVal}`
+      );
+      const existingResult = await paymentService.initiatePayment(
+        String(existingOrder.id),
+        gatewaySlug,
+        currency || String(existingOrder.currency || '')
+      );
+      res.json({
+        success: true,
+        data: {
+          orderId: String(existingOrder.id),
+          orderNumber: String(existingOrder.order_number),
+          transactionId: existingResult.transactionId,
+          redirectUrl: existingResult.redirectUrl,
+          status: existingResult.status,
+          saleorTotal: Number(existingOrder.total_amount),
+          saleorCurrency: String(existingOrder.currency),
+        }
+      });
+      return;
+    }
+
     // ═══ Saleor-First: create the authoritative checkout BEFORE payment ═══
     // Saleor is the single source of truth for money — we never compute totals
     // locally. checkoutCreate → set email/customer/address/delivery → read
@@ -320,6 +368,16 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     `);
 
     const orderId = String(orderResult.rows[0]!.id);
+
+    // Record the cart fingerprint on the new order so the Guard 1 dedupe above
+    // can find it on subsequent submissions of the same cart. orders.metadata
+    // is unused for this order today, so it is the semantically correct place
+    // (the callback reads `notes`, which stays untouched).
+    await db.execute(sql`
+      UPDATE orders
+      SET metadata = jsonb_set(metadata, '{cart_fingerprint}', ${JSON.stringify(fingerprint)}::jsonb)
+      WHERE id = ${orderId}::uuid
+    `);
 
     // Order items mirror the Saleor lines (zip by index — same order as lines)
     const orderItems = (checkout.lines || []).map((line: any, i: number) => {
