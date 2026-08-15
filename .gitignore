@@ -7,6 +7,10 @@
 docker-compose.dev.yml
 docker-compose.prod.yml
 
+# LLDAP runtime data (contains key_seed, JWT secrets, user DB) — never commit
+lldap/data/*
+!lldap/data/.gitkeep
+
 # =======================
 # Environment & Config Files
 # =======================

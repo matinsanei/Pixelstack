@@ -6,7 +6,7 @@ import {
   Eye, Edit3, Trash2, X, Check, GripVertical, Crown, Star,
   Lock, Palette, Copy, UserPlus, FileText, BarChart3,
 } from 'lucide-react';
-import { rolesApi, membersApi } from '../../services/adminApi';
+import { rolesApi, membersApi, lldapApi } from '../../services/adminApi';
 
 const ICON_MAP = {
   Shield, ShieldCheck, ShieldAlert, Crown, Star, Eye, Palette,
@@ -777,6 +777,337 @@ const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
   );
 };
 
+const PanelAccessSection = () => {
+  const [status, setStatus] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [showProvision, setShowProvision] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const loadStatus = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await lldapApi.getStatus();
+      setStatus(res);
+    } catch (error) {
+      console.error('Failed to load LLDAP status:', error);
+      setLoadError(error.message || 'LLDAP unreachable');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
+
+  const handleDelete = async (user) => {
+    if (!window.confirm(`Delete LLDAP user ${user.email || user.id}? This revokes their panel access.`)) return;
+    setBusy(true);
+    try {
+      await lldapApi.deleteUser(user.id);
+      showToast('User removed from panel access');
+      await loadStatus();
+    } catch (error) {
+      console.error('Failed to delete LLDAP user:', error);
+      showToast(error.message || 'Failed to delete user');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSync = async () => {
+    setBusy(true);
+    try {
+      const res = await lldapApi.syncRoles();
+      showToast(`Sync complete: ${res.updated} updated, ${res.created} created, ${res.skipped} skipped`);
+      await loadStatus();
+    } catch (error) {
+      console.error('Failed to sync roles:', error);
+      showToast(error.message || 'Failed to sync roles');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const members = status?.users || [];
+
+  return (
+    <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
+      <div className="p-6 border-b border-white/10">
+        <div className="flex items-start justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+              <Lock className="w-5 h-5 text-indigo-400" />
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold text-white">Panel Access (Authelia / LLDAP)</h3>
+              <p className="text-xs text-neutral-500 mt-0.5">
+                Users synced to LLDAP gain access to protected panels ({status?.adminsGroup ? 'group admins' : ''}). Assign the admin role to grant access.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleSync}
+              disabled={busy || !status?.reachable}
+              className="flex items-center gap-2 px-3 py-2 text-sm bg-white/5 text-neutral-300 rounded-xl hover:bg-white/10 border border-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <Users className="w-4 h-4" />
+              Sync Roles
+            </button>
+            <button
+              onClick={() => setShowProvision(true)}
+              disabled={busy || !status?.reachable}
+              className="flex items-center gap-2 px-3 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-xl hover:bg-indigo-500/30 border border-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <UserPlus className="w-4 h-4" />
+              Provision User
+            </button>
+          </div>
+        </div>
+
+        {status?.reachable && (
+          <div className="flex items-center gap-4 mt-4 flex-wrap">
+            <span className="flex items-center gap-1.5 text-xs text-emerald-400">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" /> LLDAP online
+            </span>
+            <span className="text-xs text-neutral-500">{members.length} LLDAP user{members.length !== 1 ? 's' : ''}</span>
+            {status.adminsGroup && (
+              <span className="text-xs text-neutral-500">{status.adminsGroup.memberCount} in admins group</span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="p-6">
+        {loading ? (
+          <div className="text-center py-8">
+            <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            <p className="text-sm text-neutral-500">Checking LLDAP...</p>
+          </div>
+        ) : loadError ? (
+          <div className="text-center py-8">
+            <ShieldAlert className="w-10 h-10 text-red-500/60 mx-auto mb-3" />
+            <p className="text-sm text-red-400">{loadError}</p>
+            <p className="text-xs text-neutral-600 mt-1">Authelia panel login depends on LLDAP being reachable.</p>
+            <button
+              onClick={loadStatus}
+              className="mt-3 px-4 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-lg hover:bg-indigo-500/30 border border-indigo-500/30 transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : members.length === 0 ? (
+          <div className="text-center py-8">
+            <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
+            <p className="text-sm text-neutral-500">No users provisioned yet</p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {members.map(user => (
+              <div key={user.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.03] transition-colors group">
+                <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium text-white shrink-0">
+                  {(user.displayName || user.id).split(' ').map(n => n[0]).slice(0, 2).join('')}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-white font-medium truncate">{user.displayName || user.id}</p>
+                  <p className="text-xs text-neutral-500 truncate">{user.email || user.id}</p>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                  {user.groups?.map(g => (
+                    <span key={g.id} className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${
+                      g.displayName === 'admins' || g.displayName === 'lldap_admin'
+                        ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30'
+                        : 'bg-white/5 text-neutral-400 border-white/10'
+                    }`}>
+                      {g.displayName}
+                    </span>
+                  ))}
+                </div>
+                <button
+                  onClick={() => handleDelete(user)}
+                  disabled={busy || user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin')}
+                  className="opacity-0 group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                  title={user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin') ? 'Protected LLDAP admin' : 'Revoke panel access'}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showProvision && <ProvisionUserModal status={status} onClose={() => setShowProvision(false)} onDone={async () => { setShowProvision(false); await loadStatus(); }} onToast={showToast} />}
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 animate-slide-in">
+          <div className="flex items-center gap-2 px-4 py-3 bg-neutral-800 border border-white/10 rounded-xl shadow-xl">
+            <Check className="w-4 h-4 text-emerald-400" />
+            <span className="text-sm text-white">{toast}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
+  const [users, setUsers] = useState([]);
+  const [search, setSearch] = useState('');
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const existingIds = new Set((status?.users || []).map(u => u.id));
+
+  const loadUsers = useCallback(async (q = '') => {
+    setLoading(true);
+    try {
+      const res = await membersApi.getMembers({ search: q, limit: 50, offset: 0 });
+      setUsers(res.data || []);
+    } catch (error) {
+      console.error('Failed to load members:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setSearch('');
+    setSelectedUser(null);
+    setPassword('');
+    loadUsers();
+  }, [loadUsers]);
+
+  useEffect(() => {
+    const t = setTimeout(() => loadUsers(search), 300);
+    return () => clearTimeout(t);
+  }, [search, loadUsers]);
+
+  const memberNames = (u) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email;
+
+  const handleSave = async () => {
+    if (!selectedUser) return;
+    if (!password || password.length < 8) {
+      onToast('Password must be at least 8 characters');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await lldapApi.provision({ userId: selectedUser.id, password });
+      onToast(`${res.created ? 'Provisioned' : 'Updated'} ${selectedUser.email || selectedUser.id}${res.hasPanel ? ' (panel access)' : ''}`);
+      await onDone();
+    } catch (error) {
+      console.error('Failed to provision user:', error);
+      onToast(error.message || 'Failed to provision user');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
+          <div>
+            <h2 className="text-lg font-semibold text-white">Provision Panel User</h2>
+            <p className="text-xs text-neutral-500 mt-1">
+              Create or update an LLDAP user so they can sign in to protected panels
+            </p>
+          </div>
+          <button onClick={onClose} className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search platform users..."
+              className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+            />
+          </div>
+
+          <div className="space-y-1 max-h-52 overflow-y-auto">
+            {loading ? (
+              <div className="text-center py-6">
+                <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
+              </div>
+            ) : users.length === 0 ? (
+              <p className="text-center text-sm text-neutral-500 py-6">No users found</p>
+            ) : (
+              users.map(user => {
+                const alreadyProvisioned = existingIds.has(user.email);
+                return (
+                  <button
+                    key={user.id}
+                    onClick={() => setSelectedUser(user)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-left ${
+                      selectedUser?.id === user.id ? 'bg-indigo-500/10 border border-indigo-500/30' : 'hover:bg-white/[0.03] border border-transparent'
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-xs font-medium text-white shrink-0">
+                      {memberNames(user).split(' ').map(n => n[0]).slice(0, 2).join('')}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-white font-medium truncate">{memberNames(user)}</p>
+                      <p className="text-xs text-neutral-500 truncate">{user.email}</p>
+                    </div>
+                    {alreadyProvisioned && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                        EXISTS
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="Initial password (min 8 chars)"
+              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 p-6 border-t border-white/10 shrink-0">
+          <button onClick={onClose} className="px-4 py-2 text-sm text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={!selectedUser || saving}
+            className="px-4 py-2 text-sm font-medium bg-indigo-500 text-white rounded-lg hover:bg-indigo-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            {saving ? (
+              <span className="flex items-center gap-2"><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> Saving...</span>
+            ) : 'Provision'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const RoleManagement = () => {
   const [roles, setRoles] = useState([]);
   const [selectedRoleId, setSelectedRoleId] = useState(null);
@@ -985,6 +1316,11 @@ const RoleManagement = () => {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Panel Access (LLDAP / Authelia) */}
+        <div className="max-w-7xl mx-auto px-6 mb-6">
+          <PanelAccessSection />
         </div>
 
         {/* Main Content */}

@@ -4,6 +4,37 @@ import { db, readDb } from '../../config/drizzle.js';
 import { roles, userRoles, users } from '../../db/schema.js';
 import { logger } from '../../utils/logger.js';
 import { NotFoundError, BadRequestError, ForbiddenError, ConflictError } from '../../utils/ApiError.js';
+import { lldapGetUser, lldapEnsureGroup, lldapAddUserToGroup, lldapRemoveUserFromGroup } from '../../services/lldap-client.js';
+
+const PANEL_ROLE_SLUGS = ['admin', 'founder', 'cto'];
+const AUTHELIA_GROUP = 'admins';
+
+function isPanelRole(slug: string | null): boolean {
+  return !!slug && PANEL_ROLE_SLUGS.includes(slug);
+}
+
+/**
+ * Sync a platform user's LLDAP group membership based on whether the assigned
+ * role is a panel role. No-op when the user doesn't exist in LLDAP yet or when
+ * LLDAP is unreachable (the operation is best-effort; sync-roles re-runs it).
+ */
+async function syncLdapMembership(userEmail: string, hasPanel: boolean): Promise<void> {
+  try {
+    const existing = await lldapGetUser(userEmail);
+    if (!existing) return;
+    const adminsGroup = await lldapEnsureGroup(AUTHELIA_GROUP);
+    const groupIds = existing.groups?.map((g) => g.id) || [];
+    if (hasPanel && !groupIds.includes(adminsGroup.id)) {
+      await lldapAddUserToGroup(userEmail, adminsGroup.id);
+      logger.info(`[LLDAP] User ${userEmail} added to ${AUTHELIA_GROUP} group`);
+    } else if (!hasPanel && groupIds.includes(adminsGroup.id)) {
+      await lldapRemoveUserFromGroup(userEmail, adminsGroup.id);
+      logger.info(`[LLDAP] User ${userEmail} removed from ${AUTHELIA_GROUP} group`);
+    }
+  } catch (err) {
+    logger.warn(`[LLDAP] Membership sync skipped for ${userEmail}: ${(err as Error).message}`);
+  }
+}
 
 const router = express.Router();
 
@@ -332,6 +363,11 @@ router.post('/:id/members', async (req: Request, res: Response, next: NextFuncti
       await tx.update(users).set({ role: roleSlug, updatedAt: new Date() }).where(eq(users.id, userId));
     });
 
+    // Best-effort LLDAP sync: panel role → ensure admins group membership.
+    if (userRow.email) {
+      await syncLdapMembership(userRow.email, isPanelRole(roleSlug));
+    }
+
     logger.info(`[Admin] Role ${roleSlug} assigned to user ${userId} by ${(req as any).user?.email || 'admin'}`);
     return res.status(201).json({ success: true, message: `Assigned ${roleName} to user` });
   } catch (err: unknown) {
@@ -358,7 +394,7 @@ router.delete('/:id/members/:userId', async (req: Request, res: Response, next: 
     }
     const roleSlug = roleRow.slug;
 
-    const [userRow] = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+    const [userRow] = await db.select({ id: users.id, role: users.role, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
     if (!userRow) {
       throw new NotFoundError('User not found');
     }
@@ -372,6 +408,11 @@ router.delete('/:id/members/:userId', async (req: Request, res: Response, next: 
         await tx.update(users).set({ role: 'customer', updatedAt: new Date() }).where(eq(users.id, userId));
       }
     });
+
+    // Best-effort LLDAP sync: removed role may revoke panel access.
+    if (userRow.email) {
+      await syncLdapMembership(userRow.email, false);
+    }
 
     logger.info(`[Admin] Role ${roleSlug} removed from user ${userId} by ${(req as any).user?.email || 'admin'}`);
     return res.json({ success: true, message: 'Member removed from role' });

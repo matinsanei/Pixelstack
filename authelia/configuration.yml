@@ -32,21 +32,25 @@ totp:
 identity_validation:
   reset_password: {}
 
-# ── Users (file-based, change in authelia/users_database.yml) ────────────────
+# ── Users (LDAP via LLDAP — managed from admin panel role-management) ─────────
+# Bind password & URL injected via AUTHELIA_AUTHENTICATION_BACKEND_LDAP_* env vars
 authentication_backend:
   password_reset:
     disable: false
-  file:
-    path: '/config/users_database.yml'
-    watch: true
-    password:
-      algorithm: 'argon2id'
-      argon2:
-        iterations: 3
-        memory: 65536
-        parallelism: 4
-        key_length: 32
-        salt_length: 16
+  refresh_interval: '1m'
+  ldap:
+    implementation: 'lldap'
+    address: 'ldap://lldap:3890'
+    base_dn: 'dc=ghaemplast,dc=com'
+    user: 'uid=admin,ou=people,dc=ghaemplast,dc=com'
+    additional_users_dn: 'ou=people'
+    users_filter: '(&(|({username_attribute}={input})({mail_attribute}={input}))(|({object_category}={person})({object_category}={inetOrgPerson})))'
+    additional_groups_dn: 'ou=groups'
+    groups_filter: '(&(|(member={dn})(uniqueMember={dn})(member={username}))(|({object_category}={groupOfNames})({object_category}={groupOfUniqueNames})({object_category}={posixGroup})))'
+    attributes:
+      username: 'uid'
+      display_name: 'displayName'
+      mail: 'mail'
 
 # ── Access Control — Security Tiers ──────────────────────────────────────────
 #
@@ -82,6 +86,7 @@ access_control:
         - 'artemis.ghaemplast.com'     # Artemis UI
         - 'artemis-api.ghaemplast.com' # Artemis API
         - 'cms.ghaemplast.com'         # CMS Admin panel
+        - 'lldap.ghaemplast.com'       # LLDAP user directory admin UI
       policy: 'one_factor'
       subject: 'group:admins'
 

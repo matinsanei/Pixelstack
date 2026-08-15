@@ -596,6 +596,45 @@ export const rolesApi = {
 };
 
 // ===========================
+// LLDAP / Authelia Panel Access APIs (Admin)
+// ===========================
+
+export const lldapApi = {
+  /**
+   * LLDAP reachability + user/group status
+   */
+  async getStatus() {
+    return apiCall(`/admin/lldap/status`);
+  },
+
+  /**
+   * Provision (create/update) an LLDAP user for a platform user + set password.
+   * @param {object} data - { userId, password? }
+   */
+  async provision(data) {
+    return apiCall('/admin/lldap/provision', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Delete an LLDAP user
+   * @param {string} id - LLDAP user id (email)
+   */
+  async deleteUser(id) {
+    return apiCall(`/admin/lldap/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  /**
+   * Re-sync all panel-role members into LLDAP (update + group membership)
+   */
+  async syncRoles() {
+    return apiCall('/admin/lldap/sync-roles', { method: 'POST' });
+  },
+};
+
+// ===========================
 // Ticket Management APIs (Admin)
 // ===========================
 
