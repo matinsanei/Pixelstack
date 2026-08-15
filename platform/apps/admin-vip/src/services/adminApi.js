@@ -45,11 +45,11 @@ async function apiCall(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-      throw new Error(data.message || `API Error: ${response.status}`);
+      throw new Error(data.message || data.error || `API Error: ${response.status}`);
     }
 
     if (!data.success) {
-      throw new Error(data.message || 'API call failed');
+      throw new Error(data.message || data.error || 'API call failed');
     }
     return data.data;
   } catch (error) {
@@ -88,11 +88,11 @@ async function apiCallFull(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-      throw new Error(data.message || `API Error: ${response.status}`);
+      throw new Error(data.message || data.error || `API Error: ${response.status}`);
     }
 
     if (!data.success) {
-      throw new Error(data.message || 'API call failed');
+      throw new Error(data.message || data.error || 'API call failed');
     }
 
     return data;

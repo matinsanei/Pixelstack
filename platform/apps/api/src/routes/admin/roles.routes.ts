@@ -3,6 +3,7 @@ import { eq, desc, sql, and, count, inArray, asc, type SQL } from 'drizzle-orm';
 import { db, readDb } from '../../config/drizzle.js';
 import { roles, userRoles, users } from '../../db/schema.js';
 import { logger } from '../../utils/logger.js';
+import { NotFoundError, BadRequestError, ForbiddenError, ConflictError } from '../../utils/ApiError.js';
 
 const router = express.Router();
 
@@ -97,7 +98,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     const roleRow = await readDb.select().from(roles).where(eq(roles.id, id)).limit(1);
 
     if (roleRow.length === 0) {
-      return res.status(404).json({ success: false, error: 'Role not found' });
+      throw new NotFoundError('Role not found');
     }
 
     const role = roleRow[0]!;
@@ -162,7 +163,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     } = req.body || {};
 
     if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({ success: false, error: 'Role name is required' });
+      throw new BadRequestError('Role name is required');
     }
 
     const finalSlug =
@@ -170,12 +171,12 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       name.trim().toLowerCase().replace(/\s+/g, '-');
 
     if (!/^[a-z0-9-]{2,50}$/.test(finalSlug)) {
-      return res.status(400).json({ success: false, error: 'Invalid slug. Use 2-50 lowercase letters, digits or dashes.' });
+      throw new BadRequestError('Invalid slug. Use 2-50 lowercase letters, digits or dashes.');
     }
 
     const existing = await db.select({ id: roles.id }).from(roles).where(eq(roles.slug, finalSlug)).limit(1);
     if (existing.length > 0) {
-      return res.status(409).json({ success: false, error: `A role with slug "${finalSlug}" already exists` });
+      throw new ConflictError(`A role with slug "${finalSlug}" already exists`);
     }
 
     const maxPrio = await db.select({ max: sql<number>`max(${roles.priority})` }).from(roles);
@@ -223,12 +224,15 @@ router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
 
     const existing = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
     if (existing.length === 0) {
-      return res.status(404).json({ success: false, error: 'Role not found' });
+      throw new NotFoundError('Role not found');
     }
 
     const role = existing[0]!;
     if (role.isSystem && (name !== undefined && name.trim() !== role.name)) {
-      return res.status(403).json({ success: false, error: 'System roles cannot be renamed' });
+      throw new ForbiddenError('System roles cannot be renamed');
+    }
+    if (name !== undefined && (!name.trim() || typeof name !== 'string')) {
+      throw new BadRequestError('Role name cannot be empty');
     }
 
     const [updated] = await db
@@ -265,16 +269,20 @@ router.delete('/:id', async (req: Request, res: Response, next: NextFunction) =>
     const existing = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
 
     if (existing.length === 0) {
-      return res.status(404).json({ success: false, error: 'Role not found' });
+      throw new NotFoundError('Role not found');
     }
 
     const target = existing[0]!;
 
     if (target.isSystem) {
-      return res.status(403).json({ success: false, error: 'System roles cannot be deleted' });
+      throw new ForbiddenError('System roles cannot be deleted');
     }
 
-    await db.delete(roles).where(eq(roles.id, id));
+    // If users still have this role as their legacy primary, fall back to customer.
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ role: 'customer', updatedAt: new Date() }).where(eq(users.role, target.slug));
+      await tx.delete(roles).where(eq(roles.id, id));
+    });
     logger.info(`[Admin] Role deleted: ${target.slug} by ${(req as any).user?.email || 'admin'}`);
     return res.json({ success: true, message: 'Role deleted' });
   } catch (err: unknown) {
@@ -295,19 +303,19 @@ router.post('/:id/members', async (req: Request, res: Response, next: NextFuncti
     const { userId } = req.body || {};
 
     if (!userId) {
-      return res.status(400).json({ success: false, error: 'userId is required' });
+      throw new BadRequestError('userId is required');
     }
 
     const [roleRow] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
     if (!roleRow) {
-      return res.status(404).json({ success: false, error: 'Role not found' });
+      throw new NotFoundError('Role not found');
     }
     const roleSlug = roleRow.slug;
     const roleName = roleRow.name;
 
     const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!userRow) {
-      return res.status(404).json({ success: false, error: 'User not found' });
+      throw new NotFoundError('User not found');
     }
 
     await db.transaction(async (tx) => {
@@ -343,16 +351,16 @@ router.delete('/:id/members/:userId', async (req: Request, res: Response, next: 
 
     const [roleRow] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
     if (!roleRow) {
-      return res.status(404).json({ success: false, error: 'Role not found' });
+      throw new NotFoundError('Role not found');
     }
     if (roleRow.isSystem) {
-      return res.status(403).json({ success: false, error: 'Cannot remove members from a system role' });
+      throw new ForbiddenError('Cannot remove members from a system role');
     }
     const roleSlug = roleRow.slug;
 
     const [userRow] = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
     if (!userRow) {
-      return res.status(404).json({ success: false, error: 'User not found' });
+      throw new NotFoundError('User not found');
     }
     const userPrimaryRole = userRow.role;
 
@@ -380,7 +388,7 @@ function orLike(search: string) {
   return sql`(
     ${roles.name} ILIKE ${'%' + search + '%'} OR
     ${roles.slug} ILIKE ${'%' + search + '%'} OR
-    ${roles.description} ILIKE ${'%' + search + '%'}
+    COALESCE(${roles.description}, '') ILIKE ${'%' + search + '%'}
   )`;
 }
 
