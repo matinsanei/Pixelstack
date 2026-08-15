@@ -47,9 +47,8 @@ function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
       <style>
-        body { margin: 0; padding: 0; background-color: #f4f5f7; font-family: 'Vazirmatn', Tahoma, Arial, sans-serif; }
+        body { margin: 0; padding: 0; background-color: #f4f5f7; font-family: Tahoma, 'Segoe UI', Arial, sans-serif; }
         .wrapper { padding: 28px 16px; }
         .card { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 6px; overflow: hidden;
                 box-shadow: 0 1px 3px rgba(17,24,39,0.06); border: 1px solid #e5e7eb; }

@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
+import { getDeviceId } from '@/shared/utils/device';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -57,7 +58,11 @@ function LoginForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(isEmail ? { email, password } : { phone: email, password }),
+        body: JSON.stringify(
+          isEmail
+            ? { email, password }
+            : { phone: email, password, deviceId: getDeviceId() }
+        ),
       });
 
       if (!res.ok) {

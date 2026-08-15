@@ -648,16 +648,22 @@ const CheckoutClient: React.FC = () => {
   const isPhoneVerificationRequired = useMemo(() => {
     if (phoneVerifiedLocally) return false;
     if (!user) return true;
-    return !user.authMethods?.phone?.verified;
-  }, [user, phoneVerifiedLocally]);
+    // Only skip OTP when the phone typed in the address step is the same as the
+    // account's already-verified phone. A new number must always go through OTP.
+    const p = user.authMethods?.phone;
+    if (p?.verified && addressPhone && p.number === addressPhone) return false;
+    return true;
+  }, [user, phoneVerifiedLocally, addressPhone]);
 
   // Account phone that is already verified in the DB (shown on the phone tab
-  // instead of the OTP form when no verification is needed).
+  // instead of the OTP form when no verification is needed). Only shown when it
+  // matches the phone entered in the address step.
   const verifiedAccountPhone = useMemo(() => {
     if (phoneVerifiedLocally) return addressPhone;
     if (!user) return null;
     const p = user.authMethods?.phone;
-    return p?.verified ? p.number : null;
+    if (!p?.verified || !addressPhone || p.number !== addressPhone) return null;
+    return p.number;
   }, [user, phoneVerifiedLocally, addressPhone]);
 
   const handleAddressUpdate = async (address: AddressData) => {
