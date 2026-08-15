@@ -129,7 +129,7 @@ const AccountSecurity: React.FC<AccountSecurityProps> = ({ data, onUpdate }) => 
     }
     setEmailBusy(true);
     try {
-      await api.post("/me/email/send-code", { email: value });
+      await api.post("/api/me/email/send-code", { email: value });
       setEmailStep("sent");
     } catch (e) {
       toast.error(errMsg(e));
@@ -146,7 +146,7 @@ const AccountSecurity: React.FC<AccountSecurityProps> = ({ data, onUpdate }) => 
     }
     setEmailBusy(true);
     try {
-      await api.post("/me/email/verify", { email: value, code: emailCode.trim() });
+      await api.post("/api/me/email/verify", { email: value, code: emailCode.trim() });
       await onUpdate({ email: value, hasEmail: true, isVerified: true });
       updateUser({ email: value, hasEmail: true } as Partial<Profile>);
       toast.success(t("emailUpdated"));
@@ -167,7 +167,7 @@ const AccountSecurity: React.FC<AccountSecurityProps> = ({ data, onUpdate }) => 
     }
     setPhoneBusy(true);
     try {
-      await api.post("/me/phone/send-code", { phone: value });
+      await api.post("/api/me/phone/send-code", { phone: value });
       setPhoneStep("sent");
     } catch (e) {
       toast.error(errMsg(e));
@@ -184,7 +184,7 @@ const AccountSecurity: React.FC<AccountSecurityProps> = ({ data, onUpdate }) => 
     }
     setPhoneBusy(true);
     try {
-      await api.post("/me/phone/verify", { phone: value, code: phoneCode.trim() });
+      await api.post("/api/me/phone/verify", { phone: value, code: phoneCode.trim() });
       await onUpdate({ phone: value, hasPhone: true, isVerified: true });
       updateUser({ phone: value, hasPhone: true } as Partial<Profile>);
       toast.success(t("phoneUpdated"));
@@ -200,7 +200,7 @@ const AccountSecurity: React.FC<AccountSecurityProps> = ({ data, onUpdate }) => 
   const handleSendPwCode = async () => {
     setPwBusy(true);
     try {
-      await api.post("/me/password/send-code");
+      await api.post("/api/me/password/send-code");
       setPwStep("sent");
       toast.success(t("pwCodeSent"));
     } catch (e) {
@@ -238,7 +238,7 @@ const AccountSecurity: React.FC<AccountSecurityProps> = ({ data, onUpdate }) => 
         payload.verificationCode = pwCode.trim();
       }
 
-      await api.post("/me/password", payload);
+      await api.post("/api/me/password", payload);
       await onUpdate({ hasPassword: true });
       updateUser({ hasPassword: true } as Partial<Profile>);
       toast.success(t("passwordUpdated"));

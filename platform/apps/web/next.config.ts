@@ -58,7 +58,7 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN};
+  img-src 'self' data: blob: https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN} https://*.googleusercontent.com;
   font-src 'self' data:;
   connect-src 'self' https://api.${BASE_DOMAIN} https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN};
   frame-ancestors 'self' https://cms.${BASE_DOMAIN} http://cms.${BASE_DOMAIN};
@@ -402,6 +402,12 @@ const nextConfig: NextConfig = {
       { 
         protocol: 'https', 
         hostname: 'images.unsplash.com',
+        pathname: '/**'
+      },
+      // Google User Avatar Images (OAuth profile pictures)
+      { 
+        protocol: 'https', 
+        hostname: 'lh3.googleusercontent.com',
         pathname: '/**'
       },
       { 

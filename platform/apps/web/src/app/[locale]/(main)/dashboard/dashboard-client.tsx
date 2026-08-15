@@ -124,7 +124,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     async (updatedProfileData: Partial<Profile>): Promise<boolean> => {
       const toastId = toast.loading(t("savingChanges"));
       try {
-        const response = await api.patch("/me/settings", updatedProfileData);
+        const response = await api.patch("/api/me/settings", updatedProfileData);
         const newProfile: Profile = response.data.settings;
         setDashboardData((prev) => ({ ...prev, profile: newProfile }));
         updateUser(newProfile);

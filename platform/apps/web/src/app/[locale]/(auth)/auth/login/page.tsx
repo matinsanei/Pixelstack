@@ -12,6 +12,7 @@ import { useLocale } from 'next-intl';
 import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
 import { getDeviceId } from '@/shared/utils/device';
+import { toEnDigits } from '@/lib/digits';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -61,7 +62,7 @@ function LoginForm() {
         body: JSON.stringify(
           isEmail
             ? { email, password }
-            : { phone: email, password, deviceId: getDeviceId() }
+            : { phone: toEnDigits(email), password, deviceId: getDeviceId() }
         ),
       });
 
