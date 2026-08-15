@@ -500,6 +500,102 @@ export async function deleteReview(reviewId) {
   return apiCall(`/reviews/admin/${reviewId}`, { method: 'DELETE' });
 }
 // ===========================
+// Members (Users) APIs (Admin)
+// ===========================
+
+export const membersApi = {
+  /**
+   * List platform users
+   * @param {object} params - { search, role, limit, offset }
+   */
+  async getMembers(params = {}) {
+    const queryString = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return apiCallFull(`/admin/members?${queryString}`);
+  },
+};
+
+// ===========================
+// Roles & Permissions APIs (Admin RBAC)
+// ===========================
+
+export const rolesApi = {
+  /**
+   * List all roles (with member counts)
+   * @param {object} params - { search, is_active, sort }
+   */
+  async getRoles(params = {}) {
+    const queryString = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return apiCallFull(`/admin/roles?${queryString}`);
+  },
+
+  /**
+   * Get a single role with its member list
+   * @param {string} id
+   */
+  async getRole(id) {
+    return apiCall(`/admin/roles/${id}`);
+  },
+
+  /**
+   * Create a new role
+   * @param {object} data - { name, slug?, description?, color?, icon?, permissions[], priority?, isDefault? }
+   */
+  async createRole(data) {
+    return apiCall('/admin/roles', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Update a role
+   * @param {string} id
+   * @param {object} data
+   */
+  async updateRole(id, data) {
+    return apiCall(`/admin/roles/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Delete a role (non-system only)
+   * @param {string} id
+   */
+  async deleteRole(id) {
+    return apiCall(`/admin/roles/${id}`, { method: 'DELETE' });
+  },
+
+  /**
+   * Assign a role to a user
+   * @param {string} roleId
+   * @param {string} userId
+   */
+  async assignMember(roleId, userId) {
+    return apiCall(`/admin/roles/${roleId}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
+    });
+  },
+
+  /**
+   * Remove a role from a user
+   * @param {string} roleId
+   * @param {string} userId
+   */
+  async removeMember(roleId, userId) {
+    return apiCall(`/admin/roles/${roleId}/members/${userId}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+// ===========================
 // Ticket Management APIs (Admin)
 // ===========================
 

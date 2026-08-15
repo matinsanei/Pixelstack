@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import Header from '../../components/ui/Header';
 import {
   Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight,
@@ -6,6 +6,19 @@ import {
   Eye, Edit3, Trash2, X, Check, GripVertical, Crown, Star,
   Lock, Palette, Copy, UserPlus, FileText, BarChart3,
 } from 'lucide-react';
+import { rolesApi, membersApi } from '../../services/adminApi';
+
+const ICON_MAP = {
+  Shield, ShieldCheck, ShieldAlert, Crown, Star, Eye, Palette,
+  FileText, Users, Settings, FolderOpen, ListTodo, AlertCircle,
+  MessageSquare, BarChart3, Lock, UserPlus,
+};
+
+function resolveIcon(icon) {
+  if (!icon) return Shield;
+  if (ICON_MAP[icon]) return ICON_MAP[icon];
+  return Shield;
+}
 
 const PERMISSION_CATEGORIES = [
   {
@@ -95,179 +108,8 @@ const PERMISSION_CATEGORIES = [
   },
 ];
 
-const DEFAULT_ROLES = [
-  {
-    id: 'founder',
-    name: 'Founder',
-    color: '#f59e0b',
-    icon: Crown,
-    description: 'Organization founder with full system access. Cannot be modified or removed.',
-    isSystem: true,
-    isDefault: false,
-    permissions: PERMISSION_CATEGORIES.flatMap(c => c.permissions.map(p => p.id)),
-    memberCount: 1,
-    priority: 1,
-  },
-  {
-    id: 'cto',
-    name: 'CTO',
-    color: '#8b5cf6',
-    icon: Star,
-    description: 'Chief Technology Officer. Full access to technical operations, projects, and team management.',
-    isSystem: true,
-    isDefault: false,
-    permissions: PERMISSION_CATEGORIES.flatMap(c => c.permissions.map(p => p.id)),
-    memberCount: 1,
-    priority: 2,
-  },
-  {
-    id: 'engineering-lead',
-    name: 'Engineering Lead',
-    color: '#3b82f6',
-    icon: ShieldCheck,
-    description: 'Leads engineering team. Manages projects, tasks, code reviews, and technical decisions.',
-    isSystem: false,
-    isDefault: false,
-    permissions: [
-      'projects.view', 'projects.create', 'projects.edit', 'projects.manage-members',
-      'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign', 'tasks.manage-boards',
-      'issues.view', 'issues.create', 'issues.edit', 'issues.assign', 'issues.manage-priorities',
-      'members.view', 'members.invite',
-      'comments.view', 'comments.create', 'comments.edit', 'comments.moderate',
-      'analytics.view',
-    ],
-    memberCount: 2,
-    priority: 3,
-  },
-  {
-    id: 'designer',
-    name: 'Designer',
-    color: '#ec4899',
-    icon: Palette,
-    description: 'Design team member. Access to design projects, assets, and creative workflows.',
-    isSystem: false,
-    isDefault: false,
-    permissions: [
-      'projects.view', 'projects.create', 'projects.edit',
-      'tasks.view', 'tasks.create', 'tasks.edit',
-      'issues.view', 'issues.create', 'issues.edit',
-      'comments.view', 'comments.create', 'comments.edit',
-      'analytics.view',
-    ],
-    memberCount: 3,
-    priority: 4,
-  },
-  {
-    id: 'developer',
-    name: 'Developer',
-    color: '#22c55e',
-    icon: Shield,
-    description: 'Development team member. Works on tasks, reports issues, and contributes to projects.',
-    isSystem: false,
-    isDefault: false,
-    permissions: [
-      'projects.view', 'projects.create',
-      'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign',
-      'issues.view', 'issues.create', 'issues.edit',
-      'comments.view', 'comments.create', 'comments.edit',
-      'analytics.view',
-    ],
-    memberCount: 8,
-    priority: 5,
-  },
-  {
-    id: 'product-manager',
-    name: 'Product Manager',
-    color: '#06b6d4',
-    icon: FileText,
-    description: 'Oversees product roadmap and priorities. Manages features and coordinates teams.',
-    isSystem: false,
-    isDefault: false,
-    permissions: [
-      'projects.view', 'projects.create', 'projects.edit', 'projects.manage-members',
-      'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.assign',
-      'issues.view', 'issues.create', 'issues.edit', 'issues.assign', 'issues.manage-priorities',
-      'members.view',
-      'comments.view', 'comments.create', 'comments.edit',
-      'analytics.view', 'analytics.export',
-    ],
-    memberCount: 2,
-    priority: 6,
-  },
-  {
-    id: 'qa-engineer',
-    name: 'QA Engineer',
-    color: '#f97316',
-    icon: ShieldAlert,
-    description: 'Quality assurance. Tests features, reports bugs, and verifies fixes.',
-    isSystem: false,
-    isDefault: false,
-    permissions: [
-      'projects.view',
-      'tasks.view', 'tasks.edit',
-      'issues.view', 'issues.create', 'issues.edit', 'issues.assign', 'issues.manage-priorities',
-      'comments.view', 'comments.create', 'comments.edit',
-      'analytics.view',
-    ],
-    memberCount: 3,
-    priority: 7,
-  },
-  {
-    id: 'viewer',
-    name: 'Viewer',
-    color: '#64748b',
-    icon: Eye,
-    description: 'Read-only access. Can view projects, tasks, and discussions without making changes.',
-    isSystem: false,
-    isDefault: true,
-    permissions: [
-      'projects.view',
-      'tasks.view',
-      'issues.view',
-      'comments.view',
-      'analytics.view',
-    ],
-    memberCount: 12,
-    priority: 8,
-  },
-];
-
-const MOCK_MEMBERS = [
-  { id: '1', name: 'Amir Hosseini', email: 'amir@pixelstack.cloud', avatar: null, roles: ['founder'], status: 'online' },
-  { id: '2', name: 'Sara Karimi', email: 'sara@pixelstack.cloud', avatar: null, roles: ['cto'], status: 'online' },
-  { id: '3', name: 'Ali Rezaei', email: 'ali@pixelstack.cloud', avatar: null, roles: ['engineering-lead'], status: 'online' },
-  { id: '4', name: 'Maryam Mohammadi', email: 'maryam@pixelstack.cloud', avatar: null, roles: ['designer'], status: 'away' },
-  { id: '5', name: 'Reza Ahmadi', email: 'reza@pixelstack.cloud', avatar: null, roles: ['developer'], status: 'online' },
-  { id: '6', name: 'Negar Safaei', email: 'negar@pixelstack.cloud', avatar: null, roles: ['product-manager'], status: 'offline' },
-  { id: '7', name: 'Hossein Yazdi', email: 'hossein@pixelstack.cloud', avatar: null, roles: ['qa-engineer'], status: 'online' },
-  { id: '8', name: 'Leila Farahani', email: 'leila@pixelstack.cloud', avatar: null, roles: ['viewer'], status: 'offline' },
-  { id: '9', name: 'Behnam Jafari', email: 'behnam@pixelstack.cloud', avatar: null, roles: ['developer'], status: 'online' },
-  { id: '10', name: 'Shirin Abbasi', email: 'shirin@pixelstack.cloud', avatar: null, roles: ['developer', 'qa-engineer'], status: 'away' },
-];
-
-const RoleBadge = ({ role, size = 'sm' }) => {
-  const sizeClasses = {
-    xs: 'text-[10px] px-1.5 py-0',
-    sm: 'text-xs px-2 py-0.5',
-    md: 'text-sm px-2.5 py-1',
-  };
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${sizeClasses[size]}`}
-      style={{
-        color: role.color,
-        backgroundColor: `${role.color}15`,
-        borderColor: `${role.color}30`,
-      }}
-    >
-      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: role.color }} />
-      {role.name}
-    </span>
-  );
-};
-
 const RoleCard = ({ role, isSelected, onClick, isDragging }) => {
-  const IconComp = role.icon || Shield;
+  const IconComp = resolveIcon(role.icon);
   return (
     <div
       onClick={onClick}
@@ -553,11 +395,10 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
   );
 };
 
-const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRemoveMember }) => {
+const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignMembers, onRemoveMember, roleMembers = [], membersLoading = false }) => {
   const [activeTab, setActiveTab] = useState('permissions');
   const [searchMembers, setSearchMembers] = useState('');
 
-  const roleMembers = MOCK_MEMBERS.filter(m => m.roles.includes(role.id));
   const filteredMembers = searchMembers
     ? roleMembers.filter(m => m.name.toLowerCase().includes(searchMembers.toLowerCase()) || m.email.toLowerCase().includes(searchMembers.toLowerCase()))
     : roleMembers;
@@ -574,8 +415,6 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRem
     return groups;
   }, [role.permissions]);
 
-  const statusColors = { online: 'bg-emerald-400', away: 'bg-amber-400', offline: 'bg-neutral-600' };
-
   return (
     <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
       {/* Role Header */}
@@ -586,7 +425,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRem
               className="w-14 h-14 rounded-xl flex items-center justify-center"
               style={{ backgroundColor: `${role.color}20`, border: `1px solid ${role.color}40` }}
             >
-              {React.createElement(role.icon || Shield, {
+              {React.createElement(resolveIcon(role.icon), {
                 className: 'w-7 h-7',
                 style: { color: role.color },
               })}
@@ -728,7 +567,12 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRem
               </button>
             </div>
 
-            {filteredMembers.length === 0 ? (
+            {membersLoading ? (
+              <div className="text-center py-12">
+                <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                <p className="text-sm text-neutral-500">Loading members...</p>
+              </div>
+            ) : filteredMembers.length === 0 ? (
               <div className="text-center py-12">
                 <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
                 <p className="text-sm text-neutral-500">
@@ -746,18 +590,13 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRem
                       <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium text-white">
                         {member.name.split(' ').map(n => n[0]).join('')}
                       </div>
-                      <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-900 ${statusColors[member.status]}`} />
+                      <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-900 bg-emerald-400" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-white font-medium truncate">{member.name}</p>
                       <p className="text-xs text-neutral-500 truncate">{member.email}</p>
                     </div>
                     <div className="flex items-center gap-1">
-                      {member.roles.length > 1 && (
-                        <span className="text-[10px] text-neutral-600 mr-1">
-                          +{member.roles.length - 1} more
-                        </span>
-                      )}
                       {!role.isSystem && (
                         <button
                           onClick={() => onRemoveMember(member, role)}
@@ -774,6 +613,124 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onAssignMembers, onRem
             )}
           </div>
         )}
+      </div>
+    </div>
+  );
+};
+
+const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
+  const [search, setSearch] = useState('');
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [assigning, setAssigning] = useState(null);
+
+  const loadUsers = useCallback(async (q = '') => {
+    setLoading(true);
+    try {
+      const res = await membersApi.getMembers({ search: q, limit: 50, offset: 0 });
+      setUsers(res.data || []);
+    } catch (error) {
+      console.error('Failed to load members:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSearch('');
+      loadUsers();
+    }
+  }, [isOpen, loadUsers]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const t = setTimeout(() => loadUsers(search), 300);
+    return () => clearTimeout(t);
+  }, [search, isOpen, loadUsers]);
+
+  const memberNames = (u) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email;
+
+  const handleAssign = async (user) => {
+    setAssigning(user.id);
+    try {
+      await onAssign(user);
+      setAssigning(null);
+    } catch (error) {
+      setAssigning(null);
+    }
+  };
+
+  if (!isOpen || !role) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
+          <div>
+            <h2 className="text-lg font-semibold text-white">Add Members</h2>
+            <p className="text-xs text-neutral-500 mt-1">
+              Assign users to <span style={{ color: role.color }}>{role.name}</span>
+            </p>
+          </div>
+          <button onClick={onClose} className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 border-b border-white/10 shrink-0">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search by name or email..."
+              className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+            />
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-1">
+          {loading ? (
+            <div className="text-center py-12">
+              <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <p className="text-sm text-neutral-500">Loading users...</p>
+            </div>
+          ) : users.length === 0 ? (
+            <div className="text-center py-12">
+              <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
+              <p className="text-sm text-neutral-500">No users found</p>
+            </div>
+          ) : (
+            users.map(user => (
+              <div key={user.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.03] transition-colors">
+                <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium text-white shrink-0">
+                  {memberNames(user).split(' ').map(n => n[0]).slice(0, 2).join('')}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-white font-medium truncate">{memberNames(user)}</p>
+                  <p className="text-xs text-neutral-500 truncate">{user.email}</p>
+                </div>
+                <button
+                  onClick={() => handleAssign(user)}
+                  disabled={assigning === user.id}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/20 text-indigo-300 rounded-lg text-xs hover:bg-indigo-500/30 transition-colors border border-indigo-500/30 disabled:opacity-50"
+                >
+                  {assigning === user.id ? (
+                    <span className="w-3 h-3 border-2 border-indigo-300 border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <UserPlus className="w-3.5 h-3.5" />
+                  )}
+                  Add
+                </button>
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );
@@ -821,43 +778,89 @@ const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
 };
 
 const RoleManagement = () => {
-  const [roles, setRoles] = useState(DEFAULT_ROLES);
-  const [selectedRoleId, setSelectedRoleId] = useState('founder');
+  const [roles, setRoles] = useState([]);
+  const [selectedRoleId, setSelectedRoleId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editRole, setEditRole] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [assignTarget, setAssignTarget] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   }, []);
 
-  const selectedRole = useMemo(() => roles.find(r => r.id === selectedRoleId), [roles, selectedRoleId]);
+  const loadRoles = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await rolesApi.getRoles();
+      const list = res.data || [];
+      setRoles(list);
+      setSelectedRoleId(prev => {
+        if (prev && list.some(r => r.id === prev)) return prev;
+        return list[0]?.id || null;
+      });
+    } catch (error) {
+      console.error('Failed to load roles:', error);
+      setLoadError(error.message || 'Failed to load roles');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRoles();
+  }, [loadRoles]);
+
+  const selectedRole = useMemo(() => roles.find(r => r.id === selectedRoleId) || null, [roles, selectedRoleId]);
+
+  const [selectedMembers, setSelectedMembers] = useState([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedRoleId) {
+      setSelectedMembers([]);
+      return;
+    }
+    setMembersLoading(true);
+    rolesApi.getRole(selectedRoleId)
+      .then(res => {
+        if (cancelled) return;
+        setSelectedMembers((res.members || []).map(m => ({
+          id: m.id,
+          name: [m.firstName, m.lastName].filter(Boolean).join(' ') || m.email,
+          email: m.email,
+        })));
+      })
+      .catch(err => console.error('Failed to load role members:', err))
+      .finally(() => {
+        if (!cancelled) setMembersLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [selectedRoleId]);
 
   const filteredRoles = useMemo(() => {
     if (!searchQuery) return roles;
     const q = searchQuery.toLowerCase();
-    return roles.filter(r => r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q));
+    return roles.filter(r => r.name.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q));
   }, [roles, searchQuery]);
 
-  const handleCreateRole = (data) => {
-    const newRole = {
-      id: data.name.toLowerCase().replace(/\s+/g, '-'),
-      name: data.name,
-      color: data.color,
-      icon: Shield,
-      description: data.description,
-      isSystem: false,
-      isDefault: false,
-      permissions: data.permissions,
-      memberCount: 0,
-      priority: roles.length + 1,
-    };
-    setRoles(prev => [...prev, newRole]);
-    setSelectedRoleId(newRole.id);
-    showToast(`Role "${newRole.name}" created`);
+  const handleCreateRole = async (data) => {
+    try {
+      const created = await rolesApi.createRole(data);
+      await loadRoles();
+      if (created?.id) setSelectedRoleId(created.id);
+      showToast(`Role "${created?.name || data.name}" created`);
+    } catch (error) {
+      console.error('Failed to create role:', error);
+      showToast(error.message || 'Failed to create role');
+    }
   };
 
   const handleEditRole = (role) => {
@@ -865,45 +868,75 @@ const RoleManagement = () => {
     setShowCreateModal(true);
   };
 
-  const handleSaveEdit = (data) => {
-    setRoles(prev => prev.map(r =>
-      r.id === editRole.id
-        ? { ...r, name: data.name, description: data.description, color: data.color, permissions: data.permissions }
-        : r
-    ));
-    showToast(`Role "${data.name}" updated`);
+  const handleSaveEdit = async (data) => {
+    try {
+      const updated = await rolesApi.updateRole(editRole.id, data);
+      await loadRoles();
+      if (updated?.id) setSelectedRoleId(updated.id);
+      showToast(`Role "${updated?.name || data.name}" updated`);
+    } catch (error) {
+      console.error('Failed to update role:', error);
+      showToast(error.message || 'Failed to update role');
+    }
     setEditRole(null);
   };
 
-  const handleDeleteRole = (role) => {
-    setRoles(prev => prev.filter(r => r.id !== role.id));
-    if (selectedRoleId === role.id) {
-      setSelectedRoleId(roles.find(r => r.id !== role.id)?.id || '');
+  const handleDeleteRole = async (role) => {
+    try {
+      await rolesApi.deleteRole(role.id);
+      await loadRoles();
+      showToast(`Role "${role.name}" deleted`);
+    } catch (error) {
+      console.error('Failed to delete role:', error);
+      showToast(error.message || 'Failed to delete role');
     }
-    showToast(`Role "${role.name}" deleted`);
   };
 
-  const handleDuplicate = (role) => {
-    const dup = {
-      ...role,
-      id: `${role.id}-copy-${Date.now()}`,
-      name: `${role.name} (Copy)`,
-      isSystem: false,
-      isDefault: false,
-      memberCount: 0,
-      priority: roles.length + 1,
-    };
-    setRoles(prev => [...prev, dup]);
-    setSelectedRoleId(dup.id);
-    showToast(`Role duplicated as "${dup.name}"`);
+  const handleDuplicate = async (role) => {
+    try {
+      const created = await rolesApi.createRole({
+        name: `${role.name} (Copy)`,
+        description: role.description,
+        color: role.color,
+        icon: role.icon,
+        permissions: role.permissions,
+        priority: (roles.length || 0) + 1,
+      });
+      await loadRoles();
+      if (created?.id) setSelectedRoleId(created.id);
+      showToast(`Role duplicated as "${created?.name || role.name}"`);
+    } catch (error) {
+      console.error('Failed to duplicate role:', error);
+      showToast(error.message || 'Failed to duplicate role');
+    }
   };
 
-  const handleAssignMembers = () => {
-    showToast('Member assignment - Coming soon with API integration');
+  const handleAssignMembers = (role) => {
+    setAssignTarget(role);
   };
 
-  const handleRemoveMember = (member, role) => {
-    showToast(`Remove ${member.name} from ${role.name} - Coming soon with API`);
+  const handleAssignMember = async (user) => {
+    try {
+      await rolesApi.assignMember(assignTarget.id, user.id);
+      showToast(`${user.email} added to ${assignTarget.name}`);
+      setAssignTarget(null);
+      await loadRoles();
+    } catch (error) {
+      console.error('Failed to assign member:', error);
+      showToast(error.message || 'Failed to assign member');
+      throw error;
+    }
+  };
+
+  const handleRemoveMember = async (member, role) => {
+    try {
+      await rolesApi.removeMember(role.id, member.id);
+      showToast(`${member.name} removed from ${role.name}`);
+      await loadRoles();
+    } catch (error) {
+      console.error('Failed to remove member:', error);
+      showToast(error.message || 'Failed to remove member');
+    }
   };
 
   const handleOpenCreate = () => {
@@ -974,7 +1007,23 @@ const RoleManagement = () => {
                 </div>
 
                 <div className="p-2 space-y-1 max-h-[calc(100vh-280px)] overflow-y-auto">
-                  {filteredRoles.length === 0 ? (
+                  {loading ? (
+                    <div className="text-center py-12">
+                      <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                      <p className="text-sm text-neutral-500">Loading roles...</p>
+                    </div>
+                  ) : loadError ? (
+                    <div className="text-center py-12 px-4">
+                      <ShieldAlert className="w-10 h-10 text-red-500/60 mx-auto mb-3" />
+                      <p className="text-sm text-red-400">{loadError}</p>
+                      <button
+                        onClick={loadRoles}
+                        className="mt-4 px-4 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-lg hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : filteredRoles.length === 0 ? (
                     <div className="text-center py-12">
                       <Shield className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
                       <p className="text-sm text-neutral-500">No roles found</p>
@@ -1018,8 +1067,11 @@ const RoleManagement = () => {
                   roles={roles}
                   onEdit={handleEditRole}
                   onDelete={setDeleteTarget}
+                  onDuplicate={handleDuplicate}
                   onAssignMembers={handleAssignMembers}
                   onRemoveMember={handleRemoveMember}
+                  roleMembers={selectedMembers}
+                  membersLoading={membersLoading}
                 />
               ) : (
                 <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-20 text-center">
@@ -1047,6 +1099,14 @@ const RoleManagement = () => {
         isOpen={!!deleteTarget}
         onConfirm={handleDeleteRole}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      {/* Assign Members Modal */}
+      <AssignMemberModal
+        role={assignTarget}
+        isOpen={!!assignTarget}
+        onClose={() => setAssignTarget(null)}
+        onAssign={handleAssignMember}
       />
 
       {/* Toast */}
