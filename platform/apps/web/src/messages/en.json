@@ -155,7 +155,13 @@
     "subscribeDescription": "Get the latest products and offers delivered to your inbox.",
     "emailPlaceholder": "Enter your email",
     "allRightsReserved": "All rights reserved.",
-    "poweredBy": "Powered by"
+    "poweredBy": "Powered by",
+    "sectionCategories": "Categories",
+    "allCategories": "All Categories",
+    "blogCardTitle": "Blog",
+    "blogCardDesc": "Latest articles and buying guides",
+    "faqCardTitle": "FAQ",
+    "faqCardDesc": "Answers about ordering, shipping & returns"
   },
   "megaMenu": {
     "allCategories": "All Categories",
@@ -1274,9 +1280,7 @@
       "Report security vulnerabilities privately via the Security page.",
       "No spam, self-promotion, or off-topic discussions in support channels.",
       "Follow the PixelStack Code of Conduct at all times."
-    ],
-    "openSourceTitle": "Open Source Commitment",
-    "openSourceDesc": "PixelStack is built on open standards and contributes back to the ecosystem. We believe in transparency, reproducibility, and community-driven innovation. Core infrastructure components are developed with the community in mind."
+    ]
   },
   "support": {
     "tag": "// SUPPORT",

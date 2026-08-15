@@ -20,12 +20,9 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const footerSections = useMemo(
     () => [
       {
-        title: t('sectionProducts'),
+        title: t('sectionCategories'),
         links: [
-          { name: t('plantContainers'), path: "/products?search=ظروف%20گیاهی" },
-          { name: t('paperCups'), path: "/products?search=لیوان%20کاغذی" },
-          { name: t('aluminumContainers'), path: "/products?search=ظروف%20آلومینیومی" },
-          { name: t('foamPackaging'), path: "/products?search=بسته%20بندی%20فوم" },
+          { name: t('allCategories'), path: "/categories" },
         ],
       },
       {
@@ -118,6 +115,34 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </ul>
         </div>
       ))}
+    </div>
+
+    {/* Featured: Blog + FAQ — big, eye-catching cards, mobile-first (they
+        stack full-width and stay large on phones). Blog is the hero card. */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-20">
+      <button
+        onClick={() => handleLinkClick("/blog")}
+        className="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-purple-600 to-purple-500 text-white p-8 sm:p-10 text-start flex flex-col gap-4 shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:-translate-y-0.5 transition-all"
+      >
+        <div className="flex items-center justify-between">
+          <Icon name="Book" size={32} className="text-white/90" />
+          <Icon name="ArrowRight" size={22} className="opacity-70 group-hover:translate-x-1 rtl:rotate-180 transition-transform" />
+        </div>
+        <h3 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">{t('blogCardTitle')}</h3>
+        <p className="text-sm text-purple-100 font-medium leading-relaxed">{t('blogCardDesc')}</p>
+      </button>
+
+      <button
+        onClick={() => handleLinkClick("/faq")}
+        className="group relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1116] border border-gray-200 dark:border-white/10 p-8 sm:p-10 text-start flex flex-col gap-4 hover:border-purple-400 dark:hover:border-purple-500/50 hover:-translate-y-0.5 transition-all"
+      >
+        <div className="flex items-center justify-between">
+          <Icon name="HelpCircle" size={32} className="text-purple-600 dark:text-purple-400" />
+          <Icon name="ArrowRight" size={22} className="opacity-40 group-hover:translate-x-1 rtl:rotate-180 transition-transform" />
+        </div>
+        <h3 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-gray-900 dark:text-white">{t('faqCardTitle')}</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400 font-medium leading-relaxed">{t('faqCardDesc')}</p>
+      </button>
     </div>
 
     {/* Newsletter */}

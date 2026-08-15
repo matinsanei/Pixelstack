@@ -49,14 +49,6 @@ export default function CommunityPage() {
           ))}
         </div>
       </div>
-
-      {/* Open Source */}
-      <div className="bg-gray-100 dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 p-8">
-        <h2 className="text-lg font-black uppercase tracking-widest text-gray-900 dark:text-white mb-4">{t('openSourceTitle')}</h2>
-        <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed max-w-2xl">
-          {t('openSourceDesc')}
-        </p>
-      </div>
     </EnterprisePageLayout>
   );
 }
