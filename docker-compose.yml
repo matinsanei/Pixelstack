@@ -83,11 +83,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${TRAEFIK_CPU_LIMIT:-1.0}"
-          memory: ${TRAEFIK_MEM_LIMIT:-256M}
+          cpus: "${TRAEFIK_CPU_LIMIT:-2.0}"
+          memory: ${TRAEFIK_MEM_LIMIT:-1024M}
         reservations:
-          cpus: "${TRAEFIK_CPU_RESERVE:-0.25}"
-          memory: ${TRAEFIK_MEM_RESERVE:-64M}
+          cpus: "${TRAEFIK_CPU_RESERVE:-0.5}"
+          memory: ${TRAEFIK_MEM_RESERVE:-128M}
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 15s
