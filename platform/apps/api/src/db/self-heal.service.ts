@@ -151,6 +151,15 @@ async function ensureMigrationTables(tables: Set<string>): Promise<{
           if (isCreateTable) created = true;
         } catch (err) {
           if (isCreateTable) {
+            // CREATE TABLE IF NOT EXISTS is NOT race-atomic in PostgreSQL: if
+            // a concurrent process created the table between our pg_tables
+            // check and this CREATE, we get a catalog conflict. Re-check the
+            // live catalog before giving up.
+            const liveNow = await queryTables(mainPool);
+            if (liveNow.has(table)) {
+              created = true;
+              continue;
+            }
             logger.warn(
               `[SelfHeal] Could not create missing table ${table}: ${
                 (err as Error).message

@@ -67,7 +67,9 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
   // Crash loop protection
   const restartCounts = new Map<number, number>();
 
-  for (let i = 0; i < WORKERS; i++) cluster.fork();
+  const forkWorkers = () => {
+    for (let i = 0; i < WORKERS; i++) cluster.fork();
+  };
 
   cluster.on("exit", (worker, code, signal) => {
     const count = (restartCounts.get(worker.id || 0) || 0) + 1;
@@ -84,8 +86,17 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
     logger.warn(
       `Worker ${worker.process.pid} died [${signal || code}] — restarting in ${delay}ms (attempt ${count}/${MAX_RESTARTS})`,
     );
-    setTimeout(() => cluster.fork(), delay);
+    setTimeout(forkWorkers, delay);
   });
+
+  // Run DB convergence ONCE in the master BEFORE workers boot. Concurrent
+  // CREATE TABLE IF NOT EXISTS across workers races in PostgreSQL (the clause
+  // is not race-atomic), producing spurious "relation already exists" noise.
+  runSelfHeal()
+    .catch((err) =>
+      logger.warn("[SelfHeal] master convergence failed (continuing):", err as any),
+    )
+    .finally(forkWorkers);
 } else {
   process.on("uncaughtException", (err) => {
     logger.error("UNCAUGHT EXCEPTION! Shutting down...", err);
@@ -123,11 +134,16 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
       await subscribeSecretInvalidations();
 
       // Self-heal: converge missing tables/views + verify env, then log a
-      // readiness report. Idempotent — safe on every boot.
-      try {
-        await runSelfHeal();
-      } catch (err) {
-        logger.warn("[SelfHeal] boot check failed (continuing):", err as any);
+      // readiness report. In production cluster mode the master already ran
+      // the convergence before workers booted, so workers skip it — otherwise
+      // 4 concurrent CREATE TABLE IF NOT EXISTS race each other in PostgreSQL.
+      // Idempotent — safe on every boot.
+      if (!IS_PRODUCTION || WORKERS <= 1) {
+        try {
+          await runSelfHeal();
+        } catch (err) {
+          logger.warn("[SelfHeal] boot check failed (continuing):", err as any);
+        }
       }
 
       const app = createApp();
