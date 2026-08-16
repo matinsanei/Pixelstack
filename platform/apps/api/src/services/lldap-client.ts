@@ -165,9 +165,16 @@ export async function lldapRemoveUserFromGroup(userId: string, groupId: number):
  */
 export async function lldapSetPassword(userId: string, password: string): Promise<void> {
   // Dynamic import so ldapjs is only required when LLDAP password ops are used.
-  const ldap = await import('ldapjs');
+  // Depending on the CJS/ESM interop of the installed ldapjs build, `createClient`
+  // may be a top-level named export or nested under `default`.
+  const ldapModule: any = await import('ldapjs');
+  const ldap = ldapModule.createClient ? ldapModule : ldapModule.default;
+  const createClient = ldap?.createClient;
+  if (typeof createClient !== 'function') {
+    throw new Error('ldapjs createClient unavailable in this build');
+  }
 
-  const client: any = ldap.createClient({
+  const client: any = createClient({
     url: process.env.LLDAP_LDAP_URL || 'ldap://lldap:3890',
     reconnect: false,
   });
