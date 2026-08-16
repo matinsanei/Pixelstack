@@ -191,12 +191,15 @@ export async function lldapSetPassword(userId: string, password: string): Promis
   });
 
   await new Promise<void>((resolve, reject) => {
+    // ldapjs v3 exop signature is `exop(name, value, controls?, callback)` —
+    // passing an object throws "name (string) is required". The requestValue
+    // is the RFC 3062 text form (field: value) as a Buffer.
     const passwordModifyOid = '1.3.6.1.4.1.4203.1.11.1';
-    const request = {
-      requestName: passwordModifyOid,
-      requestValue: `userIdentity=${userDn}\nnewPassword=${password}`,
-    };
-    client.exop(request, (err: Error | null) => {
+    const requestValue = Buffer.from(
+      `userIdentity:${userDn}\nnewPassword:${password}`,
+      'utf8',
+    );
+    client.exop(passwordModifyOid, requestValue, (err: Error | null) => {
       if (err) reject(err);
       else resolve();
     });
