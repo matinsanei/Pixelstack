@@ -588,7 +588,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
                   >
                     <div className="relative">
                       <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium text-white">
-                        {member.name.split(' ').map(n => n[0]).join('')}
+                        {member.name ? member.name.split(' ').map(n => n[0]).join('') : '?'}
                       </div>
                       <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-neutral-900 bg-emerald-400" />
                     </div>
@@ -649,7 +649,7 @@ const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
     return () => clearTimeout(t);
   }, [search, isOpen, loadUsers]);
 
-  const memberNames = (u) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email;
+  const memberNames = (u) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email || u.id || '';
 
   const handleAssign = async (user) => {
     setAssigning(user.id);
@@ -915,7 +915,7 @@ const PanelAccessSection = () => {
             {members.map(user => (
               <div key={user.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.03] transition-colors group">
                 <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium text-white shrink-0">
-                  {(user.displayName || user.id).split(' ').map(n => n[0]).slice(0, 2).join('')}
+                  {(user.displayName || user.id || '').split(' ').map(n => n[0]).slice(0, 2).join('')}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-white font-medium truncate">{user.displayName || user.id}</p>
@@ -994,7 +994,7 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
     return () => clearTimeout(t);
   }, [search, loadUsers]);
 
-  const memberNames = (u) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email;
+  const memberNames = (u) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email || u.id || '';
 
   const handleSave = async () => {
     if (!selectedUser) return;
