@@ -202,10 +202,15 @@ const DynamicPageClient: FC<DynamicPageClientProps> = ({
             const Component =
               COMPONENT_MAP[componentIdentifier] || FallbackComponent;
 
+            // Strapi component ids are only unique within their own type, so
+            // two blocks of different types can share the same numeric id.
+            // Combine type + id to guarantee a unique React key.
+            const blockKey = `${componentIdentifier}:${block.id}`;
+
             if (Component === FallbackComponent) {
               return (
                 <FallbackComponent
-                  key={block.id}
+                  key={blockKey}
                   componentName={componentIdentifier}
                 />
               );
@@ -213,7 +218,7 @@ const DynamicPageClient: FC<DynamicPageClientProps> = ({
 
             return (
               <Component
-                key={block.id}
+                key={blockKey}
                 {...componentProps}
                 onAddToCart={handleAddToCart}
               />

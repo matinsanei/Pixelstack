@@ -4,7 +4,7 @@
 
 import React, { useCallback, useMemo } from "react";
 import Link from "next/link";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
 import { formatMoney } from "@/lib/format-money";
@@ -25,6 +25,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
   isInWishlist,
 }) => {
   const locale = useLocale();
+  const t = useTranslations("product");
   const outOfStock = useMemo(
     () =>
       product.isAvailable === false ||
@@ -117,7 +118,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
         {outOfStock && (
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center">
             <span className="text-white text-[10px] font-semibold uppercase tracking-wider bg-white/10 backdrop-blur-md px-3 py-1.5 rounded-md">
-              Out of Stock
+              {t("outOfStock")}
             </span>
           </div>
         )}

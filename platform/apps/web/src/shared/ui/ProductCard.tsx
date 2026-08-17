@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import { formatMoney } from "@/lib/format-money";
+import { useTranslations } from "next-intl";
 
 /**
  * Product entity definition used by ProductCard.
@@ -39,6 +40,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   isInWishlist,
 }) => {
   const router = useRouter();
+  const t = useTranslations("product");
 
   const outOfStock = product.isAvailable === false || product.stock === 0;
 
@@ -158,7 +160,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
         {outOfStock && (
           <div className="absolute inset-0 bg-white/70 dark:bg-black/70 flex items-center justify-center">
             <span className="text-gray-800 dark:text-gray-100 font-semibold border border-gray-400 dark:border-gray-500 px-4 py-2 rounded-md">
-              Out of Stock
+              {t("outOfStock")}
             </span>
           </div>
         )}

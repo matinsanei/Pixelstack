@@ -1,5 +1,5 @@
 // src/app/(main)/product/[productSlug]/components/ProductHeroSection.tsx
-import React, { Suspense, useCallback } from "react";
+import React, { Suspense, useCallback, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
@@ -13,9 +13,54 @@ import { useCompare } from "../hooks/useCompare";
 import type { Variant } from "@/shared/types/variant";
 import type { ProductInfoForDisplay } from "../ProductDetailClient";
 import ProductImageGallery from "./ProductImageGallery";
+import StickyProductBar from "./StickyProductBar";
+import BreadcrumbNavigation from "./BreadcrumbNavigation";
+
+/**
+ * Desktop-only parallax float for the add-to-cart button.
+ * As the user scrolls, the button drifts at a different speed than the page
+ * (and than the sticky gallery), creating a subtle "floating" effect. Runs on
+ * requestAnimationFrame, desktop only (lg+), and clamps so it never overlaps
+ * its neighbors.
+ */
+function useButtonParallax() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    if (!window.matchMedia("(min-width: 1024px)").matches) return;
+
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const offset = Math.max(-12, Math.min(12, window.scrollY * -0.06));
+      el.style.transform = `translate3d(0, ${offset}px, 0)`;
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return ref;
+}
 
 interface ProductHeroSectionProps {
   productInfoForDisplay: ProductInfoForDisplay;
+  breadcrumbProduct?: {
+    name: string;
+    category?: string;
+    categorySlug?: string;
+    categoryPath?: Array<{ name: string; slug: string }>;
+  } | null;
   variants: Variant[];
   selectedVariant: Variant | null;
   setSelectedVariant: (v: Variant | null) => void;
@@ -35,6 +80,7 @@ interface ProductHeroSectionProps {
 
 const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
   productInfoForDisplay,
+  breadcrumbProduct,
   variants,
   selectedVariant,
   setSelectedVariant,
@@ -54,6 +100,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
   const t = useTranslations("product");
   const router = useRouter();
   const { isInCompare, toggleCompare } = useCompare();
+  const btnParallaxRef = useButtonParallax();
   const handleCompare = useCallback(() => {
     const newSlugs = toggleCompare(productInfoForDisplay.slug);
     router.push(`/compare?products=${newSlugs.join(",")}`);
@@ -78,21 +125,33 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
     [productInfoForDisplay.stock, setQuantity],
   );
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
       {/* Gallery */}
       <div className="lg:col-span-7 product-hero-enter product-hero-enter-d1">
-        <Suspense fallback={<GallerySkeleton />}>
-          <ProductImageGallery
-            images={productInfoForDisplay.images}
-            productName={productInfoForDisplay.name}
-            onImageClick={openLightbox}
+        {breadcrumbProduct && (
+          <BreadcrumbNavigation
+            product={{
+              category: breadcrumbProduct.category || t("uncategorized"),
+              categorySlug: breadcrumbProduct.categorySlug || "unknown",
+              name: breadcrumbProduct.name,
+            }}
           />
-        </Suspense>
+        )}
+        <div className="lg:self-start lg:sticky lg:top-[86px]">
+          <Suspense fallback={<GallerySkeleton />}>
+            <ProductImageGallery
+              images={productInfoForDisplay.images}
+              productName={productInfoForDisplay.name}
+              onImageClick={openLightbox}
+            />
+          </Suspense>
+        </div>
       </div>
 
       {/* Details */}
       <div className="lg:col-span-5 px-5 product-hero-enter product-hero-enter-d2">
-        <div className="lg:sticky lg:top-6 space-y-5">
+        <div className="space-y-5">
           {/* Category + SKU */}
           <div className="flex items-center gap-2 text-xs">
             {productInfoForDisplay.category && (
@@ -197,8 +256,6 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
             {stockStatus.label}
           </div>
 
-          <div className="h-px bg-gray-100 dark:bg-white/10" />
-
           {/* Variant selector */}
           {variants.length > 0 && (
             <VariantSelectorButtons
@@ -208,13 +265,8 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
             />
           )}
 
-          {/* Informational variant attributes (dates, files, rich text, ...) */}
-          {selectedVariant && (
-            <ProductAttributeDetails attributes={selectedVariant.attributes} />
-          )}
-
-          {/* Quantity + Add to cart */}
-          <div className="space-y-4">
+          {/* Quantity + Add to cart — whole purchase cluster shares the parallax float */}
+          <div ref={btnParallaxRef} className="will-change-transform space-y-4">
             <div className="flex items-center gap-3">
               <span className="text-sm font-medium text-gray-600 dark:text-[#9CA3AF]">
                 {t("quantity")}
@@ -379,7 +431,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
 
           <div className="h-px bg-gray-100 dark:bg-white/10" />
 
-          {/* Key features */}
+          {/* Key features — must stay BELOW the buy box */}
           {productInfoForDisplay.features.length > 0 && (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-gray-800 dark:text-[#E6E6E6]">
@@ -408,6 +460,11 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
             </div>
           )}
 
+          {/* Informational variant attributes (dates, files, rich text, ...) */}
+          {selectedVariant && (
+            <ProductAttributeDetails attributes={selectedVariant.attributes} />
+          )}
+
           <TrustBadges />
 
           <div className="flex items-center gap-4 p-3 rounded-xl bg-gradient-to-l from-gray-50 to-white dark:from-[#141419] dark:to-[#0c0c0e] border border-gray-100 dark:border-white/10">
@@ -429,7 +486,16 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+
+      <StickyProductBar
+        product={productInfoForDisplay}
+        quantity={quantity}
+        handleAddToCart={handleAddToCart}
+        isAddingToCart={isAddingToCart}
+        targetRef={btnParallaxRef}
+      />
+    </>
   );
 };
 

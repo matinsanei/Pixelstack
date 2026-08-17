@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import SmartImage from "@/shared/ui/SmartImage";
+import { useTranslations } from "next-intl";
 
 /**
  * Product entity definition used by the ProductCard component.
@@ -45,6 +46,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   isInWishlist,
 }) => {
   const router = useRouter();
+  const t = useTranslations("product");
 
   /**
    * Development diagnostic log.
@@ -239,7 +241,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
           <div className="absolute inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center rounded-t-2xl">
             <div className="bg-white/95 dark:bg-gray-800/95 px-4 py-2 rounded-lg shadow-lg">
               <span className="text-gray-800 dark:text-gray-100 font-semibold text-sm">
-                Out of Stock
+                {t("outOfStock")}
               </span>
             </div>
           </div>

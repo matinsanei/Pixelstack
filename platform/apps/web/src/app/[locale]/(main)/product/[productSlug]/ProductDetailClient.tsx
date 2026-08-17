@@ -29,9 +29,6 @@ const ProductTabs = React.lazy(() => import("./components/ProductTabs"));
 const RelatedProducts = React.lazy(
   () => import("./components/RelatedProducts"),
 );
-const BreadcrumbNavigation = React.lazy(
-  () => import("./components/BreadcrumbNavigation"),
-);
 const FrequentlyBoughtTogether = React.lazy(
   () => import("./components/FrequentlyBoughtTogether"),
 );
@@ -237,27 +234,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       {toast && <Toast toast={toast} onDismiss={dismissToast} />}
 
       <main className="lg:pt-8 sm:pb-16 sm:pt-8">
-        {/* Breadcrumb - centered */}
-        <section className="w-full product-hero-enter">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Suspense
-              fallback={
-                // h-6 (24px) matches BreadcrumbNavigation (text-xs + py-1);
-                // h-4 was 8px short → the hero below jumped up on swap (CLS).
-                <div className="h-6 w-48 bg-gray-100 dark:bg-[#1e1e27] rounded animate-pulse mb-6" />
-              }
-            >
-              <BreadcrumbNavigation product={breadcrumbProduct} />
-            </Suspense>
-          </div>
-        </section>
-
         {/* Hero Section - centered */}
-        <section className="w-full mt-8 lg:mt-12">
+        <section className="w-full mt-2 lg:mt-1">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             {productInfoForDisplay && (
               <ProductHeroSection
                 productInfoForDisplay={productInfoForDisplay}
+                breadcrumbProduct={breadcrumbProduct}
                 variants={variants}
                 selectedVariant={selectedVariant}
                 setSelectedVariant={setSelectedVariant}

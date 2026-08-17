@@ -38,8 +38,8 @@ const StickyFooter: React.FC<StickyFooterProps> = ({
   const t = useTranslations("product");
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-white/70 dark:bg-[#0c0c0e]/65 backdrop-blur-2xl border-t border-white/40 dark:border-white/10 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] supports-[backdrop-filter]:bg-white/55">
-      <div className="flex items-center justify-between gap-3 px-4 py-1 max-w-lg mx-auto min-h-[76px]">
+    <div className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-white/70 dark:bg-[#0c0c0e]/65 backdrop-blur-2xl border-t border-white/40 dark:border-white/10 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] supports-[backdrop-filter]:bg-white/55   "  >
+      <div className="flex items-center justify-between gap-3 px-4 py-1 max-w-lg mx-auto min-h-[76px] rtl:flex-row-reverse">
         {/* Price display section */}
         <div className="flex min-w-0 flex-col items-start justify-center shrink-0">
           {discountPercent && discountPercent > 0 && originalPrice && (

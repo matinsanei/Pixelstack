@@ -4,7 +4,7 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import SmartImage from "@/shared/ui/SmartImage";
 import LottieBadge from "@/shared/ui/LottieBadge";
 import Icon from "@/shared/ui/AppIcon";
@@ -24,6 +24,7 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   isInWishlist = false,
 }) => {
   const locale = useLocale();
+  const t = useTranslations("product");
   const [isHeartAnimating, setIsHeartAnimating] = useState(false);
   const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -150,7 +151,7 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
         {outOfStock && (
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-20">
             <span className="bg-white/95 dark:bg-gray-900/95 text-gray-900 dark:text-white font-semibold text-xs uppercase tracking-wider px-4 py-2 rounded-lg">
-              Out of Stock
+              {t("outOfStock")}
             </span>
           </div>
         )}

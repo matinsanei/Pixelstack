@@ -33,10 +33,14 @@ const AdditionalBlocksRenderer: React.FC<AdditionalBlocksRendererProps> = ({ blo
         const props = isArtemis ? block.data : { ...block };
         const Component = COMPONENT_MAP[componentIdentifier] || FallbackComponent;
 
+        // Strapi component ids are only unique within their own type — combine
+        // type + id so blocks of different types never share a React key.
+        const blockKey = `${componentIdentifier}:${block.id}`;
+
         if (Component === FallbackComponent) {
           return (
             <FallbackComponent
-              key={block.id}
+              key={blockKey}
               componentName={componentIdentifier}
             />
           );
@@ -44,7 +48,7 @@ const AdditionalBlocksRenderer: React.FC<AdditionalBlocksRendererProps> = ({ blo
 
         return (
           <Component
-            key={block.id}
+            key={blockKey}
             {...props}
             onAddToCart={onAddToCart}
           />
