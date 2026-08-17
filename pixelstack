@@ -154,12 +154,13 @@ run_interactive() {
         ;;
       5) # Database
         ui_print_banner "Database"
-        local db_options=("Cluster Status" "Simulate Failover" "Add Replica")
+        local db_options=("Cluster Status" "Promote Replica (Failover)" "Simulate Failover" "Add Replica")
         ui_select "Database Operations" "${db_options[@]}" || continue
         case "$UI_SELECTED_INDEX" in
           0) database_failover_status ;;
-          1) database_failover_simulate ;;
-          2) database_replica_add ;;
+          1) database_failover_promote ;;
+          2) database_failover_simulate ;;
+          3) database_replica_add ;;
         esac
         ;;
       6) # Strapi

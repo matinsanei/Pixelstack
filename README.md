@@ -622,6 +622,8 @@ The Custom API (`platform/apps/api/src/config/drizzle.ts`) maintains a strict re
 
 **Known HA limit (F1):** failover is manual — if `postgres-primary` dies, writes fail until a replica is promoted (`pg_ctl promote`) and PgBouncer/API are repointed. The API retries primary connections (3 attempts, backoff) so brief restarts self-heal, but automatic failover (repmgr/Patroni) is not deployed.
 
+> **Emergency:** if `postgres-primary` goes down, follow [**README-EMERGENCY.md**](README-EMERGENCY.md) — one command (`pixelstack database failover promote 1`) promotes a replica and repoints PgBouncer.
+
 ### Monitoring
 
 | Variable | Default | Description |

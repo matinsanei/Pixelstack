@@ -2,8 +2,9 @@
 
 database_help() {
   echo -e "${WHITE}Database:${NC}"
-  echo -e "  ${GREEN}pixelstack database failover simulate${NC}  - Simulate PostgreSQL failover"
   echo -e "  ${GREEN}pixelstack database failover status${NC}    - Show primary/replica status and lag"
+  echo -e "  ${GREEN}pixelstack database failover promote [n]${NC}- Promote replica-N to primary (manual failover)"
+  echo -e "  ${GREEN}pixelstack database failover simulate${NC}  - Simulate PostgreSQL failover"
   echo -e "  ${GREEN}pixelstack database replica add [index]${NC} - Add a new PostgreSQL replica"
 }
 
@@ -44,7 +45,9 @@ database_failover_status() {
   ensure_docker_running
   db_env_defaults
   echo -e "${WHITE}PostgreSQL cluster status:${NC}"
-  while read -r service; do
+  local svc
+  while read -r svc; do
+    local service="$svc"
     local container
     container="$(db_service_to_container "$service")"
     if ! docker_container_exists "$container"; then
@@ -67,6 +70,11 @@ database_failover_status() {
       echo -e "  ${GREEN}${service}${NC}: Primary (replicas: ${replicas})"
     fi
   done < <(db_list_services)
+}
+
+database_failover_promote() {
+  local index="${1:-1}"
+  bash "$PIXELSTACK_ROOT/scripts/failover-promote.sh" "$index"
 }
 
 database_failover_simulate() {
@@ -120,7 +128,9 @@ database_replica_add() {
   local index="${1:-}"
   if [ -z "$index" ]; then
     local max_index=2
-    while read -r service; do
+    local svc
+    while read -r svc; do
+      local service="$svc"
       local current="${service##*-}"
       if [[ "$current" =~ ^[0-9]+$ ]] && [ "$current" -gt "$max_index" ]; then
         max_index="$current"
@@ -245,6 +255,7 @@ cmd_database() {
   case "$subcommand" in
     failover)
       case "${1:-}" in
+        promote) shift || true; database_failover_promote "${1:-}" ;;
         simulate) database_failover_simulate ;;
         status) database_failover_status ;;
         *) database_help ;;

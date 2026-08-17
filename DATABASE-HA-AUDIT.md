@@ -101,7 +101,7 @@ Implemented 2026-08-17 (in code, not yet deployed): items 2, 3, 5 partial (prima
 | 1 | Fix replica-2: restart + reconnect streaming to primary; align `.env` with container (`REPLICA_COUNT=1`, `DB_REPLICA_HOSTS=postgres-replica-1`) + re-deploy | HIGH | ~30 min | **Deploy pending** (code done) |
 | 2 | Health-based skip of dead replica pools in `readDb` | HIGH | small | ✅ done |
 | 3 | Add replica lag/availability to `/health` | MEDIUM | small | ✅ done |
-| 4 | Write a manual failover runbook + promote/repoint script (`pg_ctl promote` → update PgBouncer/API → verify) | HIGH | ~1 h | pending |
+| 4 | Write a manual failover runbook + promote/repoint script (`pg_ctl promote` → update PgBouncer/API → verify) | HIGH | ~1 h | ✅ done — `README-EMERGENCY.md` + `scripts/failover-promote.sh` + `pixelstack database failover promote` |
 | 5 | HTTP readiness probe for web-frontend + bind `0.0.0.0` | HIGH | small | pending |
 | 6 | Restore drill from the backup container; document RPO/RTO | MEDIUM | ~1 h | pending |
 | 7 | Optional: repmgr for automatic failover (needs testing, ~1-2 days) | LOW (early-stage) | large | pending |
