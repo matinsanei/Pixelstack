@@ -151,6 +151,19 @@ dc() {
   local compose_args=()
   local env_args=()
 
+  # Enable the "replica-N" compose profiles for N in 2..REPLICA_COUNT.
+  # REPLICA_COUNT defaults to 1 (single replica = postgres-replica-1 only).
+  # No hardcoded replica counts — works for any REPLICA_COUNT >= 2.
+  local replica_count="${REPLICA_COUNT:-1}"
+  local n
+  for (( n = 2; n <= replica_count; n++ )); do
+    case ":${COMPOSE_PROFILES:-}:" in
+      *:replica-${n}:*) : ;;
+      *) COMPOSE_PROFILES="${COMPOSE_PROFILES:+${COMPOSE_PROFILES},}replica-${n}" ;;
+    esac
+  done
+  export COMPOSE_PROFILES
+
   [ -f "$PIXELSTACK_ROOT/.env" ] && env_args+=(--env-file "$PIXELSTACK_ROOT/.env")
   [ -f "$PIXELSTACK_ROOT/.env.resources" ] && env_args+=(--env-file "$PIXELSTACK_ROOT/.env.resources")
 

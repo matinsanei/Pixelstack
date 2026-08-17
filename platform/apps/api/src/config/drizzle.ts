@@ -2,6 +2,16 @@
  * Database Pool Management (Enterprise Edition)
  * Primary → PgBouncer (writes)
  * Replica → Direct Postgres (reads)
+ *
+ * High-Availability features:
+ * - Per-replica circuit breaker: dead replicas are skipped automatically,
+ *   reads fall back to other replicas or the primary pool.
+ * - Background prober: periodically pings replicas so a recovered replica
+ *   is re-added without a restart.
+ * - Primary connect retry: transient connection errors (PgBouncer cached DNS
+ *   lookup / brief primary restart) are retried with exponential backoff.
+ * - Graceful degradation: when every replica is unhealthy or none are
+ *   configured, readDb transparently serves from the primary pool.
  */
 
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -28,11 +38,125 @@ const DB_REPLICA_PORT = parseInt(
 );
 const WORKER_ID = process.env.WORKER_ID || "0";
 
+// Circuit-breaker tuning (env-driven, sensible defaults)
+const REPLICA_PROBE_INTERVAL_MS = parseInt(
+  process.env.REPLICA_PROBE_INTERVAL_MS || "10000",
+  10,
+);
+const REPLICA_CONNECT_ATTEMPTS = parseInt(
+  process.env.REPLICA_CONNECT_ATTEMPTS || "2",
+  10,
+);
+const PRIMARY_CONNECT_ATTEMPTS = parseInt(
+  process.env.PRIMARY_CONNECT_ATTEMPTS || "3",
+  10,
+);
+const PRIMARY_CONNECT_BASE_DELAY_MS = parseInt(
+  process.env.PRIMARY_CONNECT_BASE_DELAY_MS || "200",
+  10,
+);
+const REPLICA_CONNECT_BASE_DELAY_MS = parseInt(
+  process.env.REPLICA_CONNECT_BASE_DELAY_MS || "100",
+  10,
+);
+
 export function parseReplicaHosts(rawHosts?: string): string[] {
   return (rawHosts || process.env.DB_REPLICA_HOST || "")
     .split(",")
     .map((host) => host.trim())
     .filter(Boolean);
+}
+
+// ==============================
+//  CONNECTION ERROR DETECTION
+// ==============================
+// Matches the transient connection failures seen with PgBouncer cached DNS
+// errors and during brief primary restarts — these are safe to retry.
+const CONNECTION_ERROR_PATTERNS = [
+  /ECONNREFUSED/i,
+  /ECONNRESET/i,
+  /ETIMEDOUT/i,
+  /ENOTFOUND/i,
+  /EAI_AGAIN/i,
+  /EHOSTUNREACH/i,
+  /ENETUNREACH/i,
+  /connection refused/i,
+  /connect timeout/i,
+  /connection timeout/i,
+  /server DNS lookup failed/i,
+  /server login has been failing/i,
+  /cached error/i,
+  /connection terminated/i,
+  /getaddrinfo/i,
+  /socket hang up/i,
+];
+
+export function isConnectionError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return CONNECTION_ERROR_PATTERNS.some((pattern) =>
+    pattern.test(error.message),
+  );
+}
+
+/**
+ * Wrap `pool.connect()` so that transient connection errors are retried with
+ * exponential backoff. Optionally hooks report success/failure so the replica
+ * circuit breaker can mark a pool down/up. Drizzle acquires clients through
+ * `pool.connect()`, so every query benefits automatically.
+ */
+function withConnectRetry(
+  targetPool: pkg.Pool,
+  options: {
+    attempts: number;
+    baseDelayMs: number;
+    onFailure?: (error: unknown) => void;
+    onSuccess?: () => void;
+  },
+): void {
+  const originalConnect = targetPool.connect.bind(targetPool);
+  const { attempts, baseDelayMs, onFailure, onSuccess } = options;
+
+  type ConnectCallback = (
+    err: Error | null,
+    client?: pkg.PoolClient,
+    release?: () => void,
+  ) => void;
+
+  targetPool.connect = ((...args: unknown[]) => {
+    const callback =
+      typeof args[args.length - 1] === "function"
+        ? (args.pop() as ConnectCallback)
+        : null;
+
+    const attempt = (remaining: number): Promise<pkg.PoolClient> =>
+      originalConnect()
+        .then((client) => {
+          onSuccess?.();
+          if (callback) {
+            callback(null, client, client.release);
+            return undefined as unknown as Promise<pkg.PoolClient>;
+          }
+          return client;
+        })
+        .catch((error: unknown) => {
+          onFailure?.(error);
+          if (remaining > 1 && isConnectionError(error)) {
+            const delay = baseDelayMs * (attempts - remaining + 1);
+            return new Promise<pkg.PoolClient>((resolve, reject) => {
+              setTimeout(() => {
+                attempt(remaining - 1).then(resolve).catch(reject);
+              }, delay);
+            });
+          }
+          if (callback) {
+            callback(error instanceof Error ? error : new Error(String(error)));
+            return undefined as unknown as Promise<pkg.PoolClient>;
+          }
+          throw error;
+        });
+
+    return attempt(attempts);
+  }) as typeof targetPool.connect;
 }
 
 // ==============================
@@ -55,6 +179,19 @@ const pool = new Pool({
   keepAliveInitialDelayMillis: 10000,
 
   ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
+});
+
+// Retry transient connection failures (PgBouncer cached DNS, brief restart).
+withConnectRetry(pool, {
+  attempts: PRIMARY_CONNECT_ATTEMPTS,
+  baseDelayMs: PRIMARY_CONNECT_BASE_DELAY_MS,
+  onFailure: (error) => {
+    logger.warn(
+      `[DB] Primary connect failed (will retry): ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  },
 });
 
 // ==============================
@@ -85,11 +222,20 @@ if (!process.env.WORKER_ID || process.env.WORKER_ID === "0") {
 }
 
 // ==============================
-//  REPLICA POOLS (READ-ONLY)
+//  REPLICA POOLS (READ-ONLY) + CIRCUIT BREAKER
 // ==============================
 const replicaHosts = parseReplicaHosts(
   process.env.DB_REPLICA_HOSTS || process.env.DB_REPLICA_HOST,
 );
+
+interface ReplicaState {
+  host: string;
+  healthy: boolean;
+  lastCheck: number;
+  lastError: string | null;
+}
+
+const replicaStates: ReplicaState[] = [];
 
 const replicaPools = replicaHosts.map((host, index) => {
   const replicaPool = new Pool({
@@ -107,8 +253,25 @@ const replicaPools = replicaHosts.map((host, index) => {
     ssl: false,
   });
 
+  replicaStates[index] = {
+    host,
+    healthy: true,
+    lastCheck: Date.now(),
+    lastError: null,
+  };
+
+  // Instant failure detection: idle-client errors and failed connects.
   replicaPool.on("error", (err) => {
     logger.error(`Replica pool error (${host}):`, err);
+    markReplicaUnhealthy(index, err);
+  });
+
+  // Transient blips are retried; a still-failing connect marks the replica down.
+  withConnectRetry(replicaPool, {
+    attempts: REPLICA_CONNECT_ATTEMPTS,
+    baseDelayMs: REPLICA_CONNECT_BASE_DELAY_MS,
+    onFailure: (error) => markReplicaUnhealthy(index, error),
+    onSuccess: () => markReplicaHealthy(index),
   });
 
   return replicaPool;
@@ -122,6 +285,53 @@ if (replicaPools.length > 0) {
   );
 }
 
+function markReplicaUnhealthy(index: number, error: unknown): void {
+  const state = replicaStates[index];
+  if (!state) return;
+
+  const message = error instanceof Error ? error.message : String(error);
+  const wasHealthy = state.healthy;
+  state.healthy = false;
+  state.lastCheck = Date.now();
+  state.lastError = message;
+
+  if (wasHealthy) {
+    logger.error(`[ReplicaBreaker] Marking replica "${state.host}" UNHEALTHY: ${message}`);
+  }
+}
+
+function markReplicaHealthy(index: number): void {
+  const state = replicaStates[index];
+  if (!state) return;
+
+  if (!state.healthy) {
+    logger.info(`[ReplicaBreaker] Replica "${state.host}" recovered, back in rotation`);
+  }
+
+  state.healthy = true;
+  state.lastCheck = Date.now();
+  state.lastError = null;
+}
+
+/**
+ * Background prober: re-checks every replica so a recovered replica re-enters
+ * the rotation automatically. Runs in every worker (each worker owns its own
+ * pools and needs its own circuit state).
+ */
+function probeReplicas(): void {
+  replicaPools.forEach((replicaPool, index) => {
+    replicaPool
+      .query("SELECT 1")
+      .then(() => markReplicaHealthy(index))
+      .catch((error: unknown) => markReplicaUnhealthy(index, error));
+  });
+}
+
+setInterval(probeReplicas, REPLICA_PROBE_INTERVAL_MS);
+logger.info(
+  `[ReplicaBreaker] Prober started (interval: ${REPLICA_PROBE_INTERVAL_MS}ms)`,
+);
+
 let replicaIndex = 0;
 
 function getNextReplicaPool(): pkg.Pool {
@@ -129,9 +339,21 @@ function getNextReplicaPool(): pkg.Pool {
     return pool;
   }
 
-  const selectedPool = replicaPools[replicaIndex] ?? replicaPools[0] ?? pool;
-  replicaIndex = (replicaIndex + 1) % replicaPools.length;
-  return selectedPool;
+  const healthyIndices = replicaStates
+    .map((state, index) => (state.healthy ? index : -1))
+    .filter((index) => index !== -1);
+
+  if (healthyIndices.length === 0) {
+    logger.warn(
+      "[ReplicaBreaker] No healthy replicas — falling back to primary pool for reads",
+    );
+    return pool;
+  }
+
+  const selectedIndex =
+    healthyIndices[replicaIndex % healthyIndices.length] ?? healthyIndices[0] ?? 0;
+  replicaIndex = (replicaIndex + 1) % healthyIndices.length;
+  return replicaPools[selectedIndex] ?? pool;
 }
 
 function createDrizzleInstance(targetPool: pkg.Pool) {
@@ -155,10 +377,23 @@ async function shutdownPools() {
 // ==============================
 export const db = createDrizzleInstance(pool);
 
+// Write methods are blocked on readDb so a misplaced write fails loudly at
+// dev time instead of silently executing against the primary fallback.
+const READ_ONLY_BLOCKED_METHODS = new Set(["insert", "update", "delete"]);
+
 export const readDb = new Proxy(
   {} as ReturnType<typeof createDrizzleInstance>,
   {
     get(_target, prop) {
+      if (
+        typeof prop === "string" &&
+        READ_ONLY_BLOCKED_METHODS.has(prop)
+      ) {
+        throw new Error(
+          `[readDb] Write operation "${prop}" is not allowed on the read replica. Use \`db\` (primary pool) for all writes.`,
+        );
+      }
+
       const instance = createDrizzleInstance(getNextReplicaPool());
       const value = (instance as unknown as Record<string, unknown>)[
         prop as string
@@ -179,28 +414,59 @@ export { pool };
 // ==============================
 //  HEALTH CHECK
 // ==============================
-export async function checkDatabaseHealth() {
-  try {
-    const result = await pool.query("SELECT NOW()");
+async function probePool(
+  targetPool: pkg.Pool,
+  label: string,
+): Promise<{
+  healthy: boolean;
+  timestamp?: string;
+  error?: string;
+  latencyMs?: number;
+}> {
+  const started = Date.now();
 
+  try {
+    const result = await targetPool.query("SELECT NOW()");
     return {
       healthy: true,
       timestamp: result.rows[0].now,
-      poolSize: pool.totalCount,
-      idleConnections: pool.idleCount,
-      waitingClients: pool.waitingCount,
-      replicaCount: replicaPools.length,
+      latencyMs: Date.now() - started,
     };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-
-    logger.error("Database health check failed:", message);
+    logger.error(`Database health check failed (${label}):`, message);
 
     return {
       healthy: false,
       error: message,
+      latencyMs: Date.now() - started,
     };
   }
+}
+
+export async function checkDatabaseHealth() {
+  const replicaChecks = await Promise.all(
+    replicaPools.map((replicaPool, index) =>
+      probePool(replicaPool, `replica-${index} (${replicaHosts[index] ?? "unknown"})`),
+    ),
+  );
+  const primaryCheck = await probePool(pool, `primary (${DB_HOST})`);
+
+  return {
+    healthy: primaryCheck.healthy,
+    timestamp: primaryCheck.timestamp,
+    poolSize: pool.totalCount,
+    idleConnections: pool.idleCount,
+    waitingClients: pool.waitingCount,
+    replicaCount: replicaPools.length,
+    replicas: replicaPools.map((_replicaPool, index) => ({
+      host: replicaHosts[index] ?? `replica-${index}`,
+      healthy: replicaChecks[index]?.healthy ?? false,
+      error: replicaChecks[index]?.error,
+      latencyMs: replicaChecks[index]?.latencyMs,
+      circuitOpen: !(replicaStates[index]?.healthy ?? false),
+    })),
+  };
 }
 
 export { shutdownPools };

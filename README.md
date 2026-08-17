@@ -600,6 +600,28 @@ All secrets and tunable parameters live in `.env`. **Never commit this file.**
 | `SALEOR_DB_PASSWORD` | `strongSaleorPassword123` | Saleor-specific Postgres DB |
 | `MINIO_ROOT_PASSWORD` | `minio_secure_password_2025` | MinIO root credentials |
 
+### Database Read/Write Convention & High Availability
+
+The Custom API (`platform/apps/api/src/config/drizzle.ts`) maintains a strict read/write split:
+
+- **`db` (primary pool → PgBouncer)** — all writes. `db.insert / update / delete / transaction`.
+- **`readDb` (replica pools → `DB_REPLICA_HOSTS`)** — all reads. Round-robins across healthy replicas.
+
+**Enforced at runtime (F7):** write methods (`insert`, `update`, `delete`) are **blocked on `readDb`** and throw a clear error (`Write operation "..." is not allowed on the read replica. Use db (primary pool) for all writes.`). Physical replicas are read-only anyway, so a misplaced write fails loudly instead of silently corrupting.
+
+**Replica health (F3/F4):** each replica has a circuit breaker — dead replicas are skipped automatically, a background prober re-adds recovered ones, and reads fall back to the primary pool when no replica is healthy. Replica status is reported per-host in `GET /health` (`replicas[]`).
+
+**Replica topology (F2):** controlled by env, not code:
+
+| Variable | Meaning |
+| :--- | :--- |
+| `REPLICA_COUNT` | How many replica containers compose starts. `1` = `postgres-replica-1` only. `2+` = also `postgres-replica-2` (via the `replica-2` compose profile). `./pixelstack up` derives `COMPOSE_PROFILES` automatically. |
+| `DB_REPLICA_HOSTS` | Which replicas the API reads from. Empty (→ primary), a single host, or a comma-separated list. |
+
+**Materialized views (F8):** `product_details_view` / `products_search_view` are created and refreshed **in the Saleor database** (see `src/db/saleor-init.ts`, refresh on startup + Saleor webhook), and read through `saleorDb` — the *same* Saleor primary DB that refreshes them. There is no replica path for these views, so no replication-lag staleness: freshness is bounded only by the webhook/refresh cadence.
+
+**Known HA limit (F1):** failover is manual — if `postgres-primary` dies, writes fail until a replica is promoted (`pg_ctl promote`) and PgBouncer/API are repointed. The API retries primary connections (3 attempts, backoff) so brief restarts self-heal, but automatic failover (repmgr/Patroni) is not deployed.
+
 ### Monitoring
 
 | Variable | Default | Description |

@@ -414,7 +414,10 @@ services:
       start_period: 60s
 
   # --- Replica 2 ---
+  # Only started when the "replica-2" profile is enabled (REPLICA_COUNT >= 2).
+  # `./pixelstack up` derives COMPOSE_PROFILES from REPLICA_COUNT automatically.
   postgres-replica-2:
+    profiles: ["replica-2"]
     image: postgres:16-alpine
     container_name: pixelstack_postgres_replica_2
     hostname: postgres-replica-2
@@ -1055,13 +1058,13 @@ services:
       - DB_HOST=pgbouncer
       - DB_PORT=5432
       # ✅ Postgres read: route directly to replicas (round-robin across read nodes)
-      - DB_REPLICA_HOST=postgres-replica-1
-      - DB_REPLICA_HOSTS=postgres-replica-1,postgres-replica-2
+      #    List driven by DB_REPLICA_HOSTS in .env — empty/single/multi supported.
+      - DB_REPLICA_HOST=${DB_REPLICA_HOSTS:-postgres-replica-1}
+      - DB_REPLICA_HOSTS=${DB_REPLICA_HOSTS:-postgres-replica-1}
       - DB_REPLICA_PORT=5432
       # ✅ Compatibility with database-pool.ts
       - DB_PRIMARY_HOST=pgbouncer
       - DB_PRIMARY_PORT=5432
-      - DB_REPLICA_HOSTS=postgres-replica-1
       - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
