@@ -65,6 +65,7 @@ const BlogCard: React.FC<BlogCardProps> = ({ post, priority = false }) => {
           src={currentSrc}
           alt={post.title}
           fill
+          unoptimized={currentSrc.startsWith("/")}
           priority={priority}
           className={`object-cover transition-all duration-700 ${
             isLoaded ? 'scale-100 blur-0' : 'scale-105 blur-sm'

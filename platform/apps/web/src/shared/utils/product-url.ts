@@ -42,21 +42,31 @@ function resolveProductId(product: {
 }
 
 /**
- * Build the canonical product URL path: /product/[id]/[slug].
+ * Build the canonical product URL path: /[locale]/product/[id]/[slug].
  * The `id` segment is the immutable Saleor Global ID — the only data the
  * backend uses to resolve the product. The `slug` segment is purely cosmetic
  * (SEO/readability) and is guarded server-side by a 301 redirect.
+ *
+ * `locale` MUST be the active app locale ("fa"/"en"). Without it the path is
+ * locale-less and the next-intl middleware falls back to the NEXT_LOCALE
+ * cookie (usually "fa"), so English users would be bounced to the Persian
+ * page. Callers should pass `useLocale()` (client) or `getLocale()` (server).
  * Returns null when the product has no usable id.
  */
-export function productHref(product: {
-  globalId?: string | null;
-  id?: string | number | null;
-  name: string;
-  seoTitle?: string | null;
-}): string | null {
+export function productHref(
+  product: {
+    globalId?: string | null;
+    id?: string | number | null;
+    name: string;
+    seoTitle?: string | null;
+  },
+  locale?: string,
+): string | null {
   const id = resolveProductId(product);
   if (!id) return null;
-  return `/product/${encodeURIComponent(id)}/${encodeURIComponent(
+  const path = `/product/${encodeURIComponent(id)}/${encodeURIComponent(
     buildProductSlug(product),
   )}`;
+  if (!locale) return path;
+  return `/${locale}${path}`;
 }

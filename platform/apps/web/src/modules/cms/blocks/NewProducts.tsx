@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { productHref } from '@/shared/utils/product-url';
 import { ShoppingCart, Eye } from '@phosphor-icons/react';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import { formatMoney } from '@/lib/format-money';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
@@ -52,8 +52,8 @@ interface NewProductsProps {
 // ============================================================================
 
 // Formats price values in the product's currency (from Saleor), locale-aware.
-const formatPrice = (amount: number, currency?: string | null) => {
-  return formatMoney(amount, currency, 'fa-IR');
+const formatPrice = (amount: number, currency?: string | null, locale?: string) => {
+  return formatMoney(amount, currency, locale);
 };
 
 // ============================================================================
@@ -65,6 +65,7 @@ const ProductCard: React.FC<{
   onAddToCart?: (id: string | number) => void;
 }> = ({ product, onAddToCart }) => {
   const pt = useTranslations();
+  const locale = useLocale();
   const { name, slug, thumbnail, pricing } = product;
   const priceObj = pricing?.priceRange?.start?.gross;
 
@@ -77,7 +78,7 @@ const ProductCard: React.FC<{
   });
 
   return (
-    <Link href={productHref(product) || '#'} className="h-full block group">
+    <Link href={productHref(product, locale) || '#'} className="h-full block group">
       <article className="h-full bg-white rounded-2xl border border-gray-100 overflow-hidden relative transition-all duration-300 ease-out hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100 hover:-translate-y-1">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
@@ -94,7 +95,7 @@ const ProductCard: React.FC<{
           />
 
           {/* Badge: New Product */}
-          <div className="absolute top-3 right-3 bg-blue-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
+          <div className="absolute top-3 start-3 bg-blue-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
 {pt('common.new')}
           </div>
 
@@ -138,7 +139,7 @@ const ProductCard: React.FC<{
 
                 <div className="flex items-center gap-1 text-gray-900">
                   <span className="text-lg font-bold">
-                    {formatPrice(priceObj.amount, priceObj.currency)}
+                    {formatPrice(priceObj.amount, priceObj.currency, locale)}
                   </span>
 
                   <span className="text-xs font-light text-gray-500">
@@ -172,6 +173,8 @@ const NewProducts: React.FC<NewProductsProps> = ({
   // Supports multiple possible backend field names
   const productList = enrichedProducts || items || props.data;
   const t = useTranslations();
+  const locale = useLocale();
+  const rtl = locale === 'fa' || locale === 'ar';
 
   // Safety guard: do not render the section if no products exist
   if (!Array.isArray(productList) || productList.length === 0) {
@@ -188,7 +191,7 @@ const NewProducts: React.FC<NewProductsProps> = ({
               {title || t("products.title")}
 
               {/* Decorative accent dot */}
-              <span className="absolute -top-1 -left-2 w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
+              <span className="absolute -top-1 -start-2 w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
             </h2>
 
             <p className="text-gray-500 text-sm hidden sm:block">
@@ -201,7 +204,7 @@ const NewProducts: React.FC<NewProductsProps> = ({
             className="text-blue-600 text-sm font-semibold hover:text-blue-800 transition-colors flex items-center gap-1"
           >
             {t("products.viewAll")}
-            <span>&larr;</span>
+            <span>{rtl ? "\u2190" : "\u2192"}</span>
           </Link>
         </div>
 

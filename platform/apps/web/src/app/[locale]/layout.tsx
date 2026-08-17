@@ -81,6 +81,7 @@ export default async function LocaleLayout({
     <html
       lang={locale}
       dir={direction}
+      data-scroll-behavior="smooth"
       className={`${inter.variable} ${arad.variable} ${vazirmatn.variable} ${shabnam.variable} ${ganjnameh.variable} ${
         theme === "light" ? "" : "dark"
       }`}

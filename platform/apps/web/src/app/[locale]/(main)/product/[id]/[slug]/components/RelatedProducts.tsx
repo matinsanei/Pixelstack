@@ -78,10 +78,10 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
             <div className="flex items-center gap-3">
               <div className="w-1 h-7 bg-gradient-to-b from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full" />
               <h2 className="text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6]">
-                You May Also Like
+                {t('youMayAlsoLike')}
               </h2>
               <span className="text-[11px] font-semibold text-purple-700 dark:text-[#C084FC] bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-0.5 rounded-full">
-                Related
+                {t('related')}
               </span>
             </div>
 

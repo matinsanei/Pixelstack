@@ -63,29 +63,39 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
           </div>
         )}
 
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white tracking-tight">
-            {formatPrice(product.price)}
-          </span>
-        </div>
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white tracking-tight">
+              {formatPrice(product.price)}
+            </span>
+          </div>
 
-        {/* Tax line — driven entirely by Saleor's tax configuration */}
-        {product.tax?.chargeTaxes &&
-          product.tax.rate != null &&
-          product.tax.rate > 0 && (
-            <div className="flex items-center justify-between text-xs text-gray-500 dark:text-[#9CA3AF]">
-              <span>
-                {t("tax")} ({product.tax.rate}%)
-              </span>
-              <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                {(
-                  (product.grossPrice ?? product.price) -
-                  (product.netPrice ?? product.price)
-                ).toLocaleString()}{" "}
-                USD
-              </span>
-            </div>
-          )}
+          {/* Tax line — inline beside the price, driven entirely by Saleor's
+              tax configuration (never hardcoded) */}
+          {product.tax?.chargeTaxes &&
+            product.tax.rate != null &&
+            product.tax.rate > 0 && (
+              <div className="flex flex-col items-start text-xs rounded-lg bg-gray-50/80 dark:bg-[#141419]/60 border border-gray-100 dark:border-white/5 px-3 py-2">
+                <span className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
+                  <span>
+                    {t("tax")} ({product.tax.rate}%)
+                  </span>
+                  <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                    {formatPrice(
+                      (product.grossPrice ?? product.price) -
+                        (product.netPrice ?? product.price),
+                    )}
+                  </span>
+                </span>
+                <span className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
+                  <span>{t("totalWithTax")}</span>
+                  <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                    {formatPrice(product.grossPrice ?? product.price)}
+                  </span>
+                </span>
+              </div>
+            )}
+        </div>
       </div>
 
       {/* Divider */}

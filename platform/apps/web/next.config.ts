@@ -31,6 +31,11 @@ function getBaseDomain(): string {
 
 const BASE_DOMAIN = getBaseDomain();
 
+// Immutable caching headers for hashed static assets are only meaningful in
+// production; setting them in dev makes Next warn ("Custom Cache-Control
+// headers detected for /_next/static"). Keep them production-only.
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
 /** @type {import('next').NextConfig} */
 
 // ===========================================================================
@@ -227,15 +232,19 @@ const nextConfig: NextConfig = {
       },
       
       // Static Assets - Long Cache با versioning
-      {
-        source: '/_next/static/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
-      },
+      ...(IS_PRODUCTION
+        ? [
+            {
+              source: '/_next/static/:path*',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable',
+                },
+              ],
+            },
+          ]
+        : []),
       
       // Images - Long Cache
       {

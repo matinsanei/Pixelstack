@@ -2,8 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
-import { FiArrowRight } from "react-icons/fi";
+import { useTranslations, useLocale } from "next-intl";
+import { FiArrowRight, FiArrowLeft } from "react-icons/fi";
 import clsx from "clsx";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
@@ -155,6 +155,8 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   autoplaySpeed = 0,
 }) => {
   const t = useTranslations();
+  const locale = useLocale();
+  const rtl = locale === 'fa' || locale === 'ar';
   const items = categories ?? IconItem ?? [];
   const hasContent = items.length > 0;
 
@@ -163,7 +165,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
       loop: false,
       align: "start",
       dragFree: true,
-      direction: "ltr",
+      direction: rtl ? "rtl" : "ltr",
       skipSnaps: false,
     },
     autoplaySpeed > 0
@@ -209,7 +211,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   if (!hasContent && !isLoading) return null;
 
   return (
-    <section dir="ltr" className="w-full pb-3 lg:pb-5">
+    <section dir={rtl ? "rtl" : "ltr"} className="w-full pb-3 lg:pb-5">
       <div className="mx-auto max-w-[1600px] w-full px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="flex items-center justify-between gap-x-6 gap-y-3 flex-wrap mb-6 lg:mb-8 pb-4 border-b border-gray-100 dark:border-neutral-800">
@@ -231,7 +233,11 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
                          hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors"
             >
               {t('common.viewAllCategories')}
-              <FiArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+              {rtl ? (
+                <FiArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+              ) : (
+                <FiArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+              )}
             </Link>
           )}
         </header>

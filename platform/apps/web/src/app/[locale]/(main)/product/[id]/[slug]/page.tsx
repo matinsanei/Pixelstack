@@ -51,7 +51,7 @@ export async function generateMetadata({
   }
 
   const canonicalSlug = buildProductSlug(product);
-  const canonical = `${siteUrl}/${locale}/product/${id}/${canonicalSlug}`;
+  const canonical = `${siteUrl}/${locale}/product/${encodeURIComponent(id)}/${encodeURIComponent(canonicalSlug)}`;
 
   return {
     title: product.name,
@@ -100,9 +100,23 @@ export default async function ProductDetailPage({
   // The slug segment is cosmetic (readability/SEO only) and is derived from
   // seoTitle → name. Any mismatch with the requested slug gets a 301 to the
   // canonical form, which collapses duplicated URLs into one ranking target.
+  //
+  // NOTE: Next may deliver the dynamic param percent-encoded (proxies/CDN
+  // preserve the raw path, e.g. %D9%84... instead of ل...) or decoded,
+  // depending on the request. Normalize BEFORE comparing — otherwise a
+  // canonical URL with an encoded Persian slug self-redirects (meta-refresh
+  // loop) because the encoded string never equals the decoded standard slug.
   // --------------------------------------------------------------------------
   const standardSlug = buildProductSlug(product);
-  if (urlSlug !== standardSlug) {
+
+  let normalizedUrlSlug = urlSlug;
+  try {
+    normalizedUrlSlug = decodeURIComponent(urlSlug);
+  } catch {
+    // Malformed percent-encoding — compare the raw value as-is.
+  }
+
+  if (normalizedUrlSlug !== standardSlug) {
     permanentRedirect(
       `/${locale}/product/${encodeURIComponent(id)}/${encodeURIComponent(standardSlug)}`,
     );

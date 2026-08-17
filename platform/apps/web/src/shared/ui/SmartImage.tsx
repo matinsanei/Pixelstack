@@ -71,6 +71,13 @@ const SmartImage: React.FC<SmartImageProps> = ({
   const loadingProp: "eager" | "lazy" = eager ? "eager" : "lazy";
   const placeholderProp: "blur" | "empty" = placeholderBlur ? "blur" : "empty";
 
+  // Local/static/data URLs are returned untouched by the enterprise loader (no
+  // width param) → Next would warn next-image-missing-loader-width. Bypass the
+  // loader for these so local assets render directly.
+  const isLocalSrc =
+    typeof imgSrc === "string" &&
+    (imgSrc.startsWith("/") || imgSrc.startsWith("data:") || imgSrc.startsWith("blob:"));
+
   const commonImageProps = {
     src: imgSrc,
     alt,
@@ -85,6 +92,7 @@ const SmartImage: React.FC<SmartImageProps> = ({
     quality: finalQuality,
     priority: eager,
     loading: loadingProp,
+    ...(isLocalSrc ? { unoptimized: true } : {}),
     ...(noCache ? { unoptimized: true } : {}),
     ...props,
   };

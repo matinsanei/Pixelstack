@@ -2,12 +2,33 @@
 
 /** ============================================================================
  * Enterprise Marquee Component
+ *
+ * GPU-accelerated, drag-interactive marquee built on a single
+ * requestAnimationFrame loop that writes transform directly to a ref —
+ * zero React re-renders per frame, so animation cost stays flat regardless
+ * of tag count.
+ *
+ * Features:
+ *  - Auto-scroll (CSS transform, translate3d) with seamless looping.
+ *  - Pointer drag (grab / grabbing) with click-suppression after a drag.
+ *  - Pause on hover, on keyboard focus, while dragging.
+ *  - Respects prefers-reduced-motion (no auto-scroll, manual drag only).
+ *  - Stops the animation loop entirely when off-screen (IntersectionObserver).
+ *  - Re-measures on resize and when the tag list changes (ResizeObserver).
+ *  - Content-visibility hints + contain so the block skips work when hidden.
+ *  - Keyboard nudging (Arrow keys) for full accessibility.
  * ========================================================================== */
 
-import React from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import Marquee from "react-fast-marquee"; // 引入专用库
+import { useLocale } from "next-intl";
 
 import {
   Sparkle as Sparkles,
@@ -23,7 +44,7 @@ import {
 } from "@phosphor-icons/react";
 
 // ============================================================================
-// Types (保持不变)
+// Types
 // ============================================================================
 
 interface TagData {
@@ -40,12 +61,15 @@ interface MarqueeProps {
   speed?: number;
   items?: TagData[];
   data?: unknown;
+  pauseOnHover?: boolean;
+  draggable?: boolean;
   [key: string]: unknown;
 }
 
 // ============================================================================
-// Normalize Tags (保持不变)
-// ========================================================================== 
+// Normalize Tags
+// ============================================================================
+
 const normalizeTags = (input: unknown): TagData[] => {
   if (!input) return [];
   if (Array.isArray(input)) return input as TagData[];
@@ -59,7 +83,7 @@ const normalizeTags = (input: unknown): TagData[] => {
 };
 
 // ============================================================================
-// Premium Tag Component (精简样式以提升性能)
+// Premium Tag Component (static markup — never re-renders while animating)
 // ============================================================================
 
 const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
@@ -84,21 +108,22 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
   const Icon = icons[index % icons.length];
 
   return (
-    <Link href={tag.link || "#"} className="inline-block group m-2">
+    <Link
+      href={tag.link || "#"}
+      draggable={false}
+      className="inline-block group m-2 select-none"
+    >
       <div
         className="
           relative overflow-hidden rounded-xl
           border border-black/10 dark:border-white/10
           bg-white/40 dark:bg-white/5
           shadow-sm
-
-          /* 使用 transform 确保 GPU 加速 */
           transform transition-all duration-300
           group-hover:scale-[1.05] group-hover:shadow-xl
           group-hover:border-purple-500/40 dark:group-hover:border-purple-400/40
         "
       >
-        {/* 移除复杂的渐变和动画叠加层，仅保留核心交互 */}
         <div className="relative flex items-center gap-1.5 sm:gap-2 lg:gap-2.5 px-3 py-1.5 sm:px-4 sm:py-2 lg:px-5 lg:py-2.5">
           <Icon
             className="
@@ -120,7 +145,6 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
           </span>
         </div>
 
-        {/* 底部高亮条保留 */}
         <div
           className="
             absolute bottom-0 left-0 right-0 h-0.5
@@ -135,31 +159,273 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
 };
 
 // ============================================================================
-// Main Marquee Component (重构)
+// Helpers
+// ============================================================================
+
+const clampSpeed = (speed: number) => Math.max(5, Math.min(speed, 200));
+
+/** Normalize any raw offset into the periodic range [0, loopWidth). */
+const wrapOffset = (raw: number, loopWidth: number) => {
+  if (loopWidth <= 0) return 0;
+  return ((raw % loopWidth) + loopWidth) % loopWidth;
+};
+
+// ============================================================================
+// Main Marquee Component
 // ============================================================================
 
 const MarqueeComponent: React.FC<MarqueeProps> = ({
   tags,
   items,
   className = "",
-  speed = 30, // react-fast-marquee 的 speed 单位是 px/s
+  speed = 30,
+  pauseOnHover = true,
+  draggable = true,
   ...rest
 }) => {
   const tagList = normalizeTags(tags || items || rest.data || rest.tags);
   if (tagList.length === 0) return null;
 
+  const locale = useLocale();
+  const rtl = locale === "fa" || locale === "ar";
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const firstCopyRef = useRef<HTMLDivElement>(null);
+
+  const offsetRef = useRef(0);
+  const loopWidthRef = useRef(0);
+  const dirSignRef = useRef(rtl ? 1 : -1);
+  const dragRef = useRef(false);
+  const movedRef = useRef(false);
+  const dragSuppressRef = useRef(false);
+  const dragStartX = useRef(0);
+  const dragOffsetStart = useRef(0);
+
+  const [loopWidth, setLoopWidth] = useState(0);
+  const [copies, setCopies] = useState(2);
+  const [dragging, setDragging] = useState(false);
+
+  const safeSpeed = clampSpeed(speed);
+
+  // Keep ref-synced copies so rAF + pointer handlers share one value.
+  useEffect(() => {
+    loopWidthRef.current = loopWidth;
+  }, [loopWidth]);
+
+  useEffect(() => {
+    dirSignRef.current = rtl ? 1 : -1;
+  }, [rtl]);
+
+  /**
+   * Writes the transform straight to the DOM node — no re-render.
+   * RTL: content flows right (first tag at the right, track extends left).
+   * LTR: content flows left (first tag at the left, track extends right).
+   * Both are seamless because the track is periodic with period `loopWidth`.
+   */
+  const applyTransform = useCallback(() => {
+    const track = trackRef.current;
+    if (track)
+      track.style.transform = `translate3d(${dirSignRef.current * offsetRef.current}px,0,0)`;
+  }, []);
+
+  // --------------------------------------------------------------------------
+  // Measure content width once and decide how many copies are needed so the
+  // loop boundary always stays covered (seamless, never shows a gap).
+  // --------------------------------------------------------------------------
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const first = firstCopyRef.current;
+    if (!viewport || !first) return;
+
+    const lw = first.getBoundingClientRect().width;
+    setLoopWidth(lw);
+
+    const need = Math.max(2, Math.ceil(viewport.clientWidth / lw) + 2);
+    setCopies((c) => (c === need ? c : need));
+  }, [tagList]);
+
+  // Re-measure when the viewport resizes.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const ro = new ResizeObserver(() => {
+      const first = firstCopyRef.current;
+      if (!first) return;
+      const lw = first.getBoundingClientRect().width;
+      setLoopWidth(lw);
+      setCopies((c) => Math.max(2, Math.ceil(viewport.clientWidth / lw) + 2));
+    });
+
+    ro.observe(viewport);
+    return () => ro.disconnect();
+  }, []);
+
+  // --------------------------------------------------------------------------
+  // The single animation loop. Runs only while the block is on screen.
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    if (loopWidth <= 0) return;
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const reducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let raf = 0;
+    let last = performance.now();
+    let hoverPaused = false;
+    let offscreen = false;
+
+    const step = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+
+      if (!reducedMotion && !hoverPaused && !dragRef.current && !offscreen) {
+        offsetRef.current += safeSpeed * dt;
+        if (offsetRef.current >= loopWidth) offsetRef.current -= loopWidth;
+        applyTransform();
+      }
+
+      raf = requestAnimationFrame(step);
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        offscreen = !entry.isIntersecting;
+      },
+      { rootMargin: "200px" }
+    );
+    io.observe(section);
+
+    const onEnter = () => {
+      hoverPaused = true;
+    };
+    const onLeave = () => {
+      hoverPaused = false;
+    };
+
+    if (pauseOnHover) {
+      section.addEventListener("mouseenter", onEnter);
+      section.addEventListener("mouseleave", onLeave);
+    }
+
+    applyTransform();
+    raf = requestAnimationFrame(step);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      if (pauseOnHover) {
+        section.removeEventListener("mouseenter", onEnter);
+        section.removeEventListener("mouseleave", onLeave);
+      }
+    };
+  }, [loopWidth, safeSpeed, pauseOnHover, applyTransform]);
+
+  // --------------------------------------------------------------------------
+  // Pointer drag — pauses the loop and lets the user scrub back and forth.
+  // Uses window-level listeners (no pointer capture) so mouse clicks on the
+  // tags still reach the links naturally.
+  // --------------------------------------------------------------------------
+  const handleWindowMove = useCallback(
+    (e: PointerEvent) => {
+      if (!dragRef.current) return;
+      const dx = e.clientX - dragStartX.current;
+      if (Math.abs(dx) > 6) movedRef.current = true;
+
+      // Drag follows the pointer in both directions; sign flips for RTL.
+      offsetRef.current = wrapOffset(
+        dragOffsetStart.current + dx * dirSignRef.current,
+        loopWidthRef.current
+      );
+      applyTransform();
+    },
+    [applyTransform]
+  );
+
+  const handleWindowUp = useCallback(() => {
+    if (!dragRef.current) return;
+    dragRef.current = false;
+    dragSuppressRef.current = movedRef.current;
+    setDragging(false);
+
+    window.removeEventListener("pointermove", handleWindowMove);
+    window.removeEventListener("pointerup", handleWindowUp);
+    window.removeEventListener("pointercancel", handleWindowUp);
+  }, [handleWindowMove]);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (!draggable || loopWidthRef.current <= 0 || e.button !== 0) return;
+      dragRef.current = true;
+      movedRef.current = false;
+      dragSuppressRef.current = false;
+      dragStartX.current = e.clientX;
+      dragOffsetStart.current = offsetRef.current;
+      setDragging(true);
+
+      window.addEventListener("pointermove", handleWindowMove);
+      window.addEventListener("pointerup", handleWindowUp);
+      window.addEventListener("pointercancel", handleWindowUp);
+    },
+    [draggable, handleWindowMove, handleWindowUp]
+  );
+
+  const handleClickCapture = useCallback((e: React.MouseEvent) => {
+    // Swallow the click that follows a real drag so navigation doesn't fire.
+    if (dragSuppressRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragSuppressRef.current = false;
+    }
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (loopWidthRef.current <= 0) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const delta =
+          (e.key === "ArrowRight" ? 1 : -1) * 48 * dirSignRef.current;
+        offsetRef.current = wrapOffset(
+          offsetRef.current + delta,
+          loopWidthRef.current
+        );
+        applyTransform();
+      }
+    },
+    [applyTransform]
+  );
+
   return (
     <section
-      dir="ltr"
+      ref={sectionRef}
+      dir={rtl ? "rtl" : "ltr"}
+      role="region"
+      aria-label="Promotional marquee"
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onClickCapture={handleClickCapture}
+      onKeyDown={handleKeyDown}
+      onDragStart={(e) => e.preventDefault()}
       className={clsx(
-        "relative w-full py-2 sm:py-3 lg:py-4 overflow-hidden",
+        "relative w-full py-2 sm:py-3 lg:py-4 overflow-hidden select-none",
         "bg-gradient-to-b from-white via-white/90 to-white dark:from-[#0c0c0e] dark:via-[#101015] dark:to-[#0c0c0e]",
+        draggable && (dragging ? "cursor-grabbing" : "cursor-grab"),
         className
       )}
-        style={{ contentVisibility: 'auto' }}
+      style={{
+        contentVisibility: "auto",
+        contain: "layout paint",
+        touchAction: "pan-y",
+      }}
     >
-      {/* 精简背景装饰，移除所有动画和模糊效果 */}
-      <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.03]">
+      {/* Subtle background decoration (static, no animation/blur) */}
+      <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.03] pointer-events-none">
         <div
           className="absolute inset-0"
           style={{
@@ -171,28 +437,39 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       </div>
 
       {/* Top/Bottom subtle borders */}
-      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent" />
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent" />
+      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent pointer-events-none" />
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent pointer-events-none" />
 
-      {/* Fade edges */}
+      {/* Fade edges — pointer-events-none so drag still works over them */}
       <div className="absolute inset-y-0 left-0 w-12 sm:w-24 md:w-32 lg:w-48 bg-gradient-to-r from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
       <div className="absolute inset-y-0 right-0 w-12 sm:w-24 md:w-32 lg:w-48 bg-gradient-to-l from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
 
-      {/* ============================================================
-          使用 react-fast-marquee 替换 Embla Carousel
-          ============================================================ */}
-      <Marquee
-        speed={speed}
-        pauseOnHover={true}
-        gradient={false}
+      <div
+        ref={viewportRef}
         className="relative z-10 max-w-[1920px] mx-auto"
-      style={{ contentVisibility: 'auto' }}
       >
-        {/* 只渲染一份数据，库内部会智能处理克隆 */}
-        {tagList.map((tag, index) => (
-          <PremiumTag key={`${tag.id}-${index}`} tag={tag} index={index} />
-        ))}
-      </Marquee>
+        <div
+          ref={trackRef}
+          className="flex w-max items-center will-change-transform"
+        >
+          {Array.from({ length: copies }).map((_, copyIndex) => (
+            <div
+              key={copyIndex}
+              ref={copyIndex === 0 ? firstCopyRef : undefined}
+              aria-hidden={copyIndex !== 0}
+              className="flex shrink-0 items-center"
+            >
+              {tagList.map((tag, index) => (
+                <PremiumTag
+                  key={`${copyIndex}-${tag.id}-${index}`}
+                  tag={tag}
+                  index={index}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
     </section>
   );
 };

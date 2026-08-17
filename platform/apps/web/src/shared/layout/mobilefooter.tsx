@@ -41,8 +41,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
       { title: t("home"), path: "/", icon: "Home" },
       { title: t("categories"), path: "/categories", icon: "Grid" },
       { title: t("products"), path: "/products", icon: "Package" },
-      { title: t("dashboard"), path: "/dashboard", icon: "User" },
+      
       { title: t("cart"), path: "/cart", icon: "ShoppingCart" },
+      { title: t("dashboard"), path: "/dashboard", icon: "User" },
     ],
     [t]
   );

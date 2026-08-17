@@ -9,6 +9,7 @@ import { formatNumber } from "@/lib/format-money";
 import api from "@/services/api";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
+import { useLocale } from "next-intl";
 
 interface Suggestion {
   id: string | number;
@@ -50,6 +51,7 @@ const ProgressiveImage: React.FC<{ src: string; alt: string }> = React.memo(
           src={currentSrc}
           alt={alt}
           fill
+          unoptimized={currentSrc.startsWith("/")}
           className={`object-cover transition-opacity duration-500 ${
             loaded ? "opacity-100" : "opacity-60 blur-sm"
           }`}
@@ -63,6 +65,7 @@ const ProgressiveImage: React.FC<{ src: string; alt: string }> = React.memo(
 ProgressiveImage.displayName = "ProgressiveImage";
 
 const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
+  const locale = useLocale();
   const [query, setQuery] = useState<string>(initialQuery || "");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -216,7 +219,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                     {productResults.map((product) => (
                       <li key={product.id}>
                         <Link
-                          href={productHref(product) || `/product/${product.slug}`}
+                          href={productHref(product, locale) || `/${locale}/product/${product.slug}`}
                           onClick={() => setIsOpen(false)}
                           className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
                         >

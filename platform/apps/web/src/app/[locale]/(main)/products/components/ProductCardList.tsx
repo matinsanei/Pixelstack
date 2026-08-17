@@ -90,7 +90,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
 
   return (
     <Link
-      href={productHref(product) || `/product/${product.slug || ""}`}
+      href={productHref(product, locale) || `/${locale}/product/${product.slug || ""}`}
       className="group flex w-full bg-white rounded-xl border border-gray-100 dark:border-white/[0.04] overflow-hidden cursor-pointer transition-colors duration-200 hover:border-gray-200 dark:hover:border-white/10 dark:bg-[#16161a]"
       aria-label={`View details of ${product.name}`}
     >

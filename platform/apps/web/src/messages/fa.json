@@ -211,6 +211,7 @@
     "shareProduct": "اشتراک‌گذاری کالا",
     "youMayAlsoLike": "شاید دوست داشته باشید",
     "aiPick": "پیشنهاد هوش مصنوعی",
+    "related": "مرتبط",
     "frequentlyBoughtTogether": "اغلب با هم خریداری می‌شوند",
     "bundleAndSave": "باندل و صرفه‌جویی",
     "addAllToCart": "افزودن همه به سبد",
@@ -360,7 +361,12 @@
     "cashPayment": "پرداخت نقدی",
     "freeShipping": "ارسال رایگان",
     "popularProducts": "محصولات پرطرفدار",
-    "returnHome": "بازگشت به خانه"
+    "returnHome": "بازگشت به خانه",
+    "youMayAlsoLike": "شاید دوست داشته باشید",
+    "recommendedForYou": "پیشنهاد برای شما",
+    "viewAll": "مشاهده همه",
+    "viewAllProducts": "مشاهده همه محصولات",
+    "off": "{discount}٪ تخفیف"
   },
   "categories": {
     "title": "دسته‌بندی‌ها",
@@ -389,7 +395,8 @@
     "latestArticles": "جدیدترین مقالات",
     "latestArticlesDesc": "جدیدترین مقالات، راهنماها و به‌روزرسانی‌های صنعت ما را اینجا دنبال کنید.",
     "noPostsAvailable": "هنوز مقاله‌ای منتشر نشده است.",
-    "checkBackSoon": "به زودی محتوای جدید اضافه خواهد شد."
+    "checkBackSoon": "به زودی محتوای جدید اضافه خواهد شد.",
+    "uncategorized": "بدون دسته‌بندی"
   },
   "faq": {
     "title": "سوالات متداول",
@@ -1153,7 +1160,7 @@
     "warehouseTitle": "انبار و پیگیری بار",
     "warehouseDesc": "پیگیری محموله یا پرسش درباره ارسال",
     "warehousePhoneLabel": "تلفن انبار",
-    "warehousePhone": "0913-000-0000",
+    "warehousePhone": "03132285053",
     "salesTitle": "تیم فروش",
     "salesDesc": "استعلام موجودی و قیمت عمده",
     "salesTelegram": "ghaemplast",

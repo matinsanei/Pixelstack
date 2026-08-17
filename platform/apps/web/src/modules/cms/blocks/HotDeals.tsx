@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getLocale } from "next-intl/server";
 import { productHref } from "@/shared/utils/product-url";
 
 /**
@@ -62,6 +63,7 @@ const SectionLogo = () => (
             alt="Hot Deals"
             fill
             priority
+            unoptimized
             fetchPriority="low"
             sizes="40px"
             className="object-contain"
@@ -73,8 +75,9 @@ const SectionLogo = () => (
 /*                         Individual Product Card                            */
 /* -------------------------------------------------------------------------- */
 
-const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
+const HotDealItem: React.FC<{ deal: HotDealData }> = async ({ deal }) => {
   const { enrichedProduct: product, rank_text, deal_info } = deal;
+  const locale = await getLocale();
 
   /**
    * Safety guard:
@@ -94,7 +97,7 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
 
   return (
     <Link
-      href={productHref(product) || '#'}
+      href={productHref(product, locale) || '#'}
       className="block h-full transition-transform duration-300 hover:-translate-y-2"
     >
       <div
@@ -124,7 +127,7 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
         </div>
 
         {/* Product content */}
-        <div className="flex-grow min-w-0 mx-3 text-right flex flex-col h-full justify-center">
+        <div className="flex-grow min-w-0 mx-3 text-start flex flex-col h-full justify-center">
           <h3 className="text-sm md:text-base text-gray-800 dark:text-gray-100 font-bold line-clamp-2 leading-snug">
             {product.name}
           </h3>
@@ -168,7 +171,7 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
     <section className="bg-transparent py-4 my-4">
       <div className="w-full max-w-[2000px] mx-auto px-5 sm:px-7 lg:px-9">
         {/* Header without logo */}
-        <div className="flex items-center justify-between mb-8 pr-3 border-r-4 border-rose-500 rounded-sm">
+        <div className="flex items-center justify-between mb-8 ps-3 border-s-4 border-rose-500 rounded-sm">
           <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-gray-950 dark:text-gray-100">
             {title}
           </h2>

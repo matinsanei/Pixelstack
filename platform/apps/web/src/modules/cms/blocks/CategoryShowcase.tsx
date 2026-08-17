@@ -3,7 +3,7 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@phosphor-icons/react';
 
 // ============================================================================
@@ -37,7 +37,7 @@ interface CategoryShowcaseProps {
 // ============================================================================
 
 const SkeletonLoader = () => (
-  <div className="flex-shrink-0 w-32 mr-6 last:mr-0">
+  <div className="flex-shrink-0 w-32 me-6 last:me-0">
     <div className="animate-pulse">
       <div className="w-32 h-32 rounded-lg bg-gray-200 dark:bg-gray-800" />
       <div className="mt-2 h-4 w-24 mx-auto rounded bg-gray-200 dark:bg-gray-800" />
@@ -140,7 +140,7 @@ const CategoryShowcaseItem = ({
     <Link
       href={category.link || '/'}
       aria-label={`${t('product.filterByCategory')} ${category.title}`}
-      className="group flex-shrink-0 w-32 mr-6 last:mr-0 focus:outline-none focus:ring-2 focus:ring-purple-500 rounded-lg"
+      className="group flex-shrink-0 w-32 me-6 last:me-0 focus:outline-none focus:ring-2 focus:ring-purple-500 rounded-lg"
     >
       <div ref={itemRef} className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-purple-400/30 group-hover:border-purple-500 transition-all duration-200 group-hover:shadow-lg">
         {isVisible && (
@@ -175,6 +175,8 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   loop = false,
 }) => {
   const t = useTranslations();
+  const locale = useLocale();
+  const rtl = locale === 'fa' || locale === 'ar';
   if (!categories?.length) return null;
 
   // ============================================================
@@ -184,7 +186,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
     loop,
     align: 'start',
     dragFree: true,
-    direction: 'ltr',
+    direction: rtl ? 'rtl' : 'ltr',
     containScroll: 'trimSnaps',
     skipSnaps: false,
     duration: 30, // سرعت حرکت
@@ -235,7 +237,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   // رندر
   // ============================================================
   return (
-    <section dir="ltr" className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
+    <section dir={rtl ? 'rtl' : 'ltr'} className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
       <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
         {title && (
           <header className="mb-6 flex items-center justify-between">

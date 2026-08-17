@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@phosphor-icons/react';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -83,6 +83,8 @@ const LazySlideImage: React.FC<{
 
 const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) => {
   const t = useTranslations();
+  const locale = useLocale();
+  const rtl = locale === 'fa' || locale === 'ar';
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showNav, setShowNav] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -95,7 +97,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
     duration: 30,
     align: 'center',
     containScroll: 'trimSnaps',
-    direction: 'ltr',
+    direction: rtl ? 'rtl' : 'ltr',
   });
 
   const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
@@ -136,7 +138,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
 
   return (
     <section
-      dir="ltr"
+      dir={rtl ? 'rtl' : 'ltr'}
       className="relative w-full flex flex-col items-center pt-[56px] lg:pt-0"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -206,7 +208,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                       </div>
 
                       {/* Mobile text */}
-                      <div className="md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-right text-white p-4 z-10">
+                      <div className="md:hidden absolute bottom-6 left-4 right-4 flex flex-col items-start text-start text-white p-4 z-10">
                         {slide.title && (
                           <h2 className="text-2xl sm:text-3xl font-bold mb-2 [text-wrap:balance]">
                             {slide.title}
@@ -236,8 +238,18 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       <div className="hidden md:block">
         {(
           [
-            { pos: 'left-6', label: t('common.previous'), Icon: ArrowLeftCircle, action: scrollPrev },
-            { pos: 'right-6', label: t('common.next'), Icon: ArrowRightCircle, action: scrollNext },
+            {
+              pos: rtl ? 'right-6' : 'left-6',
+              label: t('common.previous'),
+              Icon: rtl ? ArrowRightCircle : ArrowLeftCircle,
+              action: scrollPrev,
+            },
+            {
+              pos: rtl ? 'left-6' : 'right-6',
+              label: t('common.next'),
+              Icon: rtl ? ArrowLeftCircle : ArrowRightCircle,
+              action: scrollNext,
+            },
           ] as const
         ).map(({ pos, label, Icon, action }) => (
           <button

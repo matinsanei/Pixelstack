@@ -1,7 +1,7 @@
 "use client";
 
 import React, { FC, useEffect } from "react";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import { useInView } from "react-intersection-observer";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
@@ -125,6 +125,8 @@ const FeatureItem: FC<{
 
 const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => {
   const t = useTranslations();
+  const locale = useLocale();
+  const rtl = locale === 'fa' || locale === 'ar';
   const { ref: sectionRef, inView } = useInView({
     triggerOnce: true,
     threshold: 0.1,
@@ -134,7 +136,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
   if (!main_image && (!items || items.length === 0)) return null;
 
   return (
-    <section className="w-full py-4 sm:py-6 lg:py-8 px-4 sm:px-6 lg:px-8 overflow-hidden">
+    <section dir={rtl ? "rtl" : "ltr"} className="w-full py-4 sm:py-6 lg:py-8 px-4 sm:px-6 lg:px-8 overflow-hidden">
       <div className="max-w-[1400px] mx-auto">
         {/* Outer container with subtle elevation */}
         <div
@@ -196,7 +198,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
             {items && items.length > 0 && (
               <div
                 className={`flex flex-col justify-center p-6 sm:p-8 lg:p-10
-                ${main_image ? "lg:w-1/2 lg:border-l border-gray-100 dark:border-neutral-800" : "w-full"}
+                ${main_image ? "lg:w-1/2 lg:border-s border-gray-100 dark:border-neutral-800" : "w-full"}
                 ${!main_image ? "lg:grid lg:grid-cols-2 lg:gap-2" : ""}`}
               >
                 {/* Section label */}

@@ -43,6 +43,45 @@ interface FilterSidebarProps {
   }) => void;
 }
 
+// ---------------------------------------------------------------------------
+// Module-level cache + single-flight for /api/filters/metadata.
+// The metadata is static per channel, so it must be fetched at most once per
+// session. Repeated mounts (RSC navigation, drawer re-hydration) would
+// otherwise hammer the endpoint and trip the client rate limiter (5/10s).
+// ---------------------------------------------------------------------------
+let filterDataCache: FilterData | null = null;
+let filterDataPromise: Promise<FilterData | null> | null = null;
+
+async function loadFilterMetadata(): Promise<FilterData | null> {
+  if (filterDataCache) return filterDataCache;
+  if (!filterDataPromise) {
+    filterDataPromise = (async () => {
+      const response = await api.post("/api/filters/metadata", {
+        currentFilters: {},
+      });
+      const metadata = response.data;
+      if (!metadata?.success || !metadata?.data) {
+        throw new Error(metadata?.message || "invalidApiResponse");
+      }
+      const data: FilterData = {
+        categories: metadata.data.categories || [],
+        brands: [],
+        materials: [],
+        attributes: metadata.data.attributes || [],
+        priceRange: metadata.data.priceRange || {
+          min: 0,
+          max: 10000000,
+        },
+      };
+      filterDataCache = data;
+      return data;
+    })().finally(() => {
+      filterDataPromise = null;
+    });
+  }
+  return filterDataPromise;
+}
+
 const SidebarContent: React.FC<SidebarContentProps> = React.memo(
   ({
     filterData,
@@ -193,32 +232,18 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       setIsLoading(true);
       setError(null);
       try {
-        const response = await api.post("/api/filters/metadata", {
-          currentFilters: {},
-        });
-        const metadata = response.data;
-        if (!cancelled && metadata.success && metadata.data) {
-          setFilterData({
-            categories: metadata.data.categories || [],
-            brands: [],
-            materials: [],
-            attributes: metadata.data.attributes || [],
-            priceRange: metadata.data.priceRange || {
-              min: 0,
-              max: 10000000,
-            },
-          });
+        const data = await loadFilterMetadata();
+        if (!cancelled && data) {
+          setFilterData(data);
           if (!filters.priceRange) {
-            setLocalMinPrice(metadata.data.priceRange?.min ?? 0);
-            setLocalMaxPrice(metadata.data.priceRange?.max ?? 10000000);
+            setLocalMinPrice(data.priceRange?.min ?? 0);
+            setLocalMaxPrice(data.priceRange?.max ?? 10000000);
           }
-        } else if (!cancelled) {
-          throw new Error(metadata.message || t('invalidApiResponse'));
         }
       } catch (err: unknown) {
         if (!cancelled) {
           setError(
-            err instanceof Error
+            err instanceof Error && err.message !== "invalidApiResponse"
               ? err.message
               : t('failedLoadFilterMetadata')
           );

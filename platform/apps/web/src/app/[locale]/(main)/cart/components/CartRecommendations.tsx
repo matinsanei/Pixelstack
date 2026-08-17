@@ -6,14 +6,15 @@ import Icon from '@/shared/ui/AppIcon';
 import { formatMoney } from '@/lib/format-money';
 import { productHref } from '@/shared/utils/product-url';
 import api from '@/services/api';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface RecommendedProduct {
   id: string;
   globalId?: string;
   name: string;
   slug: string;
-  price: number;
-  originalPrice?: number;
+  price: number | string;
+  originalPrice?: number | string;
   currency?: string | null;
   image?: string;
   rating?: number;
@@ -24,6 +25,8 @@ interface RecommendedProduct {
 // This URL is kept for reference but should be accessed through the backend.
 
 const CartRecommendations: React.FC = () => {
+  const locale = useLocale();
+  const t = useTranslations('cart');
   const [products, setProducts] = useState<RecommendedProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -49,9 +52,11 @@ const CartRecommendations: React.FC = () => {
     fetchRecommendations();
   }, []);
 
-  const calculateDiscount = useCallback((original?: number, current?: number) => {
-    if (!original || !current || original <= current) return 0;
-    return Math.round(((original - current) / original) * 100);
+  const calculateDiscount = useCallback((original?: number | string, current?: number | string) => {
+    const orig = Number(original);
+    const curr = Number(current);
+    if (!orig || !curr || orig <= curr) return 0;
+    return Math.round(((orig - curr) / orig) * 100);
   }, []);
 
   const getImageUrl = useCallback((image?: string) => {
@@ -91,10 +96,10 @@ const CartRecommendations: React.FC = () => {
             </div>
             <div>
               <h2 className="text-xl md:text-2xl lg:text-3xl font-black text-gray-900 dark:text-[#E6E6E6]">
-                You May Also Like
+                {t('youMayAlsoLike')}
               </h2>
               <p className="text-xs md:text-sm text-gray-500 dark:text-[#9CA3AF] mt-0.5 md:mt-1">
-                Recommended for you
+                {t('recommendedForYou')}
               </p>
             </div>
           </div>
@@ -102,7 +107,7 @@ const CartRecommendations: React.FC = () => {
             href="/products"
             className="hidden sm:flex items-center gap-2 text-sm font-bold text-purple-600 dark:text-[#C084FC] hover:text-purple-700 dark:hover:text-[#D8B4FE] transition-colors flex-shrink-0"
           >
-            View All
+            {t('viewAll')}
             <Icon name="ArrowRight" size={16} />
           </Link>
         </div>
@@ -116,7 +121,7 @@ const CartRecommendations: React.FC = () => {
             return (
               <Link
                 key={product.id}
-                href={productHref(product) || `/product/${product.slug}`}
+                href={productHref(product, locale) || `/${locale}/product/${product.slug}`}
                 className="group flex flex-col h-full bg-white dark:bg-[#141419] rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden hover:border-purple-300 dark:hover:border-purple-500/40 hover:shadow-xl hover:shadow-purple-500/5 dark:hover:shadow-purple-500/20 transition-all duration-300"
               >
                 {/* Image Container — padding-bottom hack for bulletproof 1:1 */}
@@ -136,7 +141,7 @@ const CartRecommendations: React.FC = () => {
                   
                   {discount > 0 && (
                     <div className="absolute top-2 left-2 bg-gradient-to-r from-red-500 to-rose-500 text-white text-[11px] md:text-xs font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md shadow-lg z-10">
-                      {discount}% OFF
+                      {t('off', { discount })}
                     </div>
                   )}
                 </div>
@@ -151,11 +156,11 @@ const CartRecommendations: React.FC = () => {
                     <div className="flex flex-col">
                       {discount > 0 && (
                         <span className="text-xs text-gray-400 dark:text-[#6B7280] line-through">
-                          {formatMoney(product.originalPrice!, product.currency, 'fa-IR')}
+                          {formatMoney(Number(product.originalPrice), product.currency, locale)}
                         </span>
                       )}
                       <span className="text-base md:text-lg font-black text-gray-900 dark:text-[#E6E6E6]">
-                        {formatMoney(product.price, product.currency, 'fa-IR')}
+                        {formatMoney(Number(product.price), product.currency, locale)}
                       </span>
                     </div>
 
@@ -180,7 +185,7 @@ const CartRecommendations: React.FC = () => {
             href="/products"
             className="flex items-center justify-center gap-2 w-full py-3 bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-[#C084FC] rounded-xl font-bold hover:bg-purple-100 dark:hover:bg-purple-500/20 transition-colors text-sm border border-purple-200 dark:border-purple-500/20"
           >
-            View All Products
+            {t('viewAllProducts')}
             <Icon name="ArrowRight" size={16} />
           </Link>
         </div>

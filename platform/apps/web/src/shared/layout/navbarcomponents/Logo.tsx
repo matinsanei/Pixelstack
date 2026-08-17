@@ -32,6 +32,7 @@ const Logo: React.FC<LogoProps> = ({ showText = true, size = 36 }) => {
           width={size}
           height={size}
           sizes={`${size}px`}
+          unoptimized
           className="object-contain"
         />
       </div>

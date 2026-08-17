@@ -224,7 +224,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                 availability: initialProduct.isAvailable
                   ? "https://schema.org/InStock"
                   : "https://schema.org/OutOfStock",
-                url: `${process.env.NEXT_PUBLIC_BASE_URL || ""}${productHref(initialProduct) || `/product/${initialProduct.slug}`}`,
+                url: `${process.env.NEXT_PUBLIC_BASE_URL || ""}${productHref(initialProduct, locale) || `/${locale}/product/${initialProduct.slug}`}`,
               },
             }),
           }}

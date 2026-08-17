@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
+import { useLocale } from "next-intl";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -620,6 +621,7 @@ const ProductCardHeader = memo(function ProductCardHeader({
   mobile?: boolean;
 }) {
   const router = useRouter();
+  const locale = useLocale();
 
   return (
     <div
@@ -698,7 +700,7 @@ const ProductCardHeader = memo(function ProductCardHeader({
         )}
 
         <button
-          onClick={() => router.push(productHref(product) || `/product/${product.slug}`)}
+          onClick={() => router.push(productHref(product, locale) || `/${locale}/product/${product.slug}`)}
           className="w-full px-4 py-2 rounded-lg text-sm font-medium transition-all bg-[#8b3cff] dark:bg-[#b36af9] hover:bg-[#7a2ffc] dark:hover:bg-[#c484ff] text-white shadow-md shadow-[#8b3cff]/20 dark:shadow-[#b36af9]/20 hover:shadow-[#8b3cff]/30 dark:hover:shadow-[#b36af9]/30"
         >
           View Details

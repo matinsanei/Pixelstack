@@ -7,7 +7,7 @@ import Icon from "@/shared/ui/AppIcon";
 import api from "@/services/api";
 import { productHref } from "@/shared/utils/product-url";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 
 interface Suggestion {
   id: string | number;
@@ -90,6 +90,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
     const t = useTranslations("nav");
+    const locale = useLocale();
 
     const [searchValue, setSearchValue] = useState("");
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -165,12 +166,12 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       (sugg: Suggestion) => {
         closeOverlay();
         if (sugg.type === "product") {
-          router.push(productHref(sugg) || `/product/${sugg.slug}`);
+          router.push(productHref(sugg, locale) || `/${locale}/product/${sugg.slug}`);
         } else {
           router.push(`/products?category=${sugg.slug}`);
         }
       },
-      [router, closeOverlay]
+      [router, closeOverlay, locale]
     );
 
     const handleKeyDown = useCallback(

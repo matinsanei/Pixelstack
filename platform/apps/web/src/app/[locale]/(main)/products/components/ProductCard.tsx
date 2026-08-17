@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import SmartImage from "@/shared/ui/SmartImage";
 import { productHref } from "@/shared/utils/product-url";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 
 /**
  * Product entity definition used by the ProductCard component.
@@ -49,6 +49,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
 }) => {
   const router = useRouter();
   const t = useTranslations("product");
+  const locale = useLocale();
 
   /**
    * Development diagnostic log.
@@ -160,13 +161,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
    * Navigates to the product detail page (canonical id-based URL).
    */
   const handleCardClick = useCallback(() => {
-    const href = productHref(product);
+    const href = productHref(product, locale);
     if (href) {
       router.push(href);
     } else if (product.slug) {
-      router.push(`/product/${product.slug}`);
+      router.push(`/${locale}/product/${product.slug}`);
     }
-  }, [router, product]);
+  }, [router, product, locale]);
 
   /**
    * Formats price for the Persian locale.

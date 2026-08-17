@@ -7,7 +7,7 @@ import Button from "@/shared/ui/Button";
 import Container from "@/shared/ui/Container";
 import { productHref } from "@/shared/utils/product-url";
 import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 
@@ -65,8 +65,8 @@ interface FeaturedProductsProps {
  * Formats price values using the Persian locale while preserving
  * the original currency provided by the backend.
  */
-const formatPrice = (amount: number, currency: string): string => {
-  return new Intl.NumberFormat("fa-IR", {
+const formatPrice = (amount: number, currency: string, locale?: string): string => {
+  return new Intl.NumberFormat(locale || undefined, {
     style: "currency",
     currency: currency,
     minimumFractionDigits: 0,
@@ -85,6 +85,7 @@ const ProductCard: React.FC<{
   const { name, thumbnail, pricing } = product;
   const price = pricing?.priceRange?.start?.gross;
   const t = useTranslations("products");
+  const locale = useLocale();
 
   const media: StrapiMedia | null = thumbnail?.url
     ? { url: thumbnail.url, alternativeText: thumbnail.alt }
@@ -122,7 +123,7 @@ const ProductCard: React.FC<{
         <div className="flex items-center justify-between my-3">
           {price ? (
             <span className="text-lg font-bold text-gray-800">
-              {formatPrice(price.amount, price.currency)}
+              {formatPrice(price.amount, price.currency, locale)}
             </span>
           ) : (
             <span className="text-lg font-bold text-gray-500">
@@ -140,7 +141,7 @@ const ProductCard: React.FC<{
             onAddToCart(product.id);
           }}
         >
-          <span className="ml-2">{t("addToCart")}</span>
+          <span className="me-2">{t("addToCart")}</span>
           <FiShoppingCart />
         </Button>
       </div>
@@ -160,14 +161,16 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
 }) => {
   const ft = useTranslations("products");
   const router = useRouter();
+  const locale = useLocale();
+  const rtl = locale === 'fa' || locale === 'ar';
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const handleProductClick = useCallback(
     (product: Product) => {
-      const href = productHref(product);
-      router.push(href || `/product/${product.slug}`);
+      const href = productHref(product, locale);
+      router.push(href || `/${locale}/product/${product.slug}`);
     },
-    [router]
+    [router, locale]
   );
 
   const scroll = useCallback((direction: "next" | "prev") => {
@@ -198,7 +201,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
               className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
               aria-label={ft("prevSlide")}
             >
-              <FiChevronRight size={20} />
+              {rtl ? <FiChevronRight size={20} /> : <FiChevronLeft size={20} />}
             </button>
 
             <button
@@ -206,7 +209,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
               className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
               aria-label={ft("nextSlide")}
             >
-              <FiChevronLeft size={20} />
+              {rtl ? <FiChevronLeft size={20} /> : <FiChevronRight size={20} />}
             </button>
           </div>
         </div>

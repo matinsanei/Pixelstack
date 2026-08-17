@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import Link from "next/link";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
@@ -33,6 +33,7 @@ interface BreadcrumbItem {
 
 const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) => {
   const t = useTranslations('product');
+  const locale = useLocale();
   /**
    * Build breadcrumb structure based on product data.
    * This avoids relying on URL parsing and keeps navigation
@@ -56,7 +57,7 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) 
 
     items.push({
       label: product.name,
-      path: productHref(product) || `/product/${product.slug}`,
+      path: productHref(product, locale) || `/${locale}/product/${product.slug}`,
       current: true,
     });
 

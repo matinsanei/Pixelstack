@@ -1,6 +1,7 @@
 import React, { FC } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getLocale } from "next-intl/server";
 import { productHref } from "@/shared/utils/product-url";
 import { Clock } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl";
@@ -48,16 +49,17 @@ interface DailyDealProps {
 /*                         Deal Card (Optimized for Mobile)                    */
 /* -------------------------------------------------------------------------- */
 
-const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
+const DealCard: FC<{ deal: DealData }> = async ({ deal }) => {
   const p = deal.enrichedProduct;
   if (!p || !p.slug) return null;
 
+  const locale = await getLocale();
   const img = p.thumbnail?.url || null;
   const price = p.pricing?.priceRange?.start?.gross;
 
   return (
     <Link
-      href={productHref(p) || '#'}
+      href={productHref(p, locale) || '#'}
       className="
         block h-full rounded-2xl
         border border-gray-200 dark:border-gray-700
@@ -72,7 +74,7 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
       {/* Rank Badge */}
       <div
         className="
-          absolute top-2 right-2 z-10 text-[9px] sm:text-xs font-black
+          absolute top-2 start-2 z-10 text-[9px] sm:text-xs font-black
           text-rose-600 dark:text-rose-400
           bg-rose-50 dark:bg-rose-900/40
           px-1.5 py-0.5 rounded-md shadow
@@ -105,7 +107,7 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
           )}
         </div>
 
-        <div className="flex flex-col flex-1 text-right min-w-0">
+        <div className="flex flex-col flex-1 text-start min-w-0">
           <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-gray-100 line-clamp-2 leading-snug break-words">
             {p.name}
           </h4>
@@ -134,7 +136,7 @@ const DailyDeals: FC<DailyDealProps> = ({ title, end_date, deals = [] }) => {
     <section className="w-full py-4 sm:py-8 my-4 sm:my-6">
       <div className="max-w-[1800px] mx-auto px-3 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-4 sm:mb-8 border-r-4 border-rose-500 pr-2 sm:pr-3">
+        <div className="flex items-center justify-between mb-4 sm:mb-8 border-s-4 border-rose-500 ps-2 sm:ps-3">
           <h2 className="text-base sm:text-xl md:text-2xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100">
             {title}
           </h2>

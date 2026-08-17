@@ -211,6 +211,7 @@
     "shareProduct": "Share product",
     "youMayAlsoLike": "You May Also Like",
     "aiPick": "AI Pick",
+    "related": "Related",
     "frequentlyBoughtTogether": "Frequently Bought Together",
     "bundleAndSave": "Bundle & Save",
     "addAllToCart": "Add All to Cart",
@@ -360,7 +361,12 @@
     "cashPayment": "Cash Payment",
     "freeShipping": "Free Shipping",
     "popularProducts": "Popular Products",
-    "returnHome": "Return Home"
+    "returnHome": "Return Home",
+    "youMayAlsoLike": "You May Also Like",
+    "recommendedForYou": "Recommended for you",
+    "viewAll": "View All",
+    "viewAllProducts": "View All Products",
+    "off": "{discount}% OFF"
   },
   "categories": {
     "title": "Categories",
@@ -389,7 +395,8 @@
     "latestArticles": "Latest Articles",
     "latestArticlesDesc": "Follow our latest articles, guides, and industry updates here.",
     "noPostsAvailable": "No blog posts available yet.",
-    "checkBackSoon": "Check back soon for new content."
+    "checkBackSoon": "Check back soon for new content.",
+    "uncategorized": "Uncategorized"
   },
   "faq": {
     "title": "FAQ",
@@ -1153,7 +1160,7 @@
     "warehouseTitle": "Warehouse & Freight",
     "warehouseDesc": "Track your cargo or ask about a shipment",
     "warehousePhoneLabel": "Warehouse phone",
-    "warehousePhone": "0913-000-0000",
+    "warehousePhone": "03132285053",
     "salesTitle": "Sales Team",
     "salesDesc": "Inquire about stock and wholesale prices",
     "salesTelegram": "ghaemplast",
