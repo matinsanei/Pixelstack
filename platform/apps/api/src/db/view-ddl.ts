@@ -290,11 +290,29 @@ BEGIN
   END IF;
 END $$;
 
+-- Schema evolution: drop products_search_view if the seo_title column is
+-- absent (read-model predates SEO title support — needed for canonical slugs)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'seo_title'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view') THEN
     CREATE MATERIALIZED VIEW public.products_search_view AS
-     SELECT p.id, p.name, p.slug, p.rating, p.created_at, p.category_id,
+     SELECT p.id, p.name, p.slug, p.seo_title, p.rating, p.created_at, p.category_id,
         cat.name AS category_name, cat.slug AS category_slug,
         ch.slug AS channel_slug,
         pc.is_published,

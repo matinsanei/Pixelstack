@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import api from "@/services/api";
+import { productHref } from "@/shared/utils/product-url";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTranslations } from "next-intl";
 
@@ -13,6 +14,7 @@ interface Suggestion {
   type: "product" | "category";
   name: string;
   slug: string;
+  globalId?: string;
   image?: string;
   price?: number;
 }
@@ -163,7 +165,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       (sugg: Suggestion) => {
         closeOverlay();
         if (sugg.type === "product") {
-          router.push(`/product/${sugg.slug}`);
+          router.push(productHref(sugg) || `/product/${sugg.slug}`);
         } else {
           router.push(`/products?category=${sugg.slug}`);
         }

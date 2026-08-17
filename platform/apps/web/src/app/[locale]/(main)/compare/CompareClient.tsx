@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
+import { productHref } from "@/shared/utils/product-url";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -31,6 +32,7 @@ interface Product {
   id: string;
   name: string;
   slug: string;
+  globalId?: string;
   image?: string;
   price?: number;
   originalPrice?: number;
@@ -162,6 +164,7 @@ function transformToCompareProduct(data: any): Product {
 
   return {
     id: data.slug,
+    globalId: data.globalId,
     name: data.name,
     slug: data.slug,
     image: thumbnail,
@@ -695,7 +698,7 @@ const ProductCardHeader = memo(function ProductCardHeader({
         )}
 
         <button
-          onClick={() => router.push(`/product/${product.slug}`)}
+          onClick={() => router.push(productHref(product) || `/product/${product.slug}`)}
           className="w-full px-4 py-2 rounded-lg text-sm font-medium transition-all bg-[#8b3cff] dark:bg-[#b36af9] hover:bg-[#7a2ffc] dark:hover:bg-[#c484ff] text-white shadow-md shadow-[#8b3cff]/20 dark:shadow-[#b36af9]/20 hover:shadow-[#8b3cff]/30 dark:hover:shadow-[#b36af9]/30"
         >
           View Details

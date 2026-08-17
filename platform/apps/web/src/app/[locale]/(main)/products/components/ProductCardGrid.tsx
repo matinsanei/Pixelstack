@@ -9,6 +9,7 @@ import SmartImage from "@/shared/ui/SmartImage";
 import LottieBadge from "@/shared/ui/LottieBadge";
 import Icon from "@/shared/ui/AppIcon";
 import { formatMoney } from "@/lib/format-money";
+import { productHref } from "@/shared/utils/product-url";
 import type { Product } from "@/shared/types/filters";
 
 interface ProductCardGridProps {
@@ -94,7 +95,7 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
 
   return (
     <Link
-      href={`/product/${product.slug || ""}`}
+      href={productHref(product) || `/product/${product.slug || ""}`}
       className="group relative flex flex-col h-full w-full bg-white rounded-2xl overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_20px_60px_-12px_rgba(0,0,0,0.12)] dark:bg-[#16161a] dark:hover:shadow-[0_20px_60px_-12px_rgba(0,0,0,0.5)] border border-gray-100 dark:border-white/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2"
       aria-label={`View details for ${product.name || "Unnamed Product"}`}
     >

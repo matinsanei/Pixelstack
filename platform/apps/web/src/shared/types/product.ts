@@ -94,11 +94,14 @@ export interface ProductAttribute {
  * search results, and product listings.
  */
 export interface Product extends BaseProduct {
+  /** Stable Saleor GraphQL Global ID (base64 "Product:<id>") — routing anchor for product URLs */
+  globalId?: string;
   rating?: number | null;
   stock?: number;
   isAvailable: boolean;
   cursor?: string;
   description?: string;
+  seoTitle?: string;
   seoDescription?: string;
   reviewCount?: number;
   externalReference?: string;

@@ -7,6 +7,7 @@ export interface ProductCardProduct {
   id: string;
   name: string;
   slug?: string;
+  globalId?: string;
   image?: string;
   price?: number;
   originalPrice?: number;
@@ -23,6 +24,7 @@ export interface ProductCardProduct {
 export function convertToProductCardProduct(product: Product): ProductCardProduct {
   return {
     id: product.id,
+    globalId: product.globalId,
     name: product.name,
     slug: product.slug,
     image:

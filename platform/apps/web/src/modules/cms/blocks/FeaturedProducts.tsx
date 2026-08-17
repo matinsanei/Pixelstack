@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Button from "@/shared/ui/Button";
 import Container from "@/shared/ui/Container";
+import { productHref } from "@/shared/utils/product-url";
 import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
 import { useTranslations } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
@@ -41,6 +42,7 @@ interface Product {
   id: string;
   slug: string;
   name: string;
+  seoTitle?: string | null;
   thumbnail?: {
     url: string;
     alt?: string;
@@ -77,7 +79,7 @@ const formatPrice = (amount: number, currency: string): string => {
 
 const ProductCard: React.FC<{
   product: Product;
-  onProductClick: (slug: string) => void;
+  onProductClick: (product: Product) => void;
   onAddToCart: (productId: string) => void;
 }> = ({ product, onProductClick, onAddToCart }) => {
   const { name, thumbnail, pricing } = product;
@@ -94,7 +96,7 @@ const ProductCard: React.FC<{
 
   return (
     <div
-      onClick={() => onProductClick(product.slug)}
+      onClick={() => onProductClick(product)}
       className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1"
     >
       <div
@@ -161,8 +163,9 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const handleProductClick = useCallback(
-    (productSlug: string) => {
-      router.push(`/product/${productSlug}`);
+    (product: Product) => {
+      const href = productHref(product);
+      router.push(href || `/product/${product.slug}`);
     },
     [router]
   );

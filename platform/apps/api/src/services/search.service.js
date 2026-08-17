@@ -2,6 +2,7 @@
 import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
+import { toGlobalId } from '../utils/saleor-id.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -23,6 +24,7 @@ export const fetchSearchSuggestions = async (query) => {
         id,
         name,
         slug,
+        seo_title,
         min_price AS price,
         currency,
         thumbnail_url AS image,
@@ -59,8 +61,10 @@ export const fetchSearchSuggestions = async (query) => {
     const allResults = [
       ...productResults.rows.map(row => ({
         id: row.id,
+        globalId: toGlobalId('Product', row.id),
         name: row.name,
         slug: row.slug,
+        seoTitle: row.seo_title || null,
         price: parseFloat(row.price) || 0,
         currency: row.currency || null,
         image: row.image ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.image}` : null,

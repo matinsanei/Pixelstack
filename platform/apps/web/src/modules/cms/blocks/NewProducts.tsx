@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { productHref } from '@/shared/utils/product-url';
 import { ShoppingCart, Eye } from '@phosphor-icons/react';
 import { useTranslations } from 'next-intl';
 import { formatMoney } from '@/lib/format-money';
@@ -33,6 +34,7 @@ interface ProductData {
   id: string | number;
   name: string;
   slug: string;
+  seoTitle?: string | null;
   thumbnail?: ProductThumbnail;
   pricing?: Pricing;
 }
@@ -75,7 +77,7 @@ const ProductCard: React.FC<{
   });
 
   return (
-    <Link href={`/products/${slug}`} className="h-full block group">
+    <Link href={productHref(product) || '#'} className="h-full block group">
       <article className="h-full bg-white rounded-2xl border border-gray-100 overflow-hidden relative transition-all duration-300 ease-out hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100 hover:-translate-y-1">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}

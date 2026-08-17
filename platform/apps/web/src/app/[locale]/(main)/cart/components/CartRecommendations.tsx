@@ -4,10 +4,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
 import { formatMoney } from '@/lib/format-money';
+import { productHref } from '@/shared/utils/product-url';
 import api from '@/services/api';
 
 interface RecommendedProduct {
   id: string;
+  globalId?: string;
   name: string;
   slug: string;
   price: number;
@@ -114,7 +116,7 @@ const CartRecommendations: React.FC = () => {
             return (
               <Link
                 key={product.id}
-                href={`/product/${product.slug}`}
+                href={productHref(product) || `/product/${product.slug}`}
                 className="group flex flex-col h-full bg-white dark:bg-[#141419] rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden hover:border-purple-300 dark:hover:border-purple-500/40 hover:shadow-xl hover:shadow-purple-500/5 dark:hover:shadow-purple-500/20 transition-all duration-300"
               >
                 {/* Image Container — padding-bottom hack for bulletproof 1:1 */}

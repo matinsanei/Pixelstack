@@ -163,6 +163,9 @@ export interface Product {
   /** Unique product identifier */
   id: string;
 
+  /** Stable Saleor GraphQL Global ID (base64 "Product:<id>") — routing anchor for product URLs */
+  globalId?: string;
+
   /** Product name */
   name: string;
 

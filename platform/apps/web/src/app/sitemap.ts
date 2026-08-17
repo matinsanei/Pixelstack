@@ -9,6 +9,7 @@
 
 import { MetadataRoute } from 'next';
 import { WEBSITE_URL, INTERNAL_API_URL, PUBLIC_API_URL } from '@/config/domains';
+import { buildProductSlug } from '@/shared/utils/product-url';
 
 const API_BASE_URL = process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL;
 const BASE_URL = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
@@ -56,7 +57,7 @@ async function getAllProducts() {
     }
     
     const data = await response.json();
-    return data?.data?.products?.edges || [];
+    return data?.data?.products || [];
   } catch (error) {
     console.error('Error fetching products for sitemap:', error);
     return [];
@@ -88,10 +89,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...forEachLocale('/support', 0.5, 'monthly'),
   ];
   
-  // Product pages — both locales
-  const productPages: MetadataRoute.Sitemap = products.flatMap((edge: { 
-    node: { slug: string; updatedAt?: string } 
-  }) => forEachLocale(`/product/${edge.node.slug}`, 0.8, 'weekly', new Date(edge.node.updatedAt || Date.now())));
+  // Product pages — both locales. Canonical id-based URLs; the slug segment is
+  // cosmetic and derived from seoTitle → name (same rule as the SEO guard).
+  const productPages: MetadataRoute.Sitemap = products.flatMap((p: {
+    globalId?: string;
+    id?: string | number;
+    name: string;
+    seoTitle?: string | null;
+    updatedAt?: string;
+  }) =>
+    forEachLocale(
+      `/product/${encodeURIComponent(p.globalId || String(p.id))}/${buildProductSlug(p)}`,
+      0.8,
+      'weekly',
+      new Date(p.updatedAt || Date.now())
+    )
+  );
 
   // Blog pages — both locales
   const blogPages: MetadataRoute.Sitemap = (blogPosts as Array<{ slug: string; updatedAt?: string }>).flatMap((post) =>

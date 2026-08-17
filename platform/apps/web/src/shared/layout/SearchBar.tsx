@@ -8,12 +8,14 @@ import { useClickOutside } from "@/shared/hooks/useClickOutside";
 import { formatNumber } from "@/lib/format-money";
 import api from "@/services/api";
 import Icon from "@/shared/ui/AppIcon";
+import { productHref } from "@/shared/utils/product-url";
 
 interface Suggestion {
   id: string | number;
   type: "product" | "category";
   name: string;
   slug: string;
+  globalId?: string;
   image?: string;
   price?: number;
 }
@@ -214,7 +216,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                     {productResults.map((product) => (
                       <li key={product.id}>
                         <Link
-                          href={`/product/${product.slug}`}
+                          href={productHref(product) || `/product/${product.slug}`}
                           onClick={() => setIsOpen(false)}
                           className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
                         >

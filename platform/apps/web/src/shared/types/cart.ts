@@ -60,6 +60,7 @@ export interface CartLine {
 
   product?: {
     id: string;
+    globalId?: string;
     name: string;
     slug: string;
     variantName?: string | null;

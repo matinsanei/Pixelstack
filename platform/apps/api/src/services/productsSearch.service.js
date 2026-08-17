@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
 import parseCategoryPath from '../utils/category-path.js';
+import { toGlobalId } from '../utils/saleor-id.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -111,7 +112,7 @@ export async function searchProducts(params) {
 
   const query = sql`
     SELECT
-      id, name, slug, rating,
+      id, name, slug, seo_title, rating,
       total_stock, is_available,
       min_price, max_price, currency,
       thumbnail_url, thumbnail_alt,
@@ -133,8 +134,10 @@ export async function searchProducts(params) {
 
     return {
       id: row.id,
+      globalId: toGlobalId('Product', row.id),
       name: row.name,
       slug: row.slug,
+      seoTitle: row.seo_title || null,
       rating: row.rating,
       price: row.min_price,
       originalPrice: row.max_price,
@@ -146,6 +149,7 @@ export async function searchProducts(params) {
       },
       stock: row.total_stock,
       isAvailable: row.is_available,
+      updatedAt: row.created_at,
       category: parseCategoryPath(row),
       cursor: `${new Date(row.created_at).toISOString()}_${row.id}`,
     };

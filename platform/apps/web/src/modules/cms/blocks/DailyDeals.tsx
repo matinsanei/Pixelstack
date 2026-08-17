@@ -1,6 +1,7 @@
 import React, { FC } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { productHref } from "@/shared/utils/product-url";
 import { Clock } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl";
 
@@ -17,6 +18,7 @@ interface EnrichedProduct {
   id: string | number;
   name: string;
   slug: string;
+  seoTitle?: string | null;
   thumbnail?: ProductThumbnail;
   pricing?: {
     priceRange?: {
@@ -55,7 +57,7 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
 
   return (
     <Link
-      href={`/product/${p.slug}`}
+      href={productHref(p) || '#'}
       className="
         block h-full rounded-2xl
         border border-gray-200 dark:border-gray-700

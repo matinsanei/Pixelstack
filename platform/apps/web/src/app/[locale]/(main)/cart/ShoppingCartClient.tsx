@@ -6,6 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
 import { formatMoney } from '@/lib/format-money';
+import { productHref } from '@/shared/utils/product-url';
 import { useCart } from '@/core/providers/CartContext';
 import { useAuth } from '@/core/providers/AuthContext';
 import { useTranslations } from 'next-intl';
@@ -316,8 +317,8 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
     `}>
       <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 md:gap-5">
         <div className="flex items-start gap-3 sm:gap-4 md:gap-5">
-          <Link
-            href={product?.slug ? `/product/${product.slug}` : '#'}
+<Link
+                href={product?.slug ? productHref(product) || `/product/${product.slug}` : '#'}
             className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 flex-shrink-0 
               bg-gray-100 dark:bg-[#0c0c0e] rounded-xl overflow-hidden group/image"
           >
@@ -333,7 +334,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
           <div className="flex-1 min-w-0 pt-0.5">
             <div className="flex items-start justify-between gap-2">
               <Link
-                href={product?.slug ? `/product/${product.slug}` : '#'}
+href={product?.slug ? productHref(product) || `/product/${product.slug}` : '#'}
                 className="font-semibold text-gray-900 dark:text-[#E6E6E6] 
                   hover:text-purple-600 dark:hover:text-[#C084FC] 
                   transition-colors line-clamp-2 text-sm sm:text-base md:text-lg

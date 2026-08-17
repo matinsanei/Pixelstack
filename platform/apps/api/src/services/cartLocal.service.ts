@@ -4,7 +4,7 @@ import { carts, type CartItem as SchemaCartItem } from "../db/schema.js";
 import { eq, sql } from "drizzle-orm";
 import { logger } from "../utils/logger.js";
 import { saleorDb } from "../config/saleor-db.js";
-import { fromGlobalId } from "../utils/saleor-id.js";
+import { fromGlobalId, toGlobalId } from "../utils/saleor-id.js";
 import type { EnrichedCartItem, CartOwner } from "../types/cart.types.js";
 import { getEnrichedProducts } from './saleor-wrapper.service.js';
 import { RequestContextStore } from "../core/request-context.js";
@@ -288,6 +288,7 @@ export async function enrichCartItems(
       product: product
         ? {
             id: String((product as any).product_id),
+            globalId: toGlobalId('Product', Number((product as any).product_id)),
             name: (product as any).product_name,
             slug: (product as any).product_slug,
             variantName: (product as any).variant_name || null,

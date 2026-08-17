@@ -42,7 +42,7 @@ export interface ProductInfoForDisplay {
   } | null;
 }
 
-export function useProductData(product: Product | null, productSlug: string) {
+export function useProductData(product: Product | null, productId: string) {
   const t = useTranslations("product");
   const variants = useMemo(() => product?.variants || [], [product?.variants]);
 
@@ -55,7 +55,7 @@ export function useProductData(product: Product | null, productSlug: string) {
     } else {
       setSelectedVariant(null);
     }
-  }, [variants, productSlug]);
+  }, [variants, productId]);
 
   // ==========================================================================
   // GENERIC attribute derivation — no dependency on attribute name/type/count.

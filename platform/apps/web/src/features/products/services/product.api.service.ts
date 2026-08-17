@@ -254,6 +254,18 @@ export async function fetchProductBySlug(
   }
 }
 
+/**
+ * Fetch a product by its immutable Saleor Global ID (base64 "Product:<id>").
+ * The backend resolves the product from the ID only — the slug segment of the
+ * URL is cosmetic and validated separately by the SEO guard.
+ */
+export async function fetchProductByGlobalId(
+  globalId: string,
+  channelSlug: string = 'default-channel'
+): Promise<Product | null> {
+  return fetchProductBySlug(globalId, channelSlug);
+}
+
 // ============================================================================
 // INTERNAL API FETCH
 // ============================================================================
@@ -300,13 +312,15 @@ async function fetchProductFromAPI(
       // ⚡ ساخت Product با همان فیلدهایی که ProductDetailClient انتظار دارد
       const product: Product = {
         id: data.id,
+        globalId: data.globalId,
         name: data.name,
         slug: data.slug,
+        seoTitle: data.seoTitle,
+        seoDescription: data.seoDescription,
         price: data.price ?? 0,
         currency: data.currency ?? null,
         image: data.media?.[0]?.url,
         description: data.description,
-        seoDescription: data.seoDescription,
         rating: data.rating,
         reviewCount: data.reviewCount,
         externalReference: data.sku,

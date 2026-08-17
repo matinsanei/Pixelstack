@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import SmartImage from "@/shared/ui/SmartImage";
+import { productHref } from "@/shared/utils/product-url";
 import { useTranslations } from "next-intl";
 
 /**
@@ -15,6 +16,7 @@ interface Product {
   id: string;
   name: string;
   slug?: string;
+  globalId?: string;
   image?: string;
   price?: number;
   originalPrice?: number;
@@ -155,13 +157,16 @@ const ProductCard: React.FC<ProductCardProps> = ({
   );
 
   /**
-   * Navigates to the product detail page using the product slug.
+   * Navigates to the product detail page (canonical id-based URL).
    */
   const handleCardClick = useCallback(() => {
-    if (product.slug) {
+    const href = productHref(product);
+    if (href) {
+      router.push(href);
+    } else if (product.slug) {
       router.push(`/product/${product.slug}`);
     }
-  }, [router, product.slug]);
+  }, [router, product]);
 
   /**
    * Formats price for the Persian locale.

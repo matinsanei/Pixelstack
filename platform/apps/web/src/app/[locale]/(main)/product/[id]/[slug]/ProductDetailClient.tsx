@@ -1,4 +1,4 @@
-// src/app/(main)/product/[productSlug]/ProductDetailClient.tsx
+// src/app/(main)/product/[id]/[slug]/ProductDetailClient.tsx
 "use client";
 
 import React, {
@@ -12,6 +12,7 @@ import { useParams } from "next/navigation";
 import Head from "next/head";
 import { useTranslations, useLocale } from "next-intl";
 import { Product } from "@/shared/types/product";
+import { productHref } from "@/shared/utils/product-url";
 import { formatMoney } from "@/lib/format-money";
 import { useCart } from "@/core/providers/CartContext";
 import Toast from "./components/Toast";
@@ -65,8 +66,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   additionalBlocks,
 }) => {
   const params = useParams();
-  const productSlug =
-    typeof params.productSlug === "string" ? params.productSlug : "";
+  const productId = typeof params.id === "string" ? params.id : "";
   const t = useTranslations("product");
   const locale = useLocale();
   const { addToCart } = useCart();
@@ -84,7 +84,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
     breadcrumbProduct,
     discountPercent,
     stockStatus,
-  } = useProductData(initialProduct, productSlug);
+  } = useProductData(initialProduct, productId);
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxImageIndex, setLightboxImageIndex] = useState(0);
@@ -187,7 +187,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
-  if (!initialProduct || !productSlug) return <ProductNotFound />;
+  if (!initialProduct || !productId) return <ProductNotFound />;
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#0c0c0e] transition-colors duration-300 pt-16 md:pt-10">
@@ -224,7 +224,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                 availability: initialProduct.isAvailable
                   ? "https://schema.org/InStock"
                   : "https://schema.org/OutOfStock",
-                url: `${process.env.NEXT_PUBLIC_BASE_URL || ""}/product/${initialProduct.slug}`,
+                url: `${process.env.NEXT_PUBLIC_BASE_URL || ""}${productHref(initialProduct) || `/product/${initialProduct.slug}`}`,
               },
             }),
           }}

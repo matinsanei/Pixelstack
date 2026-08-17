@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from "next-intl";
 import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
 import { formatMoney } from "@/lib/format-money";
+import { productHref } from "@/shared/utils/product-url";
 import type { Product } from "@/shared/types/filters";
 
 interface ProductCardListProps {
@@ -89,7 +90,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
 
   return (
     <Link
-      href={`/product/${product.slug || ""}`}
+      href={productHref(product) || `/product/${product.slug || ""}`}
       className="group flex w-full bg-white rounded-xl border border-gray-100 dark:border-white/[0.04] overflow-hidden cursor-pointer transition-colors duration-200 hover:border-gray-200 dark:hover:border-white/10 dark:bg-[#16161a]"
       aria-label={`View details of ${product.name}`}
     >

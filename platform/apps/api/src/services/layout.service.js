@@ -249,6 +249,7 @@ async function fetchProductsFromSaleor(
           id
           name
           slug
+          seoTitle
           thumbnail { url, alt }
           pricing {
             priceRange {

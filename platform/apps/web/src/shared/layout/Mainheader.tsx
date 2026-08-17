@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useCart } from "@/core/providers/CartContext";
 import { formatMoney } from "@/lib/format-money";
+import { productHref } from "@/shared/utils/product-url";
 import Icon from "@/shared/ui/AppIcon";
 import Logo from "./navbarcomponents/Logo";
 import NavBar from "./navbarcomponents/navbar";
@@ -29,6 +30,7 @@ interface Suggestion {
   type: "product" | "category";
   name: string;
   slug: string;
+  globalId?: string;
   image?: string;
   price?: number;
   currency?: string | null;
@@ -130,8 +132,9 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
     (sugg: Suggestion) => {
       setSearchOpen(false);
       setSearchValue("");
-      if (sugg.type === "product") router.push(`/product/${sugg.slug}`);
-      else router.push(`/products?category=${sugg.slug}`);
+      if (sugg.type === "product") {
+        router.push(productHref(sugg) || `/product/${sugg.slug}`);
+      } else router.push(`/products?category=${sugg.slug}`);
     },
     [router],
   );

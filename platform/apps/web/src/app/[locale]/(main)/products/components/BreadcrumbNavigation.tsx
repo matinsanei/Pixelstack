@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import { useTranslations } from 'next-intl';
 import Link from "next/link";
 import Icon from "@/shared/ui/AppIcon";
+import { productHref } from "@/shared/utils/product-url";
 
 /**
  * =========================================================
@@ -17,6 +18,7 @@ interface BreadcrumbNavigationProps {
   product: {
     name: string;
     slug: string;
+    globalId?: string;
     category?: string;
     categorySlug?: string;
   };
@@ -54,7 +56,7 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) 
 
     items.push({
       label: product.name,
-      path: `/product/${product.slug}`,
+      path: productHref(product) || `/product/${product.slug}`,
       current: true,
     });
 

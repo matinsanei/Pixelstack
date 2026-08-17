@@ -7,8 +7,23 @@ import { RequestContextStore } from '../core/request-context.js';
 import parseCategoryPath from '../utils/category-path.js';
 import { computeLinePricing } from './tax.util.js';
 
+import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
+
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
+
+// Detect whether a lookup value is a Saleor product Global ID (base64 of
+// "Product:<int>"). Used to distinguish slug lookups from stable-ID lookups.
+const parseGlobalId = (value) => {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  try {
+    const decoded = Buffer.from(value, 'base64').toString('utf8');
+    if (!decoded.startsWith('Product:')) return null;
+    return fromGlobalId(value);
+  } catch {
+    return null;
+  }
+};
 
 // ساخت URL کامل برای فایل‌های attribute (Saleor فقط مسیر نسبی ذخیره می‌کند،
 // ولی گاهی URL مطلق هم در دیتابیس می‌نشیند — آن‌ها را دست‌نخورده پاس بده)
@@ -121,6 +136,7 @@ const transformFromView = (row) => {
 
   return {
     id: row.id,
+    globalId: toGlobalId('Product', row.id),
     name: row.name,
     slug: row.slug,
     description: row.description || '',
@@ -151,25 +167,31 @@ const transformFromView = (row) => {
 /**
  * دریافت جزئیات محصول از Materialized View
  */
-export const fetchProductDetails = async (slug) => {
+export const fetchProductDetails = async (lookup, channel) => {
   const { channelSlug } = RequestContextStore.get();
   // Cache key is channel-scoped — different channels may expose different products.
-  const cacheKey = `product_details_v2_${channelSlug}_${slug}`;
+  const cacheKey = `product_details_v2_${channelSlug}_${lookup}`;
   const cached = await cacheService.get(cacheKey);
 
   if (cached) {
-    logger.info(`[CACHE HIT] Serving product details for: ${slug} (channel: ${channelSlug})`);
+    logger.info(`[CACHE HIT] Serving product details for: ${lookup} (channel: ${channelSlug})`);
     return cached;
   }
 
   try {
+    // The lookup may be either a Saleor slug (legacy/SEO) or the stable Saleor
+    // GraphQL Global ID (Product:xxx → base64). The Global ID is the canonical
+    // routing key; the slug is never used to resolve the product.
+    const productId = parseGlobalId(lookup);
+
     const result = await saleorDb.execute(sql`
       SELECT * FROM product_details_view
-      WHERE slug = ${slug} AND channel_slug = ${channelSlug}
+      WHERE ${productId !== null ? sql`id = ${productId}` : sql`slug = ${lookup}`}
+        AND channel_slug = ${channelSlug}
     `);
 
     if (!result.rows.length) {
-      logger.warn(`[FETCH] Product not found in View: ${slug} (channel: ${channelSlug})`);
+      logger.warn(`[FETCH] Product not found in View: ${lookup} (channel: ${channelSlug})`);
       return null;
     }
 
@@ -177,7 +199,7 @@ export const fetchProductDetails = async (slug) => {
     await cacheService.set(cacheKey, product, 300);
     return product;
   } catch (error) {
-    logger.error(`[ERROR] fetchProductDetails for ${slug}:`, error);
+    logger.error(`[ERROR] fetchProductDetails for ${lookup}:`, error);
     throw error;
   }
 };

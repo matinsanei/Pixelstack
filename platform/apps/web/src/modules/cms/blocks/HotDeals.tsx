@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { productHref } from "@/shared/utils/product-url";
 
 /**
  * ------------------------------------------------------------
@@ -32,6 +33,7 @@ interface EnrichedProduct {
   id: string | number;
   name: string;
   slug: string;
+  seoTitle?: string | null;
   thumbnail?: ProductThumbnail;
   subtitle?: string;
 }
@@ -92,7 +94,7 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
 
   return (
     <Link
-      href={`/product/${product.slug}`}
+      href={productHref(product) || '#'}
       className="block h-full transition-transform duration-300 hover:-translate-y-2"
     >
       <div
