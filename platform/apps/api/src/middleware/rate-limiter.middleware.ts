@@ -154,6 +154,72 @@ const CREDENTIAL_ROUTES = [
   '/phone/register',
 ];
 
+// Routes that SEND an OTP / magic-link / verification email — must be limited
+// by BOTH identifier and IP so rotating numbers/emails alone cannot bypass.
+const SEND_CODE_ROUTES = [
+  '/initiate',
+  '/phone/send-code',
+  '/phone/magic-code/request',
+  '/magic-link/request',
+];
+
+// Routes that CONSUME an OTP / magic-link (code verification attempts).
+const VERIFY_CODE_ROUTES = [
+  '/phone/magic-code/verify',
+  '/magic-link/verify',
+];
+
+function isPathMatching(req: Request, routes: string[]): boolean {
+  return routes.some((route) => req.path === route || req.path.endsWith(route));
+}
+
+function ipOf(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const real = req.headers['x-real-ip'];
+  const first = Array.isArray(fwd) ? fwd[0] : fwd;
+  const realIp = Array.isArray(real) ? real[0] : real;
+  return req.ip || first || realIp || req.socket?.remoteAddress || 'unknown';
+}
+
+// Per-identifier (phone/email) code-send limiter — 3 codes/hour per target.
+// Stops a single number/email from being spammed regardless of who asks.
+export const otpCodeSendLimiter = new RateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  message: 'Too many code requests for this number/email. Please try again in one hour.',
+  skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
+  keyGenerator: (req) => {
+    const id = req.body?.identifier || req.body?.phone || req.body?.email;
+    if (!id) return `ratelimit:otp:send:anon:${ipOf(req)}`;
+    return `ratelimit:otp:send:id:${String(id).toLowerCase()}`;
+  },
+});
+
+// Per-IP code-send limiter — 5 codes/hour per IP. This is the layer that makes
+// rotating the phone number futile: every request still consumes the same IP
+// bucket, so an attacker cannot harvest codes for many numbers from one IP.
+export const otpCodeSendIpLimiter = new RateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many code requests from this IP. Please try again in one hour.',
+  skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
+});
+
+// Verification-attempt limiter — 5 attempts/15min keyed by IP + identifier +
+// deviceId combined. Changing any single dimension (number, device) leaves the
+// others intact, so a brute-force must exhaust IP, target AND device buckets.
+export const otpVerifyLimiter = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Too many verification attempts. Please try again after 15 minutes.',
+  skip: (req) => !isPathMatching(req, VERIFY_CODE_ROUTES),
+  keyGenerator: (req) => {
+    const id = String(req.body?.phone || req.body?.email || req.body?.identifier || '').toLowerCase();
+    const device = req.body?.deviceId || req.headers['x-device-id'] || '';
+    return `ratelimit:otp:verify:${ipOf(req)}:${id}:${device}`;
+  },
+});
+
 // Authentication rate limiter (5 attempts/15min) — credential-based routes only
 export const authRateLimit = new RateLimiter({
   windowMs: 15 * 60 * 1000,

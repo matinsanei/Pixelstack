@@ -39,9 +39,17 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       throw error;
     }
 
-    const user = await userService.findUserByEmailOrPhone(
-      email ? { email } : { phone }
-    );
+    // The code is now proven correct. Only at this point may a phone that is
+    // not registered yet get an (inactive) account — never on code request.
+    let user;
+    try {
+      user = await userService.findUserByEmailOrPhone(
+        email ? { email } : { phone }
+      );
+    } catch (error) {
+      if (email) throw error; // emails must pre-exist (initiate rejects them)
+      user = await userService.findOrCreateInactiveUserByPhone(phone);
+    }
 
     if (user.status === "inactive") {
       await userService.activateUserAccount(user.id);

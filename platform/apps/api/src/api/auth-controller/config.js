@@ -31,11 +31,15 @@ export const injectedServices = {
   codes: codeManager,
 };
 
+// Only emit a Domain attribute when DOMAIN_NAME is set. An empty value would
+// produce an invalid `Domain=.` cookie that browsers silently drop.
+const cookieDomain = process.env.DOMAIN_NAME ? `.${process.env.DOMAIN_NAME}` : undefined;
+
 export const cookieOptions = {
   httpOnly: true,
   secure: config.IS_PRODUCTION,
   sameSite: "lax",
-  domain: `.${process.env.DOMAIN_NAME || ''}`,
+  ...(cookieDomain ? { domain: cookieDomain } : {}),
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };

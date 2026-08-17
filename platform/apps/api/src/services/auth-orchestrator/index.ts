@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/index.ts
-export { registerWithEmailPassword, registerWithPhone } from './user-registration.service.js';
+export { registerWithEmailPassword, registerWithPhone, findOrCreateInactiveUserByPhone } from './user-registration.service.js';
 export { loginWithEmailPassword, loginWithPhonePassword } from './user-login.service.js';
 export { findOrCreateUserByGoogle } from './google-oauth.service.js';
 export { createSession, findUserByValidSession } from './session-management.service.js';

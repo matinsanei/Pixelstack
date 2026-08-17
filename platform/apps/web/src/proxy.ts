@@ -92,11 +92,16 @@ function generateRequestId(): string {
 // Harden the NEXT_LOCALE cookie (audit [999961]/[95]) without disturbing the
 // existing attributes next-intl emits (Path, SameSite). HttpOnly is always safe
 // — routing reads it server-side. Secure only when the edge request is HTTPS.
+// Max-Age is added so the cookie is not a session cookie (browser-closing
+// would otherwise never persist it and it shows no expiry in devtools).
 function hardenLocaleCookie(cookie: string, isHttps: boolean): string {
   const lower = cookie.toLowerCase();
   const extras: string[] = [];
   if (!lower.includes('httponly')) extras.push('HttpOnly');
   if (isHttps && !lower.includes('secure')) extras.push('Secure');
+  if (!lower.includes('max-age') && !lower.includes('expires')) {
+    extras.push('Max-Age=31536000'); // 1 year
+  }
   return extras.length ? `${cookie}; ${extras.join('; ')}` : cookie;
 }
 

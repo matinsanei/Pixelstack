@@ -104,7 +104,7 @@ router.post('/', async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      domain: `.${process.env.DOMAIN_NAME || ''}`,
+      ...(process.env.DOMAIN_NAME ? { domain: `.${process.env.DOMAIN_NAME}` } : {}),
       path: '/',
     };
 

@@ -18,6 +18,9 @@ import {
   blockMiddleware,
   searchRateLimit,
   browsingRateLimit,
+  otpCodeSendLimiter,
+  otpCodeSendIpLimiter,
+  otpVerifyLimiter,
 } from "./middleware/rate-limiter.middleware.js";
 import { performanceMiddleware } from "./services/performance-monitor.service.js";
 import { requestContextMiddleware } from "./middleware/request-context.middleware.js";
@@ -204,8 +207,17 @@ export const createApp = (): Express => {
   apiRouter.use(generalRateLimit.middleware());
 
   // Auth (tighter limit on credential endpoints, separate limit on refresh)
+  // OTP send + verify are layered: per-IP AND per-identifier AND per-device, so
+  // rotating phone numbers/emails cannot bypass the code-send/verification caps.
   apiRouter.use("/auth/refresh", refreshRateLimit.middleware());
-  apiRouter.use("/auth", authRateLimit.middleware(), authRoutes);
+  apiRouter.use(
+    "/auth",
+    otpCodeSendIpLimiter.middleware(),
+    otpCodeSendLimiter.middleware(),
+    otpVerifyLimiter.middleware(),
+    authRateLimit.middleware(),
+    authRoutes,
+  );
   apiRouter.use("/auth/confirm", authRateLimit.middleware(), authConfirmRoutes);
   apiRouter.use("/auth/setup", authRateLimit.middleware(), authSetupRoutes);
   apiRouter.use("/sessions", sessionRoutes);

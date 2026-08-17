@@ -67,6 +67,64 @@ export async function registerWithEmailPassword(
   }
 }
 
+/**
+ * Lazily create an inactive user row for a phone that passed OTP verification.
+ * Used by the passwordless login flow: the account must only exist once the
+ * code is proven correct, not when the phone is merely submitted. Race-safe:
+ * two concurrent verifies can both miss the SELECT, but the unique index on
+ * phone lets only one INSERT win; on 23505 we adopt the concurrent row.
+ */
+export async function findOrCreateInactiveUserByPhone(
+  phone: string,
+): Promise<User> {
+  const [existing] = await db
+    .select()
+    .from(users)
+    .where(eq(users.phone, phone))
+    .limit(1);
+
+  if (existing) {
+    logger.info(`[Auth] Reusing existing user for verified phone: ${existing.id}`);
+    return toLegacyUser(existing);
+  }
+
+  try {
+    const inserted = await db
+      .insert(users)
+      .values({
+        phone,
+        isActive: false,
+        isVerified: false,
+        role: 'customer',
+        metadata: {},
+      })
+      .returning();
+
+    const newUser = inserted[0];
+    if (!newUser) {
+      const error = new Error('[Auth] Failed to create user for verified phone.');
+      (error as any).statusCode = 500;
+      throw error;
+    }
+
+    logger.info(`[Auth] User created after OTP verification: ${newUser.id}`);
+    return toLegacyUser(newUser);
+  } catch (error: any) {
+    const isUniqueViolation = error?.code === '23505' || error?.cause?.code === '23505';
+    if (!isUniqueViolation) throw error;
+
+    logger.info(`[Auth] Phone created concurrently, reusing row: ${phone}`);
+    const [concurrent] = await db
+      .select()
+      .from(users)
+      .where(eq(users.phone, phone))
+      .limit(1);
+
+    if (!concurrent) throw error;
+    return toLegacyUser(concurrent);
+  }
+}
+
 export async function registerWithPhone(
   data: { phone: string; password: string },
   _injectedServices: InjectedServices

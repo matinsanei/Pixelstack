@@ -100,7 +100,7 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      domain: `.${DOMAIN}`,
+      ...(DOMAIN ? { domain: `.${DOMAIN}` } : {}),
       path: '/',
     };
 
