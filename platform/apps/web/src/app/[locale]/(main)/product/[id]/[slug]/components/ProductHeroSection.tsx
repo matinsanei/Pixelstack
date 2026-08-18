@@ -238,36 +238,69 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               </div>
 
               {/* Tax breakdown — inline beside the price, driven entirely by
-                  Saleor's tax configuration (never hardcoded). Shown ONLY when
-                  the "Show gross prices in storefront" toggle is OFF (net
-                  display). */}
+                  Saleor's tax configuration (never hardcoded). Shown whenever
+                  tax applies. In GROSS display mode (toggle ON) it shows the
+                  net base + VAT; in NET display mode (toggle OFF) it shows the
+                  VAT + the total incl. tax. */}
               {productInfoForDisplay.showSeparateTax &&
                 productInfoForDisplay.tax?.chargeTaxes &&
                 productInfoForDisplay.tax.rate != null &&
-                productInfoForDisplay.tax.rate > 0 && (
+                productInfoForDisplay.tax.rate > 0 &&
+                productInfoForDisplay.taxAmount > 0 && (
                   <div className="text-xs rounded-lg bg-gray-50/80 dark:bg-[#141419]/60 border border-gray-100 dark:border-white/5 px-3 py-2">
-                    <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
-                      <span>
-                        {t("tax")} ({productInfoForDisplay.tax.rate}%)
-                      </span>
-                      <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                        {formatMoney(
-                          productInfoForDisplay.taxAmount,
-                          productInfoForDisplay.currency,
-                          "fa-IR",
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
-                      <span>{t("totalWithTax")}</span>
-                      <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                        {formatMoney(
-                          productInfoForDisplay.mainPrice + productInfoForDisplay.taxAmount,
-                          productInfoForDisplay.currency,
-                          "fa-IR",
-                        )}
-                      </span>
-                    </div>
+                    {productInfoForDisplay.displayGrossPrices ? (
+                      <>
+                        <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
+                          <span>{t("netPrice")}</span>
+                          <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                            {formatMoney(
+                              productInfoForDisplay.mainPrice -
+                                productInfoForDisplay.taxAmount,
+                              productInfoForDisplay.currency,
+                              "fa-IR",
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
+                          <span>
+                            {t("tax")} ({productInfoForDisplay.tax.rate}%)
+                          </span>
+                          <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                            {formatMoney(
+                              productInfoForDisplay.taxAmount,
+                              productInfoForDisplay.currency,
+                              "fa-IR",
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
+                          <span>
+                            {t("tax")} ({productInfoForDisplay.tax.rate}%)
+                          </span>
+                          <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                            {formatMoney(
+                              productInfoForDisplay.taxAmount,
+                              productInfoForDisplay.currency,
+                              "fa-IR",
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
+                          <span>{t("totalWithTax")}</span>
+                          <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
+                            {formatMoney(
+                              productInfoForDisplay.mainPrice +
+                                productInfoForDisplay.taxAmount,
+                              productInfoForDisplay.currency,
+                              "fa-IR",
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
             </div>

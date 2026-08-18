@@ -68,8 +68,3 @@ export function resolveTaxAmount(
     typeof grossPrice === "number" && Number.isFinite(grossPrice) ? grossPrice : 0;
   return Math.max(0, gross - net);
 }
-
-/** The separate VAT row is shown ONLY when the toggle is OFF (net display). */
-export function isSeparateTaxShown(displayGrossPrices?: boolean | null): boolean {
-  return !isGrossPriceDisplay(displayGrossPrices);
-}

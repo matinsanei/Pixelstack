@@ -273,7 +273,8 @@
     "totalWithTax": "قیمت نهایی (شامل مالیات)",
     "comingSoon": "به‌زودی",
     "comingSoonToast": "این محصول هنوز برای خرید در دسترس نیست.",
-    "maxQuantityHint": "حداکثر تعداد مجاز برای این محصول {count} عدد است"
+    "maxQuantityHint": "حداکثر تعداد مجاز برای این محصول {count} عدد است",
+    "netPrice": "قیمت خالص (قبل از مالیات)"
   },
   "trustBadges": {
     "fastShipping": "ارسال سریع",

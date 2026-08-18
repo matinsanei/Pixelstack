@@ -8,7 +8,6 @@ import {
   resolveMainPrice,
   resolveScaledPrice,
   resolveTaxAmount,
-  isSeparateTaxShown,
 } from "@/config/pricing";
 
 export interface ProductInfoForDisplay {
@@ -54,7 +53,7 @@ export interface ProductInfoForDisplay {
   mainOriginalPrice: number;
   /** VAT amount (gross − net), shown only in net display mode */
   taxAmount: number;
-  /** True when the separate VAT row must be rendered (toggle OFF) */
+  /** True when the VAT breakdown must be rendered (tax applies to this item) */
   showSeparateTax: boolean;
   /** True when now() >= Saleor's available_for_purchase_at — gates add-to-cart */
   isAvailableForPurchase: boolean;
@@ -179,7 +178,10 @@ export function useProductData(product: Product | null, productId: string) {
       mainPrice: resolveMainPrice(baseNet, baseGross, displayGrossPrices),
       mainOriginalPrice: resolveScaledPrice(baseOriginalGross, baseNet, baseGross, displayGrossPrices),
       taxAmount: resolveTaxAmount(baseNet, baseGross),
-      showSeparateTax: isSeparateTaxShown(displayGrossPrices),
+      showSeparateTax:
+        !!product.tax?.chargeTaxes &&
+        (product.tax.rate ?? 0) > 0 &&
+        resolveTaxAmount(baseNet, baseGross) > 0,
       isAvailableForPurchase: product.isAvailableForPurchase ?? true,
       availableForPurchaseAt: product.availableForPurchaseAt ?? null,
       maxQuantityPerCheckout: singleVariantLimit,

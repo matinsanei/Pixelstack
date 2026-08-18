@@ -1,7 +1,7 @@
 // src/services/sms.service.js
 import { Smsir } from 'smsir-js';
 import { logger } from '../utils/logger.js';
-import { SMS_API_KEY, SMS_SENDER_NUMBER, OTP_DEBUG_MODE } from '../config/index.js';
+import { SMS_API_KEY, SMS_SENDER_NUMBER, SMS_TEMPLATE_ID, OTP_DEBUG_MODE } from '../config/index.js';
 
 if (!SMS_API_KEY || !SMS_SENDER_NUMBER) {
   logger.error('SMS_API_KEY or SMS_SENDER_NUMBER is not defined in your .env file.');
@@ -10,14 +10,19 @@ if (!SMS_API_KEY || !SMS_SENDER_NUMBER) {
 const smsir = new Smsir(SMS_API_KEY, SMS_SENDER_NUMBER);
 
 /**
- * Sends a verification code using the sms.ir service and handles the response.
+ * Sends a verification code using the sms.ir VERIFY service and handles the response.
  * @param {string} phone The recipient's phone number.
  * @param {string} code The 6-digit verification code.
  * @returns {Promise<true>} Returns true on success.
  * @throws {Error} Throws an error if the SMS sending fails.
  */
 export const sendVerificationCode = async (phone, code) => {
-  const TEMPLATE_ID = 123456;
+  // The VERIFY template must be created in the sms.ir panel (Send Verify
+  // section) and its numeric ID set as SMS_TEMPLATE_ID in .env. A missing/
+  // invalid ID surfaces as sms.ir status 113 "قالب یافت نشد".
+  if (!Number.isInteger(SMS_TEMPLATE_ID) || SMS_TEMPLATE_ID <= 0) {
+    throw new Error('SMS_TEMPLATE_ID is not configured in .env — create the VERIFY template in the sms.ir panel first.');
+  }
 
   // Debug mode: log OTP to console so it can be used during development
   if (OTP_DEBUG_MODE) {
@@ -27,7 +32,7 @@ export const sendVerificationCode = async (phone, code) => {
   try {
     const codeStr = typeof code === 'string' ? code : String(code);
 
-    const response = await smsir.SendVerifyCode(phone, TEMPLATE_ID, [
+    const response = await smsir.SendVerifyCode(phone, SMS_TEMPLATE_ID, [
       { Name: 'Code', Value: codeStr },
     ]);
 

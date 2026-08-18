@@ -10,6 +10,10 @@ import {
   startReconciliationCron,
   stopReconciliationCron,
 } from "./services/payment/reconciliation.service.js";
+import {
+  startViewsRefreshCron,
+  stopViewsRefreshCron,
+} from "./services/saleor-views-refresh.service.js";
 import { primaryPool, replicaPools } from "./config/database-pool.js";
 import { initializeReplicaHealthMonitor } from "./services/replica-health.service.js";
 import {
@@ -163,9 +167,11 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
         if (IS_PRODUCTION && WORKERS > 1) {
           if (cluster.worker?.id === 1) {
             startReconciliationCron();
+            startViewsRefreshCron();
           }
         } else {
           startReconciliationCron();
+          startViewsRefreshCron();
         }
 
         const shouldRunStartupTasks =
@@ -230,6 +236,7 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
       const shutdown = (signal: string) => {
         logger.info(`${signal} received. Draining connections...`);
         stopReconciliationCron();
+        stopViewsRefreshCron();
 
         // Stop accepting new connections
         server.close(() => {

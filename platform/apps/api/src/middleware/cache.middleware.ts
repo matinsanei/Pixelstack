@@ -88,6 +88,10 @@ export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
     
     const startTime = Date.now();
     const cacheKey = generateCacheKey(req, keyPrefix, varyBy);
+    // HTTP headers must be Latin-1 ASCII — query strings with Persian/Arabic
+    // characters (e.g. /api/search/suggestions?q=لیوان) would otherwise throw
+    // ERR_INVALID_CHAR and crash the request at response time.
+    const headerCacheKey = encodeURIComponent(cacheKey);
     
     try {
       // سعی در دریافت از cache
@@ -125,7 +129,7 @@ export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
         
         return res
           .set('X-Cache', 'HIT')
-          .set('X-Cache-Key', cacheKey)
+          .set('X-Cache-Key', headerCacheKey)
           .set('X-Response-Time', `${responseTime}ms`)
           .json(cachedData);
       }
@@ -147,7 +151,7 @@ export function cacheMiddleware(options: CacheOptions = {}): RequestHandler {
 
         // ⚡ headerها رو قبل از ارسال تنظیم کن
         res.set('X-Cache', 'MISS')
-          .set('X-Cache-Key', cacheKey)
+          .set('X-Cache-Key', headerCacheKey)
           .set('X-Response-Time', `${responseTime}ms`);
 
         // ⚡ ذخیره در کش (در پس‌زمینه، بدون await)

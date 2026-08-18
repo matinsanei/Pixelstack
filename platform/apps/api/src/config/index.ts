@@ -32,6 +32,9 @@ export const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET!;
 // --- SMS ---
 export const SMS_API_KEY = process.env.SMS_API_KEY!;
 export const SMS_SENDER_NUMBER = process.env.SMS_SENDER_NUMBER!;
+// sms.ir VERIFY template ID — created in the panel (Send Verify section).
+// The OTP code replaces the template's "#Code#" key. Empty until configured.
+export const SMS_TEMPLATE_ID = parseInt(process.env.SMS_TEMPLATE_ID || '', 10);
 export const OTP_DEBUG_MODE = process.env.OTP_DEBUG_MODE === 'true';
 
 // --- Email ---
@@ -67,6 +70,7 @@ const RECOMMENDED_VARS = [
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
   'SMS_API_KEY',
+  'SMS_TEMPLATE_ID',
   'SMS_SENDER_NUMBER',
   'EMAIL_HOST',
   'EMAIL_USER',

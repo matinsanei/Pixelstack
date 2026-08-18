@@ -273,7 +273,8 @@
     "totalWithTax": "Total incl. tax",
     "comingSoon": "Coming soon",
     "comingSoonToast": "This product is not available for purchase yet.",
-    "maxQuantityHint": "Maximum {count} units per checkout for this product"
+    "maxQuantityHint": "Maximum {count} units per checkout for this product",
+    "netPrice": "Net price (before tax)"
   },
   "trustBadges": {
     "fastShipping": "Fast Shipping",
