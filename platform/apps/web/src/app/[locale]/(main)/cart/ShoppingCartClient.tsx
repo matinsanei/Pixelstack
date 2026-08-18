@@ -313,10 +313,19 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
   const t = useTranslations('cart');
   const locale = useLocale();
   const product = item.product;
-  const price = product?.price || 0;
-  const originalPrice = product?.originalPrice && product.originalPrice > price
-    ? product.originalPrice
-    : 0;
+  // Saleor "Show gross prices in storefront" toggle — the line shows the
+  // gross (tax-included) price when ON, otherwise the net price.
+  const displayGrossPrices = product?.tax?.displayGrossPrices ?? true;
+  const price = displayGrossPrices
+    ? (product?.grossPrice ?? product?.price ?? 0)
+    : (product?.price ?? 0);
+  const originalPriceNet =
+    product?.originalPrice && product.originalPrice > (product.price || 0)
+      ? product.originalPrice
+      : 0;
+  const originalPrice = displayGrossPrices
+    ? (product?.originalPriceGross ?? originalPriceNet)
+    : originalPriceNet;
   const lineTotal = price * item.quantity;
   const maxQuantity = product?.maxQuantityPerCheckout ?? null;
   const atMaxQuantity = maxQuantity != null && maxQuantity > 0 && item.quantity >= maxQuantity;

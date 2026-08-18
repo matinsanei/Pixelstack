@@ -6,8 +6,14 @@ export interface Variant {
   sku?: string;
   quantityAvailable: number;
   pricing?: {
-    price?: { gross?: { amount: number } };
-    priceUndiscounted?: { gross?: { amount: number } };
+    price?: {
+      gross?: { amount: number };
+      net?: { amount: number };
+    };
+    priceUndiscounted?: {
+      gross?: { amount: number };
+      net?: { amount: number };
+    };
   };
   media?: { url: string }[];
   /** Variant-level attributes (size, color, pack quantity, ...) — generic */

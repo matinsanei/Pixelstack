@@ -184,12 +184,14 @@ export function useProductData(product: Product | null, productId: string) {
       const variantStock = selectedVariant.quantityAvailable ?? 999;
       const variantGross = selectedVariant.pricing?.price?.gross?.amount || baseInfo.price;
       const variantOriginalGross = selectedVariant.pricing?.priceUndiscounted?.gross?.amount || baseInfo.originalPrice;
-      // Variant pricing only carries gross amounts — scale net through the base
-      // net/gross ratio so the VAT breakdown stays exact for the chosen variant.
+      // Use the backend-provided variant net when available (Saleor tax math);
+      // fall back to scaling through the base net/gross ratio.
       const variantNet =
-        baseGross > 0 && baseNet > 0
-          ? Math.round(variantGross * (baseNet / baseGross))
-          : variantGross;
+        selectedVariant.pricing?.price?.net?.amount != null
+          ? selectedVariant.pricing.price.net.amount
+          : baseGross > 0 && baseNet > 0
+            ? Math.round(variantGross * (baseNet / baseGross))
+            : variantGross;
       return {
         ...baseInfo,
         id: selectedVariant.id,

@@ -113,6 +113,14 @@ const transformFromView = (row) => {
     }
     const variantPrice = v.price != null ? parseFloat(v.price) || 0 : 0;
     const variantBasePrice = v.price_amount != null ? parseFloat(v.price_amount) || 0 : null;
+    // Per-variant net/gross — same Saleor tax math as the product-level pricing,
+    // so a selected variant shows the tax-included (gross) price when the
+    // storefront toggle (displayGrossPrices) is ON.
+    const variantTax = buildTax(row);
+    const variantSelling = computeLinePricing(variantPrice, variantTax);
+    const variantBase = variantBasePrice != null
+      ? computeLinePricing(variantBasePrice, variantTax)
+      : null;
     return {
       id: v.id,
       name: variantName,
@@ -120,6 +128,22 @@ const transformFromView = (row) => {
       price: variantPrice,
       // Undiscounted base price (compare-at) — null when not on the channel
       priceUndiscounted: variantBasePrice,
+      // Per-variant pricing (net/gross, same tax mode as product pricing)
+      pricing: {
+        price: {
+          net: { amount: variantSelling.net },
+          gross: { amount: variantSelling.gross },
+        },
+        priceUndiscounted: variantBase
+          ? {
+              net: { amount: variantBase.net },
+              gross: { amount: variantBase.gross },
+            }
+          : {
+              net: { amount: variantSelling.net },
+              gross: { amount: variantSelling.gross },
+            },
+      },
       // Saleor "Limit quantity per checkout" for this variant (null = unlimited)
       quantityLimitPerCustomer: v.quantity_limit_per_customer != null
         ? parseInt(v.quantity_limit_per_customer, 10)

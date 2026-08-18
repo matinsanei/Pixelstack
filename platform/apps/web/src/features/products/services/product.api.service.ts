@@ -298,12 +298,14 @@ async function fetchProductFromAPI(
         quantityAvailable: v.stock ?? 0,
         pricing: {
           price: {
-            gross: { amount: v.price ?? 0 },
+            // The backend now returns real net/gross pairs (Saleor tax math);
+            // fall back to the entered price for older payloads.
+            gross: { amount: v.pricing?.price?.gross?.amount ?? v.price ?? 0 },
+            net: { amount: v.pricing?.price?.net?.amount ?? v.price ?? 0 },
           },
           priceUndiscounted: {
-            // Selling price falls back to the undiscounted base when the API
-            // didn't provide a distinct base (no discount on this variant).
-            gross: { amount: v.priceUndiscounted ?? v.price ?? 0 },
+            gross: { amount: v.pricing?.priceUndiscounted?.gross?.amount ?? v.priceUndiscounted ?? v.price ?? 0 },
+            net: { amount: v.pricing?.priceUndiscounted?.net?.amount ?? v.priceUndiscounted ?? v.price ?? 0 },
           },
         },
         media: [],
@@ -311,6 +313,17 @@ async function fetchProductFromAPI(
         attributes: v.attributes || [],
         quantityLimitPerCustomer: v.quantityLimitPerCustomer ?? null,
       }));
+
+      // Product-level net/gross come from the backend's Saleor tax math; the
+      // flat `price`/`originalPrice` fields are the ENTERED (net) amounts, so
+      // scale the compare-at into the main display mode (gross when the toggle
+      // is ON) to keep the strikethrough consistent with the shown price.
+      const grossRatio =
+        data.pricing?.net?.amount && data.pricing?.gross?.amount
+          ? data.pricing.gross.amount / data.pricing.net.amount
+          : 1;
+      const grossCompareAt =
+        data.originalPrice > 0 ? Math.round(data.originalPrice * grossRatio) : 0;
 
       // ⚡ ساخت Product با همان فیلدهایی که ProductDetailClient انتظار دارد
       const product: Product = {
@@ -343,8 +356,8 @@ async function fetchProductFromAPI(
           net: data.pricing?.net,
           gross: data.pricing?.gross,
           priceRange: {
-            start: { gross: { amount: data.price ?? 0 } },
-            stop: { gross: { amount: data.originalPrice ?? 0 } },
+            start: { gross: { amount: data.pricing?.gross?.amount ?? data.price ?? 0 } },
+            stop: { gross: { amount: grossCompareAt } },
           },
         },
         tax: data.tax,

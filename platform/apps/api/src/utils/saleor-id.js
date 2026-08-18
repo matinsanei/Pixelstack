@@ -4,8 +4,12 @@
  * مثال: "UHJvZHVjdDoxNjQ=" → 164
  */
 export const fromGlobalId = (globalId) => {
+  if (typeof globalId !== 'string' || globalId.length === 0) return null;
+  const trimmed = globalId.trim();
+  // Plain numeric ID (e.g. "3") — some frontend callers pass the raw DB id.
+  if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
   try {
-    const decoded = Buffer.from(globalId, 'base64').toString('utf8');
+    const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
     const [, id] = decoded.split(':');
     const parsed = parseInt(id, 10);
     return isNaN(parsed) ? null : parsed;

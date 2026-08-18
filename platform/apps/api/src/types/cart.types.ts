@@ -19,8 +19,16 @@ export interface EnrichedCartItem extends BaseCartItem {
     variantName?: string | null;
     image?: string;
     price: number;
+    /** Net price of the line (Saleor-tax-derived) — matches `price` */
+    netPrice?: number;
+    /** Gross (tax-included) price of the line — shown when the toggle is ON */
+    grossPrice?: number;
+    /** VAT amount (gross − net) for this line */
+    taxAmount?: number;
     /** Compare-at (undiscounted base) price — 0 when not discounted */
     originalPrice?: number;
+    /** Compare-at base in gross terms (matching tax mode) */
+    originalPriceGross?: number;
     currency: string;
     /** Saleor "Limit quantity per checkout" for this variant (null = unlimited) */
     maxQuantityPerCheckout?: number | null;

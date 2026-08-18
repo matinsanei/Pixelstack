@@ -7,6 +7,7 @@ import { saleorDb } from "../config/saleor-db.js";
 import { fromGlobalId, toGlobalId } from "../utils/saleor-id.js";
 import type { EnrichedCartItem, CartOwner } from "../types/cart.types.js";
 import { getEnrichedProducts } from './saleor-wrapper.service.js';
+import { computeLinePricing } from './tax.util.js';
 import { RequestContextStore } from "../core/request-context.js";
 import { ConflictError } from "../utils/ApiError.js";
 
@@ -378,32 +379,10 @@ export async function enrichCartItems(
       quantity: item.quantity,
       addedAt: item.addedAt || "",
       product: product
-        ? {
-            id: String((product as any).product_id),
-            globalId: toGlobalId('Product', Number((product as any).product_id)),
-            name: (product as any).product_name,
-            slug: (product as any).product_slug,
-            variantName: (product as any).variant_name || null,
-            image: (product as any).thumbnail_url
-              ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${(product as any).thumbnail_url}`
-              : undefined,
-            price: parseFloat((product as any).min_price) || 0,
-            currency: (product as any).currency ?? null,
-            // Compare-at: the undiscounted base price when it exceeds the
-            // selling price (rendered strikethrough in the cart).
-            originalPrice:
-              (product as any).price_amount != null &&
-              parseFloat(String((product as any).price_amount)) >
-                (parseFloat((product as any).min_price) || 0)
-                ? parseFloat(String((product as any).price_amount)) || 0
-                : 0,
-            // Saleor "Limit quantity per checkout" for this variant — the
-            // cart UI caps the "+" stepper at this value (null = unlimited).
-            maxQuantityPerCheckout:
-              (product as any).quantity_limit_per_customer != null
-                ? parseInt(String((product as any).quantity_limit_per_customer), 10)
-                : null,
-            tax: {
+        ? (() => {
+            const netPrice = parseFloat((product as any).min_price) || 0;
+            const basePrice = parseFloat(String((product as any).price_amount)) || 0;
+            const tax = {
               rate:
                 (product as any).tax_rate != null
                   ? parseFloat((product as any).tax_rate)
@@ -412,8 +391,43 @@ export async function enrichCartItems(
               chargeTaxes: !!(product as any).charge_taxes,
               displayGrossPrices: !!(product as any).display_gross_prices,
               pricesEnteredWithTax: !!(product as any).prices_entered_with_tax,
-            },
-          }
+            };
+            // Net/gross for the line — same Saleor tax math used by the product
+            // page, so the cart shows the gross (tax-included) price when the
+            // storefront toggle is ON instead of the raw entered (net) price.
+            const selling = computeLinePricing(netPrice, tax);
+            const compareAt = basePrice > netPrice
+              ? computeLinePricing(basePrice, tax)
+              : null;
+            return {
+              id: String((product as any).product_id),
+              globalId: toGlobalId('Product', Number((product as any).product_id)),
+              name: (product as any).product_name,
+              slug: (product as any).product_slug,
+              variantName: (product as any).variant_name || null,
+              image: (product as any).thumbnail_url
+                ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${(product as any).thumbnail_url}`
+                : undefined,
+              price: netPrice,
+              // Net/gross pair (Saleor-tax-derived) for tax-mode-aware display
+              netPrice: selling.net,
+              grossPrice: selling.gross,
+              taxAmount: selling.taxAmount,
+              currency: (product as any).currency ?? null,
+              // Compare-at: the undiscounted base price when it exceeds the
+              // selling price (rendered strikethrough in the cart). Both tax
+              // modes are exposed so the UI shows the one matching the toggle.
+              originalPrice: basePrice > netPrice ? basePrice : 0,
+              originalPriceGross: compareAt ? compareAt.gross : 0,
+              // Saleor "Limit quantity per checkout" for this variant — the
+              // cart UI caps the "+" stepper at this value (null = unlimited).
+              maxQuantityPerCheckout:
+                (product as any).quantity_limit_per_customer != null
+                  ? parseInt(String((product as any).quantity_limit_per_customer), 10)
+                  : null,
+              tax,
+            };
+          })()
         : null,
     };
   }) as EnrichedCartItem[];
