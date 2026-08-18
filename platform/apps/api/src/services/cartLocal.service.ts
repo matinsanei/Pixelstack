@@ -92,7 +92,8 @@ export async function addItem(
     const r = await saleorDb.execute(
       sql`
         SELECT COALESCE(pvc.discounted_price_amount, pvc.price_amount) AS min_price,
-               pv.quantity_limit_per_customer AS quantity_limit_per_customer,
+               COALESCE(pv.quantity_limit_per_customer,
+                        site.limit_quantity_per_checkout) AS quantity_limit_per_customer,
                pc.is_published,
                pc.published_at,
                pc.available_for_purchase_at
@@ -101,6 +102,7 @@ export async function addItem(
         JOIN product_productvariant pv ON pv.id = pvc.variant_id
         JOIN product_productchannellisting pc
           ON pc.product_id = pv.product_id AND pc.channel_id = ch.id
+        CROSS JOIN site_sitesettings site
         WHERE pvc.variant_id = ${numId} AND pvc.channel_id = ch.id
         LIMIT 1
       `,

@@ -63,20 +63,27 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
     return formatMoney(price, product.currency, locale);
   }, [product.currency, locale]);
 
+  // Saleor "Show gross prices in storefront" toggle — the list card shows the
+  // gross (tax-included) price when ON, consistent with the grid + product page.
+  const displayGrossPrices = product.displayGrossPrices ?? true;
+  const displayPrice = displayGrossPrices
+    ? (product.grossPrice ?? product.price)
+    : product.price;
+  const originalPriceNet = product.originalPrice ?? 0;
+  const displayOriginalPrice = displayGrossPrices
+    ? (product.originalPriceGross ?? originalPriceNet)
+    : originalPriceNet;
+
   const discountPercentage = useMemo(() => {
-    if (
-      product.originalPrice &&
-      product.price &&
-      product.originalPrice > product.price
-    ) {
+    if (displayOriginalPrice > 0 && displayPrice > 0 && displayOriginalPrice > displayPrice) {
       return Math.round(
-        ((product.originalPrice - product.price) /
-          product.originalPrice) *
+        ((displayOriginalPrice - displayPrice) /
+          displayOriginalPrice) *
           100
       );
     }
     return 0;
-  }, [product.price, product.originalPrice]);
+  }, [displayPrice, displayOriginalPrice]);
 
   const imageUrl = useMemo(() => {
     if (product.image && product.image.trim() !== "") {
@@ -142,15 +149,15 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
           <div className="flex flex-col items-start">
             <div className="flex items-baseline gap-1.5">
               <span className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white tracking-tight">
-                {formatPrice(product.price)}
+                {formatPrice(displayPrice)}
               </span>
             </div>
 
-            {product.originalPrice &&
-              product.price &&
-              product.originalPrice > product.price && (
+            {displayOriginalPrice > 0 &&
+              displayPrice > 0 &&
+              displayOriginalPrice > displayPrice && (
                 <span className="text-xs text-gray-400 dark:text-gray-500 line-through mt-0.5">
-                  {formatPrice(product.originalPrice)}
+                  {formatPrice(displayOriginalPrice)}
                 </span>
               )}
           </div>

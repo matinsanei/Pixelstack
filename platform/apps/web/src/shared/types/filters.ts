@@ -175,8 +175,29 @@ export interface Product {
   /** Primary price displayed in listings */
   price: number;
 
+  /** Net price of the cheapest-selling variant (Saleor-tax-derived) */
+  netPrice?: number;
+
+  /** Gross (tax-included) price — the one shown when displayGrossPrices is ON */
+  grossPrice?: number;
+
+  /** Saleor "Show gross prices in storefront" toggle (channel tax config) */
+  displayGrossPrices?: boolean;
+
+  /** Saleor tax config for this product */
+  tax?: {
+    rate?: number | null;
+    taxClass?: string | null;
+    chargeTaxes?: boolean;
+    displayGrossPrices?: boolean;
+    pricesEnteredWithTax?: boolean;
+  };
+
   /** Original price before discount */
   originalPrice?: number;
+
+  /** Compare-at base in gross terms (matching the toggle display mode) */
+  originalPriceGross?: number;
 
   /** Currency from the Saleor channel (propagated through the API) */
   currency?: string | null;

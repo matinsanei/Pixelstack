@@ -19,7 +19,11 @@ interface Product {
   globalId?: string;
   image?: string;
   price?: number;
+  netPrice?: number;
+  grossPrice?: number;
+  displayGrossPrices?: boolean;
   originalPrice?: number;
+  originalPriceGross?: number;
   currency?: string | null;
   rating?: number;
   isAvailable?: boolean;
@@ -66,30 +70,43 @@ const ProductCard: React.FC<ProductCardProps> = ({
   );
 
   /**
-   * Calculates discount percentage when originalPrice is greater than price.
+   * Saleor "Show gross prices in storefront" toggle — the card shows the gross
+   * (tax-included) price when ON, consistent with the grid + product page.
+   */
+  const displayGrossPrices = product.displayGrossPrices ?? true;
+  const displayPrice = displayGrossPrices
+    ? (product.grossPrice ?? product.price ?? 0)
+    : (product.price ?? 0);
+  const originalPriceNet = product.originalPrice ?? 0;
+  const displayOriginalPrice = displayGrossPrices
+    ? (product.originalPriceGross ?? originalPriceNet)
+    : originalPriceNet;
+
+  /**
+   * Calculates discount percentage when displayOriginalPrice > displayPrice.
    */
   const discountPercentage = useMemo(() => {
     if (
-      product.originalPrice &&
-      product.price &&
-      product.originalPrice > product.price
+      displayOriginalPrice > 0 &&
+      displayPrice > 0 &&
+      displayOriginalPrice > displayPrice
     ) {
       return Math.round(
-        ((product.originalPrice - product.price) / product.originalPrice) * 100
+        ((displayOriginalPrice - displayPrice) / displayOriginalPrice) * 100
       );
     }
     return 0;
-  }, [product.price, product.originalPrice]);
+  }, [displayPrice, displayOriginalPrice]);
 
   /**
    * Validates whether the product has a usable numeric price.
    */
   const hasValidPrice = useMemo(
     () =>
-      product.price !== null &&
-      typeof product.price !== "undefined" &&
-      product.price > 0,
-    [product.price]
+      displayPrice !== null &&
+      typeof displayPrice !== "undefined" &&
+      displayPrice > 0,
+    [displayPrice]
   );
 
   /**
@@ -270,7 +287,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
             <div className="flex flex-col items-end">
               {hasValidPrice ? (
                 <span className="text-base font-bold text-gray-800 dark:text-gray-50">
-                  {formatPrice(product.price)}
+                  {formatPrice(displayPrice)}
                 </span>
               ) : (
                 <span className="text-sm font-normal text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">
@@ -280,7 +297,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
 
               {discountPercentage > 0 && (
                 <span className="text-xs font-normal text-gray-400 dark:text-gray-500 line-through">
-                  {formatPrice(product.originalPrice)}
+                  {formatPrice(displayOriginalPrice)}
                 </span>
               )}
             </div>

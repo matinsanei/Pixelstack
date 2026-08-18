@@ -3,6 +3,7 @@ import pg from 'pg';
 import { logger } from '../utils/logger.js';
 import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 import { cacheService } from './cache.service.js';
+import { computeLinePricing } from './tax.util.js';
 import { RequestContextStore } from '../core/request-context.js';
 
 const saleorPool = new pg.Pool({
@@ -49,6 +50,11 @@ export async function compareProductsService(ids) {
         max_price,
         min_price_amount,
         max_price_amount,
+        tax_rate,
+        tax_class_name,
+        charge_taxes,
+        display_gross_prices,
+        prices_entered_with_tax,
         rating,
         thumbnail_url,
         attributes_json
@@ -97,13 +103,20 @@ export async function compareProductsService(ids) {
         : null;
 
       // Selling price (discounted) + undiscounted base as the compare-at —
-      // mirrors productDetails/productsSearch (never show max selling as a
-      // fake strikethrough on multi-variant products).
+      // only a real per-variant discount produces a strikethrough, never a
+      // sibling variant's higher base (no fake discounts on multi-variant).
       const sellingPrice = parseFloat(row.min_price) || 0;
       const minBase = parseFloat(row.min_price_amount) || 0;
-      const maxBase = parseFloat(row.max_price_amount) || 0;
-      const compareAtPrice =
-        minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+      const compareAtPrice = minBase > sellingPrice ? minBase : 0;
+      const tax = {
+        rate: row.tax_rate != null ? parseFloat(row.tax_rate) : null,
+        taxClass: row.tax_class_name || null,
+        chargeTaxes: !!row.charge_taxes,
+        displayGrossPrices: !!row.display_gross_prices,
+        pricesEnteredWithTax: !!row.prices_entered_with_tax,
+      };
+      const selling = computeLinePricing(sellingPrice, tax);
+      const compareAt = compareAtPrice > 0 ? computeLinePricing(compareAtPrice, tax) : null;
 
       return {
         id: toGlobalId('Product', row.id),   // برگرداندن به فرمت global
@@ -111,7 +124,12 @@ export async function compareProductsService(ids) {
         slug: row.slug,
         image: imageUrl,
         price: sellingPrice,
+        netPrice: selling.net,
+        grossPrice: selling.gross,
+        displayGrossPrices: tax.displayGrossPrices,
+        tax,
         originalPrice: compareAtPrice,
+        originalPriceGross: compareAt ? compareAt.gross : 0,
         rating: row.rating || 0,
         attributes,
       };

@@ -5,6 +5,7 @@ import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
 import parseCategoryPath from '../utils/category-path.js';
 import { toGlobalId } from '../utils/saleor-id.js';
+import { computeLinePricing } from './tax.util.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -116,6 +117,7 @@ export async function searchProducts(params) {
       total_stock, is_available,
       min_price, max_price, min_price_amount, max_price_amount, currency,
       thumbnail_url, thumbnail_alt,
+      tax_rate, tax_class_name, charge_taxes, display_gross_prices, prices_entered_with_tax,
       created_at, category_id, category_name, category_slug, category_path
     FROM products_search_view
     ${whereClause}
@@ -139,9 +141,23 @@ export async function searchProducts(params) {
     // strings and the frontend price formatter + discount math need numbers.
     const sellingPrice = parseFloat(row.min_price) || 0;
     const minBase = parseFloat(row.min_price_amount) || 0;
-    const maxBase = parseFloat(row.max_price_amount) || 0;
-    const compareAtPrice =
-      minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+    // Compare-at = the undiscounted base of the same price range. Only a real
+    // per-variant discount produces a strikethrough — never another variant's
+    // higher base (which would look like a fake discount on the cheapest one).
+    const compareAtPrice = minBase > sellingPrice ? minBase : 0;
+
+    // Tax config + net/gross pair — so listing cards honor the Saleor
+    // "Show gross prices in storefront" toggle (gross shown when ON), staying
+    // consistent with the product page and cart.
+    const tax = {
+      rate: row.tax_rate != null ? parseFloat(row.tax_rate) : null,
+      taxClass: row.tax_class_name || null,
+      chargeTaxes: !!row.charge_taxes,
+      displayGrossPrices: !!row.display_gross_prices,
+      pricesEnteredWithTax: !!row.prices_entered_with_tax,
+    };
+    const selling = computeLinePricing(sellingPrice, tax);
+    const compareAt = compareAtPrice > 0 ? computeLinePricing(compareAtPrice, tax) : null;
 
     return {
       id: row.id,
@@ -151,7 +167,12 @@ export async function searchProducts(params) {
       seoTitle: row.seo_title || null,
       rating: row.rating,
       price: sellingPrice,
+      netPrice: selling.net,
+      grossPrice: selling.gross,
+      displayGrossPrices: tax.displayGrossPrices,
+      tax,
       originalPrice: compareAtPrice,
+      originalPriceGross: compareAt ? compareAt.gross : 0,
       currency: row.currency ?? null,
       image: fullImageUrl,
       thumbnail: {

@@ -166,15 +166,13 @@ const transformFromView = (row) => {
   // ── Selling vs compare-at price ──
   // min_price/min_price_amount are the SELLING prices (discounted_price_amount
   // falling back to price_amount); min_price_amount/max_price_amount are the
-  // UNDISCOUNTED base prices. The compare-at shown in the storefront is the
-  // base price of the same variant that drives the min selling price — when
-  // the cheapest-selling variant isn't discounted we still surface another
-  // variant's base if it exceeds the selling price (multi-variant range).
+  // UNDISCOUNTED base prices. The compare-at is the base of the same price
+  // range that drives the min selling price — only a real per-variant discount
+  // produces a strikethrough (a sibling variant's higher base must never look
+  // like a discount on the cheapest one).
   const sellingPrice = parseFloat(row.min_price) || 0;
   const minBase = parseFloat(row.min_price_amount) || 0;
-  const maxBase = parseFloat(row.max_price_amount) || 0;
-  const compareAtPrice =
-    minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+  const compareAtPrice = minBase > sellingPrice ? minBase : 0;
 
   // ── Category — full hierarchy (root → leaf path, parent, root) ──
   const category = parseCategoryPath(row);

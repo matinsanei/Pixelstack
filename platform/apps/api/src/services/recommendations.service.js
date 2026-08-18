@@ -3,6 +3,7 @@ import { saleorDb } from '../config/saleor-db.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
+import { computeLinePricing } from './tax.util.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
@@ -11,20 +12,33 @@ const MEDIA_BUCKET = 'saleor-media';
  * تبدیل یک ردیف از products_search_view به فرمت پیشنهاد
  */
 const transformFromView = (row) => {
-  // Selling price (discounted) + undiscounted base as compare-at — mirrors
-  // productDetails/productsSearch/compareProducts.
+  // Selling price (discounted) + undiscounted base as compare-at. Only a real
+  // per-variant discount produces a strikethrough — a sibling variant's higher
+  // base must never look like a discount on the cheapest one.
   const sellingPrice = parseFloat(row.min_price) || 0;
   const minBase = parseFloat(row.min_price_amount) || 0;
-  const maxBase = parseFloat(row.max_price_amount) || 0;
-  const compareAtPrice =
-    minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+  const compareAtPrice = minBase > sellingPrice ? minBase : 0;
+  const tax = {
+    rate: row.tax_rate != null ? parseFloat(row.tax_rate) : null,
+    taxClass: row.tax_class_name || null,
+    chargeTaxes: !!row.charge_taxes,
+    displayGrossPrices: !!row.display_gross_prices,
+    pricesEnteredWithTax: !!row.prices_entered_with_tax,
+  };
+  const selling = computeLinePricing(sellingPrice, tax);
+  const compareAt = compareAtPrice > 0 ? computeLinePricing(compareAtPrice, tax) : null;
 
   return {
     id: toGlobalId('Product', row.id),   // تبدیل به شناسه global برای فرانت‌اند
     name: row.name,
     slug: row.slug,
     price: sellingPrice,
+    netPrice: selling.net,
+    grossPrice: selling.gross,
+    displayGrossPrices: tax.displayGrossPrices,
+    tax,
     originalPrice: compareAtPrice,
+    originalPriceGross: compareAt ? compareAt.gross : 0,
     image: row.thumbnail_url ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
     stock: row.total_stock,
     isAvailable: row.is_available,

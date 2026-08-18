@@ -143,6 +143,12 @@ export function useProductData(product: Product | null, productId: string) {
     const baseGross = product.pricing?.gross?.amount ?? product.price ?? 0;
     const baseOriginalGross = product.pricing?.priceRange?.stop?.gross?.amount || 0;
     const displayGrossPrices = product.tax?.displayGrossPrices ?? true;
+    // A per-variant "Limit quantity per checkout" must NEVER leak to sibling
+    // variants without one. The product-level max (highest of the variants) is
+    // only a meaningful fallback for single-variant products — otherwise a
+    // limit set on one variant would incorrectly cap every other variant.
+    const singleVariantLimit =
+      variants.length === 1 ? product.quantityLimitPerCustomer ?? null : null;
 
     const baseInfo: ProductInfoForDisplay = {
       id: product.id,
@@ -176,7 +182,7 @@ export function useProductData(product: Product | null, productId: string) {
       showSeparateTax: isSeparateTaxShown(displayGrossPrices),
       isAvailableForPurchase: product.isAvailableForPurchase ?? true,
       availableForPurchaseAt: product.availableForPurchaseAt ?? null,
-      maxQuantityPerCheckout: product.quantityLimitPerCustomer ?? null,
+      maxQuantityPerCheckout: singleVariantLimit,
       stock: baseStock,
     };
 
@@ -205,7 +211,7 @@ export function useProductData(product: Product | null, productId: string) {
         taxAmount: resolveTaxAmount(variantNet, variantGross),
         stock: variantStock,
         maxQuantityPerCheckout:
-          selectedVariant.quantityLimitPerCustomer ?? baseInfo.maxQuantityPerCheckout,
+          selectedVariant.quantityLimitPerCustomer ?? singleVariantLimit,
         images: selectedVariant.media?.length ? selectedVariant.media.map((m: any) => m.url) : baseInfo.images,
         sku: selectedVariant.sku || product.externalReference || product.id,
       };

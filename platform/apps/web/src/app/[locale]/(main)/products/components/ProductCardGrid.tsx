@@ -36,18 +36,25 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
     [product.isAvailable, product.stock]
   );
 
+  // Saleor "Show gross prices in storefront" toggle — cards show the gross
+  // (tax-included) price when ON, consistent with the product page and cart.
+  const displayGrossPrices = product.displayGrossPrices ?? true;
+  const displayPrice = displayGrossPrices
+    ? (product.grossPrice ?? product.price)
+    : product.price;
+  const originalPriceNet = product.originalPrice ?? 0;
+  const displayOriginalPrice = displayGrossPrices
+    ? (product.originalPriceGross ?? originalPriceNet)
+    : originalPriceNet;
+
   const discountPercentage = useMemo(() => {
-    if (
-      product.originalPrice &&
-      product.price &&
-      product.originalPrice > product.price
-    ) {
+    if (displayOriginalPrice > 0 && displayPrice > 0 && displayOriginalPrice > displayPrice) {
       return Math.round(
-        ((product.originalPrice - product.price) / product.originalPrice) * 100
+        ((displayOriginalPrice - displayPrice) / displayOriginalPrice) * 100
       );
     }
     return 0;
-  }, [product.price, product.originalPrice]);
+  }, [displayPrice, displayOriginalPrice]);
 
   const handleWishlistToggle = useCallback(
     (e: React.MouseEvent) => {
@@ -197,11 +204,11 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
             <div className="flex flex-col">
               {discountPercentage > 0 && (
                 <span className="text-xs text-gray-400 dark:text-gray-500 line-through mb-0.5">
-                  {formatMoney(product.originalPrice, product.currency, locale)}
+                  {formatMoney(displayOriginalPrice, product.currency, locale)}
                 </span>
               )}
               <span className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white tracking-tight">
-                {formatMoney(product.price, product.currency, locale)}
+                {formatMoney(displayPrice, product.currency, locale)}
               </span>
             </div>
 
@@ -234,7 +241,10 @@ const arePropsEqual = (
   return (
     prevProduct.id === nextProduct.id &&
     prevProduct.price === nextProduct.price &&
+    prevProduct.grossPrice === nextProduct.grossPrice &&
     prevProduct.originalPrice === nextProduct.originalPrice &&
+    prevProduct.originalPriceGross === nextProduct.originalPriceGross &&
+    prevProduct.displayGrossPrices === nextProduct.displayGrossPrices &&
     prevProduct.isAvailable === nextProduct.isAvailable &&
     prevProduct.stock === nextProduct.stock &&
     prevProduct.name === nextProduct.name &&

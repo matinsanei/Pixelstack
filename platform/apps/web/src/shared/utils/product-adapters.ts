@@ -10,7 +10,11 @@ export interface ProductCardProduct {
   globalId?: string;
   image?: string;
   price?: number;
+  netPrice?: number;
+  grossPrice?: number;
+  displayGrossPrices?: boolean;
   originalPrice?: number;
+  originalPriceGross?: number;
   rating?: number;
   isAvailable?: boolean;
   stock?: number;
@@ -32,7 +36,11 @@ export function convertToProductCardProduct(product: Product): ProductCardProduc
       product.media?.[0]?.url ??
       product.image,
     price: product.price,
+    netPrice: product.netPrice,
+    grossPrice: product.grossPrice,
+    displayGrossPrices: product.displayGrossPrices,
     originalPrice: product.originalPrice,
+    originalPriceGross: product.originalPriceGross,
     rating: product.rating ?? undefined,
     isAvailable: product.isAvailable,
     stock: product.stock,

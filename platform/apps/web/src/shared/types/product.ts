@@ -49,6 +49,14 @@ export interface BaseProduct {
   slug: string;
   price: number;
   originalPrice?: number;
+  /** Net (excl. tax) price of the cheapest-selling variant — from the API */
+  netPrice?: number;
+  /** Gross (incl. tax) price — shown when displayGrossPrices is ON */
+  grossPrice?: number;
+  /** Saleor "Show gross prices in storefront" toggle */
+  displayGrossPrices?: boolean;
+  /** Compare-at base in gross terms (matches the display tax mode) */
+  originalPriceGross?: number;
   image?: string;
 }
 
