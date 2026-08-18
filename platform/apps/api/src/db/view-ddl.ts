@@ -409,6 +409,26 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop products_search_view if the variant_names column is
+-- absent (search_vector predates indexing variant names — a query for a word
+-- that only appears in a variant name, e.g. "تستر", returned no results).
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'variant_names'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view') THEN
@@ -426,8 +446,11 @@ BEGIN
         price.currency,
         limitinfo.max_quantity_limit_per_customer,
         media.thumbnail_url, media.thumbnail_alt,
+        vnames.variant_names,
         (setweight(to_tsvector('english', COALESCE(p.name, '')::text), 'A') ||
-         setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B')) AS search_vector,
+         setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B') ||
+         setweight(to_tsvector('english', COALESCE(cat.name, '')), 'B') ||
+         setweight(to_tsvector('english', COALESCE(vnames.variant_names, '')), 'C')) AS search_vector,
         attrs.attrs AS dynamic_attributes,
         tax.tax_rate, tax.tax_class_name, tax.charge_taxes, tax.display_gross_prices,
         tax.prices_entered_with_tax, tax.tax_calculation_strategy, tax.tax_country,
@@ -463,6 +486,13 @@ BEGIN
         FROM public.product_productvariant pv
         WHERE pv.product_id = p.id
       ) limitinfo ON true
+      -- All variant names, space-joined — so a search term that only appears
+      -- in a variant name (e.g. "تستر پارس") still finds the product.
+      LEFT JOIN LATERAL (
+        SELECT string_agg(pv.name, ' ' ORDER BY pv.id) AS variant_names
+        FROM public.product_productvariant pv
+        WHERE pv.product_id = p.id
+      ) vnames ON true
       LEFT JOIN LATERAL (
         SELECT pm.image AS thumbnail_url, pm.alt AS thumbnail_alt
         FROM public.product_productmedia pm
