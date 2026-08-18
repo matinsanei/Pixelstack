@@ -6,6 +6,8 @@ import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/format-money";
+import { CURRENCY } from "@/config/currency";
 
 interface OrderItem {
   productName?: string;
@@ -109,11 +111,11 @@ const UserOrders: React.FC = () => {
             id: (order.id || 'N/A') as string,
             orderNumber: order.orderNumber || 'N/A',
             date: new Date(createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
-            total: `${order.currency || 'IRR'} ${totalAmount.toLocaleString()}`,
+            total: formatMoney(totalAmount, order.currency, 'en-US'),
             status: ((order.paymentStatus || order.status || 'pending') as string).toLowerCase() as Order['status'],
             paymentStatus: order.paymentStatus || 'unpaid',
             items: order.items?.length || 0,
-            currency: order.currency || 'IRR',
+            currency: order.currency || CURRENCY.sourceCode,
             subtotal: totalAmount,
             firstItemImage,
           };

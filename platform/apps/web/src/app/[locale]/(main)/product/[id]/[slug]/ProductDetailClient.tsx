@@ -14,6 +14,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { Product } from "@/shared/types/product";
 import { productHref } from "@/shared/utils/product-url";
 import { formatMoney } from "@/lib/format-money";
+import { convertAmount, getDisplayCode } from "@/config/currency";
 import { useCart } from "@/core/providers/CartContext";
 import Toast from "./components/Toast";
 import ProductHeroSection from "./components/ProductHeroSection";
@@ -219,8 +220,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
               sku: initialProduct.externalReference || initialProduct.id,
               offers: {
                 "@type": "Offer",
-                priceCurrency: productInfoForDisplay?.currency || undefined,
-                price: productInfoForDisplay?.price || 0,
+                // Microdata must match what the customer SEES: display currency
+                // (Toman) + converted amount, not the stored Rial amount.
+                priceCurrency: getDisplayCode(),
+                price: convertAmount(
+                  productInfoForDisplay?.price || 0,
+                  productInfoForDisplay?.currency,
+                ),
                 availability: initialProduct.isAvailable
                   ? "https://schema.org/InStock"
                   : "https://schema.org/OutOfStock",

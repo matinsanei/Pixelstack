@@ -6,6 +6,7 @@ import MainHeader from '@/shared/layout/Mainheader';
 import Icon from '@/shared/ui/AppIcon';
 import Button from '@/shared/ui/Button';
 import { useAuth } from '@/core/providers/AuthContext';
+import { formatMoney } from '@/lib/format-money';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -75,7 +76,7 @@ export default function OrderSuccessPage() {
                   <div className="flex justify-between">
                     <span className="text-gray-500 dark:text-gray-400">Amount</span>
                     <span className="font-bold text-gray-900 dark:text-white">
-                      {order.currency || 'IRR'} {order.amount?.toLocaleString() || '—'}
+                      {formatMoney(Number(order.amount) || 0, order.currency, 'en-US') || '—'}
                     </span>
                   </div>
                   <div className="flex justify-between">

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useTranslations } from "next-intl";
+import { formatMoney } from "@/lib/format-money";
 
 interface Transaction {
   id: string;
@@ -18,22 +19,11 @@ const API_BASE_URL = typeof window === 'undefined'
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')
   : (process.env.NEXT_PUBLIC_API_URL || '');
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  IRR: "ریال",
-  IRT: "تومان",
-  USD: "$",
-  EUR: "€",
-};
-
-// Format wallet amounts with the channel currency (IRR for this store).
-// IRR/IRT are zero-decimal currencies — never show a trailing ".00".
+// Format wallet amounts via the shared display-currency pipeline (stored in
+// Rial, shown in Toman). Keeps the wallet's western-digit style via "en-US".
 const formatAmount = (value: string | number, currency: string): string => {
   const num = typeof value === "number" ? value : parseFloat(value || "0") || 0;
-  const symbol = CURRENCY_SYMBOLS[currency] || currency;
-  const formatted = num.toLocaleString("en-US", {
-    maximumFractionDigits: currency === "IRR" || currency === "IRT" ? 0 : 2,
-  });
-  return `${formatted} ${symbol}`.trim();
+  return formatMoney(num, currency, "en-US");
 };
 
 const UserWallet: React.FC = () => {

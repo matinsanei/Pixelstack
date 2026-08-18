@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
+import { formatMoney } from "@/lib/format-money";
 
 // --- Type Definitions ---
 interface Product {
@@ -97,7 +98,7 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({
   const router = useRouter();
 
   const formatPrice = useCallback((price: number): string => {
-    return new Intl.NumberFormat("en-US").format(price);
+    return formatMoney(price, undefined, "en-US");
   }, []);
 
   const renderStars = useCallback((rating: number) => {
@@ -244,11 +245,11 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({
               <div className="flex items-center justify-between mb-3">
                 <div className="flex flex-col">
                   <span className="text-lg font-semibold text-primary-700">
-                    {formatPrice(product.price)} IRR
+                    {formatPrice(product.price)}
                   </span>
                   {product.originalPrice && (
                     <span className="text-sm text-secondary-500 line-through">
-                      {formatPrice(product.originalPrice)} IRR
+                      {formatPrice(product.originalPrice)}
                     </span>
                   )}
                 </div>

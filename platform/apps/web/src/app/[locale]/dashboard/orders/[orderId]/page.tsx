@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
+import { formatMoney } from "@/lib/format-money";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -221,8 +222,8 @@ export default function OrderDetailPage() {
                         <p className="text-gray-500 text-xs">x{item.quantity}</p>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <p className="text-white font-medium text-sm">{order.currency} {item.unitPrice?.toLocaleString()}</p>
-                        <p className="text-purple-400 text-xs font-semibold">{order.currency} {item.totalPrice?.toLocaleString()}</p>
+                        <p className="text-white font-medium text-sm">{formatMoney(item.unitPrice, order.currency, 'en-US')}</p>
+                        <p className="text-purple-400 text-xs font-semibold">{formatMoney(item.totalPrice, order.currency, 'en-US')}</p>
                       </div>
                     </div>
                   );
@@ -261,25 +262,25 @@ export default function OrderDetailPage() {
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between text-gray-400">
                   <span>Subtotal</span>
-                  <span className="text-white">{order.currency} {parseFloat(order.subtotal || '0').toLocaleString()}</span>
+                  <span className="text-white">{formatMoney(parseFloat(order.subtotal || '0'), order.currency, 'en-US')}</span>
                 </div>
                 <div className="flex justify-between text-gray-400">
                   <span>Shipping</span>
-                  <span className="text-white">{order.currency} {parseFloat(order.shippingCost || '0').toLocaleString()}</span>
+                  <span className="text-white">{formatMoney(parseFloat(order.shippingCost || '0'), order.currency, 'en-US')}</span>
                 </div>
                 {parseFloat(order.discountAmount || '0') > 0 && (
                   <div className="flex justify-between text-gray-400">
                     <span>Discount</span>
-                    <span className="text-green-400">-{order.currency} {parseFloat(order.discountAmount).toLocaleString()}</span>
+                    <span className="text-green-400">-{formatMoney(parseFloat(order.discountAmount), order.currency, 'en-US')}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-gray-400">
                   <span>Tax</span>
-                  <span className="text-white">{order.currency} {parseFloat(order.taxAmount || '0').toLocaleString()}</span>
+                  <span className="text-white">{formatMoney(parseFloat(order.taxAmount || '0'), order.currency, 'en-US')}</span>
                 </div>
                 <div className="border-t border-white/5 pt-3 flex justify-between">
                   <span className="text-white font-bold text-lg">Total</span>
-                  <span className="text-purple-400 font-bold text-lg">{order.currency} {parseFloat(order.totalAmount || '0').toLocaleString()}</span>
+                  <span className="text-purple-400 font-bold text-lg">{formatMoney(parseFloat(order.totalAmount || '0'), order.currency, 'en-US')}</span>
                 </div>
               </div>
             </div>

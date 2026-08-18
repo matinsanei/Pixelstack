@@ -141,10 +141,6 @@ const ProductCard: React.FC<{
                   <span className="text-lg font-bold">
                     {formatPrice(priceObj.amount, priceObj.currency, locale)}
                   </span>
-
-                  <span className="text-xs font-light text-gray-500">
-                    {pt('common.toman')}
-                  </span>
                 </div>
               </div>
             ) : (

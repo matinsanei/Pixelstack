@@ -8,6 +8,7 @@ import { buildProductSlug } from '@/shared/utils/product-url';
 import type { Metadata } from 'next';
 import { ProductSchema } from '@/shared/seo/schemas/ProductSchema';
 import { BreadcrumbSchema } from '@/shared/seo/schemas/BreadcrumbSchema';
+import { CURRENCY } from '@/config/currency';
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { fetchProductLayoutForPreview } from "@/lib/draft-helpers";
 import { logger } from "@/lib/logger";
@@ -161,7 +162,7 @@ export default async function ProductDetailPage({
           description: product.description || null,
           image: product.image || null,
           price: product.pricing?.priceRange?.start?.gross?.amount || 0,
-          currency: 'IRR',
+          currency: product.pricing?.currency || CURRENCY.sourceCode,
           availability: product.isAvailable ? 'InStock' : 'OutOfStock',
           brand: 'PixelStack Platform',
         }}

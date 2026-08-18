@@ -10,6 +10,7 @@ import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
 import { useTranslations, useLocale } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
+import { formatMoney } from "@/lib/format-money";
 
 /**
  * =========================================================
@@ -62,15 +63,12 @@ interface FeaturedProductsProps {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Formats price values using the Persian locale while preserving
- * the original currency provided by the backend.
+ * Formats price values using the configured display currency (Toman),
+ * locale-aware. Conversion from the stored (source) currency is handled
+ * inside `formatMoney`.
  */
 const formatPrice = (amount: number, currency: string, locale?: string): string => {
-  return new Intl.NumberFormat(locale || undefined, {
-    style: "currency",
-    currency: currency,
-    minimumFractionDigits: 0,
-  }).format(amount);
+  return formatMoney(amount, currency, locale);
 };
 
 /* -------------------------------------------------------------------------- */

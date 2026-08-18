@@ -5,6 +5,7 @@ import React, { useState, useCallback, useMemo, ChangeEvent } from "react";
 import clsx from "clsx";
 import Icon from "@/shared/ui/AppIcon";
 import Input from "@/shared/ui/Input";
+import { formatMoney } from "@/lib/format-money";
 import { useTranslations } from "next-intl";
 
 /**
@@ -49,7 +50,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
   const t = useTranslations("cart");
 
   const formatPrice = useCallback((price: number) => {
-    return new Intl.NumberFormat("en-US").format(price);
+    return formatMoney(price, undefined, "en-US");
   }, []);
 
   const handleApplyPromoCode = useCallback(async () => {
@@ -129,7 +130,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
 
               <div className="flex items-center gap-2">
                 <span className={clsx("font-medium", item.className)}>
-                  {formatPrice(Math.abs(item.value))} IRR
+                  {formatPrice(Math.abs(item.value))}
                 </span>
 
                 {item.note && (
@@ -206,7 +207,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
               </span>
 
               <div className="text-2xl font-black bg-gradient-to-r from-primary-600 to-accent-500 bg-clip-text text-transparent">
-                {formatPrice(total)} IRR
+                {formatPrice(total)}
               </div>
             </div>
           </div>

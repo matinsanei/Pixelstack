@@ -7,6 +7,8 @@
  * @see https://schema.org/Product
  */
 
+import { convertAmount, getDisplayCode } from '@/config/currency';
+
 interface ProductSchemaProps {
   product: {
     name: string;
@@ -31,8 +33,10 @@ export function ProductSchema({ product }: ProductSchemaProps) {
     image: product.image || '',
     offers: {
       '@type': 'Offer',
-      price: product.price,
-      priceCurrency: product.currency || 'IRR',
+      // Structured data must match what the customer SEES — the display amount
+      // in the display currency (Toman), not the stored Rial amount.
+      price: convertAmount(product.price, product.currency),
+      priceCurrency: getDisplayCode(),
       availability: `https://schema.org/${product.availability}`,
       url: typeof window !== 'undefined' ? window.location.href : '',
     },

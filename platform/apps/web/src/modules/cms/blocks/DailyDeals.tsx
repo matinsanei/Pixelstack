@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getLocale } from "next-intl/server";
 import { productHref } from "@/shared/utils/product-url";
+import { formatMoney } from "@/lib/format-money";
 import { Clock } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl";
 
@@ -114,7 +115,7 @@ const DealCard: FC<{ deal: DealData }> = async ({ deal }) => {
 
           {price && (
             <p className="mt-1 text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400">
-              {price.amount.toFixed(2)} {price.currency}
+              {formatMoney(price.amount, price.currency, locale)}
             </p>
           )}
         </div>
