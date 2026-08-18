@@ -6,7 +6,6 @@ import type { Variant } from "@/shared/types/variant";
 import type { Specification } from "../components/ProductTabs";
 import {
   resolveMainPrice,
-  resolveScaledPrice,
   resolveTaxAmount,
 } from "@/config/pricing";
 
@@ -140,7 +139,12 @@ export function useProductData(product: Product | null, productId: string) {
 
     const baseNet = product.pricing?.net?.amount ?? product.price ?? 0;
     const baseGross = product.pricing?.gross?.amount ?? product.price ?? 0;
-    const baseOriginalGross = product.pricing?.priceRange?.stop?.gross?.amount || 0;
+    // Compare-at is API-resolved into both tax modes — the storefront never
+    // scales prices itself (API is the single source of tax math).
+    const baseOriginalNet =
+      product.originalPriceNet ?? product.pricing?.priceRange?.stop?.net?.amount ?? 0;
+    const baseOriginalGross =
+      product.originalPriceGross ?? product.pricing?.priceRange?.stop?.gross?.amount ?? 0;
     const displayGrossPrices = product.tax?.displayGrossPrices ?? true;
     // A per-variant "Limit quantity per checkout" must NEVER leak to sibling
     // variants without one. The product-level max (highest of the variants) is
@@ -176,7 +180,7 @@ export function useProductData(product: Product | null, productId: string) {
       tax: product.tax || null,
       displayGrossPrices,
       mainPrice: resolveMainPrice(baseNet, baseGross, displayGrossPrices),
-      mainOriginalPrice: resolveScaledPrice(baseOriginalGross, baseNet, baseGross, displayGrossPrices),
+      mainOriginalPrice: resolveMainPrice(baseOriginalNet, baseOriginalGross, displayGrossPrices),
       taxAmount: resolveTaxAmount(baseNet, baseGross),
       showSeparateTax:
         !!product.tax?.chargeTaxes &&
@@ -191,15 +195,15 @@ export function useProductData(product: Product | null, productId: string) {
     if (selectedVariant) {
       const variantStock = selectedVariant.quantityAvailable ?? 999;
       const variantGross = selectedVariant.pricing?.price?.gross?.amount || baseInfo.price;
-      const variantOriginalGross = selectedVariant.pricing?.priceUndiscounted?.gross?.amount || baseInfo.originalPrice;
-      // Use the backend-provided variant net when available (Saleor tax math);
-      // fall back to scaling through the base net/gross ratio.
+      // Compare-at is API-resolved into both tax modes (per-variant
+      // priceUndiscounted.net/gross); the storefront never scales prices.
+      const variantOriginalNet =
+        selectedVariant.pricing?.priceUndiscounted?.net?.amount ?? baseOriginalNet;
+      const variantOriginalGross =
+        selectedVariant.pricing?.priceUndiscounted?.gross?.amount ?? baseOriginalGross;
+      // Selling price net comes straight from the backend's Saleor tax math.
       const variantNet =
-        selectedVariant.pricing?.price?.net?.amount != null
-          ? selectedVariant.pricing.price.net.amount
-          : baseGross > 0 && baseNet > 0
-            ? Math.round(variantGross * (baseNet / baseGross))
-            : variantGross;
+        selectedVariant.pricing?.price?.net?.amount ?? variantGross;
       return {
         ...baseInfo,
         id: selectedVariant.id,
@@ -209,7 +213,7 @@ export function useProductData(product: Product | null, productId: string) {
         netPrice: variantNet,
         grossPrice: variantGross,
         mainPrice: resolveMainPrice(variantNet, variantGross, displayGrossPrices),
-        mainOriginalPrice: resolveScaledPrice(variantOriginalGross, variantNet, variantGross, displayGrossPrices),
+        mainOriginalPrice: resolveMainPrice(variantOriginalNet, variantOriginalGross, displayGrossPrices),
         taxAmount: resolveTaxAmount(variantNet, variantGross),
         stock: variantStock,
         maxQuantityPerCheckout:

@@ -3,6 +3,7 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import SearchBar from "@/shared/layout/SearchBar";
 import { walkQualityLadder, LADDER_IN_VIEW, getQualityUrl } from "@/lib/progressive-image";
 import type { StrapiMedia as StrapiMediaType } from "@/lib/progressive-image";
@@ -24,16 +25,21 @@ interface SearchHeroBlockProps {
 }
 
 const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
-  title = "Discover Products",
-  subtitle = "Find exactly what you're looking for",
+  title,
+  subtitle,
   backgroundClasses = "from-gray-900 via-gray-800 to-gray-900",
   initialQuery = "",
   showTitle: rawShowTitle,
   showSubtitle: rawShowSubtitle,
   banner,
 }) => {
+  const t = useTranslations('searchHero');
   const showTitle = rawShowTitle !== false;
   const showSubtitle = rawShowSubtitle !== false;
+  // CMS-authored content (English-only per project rule) takes precedence;
+  // otherwise fall back to the localized default copy.
+  const resolvedTitle = title || t('title');
+  const resolvedSubtitle = subtitle || t('subtitle');
 
   const router = useRouter();
   const [bgSrc, setBgSrc] = useState<string | null>(null);
@@ -101,15 +107,15 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
 
       {/* Content */}
       <div className="relative z-20 px-4 py-12 sm:py-20 lg:py-28 text-center">
-        {showTitle && title && (
+        {showTitle && resolvedTitle && (
           <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white drop-shadow-2xl mb-2 sm:mb-4">
-            {title}
+            {resolvedTitle}
           </h1>
         )}
 
-        {showSubtitle && subtitle && (
+        {showSubtitle && resolvedSubtitle && (
           <p className="text-white/90 text-sm sm:text-lg md:text-xl max-w-2xl mx-auto font-medium px-2">
-            {subtitle}
+            {resolvedSubtitle}
           </p>
         )}
 

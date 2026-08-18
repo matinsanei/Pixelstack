@@ -314,16 +314,11 @@ async function fetchProductFromAPI(
         quantityLimitPerCustomer: v.quantityLimitPerCustomer ?? null,
       }));
 
-      // Product-level net/gross come from the backend's Saleor tax math; the
-      // flat `price`/`originalPrice` fields are the ENTERED (net) amounts, so
-      // scale the compare-at into the main display mode (gross when the toggle
-      // is ON) to keep the strikethrough consistent with the shown price.
-      const grossRatio =
-        data.pricing?.net?.amount && data.pricing?.gross?.amount
-          ? data.pricing.gross.amount / data.pricing.net.amount
-          : 1;
-      const grossCompareAt =
-        data.originalPrice > 0 ? Math.round(data.originalPrice * grossRatio) : 0;
+      // The backend already resolves selling + compare-at prices into both tax
+      // modes (originalPriceNet/originalPriceGross); the storefront never
+      // scales prices itself. Fallbacks cover older API payloads.
+      const stopNet = data.originalPriceNet ?? data.pricing?.priceRange?.stop?.net?.amount ?? data.originalPrice ?? 0;
+      const stopGross = data.originalPriceGross ?? data.pricing?.priceRange?.stop?.gross?.amount ?? data.originalPrice ?? 0;
 
       // ⚡ ساخت Product با همان فیلدهایی که ProductDetailClient انتظار دارد
       const product: Product = {
@@ -340,6 +335,8 @@ async function fetchProductFromAPI(
         rating: data.rating,
         reviewCount: data.reviewCount,
         externalReference: data.sku,
+        originalPriceNet: data.originalPriceNet ?? 0,
+        originalPriceGross: data.originalPriceGross ?? 0,
         category: data.category
           ? {
               id: data.category.id ?? undefined,
@@ -356,8 +353,11 @@ async function fetchProductFromAPI(
           net: data.pricing?.net,
           gross: data.pricing?.gross,
           priceRange: {
-            start: { gross: { amount: data.pricing?.gross?.amount ?? data.price ?? 0 } },
-            stop: { gross: { amount: grossCompareAt } },
+            start: {
+              net: { amount: data.pricing?.net?.amount ?? data.price ?? 0 },
+              gross: { amount: data.pricing?.gross?.amount ?? data.price ?? 0 },
+            },
+            stop: { net: { amount: stopNet }, gross: { amount: stopGross } },
           },
         },
         tax: data.tax,

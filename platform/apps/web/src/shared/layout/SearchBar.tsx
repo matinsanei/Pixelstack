@@ -5,11 +5,11 @@ import Link from "next/link";
 import Image from "next/image";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useClickOutside } from "@/shared/hooks/useClickOutside";
-import { formatNumber } from "@/lib/format-money";
+import { formatMoney } from "@/lib/format-money";
 import api from "@/services/api";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 interface Suggestion {
   id: string | number;
@@ -66,6 +66,7 @@ ProgressiveImage.displayName = "ProgressiveImage";
 
 const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
   const locale = useLocale();
+  const t = useTranslations('common');
   const [query, setQuery] = useState<string>(initialQuery || "");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -109,8 +110,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
 
   const formatPrice = useCallback((price?: number) => {
     if (typeof price !== "number") return "";
-    return formatNumber(price);
-  }, []);
+    return formatMoney(price, undefined, locale);
+  }, [locale]);
 
   const handleSearchSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -148,9 +149,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
             type="text"
             value={query}
             onChange={handleInputChange}
-            placeholder="Search products..."
+            placeholder={t('searchPlaceholder')}
             className="flex-1 px-3 py-2.5 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 bg-transparent border-none outline-none min-w-0"
-            aria-label="Search products or categories"
+            aria-label={t('searchPlaceholder')}
             autoComplete="off"
           />
 
@@ -159,7 +160,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
               type="button"
               onClick={handleClearSearch}
               className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors flex-shrink-0"
-              aria-label="Clear search"
+              aria-label={t('clearSearch')}
             >
               <Icon name="X" size={14} />
             </button>
@@ -168,10 +169,10 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
           <button
             type="submit"
             className="m-1 px-3 py-2 bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-white/10 transition-colors text-sm flex items-center gap-1.5 flex-shrink-0"
-            aria-label="Search"
+            aria-label={t('search')}
           >
             <Icon name="Search" size={14} />
-            <span className="hidden sm:inline">Search</span>
+            <span className="hidden sm:inline">{t('search')}</span>
           </button>
         </div>
       </form>
@@ -181,14 +182,14 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
           {isLoading ? (
             <div className="p-5 text-center text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
               <Icon name="LoaderCircle" className="animate-spin" size={16} />
-              <span className="text-sm">Searching...</span>
+              <span className="text-sm">{t('searching')}</span>
             </div>
           ) : suggestions.length > 0 ? (
             <div className="divide-y divide-gray-100 dark:divide-white/5">
               {categoryResults.length > 0 && (
                 <div className="p-2">
                   <h3 className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-2 py-1">
-                    Categories
+                    {t('categories')}
                   </h3>
                   <ul className="space-y-0.5">
                     {categoryResults.map((category) => (
@@ -213,7 +214,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
               {productResults.length > 0 && (
                 <div className="p-2">
                   <h3 className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-2 py-1">
-                    Products
+                    {t('products')}
                   </h3>
                   <ul className="space-y-0.5">
                     {productResults.map((product) => (
@@ -231,7 +232,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                           </div>
                           <div className="flex-shrink-0">
                             <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                              ${formatPrice(product.price)}
+                              {formatPrice(product.price)}
                             </p>
                           </div>
                         </Link>
@@ -247,7 +248,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                 <Icon name="SearchX" size={18} className="text-gray-400 dark:text-gray-500" />
               </div>
               <p className="text-gray-500 dark:text-gray-400 text-sm">
-                No results for &quot;{debouncedQuery}&quot;
+                {t('noResults')}: &quot;{debouncedQuery}&quot;
               </p>
             </div>
           )}

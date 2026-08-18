@@ -6,10 +6,14 @@
 // (displayGrossPrices).
 //
 //   displayGrossPrices = true  → the MAIN price shown is GROSS (tax included);
-//                                no separate tax breakdown is rendered.
+//                                a small VAT breakdown (net + tax) is optional.
 //   displayGrossPrices = false → the MAIN price shown is NET (tax excluded) and
 //                                a smaller separate VAT row appears below it
 //                                (rate %, VAT amount, total incl. tax).
+//
+// All net/gross/tax AMOUNTS come from the backend (single source of Saleor tax
+// math); this module only SELECTS which value is the main price and derives the
+// trivial tax-amount difference — no rate/entered-flag arithmetic happens here.
 //
 // Every product / cart / checkout price display reads from these helpers, so a
 // future change to the pricing policy is exactly ONE edit here — the toggle
@@ -37,25 +41,6 @@ export function resolveMainPrice(
   return typeof netPrice === "number" && Number.isFinite(netPrice)
     ? netPrice
     : grossPrice ?? 0;
-}
-
-/**
- * Scale a gross-only value (e.g. the undiscounted original price) into the same
- * tax mode as the main price. In gross mode it passes through unchanged; in net
- * mode it is scaled by the net/gross ratio so the discount percentage is exact.
- */
-export function resolveScaledPrice(
-  grossValue: number | null | undefined,
-  netPrice: number | null | undefined,
-  grossPrice: number | null | undefined,
-  displayGrossPrices?: boolean | null,
-): number {
-  const value = typeof grossValue === "number" ? grossValue : 0;
-  if (isGrossPriceDisplay(displayGrossPrices)) return value;
-  const gross = typeof grossPrice === "number" ? grossPrice : 0;
-  const net = typeof netPrice === "number" ? netPrice : 0;
-  if (gross > 0 && net > 0) return Math.round(value * (net / gross));
-  return value;
 }
 
 /** VAT amount = gross − net, clamped to ≥ 0. */

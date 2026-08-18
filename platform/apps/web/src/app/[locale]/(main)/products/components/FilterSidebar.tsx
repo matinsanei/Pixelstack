@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import FilterSection from "./FilterSection";
 import CategoryTree from "./CategoryTree";
 import Icon from "@/shared/ui/AppIcon";
 import Slider from "rc-slider";
 import api from "@/services/api";
+import { formatMoney } from "@/lib/format-money";
+import { CURRENCY } from "@/config/currency";
 import type {
   FilterItem,
   ActiveFilters,
@@ -94,6 +96,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
     isLoading,
   }) => {
     const t = useTranslations('common');
+    const locale = useLocale();
     const [priceOpen, setPriceOpen] = useState(true);
     const sliderMin = filterData.priceRange?.min ?? 0;
     const sliderMax = Math.max(
@@ -109,7 +112,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
             className="w-full flex items-center justify-between text-[13px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors py-1.5 px-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-white/[0.03]"
           >
             <span className="truncate">
-              ${localMinPrice.toLocaleString()} — ${localMaxPrice.toLocaleString()}
+              {formatMoney(localMinPrice, CURRENCY.sourceCode, locale)} — {formatMoney(localMaxPrice, CURRENCY.sourceCode, locale)}
             </span>
             <Icon
               name={priceOpen ? "ChevronUp" : "ChevronDown"}
@@ -159,14 +162,14 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
                 <div className="bg-gray-50 dark:bg-white/[0.04] rounded-lg px-3 py-1.5 border border-gray-100 dark:border-white/[0.06]">
                   <span className="text-[11px] text-gray-400 dark:text-gray-500 block leading-none mb-0.5">{t('min')}</span>
                   <span className="text-xs font-semibold text-gray-900 dark:text-white tabular-nums">
-                    ${localMinPrice.toLocaleString()}
+                    {formatMoney(localMinPrice, CURRENCY.sourceCode, locale)}
                   </span>
                 </div>
                 <span className="text-[10px] text-gray-300 dark:text-gray-600">—</span>
                 <div className="bg-gray-50 dark:bg-white/[0.04] rounded-lg px-3 py-1.5 border border-gray-100 dark:border-white/[0.06]">
                   <span className="text-[11px] text-gray-400 dark:text-gray-500 block leading-none mb-0.5">{t('max')}</span>
                   <span className="text-xs font-semibold text-gray-900 dark:text-white tabular-nums">
-                    ${localMaxPrice.toLocaleString()}
+                    {formatMoney(localMaxPrice, CURRENCY.sourceCode, locale)}
                   </span>
                 </div>
               </div>

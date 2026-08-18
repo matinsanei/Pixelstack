@@ -57,6 +57,8 @@ export interface BaseProduct {
   displayGrossPrices?: boolean;
   /** Compare-at base in gross terms (matches the display tax mode) */
   originalPriceGross?: number;
+  /** Compare-at base in net terms — API-computed, never scaled on the client */
+  originalPriceNet?: number;
   image?: string;
 }
 
@@ -145,14 +147,12 @@ export interface Product extends BaseProduct {
     gross?: { amount: number };
     priceRange?: {
       start?: {
-        gross?: {
-          amount: number;
-        };
+        net?: { amount: number };
+        gross?: { amount: number };
       };
       stop?: {
-        gross?: {
-          amount: number;
-        };
+        net?: { amount: number };
+        gross?: { amount: number };
       };
     };
   };

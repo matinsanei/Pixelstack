@@ -4,6 +4,7 @@ import React, { memo, useCallback } from "react";
 import { useRouter } from "@/i18n/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
+import { useTranslations } from "next-intl";
 
 interface Suggestion {
   type: "product" | "category";
@@ -38,6 +39,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
     searchContainerRef,
   }) => {
     const router = useRouter();
+    const t = useTranslations('common');
 
     const handleSuggestionClick = useCallback(
       (sugg: Suggestion) => {
@@ -99,7 +101,7 @@ const SearchBar: React.FC<SearchBarProps> = memo(
               <input
                 ref={inputRef}
                 type="text"
-                placeholder="Search PixelStack..."
+                placeholder={t('searchPlaceholder')}
                 className="w-full h-10 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-lg outline-none ps-4 pe-10 text-base font-semibold focus:border-blue-500 transition-colors"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
@@ -148,10 +150,10 @@ const SearchBar: React.FC<SearchBarProps> = memo(
           <button
             onClick={() => setSearchOpen(true)}
             className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:shadow-sm transition-colors animate-fade-in"
-            aria-label="Search"
+            aria-label={t('search')}
           >
             <Icon name="Search" size={20} className="ms-2" />
-            <span className="text-sm font-medium">Search PixelStack...</span>
+            <span className="text-sm font-medium">{t('searchPlaceholder')}</span>
           </button>
         )}
       </>

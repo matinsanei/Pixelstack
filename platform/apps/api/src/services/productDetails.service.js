@@ -68,14 +68,20 @@ const buildTax = (row) => {
  *   - prices_entered_with_tax=false → stored price is net, gross = net × (1+rate)
  *   - prices_entered_with_tax=true  → stored price is gross, net = gross ÷ (1+rate)
  * When taxes are not charged (charge_taxes=false) or no rate exists, net == gross.
+ * compareAt (optional) is the already-computed net/gross of the undiscounted base.
  */
-const buildPricing = (row, tax) => {
+const buildPricing = (row, tax, compareAt = null) => {
   const { net, gross } = computeLinePricing(row.min_price, tax);
+  const stop = compareAt && compareAt.gross > 0 ? compareAt : { net, gross };
   return {
     currency: row.currency ?? null,
     net: { amount: net },
     gross: { amount: gross },
     displayGrossPrices: tax.displayGrossPrices,
+    priceRange: {
+      start: { net: { amount: net }, gross: { amount: gross } },
+      stop: { net: { amount: stop.net }, gross: { amount: stop.gross } },
+    },
   };
 };
 
@@ -157,12 +163,6 @@ const transformFromView = (row) => {
     ? variantsArray[0].sku
     : String(row.id);
 
-  // ── Tax — driven entirely by Saleor's own configuration (no hardcoding) ──
-  const tax = buildTax(row);
-
-  // ── Pricing — net/gross computed from the entered price + tax config ──
-  const pricing = buildPricing(row, tax);
-
   // ── Selling vs compare-at price ──
   // min_price/min_price_amount are the SELLING prices (discounted_price_amount
   // falling back to price_amount); min_price_amount/max_price_amount are the
@@ -173,6 +173,15 @@ const transformFromView = (row) => {
   const sellingPrice = parseFloat(row.min_price) || 0;
   const minBase = parseFloat(row.min_price_amount) || 0;
   const compareAtPrice = minBase > sellingPrice ? minBase : 0;
+
+  // ── Tax — driven entirely by Saleor's own configuration (no hardcoding) ──
+  const tax = buildTax(row);
+
+  // ── Pricing — net/gross computed from the entered price + tax config ──
+  // Compare-at is also resolved to net/gross (same tax math) so the storefront
+  // never scales prices itself — the API is the single source of tax math.
+  const compareAt = compareAtPrice > 0 ? computeLinePricing(compareAtPrice, tax) : null;
+  const pricing = buildPricing(row, tax, compareAt);
 
   // ── Category — full hierarchy (root → leaf path, parent, root) ──
   const category = parseCategoryPath(row);
@@ -210,6 +219,11 @@ const transformFromView = (row) => {
     price: sellingPrice,
     originalPrice: compareAtPrice,
     currency: row.currency ?? null,
+
+    // Compare-at in both tax modes (Saleor tax math — single source, no
+    // storefront-side scaling). Mirrors productsSearch/recommendations/compare.
+    originalPriceNet: compareAt ? compareAt.net : 0,
+    originalPriceGross: compareAt ? compareAt.gross : 0,
 
     // Highest per-variant "Limit quantity per checkout" (null = unlimited).
     // The per-variant value is also exposed on each item in `variants` — the

@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
+import { formatMoney } from "@/lib/format-money";
 import { useLocale } from "next-intl";
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -235,7 +236,8 @@ function useComparisonFilters(products: Product[]) {
 
 function formatValue(
   attr: ProductAttribute,
-  value: string | number | boolean | null | string[] | undefined
+  value: string | number | boolean | null | string[] | undefined,
+  locale: string
 ): React.ReactNode {
   if (value === null || value === undefined) {
     return (
@@ -247,7 +249,7 @@ function formatValue(
     case "price":
       return typeof value === "number" ? (
         <span className="font-semibold text-[#8b3cff] dark:text-[#b36af9]">
-          ${value.toLocaleString()}
+          {formatMoney(value, undefined, locale)}
         </span>
       ) : (
         <span className="text-gray-400 dark:text-gray-500 select-none">—</span>
@@ -499,6 +501,7 @@ const CompareTable = memo(function CompareTable({
   onRemove: (id: string) => void;
   onAdd: () => void;
 }) {
+  const locale = useLocale();
   return (
     <table className="w-full bg-white dark:bg-[#2a2a2a]">
       <thead>
@@ -544,7 +547,7 @@ const CompareTable = memo(function CompareTable({
               )?.value;
               return (
                 <td key={product.id} className="px-6 py-3.5">
-                  {formatValue(attr, value)}
+                  {formatValue(attr, value, locale)}
                 </td>
               );
             })}
@@ -579,6 +582,7 @@ const MobileProductCard = memo(function MobileProductCard({
   filteredAttributes: ProductAttribute[];
   onRemove: () => void;
 }) {
+  const locale = useLocale();
   return (
     <div className="bg-white dark:bg-[#2a2a2a] rounded-xl border border-gray-200 dark:border-[#3a3a3a] overflow-hidden">
       <div className="p-4 border-b border-gray-100 dark:border-[#2e2e2e]">
@@ -599,7 +603,7 @@ const MobileProductCard = memo(function MobileProductCard({
                 {attr.label}
               </span>
               <span className="text-sm text-right">
-                {formatValue(attr, value)}
+                {formatValue(attr, value, locale)}
               </span>
             </div>
           );
@@ -664,13 +668,13 @@ const ProductCardHeader = memo(function ProductCardHeader({
         >
           {product.price !== undefined && (
             <span className="text-base font-bold text-[#8b3cff] dark:text-[#b36af9]">
-              ${product.price.toLocaleString()}
+              {formatMoney(product.price, undefined, locale)}
             </span>
           )}
           {product.originalPrice !== undefined &&
             product.originalPrice > (product.price ?? 0) && (
               <span className="text-sm text-gray-400 line-through">
-                ${product.originalPrice.toLocaleString()}
+                {formatMoney(product.originalPrice, undefined, locale)}
               </span>
             )}
         </div>
