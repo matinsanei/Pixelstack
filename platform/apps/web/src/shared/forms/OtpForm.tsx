@@ -1,14 +1,18 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { FiShield } from 'react-icons/fi';
+import { FiShield, FiRefreshCw, FiClock, FiAlertCircle } from 'react-icons/fi';
 import { useAuth } from '@/core/providers/AuthContext';
 import api from '@/services/api';
 import toast from 'react-hot-toast';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
 import { useTranslations } from 'next-intl';
+import { useCountdown } from '@/shared/hooks/useCountdown';
+import { extractErrorPayload, hasCooldown } from '@/shared/auth/auth-error';
 
 interface OtpFormProps {
   identifier: string;
+  /** Cooldown seconds returned by the initiate endpoint (resend timer base). */
+  initialRetryAfter?: number;
 }
 
 interface VerifyResponse {
@@ -17,17 +21,25 @@ interface VerifyResponse {
   accessToken?: string;
 }
 
-const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
+const RESEND_BASE_SECONDS = 150;
+
+const OtpForm: React.FC<OtpFormProps> = ({ identifier, initialRetryAfter = 0 }) => {
   const t = useTranslations('auth.otp');
   const [code, setCode] = useState(['', '', '', '', '', '']);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const { seconds: cooldown, start: startCooldown, active: cooldownActive } =
+    useCountdown(initialRetryAfter > 0 ? initialRetryAfter : 0);
   const { login } = useAuth();
   const router = useRouter();
 
   const handleChange = useCallback(
     (index: number, value: string) => {
       if (!/^\d*$/.test(value)) return;
+
+      if (verifyError) setVerifyError(null);
 
       const newCode = [...code];
       newCode[index] = value.slice(0, 1);
@@ -37,7 +49,7 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
         inputRefs.current[index + 1]?.focus();
       }
     },
-    [code]
+    [code, verifyError]
   );
 
   const handleKeyDown = useCallback(
@@ -82,6 +94,31 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
     }
   }, [code]);
 
+  /** Resend the OTP — the server enforces a growing cooldown (150s base). */
+  const handleResend = useCallback(async () => {
+    if (resending || cooldownActive) return;
+    setResending(true);
+    try {
+      const res = await api.post('/api/auth/initiate', {
+        identifier,
+        rememberMe: false,
+      });
+      const retryAfter = Number(res.data?.retryAfter) || RESEND_BASE_SECONDS;
+      startCooldown(retryAfter);
+      toast.success(t('codeSent'));
+    } catch (error) {
+      const payload = extractErrorPayload(error);
+      if (hasCooldown(payload)) {
+        startCooldown(payload.retryAfter!);
+        toast.error(t('rateLimited', { seconds: payload.retryAfter! }));
+      } else {
+        toast.error(payload.message || t('resendError'));
+      }
+    } finally {
+      setResending(false);
+    }
+  }, [identifier, resending, cooldownActive, startCooldown, t]);
+
   const handleSubmitManually = useCallback(async () => {
     const codeString = code.join('');
     if (codeString.length !== 6) {
@@ -90,6 +127,7 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
     }
 
     setIsLoading(true);
+    setVerifyError(null);
     try {
       const fp = await FingerprintJS.load();
       const result = await fp.get();
@@ -113,12 +151,24 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
       } else {
         toast.error(t('invalidResponse'));
       }
-    } catch {
-      toast.error(t('invalidCode'));
+    } catch (error) {
+      const payload = extractErrorPayload(error);
+      // Failed verify → the server starts a growing cooldown; show it live.
+      if (hasCooldown(payload)) {
+        startCooldown(payload.retryAfter!);
+        setVerifyError(t('verifyRateLimited', { seconds: payload.retryAfter! }));
+      } else if (payload.code === 'OTP_INVALID_CODE') {
+        setVerifyError(t('codeExpired'));
+      } else {
+        setVerifyError(t('invalidCode'));
+      }
+      // Clear the digits so the next attempt is a fresh code entry.
+      setCode(['', '', '', '', '', '']);
+      inputRefs.current[0]?.focus();
     } finally {
       setIsLoading(false);
     }
-  }, [code, identifier, login, router, t]);
+  }, [code, identifier, login, router, t, startCooldown]);
 
   return (
     <div className="w-full max-w-md mx-auto">
@@ -134,6 +184,17 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
           {t('description', { phone: identifier })}
         </p>
       </div>
+
+      {/* Inline error banner (translated) */}
+      {verifyError && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2.5 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-500/40 text-sm text-red-600 dark:text-red-300 animate-shake"
+        >
+          <FiAlertCircle size={18} className="shrink-0 mt-0.5" />
+          <span>{verifyError}</span>
+        </div>
+      )}
 
       {/* Form Section */}
       <form
@@ -165,7 +226,8 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
                        rounded-xl
                        focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
                        transition-all duration-200
-                       placeholder-gray-400 dark:placeholder-gray-500"
+                       placeholder-gray-400 dark:placeholder-gray-500
+                       disabled:opacity-50 disabled:cursor-not-allowed"
               autoFocus={index === 0}
               disabled={isLoading}
               aria-label={t('digitAria', { number: index + 1 })}
@@ -209,6 +271,29 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier }) => {
           )}
         </button>
       </form>
+
+      {/* Resend area — disabled with a live countdown while the cooldown is active */}
+      <div className="mt-5 sm:mt-6 text-center">
+        {cooldownActive ? (
+          <p
+            className="inline-flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"
+            aria-live="polite"
+          >
+            <FiClock size={16} className="shrink-0" />
+            {t('resendIn', { seconds: cooldown })}
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={resending}
+            className="inline-flex items-center gap-2 text-sm text-purple-600 dark:text-purple-400 font-medium hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+          >
+            <FiRefreshCw size={16} className={resending ? 'animate-spin' : ''} />
+            {resending ? t('resending') : t('resendCode')}
+          </button>
+        )}
+      </div>
     </div>
   );
 };

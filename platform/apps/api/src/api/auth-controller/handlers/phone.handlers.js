@@ -2,6 +2,7 @@
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { injectedServices } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
+import { otpSendCooldown } from "../../../services/otp-cooldown.service.js";
 import { logger } from "../../../utils/logger.js";
 
 // Normalize Persian/Arabic-Indic digits to ASCII so the stored/compared phone
@@ -18,10 +19,24 @@ export const handleSendPhoneCode = async (req, res, next) => {
     const phone = toEnDigits(req.body.phone);
     if (!phone) throw new Error("Phone number is required.");
 
-    const code = await injectedServices.codes.storeCode(phone); // 👈 await اضافه شد
+    // Server-side growing cooldown (resend button: 150s base).
+    const cooldown = await otpSendCooldown.checkAndRecordAttempt(phone, req.ip || req.socket?.remoteAddress || "unknown");
+    if (!cooldown.allowed) {
+      const error = new Error("Too many code requests. Please wait before requesting a new code.");
+      error.statusCode = 429;
+      error.code = "OTP_COOLDOWN";
+      error.retryAfter = cooldown.retryAfterSeconds;
+      throw error;
+    }
+
+    const code = await injectedServices.codes.storeCode(phone);
     await injectedServices.sms.sendVerificationCode(phone, code);
 
-    res.status(200).json({ success: true, message: "Verification code sent." });
+    res.status(200).json({
+      success: true,
+      message: "Verification code sent.",
+      retryAfter: cooldown.retryAfterSeconds,
+    });
   } catch (error) {
     next(error);
   }

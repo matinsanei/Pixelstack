@@ -11,9 +11,11 @@ import GoogleLoginButton from '@/shared/auth/GoogleLoginButton';
 import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
 import { useTranslations, useLocale } from 'next-intl';
+import { useCountdown } from '@/shared/hooks/useCountdown';
+import { extractErrorPayload, hasCooldown } from '@/shared/auth/auth-error';
+import { FiAlertCircle } from 'react-icons/fi';
 
 type AuthStep = 'input' | 'awaiting_otp';
-type ApiError = { response?: { data?: { message?: string } } };
 
 const SkeletonForm = memo(() => (
   <div className="space-y-6 animate-pulse w-full">
@@ -51,26 +53,43 @@ const UnifiedAuthPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(false);
   const [step, setStep] = useState<AuthStep>('input');
   const [isLoading, setIsLoading] = useState(false);
+  const [initiateError, setInitiateError] = useState<string | null>(null);
+  const [resendAfter, setResendAfter] = useState(0);
+  const { seconds: cooldown, start: startCooldown, active: cooldownActive } = useCountdown(0);
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      if (cooldownActive) return;
+
       if (!identifier) {
         return toast.error(t('enterEmailPhone'));
       }
 
       setIsLoading(true);
+      setInitiateError(null);
       try {
-        await api.post('/api/auth/initiate', { identifier, rememberMe });
+        const res = await api.post('/api/auth/initiate', { identifier, rememberMe });
+        // Server returns the send cooldown so the OTP resend timer starts at
+        // the exact value (150s base, growing per attempt).
+        const retryAfter = Number(res.data?.retryAfter) || 0;
+        setResendAfter(retryAfter);
         setStep('awaiting_otp');
       } catch (error) {
-        const err = error as ApiError;
-        toast.error(err.response?.data?.message || t('errorOccurred'));
+        const payload = extractErrorPayload(error);
+        if (hasCooldown(payload)) {
+          startCooldown(payload.retryAfter!);
+          setInitiateError(t('rateLimited', { seconds: payload.retryAfter! }));
+        } else if (payload.statusCode === 404) {
+          setInitiateError(t('userNotFound'));
+        } else {
+          setInitiateError(payload.message || t('errorOccurred'));
+        }
       } finally {
         setIsLoading(false);
       }
     },
-    [identifier, rememberMe, t]
+    [identifier, rememberMe, cooldownActive, startCooldown, t]
   );
 
   const renderContent = () => {
@@ -78,7 +97,7 @@ const UnifiedAuthPage: React.FC = () => {
       case 'awaiting_otp':
         return (
           <div className="animate-fadeInUp">
-            <OtpForm identifier={identifier} />
+            <OtpForm identifier={identifier} initialRetryAfter={resendAfter} />
             <button
               onClick={() => setStep('input')}
               className="mt-4 sm:mt-6 text-sm text-purple-400 hover:underline font-medium"
@@ -100,6 +119,16 @@ const UnifiedAuthPage: React.FC = () => {
                 {t('signInDescription')}
               </p>
             </div>
+
+            {initiateError && (
+              <div
+                role="alert"
+                className="mb-4 sm:mb-5 p-3 sm:p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-500/40 rounded-xl text-sm text-red-600 dark:text-red-300 animate-shake flex items-start gap-2.5"
+              >
+                <FiAlertCircle size={18} className="shrink-0 mt-0.5" />
+                <span>{initiateError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
               <div className="animate-slideUp" style={{ animationDelay: '0.05s' }}>
@@ -147,7 +176,7 @@ const UnifiedAuthPage: React.FC = () => {
                          active:scale-[0.98]
                          transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm animate-slideUp"
                 style={{ animationDelay: '0.15s' }}
-                disabled={isLoading}
+                disabled={isLoading || cooldownActive}
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -157,6 +186,8 @@ const UnifiedAuthPage: React.FC = () => {
                     </svg>
                     {t('sending')}
                   </span>
+                ) : cooldownActive ? (
+                  t('rateLimited', { seconds: cooldown })
                 ) : (
                   t('continue')
                 )}

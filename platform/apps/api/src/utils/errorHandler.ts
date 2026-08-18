@@ -13,11 +13,11 @@ export const errorHandler = (
   }
 
   let error: ApiError;
+  const raw = err as any;
 
   if (err instanceof ApiError) {
     error = err;
   } else {
-    const raw = err as any;
     const statusCode = raw?.statusCode ?? (raw?.name === 'ValidationError' ? 400 : 500);
     error = new ApiError(statusCode, raw?.message ?? 'Something went wrong', raw?.errors ?? [], raw?.stack ?? '');
   }
@@ -29,6 +29,11 @@ export const errorHandler = (
     ...(error.errors.length > 0 && { errors: error.errors }),
     ...(process.env.NODE_ENV === 'development' && { stack: error.stack }),
   };
+
+  // Pass through machine-readable error codes and rate-limit cooldowns so the
+  // frontend can translate the message and render an accurate countdown.
+  if (raw?.code) response.code = raw.code;
+  if (typeof raw?.retryAfter === 'number') response.retryAfter = raw.retryAfter;
 
   if (error.statusCode >= 500) {
     logger.error(`[ERROR] ${req.method} ${req.url}: ${error.message}`, error.stack);

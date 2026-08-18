@@ -466,7 +466,24 @@
       "or": "or",
       "emailLinkOrPhone": "Sign in with email link or phone",
       "allRightsReserved": "All rights reserved.",
-      "backToHome": "Back to Home"
+      "backToHome": "Back to Home",
+      "rateLimited": "Too many login attempts. Please try again in {seconds}s.",
+      "tooManyRequests": "Too many requests. Please try again later.",
+      "locked": "Too many attempts. Sign-in is locked for {seconds}s.",
+      "accountInactive": "This account is not active yet. Please verify your email first.",
+      "networkError": "Network error. Please check your connection and try again."
+    },
+    "verifyEmail": {
+      "verifying": "Verifying your email...",
+      "waiting": "Please wait.",
+      "verified": "Verified!",
+      "verifiedDesc": "Your email has been verified successfully.",
+      "redirecting": "Redirecting to login...",
+      "failed": "Verification Failed",
+      "noToken": "No verification token provided.",
+      "failedDesc": "The verification link is invalid or has expired.",
+      "networkError": "Network error. Please try again.",
+      "goToLogin": "Go to Login"
     },
     "register": {
       "title": "Create Account",
@@ -541,7 +558,10 @@
       "terms": "Terms",
       "help": "Help",
       "allRightsReserved": "All rights reserved.",
-      "support247": "24/7 Support"
+      "support247": "24/7 Support",
+      "rateLimited": "Too many requests! Please wait {seconds}s and try again.",
+      "tooManyRequests": "Too many requests. Please try again later.",
+      "userNotFound": "No account found with this identifier."
     },
     "completeProfile": {
       "title": "Complete Profile",
@@ -574,12 +594,21 @@
       "invalidLength": "Code must be 6 digits.",
       "success": "Successfully signed in!",
       "invalidResponse": "Invalid server response.",
-      "invalidCode": "Invalid verification code.",
+      "invalidCode": "Invalid or expired verification code.",
       "title": "Enter verification code",
       "description": "We sent a 6-digit code to {phone}",
       "verify": "Verify & Continue",
       "verifying": "Verifying...",
-      "digitAria": "Digit {number}"
+      "digitAria": "Digit {number}",
+      "resendCode": "Resend code",
+      "resendIn": "Resend code in {seconds}s",
+      "codeSent": "Verification code resent.",
+      "tooManyRequests": "Too many requests. Please try again later.",
+      "rateLimited": "Too many requests! Please wait {seconds}s and try again.",
+      "verifyRateLimited": "Too many verification attempts. Please try again in {seconds}s.",
+      "codeExpired": "The verification code has expired. Please request a new one.",
+      "resendError": "Could not resend the code. Please try again.",
+      "resending": "Resending..."
     },
     "callback": {
       "loading": "Signing you in…",

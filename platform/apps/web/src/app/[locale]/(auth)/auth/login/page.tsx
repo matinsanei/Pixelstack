@@ -13,13 +13,13 @@ import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
 import { getDeviceId } from '@/shared/utils/device';
 import { toEnDigits } from '@/lib/digits';
+import { useCountdown } from '@/shared/hooks/useCountdown';
+import { extractErrorPayload, hasCooldown } from '@/shared/auth/auth-error';
 
 const API_URL =
   typeof window !== 'undefined'
     ? process.env.NEXT_PUBLIC_API_URL || ''
     : process.env.API_BASE_URL || 'http://custom-api:3000';
-
-type ApiErr = { response?: { data?: { message?: string } }; message?: string };
 
 function LoginForm() {
   const router = useRouter();
@@ -34,6 +34,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const { seconds: cooldown, start: startCooldown, active: cooldownActive } = useCountdown(0);
 
   useEffect(() => {
     if (!authLoading && accessToken) {
@@ -48,6 +49,7 @@ function LoginForm() {
       setError(t('emailRequired'));
       return;
     }
+    if (cooldownActive) return;
 
     setIsLoading(true);
     setError('');
@@ -67,10 +69,22 @@ function LoginForm() {
       });
 
       if (!res.ok) {
-        if (res.status === 401) {
+        const data = await res.json().catch(() => ({}));
+        const payload = extractErrorPayload({ response: { data } });
+        if (hasCooldown(payload)) {
+          startCooldown(payload.retryAfter!);
+          setError(t('rateLimited', { seconds: payload.retryAfter! }));
+        } else if (res.status === 401) {
           setError(t('invalidCredentials'));
+        } else if (res.status === 429) {
+          setError(t('tooManyRequests'));
+        } else if (payload.code === 'ACCOUNT_INACTIVE') {
+          setError(t('accountInactive'));
+        } else if (payload.code === 'ACCOUNT_LOCKED') {
+          const seconds = Number(payload.retryAfter) || 0;
+          if (seconds > 0) startCooldown(seconds);
+          setError(t('locked', { seconds: seconds || 60 }));
         } else {
-          const data = await res.json().catch(() => ({}));
           setError(data?.message || t('somethingWrong'));
         }
         return;
@@ -93,8 +107,8 @@ function LoginForm() {
       const redirect = searchParams.get('redirect') || '/dashboard';
       router.replace(redirect);
     } catch (err: unknown) {
-      const apiErr = err as ApiErr;
-      setError(apiErr?.response?.data?.message || apiErr?.message || t('somethingWrong'));
+      const payload = extractErrorPayload(err);
+      setError(payload?.message || t('networkError'));
     } finally {
       setIsLoading(false);
     }
@@ -242,7 +256,7 @@ function LoginForm() {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || cooldownActive}
                 className="w-full rounded-xl py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)] active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-sm animate-slideUp"
                 style={{ animationDelay: '0.15s' }}
               >
@@ -266,6 +280,8 @@ function LoginForm() {
                     </svg>
                     {t('signingIn')}
                   </span>
+                ) : cooldownActive ? (
+                  t('rateLimited', { seconds: cooldown })
                 ) : (
                   t('signIn')
                 )}

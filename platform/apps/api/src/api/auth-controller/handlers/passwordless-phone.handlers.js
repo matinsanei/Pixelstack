@@ -3,7 +3,10 @@ import jwt from "jsonwebtoken";
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { injectedServices, JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
+import { otpSendCooldown, otpVerifyCooldown } from "../../../services/otp-cooldown.service.js";
 import { logger } from "../../../utils/logger.js";
+
+const ipOf = (req) => req.ip || req.socket?.remoteAddress || "unknown";
 
 export const handleRequestPhoneOtp = async (req, res, next) => {
   try {
@@ -12,11 +15,25 @@ export const handleRequestPhoneOtp = async (req, res, next) => {
       throw new Error("Phone number is required.");
     }
 
+    // Server-side growing cooldown (resend button: 150s base).
+    const cooldown = await otpSendCooldown.checkAndRecordAttempt(phone, ipOf(req));
+    if (!cooldown.allowed) {
+      const error = new Error("Too many code requests. Please wait before requesting a new code.");
+      error.statusCode = 429;
+      error.code = "OTP_COOLDOWN";
+      error.retryAfter = cooldown.retryAfterSeconds;
+      throw error;
+    }
+
     await userService.findUserByEmailOrPhone({ phone });
-    const code = await injectedServices.codes.storeCode(phone); // 👈 await اضافه شد
+    const code = await injectedServices.codes.storeCode(phone);
     await injectedServices.sms.sendVerificationCode(phone, code);
 
-    res.status(200).json({ success: true, message: "Login code sent to your phone." });
+    res.status(200).json({
+      success: true,
+      message: "Login code sent to your phone.",
+      retryAfter: cooldown.retryAfterSeconds,
+    });
   } catch (error) {
     next(error);
   }
@@ -32,12 +49,20 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       throw error;
     }
 
-    const isValid = await injectedServices.codes.verifyCode(identifier, code); // 👈 await اضافه شد
+    const isValid = await injectedServices.codes.verifyCode(identifier, code);
     if (!isValid) {
+      // Each failed attempt adds seconds to the verification cooldown so a
+      // brute-force is throttled progressively — the client renders the timer.
+      const cooldown = await otpVerifyCooldown.checkAndRecordAttempt(identifier, ipOf(req));
       const error = new Error("Invalid or expired login code.");
-      error.statusCode = 400;
+      error.statusCode = 429;
+      error.code = "OTP_INVALID_CODE";
+      error.retryAfter = cooldown.retryAfterSeconds;
       throw error;
     }
+
+    // Code proven correct — clear the growing cooldown for this identifier.
+    await otpVerifyCooldown.resetAttemptCooldown(identifier, ipOf(req));
 
     // The code is now proven correct. Only at this point may a phone that is
     // not registered yet get an (inactive) account — never on code request.

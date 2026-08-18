@@ -1,0 +1,115 @@
+/**
+ * OTP cooldown service — server-side, exponential backoff for code sends and
+ * verification attempts.
+ *
+ * Every attempt (send or verify) is counted per identifier AND per IP in Redis
+ * (shared across cluster workers). The cooldown grows after each attempt:
+ *   send   → 150s → 300s → 600s → 1200s → capped 30min
+ *   verify →  30s →  60s → 120s →  240s → capped 15min
+ *
+ * The frontend uses the returned `retryAfter` to render a live countdown and to
+ * disable the resend/verify actions until the cooldown expires.
+ */
+import { redisClient } from "./cache.service.js";
+import { logger } from "../utils/logger.js";
+
+const ATTEMPT_WINDOW_SECONDS = 60 * 60; // attempt counters slide over 1 hour
+
+export interface CooldownResult {
+  /** true → request is allowed to proceed (code sent / verify attempt counted). */
+  allowed: boolean;
+  /** Seconds to wait before the next attempt (0 when allowed and none pending). */
+  retryAfterSeconds: number;
+}
+
+export interface OtpCooldown {
+  checkAndRecordAttempt(identifier: string, ip: string): Promise<CooldownResult>;
+  getCooldownRemaining(identifier: string, ip: string): Promise<number>;
+  resetAttemptCooldown(identifier: string, ip: string): Promise<void>;
+}
+
+function createCooldown(
+  name: string,
+  baseSeconds: number,
+  maxSeconds: number
+): OtpCooldown {
+  const attemptKey = (id: string) => `otp:${name}:attempts:${String(id).toLowerCase()}`;
+  const attemptIpKey = (ip: string) => `otp:${name}:attempts:ip:${ip}`;
+  const cooldownKey = (id: string) => `otp:${name}:cooldown:${String(id).toLowerCase()}`;
+  const cooldownIpKey = (ip: string) => `otp:${name}:cooldown:ip:${ip}`;
+
+  const delayForAttempt = (attempt: number): number =>
+    Math.min(baseSeconds * Math.pow(2, attempt - 1), maxSeconds);
+
+  const incrementWithTtl = async (key: string): Promise<number> => {
+    const count = await redisClient.incr(key);
+    if (count === 1) {
+      await redisClient.expire(key, ATTEMPT_WINDOW_SECONDS);
+    }
+    return count;
+  };
+
+  const ttlOf = async (key: string): Promise<number> => {
+    try {
+      return await redisClient.ttl(key);
+    } catch {
+      return -2;
+    }
+  };
+
+  return {
+    async checkAndRecordAttempt(identifier, ip): Promise<CooldownResult> {
+      const [idCount, ipCount] = await Promise.all([
+        incrementWithTtl(attemptKey(identifier)),
+        incrementWithTtl(attemptIpKey(ip)),
+      ]);
+
+      // Cooldown grows with every attempt on either bucket.
+      const newDelay = Math.max(
+        delayForAttempt(idCount),
+        delayForAttempt(ipCount)
+      );
+
+      // If a cooldown is already active, reject with the remaining seconds.
+      const [idTtl, ipTtl] = await Promise.all([
+        ttlOf(cooldownKey(identifier)),
+        ttlOf(cooldownIpKey(ip)),
+      ]);
+      if (idTtl > 0 || ipTtl > 0) {
+        return { allowed: false, retryAfterSeconds: Math.max(idTtl, ipTtl) };
+      }
+
+      // Arm the cooldown for the next request.
+      await Promise.all([
+        redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
+        redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay),
+      ]);
+
+      logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
+      return { allowed: true, retryAfterSeconds: newDelay };
+    },
+
+    async getCooldownRemaining(identifier, ip): Promise<number> {
+      const [idTtl, ipTtl] = await Promise.all([
+        ttlOf(cooldownKey(identifier)),
+        ttlOf(cooldownIpKey(ip)),
+      ]);
+      return Math.max(idTtl, ipTtl, 0);
+    },
+
+    async resetAttemptCooldown(identifier, ip): Promise<void> {
+      await Promise.all([
+        redisClient.del(attemptKey(identifier)),
+        redisClient.del(attemptIpKey(ip)),
+        redisClient.del(cooldownKey(identifier)),
+        redisClient.del(cooldownIpKey(ip)),
+      ]);
+    },
+  };
+}
+
+/** Code-SEND cooldown — base 150s (resend button), doubles per attempt. */
+export const otpSendCooldown = createCooldown("send", 150, 30 * 60);
+
+/** Verification-attempt cooldown — base 30s, doubles per failed attempt. */
+export const otpVerifyCooldown = createCooldown("verify", 30, 15 * 60);
