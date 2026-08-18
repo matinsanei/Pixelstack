@@ -152,6 +152,13 @@ const CREDENTIAL_ROUTES = [
   '/magic-link/verify',
   '/register',
   '/phone/register',
+  '/verify-email',
+  '/complete-profile',
+  '/first-admin',
+  '/confirm-account',
+  '/reset-password',
+  '/google',
+  '/google/callback',
 ];
 
 // Routes that SEND an OTP / magic-link / verification email — must be limited
@@ -220,7 +227,9 @@ export const otpVerifyLimiter = new RateLimiter({
   },
 });
 
-// Authentication rate limiter (5 attempts/15min) — credential-based routes only
+// Authentication rate limiter (5 attempts/15min) — credential-based routes only.
+// Per-EMAIL bucket: locks a single account regardless of the source IP, so a
+// distributed brute-force against one account still exhausts this bucket.
 export const authRateLimit = new RateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -234,6 +243,32 @@ export const authRateLimit = new RateLimiter({
   },
   // Only apply to credential-based routes — skip /me, /refresh, /logout, OAuth, etc.
   skip: (req) => !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
+});
+
+// Aggregate per-IP limiter (8 attempts/15min) across ALL credential routes —
+// Redis-backed (atomic Lua, shared across workers, unlike express-rate-limit's
+// in-memory store). This is the layer that makes rotating the email/phone
+// futile: every attempt from the same IP consumes the same bucket, so hitting
+// the limit on one account blocks the next account too.
+export const authIpLimiter = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.',
+  keyGenerator: (req) => `ratelimit:auth:ip:${ipOf(req)}`,
+  skip: (req) => !isPathMatching(req, CREDENTIAL_ROUTES),
+});
+
+// Google OAuth — redirect + callback are GETs (no identifier in body), so they
+// are keyed by IP only. Prevents the callback route from being hammered with
+// forged codes/states and protects the Google token exchange.
+const GOOGLE_AUTH_ROUTES = ['/google', '/google/callback'];
+
+export const googleAuthLimiter = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: 'Too many Google sign-in attempts. Please try again after 15 minutes.',
+  keyGenerator: (req) => `ratelimit:google:${ipOf(req)}`,
+  skip: (req) => !isPathMatching(req, GOOGLE_AUTH_ROUTES),
 });
 
 // Token refresh rate limiter (10 req/min per IP, 30 req/hour per user)

@@ -6,6 +6,47 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased] — 2026-08-18
+
+### Security & Auth
+- **Anti-rotation rate limiting** — New Redis-backed `authIpLimiter` (8 attempts/15min per IP) across all credential routes: rotating the email/phone can no longer bypass a lockout (every attempt drains the same IP bucket, shared across cluster workers). Layered with per-email `authRateLimit` account lockout and a new per-IP `googleAuthLimiter` (30/15min) on the Google OAuth redirect + callback (`rate-limiter.middleware.ts`, `app.ts`).
+- **Auth hardening** — Layered OTP/email rate limits, no empty user before code verify, tightened cookie expiry.
+- **LDAP / Authelia directory** — LLDAP user directory + Authelia LDAP backend + panel access management; ldapjs v3 `exop` signature fix and `createClient` default-export fallback.
+- **Verified change-credential endpoints** — `POST /api/me/password/send-code`, `/api/me/password`, `/api/me/email/*`, `/api/me/phone/*` (Redis one-time codes + pending-value, transaction-scoped password change that revokes all other sessions). `POST /api/sessions/revoke-all` keeps the current session. Fixed registration/phone-initiate race (`SQLSTATE23505` idempotent instead of 500).
+- **RBAC role management** — `roles` + `user_roles` tables (Drizzle migration 0011), CRUD endpoints, auto-seed on deploy via migrate entrypoint, admin role-management UI wired up, error-handling edge cases fixed.
+
+### Database HA & Infra
+- **Database high availability** — Replica circuit breaker, dynamic replicas, primary retry; manual DB failover (`promote` script + emergency runbook + CLI).
+- **SelfHeal fixes** — Runs once in the cluster master, tolerates `CREATE TABLE` races, RBAC seed included.
+- **Traefik** — Limits raised to 2 CPU/1 GB; k6 load-test scripts added.
+
+### Web — Product & Commerce
+- **Canonical product URLs** — `/product/[id]/[slug]` with Saleor Global ID routing + SEO guard; legacy `[slug]` route removed (no more route-matcher conflict).
+- **Product page redesign** — Sticky gallery, purchase bar, enterprise info hierarchy.
+- **Server-driven VAT on product page** — Tax block inline beside the price (`justify-between`) from Saleor detail data; removed hardcoded VAT math from cards.
+- **Checkout fixes** — Clearer bilingual address inputs, checkout OTP gate fixed, lazy Saleor customer restored, double-checkout hardened, deviceId sent on phone login, checkout phone verified.
+- **Saleor currency everywhere** — Sticky footer, cart tab in mobile nav, suggestions, product cards.
+
+### Web — UI/UX & i18n
+- **RTL/UX polish across the storefront** — CMS blocks (HeroSection, CategoryShowcase, CategoryGrid, ImageFeaturesSection, FeaturedProducts, HotDeals, DailyDeals, NewProducts) follow the page locale: logical CSS properties (`me/ms/start/end`), `dir` + Embla direction from locale, RTL-flipped carousel nav chevrons and "view all" arrows.
+- **Enterprise Marquee rewrite** — GPU-accelerated rAF loop (zero re-renders), seamless looping, pointer drag, pause on hover, IntersectionObserver, `prefers-reduced-motion`, keyboard nudging, seamless RTL/LTR.
+- **Mobile bottom nav** — Modernized glass footer with real live cart count, nav prefetch for instant SPA-like transitions, purple cart badge, hidden global scrollbar.
+- **Register success state** — Confirmation shown instead of auto-login redirect.
+- **Content & rebranding** — About/footer/legal pages rebranded for Ghaem Plastic, support page redesigned (warehouse + sales cards, complaint form), 4 SaaS pages removed, FAQ/compare localized, footer categories + featured Blog/FAQ, WhatsApp dropped in favor of Telegram, footer EN labels no longer wrap.
+- **Language switcher** — Fixed to exact 36×36/37×34 px spec.
+- **Translation keys** — New `cart.*` and `product.related` keys in `fa`/`en`; warehouse support phone updated to `03132285053`.
+
+### Performance
+- **Enterprise image optimizer** — Server-side optimizer for every remote image + qualities allowlist (90/92/95) so product pages no longer show broken images.
+- **Lighthouse (mobile)** — 8 design-safe fixes (LCP/CLS/TBT/bundle), LCP priority + defer below-fold JS, LCP-blocking splash removed from non-home pages.
+- **Full page cache chain** — Varnish + CDN + browser re-enabled; product detail cached at 6 layers.
+- **RTL gradient mirroring** — Hero-title and Blog-card gradients mirrored in fa.
+
+### Other
+- **`gitattributes`** — Line endings normalized to LF across the repo.
+
+---
+
 ## [Unreleased] — 2026-06-23
 
 ### Added

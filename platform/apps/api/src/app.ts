@@ -14,6 +14,8 @@ import { authMiddleware } from "./middlewares/auth.middleware.js";
 import {
   generalRateLimit,
   authRateLimit,
+  authIpLimiter,
+  googleAuthLimiter,
   refreshRateLimit,
   blockMiddleware,
   searchRateLimit,
@@ -207,19 +209,36 @@ export const createApp = (): Express => {
   apiRouter.use(generalRateLimit.middleware());
 
   // Auth (tighter limit on credential endpoints, separate limit on refresh)
-  // OTP send + verify are layered: per-IP AND per-identifier AND per-device, so
-  // rotating phone numbers/emails cannot bypass the code-send/verification caps.
+  // Layered, all Redis-backed so they hold across cluster workers:
+  //  - otpCodeSendIpLimiter / otpCodeSendLimiter: per-IP + per-target code sends
+  //  - otpVerifyLimiter: per-IP+identifier+device verification attempts
+  //  - authIpLimiter: per-IP aggregate over ALL credential routes — rotating the
+  //    email/phone cannot bypass it (every attempt drains the same IP bucket)
+  //  - authRateLimit: per-email/phone account lockout
+  //  - googleAuthLimiter: per-IP cap on the Google OAuth redirect + callback
   apiRouter.use("/auth/refresh", refreshRateLimit.middleware());
   apiRouter.use(
     "/auth",
     otpCodeSendIpLimiter.middleware(),
     otpCodeSendLimiter.middleware(),
     otpVerifyLimiter.middleware(),
+    authIpLimiter.middleware(),
+    googleAuthLimiter.middleware(),
     authRateLimit.middleware(),
     authRoutes,
   );
-  apiRouter.use("/auth/confirm", authRateLimit.middleware(), authConfirmRoutes);
-  apiRouter.use("/auth/setup", authRateLimit.middleware(), authSetupRoutes);
+  apiRouter.use(
+    "/auth/confirm",
+    authIpLimiter.middleware(),
+    authRateLimit.middleware(),
+    authConfirmRoutes,
+  );
+  apiRouter.use(
+    "/auth/setup",
+    authIpLimiter.middleware(),
+    authRateLimit.middleware(),
+    authSetupRoutes,
+  );
   apiRouter.use("/sessions", sessionRoutes);
   apiRouter.use("/me", userRoutes);
 
