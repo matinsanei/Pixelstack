@@ -56,6 +56,12 @@ export interface ProductInfoForDisplay {
   taxAmount: number;
   /** True when the separate VAT row must be rendered (toggle OFF) */
   showSeparateTax: boolean;
+  /** True when now() >= Saleor's available_for_purchase_at — gates add-to-cart */
+  isAvailableForPurchase: boolean;
+  /** ISO date when purchase becomes available (null = already available) */
+  availableForPurchaseAt?: string | null;
+  /** Saleor "Limit quantity per checkout" for the selected variant (null = unlimited) */
+  maxQuantityPerCheckout?: number | null;
 }
 
 export function useProductData(product: Product | null, productId: string) {
@@ -168,6 +174,9 @@ export function useProductData(product: Product | null, productId: string) {
       mainOriginalPrice: resolveScaledPrice(baseOriginalGross, baseNet, baseGross, displayGrossPrices),
       taxAmount: resolveTaxAmount(baseNet, baseGross),
       showSeparateTax: isSeparateTaxShown(displayGrossPrices),
+      isAvailableForPurchase: product.isAvailableForPurchase ?? true,
+      availableForPurchaseAt: product.availableForPurchaseAt ?? null,
+      maxQuantityPerCheckout: product.quantityLimitPerCustomer ?? null,
       stock: baseStock,
     };
 
@@ -193,6 +202,8 @@ export function useProductData(product: Product | null, productId: string) {
         mainOriginalPrice: resolveScaledPrice(variantOriginalGross, variantNet, variantGross, displayGrossPrices),
         taxAmount: resolveTaxAmount(variantNet, variantGross),
         stock: variantStock,
+        maxQuantityPerCheckout:
+          selectedVariant.quantityLimitPerCustomer ?? baseInfo.maxQuantityPerCheckout,
         images: selectedVariant.media?.length ? selectedVariant.media.map((m: any) => m.url) : baseInfo.images,
         sku: selectedVariant.sku || product.externalReference || product.id,
       };
@@ -223,6 +234,9 @@ export function useProductData(product: Product | null, productId: string) {
   const stockStatus = useMemo(() => {
     if (!productInfoForDisplay) return { label: "", color: "", bg: "" };
     const stock = productInfoForDisplay.stock;
+    if (!productInfoForDisplay.isAvailableForPurchase) {
+      return { label: t('comingSoon'), color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-500/10 border-amber-100 dark:border-amber-500/20" };
+    }
     if (stock <= 0) return { label: t('outOfStock'), color: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-500/10 border-red-100 dark:border-red-500/20" };
     if (stock <= 5) return { label: t('onlyLeft', { count: stock }), color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-500/10 border-amber-100 dark:border-amber-500/20" };
     return { label: t('inStock'), color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-100 dark:border-emerald-500/20" };

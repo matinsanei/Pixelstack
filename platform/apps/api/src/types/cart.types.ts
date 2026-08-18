@@ -19,7 +19,11 @@ export interface EnrichedCartItem extends BaseCartItem {
     variantName?: string | null;
     image?: string;
     price: number;
+    /** Compare-at (undiscounted base) price — 0 when not discounted */
+    originalPrice?: number;
     currency: string;
+    /** Saleor "Limit quantity per checkout" for this variant (null = unlimited) */
+    maxQuantityPerCheckout?: number | null;
     /** Saleor tax config resolved for this line (rate %, flags) — never hardcoded */
     tax?: {
       rate: number | null;

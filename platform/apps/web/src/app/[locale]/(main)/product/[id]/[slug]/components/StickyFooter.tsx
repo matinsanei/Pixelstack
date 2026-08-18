@@ -25,6 +25,8 @@ interface StickyFooterProps {
   onAddToCart: () => void;
   loading?: boolean;
   isAvailable?: boolean;
+  /** True when the product is published but not yet available for purchase */
+  comingSoon?: boolean;
 }
 
 const StickyFooter: React.FC<StickyFooterProps> = ({
@@ -34,6 +36,7 @@ const StickyFooter: React.FC<StickyFooterProps> = ({
   onAddToCart,
   loading = false,
   isAvailable = true,
+  comingSoon = false,
 }) => {
   const t = useTranslations("product");
 
@@ -63,12 +66,12 @@ const StickyFooter: React.FC<StickyFooterProps> = ({
           size="md"
           onClick={onAddToCart}
           loading={loading}
-          disabled={!isAvailable}
+          disabled={!isAvailable || comingSoon}
           iconName="ShoppingCart"
           iconPosition="right"
           className="!rounded-xl !px-6 !py-3 !text-sm !font-bold shadow-lg flex-shrink-0 backdrop-blur-sm whitespace-nowrap"
         >
-          {!isAvailable ? t("outOfStock") : t("addToCart")}
+          {comingSoon ? t("comingSoon") : !isAvailable ? t("outOfStock") : t("addToCart")}
         </Button>
       </div>
     </div>

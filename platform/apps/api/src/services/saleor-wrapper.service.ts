@@ -81,7 +81,10 @@ export async function getEnrichedProducts(
             JOIN product_details_view p
               ON pv.product_id = p.id AND p.channel_slug = ${channel}
             LEFT JOIN LATERAL (
-              SELECT (v->>'price')::numeric AS price
+              SELECT (v->>'price')::numeric AS price,
+                     (v->>'price_amount')::numeric AS price_amount,
+                     NULLIF((v->>'quantity_limit_per_customer')::int, 0)
+                       AS quantity_limit_per_customer
               FROM jsonb_array_elements(p.variants_json) v
               WHERE v->>'id' = pv.id::text
               LIMIT 1

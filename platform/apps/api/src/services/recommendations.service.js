@@ -10,19 +10,29 @@ const MEDIA_BUCKET = 'saleor-media';
 /**
  * تبدیل یک ردیف از products_search_view به فرمت پیشنهاد
  */
-const transformFromView = (row) => ({
-  id: toGlobalId('Product', row.id),   // تبدیل به شناسه global برای فرانت‌اند
-  name: row.name,
-  slug: row.slug,
-  price: parseFloat(row.min_price) || 0,
-  originalPrice: parseFloat(row.max_price) || 0,
-  image: row.thumbnail_url ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
-  stock: row.total_stock,
-  isAvailable: row.is_available,
-  category: row.category_name || '',
-  rating: row.rating || 4.5,
-  reviewCount: 20, // Mock
-});
+const transformFromView = (row) => {
+  // Selling price (discounted) + undiscounted base as compare-at — mirrors
+  // productDetails/productsSearch/compareProducts.
+  const sellingPrice = parseFloat(row.min_price) || 0;
+  const minBase = parseFloat(row.min_price_amount) || 0;
+  const maxBase = parseFloat(row.max_price_amount) || 0;
+  const compareAtPrice =
+    minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+
+  return {
+    id: toGlobalId('Product', row.id),   // تبدیل به شناسه global برای فرانت‌اند
+    name: row.name,
+    slug: row.slug,
+    price: sellingPrice,
+    originalPrice: compareAtPrice,
+    image: row.thumbnail_url ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
+    stock: row.total_stock,
+    isAvailable: row.is_available,
+    category: row.category_name || '',
+    rating: row.rating || 4.5,
+    reviewCount: 20, // Mock
+  };
+};
 
 /**
  * دریافت محصولات مرتبط بر اساس دسته‌بندی (با حذف خود محصول)

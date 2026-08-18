@@ -21,6 +21,7 @@ interface ProductInfoProductType {
   mainOriginalPrice?: number;
   taxAmount?: number;
   showSeparateTax?: boolean;
+  isAvailableForPurchase?: boolean;
 }
 
 interface ProductInfoProps {
@@ -122,13 +123,17 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
         size="lg"
         fullWidth
         onClick={() => onAddToCart(1)}
-        disabled={product.stock === 0 || isLoading}
+        disabled={product.stock === 0 || isLoading || product.isAvailableForPurchase === false}
         loading={isLoading}
         iconName="ShoppingCart"
         iconPosition="right"
         className="!rounded-xl !py-3.5 !font-bold !text-sm sm:!text-base"
       >
-        {product.stock === 0 ? t("outOfStock") : t("addToCart")}
+        {product.isAvailableForPurchase === false
+          ? t("comingSoon")
+          : product.stock === 0
+            ? t("outOfStock")
+            : t("addToCart")}
       </Button>
 
       {/* Wishlist Toggle */}
@@ -151,15 +156,27 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
       <div className="flex items-center justify-center gap-2 text-xs">
         <span
           className={`w-1.5 h-1.5 rounded-full ${
-            product.stock > 0 ? "bg-emerald-500" : "bg-red-500"
+            product.isAvailableForPurchase === false
+              ? "bg-amber-500"
+              : product.stock > 0
+                ? "bg-emerald-500"
+                : "bg-red-500"
           } ${product.stock > 0 ? "animate-pulse" : ""}`}
         />
         <span
-          className={product.stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}
+          className={
+            product.isAvailableForPurchase === false
+              ? "text-amber-600 dark:text-amber-400"
+              : product.stock > 0
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-red-600 dark:text-red-400"
+          }
         >
-          {product.stock > 0
-            ? t("itemsAvailable", { count: product.stock })
-            : t("outOfStock")}
+          {product.isAvailableForPurchase === false
+            ? t("comingSoon")
+            : product.stock > 0
+              ? t("itemsAvailable", { count: product.stock })
+              : t("outOfStock")}
         </span>
       </div>
     </div>

@@ -86,6 +86,49 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop product_details_view if the Saleor publication
+-- columns are absent (read-model predates publication controls:
+-- published_at / available_for_purchase_at / visible_in_listings)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'product_details_view'
+         AND a.attname = 'published_at'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop product_details_view if the discounted/base price
+-- columns are absent (read-model predates discount support:
+-- min_price_amount / max_price_amount). The view now carries BOTH the selling
+-- price (discounted_price_amount, falling back to price_amount) AND the
+-- undiscounted base price (price_amount) so the storefront can render
+-- compare-at strikethrough pricing + real Saleor promotion discounts.
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'product_details_view'
+         AND a.attname = 'min_price_amount'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view') THEN
@@ -95,9 +138,13 @@ BEGIN
         cat.id AS category_id, cat.name AS category_name, cat.slug AS category_slug,
         ch.slug AS channel_slug,
         pc.is_published,
+        pc.published_at,
+        pc.available_for_purchase_at,
+        pc.visible_in_listings,
         COALESCE(stock.total_stock, 0::bigint) AS total_stock,
         (pc.is_published AND COALESCE(stock.total_stock, 0::bigint) > 0) AS is_available,
-        price.min_price, price.max_price, price.currency,
+        price.min_price, price.max_price, price.min_price_amount, price.max_price_amount,
+        price.currency,
         (SELECT pm.image FROM public.product_productmedia pm
          WHERE pm.product_id = p.id AND pm.type::text = 'IMAGE'
          ORDER BY pm.sort_order LIMIT 1) AS thumbnail_url,
@@ -115,8 +162,17 @@ BEGIN
         JOIN public.warehouse_stock ws ON pv.id = ws.product_variant_id
         WHERE pv.product_id = p.id
       ) stock ON true
+      -- Pricing: min_price/max_price are the SELLING prices (Saleor's
+      -- discounted_price_amount — the effective price after promotions —
+      -- falling back to the entered price_amount). min_price_amount /
+      -- max_price_amount are the UNDISCOUNTED base prices (compare-at). The
+      -- storefront shows the base as strikethrough when it exceeds the selling
+      -- price.
       LEFT JOIN LATERAL (
-        SELECT min(pvc.price_amount) AS min_price, max(pvc.price_amount) AS max_price,
+        SELECT min(COALESCE(pvc.discounted_price_amount, pvc.price_amount)) AS min_price,
+          max(COALESCE(pvc.discounted_price_amount, pvc.price_amount)) AS max_price,
+          min(pvc.price_amount) AS min_price_amount,
+          max(pvc.price_amount) AS max_price_amount,
           (SELECT currency FROM public.product_productvariantchannellisting
            WHERE channel_id = pc.channel_id
              AND variant_id IN (SELECT id FROM public.product_productvariant WHERE product_id = p.id)
@@ -137,10 +193,14 @@ BEGIN
           'id', pv.id, 'name', pv.name, 'sku', pv.sku,
           'quantity_available', COALESCE((SELECT sum(ws2.quantity - ws2.quantity_allocated)
             FROM public.warehouse_stock ws2 WHERE ws2.product_variant_id = pv.id), 0::bigint),
-          'price', (SELECT pvc2.price_amount FROM public.product_productvariantchannellisting pvc2
+          'price', (SELECT COALESCE(pvc2.discounted_price_amount, pvc2.price_amount)
+            FROM public.product_productvariantchannellisting pvc2
+            WHERE pvc2.variant_id = pv.id AND pvc2.channel_id = pc.channel_id LIMIT 1),
+          'price_amount', (SELECT pvc2.price_amount FROM public.product_productvariantchannellisting pvc2
             WHERE pvc2.variant_id = pv.id AND pvc2.channel_id = pc.channel_id LIMIT 1),
           'currency', (SELECT pvc2.currency FROM public.product_productvariantchannellisting pvc2
             WHERE pvc2.variant_id = pv.id AND pvc2.channel_id = pc.channel_id LIMIT 1),
+          'quantity_limit_per_customer', pv.quantity_limit_per_customer,
           'attributes', (
             SELECT COALESCE(jsonb_agg(
               jsonb_build_object(
@@ -242,6 +302,7 @@ SELECT COALESCE(jsonb_agg(
           AND anc.rght >= cat.rght
       ) catpath ON true
     WHERE pc.is_published = true
+      AND (pc.published_at IS NULL OR pc.published_at <= now())
     WITH NO DATA;
 
     -- Composite unique index required for REFRESH CONCURRENTLY with multi-channel rows
@@ -308,6 +369,46 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop products_search_view if the Saleor publication
+-- columns are absent (read-model predates publication controls:
+-- published_at / available_for_purchase_at / visible_in_listings)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'published_at'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
+  END IF;
+END $$;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop products_search_view if the discounted/base price
+-- columns are absent (read-model predates discount support — see the
+-- product_details_view evolution block for the full rationale).
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'min_price_amount'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view') THEN
@@ -316,9 +417,14 @@ BEGIN
         cat.name AS category_name, cat.slug AS category_slug,
         ch.slug AS channel_slug,
         pc.is_published,
+        pc.published_at,
+        pc.available_for_purchase_at,
+        pc.visible_in_listings,
         COALESCE(stock.total_stock, 0::bigint) AS total_stock,
         (pc.is_published AND COALESCE(stock.total_stock, 0::bigint) > 0) AS is_available,
-        price.min_price, price.max_price, price.currency,
+        price.min_price, price.max_price, price.min_price_amount, price.max_price_amount,
+        price.currency,
+        limitinfo.max_quantity_limit_per_customer,
         media.thumbnail_url, media.thumbnail_alt,
         (setweight(to_tsvector('english', COALESCE(p.name, '')::text), 'A') ||
          setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B')) AS search_vector,
@@ -336,8 +442,12 @@ BEGIN
         JOIN public.warehouse_stock ws ON pv.id = ws.product_variant_id
         WHERE pv.product_id = p.id
       ) stock ON true
+      -- Selling vs undiscounted base price (see product_details_view comment)
       LEFT JOIN LATERAL (
-        SELECT min(pvc.price_amount) AS min_price, max(pvc.price_amount) AS max_price,
+        SELECT min(COALESCE(pvc.discounted_price_amount, pvc.price_amount)) AS min_price,
+          max(COALESCE(pvc.discounted_price_amount, pvc.price_amount)) AS max_price,
+          min(pvc.price_amount) AS min_price_amount,
+          max(pvc.price_amount) AS max_price_amount,
           (SELECT currency FROM public.product_productvariantchannellisting
            WHERE channel_id = pc.channel_id
              AND variant_id IN (SELECT id FROM public.product_productvariant WHERE product_id = p.id)
@@ -347,6 +457,12 @@ BEGIN
           ON pv.id = pvc.variant_id AND pvc.channel_id = pc.channel_id
         WHERE pv.product_id = p.id
       ) price ON true
+      -- Highest per-variant checkout quantity limit (null when unset on all)
+      LEFT JOIN LATERAL (
+        SELECT max(pv.quantity_limit_per_customer) AS max_quantity_limit_per_customer
+        FROM public.product_productvariant pv
+        WHERE pv.product_id = p.id
+      ) limitinfo ON true
       LEFT JOIN LATERAL (
         SELECT pm.image AS thumbnail_url, pm.alt AS thumbnail_alt
         FROM public.product_productmedia pm
@@ -405,6 +521,8 @@ BEGIN
           AND anc.rght >= cat.rght
       ) catpath ON true
     WHERE pc.is_published = true
+      AND pc.visible_in_listings = true
+      AND (pc.published_at IS NULL OR pc.published_at <= now())
     WITH NO DATA;
 
     -- Composite unique index required for REFRESH CONCURRENTLY

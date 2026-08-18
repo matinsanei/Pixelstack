@@ -301,12 +301,15 @@ async function fetchProductFromAPI(
             gross: { amount: v.price ?? 0 },
           },
           priceUndiscounted: {
-            gross: { amount: v.price ?? 0 },
+            // Selling price falls back to the undiscounted base when the API
+            // didn't provide a distinct base (no discount on this variant).
+            gross: { amount: v.priceUndiscounted ?? v.price ?? 0 },
           },
         },
         media: [],
         sku: v.sku || '',
         attributes: v.attributes || [],
+        quantityLimitPerCustomer: v.quantityLimitPerCustomer ?? null,
       }));
 
       // ⚡ ساخت Product با همان فیلدهایی که ProductDetailClient انتظار دارد
@@ -346,6 +349,11 @@ async function fetchProductFromAPI(
         },
         tax: data.tax,
         isAvailable: data.isAvailable,
+        isAvailableForPurchase: data.isAvailableForPurchase,
+        publishedAt: data.publishedAt ?? null,
+        availableForPurchaseAt: data.availableForPurchaseAt ?? null,
+        visibleInListings: data.visibleInListings,
+        quantityLimitPerCustomer: data.quantityLimitPerCustomer ?? null,
         media: data.media,
         variants: transformedVariants,
         attributes: data.attributes || [],

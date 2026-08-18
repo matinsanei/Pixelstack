@@ -99,6 +99,16 @@ export interface Product extends BaseProduct {
   rating?: number | null;
   stock?: number;
   isAvailable: boolean;
+  /** True when now() >= Saleor's available_for_purchase_at (purchase is allowed) */
+  isAvailableForPurchase?: boolean;
+  /** ISO timestamp — when the product became/is scheduled to become published */
+  publishedAt?: string | null;
+  /** ISO timestamp — when the product becomes available for purchase (null = always) */
+  availableForPurchaseAt?: string | null;
+  /** Saleor "Show in listings" toggle — false = hidden from listings/search, direct URL still works */
+  visibleInListings?: boolean;
+  /** Saleor "Limit quantity per checkout" — max units of this product per order (null = unlimited) */
+  quantityLimitPerCustomer?: number | null;
   cursor?: string;
   description?: string;
   seoTitle?: string;

@@ -8,6 +8,7 @@ import { fromGlobalId, toGlobalId } from "../utils/saleor-id.js";
 import type { EnrichedCartItem, CartOwner } from "../types/cart.types.js";
 import { getEnrichedProducts } from './saleor-wrapper.service.js';
 import { RequestContextStore } from "../core/request-context.js";
+import { ConflictError } from "../utils/ApiError.js";
 
 const MEDIA_BASE_URL =
   process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.${process.env.DOMAIN_NAME}` : '');
@@ -73,27 +74,72 @@ export async function addItem(
 ): Promise<SchemaCartItem[]> {
   const strVariantId = String(variantId);
 
-  // Price lookup OUTSIDE the lock — doesn't need cart row
+  // Price lookup OUTSIDE the lock — doesn't need cart row. Also enforces
+  // Saleor's publication + purchase-availability controls server-side (never
+  // trust the client to gate the add-to-cart button):
+  //   - unpublished (is_published = false)            → rejected
+  //   - scheduled for later (published_at in future)  → rejected
+  //   - not yet available for purchase                 → rejected (409)
+  // The price stored is the SELLING price (discounted_price_amount falling
+  // back to price_amount) and the variant's per-checkout quantity limit is
+  // read so the cart cannot exceed it server-side.
   let price = 0;
+  let quantityLimit: number | null = null;
   try {
     const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
     const { channelSlug } = RequestContextStore.get();
     const r = await saleorDb.execute(
       sql`
-        SELECT pvc.price_amount AS min_price
+        SELECT COALESCE(pvc.discounted_price_amount, pvc.price_amount) AS min_price,
+               pv.quantity_limit_per_customer AS quantity_limit_per_customer,
+               pc.is_published,
+               pc.published_at,
+               pc.available_for_purchase_at
         FROM product_productvariantchannellisting pvc
         JOIN channel_channel ch ON ch.slug = ${channelSlug}
+        JOIN product_productvariant pv ON pv.id = pvc.variant_id
+        JOIN product_productchannellisting pc
+          ON pc.product_id = pv.product_id AND pc.channel_id = ch.id
         WHERE pvc.variant_id = ${numId} AND pvc.channel_id = ch.id
         LIMIT 1
       `,
     );
-    price = parseFloat((r.rows[0] as any)?.min_price) || 0;
+    const row = r.rows[0] as
+      | {
+          min_price?: string | number;
+          quantity_limit_per_customer?: string | number | null;
+          is_published?: boolean;
+          published_at?: Date | null;
+          available_for_purchase_at?: Date | null;
+        }
+      | undefined;
+    if (!row) {
+      throw new ConflictError("Product is not available in this channel");
+    }
+    if (!row.is_published) {
+      throw new ConflictError("Product is not available");
+    }
+    if (row.published_at && new Date(row.published_at) > new Date()) {
+      throw new ConflictError("Product is not available yet");
+    }
+    if (
+      row.available_for_purchase_at &&
+      new Date(row.available_for_purchase_at) > new Date()
+    ) {
+      throw new ConflictError("Product is not available for purchase yet");
+    }
+    price = parseFloat(String(row.min_price)) || 0;
+    if (row.quantity_limit_per_customer != null) {
+      const parsedLimit = parseInt(String(row.quantity_limit_per_customer), 10);
+      quantityLimit = parsedLimit > 0 ? parsedLimit : null;
+    }
     if (price <= 0) {
       logger.warn(
         `[CartLocal] Price lookup returned 0 for variant ${variantId}`,
       );
     }
   } catch (err: any) {
+    if (err instanceof ConflictError) throw err;
     logger.error(
       `[CartLocal] Price lookup failed for variant ${variantId}: ${err.message}`,
     );
@@ -108,6 +154,15 @@ export async function addItem(
   const idx = items.findIndex(
     (item) => String(item.variantId) === strVariantId,
   );
+
+  // Enforce Saleor's per-checkout quantity limit (per variant) — never allow
+  // the persisted cart to exceed it, even across repeated add-to-cart calls.
+  const existingQty = idx >= 0 ? items[idx]!.quantity : 0;
+  if (quantityLimit != null && existingQty + quantity > quantityLimit) {
+    throw new ConflictError(
+      `Maximum quantity per checkout for this product is ${quantityLimit}`,
+    );
+  }
 
   // Use existing price if we couldn't fetch new one
   const finalPrice = price || items[idx]?.price || 0;
@@ -149,12 +204,18 @@ export async function updateItemQuantity(
   const idx = items.findIndex(
     (item) => String(item.variantId) === strVariantId,
   );
-  if (idx >= 0) {
-    if (quantity <= 0) {
-      items.splice(idx, 1);
-    } else {
-      items[idx]!.quantity = quantity;
+  if (idx >= 0 && quantity > 0) {
+    // Enforce Saleor's per-checkout quantity limit (per variant). Removals
+    // (quantity <= 0) never hit the limit.
+    const limit = await getVariantQuantityLimit(strVariantId);
+    if (limit != null && quantity > limit) {
+      throw new ConflictError(
+        `Maximum quantity per checkout for this product is ${limit}`,
+      );
     }
+    items[idx]!.quantity = quantity;
+  } else if (idx >= 0) {
+    items.splice(idx, 1);
   }
 
   await db
@@ -166,6 +227,37 @@ export async function updateItemQuantity(
     `[CartLocal] Updated ${variantId} → qty ${quantity} for ${owner.type} ${owner.id}`,
   );
   return items;
+}
+
+/**
+ * Resolve Saleor's per-checkout quantity limit for a variant. Mirrors Saleor's
+ * own resolution (warehouse/availability.py): the variant's
+ * `quantity_limit_per_customer` first, falling back to the site-wide
+ * `site_sitesettings.limit_quantity_per_checkout` setting.
+ */
+async function getVariantQuantityLimit(variantId: string): Promise<number | null> {
+  try {
+    const numId = Number(fromGlobalId(variantId) ?? variantId);
+    const r = await saleorDb.execute(sql`
+      SELECT COALESCE(
+               pv.quantity_limit_per_customer,
+               site.limit_quantity_per_checkout
+             ) AS limit_quantity
+      FROM product_productvariant pv
+      CROSS JOIN site_sitesettings site
+      WHERE pv.id = ${numId}
+      LIMIT 1
+    `);
+    const row = r.rows[0] as { limit_quantity?: string | number | null } | undefined;
+    if (!row || row.limit_quantity == null) return null;
+    const limit = parseInt(String(row.limit_quantity), 10);
+    return limit > 0 ? limit : null;
+  } catch (err: any) {
+    logger.error(
+      `[CartLocal] Quantity limit lookup failed for variant ${variantId}: ${err.message}`,
+    );
+    return null;
+  }
 }
 
 export async function removeItem(
@@ -297,6 +389,20 @@ export async function enrichCartItems(
               : undefined,
             price: parseFloat((product as any).min_price) || 0,
             currency: (product as any).currency ?? null,
+            // Compare-at: the undiscounted base price when it exceeds the
+            // selling price (rendered strikethrough in the cart).
+            originalPrice:
+              (product as any).price_amount != null &&
+              parseFloat(String((product as any).price_amount)) >
+                (parseFloat((product as any).min_price) || 0)
+                ? parseFloat(String((product as any).price_amount)) || 0
+                : 0,
+            // Saleor "Limit quantity per checkout" for this variant — the
+            // cart UI caps the "+" stepper at this value (null = unlimited).
+            maxQuantityPerCheckout:
+              (product as any).quantity_limit_per_customer != null
+                ? parseInt(String((product as any).quantity_limit_per_customer), 10)
+                : null,
             tax: {
               rate:
                 (product as any).tax_rate != null

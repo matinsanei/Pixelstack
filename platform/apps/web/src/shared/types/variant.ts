@@ -12,4 +12,6 @@ export interface Variant {
   media?: { url: string }[];
   /** Variant-level attributes (size, color, pack quantity, ...) — generic */
   attributes?: ProductAttribute[];
+  /** Saleor "Limit quantity per checkout" for this variant (null = unlimited) */
+  quantityLimitPerCustomer?: number | null;
 }

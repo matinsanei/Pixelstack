@@ -314,7 +314,12 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
   const locale = useLocale();
   const product = item.product;
   const price = product?.price || 0;
+  const originalPrice = product?.originalPrice && product.originalPrice > price
+    ? product.originalPrice
+    : 0;
   const lineTotal = price * item.quantity;
+  const maxQuantity = product?.maxQuantityPerCheckout ?? null;
+  const atMaxQuantity = maxQuantity != null && maxQuantity > 0 && item.quantity >= maxQuantity;
 
   return (
     <div className={`
@@ -370,9 +375,16 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
             </div>
 
             <div className="mt-1 sm:hidden">
-              <span className="text-base font-bold text-gray-900 dark:text-[#E6E6E6]">
-                {formatPrice(price)}
-              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="text-base font-bold text-gray-900 dark:text-[#E6E6E6]">
+                  {formatPrice(price)}
+                </span>
+                {originalPrice > 0 && (
+                  <span className="text-xs text-gray-400 dark:text-[#6B7280] line-through">
+                    {formatPrice(originalPrice)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -386,6 +398,11 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
             <span className="text-lg md:text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
               {formatPrice(price)}
             </span>
+            {originalPrice > 0 && (
+              <span className="text-sm text-gray-400 dark:text-[#6B7280] line-through">
+                {formatPrice(originalPrice)}
+              </span>
+            )}
           </div>
 
           <div dir="ltr" className="flex items-center gap-2 sm:gap-3 
@@ -412,7 +429,7 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
             
             <button
               onClick={() => onQuantityChange(item.variantId, item.quantity + 1)}
-              disabled={isProcessing}
+              disabled={isProcessing || atMaxQuantity}
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
                 hover:bg-purple-100 dark:hover:bg-purple-500/20 
                 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 
@@ -422,6 +439,12 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
               <Icon name="Plus" size={14} />
             </button>
           </div>
+
+          {atMaxQuantity && (
+            <span className="w-full text-[11px] text-amber-600 dark:text-amber-400">
+              {t('maxQuantityHint', { count: maxQuantity })}
+            </span>
+          )}
 
           <div className="text-end min-w-[70px] sm:min-w-[80px]">
             <div className="text-[10px] sm:text-xs text-gray-400 dark:text-[#9CA3AF] uppercase tracking-wide">

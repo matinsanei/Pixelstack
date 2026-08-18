@@ -114,7 +114,7 @@ export async function searchProducts(params) {
     SELECT
       id, name, slug, seo_title, rating,
       total_stock, is_available,
-      min_price, max_price, currency,
+      min_price, max_price, min_price_amount, max_price_amount, currency,
       thumbnail_url, thumbnail_alt,
       created_at, category_id, category_name, category_slug, category_path
     FROM products_search_view
@@ -132,6 +132,17 @@ export async function searchProducts(params) {
       ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${imagePath}`
       : null;
 
+    // Selling price = discounted_price_amount (fallback price_amount); the
+    // compare-at is the undiscounted base of the cheapest-selling variant
+    // (falling back to another variant's base when it exceeds the selling
+    // price). Numeric conversion is required — pg returns numeric columns as
+    // strings and the frontend price formatter + discount math need numbers.
+    const sellingPrice = parseFloat(row.min_price) || 0;
+    const minBase = parseFloat(row.min_price_amount) || 0;
+    const maxBase = parseFloat(row.max_price_amount) || 0;
+    const compareAtPrice =
+      minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+
     return {
       id: row.id,
       globalId: toGlobalId('Product', row.id),
@@ -139,15 +150,15 @@ export async function searchProducts(params) {
       slug: row.slug,
       seoTitle: row.seo_title || null,
       rating: row.rating,
-      price: row.min_price,
-      originalPrice: row.max_price,
+      price: sellingPrice,
+      originalPrice: compareAtPrice,
       currency: row.currency ?? null,
       image: fullImageUrl,
       thumbnail: {
         url: fullImageUrl,
         alt: row.thumbnail_alt || row.name,
       },
-      stock: row.total_stock,
+      stock: parseInt(row.total_stock, 10) || 0,
       isAvailable: row.is_available,
       updatedAt: row.created_at,
       category: parseCategoryPath(row),

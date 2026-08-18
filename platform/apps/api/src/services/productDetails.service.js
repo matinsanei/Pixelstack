@@ -111,11 +111,19 @@ const transformFromView = (row) => {
     if (!variantName || variantName.match(/^[A-Za-z0-9+/=]{20,}$/)) {
       variantName = row.name;
     }
+    const variantPrice = v.price != null ? parseFloat(v.price) || 0 : 0;
+    const variantBasePrice = v.price_amount != null ? parseFloat(v.price_amount) || 0 : null;
     return {
       id: v.id,
       name: variantName,
       stock: v.quantity_available,
-      price: v.price ? parseFloat(v.price) : 0,
+      price: variantPrice,
+      // Undiscounted base price (compare-at) — null when not on the channel
+      priceUndiscounted: variantBasePrice,
+      // Saleor "Limit quantity per checkout" for this variant (null = unlimited)
+      quantityLimitPerCustomer: v.quantity_limit_per_customer != null
+        ? parseInt(v.quantity_limit_per_customer, 10)
+        : null,
       attributes: enrichAttributes(v.attributes || []),
     };
   });
@@ -131,8 +139,33 @@ const transformFromView = (row) => {
   // ── Pricing — net/gross computed from the entered price + tax config ──
   const pricing = buildPricing(row, tax);
 
+  // ── Selling vs compare-at price ──
+  // min_price/min_price_amount are the SELLING prices (discounted_price_amount
+  // falling back to price_amount); min_price_amount/max_price_amount are the
+  // UNDISCOUNTED base prices. The compare-at shown in the storefront is the
+  // base price of the same variant that drives the min selling price — when
+  // the cheapest-selling variant isn't discounted we still surface another
+  // variant's base if it exceeds the selling price (multi-variant range).
+  const sellingPrice = parseFloat(row.min_price) || 0;
+  const minBase = parseFloat(row.min_price_amount) || 0;
+  const maxBase = parseFloat(row.max_price_amount) || 0;
+  const compareAtPrice =
+    minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+
   // ── Category — full hierarchy (root → leaf path, parent, root) ──
   const category = parseCategoryPath(row);
+
+  // ── Publication — Saleor's channel-listing publication controls ──
+  // The view already filters is_published + scheduled-future products, so any
+  // row here is published and past its publish date. available_for_purchase_at
+  // gates PURCHASABILITY (not visibility) — the storefront disables add-to-cart
+  // until now() >= available_for_purchase_at.
+  const now = new Date();
+  const availableForPurchaseAt = row.available_for_purchase_at
+    ? new Date(row.available_for_purchase_at)
+    : null;
+  const isAvailableForPurchase =
+    availableForPurchaseAt === null || availableForPurchaseAt <= now;
 
   return {
     id: row.id,
@@ -144,11 +177,27 @@ const transformFromView = (row) => {
     seoDescription: row.seo_description || '',
     rating: row.rating,
     isAvailable: row.is_available,
+    isAvailableForPurchase,
+    publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
+    availableForPurchaseAt: availableForPurchaseAt
+      ? availableForPurchaseAt.toISOString()
+      : null,
+    visibleInListings: !!row.visible_in_listings,
 
-    // Backward-compatible price fields (entered / undiscounted price)
-    price: parseFloat(row.min_price) || 0,
-    originalPrice: parseFloat(row.max_price) || 0,
+    // Backward-compatible price fields (selling price + compare-at base price)
+    price: sellingPrice,
+    originalPrice: compareAtPrice,
     currency: row.currency ?? null,
+
+    // Highest per-variant "Limit quantity per checkout" (null = unlimited).
+    // The per-variant value is also exposed on each item in `variants` — the
+    // product-level value is a convenience for single-select quantity caps.
+    quantityLimitPerCustomer: (() => {
+      const limits = variants
+        .map(v => v.quantityLimitPerCustomer)
+        .filter(v => v != null && v > 0);
+      return limits.length ? Math.max(...limits) : null;
+    })(),
 
     // Rich pricing + tax (Saleor-config-driven, no hardcoding)
     pricing,

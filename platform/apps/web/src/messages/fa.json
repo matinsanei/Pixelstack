@@ -270,7 +270,10 @@
     "linkCopied": "لینک محصول کپی شد.",
     "viewCart": "مشاهده سبد خرید",
     "tax": "مالیات (VAT)",
-    "totalWithTax": "قیمت نهایی (شامل مالیات)"
+    "totalWithTax": "قیمت نهایی (شامل مالیات)",
+    "comingSoon": "به‌زودی",
+    "comingSoonToast": "این محصول هنوز برای خرید در دسترس نیست.",
+    "maxQuantityHint": "حداکثر تعداد مجاز برای این محصول {count} عدد است"
   },
   "trustBadges": {
     "fastShipping": "ارسال سریع",
@@ -337,6 +340,7 @@
     "removeItem": "حذف آیتم",
     "decreaseQuantity": "کاهش تعداد",
     "increaseQuantity": "افزایش تعداد",
+    "maxQuantityHint": "حداکثر تعداد مجاز برای این محصول {count} عدد است",
     "lineTotal": "جمع",
     "empty": "سبد خرید شما خالی است",
     "emptyDesc": "به نظر می‌رسد هنوز محصولی به سبد خود اضافه نکرده‌اید.",

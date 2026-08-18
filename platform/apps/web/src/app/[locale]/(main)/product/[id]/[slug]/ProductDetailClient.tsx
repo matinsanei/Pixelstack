@@ -130,6 +130,10 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
         showToast(t("outOfStockToast"), "error");
         return;
       }
+      if (productInfoForDisplay && !productInfoForDisplay.isAvailableForPurchase) {
+        showToast(t("comingSoonToast"), "info");
+        return;
+      }
       setIsAddingToCart(true);
       try {
         startTransition(() => {});
@@ -373,6 +377,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           isAvailable={
             productInfoForDisplay.isAvailable && productInfoForDisplay.stock > 0
           }
+          comingSoon={!productInfoForDisplay.isAvailableForPurchase}
         />
       )}
     </div>

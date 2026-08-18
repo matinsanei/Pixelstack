@@ -47,6 +47,8 @@ export async function compareProductsService(ids) {
         slug,
         min_price,
         max_price,
+        min_price_amount,
+        max_price_amount,
         rating,
         thumbnail_url,
         attributes_json
@@ -94,13 +96,22 @@ export async function compareProductsService(ids) {
         ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}`
         : null;
 
+      // Selling price (discounted) + undiscounted base as the compare-at —
+      // mirrors productDetails/productsSearch (never show max selling as a
+      // fake strikethrough on multi-variant products).
+      const sellingPrice = parseFloat(row.min_price) || 0;
+      const minBase = parseFloat(row.min_price_amount) || 0;
+      const maxBase = parseFloat(row.max_price_amount) || 0;
+      const compareAtPrice =
+        minBase > sellingPrice ? minBase : maxBase > sellingPrice ? maxBase : 0;
+
       return {
         id: toGlobalId('Product', row.id),   // برگرداندن به فرمت global
         name: row.name,
         slug: row.slug,
         image: imageUrl,
-        price: parseFloat(row.min_price) || 0,
-        originalPrice: parseFloat(row.max_price) || 0,
+        price: sellingPrice,
+        originalPrice: compareAtPrice,
         rating: row.rating || 0,
         attributes,
       };

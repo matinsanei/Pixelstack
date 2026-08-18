@@ -106,6 +106,19 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
     router.push(`/compare?products=${newSlugs.join(",")}`);
   }, [toggleCompare, productInfoForDisplay.slug, router]);
 
+  /**
+   * Effective quantity ceiling for the selected variant: the lower of the
+   * available stock and Saleor's per-checkout quantity limit (when set).
+   */
+  const effectiveMaxQuantity = React.useMemo(() => {
+    const stockCap = productInfoForDisplay.stock || 99;
+    const limit = productInfoForDisplay.maxQuantityPerCheckout;
+    return limit != null && limit > 0 ? Math.min(stockCap, limit) : stockCap;
+  }, [
+    productInfoForDisplay.stock,
+    productInfoForDisplay.maxQuantityPerCheckout,
+  ]);
+
   const handleQuantityChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const rawValue = event.target.value;
@@ -119,11 +132,15 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
         return;
       }
 
-      const maxQuantity = productInfoForDisplay.stock || 99;
-      setQuantity(Math.min(maxQuantity, Math.max(1, parsedValue)));
+      setQuantity(Math.min(effectiveMaxQuantity, Math.max(1, parsedValue)));
     },
-    [productInfoForDisplay.stock, setQuantity],
+    [effectiveMaxQuantity, setQuantity],
   );
+
+  const atMaxQuantity =
+    productInfoForDisplay.maxQuantityPerCheckout != null &&
+    productInfoForDisplay.maxQuantityPerCheckout > 0 &&
+    quantity >= effectiveMaxQuantity;
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
@@ -293,7 +310,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={productInfoForDisplay.stock || 99}
+                  max={effectiveMaxQuantity}
                   value={quantity}
                   onChange={handleQuantityChange}
                   inputMode="numeric"
@@ -302,16 +319,20 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                 />
                 <button
                   onClick={() =>
-                    setQuantity((q) =>
-                      Math.min(productInfoForDisplay.stock || 99, q + 1),
-                    )
+                    setQuantity((q) => Math.min(effectiveMaxQuantity, q + 1))
                   }
                   className="w-10 h-10 flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:bg-gray-50 dark:hover:bg-white/5 active:bg-gray-100 dark:active:bg-white/10 transition-colors"
+                  disabled={atMaxQuantity}
                   aria-label="Increase quantity"
                 >
                   <Icon name="Plus" size={14} />
                 </button>
               </div>
+              {atMaxQuantity && (
+                <span className="text-xs text-amber-600 dark:text-amber-400">
+                  {t("maxQuantityHint", { count: effectiveMaxQuantity })}
+                </span>
+              )}
             </div>
 
             <button
@@ -319,7 +340,8 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               disabled={
                 isAddingToCart ||
                 !productInfoForDisplay.isAvailable ||
-                productInfoForDisplay.stock <= 0
+                productInfoForDisplay.stock <= 0 ||
+                !productInfoForDisplay.isAvailableForPurchase
               }
               className="relative w-full flex items-center justify-center gap-2 bg-purple-700 hover:bg-purple-800 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white font-bold py-3.5 px-4 rounded-xl shadow-md shadow-purple-700/30 dark:shadow-purple-500/40 transition-all duration-200 ease-out hover:scale-[1.01] hover:shadow-lg hover:shadow-purple-700/40 dark:hover:shadow-purple-500/50 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-[#0c0c0e] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-md overflow-visible"
               style={{
@@ -363,10 +385,12 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                 <>
                   <Icon name="ShoppingCart" size={20} />
                   <span>
-                    {!productInfoForDisplay.isAvailable ||
-                    productInfoForDisplay.stock <= 0
-                      ? t("outOfStock")
-                      : t("addToCart")}
+                    {!productInfoForDisplay.isAvailableForPurchase
+                      ? t("comingSoon")
+                      : !productInfoForDisplay.isAvailable ||
+                          productInfoForDisplay.stock <= 0
+                        ? t("outOfStock")
+                        : t("addToCart")}
                   </span>
                 </>
               )}

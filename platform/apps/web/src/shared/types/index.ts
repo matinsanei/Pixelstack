@@ -240,7 +240,11 @@ export interface CartLine {
     variantName?: string | null;
     image?: string;
     price: number;
+    /** Compare-at (undiscounted base) price — 0 when not discounted */
+    originalPrice?: number;
     currency: string;
+    /** Saleor "Limit quantity per checkout" for this variant (null = unlimited) */
+    maxQuantityPerCheckout?: number | null;
   } | null;
 }
 
