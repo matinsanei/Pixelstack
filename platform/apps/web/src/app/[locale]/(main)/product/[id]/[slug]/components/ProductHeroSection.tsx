@@ -209,20 +209,23 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
               )}
               {discountPercent > 0 && (
                 <span className="text-sm text-gray-400 dark:text-[#6B7280] line-through">
-                  {formatMoney(productInfoForDisplay.originalPrice, productInfoForDisplay.currency, "fa-IR")}
+                  {formatMoney(productInfoForDisplay.mainOriginalPrice, productInfoForDisplay.currency, "fa-IR")}
                 </span>
               )}
             </div>
             <div className="flex items-center justify-between gap-4 flex-wrap">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-gray-900 dark:text-[#E6E6E6]">
-                  {formatMoney(productInfoForDisplay.price, productInfoForDisplay.currency, "fa-IR")}
+                  {formatMoney(productInfoForDisplay.mainPrice, productInfoForDisplay.currency, "fa-IR")}
                 </span>
               </div>
 
               {/* Tax breakdown — inline beside the price, driven entirely by
-                  Saleor's tax configuration (never hardcoded) */}
-              {productInfoForDisplay.tax?.chargeTaxes &&
+                  Saleor's tax configuration (never hardcoded). Shown ONLY when
+                  the "Show gross prices in storefront" toggle is OFF (net
+                  display). */}
+              {productInfoForDisplay.showSeparateTax &&
+                productInfoForDisplay.tax?.chargeTaxes &&
                 productInfoForDisplay.tax.rate != null &&
                 productInfoForDisplay.tax.rate > 0 && (
                   <div className="text-xs rounded-lg bg-gray-50/80 dark:bg-[#141419]/60 border border-gray-100 dark:border-white/5 px-3 py-2">
@@ -232,7 +235,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                       </span>
                       <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
                         {formatMoney(
-                          productInfoForDisplay.grossPrice - productInfoForDisplay.netPrice,
+                          productInfoForDisplay.taxAmount,
                           productInfoForDisplay.currency,
                           "fa-IR",
                         )}
@@ -241,7 +244,11 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                     <div className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
                       <span>{t("totalWithTax")}</span>
                       <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                        {formatMoney(productInfoForDisplay.grossPrice, productInfoForDisplay.currency, "fa-IR")}
+                        {formatMoney(
+                          productInfoForDisplay.mainPrice + productInfoForDisplay.taxAmount,
+                          productInfoForDisplay.currency,
+                          "fa-IR",
+                        )}
                       </span>
                     </div>
                   </div>

@@ -4,6 +4,12 @@ import { useTranslations } from "next-intl";
 import type { Product, ProductAttribute } from "@/shared/types/product";
 import type { Variant } from "@/shared/types/variant";
 import type { Specification } from "../components/ProductTabs";
+import {
+  resolveMainPrice,
+  resolveScaledPrice,
+  resolveTaxAmount,
+  isSeparateTaxShown,
+} from "@/config/pricing";
 
 export interface ProductInfoForDisplay {
   id: string;
@@ -40,6 +46,16 @@ export interface ProductInfoForDisplay {
     displayGrossPrices?: boolean;
     pricesEnteredWithTax?: boolean;
   } | null;
+  /** Saleor "Show gross prices in storefront" toggle (channel tax config) */
+  displayGrossPrices: boolean;
+  /** Price shown as the MAIN price (gross when toggle ON, net when OFF) */
+  mainPrice: number;
+  /** Undiscounted price in the same tax mode as the main price */
+  mainOriginalPrice: number;
+  /** VAT amount (gross − net), shown only in net display mode */
+  taxAmount: number;
+  /** True when the separate VAT row must be rendered (toggle OFF) */
+  showSeparateTax: boolean;
 }
 
 export function useProductData(product: Product | null, productId: string) {
@@ -117,6 +133,11 @@ export function useProductData(product: Product | null, productId: string) {
     const productAttrs = product.attributes || [];
     const variantAttrs = selectedVariant?.attributes || [];
 
+    const baseNet = product.pricing?.net?.amount ?? product.price ?? 0;
+    const baseGross = product.pricing?.gross?.amount ?? product.price ?? 0;
+    const baseOriginalGross = product.pricing?.priceRange?.stop?.gross?.amount || 0;
+    const displayGrossPrices = product.tax?.displayGrossPrices ?? true;
+
     const baseInfo: ProductInfoForDisplay = {
       id: product.id,
       name: product.name,
@@ -139,20 +160,38 @@ export function useProductData(product: Product | null, productId: string) {
       price: product.pricing?.priceRange?.start?.gross?.amount || 0,
       originalPrice: product.pricing?.priceRange?.stop?.gross?.amount || 0,
       currency: product.currency ?? null,
-      netPrice: product.pricing?.net?.amount ?? product.price ?? 0,
-      grossPrice: product.pricing?.gross?.amount ?? product.price ?? 0,
+      netPrice: baseNet,
+      grossPrice: baseGross,
       tax: product.tax || null,
+      displayGrossPrices,
+      mainPrice: resolveMainPrice(baseNet, baseGross, displayGrossPrices),
+      mainOriginalPrice: resolveScaledPrice(baseOriginalGross, baseNet, baseGross, displayGrossPrices),
+      taxAmount: resolveTaxAmount(baseNet, baseGross),
+      showSeparateTax: isSeparateTaxShown(displayGrossPrices),
       stock: baseStock,
     };
 
     if (selectedVariant) {
       const variantStock = selectedVariant.quantityAvailable ?? 999;
+      const variantGross = selectedVariant.pricing?.price?.gross?.amount || baseInfo.price;
+      const variantOriginalGross = selectedVariant.pricing?.priceUndiscounted?.gross?.amount || baseInfo.originalPrice;
+      // Variant pricing only carries gross amounts — scale net through the base
+      // net/gross ratio so the VAT breakdown stays exact for the chosen variant.
+      const variantNet =
+        baseGross > 0 && baseNet > 0
+          ? Math.round(variantGross * (baseNet / baseGross))
+          : variantGross;
       return {
         ...baseInfo,
         id: selectedVariant.id,
         name: selectedVariant.name || baseInfo.name,
-        price: selectedVariant.pricing?.price?.gross?.amount || baseInfo.price,
-        originalPrice: selectedVariant.pricing?.priceUndiscounted?.gross?.amount || baseInfo.originalPrice,
+        price: variantGross,
+        originalPrice: variantOriginalGross,
+        netPrice: variantNet,
+        grossPrice: variantGross,
+        mainPrice: resolveMainPrice(variantNet, variantGross, displayGrossPrices),
+        mainOriginalPrice: resolveScaledPrice(variantOriginalGross, variantNet, variantGross, displayGrossPrices),
+        taxAmount: resolveTaxAmount(variantNet, variantGross),
         stock: variantStock,
         images: selectedVariant.media?.length ? selectedVariant.media.map((m: any) => m.url) : baseInfo.images,
         sku: selectedVariant.sku || product.externalReference || product.id,

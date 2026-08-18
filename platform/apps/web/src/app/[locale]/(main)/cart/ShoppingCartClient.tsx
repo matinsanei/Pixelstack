@@ -82,6 +82,15 @@ export default function ShoppingCartClient() {
     return formatMoney(amount, cart?.currency, 'fa-IR');
   }, [cart?.currency]);
 
+  // Saleor "Show gross prices in storefront" toggle:
+  // ON  → show gross subtotal (incl. tax) and hide the separate VAT row.
+  // OFF → show net subtotal + a separate VAT row.
+  const showGrossPrices = cart?.displayGrossPrices ?? true;
+  const subtotalDisplay = showGrossPrices
+    ? (cart?.grossSubtotal ?? (cart?.subtotalPrice.gross.amount ?? 0) + (cart?.tax ?? 0))
+    : (cart?.subtotalNet ?? cart?.subtotalPrice.gross.amount ?? 0);
+  const showSeparateTax = !showGrossPrices && cart?.tax != null && cart.tax > 0;
+
   if (!isCartLoaded) return <CartPageSkeleton />;
 
   const isCartEmpty = !cart || cart.lines.length === 0;
@@ -191,7 +200,7 @@ export default function ShoppingCartClient() {
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-500 dark:text-[#9CA3AF]">{t('subtotalItems', { count: cart.lines.length })}</span>
                     <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
-                      {formatPrice(cart.subtotalPrice.gross.amount)}
+                      {formatPrice(subtotalDisplay)}
                     </span>
                   </div>
                   {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && (
@@ -202,11 +211,11 @@ export default function ShoppingCartClient() {
                       </span>
                     </div>
                   )}
-                  {cart.tax != null && cart.tax > 0 && (
+                  {showSeparateTax && (
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500 dark:text-[#9CA3AF]">{t('tax')}</span>
                       <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
-                        {formatPrice(cart.tax)}
+                        {formatPrice(cart.tax ?? 0)}
                       </span>
                     </div>
                   )}

@@ -15,7 +15,7 @@
 
 **PixelStack Enterprise is feature-complete and running in production** (`ghaemplast.com`) — e-commerce (B2B/B2C), payments, server-driven UI, and infrastructure are all live and operational.
 
-> Latest work (2026-08): Toman (IRT) display currency with a single config-driven converter (`src/config/currency.ts`), anti-rotation rate limiting + Google-auth limiting, canonical product URLs, product page redesign, DB HA/failover, RBAC role management, LDAP/Authelia directory, full RTL/UX polish, enterprise image optimizer, and the complete page-cache chain. See [CHANGELOG.md](CHANGELOG.md) and [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md).
+> Latest work (2026-08): Saleor "Show gross prices" toggle support (product page + cart/checkout honor `displayGrossPrices`; single `src/config/pricing.ts`), Toman (IRT) display currency with a single config-driven converter (`src/config/currency.ts`), anti-rotation rate limiting + Google-auth limiting, canonical product URLs, product page redesign, DB HA/failover, RBAC role management, LDAP/Authelia directory, full RTL/UX polish, enterprise image optimizer, and the complete page-cache chain. See [CHANGELOG.md](CHANGELOG.md) and [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md).
 
 ---
 

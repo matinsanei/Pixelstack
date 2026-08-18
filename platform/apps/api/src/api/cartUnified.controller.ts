@@ -66,6 +66,10 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   const total = subtotal + tax + shippingCost;
   // Currency always comes from the Saleor channel (via the enriched items).
   const currency = enrichedItems[0]?.product?.currency ?? null;
+  // Saleor "Show gross prices in storefront" toggle — the storefront decides
+  // whether to surface net + a separate VAT row or gross as the main price.
+  const displayGrossPrices =
+    enrichedItems[0]?.product?.tax?.displayGrossPrices ?? true;
 
   return {
     data: {
@@ -83,6 +87,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
       shippingCost,
       total,
       currency,
+      displayGrossPrices,
     },
   };
 }

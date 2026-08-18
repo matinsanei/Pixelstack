@@ -23,7 +23,7 @@ interface CartProviderProps {
   initialCart?: CartData | null;
 }
 
-function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[] }): CartData {
+function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[] }): CartData {
   const lines = data.items || [];
 
   const subtotal = data.subtotal ?? lines.reduce((sum: number, item: any) => {
@@ -33,6 +33,9 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
   const tax = data.tax ?? 0;
   const shipping = data.shippingCost ?? data.deliveryMethod?.price?.amount ?? 0;
   const total = data.total ?? (subtotal + tax + shipping);
+  const displayGrossPrices = data.displayGrossPrices ?? true;
+  const subtotalNet = subtotal;
+  const grossSubtotal = subtotalNet + tax;
 
   return {
     id: 'local-cart',
@@ -47,6 +50,9 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
     shippingPrice: { gross: { amount: shipping } },
     tax,
     currency: data.currency ?? null,
+    displayGrossPrices,
+    subtotalNet,
+    grossSubtotal,
     totalPrice: { gross: { amount: total } },
   };
 }

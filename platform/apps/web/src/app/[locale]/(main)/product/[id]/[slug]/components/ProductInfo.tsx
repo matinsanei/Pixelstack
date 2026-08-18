@@ -16,6 +16,11 @@ interface ProductInfoProductType {
     rate?: number | null;
     chargeTaxes?: boolean;
   } | null;
+  displayGrossPrices?: boolean;
+  mainPrice?: number;
+  mainOriginalPrice?: number;
+  taxAmount?: number;
+  showSeparateTax?: boolean;
 }
 
 interface ProductInfoProps {
@@ -38,10 +43,13 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
 
   const formatPrice = (price: number) => formatMoney(price, product.currency, locale);
 
+  const mainPrice = product.mainPrice ?? product.price;
+  const mainOriginalPrice = product.mainOriginalPrice ?? product.originalPrice;
+
   const discountPercent =
-    product.originalPrice && product.originalPrice > product.price
+    mainOriginalPrice && mainOriginalPrice > mainPrice
       ? Math.round(
-          ((product.originalPrice - product.price) / product.originalPrice) * 100
+          ((mainOriginalPrice - mainPrice) / mainOriginalPrice) * 100
         )
       : 0;
 
@@ -55,9 +63,9 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
               -{discountPercent}
               {t("off")}
             </span>
-            {product.originalPrice && (
+            {mainOriginalPrice && mainOriginalPrice > 0 && (
               <span className="text-gray-400 line-through text-sm">
-                {formatPrice(product.originalPrice)}
+                {formatPrice(mainOriginalPrice)}
               </span>
             )}
           </div>
@@ -66,13 +74,15 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-baseline gap-1.5">
             <span className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white tracking-tight">
-              {formatPrice(product.price)}
+              {formatPrice(mainPrice)}
             </span>
           </div>
 
           {/* Tax line — inline beside the price, driven entirely by Saleor's
-              tax configuration (never hardcoded) */}
-          {product.tax?.chargeTaxes &&
+              tax configuration (never hardcoded). Shown ONLY when the
+              "Show gross prices in storefront" toggle is OFF (net display). */}
+          {product.showSeparateTax !== false &&
+            product.tax?.chargeTaxes &&
             product.tax.rate != null &&
             product.tax.rate > 0 && (
               <div className="flex flex-col items-start text-xs rounded-lg bg-gray-50/80 dark:bg-[#141419]/60 border border-gray-100 dark:border-white/5 px-3 py-2">
@@ -82,15 +92,20 @@ const ProductInfo: React.FC<ProductInfoProps> = ({
                   </span>
                   <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
                     {formatPrice(
-                      (product.grossPrice ?? product.price) -
-                        (product.netPrice ?? product.price),
+                      product.taxAmount ??
+                        (product.grossPrice ?? product.price) -
+                          (product.netPrice ?? product.price),
                     )}
                   </span>
                 </span>
                 <span className="flex items-center justify-between gap-3 text-gray-500 dark:text-[#9CA3AF]">
                   <span>{t("totalWithTax")}</span>
                   <span className="font-semibold text-gray-700 dark:text-[#E6E6E6]">
-                    {formatPrice(product.grossPrice ?? product.price)}
+                    {formatPrice(
+                      product.taxAmount != null
+                        ? mainPrice + product.taxAmount
+                        : (product.grossPrice ?? product.price),
+                    )}
                   </span>
                 </span>
               </div>

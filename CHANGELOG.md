@@ -21,6 +21,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Traefik** — Limits raised to 2 CPU/1 GB; k6 load-test scripts added.
 
 ### Web — Product & Commerce
+- **Saleor "Show gross prices" toggle support** — Product page + cart/checkout now respect Saleor's `displayGrossPrices`: toggle ON → main price is gross (tax included, no tax block); toggle OFF → main price is net with a smaller separate VAT row (rate %, VAT amount, total incl. tax). Single source of truth in `src/config/pricing.ts`; cart API now exposes `displayGrossPrices`; variant prices scale through the base net/gross ratio.
 - **Toman display currency** — Storefront now shows prices in **Toman (IRT)** instead of Rial (IRR): prices stay stored/charged in Rial, a single `src/config/currency.ts` drives the conversion (÷10) + localized label, so a future currency change is one edit. Applied to `formatMoney`, cart/checkout, product cards, product detail, search suggestions, wallet, DailyDeals, SEO schema, and NewProducts (no more double "Toman" suffix).
 - **Canonical product URLs** — `/product/[id]/[slug]` with Saleor Global ID routing + SEO guard; legacy `[slug]` route removed (no more route-matcher conflict).
 - **Product page redesign** — Sticky gallery, purchase bar, enterprise info hierarchy.

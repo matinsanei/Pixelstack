@@ -361,10 +361,10 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       {/* Sticky mobile footer */}
       {productInfoForDisplay && (
         <StickyFooter
-          price={formatMoney(productInfoForDisplay.price, productInfoForDisplay.currency, locale)}
+          price={formatMoney(productInfoForDisplay.mainPrice, productInfoForDisplay.currency, locale)}
           originalPrice={
             discountPercent > 0
-              ? formatMoney(productInfoForDisplay.originalPrice, productInfoForDisplay.currency, locale)
+              ? formatMoney(productInfoForDisplay.mainOriginalPrice, productInfoForDisplay.currency, locale)
               : undefined
           }
           discountPercent={discountPercent > 0 ? discountPercent : undefined}

@@ -467,6 +467,16 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
   const t = useTranslations('checkout');
   if (!checkout) return null;
 
+  // Saleor "Show gross prices in storefront" toggle:
+  // ON  → show gross subtotal (incl. tax) and hide the separate VAT row.
+  // OFF → show net subtotal + a separate VAT row.
+  const showGrossPrices = checkout.displayGrossPrices ?? true;
+  const subtotalNet = checkout.subtotalNet ?? checkout.subtotalPrice.gross.amount;
+  const subtotalDisplay = showGrossPrices
+    ? (checkout.grossSubtotal ?? subtotalNet + (checkout.tax ?? 0))
+    : subtotalNet;
+  const showSeparateTax = !showGrossPrices && checkout.tax != null && checkout.tax > 0;
+
   return (
     <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 sticky top-6 flex flex-col gap-6">
       <div>
@@ -477,16 +487,16 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
         <div className="space-y-3 text-sm">
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
             <span>{t('subtotal')}</span>
-            <span className="font-medium text-gray-900 dark:text-white">{formatAmount(checkout.subtotalPrice.gross.amount, checkout.currency)}</span>
+            <span className="font-medium text-gray-900 dark:text-white">{formatAmount(subtotalDisplay, checkout.currency)}</span>
           </div>
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
             <span>{t('shippingCost')}</span>
             <span className="font-medium text-gray-900 dark:text-white">{formatAmount(checkout.shippingPrice.gross.amount, checkout.currency)}</span>
           </div>
-          {checkout.tax != null && checkout.tax > 0 && (
+          {showSeparateTax && (
             <div className="flex justify-between text-gray-600 dark:text-gray-400">
               <span>{t('tax')}</span>
-              <span className="font-medium text-gray-900 dark:text-white">{formatAmount(checkout.tax, checkout.currency)}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatAmount(checkout.tax ?? 0, checkout.currency)}</span>
             </div>
           )}
           <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white pt-4 border-t border-gray-200 dark:border-white/5 mt-2">
@@ -537,6 +547,7 @@ const CheckoutClient: React.FC = () => {
     const tax = result.data?.tax ?? currentCart?.tax ?? 0;
     const shipping = result.data?.shippingCost ?? currentCart?.shippingPrice.gross.amount ?? 0;
     const total = result.data?.total ?? (subtotal + tax + shipping);
+    const displayGrossPrices = result.data?.displayGrossPrices ?? currentCart?.displayGrossPrices ?? true;
     return {
       id: 'local-cart',
       lines: items,
@@ -550,6 +561,9 @@ const CheckoutClient: React.FC = () => {
       shippingPrice: { gross: { amount: shipping } },
       tax,
       currency: result.data?.currency ?? currentCart?.currency ?? null,
+      displayGrossPrices,
+      subtotalNet: subtotal,
+      grossSubtotal: subtotal + tax,
       totalPrice: { gross: { amount: total } },
     };
   }, []);
@@ -599,6 +613,7 @@ const CheckoutClient: React.FC = () => {
       const tax = result.data?.tax ?? 0;
       const shipping = result.data?.shippingCost ?? 0;
       const total = result.data?.total ?? (subtotal + tax + shipping);
+      const displayGrossPrices = result.data?.displayGrossPrices ?? true;
       const data: CartData = {
         id: 'local-cart',
         lines: items,
@@ -612,6 +627,9 @@ const CheckoutClient: React.FC = () => {
         shippingPrice: { gross: { amount: shipping } },
         tax,
         currency: result.data?.currency ?? null,
+        displayGrossPrices,
+        subtotalNet: subtotal,
+        grossSubtotal: subtotal + tax,
         totalPrice: { gross: { amount: total } },
       };
       setCart(data);

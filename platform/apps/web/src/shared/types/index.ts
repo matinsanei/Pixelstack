@@ -178,6 +178,15 @@ export interface CartData {
   /** Currency from the Saleor channel (propagated through the API) */
   currency?: string | null;
 
+  /** Saleor "Show gross prices in storefront" toggle (channel tax config) */
+  displayGrossPrices?: boolean;
+
+  /** Net (tax-excluded) subtotal — mirrors the API `subtotal` field */
+  subtotalNet?: number;
+
+  /** Gross (tax-included) subtotal = subtotalNet + tax */
+  grossSubtotal?: number;
+
   totalPrice: {
     gross: { amount: number };
   };

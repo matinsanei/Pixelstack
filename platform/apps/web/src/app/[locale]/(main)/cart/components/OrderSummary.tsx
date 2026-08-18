@@ -19,6 +19,8 @@ interface OrderSummaryProps {
   tax: number;
   discount: number;
   total: number;
+  /** Saleor "Show gross prices in storefront" toggle — when ON the tax row is hidden. */
+  displayGrossPrices?: boolean;
   onApplyPromoCode: (
     code: string
   ) => Promise<{ success: boolean; message?: string; discountPercent?: number }>;
@@ -39,6 +41,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
   tax,
   discount,
   total,
+  displayGrossPrices = true,
   onApplyPromoCode,
   onProceedToCheckout,
   isLoading,
@@ -94,12 +97,16 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
         className: "text-text-primary",
         note: shipping === 0 ? t("free") : null,
       },
-      {
+    ];
+
+    // VAT row is shown ONLY when the toggle is OFF (net display).
+    if (!displayGrossPrices) {
+      items.push({
         label: t("tax"),
         value: tax,
         className: "text-text-primary",
-      },
-    ];
+      });
+    }
 
     if (discount > 0) {
       items.push({
@@ -110,7 +117,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
     }
 
     return items;
-  }, [subtotal, shipping, tax, discount]);
+  }, [subtotal, shipping, tax, discount, displayGrossPrices]);
 
   return (
     <div className="bg-white/80 backdrop-blur-md border border-border/50 rounded-xl shadow-lg sticky top-24 transform transition-transform duration-300 hover:-translate-y-1">
