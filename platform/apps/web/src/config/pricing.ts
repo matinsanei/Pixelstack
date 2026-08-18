@@ -5,43 +5,17 @@
 // driven entirely by Saleor's "Show gross prices in storefront" toggle
 // (displayGrossPrices).
 //
-//   displayGrossPrices = true  → the MAIN price shown is GROSS (tax included);
-//                                a small VAT breakdown (net + tax) is optional.
-//   displayGrossPrices = false → the MAIN price shown is NET (tax excluded) and
-//                                a smaller separate VAT row appears below it
-//                                (rate %, VAT amount, total incl. tax).
+// The MAIN price (and the compare-at) is ALWAYS the GROSS / tax-included /
+// final amount — the VAT is baked into it. The toggle only controls whether
+// the net+VAT breakdown box is rendered:
+//
+//   displayGrossPrices = true  → gross main price + net/VAT breakdown shown.
+//   displayGrossPrices = false → gross main price, no tax breakdown at all.
 //
 // All net/gross/tax AMOUNTS come from the backend (single source of Saleor tax
-// math); this module only SELECTS which value is the main price and derives the
-// trivial tax-amount difference — no rate/entered-flag arithmetic happens here.
-//
-// Every product / cart / checkout price display reads from these helpers, so a
-// future change to the pricing policy is exactly ONE edit here — the toggle
-// itself lives in Saleor's channel tax configuration and flows through the
-// backend (pricing.tax.displayGrossPrices / cart tax config).
+// math); this module only derives the trivial tax-amount difference (gross −
+// net) — no rate/entered-flag arithmetic happens here.
 // ─────────────────────────────────────────────────────────────────────────────
-
-/** True when the Saleor toggle is ON → gross prices are the primary display. */
-export function isGrossPriceDisplay(displayGrossPrices?: boolean | null): boolean {
-  // Default to gross when the flag is missing so current behaviour is preserved.
-  return displayGrossPrices ?? true;
-}
-
-/** The price shown as the MAIN price, per the Saleor toggle. */
-export function resolveMainPrice(
-  netPrice: number | null | undefined,
-  grossPrice: number | null | undefined,
-  displayGrossPrices?: boolean | null,
-): number {
-  if (isGrossPriceDisplay(displayGrossPrices)) {
-    return typeof grossPrice === "number" && Number.isFinite(grossPrice)
-      ? grossPrice
-      : netPrice ?? 0;
-  }
-  return typeof netPrice === "number" && Number.isFinite(netPrice)
-    ? netPrice
-    : grossPrice ?? 0;
-}
 
 /** VAT amount = gross − net, clamped to ≥ 0. */
 export function resolveTaxAmount(

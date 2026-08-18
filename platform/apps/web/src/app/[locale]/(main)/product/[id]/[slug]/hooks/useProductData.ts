@@ -4,10 +4,7 @@ import { useTranslations } from "next-intl";
 import type { Product, ProductAttribute } from "@/shared/types/product";
 import type { Variant } from "@/shared/types/variant";
 import type { Specification } from "../components/ProductTabs";
-import {
-  resolveMainPrice,
-  resolveTaxAmount,
-} from "@/config/pricing";
+import { resolveTaxAmount } from "@/config/pricing";
 
 export interface ProductInfoForDisplay {
   id: string;
@@ -52,7 +49,7 @@ export interface ProductInfoForDisplay {
   mainOriginalPrice: number;
   /** VAT amount (gross − net), shown only in net display mode */
   taxAmount: number;
-  /** True when the VAT breakdown must be rendered (tax applies to this item) */
+  /** True when the VAT breakdown must be rendered (gross display mode + tax applies) */
   showSeparateTax: boolean;
   /** True when now() >= Saleor's available_for_purchase_at — gates add-to-cart */
   isAvailableForPurchase: boolean;
@@ -140,9 +137,8 @@ export function useProductData(product: Product | null, productId: string) {
     const baseNet = product.pricing?.net?.amount ?? product.price ?? 0;
     const baseGross = product.pricing?.gross?.amount ?? product.price ?? 0;
     // Compare-at is API-resolved into both tax modes — the storefront never
-    // scales prices itself (API is the single source of tax math).
-    const baseOriginalNet =
-      product.originalPriceNet ?? product.pricing?.priceRange?.stop?.net?.amount ?? 0;
+    // scales prices itself (API is the single source of tax math). The MAIN
+    // price and compare-at are always the GROSS (tax-included) amounts.
     const baseOriginalGross =
       product.originalPriceGross ?? product.pricing?.priceRange?.stop?.gross?.amount ?? 0;
     const displayGrossPrices = product.tax?.displayGrossPrices ?? true;
@@ -179,10 +175,17 @@ export function useProductData(product: Product | null, productId: string) {
       grossPrice: baseGross,
       tax: product.tax || null,
       displayGrossPrices,
-      mainPrice: resolveMainPrice(baseNet, baseGross, displayGrossPrices),
-      mainOriginalPrice: resolveMainPrice(baseOriginalNet, baseOriginalGross, displayGrossPrices),
+      // The MAIN price is always the GROSS (tax-included / final) amount — the
+      // VAT is baked into it. The Saleor toggle only controls whether the
+      // net+VAT breakdown box is rendered (see showSeparateTax).
+      mainPrice: baseGross,
+      mainOriginalPrice: baseOriginalGross,
       taxAmount: resolveTaxAmount(baseNet, baseGross),
+      // The VAT breakdown renders ONLY when the Saleor "Show gross prices in
+      // storefront" toggle is ON — with the toggle OFF the storefront shows
+      // the plain gross (final) price with no tax detail at all.
       showSeparateTax:
+        displayGrossPrices &&
         !!product.tax?.chargeTaxes &&
         (product.tax.rate ?? 0) > 0 &&
         resolveTaxAmount(baseNet, baseGross) > 0,
@@ -197,8 +200,6 @@ export function useProductData(product: Product | null, productId: string) {
       const variantGross = selectedVariant.pricing?.price?.gross?.amount || baseInfo.price;
       // Compare-at is API-resolved into both tax modes (per-variant
       // priceUndiscounted.net/gross); the storefront never scales prices.
-      const variantOriginalNet =
-        selectedVariant.pricing?.priceUndiscounted?.net?.amount ?? baseOriginalNet;
       const variantOriginalGross =
         selectedVariant.pricing?.priceUndiscounted?.gross?.amount ?? baseOriginalGross;
       // Selling price net comes straight from the backend's Saleor tax math.
@@ -212,8 +213,8 @@ export function useProductData(product: Product | null, productId: string) {
         originalPrice: variantOriginalGross,
         netPrice: variantNet,
         grossPrice: variantGross,
-        mainPrice: resolveMainPrice(variantNet, variantGross, displayGrossPrices),
-        mainOriginalPrice: resolveMainPrice(variantOriginalNet, variantOriginalGross, displayGrossPrices),
+        mainPrice: variantGross,
+        mainOriginalPrice: variantOriginalGross,
         taxAmount: resolveTaxAmount(variantNet, variantGross),
         stock: variantStock,
         maxQuantityPerCheckout:

@@ -467,15 +467,12 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
   const t = useTranslations('checkout');
   if (!checkout) return null;
 
-  // Saleor "Show gross prices in storefront" toggle:
-  // ON  → show gross subtotal (incl. tax) and hide the separate VAT row.
-  // OFF → show net subtotal + a separate VAT row.
-  const showGrossPrices = checkout.displayGrossPrices ?? true;
-  const subtotalNet = checkout.subtotalNet ?? checkout.subtotalPrice.gross.amount;
-  const subtotalDisplay = showGrossPrices
-    ? (checkout.grossSubtotal ?? subtotalNet + (checkout.tax ?? 0))
-    : subtotalNet;
-  const showSeparateTax = !showGrossPrices && checkout.tax != null && checkout.tax > 0;
+  // The storefront always shows GROSS (tax-included / final) amounts; the
+  // Saleor toggle only controls the VAT breakdown on the product page.
+  const subtotalDisplay =
+    checkout.grossSubtotal ??
+    (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
+  const showSeparateTax = false;
 
   return (
     <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 sticky top-6 flex flex-col gap-6">

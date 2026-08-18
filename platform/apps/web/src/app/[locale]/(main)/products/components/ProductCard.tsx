@@ -70,17 +70,12 @@ const ProductCard: React.FC<ProductCardProps> = ({
   );
 
   /**
-   * Saleor "Show gross prices in storefront" toggle — the card shows the gross
-   * (tax-included) price when ON, consistent with the grid + product page.
+   * Cards always show the GROSS (tax-included / final) price — the VAT is
+   * baked in, consistent with the grid, list, product page and cart.
    */
-  const displayGrossPrices = product.displayGrossPrices ?? true;
-  const displayPrice = displayGrossPrices
-    ? (product.grossPrice ?? product.price ?? 0)
-    : (product.price ?? 0);
+  const displayPrice = product.grossPrice ?? product.price ?? 0;
   const originalPriceNet = product.originalPrice ?? 0;
-  const displayOriginalPrice = displayGrossPrices
-    ? (product.originalPriceGross ?? originalPriceNet)
-    : originalPriceNet;
+  const displayOriginalPrice = product.originalPriceGross ?? originalPriceNet;
 
   /**
    * Calculates discount percentage when displayOriginalPrice > displayPrice.

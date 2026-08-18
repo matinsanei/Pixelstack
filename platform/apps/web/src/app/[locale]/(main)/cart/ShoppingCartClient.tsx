@@ -82,14 +82,13 @@ export default function ShoppingCartClient() {
     return formatMoney(amount, cart?.currency, 'fa-IR');
   }, [cart?.currency]);
 
-  // Saleor "Show gross prices in storefront" toggle:
-  // ON  → show gross subtotal (incl. tax) and hide the separate VAT row.
-  // OFF → show net subtotal + a separate VAT row.
-  const showGrossPrices = cart?.displayGrossPrices ?? true;
-  const subtotalDisplay = showGrossPrices
-    ? (cart?.grossSubtotal ?? (cart?.subtotalPrice.gross.amount ?? 0) + (cart?.tax ?? 0))
-    : (cart?.subtotalNet ?? cart?.subtotalPrice.gross.amount ?? 0);
-  const showSeparateTax = !showGrossPrices && cart?.tax != null && cart.tax > 0;
+  // The storefront always shows GROSS (tax-included / final) amounts; the
+  // Saleor "Show gross prices in storefront" toggle only controls the VAT
+  // breakdown on the product page, never the cart subtotal.
+  const subtotalDisplay =
+    cart?.grossSubtotal ??
+    (cart?.subtotalPrice.gross.amount ?? 0) + (cart?.tax ?? 0);
+  const showSeparateTax = false;
 
   if (!isCartLoaded) return <CartPageSkeleton />;
 
@@ -313,19 +312,13 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
   const t = useTranslations('cart');
   const locale = useLocale();
   const product = item.product;
-  // Saleor "Show gross prices in storefront" toggle — the line shows the
-  // gross (tax-included) price when ON, otherwise the net price.
-  const displayGrossPrices = product?.tax?.displayGrossPrices ?? true;
-  const price = displayGrossPrices
-    ? (product?.grossPrice ?? product?.price ?? 0)
-    : (product?.price ?? 0);
+  // The line always shows the gross (tax-included) price — the VAT is baked in.
+  const price = product?.grossPrice ?? product?.price ?? 0;
   const originalPriceNet =
     product?.originalPrice && product.originalPrice > (product.price || 0)
       ? product.originalPrice
       : 0;
-  const originalPrice = displayGrossPrices
-    ? (product?.originalPriceGross ?? originalPriceNet)
-    : originalPriceNet;
+  const originalPrice = product?.originalPriceGross ?? originalPriceNet;
   const lineTotal = price * item.quantity;
   const maxQuantity = product?.maxQuantityPerCheckout ?? null;
   const atMaxQuantity = maxQuantity != null && maxQuantity > 0 && item.quantity >= maxQuantity;

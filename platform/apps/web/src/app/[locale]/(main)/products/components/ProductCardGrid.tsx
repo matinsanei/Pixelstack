@@ -36,16 +36,11 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
     [product.isAvailable, product.stock]
   );
 
-  // Saleor "Show gross prices in storefront" toggle — cards show the gross
-  // (tax-included) price when ON, consistent with the product page and cart.
-  const displayGrossPrices = product.displayGrossPrices ?? true;
-  const displayPrice = displayGrossPrices
-    ? (product.grossPrice ?? product.price)
-    : product.price;
+  // Cards always show the GROSS (tax-included / final) price — the VAT is
+  // baked in, consistent with the product page and cart.
+  const displayPrice = product.grossPrice ?? product.price;
   const originalPriceNet = product.originalPrice ?? 0;
-  const displayOriginalPrice = displayGrossPrices
-    ? (product.originalPriceGross ?? originalPriceNet)
-    : originalPriceNet;
+  const displayOriginalPrice = product.originalPriceGross ?? originalPriceNet;
 
   const discountPercentage = useMemo(() => {
     if (displayOriginalPrice > 0 && displayPrice > 0 && displayOriginalPrice > displayPrice) {
