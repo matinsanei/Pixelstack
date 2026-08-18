@@ -15,15 +15,18 @@ import CartRecommendations from './components/CartRecommendations';
 import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
 import StickyCheckoutBar from './components/StickyCheckoutBar';
+import InvoiceModal from './components/InvoiceModal';
 import { CartLine } from '@/shared/types';
 
 export default function ShoppingCartClient() {
   const t = useTranslations('cart');
+  const inv = useTranslations('invoice');
   const router = useRouter();
   const { user } = useAuth();
   const { cart, isCartLoaded, updateQuantity, removeFromCart, clearCart } = useCart();
   const [processingItems, setProcessingItems] = useState<Set<string>>(new Set());
   const [contentVisible, setContentVisible] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   useEffect(() => {
     if (isCartLoaded) {
@@ -256,6 +259,26 @@ export default function ShoppingCartClient() {
                 </Link>
               </div>
 
+              {/* Invoice (Inamad) card */}
+              <div className="mt-6">
+                <div className="bg-white dark:bg-[#141419]/80 dark:backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-white/10 p-6 shadow-lg shadow-purple-500/5 dark:shadow-[0_0_35px_rgba(0,0,0,0.35)]">
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-purple-50 dark:bg-white/5 border border-purple-100 dark:border-white/10">
+                      <Icon name="Receipt" size={20} className="text-purple-600 dark:text-[#C084FC]" />
+                    </div>
+                    <h3 className="font-bold text-lg text-gray-900 dark:text-white">{inv('cardTitle')}</h3>
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-[#9CA3AF] leading-6 mb-5">{inv('cardDescription')}</p>
+                  <button
+                    onClick={() => setInvoiceOpen(true)}
+                    className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white font-bold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.5)] transition-all duration-200 active:scale-[0.98]"
+                  >
+                    <Icon name="FileText" size={18} />
+                    {inv('getInvoice')}
+                  </button>
+                </div>
+              </div>
+
               {/* Extra Info Panels */}
               <div className="mt-6 space-y-4 text-sm">
                 <div className="flex items-center gap-3 bg-gray-50 dark:bg-white/5 p-3 rounded-xl transition-all">
@@ -290,6 +313,15 @@ export default function ShoppingCartClient() {
           formatPrice={formatPrice}
           isLoggedIn={!!user}
           onCheckout={handleCheckout}
+        />
+      )}
+
+      {!isCartEmpty && cart && (
+        <InvoiceModal
+          open={invoiceOpen}
+          cart={cart}
+          user={user}
+          onClose={() => setInvoiceOpen(false)}
         />
       )}
     </div>
