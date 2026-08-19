@@ -133,7 +133,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
       setSearchOpen(false);
       setSearchValue("");
       if (sugg.type === "product") {
-        router.push(productHref(sugg, locale) || `/${locale}/product/${sugg.slug}`);
+        router.push(productHref(sugg) || `/product/${sugg.slug}`);
       } else router.push(`/products?category=${sugg.slug}`);
     },
     [router, locale],
