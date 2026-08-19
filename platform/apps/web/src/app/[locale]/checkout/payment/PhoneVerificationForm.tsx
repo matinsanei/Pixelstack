@@ -92,8 +92,8 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
       toast.success(t("verificationCodeSent", { phone: targetPhone }));
       setStep("verify_code");
     } catch (error: unknown) {
-      const apiError = error as { response?: { data?: { message?: string } } };
-      toast.error(apiError.response?.data?.message || t("verificationFailed"));
+      const apiError = error as { message?: string };
+      toast.error(apiError.message || t("verificationFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -129,10 +129,8 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
       updateUser(response.data.user);
       onVerified();
     } catch (error: unknown) {
-      const apiError = error as { response?: { data?: { message?: string } } };
-      toast.error(
-        apiError.response?.data?.message || t("invalidVerificationCode")
-      );
+      const apiError = error as { message?: string };
+      toast.error(apiError.message || t("invalidVerificationCode"));
     } finally {
       setIsLoading(false);
     }

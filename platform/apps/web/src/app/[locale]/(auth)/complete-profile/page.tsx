@@ -59,7 +59,7 @@ const CompleteProfileFormContent: React.FC = () => {
       router.replace('/dashboard');
     } catch (error: unknown) {
       const err = error as ApiError;
-      toast.error(err.response?.data?.message || t('error'));
+      toast.error(err.message || t('error'));
       console.error('Complete profile error:', err);
     } finally {
       setIsLoading(false);
