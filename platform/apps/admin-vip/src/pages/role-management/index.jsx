@@ -419,7 +419,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
     <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
       {/* Role Header */}
       <div className="p-6 border-b border-white/10">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between flex-wrap gap-4">
           <div className="flex items-center gap-4">
             <div
               className="w-14 h-14 rounded-xl flex items-center justify-center"
@@ -476,7 +476,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
         </div>
 
         {/* Stats */}
-        <div className="flex items-center gap-6 mt-4">
+        <div className="flex items-center gap-x-6 gap-y-2 mt-4 flex-wrap">
           <div className="flex items-center gap-2 text-sm">
             <Users className="w-4 h-4 text-neutral-500" />
             <span className="text-neutral-400">{role.memberCount} members</span>
@@ -547,8 +547,8 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
 
         {activeTab === 'members' && (
           <div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="relative flex-1">
+            <div className="flex items-center gap-3 mb-4 flex-wrap">
+              <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
                 <input
                   type="text"
@@ -1281,7 +1281,7 @@ const RoleManagement = () => {
       <div className="pt-20 pb-8">
         {/* Page Header */}
         <div className="max-w-7xl mx-auto px-6 mb-8">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <div className="flex items-center gap-3 mb-1">
                 <ShieldCheck className="w-7 h-7 text-indigo-400" />
