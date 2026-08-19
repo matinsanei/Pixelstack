@@ -204,8 +204,9 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier, initialRetryAfter = 0 }) 
         }}
         className="space-y-6 sm:space-y-8"
       >
-        {/* OTP Inputs */}
-        <div className="grid grid-cols-6 gap-1.5 sm:gap-3">
+        {/* OTP Inputs — forced LTR so the 6 boxes always read left→right,
+            regardless of page direction (RTL would reverse the visual order). */}
+        <div className="grid grid-cols-6 gap-1.5 sm:gap-3" dir="ltr">
           {code.map((digit, index) => (
             <input
               key={index}
