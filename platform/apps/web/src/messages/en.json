@@ -432,9 +432,37 @@
   },
   "compare": {
     "title": "Compare Products",
+    "subtitle": "Comparing {count} products",
     "noProducts": "No products added for comparison",
     "addProduct": "Add a product to compare",
-    "removeFromCompare": "Remove from compare"
+    "removeFromCompare": "Remove from compare",
+    "back": "Back",
+    "goBack": "Go back",
+    "filterByCategory": "Filter by category",
+    "all": "All",
+    "differencesOnly": "Differences only",
+    "attribute": "Attribute",
+    "noAttributesMatch": "No attributes match the current filters.",
+    "viewDetails": "View Details",
+    "removeProduct": "Remove {name}",
+    "addProductAria": "Add product to compare",
+    "addProductBtn": "Add Product",
+    "errorNoProducts": "Please select at least one product to compare.",
+    "errorLoadFailed": "Unable to retrieve product comparison data.",
+    "errorHint": "Please go back and select products to compare.",
+    "browseProducts": "Browse Products",
+    "attrs": {
+      "price": "Price",
+      "discount": "Discount",
+      "rating": "Rating",
+      "category": "Category",
+      "availability": "Availability",
+      "description": "Description"
+    },
+    "categories": {
+      "generalInfo": "General Information",
+      "attributes": "Attributes"
+    }
   },
   "blog": {
     "title": "Blog",

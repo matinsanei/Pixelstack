@@ -432,9 +432,37 @@
   },
   "compare": {
     "title": "مقایسه محصولات",
+    "subtitle": "در حال مقایسه {count} محصول",
     "noProducts": "محصولی برای مقایسه اضافه نشده است",
     "addProduct": "محصولی برای مقایسه اضافه کنید",
-    "removeFromCompare": "حذف از مقایسه"
+    "removeFromCompare": "حذف از مقایسه",
+    "back": "بازگشت",
+    "goBack": "بازگشت",
+    "filterByCategory": "فیلتر بر اساس دسته",
+    "all": "همه",
+    "differencesOnly": "فقط تفاوت‌ها",
+    "attribute": "ویژگی",
+    "noAttributesMatch": "هیچ ویژگی‌ای با فیلترهای فعلی مطابقت ندارد.",
+    "viewDetails": "مشاهده جزئیات",
+    "removeProduct": "حذف {name}",
+    "addProductAria": "افزودن محصول به مقایسه",
+    "addProductBtn": "افزودن محصول",
+    "errorNoProducts": "حداقل یک محصول برای مقایسه انتخاب کنید.",
+    "errorLoadFailed": "دریافت داده‌های مقایسه ممکن نشد.",
+    "errorHint": "لطفاً بازگردید و محصولات مورد نظر را انتخاب کنید.",
+    "browseProducts": "مرور محصولات",
+    "attrs": {
+      "price": "قیمت",
+      "discount": "تخفیف",
+      "rating": "امتیاز",
+      "category": "دسته‌بندی",
+      "availability": "موجودی",
+      "description": "توضیحات"
+    },
+    "categories": {
+      "generalInfo": "اطلاعات عمومی",
+      "attributes": "ویژگی‌ها"
+    }
   },
   "blog": {
     "title": "بلاگ",

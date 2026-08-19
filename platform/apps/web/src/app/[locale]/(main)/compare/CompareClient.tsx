@@ -6,7 +6,7 @@ import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
 import { formatMoney } from "@/lib/format-money";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -57,7 +57,7 @@ type FetchState =
 // CUSTOM HOOKS
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function useProductComparison(slugs: string[]) {
+function useProductComparison(slugs: string[], t: (key: string, values?: any) => string) {
   const [fetchState, setFetchState] = useState<FetchState>({ status: "idle" });
   const slugsKey = slugs.join(",");
 
@@ -65,7 +65,7 @@ function useProductComparison(slugs: string[]) {
     if (slugs.length === 0) {
       setFetchState({
         status: "error",
-        message: "Please select at least one product to compare.",
+        message: t("errorNoProducts"),
       });
       return;
     }
@@ -82,7 +82,7 @@ function useProductComparison(slugs: string[]) {
               { signal: controller.signal }
             );
             if (!res.ok) throw new Error(`HTTP ${res.status} for ${slug}`);
-            return transformToCompareProduct(await res.json());
+            return transformToCompareProduct(await res.json(), t);
           })
         );
         setFetchState({ status: "success", products: results });
@@ -90,58 +90,59 @@ function useProductComparison(slugs: string[]) {
         if ((err as Error).name === "AbortError") return;
         setFetchState({
           status: "error",
-          message: "Unable to retrieve product comparison data.",
+          message: t("errorLoadFailed"),
         });
       }
     };
 
     fetchProducts();
     return () => controller.abort();
-  }, [slugsKey, slugs]);
+  }, [slugsKey, slugs, t]);
 
   return fetchState;
 }
 
-function transformToCompareProduct(data: any): Product {
+function transformToCompareProduct(data: any, t: (key: string, values?: any) => string): Product {
   const attributes: ProductAttribute[] = [];
+  const gi = t("categories.generalInfo");
 
   if (data.price) {
     attributes.push({
-      key: "price", label: "Price", value: data.price,
-      type: "price", category: "General Information",
+      key: "price", label: t("attrs.price"), value: data.price,
+      type: "price", category: gi,
     });
   }
   if (data.originalPrice && data.originalPrice > data.price) {
     const discount = Math.round(((data.originalPrice - data.price) / data.originalPrice) * 100);
     attributes.push({
-      key: "discount", label: "Discount", value: `${discount}%`,
-      type: "text", category: "General Information",
+      key: "discount", label: t("attrs.discount"), value: `${discount}%`,
+      type: "text", category: gi,
     });
   }
   if (data.rating) {
     attributes.push({
-      key: "rating", label: "Rating", value: data.rating,
-      type: "rating", category: "General Information",
+      key: "rating", label: t("attrs.rating"), value: data.rating,
+      type: "rating", category: gi,
     });
   }
   if (data.category?.name) {
     attributes.push({
-      key: "category", label: "Category", value: data.category.name,
-      type: "text", category: "General Information",
+      key: "category", label: t("attrs.category"), value: data.category.name,
+      type: "text", category: gi,
     });
   }
   if (data.isAvailable !== undefined) {
     attributes.push({
-      key: "availability", label: "Availability",
+      key: "availability", label: t("attrs.availability"),
       value: data.isAvailable,
-      type: "boolean", category: "General Information",
+      type: "boolean", category: gi,
     });
   }
   if (data.description && typeof data.description === "string") {
     attributes.push({
-      key: "description", label: "Description",
+      key: "description", label: t("attrs.description"),
       value: data.description.slice(0, 200),
-      type: "text", category: "General Information",
+      type: "text", category: gi,
     });
   }
 
@@ -157,7 +158,7 @@ function transformToCompareProduct(data: any): Product {
         label: attr.name,
         value: attrValues.map((v) => v.name).filter(Boolean).join(", "),
         type: "text",
-        category: "Attributes",
+        category: t("categories.attributes"),
       });
     }
   }
@@ -299,13 +300,14 @@ function formatValue(
 export default function CompareClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const t = useTranslations("compare");
 
   const slugs = useMemo(
     () => (searchParams.get("products")?.split(",").filter(Boolean) ?? []),
     [searchParams]
   );
 
-  const fetchState = useProductComparison(slugs);
+  const fetchState = useProductComparison(slugs, t);
   const products = fetchState.status === "success" ? fetchState.products : [];
 
   const {
@@ -402,27 +404,24 @@ const CompareHeader = memo(function CompareHeader({
   productCount: number;
   onBack: () => void;
 }) {
+  const t = useTranslations("compare");
   return (
     <div className="flex items-center justify-between mb-6">
       <div>
         <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-1">
-          Product Comparison
+          {t("title")}
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          Comparing{" "}
-          <span className="font-semibold text-[#8b3cff] dark:text-[#b36af9]">
-            {productCount}
-          </span>{" "}
-          products
+          {t("subtitle", { count: productCount })}
         </p>
       </div>
       <button
         onClick={onBack}
         className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 bg-white dark:bg-[#2a2a2a] border border-gray-200 dark:border-[#3a3a3a] hover:bg-gray-100 dark:hover:bg-[#383838] hover:text-gray-900 dark:hover:text-white transition-all"
-        aria-label="Go back"
+        aria-label={t("goBack")}
       >
         <Icon name="ArrowLeft" size={18} />
-        <span className="hidden sm:inline">Back</span>
+        <span className="hidden sm:inline">{t("back")}</span>
       </button>
     </div>
   );
@@ -443,12 +442,13 @@ const FilterBar = memo(function FilterBar({
   showDifferencesOnly: boolean;
   onToggleDifferences: (val: boolean) => void;
 }) {
+  const t = useTranslations("compare");
   return (
     <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between bg-white dark:bg-[#2a2a2a] rounded-xl p-4 border border-gray-200 dark:border-[#3a3a3a]">
       <div
         className="flex items-center gap-2 flex-wrap"
         role="group"
-        aria-label="Filter by category"
+        aria-label={t("filterByCategory")}
       >
         {categories.map((cat) => {
           const isActive = selectedCategory === cat;
@@ -463,7 +463,7 @@ const FilterBar = memo(function FilterBar({
                   : "bg-gray-100 dark:bg-[#303030] text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-[#383838] hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-[#3a3a3a]"
               }`}
             >
-              {cat === "all" ? "All" : cat}
+              {cat === "all" ? t("all") : cat}
             </button>
           );
         })}
@@ -481,7 +481,7 @@ const FilterBar = memo(function FilterBar({
           <div className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
         </div>
         <span className="text-sm text-gray-600 dark:text-gray-400">
-          Differences only
+          {t("differencesOnly")}
         </span>
       </label>
     </div>
@@ -502,12 +502,13 @@ const CompareTable = memo(function CompareTable({
   onAdd: () => void;
 }) {
   const locale = useLocale();
+  const t = useTranslations("compare");
   return (
     <table className="w-full bg-white dark:bg-[#2a2a2a]">
       <thead>
         <tr className="bg-gray-50 dark:bg-[#303030] border-b border-gray-200 dark:border-[#3a3a3a]">
           <th className="sticky right-0 z-20 px-6 py-4 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-500 bg-gray-50 dark:bg-[#303030] border-l border-gray-200 dark:border-[#3a3a3a] w-48">
-            Attribute
+            {t("attribute")}
           </th>
 
           {products.map((product) => (
@@ -562,7 +563,7 @@ const CompareTable = memo(function CompareTable({
               colSpan={products.length + 2}
               className="px-6 py-12 text-center text-sm text-gray-400 dark:text-gray-500"
             >
-              No attributes match the current filters.
+              {t("noAttributesMatch")}
             </td>
           </tr>
         )}
@@ -626,6 +627,7 @@ const ProductCardHeader = memo(function ProductCardHeader({
 }) {
   const router = useRouter();
   const locale = useLocale();
+  const t = useTranslations("compare");
 
   return (
     <div
@@ -635,7 +637,7 @@ const ProductCardHeader = memo(function ProductCardHeader({
       <button
         onClick={onRemove}
         className="absolute top-0 left-0 z-10 p-1.5 rounded-lg bg-white dark:bg-[#303030] border border-gray-200 dark:border-[#3a3a3a] text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-500/50 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all"
-        aria-label={`Remove ${product.name}`}
+        aria-label={t("removeProduct", { name: product.name })}
       >
         <Icon name="X" size={14} />
       </button>
@@ -707,7 +709,7 @@ const ProductCardHeader = memo(function ProductCardHeader({
           onClick={() => router.push(productHref(product, locale) || `/${locale}/product/${product.slug}`)}
           className="w-full px-4 py-2 rounded-lg text-sm font-medium transition-all bg-[#8b3cff] dark:bg-[#b36af9] hover:bg-[#7a2ffc] dark:hover:bg-[#c484ff] text-white shadow-md shadow-[#8b3cff]/20 dark:shadow-[#b36af9]/20 hover:shadow-[#8b3cff]/30 dark:hover:shadow-[#b36af9]/30"
         >
-          View Details
+          {t("viewDetails")}
         </button>
       </div>
     </div>
@@ -721,11 +723,12 @@ const AddProductButton = memo(function AddProductButton({
 }: {
   onClick: () => void;
 }) {
+  const t = useTranslations("compare");
   return (
     <button
       onClick={onClick}
       className="w-full h-48 rounded-xl border-2 border-dashed border-gray-300 dark:border-[#3a3a3a] hover:border-[#8b3cff] dark:hover:border-[#b36af9] flex flex-col items-center justify-center gap-3 hover:bg-[#8b3cff]/5 dark:hover:bg-[#b36af9]/10 transition-all group"
-      aria-label="Add product to compare"
+      aria-label={t("addProductAria")}
     >
       <span className="w-12 h-12 rounded-full flex items-center justify-center bg-gray-100 dark:bg-[#303030] group-hover:bg-[#8b3cff]/10 dark:group-hover:bg-[#b36af9]/20 border border-gray-200 dark:border-[#3a3a3a] group-hover:border-[#8b3cff]/50 dark:group-hover:border-[#b36af9]/50 transition-all">
         <Icon
@@ -735,7 +738,7 @@ const AddProductButton = memo(function AddProductButton({
         />
       </span>
       <span className="text-sm text-gray-500 dark:text-gray-500 group-hover:text-[#8b3cff] dark:group-hover:text-[#b36af9] transition-colors">
-        Add Product
+        {t("addProductBtn")}
       </span>
     </button>
   );
@@ -750,6 +753,7 @@ const CompareError = memo(function CompareError({
   message: string;
   onBack: () => void;
 }) {
+  const t = useTranslations("compare");
   return (
     <div
       className="min-h-screen bg-gray-50 dark:bg-[#212121] flex items-center justify-center"
@@ -763,13 +767,13 @@ const CompareError = memo(function CompareError({
           {message}
         </h2>
         <p className="text-sm text-gray-500 dark:text-gray-500 mb-6">
-          Please go back and select products to compare.
+          {t("errorHint")}
         </p>
         <button
           onClick={onBack}
           className="px-6 py-2.5 rounded-lg text-sm font-medium bg-[#8b3cff] dark:bg-[#b36af9] hover:bg-[#7a2ffc] dark:hover:bg-[#c484ff] text-white shadow-md shadow-[#8b3cff]/20 dark:shadow-[#b36af9]/20 transition-all"
         >
-          Browse Products
+          {t("browseProducts")}
         </button>
       </div>
     </div>
