@@ -3,7 +3,6 @@
 import React, { useState, useCallback, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
 import { FiArrowLeft, FiUser, FiCheckCircle } from 'react-icons/fi';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
 import toast from 'react-hot-toast';
@@ -45,7 +44,7 @@ const CompleteProfileFormContent: React.FC = () => {
       const deviceId = result.visitorId;
 
       const response = await api.post(
-        '/auth/complete-profile',
+        '/api/auth/complete-profile',
         { username: usernameValue },
         {
           headers: {
@@ -80,12 +79,10 @@ const CompleteProfileFormContent: React.FC = () => {
     <main className="min-h-screen flex" dir={locale === 'fa' ? 'rtl' : 'ltr'}>
       {/* Left Side - Image */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
-        <Image
+        <img
           src="/images/auth-bg.jpg"
           alt="Complete profile background"
-          fill
-          className="object-cover opacity-0 dark:opacity-80"
-          priority
+          className="absolute inset-0 w-full h-full object-cover opacity-80"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
 
