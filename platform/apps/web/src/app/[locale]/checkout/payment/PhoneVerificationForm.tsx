@@ -162,7 +162,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
         </div>
 
         {/* OTP boxes — forced LTR so digits always fill left → right */}
-        <div className="flex justify-center gap-2 mb-6" dir="ltr">
+        <div className="grid grid-cols-6 gap-1.5 sm:gap-2 mb-6 w-full max-w-xs mx-auto" dir="ltr">
           {code.map((digit, index) => (
             <input
               key={index}
@@ -178,7 +178,7 @@ const PhoneVerificationForm: React.FC<PhoneVerificationFormProps> = ({
               autoFocus={index === 0}
               disabled={isLoading}
               aria-label={`Digit ${index + 1}`}
-              className="w-11 h-14 sm:w-12 sm:h-14 rounded-xl border border-gray-300 dark:border-white/10 bg-gray-50 dark:bg-[#2a2a30] text-center text-xl font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-150 tabular-nums"
+              className="w-full min-w-0 h-14 rounded-xl border border-gray-300 dark:border-white/10 bg-gray-50 dark:bg-[#2a2a30] text-center text-xl font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-150 tabular-nums"
             />
           ))}
         </div>
