@@ -238,9 +238,9 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
               ${isMobile
                 ? `fixed top-0 right-0 z-[111] w-[280px] sm:w-80 h-full overflow-y-auto bg-white dark:bg-neutral-900 shadow-2xl transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
                 }`
-                : "hidden lg:block w-72 sticky top-24 h-fit bg-transparent"
+                : "hidden lg:block w-72 sticky top-24 h-fit bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10"
               }
-              p-6 lg:p-0
+              p-6
             `}
             style={{
               pointerEvents: !isMobile || isMobileMenuOpen ? "auto" : "none",
