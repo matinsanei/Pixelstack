@@ -4,7 +4,7 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 import { getAccessToken } from 'services/authStore';
 import {
   Search, Users, Shield, UserCheck, UserX, Mail, Phone,
-  Calendar, Clock, ChevronLeft, ChevronRight, Eye, X,
+  Calendar, Clock, ChevronLeft, ChevronRight, Eye, X, Trash2,
 } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -25,7 +25,41 @@ const Members = () => {
   const [page, setPage] = useState(1);
   const [selectedMember, setSelectedMember] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [busy, setBusy] = useState(false);
   const LIMIT = 20;
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const handleDeleteMember = async (member) => {
+    const who = member.email || member.phone || member.id;
+    if (!window.confirm(`Permanently delete member "${who}"?\n\nThis removes their account, sessions, cart and profile data. Members with order history cannot be deleted.`)) return;
+    setBusy(true);
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_URL}/api/admin/members/${member.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!data.success) {
+        throw new Error(data.error || data.message || 'Failed to delete member.');
+      }
+      showToast(`Member deleted: ${who}`);
+      setSelectedMember(null);
+      await fetchMembers();
+      await fetchStats();
+    } catch (error) {
+      console.error('Failed to delete member:', error);
+      showToast(error.message || 'Failed to delete member');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const fetchMembers = useCallback(async () => {
     setLoading(true);
@@ -183,6 +217,10 @@ const Members = () => {
                           className="p-1.5 text-neutral-500 hover:text-white transition-colors rounded-lg hover:bg-white/5">
                           <Eye className="w-4 h-4" />
                         </button>
+                        <button onClick={() => handleDeleteMember(m)} disabled={busy}
+                          className="p-1.5 text-neutral-500 hover:text-red-400 transition-colors rounded-lg hover:bg-red-500/10 disabled:opacity-30">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -300,9 +338,22 @@ const Members = () => {
                     <span>|</span>
                     <span>{selectedMember.isVerified ? 'Verified' : 'Unverified'}</span>
                   </div>
+                  <div className="pt-4 border-t border-white/10 flex justify-end">
+                    <button onClick={() => handleDeleteMember(selectedMember)} disabled={busy}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm font-medium hover:bg-red-500/20 transition-colors disabled:opacity-30">
+                      <Trash2 className="w-4 h-4" />
+                      {busy ? 'Deleting...' : 'Delete member'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {toast && (
+          <div className="fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl bg-neutral-900 border border-white/10 text-sm text-white shadow-2xl">
+            {toast}
           </div>
         )}
       </div>
