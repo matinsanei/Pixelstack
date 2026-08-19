@@ -30,8 +30,11 @@ router.post('/logout', handleLogout);
 // --- Routes with strict rate limiting (login and verification) ---
 router.post('/login', strictLimiter, handleLogin);
 router.post('/phone/login', strictLimiter, handleLoginWithPhone);
-router.post('/phone/magic-code/verify', strictLimiter, handleVerifyPhoneOtpAndLogin);
-router.get('/magic-link/verify', strictLimiter, handleMagicLinkVerify);
+// OTP verify routes rely on the Redis-backed otpVerifyLimiter + authIpLimiter +
+// authRateLimit mounted at /auth — the in-memory strictLimiter here is redundant
+// AND worker-local, and it made a legit user hit 429 after only a few verifies.
+router.post('/phone/magic-code/verify', handleVerifyPhoneOtpAndLogin);
+router.get('/magic-link/verify', handleMagicLinkVerify);
 
 // --- Routes with code request rate limiting (prevent spam) ---
 router.post('/phone/send-code', codeRequestLimiter, handleSendPhoneCode);

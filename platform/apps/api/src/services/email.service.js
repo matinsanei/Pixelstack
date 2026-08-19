@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS, EMAIL_FROM } from '../config/index.js';
 import { logger } from '../utils/logger.js';
+import { emailCircuitBreaker } from './circuit-breaker.service.js';
 
 // Browser-visible base URLs for building email links. API_BASE_URL inside the
 // container is the internal docker hostname (custom-api:3000) and MUST NOT be
@@ -117,7 +118,7 @@ export const sendVerificationEmail = async (to, token) => {
   };
 
   try {
-    await transporter.sendMail(mailOptions);
+    await emailCircuitBreaker.execute(() => transporter.sendMail(mailOptions));
     logger.info(`Verification email sent to ${to}`);
   } catch (error) {
     logger.error(`Failed to send verification email to ${to}`, error);
@@ -144,7 +145,7 @@ export const sendMagicLinkEmail = async (to, token) => {
   };
 
   try {
-    await transporter.sendMail(mailOptions);
+    await emailCircuitBreaker.execute(() => transporter.sendMail(mailOptions));
     logger.info(`Magic link email sent to ${to}`);
   } catch (error) {
     logger.error(`Failed to send magic link email to ${to}`, error);
@@ -174,7 +175,7 @@ export const sendVerificationCode = async (to, code) => {
   };
 
   try {
-    await transporter.sendMail(mailOptions);
+    await emailCircuitBreaker.execute(() => transporter.sendMail(mailOptions));
     logger.info(`Verification code email sent to ${to}`);
   } catch (error) {
     logger.error(`Failed to send verification code email to ${to}`, error);

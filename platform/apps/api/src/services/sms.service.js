@@ -2,6 +2,7 @@
 import { Smsir } from 'smsir-js';
 import { logger } from '../utils/logger.js';
 import { SMS_API_KEY, SMS_SENDER_NUMBER, SMS_TEMPLATE_ID, OTP_DEBUG_MODE } from '../config/index.js';
+import { smsCircuitBreaker } from './circuit-breaker.service.js';
 
 if (!SMS_API_KEY || !SMS_SENDER_NUMBER) {
   logger.error('SMS_API_KEY or SMS_SENDER_NUMBER is not defined in your .env file.');
@@ -32,14 +33,20 @@ export const sendVerificationCode = async (phone, code) => {
   try {
     const codeStr = typeof code === 'string' ? code : String(code);
 
-    const response = await smsir.SendVerifyCode(phone, SMS_TEMPLATE_ID, [
-      { Name: 'Code', Value: codeStr },
-    ]);
+    // Circuit-broken + hard 15s timeout so a hung SMS provider never blocks the
+    // login flow indefinitely; when the circuit is OPEN the request fails fast.
+    const response = await smsCircuitBreaker.execute(async () => {
+      const res = await smsir.SendVerifyCode(phone, SMS_TEMPLATE_ID, [
+        { Name: 'Code', Value: codeStr },
+      ]);
 
-    if (response?.data?.status !== 1) {
-      logger.error('SMS API returned a non-success status:', response?.data);
-      throw new Error(response?.data?.message || 'SMS API returned an error.');
-    }
+      if (res?.data?.status !== 1) {
+        logger.error('SMS API returned a non-success status:', res?.data);
+        throw new Error(res?.data?.message || 'SMS API returned an error.');
+      }
+
+      return res;
+    });
 
     logger.info(`Verification code successfully sent to ${phone}`);
     return true;

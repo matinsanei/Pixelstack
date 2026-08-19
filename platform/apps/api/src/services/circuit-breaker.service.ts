@@ -286,6 +286,37 @@ export const storageCircuitBreaker = new CircuitBreaker('MinIO-Storage', {
 });
 
 /**
+ * SMS Gateway Circuit Breaker (sms.ir)
+ * No fallback — a code that cannot be delivered must fail fast so the user is
+ * told to retry instead of waiting on a hung HTTP call to the SMS provider.
+ */
+export const smsCircuitBreaker = new CircuitBreaker('SMS-Gateway', {
+  failureThreshold: 3,
+  successThreshold: 2,
+  timeout: 15000, // 15 seconds hard cap on the SMS provider call
+  resetTimeout: 30000,
+  fallback: async () => {
+    logger.error('[CircuitBreaker] SMS gateway is DOWN');
+    throw new Error('SMS service temporarily unavailable. Please try again in a few minutes.');
+  },
+});
+
+/**
+ * Email Gateway Circuit Breaker (SMTP/nodemailer)
+ * Same policy as SMS — delivery failures must surface to the user immediately.
+ */
+export const emailCircuitBreaker = new CircuitBreaker('Email-Gateway', {
+  failureThreshold: 3,
+  successThreshold: 2,
+  timeout: 15000,
+  resetTimeout: 30000,
+  fallback: async () => {
+    logger.error('[CircuitBreaker] Email gateway is DOWN');
+    throw new Error('Email service temporarily unavailable. Please try again in a few minutes.');
+  },
+});
+
+/**
  * Get stats for all circuit breakers
  */
 export function getAllCircuitBreakerStats() {
@@ -294,6 +325,8 @@ export function getAllCircuitBreakerStats() {
     strapi: strapiCircuitBreaker.getStats(),
     payment: paymentCircuitBreaker.getStats(),
     storage: storageCircuitBreaker.getStats(),
+    sms: smsCircuitBreaker.getStats(),
+    email: emailCircuitBreaker.getStats(),
   };
 }
 

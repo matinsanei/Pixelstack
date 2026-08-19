@@ -64,13 +64,7 @@ function createCooldown(
         incrementWithTtl(attemptIpKey(ip)),
       ]);
 
-      // Cooldown grows with every attempt on either bucket.
-      const newDelay = Math.max(
-        delayForAttempt(idCount),
-        delayForAttempt(ipCount)
-      );
-
-      // If a cooldown is already active, reject with the remaining seconds.
+      // A cooldown already active → reject with the remaining seconds.
       const [idTtl, ipTtl] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
@@ -78,6 +72,21 @@ function createCooldown(
       if (idTtl > 0 || ipTtl > 0) {
         return { allowed: false, retryAfterSeconds: Math.max(idTtl, ipTtl) };
       }
+
+      // First attempt in the window must never be blocked: a fresh identifier
+      // AND a fresh IP starting a session always succeeds with no cooldown, so
+      // a legitimate first login is never "limited after one request". Only
+      // REPEAT attempts within the window arm the growing delay (which is the
+      // actual purpose of this service — throttling resends/retries).
+      if (idCount === 1 && ipCount === 1) {
+        return { allowed: true, retryAfterSeconds: 0 };
+      }
+
+      // Repeat attempt — cooldown grows with every attempt on either bucket.
+      const newDelay = Math.max(
+        delayForAttempt(idCount),
+        delayForAttempt(ipCount)
+      );
 
       // Arm the cooldown for the next request.
       await Promise.all([

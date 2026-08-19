@@ -63,6 +63,7 @@ import type {
   UnverifiedTransaction,
 } from '../payment.interface.js';
 import { logger } from '../../../utils/logger.js';
+import { paymentCircuitBreaker } from '../../circuit-breaker.service.js';
 
 // ─── Config shape ─────────────────────────────────────────────────────────────
 
@@ -230,19 +231,25 @@ async function zpPost<T>(
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 
   try {
-    const res = await fetch(url, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body:    JSON.stringify(body),
-      signal:  ctrl.signal,
+    // Circuit-broken: 3 consecutive failures open the payment circuit so we
+    // fail fast instead of hammering a down gateway during an outage.
+    const res = await paymentCircuitBreaker.execute(async () => {
+      const resp = await fetch(url, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body:    JSON.stringify(body),
+        signal:  ctrl.signal,
+      });
+
+      if (!resp.ok) {
+        const snippet = await resp.text().catch(() => '');
+        throw new Error(`ZarinPal HTTP ${resp.status} ${resp.statusText}: ${snippet.slice(0, 200)}`);
+      }
+
+      return (await resp.json()) as ZpResponse<T>;
     });
 
-    if (!res.ok) {
-      const snippet = await res.text().catch(() => '');
-      throw new Error(`ZarinPal HTTP ${res.status} ${res.statusText}: ${snippet.slice(0, 200)}`);
-    }
-
-    return (await res.json()) as ZpResponse<T>;
+    return res;
   } catch (err: any) {
     if (err.name === 'AbortError') {
       throw new Error(`ZarinPal timeout (${timeoutMs}ms) — ${url}`);

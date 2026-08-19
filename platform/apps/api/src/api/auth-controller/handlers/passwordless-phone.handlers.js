@@ -61,8 +61,13 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       throw error;
     }
 
-    // Code proven correct — clear the growing cooldown for this identifier.
-    await otpVerifyCooldown.resetAttemptCooldown(identifier, ipOf(req));
+    // Code proven correct — clear the growing cooldowns for this identifier.
+    // The SEND cooldown is reset too so a logout → immediate re-login is never
+    // blocked by the leftover 150s resend cooldown from the previous session.
+    await Promise.all([
+      otpVerifyCooldown.resetAttemptCooldown(identifier, ipOf(req)),
+      otpSendCooldown.resetAttemptCooldown(identifier, ipOf(req)),
+    ]);
 
     // The code is now proven correct. Only at this point may a phone that is
     // not registered yet get an account — and even then the row is deferred to

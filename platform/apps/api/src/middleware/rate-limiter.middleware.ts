@@ -212,12 +212,12 @@ export const otpCodeSendIpLimiter = new RateLimiter({
   skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
 });
 
-// Verification-attempt limiter — 5 attempts/15min keyed by IP + identifier +
+// Verification-attempt limiter — 10 attempts/15min keyed by IP + identifier +
 // deviceId combined. Changing any single dimension (number, device) leaves the
 // others intact, so a brute-force must exhaust IP, target AND device buckets.
 export const otpVerifyLimiter = new RateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 10,
   message: 'Too many verification attempts. Please try again after 15 minutes.',
   skip: (req) => !isPathMatching(req, VERIFY_CODE_ROUTES),
   keyGenerator: (req) => {

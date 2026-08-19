@@ -12,6 +12,7 @@ import {
   CHANNEL,
 } from "../config/index.js";
 import { getSecret } from "./secret-store.service.js";
+import { strapiCircuitBreaker } from "./circuit-breaker.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
 import path from "path";
@@ -185,7 +186,7 @@ async function fetchLayoutFromStrapi(slug) {
   };
 
   const response = await withRetry(
-    () => strapiClient.get("/api/pages", { params: requestParams }),
+    () => strapiCircuitBreaker.execute(() => strapiClient.get("/api/pages", { params: requestParams })),
     3,
     1000,
     context,
@@ -437,12 +438,14 @@ export async function fetchProductLayout(productSlug) {
 
     const response = await withRetry(
       () =>
-        strapiClient.get("/api/product-pages", {
-          params: {
-            "filters[slug][$eq]": productSlug,
-            populate: dynamicPopulate,
-          },
-        }),
+        strapiCircuitBreaker.execute(() =>
+          strapiClient.get("/api/product-pages", {
+            params: {
+              "filters[slug][$eq]": productSlug,
+              populate: dynamicPopulate,
+            },
+          }),
+        ),
       3,
       1000,
       { function: "fetchProductLayout", productSlug },
@@ -506,12 +509,14 @@ export async function fetchAnimatedBadge(cardSlug) {
   try {
     const response = await withRetry(
       () =>
-        strapiClient.get("/api/animated-badges", {
-          params: {
-            "filters[card_slug][$eq]": cardSlug,
-            populate: { lottie_file: true },
-          },
-        }),
+        strapiCircuitBreaker.execute(() =>
+          strapiClient.get("/api/animated-badges", {
+            params: {
+              "filters[card_slug][$eq]": cardSlug,
+              populate: { lottie_file: true },
+            },
+          }),
+        ),
       3,
       1000,
       { ...context, function: "fetchAnimatedBadge" },
@@ -549,12 +554,14 @@ export async function fetchAnimatedBadgesMap() {
   try {
     const response = await withRetry(
       () =>
-        strapiClient.get("/api/animated-badges", {
-          params: {
-            populate: { lottie_file: true },
-            "pagination[pageSize]": 100,
-          },
-        }),
+        strapiCircuitBreaker.execute(() =>
+          strapiClient.get("/api/animated-badges", {
+            params: {
+              populate: { lottie_file: true },
+              "pagination[pageSize]": 100,
+            },
+          }),
+        ),
       3,
       1000,
       { function: "fetchAnimatedBadgesMap" },
@@ -600,13 +607,15 @@ export async function fetchDraftPageLayout(pageSlug) {
     },
   };
 
-  const response = await strapiClient.get("/api/pages", {
-    params: {
-      "filters[slug][$eq]": pageSlug,
-      populate: dynamicPopulate,
-      status: "draft",
-    },
-  });
+  const response = await strapiCircuitBreaker.execute(() =>
+    strapiClient.get("/api/pages", {
+      params: {
+        "filters[slug][$eq]": pageSlug,
+        populate: dynamicPopulate,
+        status: "draft",
+      },
+    }),
+  );
 
   const layout = response.data?.data?.[0]?.layout || [];
 
@@ -630,13 +639,15 @@ export async function fetchDraftProductLayout(productSlug) {
     },
   };
 
-  const response = await strapiClient.get("/api/product-pages", {
-    params: {
-      "filters[slug][$eq]": productSlug,
-      populate: dynamicPopulate,
-      status: "draft",
-    },
-  });
+  const response = await strapiCircuitBreaker.execute(() =>
+    strapiClient.get("/api/product-pages", {
+      params: {
+        "filters[slug][$eq]": productSlug,
+        populate: dynamicPopulate,
+        status: "draft",
+      },
+    }),
+  );
 
   const strapiLayout = response.data?.data?.[0]?.layout || [];
 
@@ -660,10 +671,12 @@ process.on("SIGTERM", async () => {
 export async function fetchPageMeta(pageSlug) {
   const context = { pageSlug, function: "fetchPageMeta" };
   try {
-    const response = await strapiClient.get("/api/pages", {
-      params: { "filters[slug][$eq]": pageSlug },
-      timeout: 3000,
-    });
+    const response = await strapiCircuitBreaker.execute(() =>
+      strapiClient.get("/api/pages", {
+        params: { "filters[slug][$eq]": pageSlug },
+        timeout: 3000,
+      }),
+    );
     const page = response.data?.data?.[0];
     if (!page) return null;
     return {

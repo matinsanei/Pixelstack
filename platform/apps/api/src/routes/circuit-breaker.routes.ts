@@ -22,6 +22,10 @@ function getCircuitBreakerByName(
       return module.paymentCircuitBreaker;
     case 'storage':
       return module.storageCircuitBreaker;
+    case 'sms':
+      return module.smsCircuitBreaker;
+    case 'email':
+      return module.emailCircuitBreaker;
     default:
       return undefined;
   }

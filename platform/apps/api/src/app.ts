@@ -250,11 +250,11 @@ export const createApp = (): Express => {
   apiRouter.use("/products", browsingRateLimit.middleware(), smallBodyLimit, productRoutes);
   apiRouter.use("/search", searchRateLimit.middleware(), searchRoutes);
   apiRouter.use("/reviews", smallBodyLimit, reviewRoutes);
-  apiRouter.use("/recommendations", recommendationRoutes);
-  apiRouter.use("/blog", blogRoutes);
-  apiRouter.use("/seo", seoRoutes);
-  apiRouter.use("/suggestions", suggestionsRoutes);
-  apiRouter.use("/product-metadata", smallBodyLimit, productMetadataRoutes);
+  apiRouter.use("/recommendations", browsingRateLimit.middleware(), recommendationRoutes);
+  apiRouter.use("/blog", browsingRateLimit.middleware(), blogRoutes);
+  apiRouter.use("/seo", browsingRateLimit.middleware(), seoRoutes);
+  apiRouter.use("/suggestions", browsingRateLimit.middleware(), suggestionsRoutes);
+  apiRouter.use("/product-metadata", browsingRateLimit.middleware(), smallBodyLimit, productMetadataRoutes);
   apiRouter.use(
     "/bento-categories",
     browsingRateLimit.middleware(),
