@@ -1,0 +1,27 @@
+{
+  "name": "print-agent",
+  "version": "1.0.0",
+  "description": "Headless local print agent for PixelStack — polls the API for unprinted invoices and silently prints them to the Windows default/printer of choice.",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/agent.js",
+  "bin": {
+    "print-agent": "bin/print-agent.js"
+  },
+  "scripts": {
+    "setup": "node bin/print-agent.js setup",
+    "run": "node bin/print-agent.js run",
+    "scan": "node bin/print-agent.js scan",
+    "status": "node bin/print-agent.js status",
+    "test": "node bin/print-agent.js test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "arabic-reshaper": "^1.1.0",
+    "bidi-js": "^1.0.3",
+    "pdf-to-printer": "^5.8.0",
+    "pdfkit": "^0.19.1"
+  }
+}
