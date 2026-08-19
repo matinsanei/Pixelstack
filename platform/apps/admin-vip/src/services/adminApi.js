@@ -596,6 +596,53 @@ export const rolesApi = {
 };
 
 // ===========================
+// Local Print Agent APIs (Admin)
+// ===========================
+
+export const printApi = {
+  /**
+   * List printer agents with health status
+   */
+  async getAgents() {
+    return apiCall('/admin/print/agents');
+  },
+
+  /**
+   * Get print queue stats (pending count, printed last 24h)
+   */
+  async getStats() {
+    return apiCall('/admin/print/stats');
+  },
+
+  /**
+   * Create a printer agent — returns its one-time token
+   * @param {string} name
+   */
+  async createAgent(name) {
+    return apiCall('/admin/print/agents', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  /**
+   * Rotate an agent token (old one stops working)
+   * @param {string} id
+   */
+  async regenerateToken(id) {
+    return apiCall(`/admin/print/agents/${id}/regenerate`, { method: 'POST' });
+  },
+
+  /**
+   * Revoke an agent (token stops working)
+   * @param {string} id
+   */
+  async revokeAgent(id) {
+    return apiCall(`/admin/print/agents/${id}`, { method: 'DELETE' });
+  },
+};
+
+// ===========================
 // LLDAP / Authelia Panel Access APIs (Admin)
 // ===========================
 

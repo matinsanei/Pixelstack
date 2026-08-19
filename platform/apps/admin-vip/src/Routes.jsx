@@ -3,7 +3,7 @@ import { BrowserRouter, Routes as RouterRoutes, Route, Link } from "react-router
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import AuthGate from "components/AuthGate";
-import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package } from "lucide-react";
+import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package, Printer } from "lucide-react";
 
 // -- Vital Pages (keep) --
 import CommentManagement from "pages/comment-management";
@@ -14,6 +14,7 @@ import ApiTest from "pages/ApiTest";
 import AdminSettings from "pages/admin-settings";
 import RoleManagement from "pages/role-management";
 import OrdersManagement from "pages/orders-management";
+import PrintAgent from "pages/print-agent";
 import Login from "pages/Login";
 import FirstAdmin from "pages/FirstAdmin";
 import NotFound from "pages/NotFound";
@@ -108,6 +109,14 @@ const AdminDashboard = () => {
             <h2 className="text-white font-medium mb-1">Orders</h2>
             <p className="text-neutral-500 text-sm">All purchases & transaction history</p>
           </Link>
+
+          <Link to="/printers"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <Printer className="w-8 h-8 text-cyan-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Printers</h2>
+            <p className="text-neutral-500 text-sm">Local print agents & invoice printing</p>
+          </Link>
         </div>
 
         <div className="mt-8 text-center">
@@ -148,6 +157,7 @@ const Routes = () => {
           <Route path="/admin-settings" element={<AuthGate><AdminSettings /></AuthGate>} />
           <Route path="/role-management" element={<AuthGate><RoleManagement /></AuthGate>} />
           <Route path="/orders" element={<AuthGate><OrdersManagement /></AuthGate>} />
+          <Route path="/printers" element={<AuthGate><PrintAgent /></AuthGate>} />
           <Route path="/api-test" element={<AuthGate><ApiTest /></AuthGate>} />
 
           {/* Catch-all */}

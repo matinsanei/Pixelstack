@@ -12,6 +12,7 @@ import {
   Hexagon,
   ShieldCheck,
   Package,
+  Printer,
 } from 'lucide-react';
 
 // Only the essential navigation items for the operational admin panel
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { label: 'Members', path: '/members', icon: Users },
   { label: 'Roles', path: '/role-management', icon: ShieldCheck },
   { label: 'Orders', path: '/orders', icon: Package },
+  { label: 'Printers', path: '/printers', icon: Printer },
   { label: 'Carts', path: '/carts', icon: ShoppingCart },
 ];
 
