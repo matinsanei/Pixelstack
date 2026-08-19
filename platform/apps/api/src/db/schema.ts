@@ -351,6 +351,8 @@ export const orders = pgTable(
     deliveredAt: timestamp("delivered_at"),
     cancelledAt: timestamp("cancelled_at"),
     cancelReason: text("cancel_reason"),
+    printStatus: varchar("print_status", { length: 20 }).default("pending"),
+    printedAt: timestamp("printed_at"),
     metadata: jsonb("metadata").default({}),
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),
@@ -360,6 +362,29 @@ export const orders = pgTable(
     statusIdx: index("idx_orders_status").on(table.status),
     orderNumberIdx: index("idx_orders_order_number").on(table.orderNumber),
     createdAtIdx: index("idx_orders_created_at").on(table.createdAt),
+    printStatusIdx: index("idx_orders_print_status").on(table.printStatus),
+  }),
+);
+
+// ========================================
+// 🖨️ PRINTER AGENTS (Local Print Agent)
+// ========================================
+
+export const printerAgents = pgTable(
+  "printer_agents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 100 }).notNull(),
+    token: text("token").notNull().unique(),
+    printerName: varchar("printer_name", { length: 200 }),
+    status: varchar("status", { length: 20 }).default("offline"),
+    lastHealthAt: timestamp("last_health_at"),
+    lastSeenIp: varchar("last_seen_ip", { length: 64 }),
+    createdAt: timestamp("created_at").defaultNow(),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (table) => ({
+    tokenIdx: index("idx_printer_agents_token").on(table.token),
   }),
 );
 

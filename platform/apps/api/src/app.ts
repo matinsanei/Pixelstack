@@ -70,6 +70,8 @@ import adminSystemRoutes from "./routes/admin/system.routes.js";
 import adminOrdersRoutes from "./routes/admin/orders.routes.js";
 import adminRolesRoutes from "./routes/admin/roles.routes.js";
 import adminLdapRoutes from "./routes/admin/lldap.routes.js";
+import adminPrintRoutes from "./routes/admin/print.routes.js";
+import printAgentRoutes from "./routes/print-agent.routes.js";
 
 // --- Monitoring Routes ---
 import dbMonitoringRoutes from "./routes/db-monitoring.routes.js";
@@ -271,6 +273,10 @@ export const createApp = (): Express => {
   apiRouter.use("/orders", orderRoutes);
   apiRouter.use("/tickets", ticketRoutes);
 
+  // Printer agent endpoints — protected by PRINT_TOKEN / agent token, NOT admin JWT.
+  // MUST be mounted before the JWT-guarded /admin router below.
+  apiRouter.use("/admin", printAgentRoutes);
+
   // Internal ops (admin-gated)
   apiRouter.use("/docker", authMiddleware, adminAuthMiddleware, dockerRoutes);
   apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
@@ -293,6 +299,7 @@ export const createApp = (): Express => {
   adminRouter.use("/orders", adminOrdersRoutes);
   adminRouter.use("/roles", adminRolesRoutes);
   adminRouter.use("/lldap", adminLdapRoutes);
+  adminRouter.use("/print", adminPrintRoutes);
 
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
