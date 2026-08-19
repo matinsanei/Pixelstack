@@ -1,7 +1,9 @@
 import express, { Request, Response, NextFunction } from 'express';
 import { eq, desc, ilike, and, or, count } from 'drizzle-orm';
-import { readDb } from '../../config/drizzle.js';
-import { users, carts, sessions } from '../../db/schema.js';
+import { db, readDb } from '../../config/drizzle.js';
+import { users, carts, sessions, orders } from '../../db/schema.js';
+import { ConflictError, NotFoundError, BadRequestError } from '../../utils/ApiError.js';
+import { logger } from '../../utils/logger.js';
 
 const router = express.Router();
 
@@ -124,7 +126,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
       .where(eq(carts.userId, req.params.id as string))
       .limit(1);
 
-    res.json({
+res.json({
       success: true,
       data: {
         ...member,
@@ -132,6 +134,71 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
         cart: memberCart || null,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /api/admin/members/:id
+ * Permanently removes a member. Cascades clean up sessions, cart, tickets,
+ * reviews, roles and wallet rows (schema uses onDelete cascade/set-null).
+ *
+ * Guards:
+ *  - cannot delete your own account
+ *  - cannot delete the last remaining admin
+ *  - cannot delete a member with order history (financial integrity)
+ */
+router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const memberId = req.params.id as string;
+    const actorId = (req as Request & { user?: { userId?: string } }).user?.userId;
+
+    if (actorId && memberId === actorId) {
+      throw new BadRequestError('You cannot delete your own account.');
+    }
+
+    const [member] = await readDb
+      .select({
+        id: users.id,
+        role: users.role,
+        email: users.email,
+        phone: users.phone,
+      })
+      .from(users)
+      .where(eq(users.id, memberId))
+      .limit(1);
+
+    if (!member) {
+      throw new NotFoundError('Member not found.');
+    }
+
+    if (member.role === 'admin') {
+      const [adminCount] = await readDb
+        .select({ count: count() })
+        .from(users)
+        .where(eq(users.role, 'admin'));
+      if ((adminCount?.count || 0) <= 1) {
+        throw new ConflictError('Cannot delete the last admin account.');
+      }
+    }
+
+    const [orderCount] = await readDb
+      .select({ count: count() })
+      .from(orders)
+      .where(eq(orders.userId, memberId));
+    if ((orderCount?.count || 0) > 0) {
+      throw new ConflictError(
+        'Cannot delete a member with order history. Anonymize the account instead.',
+      );
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(users).where(eq(users.id, memberId));
+    });
+
+    logger.info(`[Admin] Deleted member ${memberId} (${member.email || member.phone || 'no-contact'})`);
+    res.json({ success: true, message: 'Member deleted.' });
   } catch (error) {
     next(error);
   }
