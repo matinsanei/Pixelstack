@@ -1,7 +1,7 @@
 // ✅ REFACTORED TO USE DRIZZLE ORM - PostgreSQL with UUID support
 import { db } from '../config/drizzle.js';
-import { users, sessions } from '../db/schema.js';
-import { eq, and, ne } from 'drizzle-orm';
+import { users, sessions, addresses, orders, wallets, walletTransactions, reviews, tickets } from '../db/schema.js';
+import { eq, and, ne, desc, count } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import * as smsService from '../services/sms.service.js';
 import * as emailService from '../services/email.service.js';
@@ -676,6 +676,190 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
     });
   } catch (error) {
     logger.error('❌ [User] Error verifying phone OTP:', error);
+    next(error);
+  }
+};
+
+/**
+ * Export all personal data held for the current user (GDPR-style).
+ * @route GET /api/me/data-export
+ */
+export const exportUserData = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const [userAddresses, userOrders, userWallet, userSessions, userReviews, userTickets] =
+      await Promise.all([
+        db.select().from(addresses).where(eq(addresses.userId, userId)),
+        db
+          .select({
+            id: orders.id,
+            orderNumber: orders.orderNumber,
+            totalAmount: orders.totalAmount,
+            currency: orders.currency,
+            status: orders.status,
+            createdAt: orders.createdAt,
+          })
+          .from(orders)
+          .where(eq(orders.userId, userId))
+          .orderBy(desc(orders.createdAt)),
+        db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1),
+        db
+          .select({
+            id: sessions.id,
+            deviceInfo: sessions.deviceInfo,
+            ipAddress: sessions.ipAddress,
+            createdAt: sessions.createdAt,
+            lastActivity: sessions.lastActivity,
+          })
+          .from(sessions)
+          .where(eq(sessions.userId, userId)),
+        db
+          .select({
+            id: reviews.id,
+            productId: reviews.productId,
+            rating: reviews.rating,
+            comment: reviews.comment,
+            status: reviews.status,
+            createdAt: reviews.createdAt,
+          })
+          .from(reviews)
+          .where(eq(reviews.userId, userId)),
+        db
+          .select({
+            id: tickets.id,
+            subject: tickets.subject,
+            description: tickets.description,
+            status: tickets.status,
+            category: tickets.category,
+            createdAt: tickets.createdAt,
+          })
+          .from(tickets)
+          .where(eq(tickets.userId, userId)),
+      ]);
+
+    const walletTransactions = userWallet?.[0]
+      ? await db
+          .select({
+            id: walletTransactions.id,
+            type: walletTransactions.type,
+            category: walletTransactions.category,
+            amount: walletTransactions.amount,
+            status: walletTransactions.status,
+            description: walletTransactions.description,
+            createdAt: walletTransactions.createdAt,
+          })
+          .from(walletTransactions)
+          .where(eq(walletTransactions.walletId, userWallet[0].id))
+      : [];
+
+    res.status(200).json({
+      success: true,
+      data: {
+        profile: formatUserSettings(user),
+        addresses: userAddresses,
+        orders: userOrders,
+        wallet: {
+          ...userWallet?.[0],
+          transactions: walletTransactions,
+        },
+        sessions: userSessions,
+        reviews: userReviews,
+        tickets: userTickets,
+        exportedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    logger.error('❌ [User] Error exporting user data:', error);
+    next(error);
+  }
+};
+
+/**
+ * Delete the current user's account.
+ *
+ * - If the account has order history or a positive wallet balance the row is
+ *   ANONYMIZED (PII stripped, deactivated, sessions revoked) so financial
+ *   records stay intact — the GDPR path.
+ * - Otherwise the account is HARD-deleted; FK cascades clean up sessions,
+ *   addresses, wallet, tickets, reviews and orders.
+ * @route DELETE /api/me/delete-account
+ */
+export const deleteOwnAccount = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const [orderCount, wallet] = await Promise.all([
+      db.select({ count: count() }).from(orders).where(eq(orders.userId, userId)),
+      db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1),
+    ]);
+
+    const hasFinancialHistory =
+      Number(orderCount?.[0]?.count || 0) > 0 ||
+      Number(wallet?.[0]?.balance || 0) > 0;
+
+    if (hasFinancialHistory) {
+      // Anonymize: keep orders + wallet balance for financial integrity, strip
+      // every piece of personal data and revoke all sessions.
+      await db.transaction(async (tx) => {
+        await tx
+          .update(users)
+          .set({
+            email: `deleted-${userId}@null.local`,
+            phone: null,
+            passwordHash: null,
+            firstName: null,
+            lastName: null,
+            profileImage: null,
+            metadata: {},
+            isActive: false,
+            isVerified: false,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, userId));
+        await tx.delete(sessions).where(eq(sessions.userId, userId));
+        await tx.delete(addresses).where(eq(addresses.userId, userId));
+      });
+
+      logger.info(`[User] Account ${userId} anonymized (had financial history)`);
+      return res.status(200).json({
+        success: true,
+        message: 'Account deleted. Personal data has been removed; order history retained for legal/financial records.',
+      });
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(users).where(eq(users.id, userId));
+    });
+
+    logger.info(`[User] Account ${userId} hard-deleted`);
+    res.status(200).json({ success: true, message: 'Account deleted.' });
+  } catch (error) {
+    logger.error('❌ [User] Error deleting account:', error);
     next(error);
   }
 };

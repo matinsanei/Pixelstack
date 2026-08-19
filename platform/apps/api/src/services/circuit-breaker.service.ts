@@ -237,6 +237,19 @@ export const saleorCircuitBreaker = new CircuitBreaker('Saleor-API', {
 });
 
 /**
+ * Saleor GraphQL Circuit Breaker for WRITE/critical paths (cart, checkout,
+ * admin, auth). No fallback — a mutation that cannot reach Saleor must FAIL
+ * FAST so the caller surfaces an error to the user instead of silently
+ * proceeding with null data.
+ */
+export const saleorGraphqlBreaker = new CircuitBreaker('Saleor-GraphQL', {
+  failureThreshold: 5,
+  successThreshold: 2,
+  timeout: 10000, // 10 seconds hard cap per CLAUDE.md performance rules
+  resetTimeout: 60000,
+});
+
+/**
  * Strapi CMS Circuit Breaker
  */
 export const strapiCircuitBreaker = new CircuitBreaker('Strapi-CMS', {
@@ -317,16 +330,41 @@ export const emailCircuitBreaker = new CircuitBreaker('Email-Gateway', {
 });
 
 /**
+ * Google OAuth tokeninfo Circuit Breaker
+ * No fallback — an unreachable Google means the login attempt must fail fast.
+ */
+export const googleOAuthBreaker = new CircuitBreaker('Google-OAuth', {
+  failureThreshold: 3,
+  successThreshold: 2,
+  timeout: 10000,
+  resetTimeout: 30000,
+});
+
+/**
+ * LLDAP admin backend Circuit Breaker
+ * No fallback — admin directory operations must fail fast when LLDAP is down.
+ */
+export const lldapBreaker = new CircuitBreaker('LLDAP-Admin', {
+  failureThreshold: 3,
+  successThreshold: 2,
+  timeout: 10000,
+  resetTimeout: 30000,
+});
+
+/**
  * Get stats for all circuit breakers
  */
 export function getAllCircuitBreakerStats() {
   return {
     saleor: saleorCircuitBreaker.getStats(),
+    saleorGraphql: saleorGraphqlBreaker.getStats(),
     strapi: strapiCircuitBreaker.getStats(),
     payment: paymentCircuitBreaker.getStats(),
     storage: storageCircuitBreaker.getStats(),
     sms: smsCircuitBreaker.getStats(),
     email: emailCircuitBreaker.getStats(),
+    googleOAuth: googleOAuthBreaker.getStats(),
+    lldap: lldapBreaker.getStats(),
   };
 }
 

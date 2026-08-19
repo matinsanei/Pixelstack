@@ -119,7 +119,9 @@ app (createApp)
     │   ├─ POST /api/me/email/send-code   + auth + otpLimiter           (:32)
     │   ├─ POST /api/me/email/verify      + auth + otpLimiter           (:33)
     │   ├─ POST /api/me/phone/send-code   + auth + otpLimiter           (:34)
-    │   └─ POST /api/me/phone/verify      + auth + otpLimiter           (:35)
+    │   ├─ POST /api/me/phone/verify      + auth + otpLimiter           (:35)
+    │   ├─ GET  /api/me/data-export       + authMiddleware   ← GDPR (خروجی کامل دادهٔ شخصی) (:38)
+    │   └─ DELETE /api/me/delete-account  + authMiddleware   ← حذف/anonymize حساب (فقط سابقهٔ مالی → anonymize) (:39)
     │
     ├─ /layout                             → [browsingRateLimit 200/min] + layoutRoutes
     │   ├─ GET /api/layout/preview/page/:slug      + previewAuthMiddleware  (بدون cache) (api/layout.routes.js:9)
@@ -279,12 +281,25 @@ app (createApp)
     │   └─ POST /api/reconciliation/retry/:orderId                        (:61)
     │
     ├─ /circuit-breakers                   → [authMiddleware, adminAuthMiddleware] + circuitBreakerRoutes
-    │   │   نامهای قابل کنترل: saleor، strapi، payment، storage، sms، email
+    │   │   نامهای قابل کنترل (کباب-کیس): saleor، saleor-graphql، strapi، payment، storage، sms، email، google-oauth، lldap
     │   ├─ GET  /api/circuit-breakers                                     (routes/circuit-breaker.routes.ts:34)
     │   ├─ GET  /api/circuit-breakers/saleor                             (:55)
     │   ├─ POST /api/circuit-breakers/:name/force-open                    (:77)
     │   ├─ POST /api/circuit-breakers/:name/force-close                   (:108)
     │   └─ POST /api/circuit-breakers/:name/reset                         (:139)
+    │
+    │   ┌─── Circuit Breakers (9 عدد — همه در services/circuit-breaker.service.ts) ───┐
+    │   │ Breaker           | نام داخلی       | Threshold | Timeout | Reset  | Fallback          | محل اتصال                                            │
+    │   │ saleor            | Saleor-API      | 5         | 30s     | 60s    | کش/تهی (خنثی)      | reads محصولات و enrichment (layout.service)            │
+    │   │ saleor-graphql    | Saleor-GraphQL  | 5         | 10s     | 60s    | ندارد — fail fast  | executeGraphQL: cart/checkout/auth/admin/reconciliation │
+    │   │ strapi            | Strapi-CMS      | 3         | 45s     | 60s    | layout خالی        | layout.service / blog.service / bento-categories.service│
+    │   │ payment           | Payment-Gateway | 3         | 20s     | 30s    | خطا — fail fast    | zarinpal.gateway.ts (zpPost)                           │
+    │   │ storage           | MinIO-Storage   | 5         | 30s     | 60s    | placeholder        | تعریفشده — API مستقیماً MinIO را صدا نمیزند            │
+    │   │ sms               | SMS-Gateway     | 3         | 15s     | 30s    | خطا — fail fast    | sms.service.js (sms.ir)                                │
+    │   │ email             | Email-Gateway   | 3         | 15s     | 30s    | خطا — fail fast    | email.service.js (SMTP/nodemailer)                     │
+    │   │ google-oauth      | Google-OAuth    | 3         | 10s     | 30s    | ندارد — fail fast  | oauth.service.js (tokeninfo)                           │
+    │   │ lldap             | LLDAP-Admin     | 3         | 10s     | 30s    | ندارد — fail fast  | lldap-client.ts (login + GraphQL)                      │
+    │   └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
     │
     └─ /admin                              → [authMiddleware, adminAuthMiddleware] + adminRouter
         ├─ /sales                         → adminSalesRoutes
@@ -421,7 +436,9 @@ app (createApp)
 7. **ریتلیمیت ریویو/کامنت:** بله — ریویو `100/min` (و helpful `5/h`)، تیکت/کامنت `100/min` (درونحافظهای). برای سطوح ترافیک بالا، افزودن لیمیتر Redis مشترک برای `POST /reviews` و `POST /tickets/:id/comments` پیشنهاد میشود.
 8. **بعد از اصلاحات ریتلیمیت:** `/recommendations`، `/blog`، `/seo`، `/suggestions`، `/product-metadata` حالا `browsingRateLimit` (200/min) دارند. بدون ریتلیمیت اختصاصی باقیمانده: `/payments/gateways` (فقط general)، سلامتچکها (`/reviews/health`، `/tickets/health`، `/orders/health`، `/wallet/health`) و `/analytics/track` (فقط optionalAuth) — عمداً بدون لیمیت.
 9. **رفع «ریتلیمیت لاگین عملاً ۱ بار»:** (a) `otpSendCooldown`/`otpVerifyCooldown` دیگر اولین تلاشِ یک پنجره را قفل نمیکنند — فقط تلاشهای تکراری cooldown نمایی میگیرند (150s→300s→… برای ارسال، 30s→60s→… برای verify). (b) بعد از ورود موفق، cooldown ارسال هم ریست میشود تا لاگین مجدد فوری مسدود نشود. (c) `strictLimiter` درونحافظهای از `/phone/magic-code/verify` و `/magic-link/verify` حذف شد (لایههای Redis مشترک بین ورکرها کافیاند). (d) `otpVerifyLimiter` از ۵ به ۱۰ در ۱۵ دقیقه افزایش یافت.
-10. **Circuit breakers سرویسهای خارجی:** `saleorCircuitBreaker` (قبلاً فعال) + `strapiCircuitBreaker` حالا روی همهٔ فراخوانیهای Strapi در `layout.service.js` اعمال میشود. `paymentCircuitBreaker` روی `zpPost` در `zarinpal.gateway.ts` وصل شد. دو breaker جدید `smsCircuitBreaker` و `emailCircuitBreaker` (threshold 3، timeout 15s، بدون fallback — شکست سریع) به `sms.service.js` و `email.service.js` وصل شدند و در `GET /api/circuit-breakers` و کنترلها (force-open/close/reset) قابل مشاهده/مدیریتاند. `storageCircuitBreaker` (MinIO) تعریفشده ولی Custom API مستقیماً MinIO صدا نمیزند.
+10. **Circuit breakers سرویسهای خارجی (۹ عدد — جدول کامل در درخت، زیر `/circuit-breakers`):** همهٔ فراخوانیهای خروجی به سرویس خارجی زیر breaker میروند تا خرابی downstream باعث hang یا waterfall نشود. الگو: Closed → Open → Half-Open؛ پس از بازشدن، فراخوانیها رد شده (و در صورت وجود fallback استفاده میشود) و بعد از `timeout` حالت Half-Open تست میشود. سه دسته: (a) **با fallback خنثی** — `saleor` (کش/تهی) و `strapi` (layout خالی) و `storage` (placeholder، تعریفشده ولی بیاستفاده). (b) **fail fast با fallback خطادار** — `payment` (ZarinPal `zpPost`)، `sms` (sms.ir)، `email` (SMTP) — کاربر فوراً از خرابی باخبر میشود نه اینکه منتظر HTTP معلق بماند. (c) **بدون fallback — شکست سریع** — `saleor-graphql` (مسیر حیاتی `executeGraphQL`: cart/checkout/auth/admin/reconciliation، timeout 10s طبق قوانین CLAUDE.md)، `google-oauth` (tokeninfo)، `lldap` (admin directory). همه در `GET /api/circuit-breakers` و کنترلها (force-open/close/reset) قابل مشاهده/مدیریتاند.
+12. **اندپوینتهای GDPR جدید:** `GET /api/me/data-export` (خروجی کامل دادهٔ شخصی: پروفایل، آدرسها، سفارشها، کیف پول + تراکنشها، سشنها، ریویوها، تیکتها) و `DELETE /api/me/delete-account` (اگر سابقهٔ سفارش یا موجودی کیف پول > ۰ باشد → anonymize شامل حذف PII/غیرفعالسازی/revoke سشنها؛ در غیر این صورت hard-delete با cascade). هر دو پشت `authMiddleware`.
+13. **باگ sitemap:** فرانتاند قبلاً `GET /api/blog-posts` صدا میزد که در بکاند وجود نداشت (فقط `/api/blog` و `/api/blog/:slug`) → پستهای بلاگ در sitemap همیشه خالی بودند. اصلاح: `sitemap.ts` حالا `/api/blog` را صدا میزند و هر دو shape آرایه/`{data}` را میپذیرد.
 
 ---
 
@@ -431,7 +448,7 @@ app (createApp)
 |---|---|
 | Auth (auth + confirm + setup) | 22 |
 | Sessions | 4 |
-| User Profile (/me) | 10 |
+| User Profile (/me) | 12 |
 | Cart Unified | 11 |
 | Payments | 8 |
 | Orders | 9 |

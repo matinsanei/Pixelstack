@@ -2,6 +2,9 @@
   import { SALEOR_API_URL } from '../config/index.js';
   import { logger } from '../utils/logger.js';
   import { getSecret } from './secret-store.service.js';
+  import { saleorGraphqlBreaker } from './circuit-breaker.service.js';
+
+  const SALEOR_TIMEOUT_MS = 10000;
 
   /**
    * یک تابع عمومی برای اجرای هر کوئری یا میوتیشن GraphQL در مقابل API Saleor.
@@ -17,28 +20,43 @@
       logger.error('SALEOR_ADMIN_AUTH_TOKEN is not defined. The application cannot communicate with Saleor.');
       throw new Error('Saleor admin token is not configured.');
     }
-    
+
+    // Hard 10s timeout so a hung Saleor never blocks a cart/admin request, plus
+    // a circuit breaker: 5 consecutive failures open the circuit → subsequent
+    // calls fail fast instead of hammering a down Saleor during an outage.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SALEOR_TIMEOUT_MS);
+
     try {
-      const response = await fetch(SALEOR_API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${saleorToken}`,
-        },
-        body: JSON.stringify({ query, variables }),
+      return await saleorGraphqlBreaker.execute(async () => {
+        const response = await fetch(SALEOR_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${saleorToken}`,
+          },
+          body: JSON.stringify({ query, variables }),
+          signal: controller.signal,
+        });
+
+        const jsonResponse = await response.json();
+
+        // اگر Saleor خطایی برگرداند، آن را در لاگ ثبت می‌کنیم
+        if (jsonResponse.errors) {
+          logger.error('Saleor API returned errors:', JSON.stringify(jsonResponse.errors, null, 2));
+        }
+
+        return jsonResponse;
       });
-
-      const jsonResponse = await response.json();
-
-      // اگر Saleor خطایی برگرداند، آن را در لاگ ثبت می‌کنیم
-      if (jsonResponse.errors) {
-        logger.error('Saleor API returned errors:', JSON.stringify(jsonResponse.errors, null, 2));
-      }
-
-      return jsonResponse;
     } catch (error) {
+      if (error?.name === 'AbortError') {
+        logger.error(`Saleor GraphQL timeout after ${SALEOR_TIMEOUT_MS}ms`);
+        throw new Error('Saleor API timed out.');
+      }
       logger.error('Failed to execute GraphQL query:', error);
       throw new Error('Could not connect to the Saleor API.');
+    } finally {
+      clearTimeout(timer);
     }
   };
 

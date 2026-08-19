@@ -23,8 +23,25 @@ const NEXTJS_URL =
   process.env.NEXTJS_INTERNAL_URL || "http://web-frontend:3000";
 const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET || "";
 const VARNISH_URL = process.env.VARNISH_INTERNAL_URL || "http://varnish:80";
+const PURGE_TIMEOUT_MS = 5000;
 
 // ── helpers ──────────────────────────────────────────────────────────────────
+
+// Internal cache-invalidation fetches are best-effort — a hung Next.js/Varnish
+// must never block the admin purge request, so hard 5s timeout + abort.
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs: number = PURGE_TIMEOUT_MS,
+): Promise<Awaited<ReturnType<typeof fetch>>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function revalidateNextjs(path: string): Promise<void> {
   if (!REVALIDATE_SECRET) {
@@ -34,7 +51,7 @@ async function revalidateNextjs(path: string): Promise<void> {
     return;
   }
   const url = `${NEXTJS_URL}/api/revalidate?secret=${REVALIDATE_SECRET}&path=${encodeURIComponent(path)}`;
-  const res = await fetch(url, { method: "POST" });
+  const res = await fetchWithTimeout(url, { method: "POST" });
   if (!res.ok) {
     logger.warn(
       `[CACHE PURGE] Next.js revalidate responded ${res.status} for path: ${path}`,
@@ -45,12 +62,12 @@ async function revalidateNextjs(path: string): Promise<void> {
 }
 
 async function purgeVarnish(url: string): Promise<void> {
-  const res = await fetch(`${VARNISH_URL}${url}`, { method: "PURGE" });
+  const res = await fetchWithTimeout(`${VARNISH_URL}${url}`, { method: "PURGE" });
   logger.info(`[CACHE PURGE] Varnish PURGE ${url} → ${res.status}`);
 }
 
 async function banVarnish(pattern: string): Promise<void> {
-  const res = await fetch(VARNISH_URL, {
+  const res = await fetchWithTimeout(VARNISH_URL, {
     method: "BAN",
     headers: { "X-Ban-Pattern": pattern },
   });

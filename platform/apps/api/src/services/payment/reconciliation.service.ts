@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../cache.service.js';
 import { RequestContextStore } from '../../core/request-context.js';
+import { saleorGraphqlBreaker } from '../circuit-breaker.service.js';
 
 const MAX_RETRY_ATTEMPTS = 5;
 const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -146,13 +147,15 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
-        const response = await fetch(SALEOR_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${PAYMENT_APP_TOKEN}` },
-          body: JSON.stringify({ query, variables }),
-          signal: controller.signal,
+        return await saleorGraphqlBreaker.execute(async () => {
+          const response = await fetch(SALEOR_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${PAYMENT_APP_TOKEN}` },
+            body: JSON.stringify({ query, variables }),
+            signal: controller.signal,
+          });
+          return response.json() as Promise<any>;
         });
-        return response.json() as Promise<any>;
       } finally {
         clearTimeout(timeout);
       }

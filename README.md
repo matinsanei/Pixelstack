@@ -15,7 +15,7 @@
 
 **PixelStack Enterprise is feature-complete and running in production** (`ghaemplast.com`) — e-commerce (B2B/B2C), payments, server-driven UI, and infrastructure are all live and operational.
 
-> Latest work (2026-08): Saleor discount pricing + per-checkout quantity limits enforced storefront-wide (cards/product page/cart/checkout show the real discounted selling price with the base price struck through; "Limit quantity per checkout" caps the quantity steppers client- and server-side), Saleor publication controls (publish scheduling, available-for-purchase date, show-in-listings toggle) fully enforced storefront-wide, Saleor "Show gross prices" toggle support (product page + cart/checkout honor `displayGrossPrices`; single `src/config/pricing.ts`), Toman (IRT) display currency with a single config-driven converter (`src/config/currency.ts`), anti-rotation rate limiting + Google-auth limiting, canonical product URLs, product page redesign, DB HA/failover, RBAC role management, LDAP/Authelia directory, full RTL/UX polish, enterprise image optimizer, and the complete page-cache chain. See [CHANGELOG.md](CHANGELOG.md) and [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md).
+> Latest work (2026-08): **Reliability hardening** — OTP/login rate limiting rebalanced so a legitimate first login is never blocked after a single attempt (cooldowns only arm on repeat attempts, resend cooldown resets on successful login, redundant in-memory verify limiter removed, `otpVerifyLimiter` 5→10); rate limits added to every previously-unprotected browsing route (`/recommendations`, `/blog`, `/seo`, `/suggestions`, `/product-metadata`); circuit breakers wired for ALL external services — Saleor reads + writes (`executeGraphQL` now has a 10s timeout + breaker across cart/admin/auth), Strapi (layout/blog/bento), ZarinPal, SMS, email, Google OAuth, LLDAP — all monitorable/controllable via `GET /api/circuit-breakers`; GDPR endpoints added (`GET /api/me/data-export`, `DELETE /api/me/delete-account` with anonymize-vs-hard-delete); sitemap bug fixed (was calling non-existent `/api/blog-posts`). Plus earlier 2026-08 work: Saleor discount pricing + per-checkout quantity limits enforced storefront-wide, Saleor publication controls, "Show gross prices" toggle, Toman (IRT) display currency, anti-rotation rate limiting + Google-auth limiting, canonical product URLs, DB HA/failover, RBAC role management, LDAP/Authelia directory, full RTL/UX polish, enterprise image optimizer, and the complete page-cache chain. See [CHANGELOG.md](CHANGELOG.md) and [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md).
 
 ---
 
@@ -252,6 +252,45 @@ flowchart TD
 | **Real-time Analytics** | High-speed columnar database for user behavior tracking. | ClickHouse Shards |
 | **Asset Storage** | S3-compatible decentralized storage for media assets. | MinIO Cluster |
 | **Full Observability** | Metrics, logs, and distributed tracing out of the box. | Prometheus + Grafana + Jaeger |
+
+---
+
+## 🔌 External-Service Circuit Breakers
+
+Every outbound call to an external service is wrapped in a **circuit breaker** (Closed → Open → Half-Open) plus a hard timeout, so a downstream outage never hangs the API or cascades across the stack.
+
+| Breaker | Service | Threshold / Timeout | Behavior when OPEN |
+|---|---|---|---|
+| `saleor` | Saleor reads (product listings) | 5 / 30s | Returns cached/empty data |
+| `saleorGraphql` | Saleor writes — cart, checkout, auth, admin (`executeGraphQL`) | 5 / 10s | Fails fast (no fallback) |
+| `strapi` | Strapi layout / blog / bento fetches | 3 / 45s | Returns empty layout |
+| `payment` | ZarinPal payment gateway | 3 / 20s | Fails fast |
+| `sms` | sms.ir verification codes | 3 / 15s | Fails fast |
+| `email` | SMTP (nodemailer) | 3 / 15s | Fails fast |
+| `googleOAuth` | Google tokeninfo exchange | 3 / 10s | Fails fast |
+| `lldap` | LLDAP admin directory | 3 / 10s | Fails fast |
+| `storage` | MinIO/S3 (defined; API doesn't call it directly) | 5 / 30s | Placeholder |
+
+**Monitor / control:** `GET /api/circuit-breakers` (admin) returns all states; `POST /api/circuit-breakers/:name/force-open|force-close|reset` allows manual intervention. Implementation: `services/circuit-breaker.service.ts`.
+
+## 🚦 Rate Limiting
+
+Layered Redis-backed limiters (atomic Lua, shared across cluster workers) in `middleware/rate-limiter.middleware.ts`; in-memory `express-rate-limit` covers per-worker hot paths.
+
+- **Auth/OTP (rebalanced so legit users are never blocked after one attempt):**
+  - First attempt in a window never arms a cooldown — only *repeat* sends/verifies get the growing backoff (send 150s→300s→…, verify 30s→60s→…). Resend cooldown is reset on successful login.
+  - Mount chain at `/auth`: `otpCodeSendIpLimiter` 5/h (IP), `otpCodeSendLimiter` 3/h (identifier), `otpVerifyLimiter` 10/15min (IP+id+device), `authIpLimiter` 8/15min (IP), `googleAuthLimiter` 30/15min, `authRateLimit` 5/15min (account).
+- **Public browsing routes** all limited: `/products`, `/filters`, `/layout` (200/min), `/search` (100/min), `/recommendations`, `/blog`, `/seo`, `/suggestions`, `/product-metadata` (200/min), `/reviews` (100/min in-memory + helpful 5/h), tickets/comments (100/min).
+- `generalRateLimit` 500/15min caps everything else; health checks are intentionally unthrottled.
+
+## 🧾 GDPR / Account Lifecycle
+
+New self-service endpoints under `/api/me` (auth-protected):
+
+| Endpoint | Behavior |
+|---|---|
+| `GET /api/me/data-export` | Returns all personal data: profile, addresses, orders, wallet + transactions, sessions, reviews, tickets. |
+| `DELETE /api/me/delete-account` | No order history / zero wallet balance → **hard delete** (FK cascades). Otherwise → **anonymize** (PII stripped, deactivated, sessions revoked) so financial records stay intact. |
 
 ---
 

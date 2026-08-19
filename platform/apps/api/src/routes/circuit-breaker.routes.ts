@@ -16,6 +16,8 @@ function getCircuitBreakerByName(
   switch (name) {
     case 'saleor':
       return module.saleorCircuitBreaker;
+    case 'saleor-graphql':
+      return module.saleorGraphqlBreaker;
     case 'strapi':
       return module.strapiCircuitBreaker;
     case 'payment':
@@ -26,6 +28,10 @@ function getCircuitBreakerByName(
       return module.smsCircuitBreaker;
     case 'email':
       return module.emailCircuitBreaker;
+    case 'google-oauth':
+      return module.googleOAuthBreaker;
+    case 'lldap':
+      return module.lldapBreaker;
     default:
       return undefined;
   }

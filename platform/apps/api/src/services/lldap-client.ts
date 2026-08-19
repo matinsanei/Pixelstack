@@ -1,8 +1,10 @@
 import { logger } from '../utils/logger.js';
+import { lldapBreaker } from './circuit-breaker.service.js';
 
 const LLDAP_BASE_URL = process.env.LLDAP_API_URL || 'http://lldap:17170';
 const LLDAP_ADMIN_USER = process.env.LLDAP_ADMIN_USER || 'admin';
 const LLDAP_ADMIN_PASSWORD = process.env.LLDAP_ADMIN_PASSWORD || '';
+const LLDAP_TIMEOUT_MS = 10000;
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
@@ -11,10 +13,19 @@ async function login(): Promise<string> {
     return cachedToken.token;
   }
 
-  const res = await fetch(`${LLDAP_BASE_URL}/auth/simple/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: LLDAP_ADMIN_USER, password: LLDAP_ADMIN_PASSWORD }),
+  const res = await lldapBreaker.execute(async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), LLDAP_TIMEOUT_MS);
+    try {
+      return await fetch(`${LLDAP_BASE_URL}/auth/simple/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: LLDAP_ADMIN_USER, password: LLDAP_ADMIN_PASSWORD }),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   if (!res.ok) {
@@ -35,13 +46,22 @@ async function login(): Promise<string> {
 
 async function graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
   const token = await login();
-  const res = await fetch(`${LLDAP_BASE_URL}/api/graphql`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ query, variables }),
+  const res = await lldapBreaker.execute(async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), LLDAP_TIMEOUT_MS);
+    try {
+      return await fetch(`${LLDAP_BASE_URL}/api/graphql`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ query, variables }),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   if (!res.ok) {

@@ -9,6 +9,18 @@ import { getSecret } from '../services/secret-store.service.js';
 
 const router = express.Router();
 
+// Cache-invalidation fetches (Next.js/Varnish) are best-effort: never let a
+// hung internal service block the webhook response. Hard 5s timeout + abort.
+async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function verifyWebhookSignature(req, res, next) {
   const secret = getSecret('SALEOR_WEBHOOK_SECRET');
   if (!secret) {
@@ -137,7 +149,7 @@ router.post('/saleor/product', verifyWebhookSignature, async (req, res) => {
       await Promise.allSettled(
         pathsToRevalidate.map(async (path) => {
           const url = `${NEXTJS_URL}/api/revalidate?secret=${REVALIDATE_SECRET}&path=${encodeURIComponent(path)}`;
-          const r = await fetch(url, { method: 'POST' });
+          const r = await fetchWithTimeout(url, { method: 'POST' });
           logger.info(`[Saleor Webhook] Next.js revalidate ${path} → ${r.status}`);
         })
       );
@@ -146,16 +158,16 @@ router.post('/saleor/product', verifyWebhookSignature, async (req, res) => {
     // 5. Purge Varnish cache
     const VARNISH_URL = process.env.VARNISH_INTERNAL_URL || 'http://varnish:80';
     const varnishPurges = [
-      fetch(`${VARNISH_URL}/`, { method: 'PURGE' }).then(r =>
+      fetchWithTimeout(`${VARNISH_URL}/`, { method: 'PURGE' }).then(r =>
         logger.info(`[Saleor Webhook] Varnish PURGE / → ${r.status}`)
       ),
-      fetch(VARNISH_URL, {
+      fetchWithTimeout(VARNISH_URL, {
         method: 'BAN',
         headers: { 'X-Ban-Pattern': '^/_next/data/' },
       }).then(r =>
         logger.info(`[Saleor Webhook] Varnish BAN _next/data → ${r.status}`)
       ),
-      fetch(VARNISH_URL, {
+      fetchWithTimeout(VARNISH_URL, {
         method: 'BAN',
         headers: { 'X-Ban-Pattern': '^/product' },
       }).then(r =>
@@ -166,7 +178,7 @@ router.post('/saleor/product', verifyWebhookSignature, async (req, res) => {
       const locales = ['en', 'fa'];
       for (const locale of locales) {
         varnishPurges.push(
-          fetch(`${VARNISH_URL}/${locale}/product/${productSlug}`, { method: 'PURGE' }).then(r =>
+          fetchWithTimeout(`${VARNISH_URL}/${locale}/product/${productSlug}`, { method: 'PURGE' }).then(r =>
             logger.info(`[Saleor Webhook] Varnish PURGE /${locale}/product/${productSlug} → ${r.status}`)
           )
         );

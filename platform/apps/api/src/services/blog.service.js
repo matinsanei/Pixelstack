@@ -6,6 +6,7 @@ import sanitizeHtml from 'sanitize-html';
 import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL } from '../config/index.js';
 import { getSecret } from './secret-store.service.js';
+import { strapiCircuitBreaker } from './circuit-breaker.service.js';
 import { isStrapiContentTypeMissing } from '../utils/strapi-errors.js';
 import qs from 'qs';
 
@@ -183,7 +184,7 @@ export async function fetchBlogPosts() {
 
   let rawPosts;
   try {
-    const { data } = await strapiClient.get(`/api/posts?${query}`);
+    const { data } = await strapiCircuitBreaker.execute(() => strapiClient.get(`/api/posts?${query}`));
     rawPosts = data?.data ?? [];
   } catch (error) {
     if (isStrapiContentTypeMissing(error)) {
@@ -225,7 +226,7 @@ export async function fetchPostBySlug(slug) {
 
   let rawPost;
   try {
-    const { data } = await strapiClient.get(`/api/posts?${query}`);
+    const { data } = await strapiCircuitBreaker.execute(() => strapiClient.get(`/api/posts?${query}`));
     rawPost = data?.data?.[0];
   } catch (error) {
     if (isStrapiContentTypeMissing(error)) {
@@ -265,7 +266,7 @@ export async function fetchDraftPostBySlug(slug) {
 
   let rawPost;
   try {
-    const { data } = await strapiClient.get(`/api/posts?${query}`);
+    const { data } = await strapiCircuitBreaker.execute(() => strapiClient.get(`/api/posts?${query}`));
     rawPost = data?.data?.[0];
   } catch (error) {
     if (isStrapiContentTypeMissing(error)) {

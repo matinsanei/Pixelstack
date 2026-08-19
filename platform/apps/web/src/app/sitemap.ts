@@ -67,10 +67,10 @@ async function getAllProducts() {
 async function getAllBlogPosts() {
   if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') return [];
   try {
-    const response = await fetch(`${API_BASE_URL}/api/blog-posts`, { next: { revalidate: 3600 } });
+    const response = await fetch(`${API_BASE_URL}/api/blog`, { next: { revalidate: 3600 } });
     if (!response.ok) return [];
     const data = await response.json();
-    return data?.data || [];
+    return Array.isArray(data) ? data : (data?.data || []);
   } catch {
     return [];
   }

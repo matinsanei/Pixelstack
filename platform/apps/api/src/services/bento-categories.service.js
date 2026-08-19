@@ -2,6 +2,7 @@ import axios from 'axios';
 import { logger } from '../utils/logger.js';
 import { STRAPI_API_URL } from '../config/index.js';
 import { getSecret } from './secret-store.service.js';
+import { strapiCircuitBreaker } from './circuit-breaker.service.js';
 import { isStrapiContentTypeMissing } from '../utils/strapi-errors.js';
 
 const strapiClient = axios.create({
@@ -35,17 +36,19 @@ const FALLBACK = { data: [], heroImage: null, heroTitle: 'Browse Categories', he
 
 export async function fetchBentoCategories() {
   try {
-    const response = await strapiClient.get('/api/bento-categories', {
-      params: {
-        'populate': {
-          'hero_image': true,
-          'items': {
-            'populate': { 'image': true },
+    const response = await strapiCircuitBreaker.execute(() =>
+      strapiClient.get('/api/bento-categories', {
+        params: {
+          'populate': {
+            'hero_image': true,
+            'items': {
+              'populate': { 'image': true },
+            },
           },
+          'pagination[pageSize]': 1,
         },
-        'pagination[pageSize]': 1,
-      },
-    });
+      }),
+    );
 
     const entry = response.data?.data?.[0] || null;
 

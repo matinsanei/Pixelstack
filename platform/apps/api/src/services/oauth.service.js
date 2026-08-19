@@ -1,6 +1,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '../config/index.js';
+import { googleOAuthBreaker } from './circuit-breaker.service.js';
 
 const API_BASE_URL =
   process.env.PUBLIC_API_URL ||
@@ -89,13 +90,23 @@ const verifyWithTokenInfo = async (idToken) => {
     return cached.payload;
   }
 
-  // ۲. درخواست به گوگل
-  const response = await fetch(
-    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
-  );
-  if (!response.ok) {
-    throw new Error(`Google tokeninfo failed: HTTP ${response.status}`);
-  }
+  // ۲. درخواست به گوگل (با تایماوت سخت ۱۰ثانیهای و circuit breaker)
+  const response = await googleOAuthBreaker.execute(async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const res = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+        { signal: ctrl.signal }
+      );
+      if (!res.ok) {
+        throw new Error(`Google tokeninfo failed: HTTP ${res.status}`);
+      }
+      return res;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 
   const payload = await response.json();
   if (payload.error) {

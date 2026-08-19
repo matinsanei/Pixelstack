@@ -34,6 +34,10 @@ router.post('/email/verify', authMiddleware, otpLimiter, userController.handleVe
 router.post('/phone/send-code', authMiddleware, otpLimiter, userController.handleSendPhoneChangeCode);
 router.post('/phone/verify', authMiddleware, otpLimiter, userController.handleVerifyPhoneChange);
 
+// 5. GDPR / account lifecycle
+router.get('/data-export', authMiddleware, userController.exportUserData);
+router.delete('/delete-account', authMiddleware, userController.deleteOwnAccount);
+
 
 
 export default router;
