@@ -5,7 +5,8 @@ import { UnauthorizedError, ForbiddenError } from '../utils/ApiError.js';
 
 interface ProfileCompletionPayload extends jwt.JwtPayload {
   action: string;
-  userId: string;
+  userId?: string;
+  phone?: string;
 }
 
 export const profileCompletionAuth = (req: Request, _res: Response, next: NextFunction): void => {
@@ -20,11 +21,11 @@ export const profileCompletionAuth = (req: Request, _res: Response, next: NextFu
   try {
     const decoded = jwt.verify(token, JWT_EMAIL_VERIFICATION_SECRET! as string) as unknown as ProfileCompletionPayload;
 
-    if (decoded.action !== 'complete-profile' || !decoded.userId) {
+    if (decoded.action !== 'complete-profile' || (!decoded.userId && !decoded.phone)) {
       return next(new ForbiddenError('Invalid token for this action.'));
     }
 
-    req.user = { userId: decoded.userId };
+    req.user = { userId: decoded.userId, phone: decoded.phone };
     next();
   } catch {
     next(new UnauthorizedError('Token is invalid or expired.'));

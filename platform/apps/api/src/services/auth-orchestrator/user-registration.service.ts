@@ -125,6 +125,58 @@ export async function findOrCreateInactiveUserByPhone(
   }
 }
 
+/**
+ * Create the user row at PROFILE-COMPLETION time for a phone number that passed
+ * OTP verification but had no account yet. The passwordless flow hands out a
+ * phone-bound token instead of writing a row at verify time — so abandoned
+ * verifications never pollute the users table. Race-safe: two concurrent
+ * completions for the same phone collide on the unique index; the loser adopts
+ * the winning row.
+ */
+export async function createUserByPhoneAndComplete(
+  phone: string,
+  username: string,
+): Promise<User> {
+  const firstName = (username || "").trim() || null;
+
+  try {
+    const inserted = await db
+      .insert(users)
+      .values({
+        phone,
+        firstName,
+        isActive: true,
+        isVerified: true,
+        role: "customer",
+        metadata: {},
+      })
+      .returning();
+
+    const newUser = inserted[0];
+    if (!newUser) {
+      const error = new Error("[Auth] Failed to create user on profile completion.");
+      (error as any).statusCode = 500;
+      throw error;
+    }
+
+    logger.info(`[Auth] User created on profile completion: ${newUser.id}`);
+    return toLegacyUser(newUser);
+  } catch (error: any) {
+    const isUniqueViolation = error?.code === "23505" || error?.cause?.code === "23505";
+    if (!isUniqueViolation) throw error;
+
+    logger.info(`[Auth] Phone completed concurrently, adopting row: ${phone}`);
+    const [concurrent] = await db
+      .select()
+      .from(users)
+      .where(eq(users.phone, phone))
+      .limit(1);
+
+    if (!concurrent) throw error;
+    return toLegacyUser(concurrent);
+  }
+}
+
 export async function registerWithPhone(
   data: { phone: string; password: string },
   _injectedServices: InjectedServices

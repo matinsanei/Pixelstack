@@ -15,6 +15,7 @@ import {
   activateUserAccount,
   isTrustedDevice,
   completeUserProfile,
+  createUserByPhoneAndComplete,
   initiateAuthProcess,
 } from './auth-orchestrator/index.js';
 
@@ -31,5 +32,6 @@ export {
   activateUserAccount,
   isTrustedDevice,
   completeUserProfile,
+  createUserByPhoneAndComplete,
   initiateAuthProcess,
 };

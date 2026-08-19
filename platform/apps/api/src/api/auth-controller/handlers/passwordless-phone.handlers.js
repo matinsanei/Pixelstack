@@ -65,7 +65,8 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
     await otpVerifyCooldown.resetAttemptCooldown(identifier, ipOf(req));
 
     // The code is now proven correct. Only at this point may a phone that is
-    // not registered yet get an (inactive) account — never on code request.
+    // not registered yet get an account — and even then the row is deferred to
+    // profile completion so abandoned verifications never pollute the DB.
     let user;
     try {
       user = await userService.findUserByEmailOrPhone(
@@ -73,7 +74,20 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       );
     } catch (error) {
       if (email) throw error; // emails must pre-exist (initiate rejects them)
-      user = await userService.findOrCreateInactiveUserByPhone(phone);
+      // No account for this verified phone: issue a phone-bound completion
+      // token instead of writing a row now. The user is created in
+      // handleCompleteProfile → createUserByPhoneAndComplete.
+      const completeProfileToken = jwt.sign(
+        { phone, action: "complete-profile" },
+        JWT_EMAIL_VERIFICATION_SECRET,
+        { expiresIn: "1h" }
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Phone number verified. Please complete your profile.",
+        nextStep: "complete-profile",
+        token: completeProfileToken,
+      });
     }
 
     if (user.status === "inactive") {

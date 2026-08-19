@@ -6,11 +6,16 @@ import { logger } from "../../../utils/logger.js";
 
 export const handleCompleteProfile = async (req, res, next) => {
   try {
-    const { userId } = req.user;
+    const { userId, phone } = req.user;
     const { username } = req.body;
     const deviceId = req.headers["x-device-id"] || null;
 
-    const user = await userService.completeUserProfile(userId, (username || "").trim(), injectedServices);
+    // New phone number (no account yet): the row is created NOW, at completion,
+    // from the phone-bound token issued during OTP verification.
+    const user = userId
+      ? await userService.completeUserProfile(userId, (username || "").trim(), injectedServices)
+      : await userService.createUserByPhoneAndComplete(phone, (username || "").trim());
+
     const sessionInfo = getSessionInfo(req);
     const loginMethod = user.authMethods?.phone ? "otp" : "email-magiclink";
     const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, deviceId, loginMethod);
