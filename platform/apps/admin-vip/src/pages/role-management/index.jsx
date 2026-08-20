@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import Header from '../../components/ui/Header';
 import {
-  Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight,
+  Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight, ChevronLeft,
   Users, Settings, FolderOpen, ListTodo, AlertCircle, MessageSquare,
   Eye, Edit3, Trash2, X, Check, GripVertical, Crown, Star,
   Lock, Palette, Copy, UserPlus, FileText, BarChart3,
@@ -113,7 +113,7 @@ const RoleCard = ({ role, isSelected, onClick, isDragging }) => {
   return (
     <div
       onClick={onClick}
-      className={`group relative flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition-all ${
+      className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl cursor-pointer transition-all active:scale-[0.98] ${
         isSelected
           ? 'bg-white/[0.08] border border-white/20 shadow-lg'
           : 'bg-white/[0.02] border border-white/5 hover:bg-white/[0.05] hover:border-white/10'
@@ -395,7 +395,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
   );
 };
 
-const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignMembers, onRemoveMember, roleMembers = [], membersLoading = false }) => {
+const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignMembers, onRemoveMember, roleMembers = [], membersLoading = false, onBack }) => {
   const [activeTab, setActiveTab] = useState('permissions');
   const [searchMembers, setSearchMembers] = useState('');
 
@@ -416,7 +416,45 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
   }, [role.permissions]);
 
   return (
-    <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
+    <>
+      {onBack && (
+        <div className="lg:hidden sticky top-16 z-30 flex items-center gap-2 px-3 py-2.5 bg-black/90 backdrop-blur border-b border-white/10 rounded-t-2xl">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-1 text-sm font-medium text-neutral-300 hover:text-white transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Roles
+          </button>
+          <div className="flex-1" />
+          {!role.isSystem && (
+            <div className="flex items-center gap-0.5">
+              <button
+                onClick={() => onEdit(role)}
+                className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                title="Edit role"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => onDuplicate(role)}
+                className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                title="Duplicate role"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => onDelete(role)}
+                className="p-2 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
+                title="Delete role"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
       {/* Role Header */}
       <div className="p-6 border-b border-white/10">
         <div className="flex items-start justify-between flex-wrap gap-4">
@@ -449,7 +487,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
           </div>
 
           {!role.isSystem && (
-            <div className="flex items-center gap-1">
+            <div className="hidden lg:flex items-center gap-1">
               <button
                 onClick={() => onEdit(role)}
                 className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
@@ -600,7 +638,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
                       {!role.isSystem && (
                         <button
                           onClick={() => onRemoveMember(member, role)}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all"
+                          className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all"
                           title={`Remove from ${role.name}`}
                         >
                           <X className="w-3.5 h-3.5" />
@@ -614,7 +652,8 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 };
 
@@ -935,7 +974,7 @@ const PanelAccessSection = () => {
                 <button
                   onClick={() => handleDelete(user)}
                   disabled={busy || user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin')}
-                  className="opacity-0 group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                   title={user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin') ? 'Protected LLDAP admin' : 'Revoke panel access'}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -1119,6 +1158,7 @@ const RoleManagement = () => {
   const [toastMessage, setToastMessage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const [mobileView, setMobileView] = useState('list');
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -1275,25 +1315,42 @@ const RoleManagement = () => {
     setShowCreateModal(true);
   };
 
+  const handleSelectRole = (role) => {
+    setSelectedRoleId(role.id);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setMobileView('detail');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleBackToList = () => {
+    setMobileView('list');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (!selectedRole && mobileView === 'detail') setMobileView('list');
+  }, [selectedRole, mobileView]);
+
   return (
     <div className="min-h-screen bg-black">
       <Header />
       <div className="pt-20 pb-8">
         {/* Page Header */}
-        <div className="max-w-7xl mx-auto px-6 mb-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-6">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
-              <div className="flex items-center gap-3 mb-1">
-                <ShieldCheck className="w-7 h-7 text-indigo-400" />
-                <h1 className="text-3xl font-semibold text-white tracking-tight">Roles & Permissions</h1>
+              <div className="flex items-center gap-2 sm:gap-3">
+                <ShieldCheck className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-400" />
+                <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">Roles & Permissions</h1>
               </div>
-              <p className="text-neutral-500 text-sm ml-10">
+              <p className="text-neutral-500 text-sm mt-1 hidden sm:block">
                 Manage team roles and control access across your organization
               </p>
             </div>
             <button
               onClick={handleOpenCreate}
-              className="flex items-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors shadow-lg shadow-indigo-500/20"
+              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors shadow-lg shadow-indigo-500/20 w-full sm:w-auto"
             >
               <Plus className="w-4 h-4" />
               Create Role
@@ -1302,15 +1359,15 @@ const RoleManagement = () => {
         </div>
 
         {/* Stats Bar */}
-        <div className="max-w-7xl mx-auto px-6 mb-6">
-          <div className="flex items-center gap-4 flex-wrap">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-6">
+          <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto flex-nowrap sm:flex-wrap pb-1">
             {[
               { label: 'Total Roles', value: roles.length, color: 'text-white' },
               { label: 'System Roles', value: roles.filter(r => r.isSystem).length, color: 'text-amber-400' },
               { label: 'Custom Roles', value: roles.filter(r => !r.isSystem).length, color: 'text-indigo-400' },
               { label: 'Default Role', value: roles.find(r => r.isDefault)?.name || 'None', color: 'text-blue-400' },
             ].map(s => (
-              <div key={s.label} className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.03] border border-white/5 rounded-lg">
+              <div key={s.label} className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.03] border border-white/5 rounded-lg shrink-0">
                 <span className="text-xs text-neutral-500">{s.label}</span>
                 <span className={`text-sm font-medium ${s.color}`}>{s.value}</span>
               </div>
@@ -1319,15 +1376,15 @@ const RoleManagement = () => {
         </div>
 
         {/* Panel Access (LLDAP / Authelia) */}
-        <div className="max-w-7xl mx-auto px-6 mb-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-6">
           <PanelAccessSection />
         </div>
 
         {/* Main Content */}
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Role List Sidebar */}
-            <div className="lg:col-span-4 xl:col-span-3">
+            <div className={`${mobileView === 'detail' ? 'hidden' : 'block'} lg:block lg:col-span-4 xl:col-span-3`}>
               <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
                 <div className="p-4 border-b border-white/10">
                   <div className="relative">
@@ -1370,7 +1427,7 @@ const RoleManagement = () => {
                         key={role.id}
                         role={role}
                         isSelected={selectedRoleId === role.id}
-                        onClick={() => setSelectedRoleId(role.id)}
+                        onClick={() => handleSelectRole(role)}
                       />
                     ))
                   )}
@@ -1396,7 +1453,7 @@ const RoleManagement = () => {
             </div>
 
             {/* Role Detail */}
-            <div className="lg:col-span-8 xl:col-span-9">
+            <div className={`${mobileView === 'list' ? 'hidden' : 'block'} lg:block lg:col-span-8 xl:col-span-9`}>
               {selectedRole ? (
                 <RoleDetailPanel
                   role={selectedRole}
@@ -1408,6 +1465,7 @@ const RoleManagement = () => {
                   onRemoveMember={handleRemoveMember}
                   roleMembers={selectedMembers}
                   membersLoading={membersLoading}
+                  onBack={handleBackToList}
                 />
               ) : (
                 <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-20 text-center">
