@@ -304,9 +304,10 @@ app (createApp)
     ├─ /admin                              → printAgentRoutes — محافظت با PRINT_TOKEN (هدر x-print-token یا ?token=) نه JWT
     │   │                                   ⚠️ قبل از adminRouter با JWT مونت میشود — فقط این سه مسیر را میگیرد
     │   ├─ GET  /api/admin/print-queue          [print-token] claim سفارشهای paid و print_status=pending،
-    │   │                                       علامت PRINTED اتمیک (FOR UPDATE SKIP LOCKED) + فاکتور کامل JSON (routes/print-agent.routes.ts:31)
-    │   ├─ GET  /api/admin/print-queue/verify   [print-token] اعتبارسنجی توکن/اندپوینت برای setup CLI (:56)
-    │   └─ POST /api/admin/print-queue/health   [print-token] ضربان هر ۶۰s (printerName + printerStatus) (:73)
+    │   │                                       علامت PRINTED اتمیک (FOR UPDATE SKIP LOCKED) + فاکتور کامل JSON
+    │   │                                       اگر تست پرینت pending باشد → testPrint:true و claim نمیشود (routes/print-agent.routes.ts:44)
+    │   ├─ GET  /api/admin/print-queue/verify   [print-token] اعتبارسنجی توکن/اندپوینت برای setup CLI (:81)
+    │   └─ POST /api/admin/print-queue/health   [print-token] ضربان هر ۶۰s + printerNames[] + testAck برای تایید تست (routes/print-agent.routes.ts:103)
     │
     └─ /admin                              → [authMiddleware, adminAuthMiddleware] + adminRouter
         ├─ /sales                         → adminSalesRoutes
@@ -435,8 +436,9 @@ app (createApp)
             ├─ POST   /api/admin/print/agents          → توکن یکبارمصرف    (:45)
             ├─ POST   /api/admin/print/agents/:id/regenerate  → rotate + re-enable revoked (:69)
             ├─ POST   /api/admin/print/agents/:id/revoke     → soft-revoke (record kept)  (:88)
-            ├─ DELETE /api/admin/print/agents/:id            → permanent delete          (:103)
-            └─ GET    /api/admin/print/stats                                       (:118)
+            ├─ POST   /api/admin/print/agents/:id/test       → تست پرینت (agent در poll بعدی) (:118)
+            ├─ DELETE /api/admin/print/agents/:id            → permanent delete          (:135)
+            └─ GET    /api/admin/print/stats                                       (:150)
 ```
 
 ---
@@ -455,7 +457,7 @@ app (createApp)
 10. **Circuit breakers سرویسهای خارجی (۹ عدد — جدول کامل در درخت، زیر `/circuit-breakers`):** همهٔ فراخوانیهای خروجی به سرویس خارجی زیر breaker میروند تا خرابی downstream باعث hang یا waterfall نشود. الگو: Closed → Open → Half-Open؛ پس از بازشدن، فراخوانیها رد شده (و در صورت وجود fallback استفاده میشود) و بعد از `timeout` حالت Half-Open تست میشود. سه دسته: (a) **با fallback خنثی** — `saleor` (کش/تهی) و `strapi` (layout خالی) و `storage` (placeholder، تعریفشده ولی بیاستفاده). (b) **fail fast با fallback خطادار** — `payment` (ZarinPal `zpPost`)، `sms` (sms.ir)، `email` (SMTP) — کاربر فوراً از خرابی باخبر میشود نه اینکه منتظر HTTP معلق بماند. (c) **بدون fallback — شکست سریع** — `saleor-graphql` (مسیر حیاتی `executeGraphQL`: cart/checkout/auth/admin/reconciliation، timeout 10s طبق قوانین CLAUDE.md)، `google-oauth` (tokeninfo)، `lldap` (admin directory). همه در `GET /api/circuit-breakers` و کنترلها (force-open/close/reset) قابل مشاهده/مدیریتاند.
 12. **اندپوینتهای GDPR جدید:** `GET /api/me/data-export` (خروجی کامل دادهٔ شخصی: پروفایل، آدرسها، سفارشها، کیف پول + تراکنشها، سشنها، ریویوها، تیکتها) و `DELETE /api/me/delete-account` (اگر سابقهٔ سفارش یا موجودی کیف پول > ۰ باشد → anonymize شامل حذف PII/غیرفعالسازی/revoke سشنها؛ در غیر این صورت hard-delete با cascade). هر دو پشت `authMiddleware`.
 13. **باگ sitemap:** فرانتاند قبلاً `GET /api/blog-posts` صدا میزد که در بکاند وجود نداشت (فقط `/api/blog` و `/api/blog/:slug`) → پستهای بلاگ در sitemap همیشه خالی بودند. اصلاح: `sitemap.ts` حالا `/api/blog` را صدا میزند و هر دو shape آرایه/`{data}` را میپذیرد.
-14. **سیستم Local Print Agent:** سه روت چاپی (`/api/admin/print-queue` + `/verify` + `/health`) با توکن agent (جدول `printer_agents`، هدر `x-print-token`) یا `PRINT_TOKEN` env محافظت میشوند و **قبل از** adminRouter با JWT مونت شدهاند — چون agent مرورگر/لاگین ندارد. `/print-queue` سفارشهای `payment_status='paid' AND print_status='pending'` را با `FOR UPDATE SKIP LOCKED` اتمیک claim و بلافاصله `print_status='printed'` میکند تا در pollهای بعدی تکرار نشوند. مدیریت agentها (create/rotate/revoke/delete/status/stats) زیر `/api/admin/print/*` پشت JWT ادمین است — `POST .../revoke` نرمافزاری است (توکن از کار میافتد ولی رکورد با وضعیت Revoked میماند و با `POST .../regenerate` میتوان دوباره فعالش کرد)، `DELETE .../:id` حذف کامل رکورد است. CLI مرتبط: `platform/apps/print-agent`.
+14. **سیستم Local Print Agent:** سه روت چاپی (`/api/admin/print-queue` + `/verify` + `/health`) با توکن agent (جدول `printer_agents`، هدر `x-print-token`) یا `PRINT_TOKEN` env محافظت میشوند و **قبل از** adminRouter با JWT مونت شدهاند — چون agent مرورگر/لاگین ندارد. `/print-queue` سفارشهای `payment_status='paid' AND print_status='pending'` را با `FOR UPDATE SKIP LOCKED` اتمیک claim و بلافاصله `print_status='printed'` میکند تا در pollهای بعدی تکرار نشوند. مدیریت agentها (create/rotate/revoke/delete/status/stats) زیر `/api/admin/print/*` پشت JWT ادمین است — `POST .../revoke` نرمافزاری است (توکن از کار میافتد ولی رکورد با وضعیت Revoked میماند و با `POST .../regenerate` میتوان دوباره فعالش کرد)، `DELETE .../:id` حذف کامل رکورد است. `POST /agents/:id/test` یک تست پرینت را در صف میگذارد — در poll بعدی agent بهجای claim فاکتور، `testPrint:true` دریافت میکند، صفحهٔ نمونه را چاپ و از طریق health با `testAck` تایید میکند. ستون `printers` (jsonb) لیست پرینترهای agent را نگه میدارد؛ agent فاکتورها را round-robin بین آنها پخش میکند. CLI مرتبط: `platform/apps/print-agent`.
 
 ---
 

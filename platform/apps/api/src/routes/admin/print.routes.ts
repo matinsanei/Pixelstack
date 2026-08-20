@@ -10,6 +10,7 @@ import {
   getAgentById,
   listAgents,
   regenerateAgentToken,
+  requestAgentTest,
   revokeAgent,
 } from '../../services/print-agent.service.js';
 
@@ -19,10 +20,14 @@ const toAgentJson = (a: any) => ({
   id: String(a.id),
   name: a.name,
   printerName: a.printerName,
+  printers: Array.isArray(a.printers) ? a.printers : [],
   status: computeAgentStatus(a),
   lastHealthAt: a.lastHealthAt,
+  lastSeenIp: a.lastSeenIp,
   createdAt: a.createdAt,
   revokedAt: a.revokedAt,
+  testRequestedAt: a.testRequestedAt,
+  testAckAt: a.testAckAt,
 });
 
 /**
@@ -93,6 +98,22 @@ router.post('/agents/:id/revoke', async (req: Request, res: Response, next: Next
     return res.json({ success: true, data: { id, revoked: true } });
   } catch (error: any) {
     logger.error('[AdminPrint] Error revoking agent:', error);
+    return next(error);
+  }
+});
+
+/**
+ * POST /admin/print/agents/:id/test — ask an online agent to print a test page.
+ * The agent picks it up on its next poll and acks via health.
+ */
+router.post('/agents/:id/test', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id);
+    const ok = await requestAgentTest(id);
+    if (!ok) throw new NotFoundError('Agent not found, already revoked, or a test is already pending.');
+    return res.json({ success: true, data: { id, testRequested: true } });
+  } catch (error: any) {
+    logger.error('[AdminPrint] Error requesting test print:', error);
     return next(error);
   }
 });

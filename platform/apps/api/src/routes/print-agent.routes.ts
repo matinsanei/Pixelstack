@@ -1,9 +1,11 @@
 import { Router, Request, Response } from 'express';
 import {
+  ackAgentTest,
   assertValidToken,
   claimUnprintedOrders,
   extractPrintToken,
   getInvoiceData,
+  pendingAgentTest,
   recordAgentHealth,
 } from '../services/print-agent.service.js';
 import { logger } from '../utils/logger.js';
@@ -48,6 +50,23 @@ router.get('/print-queue', resolveAgent, async (req: Request, res: Response) => 
       Math.max(1, parseInt(String(req.query.limit || '10'), 10)),
     );
 
+    // If the admin requested a test print for this agent, deliver that instead
+    // of claiming real orders — the agent prints a sample page and acks via health.
+    if (req.printAgent && req.printAgent.id !== 'master') {
+      const pendingTest = await pendingAgentTest(req.printAgent.id);
+      if (pendingTest) {
+        logger.info(
+          `[PrintAgent] Agent "${req.printAgent.name}" has a pending test print — delivering test job`,
+        );
+        return res.json({
+          success: true,
+          count: 0,
+          testPrint: true,
+          data: [],
+        });
+      }
+    }
+
     const claimedIds = await claimUnprintedOrders(limit);
     const invoices: any[] = [];
     for (const orderId of claimedIds) {
@@ -62,11 +81,14 @@ router.get('/print-queue', resolveAgent, async (req: Request, res: Response) => 
     res.json({
       success: true,
       count: invoices.length,
+      testPrint: false,
       data: invoices,
     });
+    return;
   } catch (error: any) {
     logger.error('[PrintAgent] Error fetching print queue:', error);
     res.status(500).json({ error: error.message });
+    return;
   }
 });
 
@@ -101,9 +123,24 @@ router.post('/print-queue/health', resolveAgent, async (req: Request, res: Respo
       typeof req.body?.printerStatus === 'string'
         ? req.body.printerStatus.slice(0, 50)
         : null;
+    const rawPrinterNames = Array.isArray(req.body?.printerNames)
+      ? req.body.printerNames
+          .filter((n: unknown): n is string => typeof n === 'string')
+          .map((n: string) => n.slice(0, 200))
+          .slice(0, 20)
+      : null;
+    const testAck = req.body?.testAck === true;
     const agent = req.printAgent!;
 
-    await recordAgentHealth(agent.id, printerName, req.ip ?? null);
+    if (agent.id !== 'master') {
+      await recordAgentHealth(agent.id, printerName, rawPrinterNames, req.ip ?? null);
+      if (testAck) {
+        const acked = await ackAgentTest(agent.id);
+        if (acked) {
+          logger.info(`[PrintAgent] Agent "${agent.name}" acknowledged test print`);
+        }
+      }
+    }
 
     if (printerStatus && printerStatus !== 'ready') {
       logger.warn(

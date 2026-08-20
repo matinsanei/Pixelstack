@@ -634,6 +634,14 @@ export const printApi = {
   },
 
   /**
+   * Ask an online agent to print a test page.
+   * @param {string} id
+   */
+  async requestTest(id) {
+    return apiCall(`/admin/print/agents/${id}/test`, { method: 'POST' });
+  },
+
+  /**
    * Revoke an agent — token stops working immediately, record is kept.
    * @param {string} id
    */

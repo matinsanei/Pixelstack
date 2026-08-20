@@ -52,26 +52,32 @@ async function verifyToken(endpoint, token) {
 
 /**
  * Poll the print queue. Server marks returned invoices as PRINTED atomically.
- * Returns array of invoice payloads.
+ * Returns { invoices, testPrint } — when testPrint is true the server is asking
+ * the agent to print a test page instead of real invoices.
  */
 async function fetchPrintQueue(endpoint, token, limit = 10) {
   const url = `${buildQueueUrl(endpoint)}?limit=${limit}`;
   const data = await request(url, { token });
-  return data?.data || [];
+  return {
+    invoices: data?.data || [],
+    testPrint: data?.testPrint === true,
+  };
 }
 
 /**
  * Send heartbeat with printer state. Returns nothing on success.
  */
-async function sendHealth(endpoint, token, { printerName = null, printerStatus = 'ready', message = null } = {}) {
+async function sendHealth(endpoint, token, { printerName = null, printerNames = null, printerStatus = 'ready', message = null, testAck = false } = {}) {
   const url = buildHealthUrl(endpoint);
   await request(url, {
     method: 'POST',
     token,
     body: {
       printerName,
+      printerNames,
       printerStatus,
       message,
+      testAck,
     },
   });
 }

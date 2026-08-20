@@ -13,12 +13,24 @@ const TEMP_DIR = path.join(CONFIG_DIR, 'tmp');
 const DEFAULTS = {
   endpoint: '', // e.g. https://api.pixelstack.cloud
   token: '', // printer-agent token from the admin panel
-  printerName: null, // null → system default printer
+  printerName: null, // primary printer (null → system default)
+  printers: [], // all printers this agent may use (multi-printer support)
   pollIntervalMs: 10000,
   healthIntervalMs: 60000,
   maxBatch: 10,
   keepInvoicesDays: 7,
 };
+
+/**
+ * Effective list of printers for printing (round-robin across them).
+ * Falls back to the single primary printer, then the system default (null).
+ */
+function resolvePrinters(cfg) {
+  const list = (cfg.printers || []).filter((n) => typeof n === 'string' && n.trim());
+  if (list.length > 0) return list;
+  if (cfg.printerName) return [cfg.printerName];
+  return [];
+}
 
 function loadConfig() {
   try {
@@ -73,6 +85,7 @@ module.exports = {
   saveConfig,
   configDir,
   ensureTempDir,
+  resolvePrinters,
   buildQueueUrl,
   buildHealthUrl,
   buildVerifyUrl,

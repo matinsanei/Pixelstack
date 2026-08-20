@@ -1,28 +1,68 @@
 'use strict';
 
-const { loadConfig, buildQueueUrl } = require('./config');
+const { loadConfig, resolvePrinters, buildQueueUrl } = require('./config');
 const { verifyToken, fetchPrintQueue, sendHealth } = require('./api');
-const { processInvoice, cleanupOldInvoices, IS_WINDOWS } = require('./printer');
+const {
+  processInvoice,
+  printTestPage,
+  cleanupOldInvoices,
+  IS_WINDOWS,
+} = require('./printer');
 
 let lastHealthAt = 0;
+let rrIndex = 0;
 
 function logAgent(cfg) {
-  const target = cfg.printerName || 'default printer';
+  const printers = resolvePrinters(cfg);
+  const target = printers.length > 0 ? printers.join(' + ') : 'default printer';
   return `print-agent → ${buildQueueUrl(cfg.endpoint)} → ${target}`;
 }
 
+/** Round-robin pick the next printer from the configured list (null → default). */
+function nextPrinter(cfg) {
+  const printers = resolvePrinters(cfg);
+  if (printers.length === 0) return null;
+  const name = printers[rrIndex % printers.length];
+  rrIndex += 1;
+  return name;
+}
+
 /**
- * Poll once: fetch pending invoices and print them.
+ * Poll once: fetch pending invoices (or a test job) and print them.
  */
 async function pollOnce(cfg) {
-  const invoices = await fetchPrintQueue(cfg.endpoint, cfg.token, cfg.maxBatch || 10);
+  const { invoices, testPrint } = await fetchPrintQueue(
+    cfg.endpoint,
+    cfg.token,
+    cfg.maxBatch || 10,
+  );
+
+  if (testPrint) {
+    console.log('[poll] test print requested by the admin panel');
+    const printer = nextPrinter(cfg);
+    try {
+      await printTestPage(cfg, printer);
+      await sendHealth(cfg.endpoint, cfg.token, {
+        printerName: printer || cfg.printerName || null,
+        printerNames: resolvePrinters(cfg),
+        printerStatus: 'ready',
+        testAck: true,
+      });
+      console.log(`[test] \x07 test page printed → ${printer || 'default printer'}`);
+    } catch (err) {
+      console.error(`[test] FAILED: ${err.message}`);
+    }
+    return 0;
+  }
+
   if (invoices.length === 0) {
     return 0;
   }
   console.log(`[poll] received ${invoices.length} invoice(s) for printing`);
   for (const inv of invoices) {
     try {
-      await processInvoice(inv, cfg);
+      const printer = nextPrinter(cfg);
+      await processInvoice(inv, cfg, printer);
     } catch (err) {
       console.error(`[poll] FAILED invoice ${inv?.orderNumber || inv?.id}: ${err.message}`);
     }
@@ -36,7 +76,8 @@ async function pollOnce(cfg) {
 async function healthTick(cfg, printerStatus = 'ready', message = null) {
   try {
     await sendHealth(cfg.endpoint, cfg.token, {
-      printerName: cfg.printerName,
+      printerName: cfg.printerName || resolvePrinters(cfg)[0] || null,
+      printerNames: resolvePrinters(cfg),
       printerStatus,
       message,
     });

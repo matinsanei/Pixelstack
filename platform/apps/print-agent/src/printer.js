@@ -22,10 +22,10 @@ async function writeInvoicePdf(inv) {
 }
 
 /**
- * Print one invoice silently to the configured (or default) printer.
+ * Print one invoice silently to a given printer (or the default).
  * Returns a status object for logging/health reporting.
  */
-async function printInvoice(inv, cfg) {
+async function printInvoice(inv, cfg, printerName = null) {
   const filePath = await writeInvoicePdf(inv);
   if (!IS_WINDOWS) {
     // pdf-to-printer is Windows-only; on other platforms we still generate the
@@ -40,7 +40,7 @@ async function printInvoice(inv, cfg) {
     paperSize: 'A4',
     scale: 'fit',
   };
-  if (cfg.printerName) options.printer = cfg.printerName;
+  if (printerName) options.printer = printerName;
 
   await print(filePath, options);
   return { printed: true, filePath };
@@ -69,12 +69,49 @@ function cleanupOldInvoices(cfg) {
 }
 
 /**
+ * Sample invoice used for test prints (verifies Persian layout + printer).
+ */
+function buildTestInvoice() {
+  return {
+    id: '00000000-0000-0000-0000-000000000000',
+    orderNumber: 'TEST-001',
+    currency: 'IRR',
+    subtotal: 1250000,
+    shippingCost: 85000,
+    discountAmount: 0,
+    totalAmount: 1335000,
+    paymentStatus: 'paid',
+    createdAt: new Date().toISOString(),
+    customer: { firstName: 'تست', lastName: 'مشتری', phone: '09120000000', email: 'test@example.com' },
+    shippingAddress: { province: 'تهران', city: 'تهران', addressLine1: 'خیابان تست، پلاک ۱', postalCode: '1234567890' },
+    items: [
+      { productName: 'لیوان کاغذی ۱۰۰ عددی', quantity: 2, unitPrice: 400000, totalPrice: 800000 },
+      { productName: 'ظرف یکبار مصرف', quantity: 1, unitPrice: 450000, totalPrice: 450000 },
+    ],
+  };
+}
+
+/**
+ * Generate + print a test page to a specific printer (or default).
+ * On non-Windows it only generates the PDF.
+ */
+async function printTestPage(cfg, printerName = null) {
+  const result = await printInvoice(buildTestInvoice(), cfg, printerName);
+  if (result.printed) {
+    console.log(`[print] \x07 test page printed → ${printerName || 'default printer'}`);
+  } else {
+    console.log(`[print] test page generated (no print on this OS): ${result.filePath}`);
+  }
+  return result;
+}
+
+/**
  * Full pipeline: generate PDF, print silently, beep. Throws on failure.
  */
-async function processInvoice(inv, cfg) {
-  const result = await printInvoice(inv, cfg);
+async function processInvoice(inv, cfg, printerName = null) {
+  const result = await printInvoice(inv, cfg, printerName);
   if (result.printed) {
-    console.log(`[print] \x07 printed invoice ${inv.orderNumber} → ${cfg.printerName || 'default printer'}`);
+    console.log(`[print] \x07 printed invoice ${inv.orderNumber} → ${printerName || 'default printer'}`);
   } else {
     console.log(`[print] invoice ${inv.orderNumber} generated (no print on this OS)`);
   }
@@ -84,6 +121,8 @@ async function processInvoice(inv, cfg) {
 module.exports = {
   processInvoice,
   printInvoice,
+  printTestPage,
+  buildTestInvoice,
   writeInvoicePdf,
   cleanupOldInvoices,
   IS_WINDOWS,

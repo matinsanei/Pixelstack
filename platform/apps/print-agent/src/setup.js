@@ -1,11 +1,10 @@
 'use strict';
 
 const readline = require('readline');
-const { loadConfig, saveConfig } = require('./config');
+const { loadConfig, saveConfig, resolvePrinters } = require('./config');
 const { verifyToken } = require('./api');
 const { scanPrinters, getDefault } = require('./printers');
-const { generateInvoicePdf } = require('./invoice');
-const { writeInvoicePdf } = require('./printer');
+const { printTestPage, IS_WINDOWS } = require('./printer');
 
 function ask(rl, question, def = '') {
   return new Promise((resolve) => {
@@ -69,22 +68,35 @@ async function setupWizard() {
         const marker = defPrinter && p.name === defPrinter.name ? '  ← default' : '';
         console.log(`  ${i + 1}. ${p.name}${marker}`);
       });
-      const choice = await ask(rl, `Select printer (1-${printers.length}) or press Enter for default`, '');
+      const choice = await ask(
+        rl,
+        'Select printers (comma-separated numbers, e.g. 1,3) or press Enter for default',
+        '',
+      );
 
       if (choice) {
-        const idx = parseInt(choice, 10);
-        const selected = printers[idx - 1];
-        if (!selected) {
+        const indices = choice
+          .split(/[,،\s]+/)
+          .map((s) => parseInt(s, 10))
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= printers.length);
+        if (indices.length === 0) {
           console.error(`✖ Invalid selection: ${choice}`);
           process.exit(1);
         }
-        cfg.printerName = selected.name;
-        console.log(`✓ Selected: ${selected.name}`);
+        const selected = [...new Set(indices)].map((idx) => printers[idx - 1].name);
+        cfg.printers = selected;
+        cfg.printerName = selected[0];
+        console.log(`✓ Selected ${selected.length} printer(s): ${selected.join(' + ')}`);
+        if (selected.length > 1) {
+          console.log('  Invoices will be spread across them automatically (round-robin).');
+        }
       } else if (defPrinter) {
         cfg.printerName = defPrinter.name;
+        cfg.printers = [defPrinter.name];
         console.log(`✓ Using default printer: ${defPrinter.name}`);
       } else {
         cfg.printerName = null;
+        cfg.printers = [];
         console.log('✓ Using default printer (none selected)');
       }
     }
@@ -96,6 +108,7 @@ async function setupWizard() {
     console.log('\n  Next steps:');
     console.log('  1. Run  print-agent run   to start the headless agent');
     console.log('  2. Run  print-agent test   to print a test invoice');
+    console.log('  3. Or ask an admin to click "Test Print" in the panel');
     console.log('');
   } finally {
     rl.close();
@@ -125,7 +138,7 @@ async function scanCommand() {
 }
 
 /**
- * Print a sample invoice to verify the printer works end-to-end.
+ * Print a test page to verify the printer works end-to-end.
  */
 async function testPrintCommand() {
   const cfg = loadConfig();
@@ -133,28 +146,16 @@ async function testPrintCommand() {
     console.error('Not configured. Run: print-agent setup');
     process.exit(1);
   }
-  const sample = {
-    id: '00000000-0000-0000-0000-000000000000',
-    orderNumber: 'TEST-001',
-    currency: 'IRR',
-    subtotal: 1250000,
-    shippingCost: 85000,
-    discountAmount: 0,
-    totalAmount: 1335000,
-    paymentStatus: 'paid',
-    createdAt: new Date().toISOString(),
-    customer: { firstName: 'تست', lastName: 'مشتری', phone: '09120000000', email: 'test@example.com' },
-    shippingAddress: { province: 'تهران', city: 'تهران', addressLine1: 'خیابان تست، پلاک ۱', postalCode: '1234567890' },
-    items: [
-      { productName: 'لیوان کاغذی ۱۰۰ عددی', quantity: 2, unitPrice: 400000, totalPrice: 800000 },
-      { productName: 'ظرف یکبار مصرف', quantity: 1, unitPrice: 450000, totalPrice: 450000 },
-    ],
-  };
-  console.log(`Generating test invoice for ${cfg.printerName || 'default printer'}...`);
-  const filePath = await writeInvoicePdf(sample);
-  console.log(`✓ Test invoice PDF written: ${filePath}`);
-  console.log('  Open this file to verify the layout (Persian must be connected).');
-  console.log('  On Windows, run  print-agent run  to print real invoices automatically.');
+  const printers = resolvePrinters(cfg);
+  const target = printers.length > 0 ? printers.join(' + ') : 'default printer';
+  console.log(`Generating test page for ${target}...`);
+  try {
+    await printTestPage(cfg, printers[0] || null);
+    console.log(`✓ Test page sent${IS_WINDOWS ? '' : ' (PDF saved, printing needs Windows)'}.`);
+  } catch (err) {
+    console.error(`✖ Test print failed: ${err.message}`);
+    process.exit(1);
+  }
 }
 
 /**
@@ -167,7 +168,8 @@ async function statusCommand() {
   console.log(`  file        : ${CONFIG_FILE}`);
   console.log(`  endpoint    : ${cfg.endpoint || '(not set)'}`);
   console.log(`  token       : ${cfg.token ? cfg.token.slice(0, 12) + '…' : '(not set)'}`);
-  console.log(`  printer     : ${cfg.printerName || '(system default)'}`);
+  const printers = resolvePrinters(cfg);
+  console.log(`  printers    : ${printers.length > 0 ? printers.join(', ') : '(system default)'}`);
   console.log(`  poll every  : ${cfg.pollIntervalMs / 1000}s`);
   console.log(`  health every: ${cfg.healthIntervalMs / 1000}s`);
   if (!cfg.endpoint || !cfg.token) console.log('\n  Run  print-agent setup  to configure.');

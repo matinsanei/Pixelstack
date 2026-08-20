@@ -20,18 +20,18 @@ Browser → … → Custom API → paid order (print_status = pending)
 | Piece | What it does |
 |---|---|
 | Custom API `GET /api/admin/print-queue` | Claims paid, unprinted orders with `FOR UPDATE SKIP LOCKED`, marks them `print_status = printed` atomically, returns full invoice JSON (order + items + customer + addresses + payment). Protected by the agent token (`x-print-token` header or `?token=`) or `PRINT_TOKEN` env var. |
-| Custom API `POST /api/admin/print-queue/health` | Heartbeat — the CLI pings every 60s so the admin panel shows online/offline state (online if last ping < 90s). Also carries the selected printer name. |
+| Custom API `POST /api/admin/print-queue/health` | Heartbeat — the CLI pings every 60s so the admin panel shows online/offline state (online if last ping < 90s). Carries the printer list (`printerNames`), the primary printer name, and test-print acknowledgements. |
 | Custom API `GET /api/admin/print-queue/verify` | Validates token + endpoint during CLI setup. |
-| Admin panel `/printers` | "Add Printer Agent" → generates a one-time token + shows the endpoint. Also lists agents with live health, rotates tokens, revokes agents, and shows queue stats. |
-| `print-agent` CLI | Polls the queue, generates an A4 PDF invoice (Persian, Vazirmatn font, proper shaping) via `pdfkit`, prints it silently via `pdf-to-printer` (SumatraPDF engine), logs a console line + system beep (`\x07`) per invoice. |
+| Admin panel `/printers` | "Add Printer Agent" → generates a one-time token + shows the endpoint. Lists agents with live health + **all assigned printers**, rotates tokens, revokes/deletes agents, shows queue stats, **downloads the Windows/Linux installer package**, and sends **test prints** to online agents. |
+| `print-agent` CLI | Polls the queue, generates an A4 PDF invoice (Persian, Vazirmatn font, proper shaping) via `pdfkit`, prints it silently via `pdf-to-printer` (SumatraPDF engine), logs a console line + system beep (`\x07`) per invoice. Supports **multiple printers** (round-robin) and remote **test prints** from the panel. |
 
 ## Setup flow (exactly once)
 
-1. **Admin panel** → **Printers** → **Add Printer Agent** → name it → copy the
-   **token** and the **endpoint** (`https://api.pixelstack.cloud/api/admin/print-queue`).
-2. **Warehouse PC** (Windows, printer already installed) — copy this whole
-   `print-agent` folder to the PC (e.g. `C:\print-agent`, USB drive or a shared
-   network folder). Then either:
+1. **Admin panel** → **Printers** → download the **Windows package** (or the
+   Linux zip) → **Add Printer Agent** → name it → copy the **token** and the
+   **endpoint** (`https://api.pixelstack.cloud/api/admin/print-queue`).
+2. **Warehouse PC** (Windows, printer already installed) — unzip the downloaded
+   package (e.g. to `C:\print-agent`). Then either:
    - **Easy (non-technical):** double-click **`setup.bat`** — it installs
      dependencies and starts the setup wizard automatically.
    - Or from a terminal inside the folder:
@@ -39,7 +39,8 @@ Browser → … → Custom API → paid order (print_status = pending)
      npx print-agent setup
      ```
    Paste endpoint + token → the CLI verifies them → scans available printers →
-   you pick one (or keep the system default).
+   you pick **one or several** (comma-separated numbers, e.g. `1,3`) — invoices
+   are spread across the selected printers automatically (round-robin).
 3. Start the headless agent:
    - **Easy:** double-click **`run.bat`** (keep the window open).
    - Or `npx print-agent run`.
@@ -47,6 +48,26 @@ Browser → … → Custom API → paid order (print_status = pending)
 
 > To auto-start on boot, put a shortcut to `run.bat` in the Windows **Startup**
 > folder (`Win+R` → `shell:startup`), or schedule it in Task Scheduler.
+
+## Test prints (from the admin panel)
+
+While the agent is online, the admin panel shows a **Test Print** button on the
+agent row. Clicking it queues a test job for that agent; on its next poll the
+agent prints a sample invoice (TEST-001) to its primary printer and
+acknowledges it via the heartbeat. A local test is also available:
+
+```bash
+print-agent test
+```
+
+## Multiple printers
+
+- Setup stores the chosen set in `printers` (`config.json`); the first entry is
+  kept as `printerName` (primary) for health reporting.
+- On each poll the agent round-robins invoices across `printers`, so a busy
+  warehouse can share the load between several printers.
+- The heartbeat reports the full `printerNames` list so the panel can display
+  every printer an agent is using.
 
 ## CLI commands
 
@@ -76,7 +97,8 @@ Stored in `~/.print-agent/config.json` (override with `PRINT_AGENT_CONFIG_DIR`).
 |---|---|---|
 | `endpoint` | — | API base URL (or the full `/print-queue` URL) |
 | `token` | — | agent token from the admin panel |
-| `printerName` | `null` | `null` → system default printer |
+| `printerName` | `null` | primary printer (null → system default) |
+| `printers` | `[]` | all printers this agent uses — invoices round-robin across them |
 | `pollIntervalMs` | `10000` | queue polling interval |
 | `healthIntervalMs` | `60000` | heartbeat interval |
 | `maxBatch` | `10` | max invoices per poll |
@@ -85,7 +107,7 @@ Stored in `~/.print-agent/config.json` (override with `PRINT_AGENT_CONFIG_DIR`).
 ## Database
 
 - `orders.print_status` (`pending` / `printed`) + `orders.printed_at`
-- `printer_agents` (`name`, `token`, `printer_name`, `status`, `last_health_at`, `last_seen_ip`, `revoked_at`)
+- `printer_agents` (`name`, `token`, `printer_name`, `printers` jsonb, `status`, `last_health_at`, `last_seen_ip`, `revoked_at`, `test_requested_at`, `test_ack_at`)
 
 ## Notes
 

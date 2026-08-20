@@ -14,10 +14,12 @@ import {
   FileText,
   BookOpen,
   Download,
+  FlaskConical,
 } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 const QUEUE_ENDPOINT = `${API_BASE_URL}/api/admin/print-queue`;
+const DL_BASE = typeof window !== 'undefined' ? window.location.origin : '';
 
 const statusStyles = {
   online: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
@@ -64,11 +66,11 @@ const SetupGuideModal = ({ isOpen, onClose }) => {
       note: 'You should see v20.x.x or newer. If Windows says the command is not found, restart PowerShell.',
     },
     {
-      title: 'Copy the agent folder to the PC',
-      body: 'Copy the whole print-agent folder to the warehouse computer (for example C:\\print-agent). A USB drive or a shared network folder both work.',
+      title: 'Copy the agent to the PC',
+      body: 'Download the Windows package from the "Download the installer package" card above, unzip it to the warehouse computer (for example C:\\print-agent). A USB drive or a shared network folder both work.',
       code: 'C:\\print-agent',
       codeKey: 'folder',
-      note: 'The folder contains setup.bat and run.bat — you will use them in the next steps.',
+      note: 'The unzipped folder contains setup.bat and run.bat — you will use them in the next steps.',
     },
     {
       title: 'Install dependencies (one time)',
@@ -79,10 +81,10 @@ const SetupGuideModal = ({ isOpen, onClose }) => {
     },
     {
       title: 'Run the setup wizard',
-      body: 'Double-click setup.bat (or run npm run setup). Paste the Endpoint and Token from this panel, then pick your printer from the scanned list — or press Enter to keep the Windows default printer.',
+      body: 'Double-click setup.bat (or run npm run setup). Paste the Endpoint and Token from this panel, then pick your printers from the scanned list — you can select several (e.g. 1,3) and invoices will be spread across them automatically. Press Enter to keep the Windows default printer.',
       code: 'npm run setup',
       codeKey: 'setup',
-      note: 'The wizard verifies the token and prints the list of available printers on that PC.',
+      note: 'The wizard verifies the token and lists the printers found on that PC.',
     },
     {
       title: 'Start printing',
@@ -93,7 +95,7 @@ const SetupGuideModal = ({ isOpen, onClose }) => {
     },
     {
       title: 'Check that it works',
-      body: 'Back in this panel the agent status should turn Online within a minute, and the Printed (24h) counter will start going up as invoices print.',
+      body: 'Back in this panel the agent status should turn Online within a minute, and the Printed (24h) counter will start going up as invoices print. Click the Test Print button on the agent row to send a sample page and confirm the wiring end-to-end.',
       code: null,
       codeKey: null,
       note: 'The physical printer must already be installed in Windows (Settings → Devices → Printers) and turned on.',
@@ -180,6 +182,7 @@ const PrintAgent = () => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [toast, setToast] = useState(null);
 
   // create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -216,6 +219,12 @@ const PrintAgent = () => {
     return () => clearInterval(timer);
   }, [load]);
 
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -242,6 +251,27 @@ const PrintAgent = () => {
       setCreatedToken(result);
     } catch (err) {
       setError(err.message || 'Failed to rotate token.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleTestPrint = async (id) => {
+    const agent = agents.find((a) => a.id === id);
+    if (!agent) return;
+    if (agent.status !== 'online') {
+      setError('The agent must be Online to print a test page.');
+      return;
+    }
+    if (!window.confirm(`Send a test page to "${agent.name}"? The printer should output it within ~10 seconds.`)) return;
+    setBusyId(id);
+    setError(null);
+    try {
+      await printApi.requestTest(id);
+      setToast(`Test page sent to "${agent.name}" — the printer should output it within ~10 seconds.`);
+      load();
+    } catch (err) {
+      setError(err.message || 'Failed to send test page.');
     } finally {
       setBusyId(null);
     }
@@ -380,6 +410,35 @@ const PrintAgent = () => {
             </div>
           </div>
 
+          {/* Downloads */}
+          <div className="mb-6 bg-white/[0.03] border border-white/10 rounded-xl p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <Download className="w-4 h-4 text-indigo-400" />
+              <h3 className="text-sm font-medium text-white">Download the installer package</h3>
+            </div>
+            <p className="text-xs text-neutral-500 mb-4">
+              Get the ready-to-run package, copy it to the warehouse computer and follow the Setup Guide.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={`${DL_BASE}/print-agent-windows.zip`}
+                download
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                Windows (.zip) — setup.bat + run.bat
+              </a>
+              <a
+                href={`${DL_BASE}/print-agent-linux.zip`}
+                download
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white/5 text-neutral-300 border border-white/10 hover:bg-white/10 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                Linux (.zip) — install.sh
+              </a>
+            </div>
+          </div>
+
           {/* Agents table */}
           <div className="bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
@@ -416,7 +475,17 @@ const PrintAgent = () => {
                             <span className="text-white font-medium">{agent.name}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-neutral-400">{agent.printerName || '—'}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1.5 max-w-xs">
+                            {(agent.printers?.length ? agent.printers : [agent.printerName])
+                              .filter(Boolean)
+                              .map((p, i) => (
+                                <span key={`${p}-${i}`} className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-xs text-neutral-300">
+                                  {p}
+                                </span>
+                              ))}
+                          </div>
+                        </td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusStyles[agent.status] || statusStyles.offline}`}>
                             {statusLabel[agent.status] || agent.status}
@@ -426,6 +495,16 @@ const PrintAgent = () => {
                         <td className="px-4 py-3 text-neutral-400">{formatDate(agent.createdAt)}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">
+                            {agent.status === 'online' && (
+                              <button
+                                onClick={() => handleTestPrint(agent.id)}
+                                disabled={busyId === agent.id}
+                                className="p-1.5 rounded-lg text-neutral-400 hover:text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-30 transition-colors"
+                                title="Test print — send a test page to this printer"
+                              >
+                                <FlaskConical className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
                               onClick={() => handleRegenerate(agent.id)}
                               disabled={busyId === agent.id}
@@ -566,6 +645,16 @@ const PrintAgent = () => {
             >
               Done
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Success toast */}
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 animate-slide-in">
+          <div className="flex items-center gap-2 px-4 py-3 bg-neutral-800 border border-emerald-500/30 rounded-xl shadow-xl">
+            <Check className="w-4 h-4 text-emerald-400" />
+            <span className="text-sm text-white">{toast}</span>
           </div>
         </div>
       )}

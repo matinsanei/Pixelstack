@@ -9,10 +9,14 @@ export interface PrinterAgentRow {
   name: string;
   token: string;
   printerName: string | null;
+  printers: string[];
   status: string;
   lastHealthAt: Date | string | null;
+  lastSeenIp: string | null;
   createdAt: Date | string;
   revokedAt: Date | string | null;
+  testRequestedAt: Date | string | null;
+  testAckAt: Date | string | null;
 }
 
 const ONLINE_WINDOW_MS = 90_000; // 1.5 min → agent pings every 60s
@@ -42,7 +46,7 @@ export async function createAgent(name: string): Promise<PrinterAgentRow> {
   const result = await db.execute(
     sql`INSERT INTO printer_agents (name, token)
         VALUES (${name}, ${token})
-        RETURNING id, name, token, printer_name, status, last_health_at, created_at, revoked_at`,
+        RETURNING id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at`,
   );
   return result.rows[0] as unknown as PrinterAgentRow;
 }
@@ -50,7 +54,7 @@ export async function createAgent(name: string): Promise<PrinterAgentRow> {
 export async function listAgents(includeRevoked = false): Promise<PrinterAgentRow[]> {
   const where = includeRevoked ? sql`` : sql`WHERE revoked_at IS NULL`;
   const result = await db.execute(
-    sql`SELECT id, name, token, printer_name, status, last_health_at, created_at, revoked_at
+    sql`SELECT id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at
         FROM printer_agents ${where}
         ORDER BY created_at ASC`,
   );
@@ -59,7 +63,7 @@ export async function listAgents(includeRevoked = false): Promise<PrinterAgentRo
 
 export async function getAgentById(id: string): Promise<PrinterAgentRow | null> {
   const result = await db.execute(
-    sql`SELECT id, name, token, printer_name, status, last_health_at, created_at, revoked_at
+    sql`SELECT id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at
         FROM printer_agents WHERE id = ${id}::uuid`,
   );
   return (result.rows[0] as unknown as PrinterAgentRow) ?? null;
@@ -105,14 +109,18 @@ export async function findAgentByToken(raw: string): Promise<PrinterAgentRow | n
       name: 'master',
       token: raw,
       printerName: null,
+      printers: [],
       status: 'online',
       lastHealthAt: null,
+      lastSeenIp: null,
       createdAt: new Date(),
       revokedAt: null,
+      testRequestedAt: null,
+      testAckAt: null,
     } as PrinterAgentRow;
   }
   const result = await db.execute(
-    sql`SELECT id, name, token, printer_name, status, last_health_at, created_at, revoked_at
+    sql`SELECT id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at
         FROM printer_agents WHERE revoked_at IS NULL AND token = ${raw}`,
   );
   return (result.rows[0] as unknown as PrinterAgentRow) ?? null;
@@ -121,15 +129,52 @@ export async function findAgentByToken(raw: string): Promise<PrinterAgentRow | n
 export async function recordAgentHealth(
   agentId: string,
   printerName: string | null,
+  printerNames: string[] | null,
   ip: string | null,
 ): Promise<void> {
+  const printersJson =
+    printerNames && printerNames.length > 0 ? JSON.stringify(printerNames) : null;
   await db.execute(
     sql`UPDATE printer_agents
         SET last_health_at = NOW(), status = 'online',
             printer_name = COALESCE(${printerName}, printer_name),
+            printers = CASE
+              WHEN ${printersJson} IS NOT NULL THEN ${printersJson}::jsonb
+              ELSE printers END,
             last_seen_ip = COALESCE(${ip}, last_seen_ip)
         WHERE id = ${agentId}::uuid AND revoked_at IS NULL`,
   );
+}
+
+/** Request a test print for an agent. Returns false if not found or already pending. */
+export async function requestAgentTest(id: string): Promise<boolean> {
+  const result = await db.execute(
+    sql`UPDATE printer_agents
+        SET test_requested_at = NOW()
+        WHERE id = ${id}::uuid AND revoked_at IS NULL AND test_requested_at IS NULL`,
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** Whether the agent has an un-acked test print request. */
+export async function pendingAgentTest(id: string): Promise<boolean> {
+  const result = await db.execute(
+    sql`SELECT 1 FROM printer_agents
+        WHERE id = ${id}::uuid AND revoked_at IS NULL
+          AND test_requested_at IS NOT NULL
+          AND (test_ack_at IS NULL OR test_ack_at < test_requested_at)`,
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** Acknowledge a completed test print. */
+export async function ackAgentTest(id: string): Promise<boolean> {
+  const result = await db.execute(
+    sql`UPDATE printer_agents
+        SET test_ack_at = NOW(), test_requested_at = NULL
+        WHERE id = ${id}::uuid`,
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
 /**
