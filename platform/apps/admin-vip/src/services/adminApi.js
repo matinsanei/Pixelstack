@@ -634,10 +634,18 @@ export const printApi = {
   },
 
   /**
-   * Revoke an agent (token stops working)
+   * Revoke an agent — token stops working immediately, record is kept.
    * @param {string} id
    */
   async revokeAgent(id) {
+    return apiCall(`/admin/print/agents/${id}/revoke`, { method: 'POST' });
+  },
+
+  /**
+   * Permanently delete an agent record.
+   * @param {string} id
+   */
+  async deleteAgent(id) {
     return apiCall(`/admin/print/agents/${id}`, { method: 'DELETE' });
   },
 };

@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '../config/drizzle.js';
 import { logger } from '../utils/logger.js';
-import { UnauthorizedError } from '../utils/ApiError.js';
+import { NotFoundError, UnauthorizedError } from '../utils/ApiError.js';
 
 export interface PrinterAgentRow {
   id: string;
@@ -72,14 +72,23 @@ export async function revokeAgent(id: string): Promise<boolean> {
   return (result.rowCount ?? 0) > 0;
 }
 
+export async function deleteAgent(id: string): Promise<boolean> {
+  const result = await db.execute(
+    sql`DELETE FROM printer_agents WHERE id = ${id}::uuid`,
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function regenerateAgentToken(id: string): Promise<string> {
   const token = generateAgentToken();
   const result = await db.execute(
-    sql`UPDATE printer_agents SET token = ${token} WHERE id = ${id}::uuid AND revoked_at IS NULL
+    sql`UPDATE printer_agents
+        SET token = ${token}, revoked_at = NULL, status = 'offline'
+        WHERE id = ${id}::uuid
         RETURNING token`,
   );
   if (result.rows.length === 0) {
-    throw new Error('Agent not found or revoked');
+    throw new NotFoundError('Agent not found.');
   }
   return token;
 }

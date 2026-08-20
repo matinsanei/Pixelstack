@@ -8,6 +8,7 @@ import {
   Check,
   RefreshCw,
   Trash2,
+  Ban,
   X,
   AlertTriangle,
   FileText,
@@ -98,7 +99,11 @@ const PrintAgent = () => {
   };
 
   const handleRevoke = async (id) => {
-    if (!window.confirm('Revoke this agent? Its token will stop working immediately.')) return;
+    const agent = agents.find((a) => a.id === id);
+    const msg = agent?.status === 'revoked'
+      ? 'This agent is already revoked.'
+      : 'Revoke this agent? Its token will stop working immediately. You can rotate a new token later to re-enable it.';
+    if (!window.confirm(msg)) return;
     setBusyId(id);
     setError(null);
     try {
@@ -106,6 +111,24 @@ const PrintAgent = () => {
       load();
     } catch (err) {
       setError(err.message || 'Failed to revoke agent.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    const agent = agents.find((a) => a.id === id);
+    const msg = agent?.status === 'revoked'
+      ? `Permanently delete "${agent.name}"? This removes its record and cannot be undone.`
+      : `Permanently delete "${agent?.name}"? It is still active — deleting removes its token and record entirely.`;
+    if (!window.confirm(msg)) return;
+    setBusyId(id);
+    setError(null);
+    try {
+      await printApi.deleteAgent(id);
+      load();
+    } catch (err) {
+      setError(err.message || 'Failed to delete agent.');
     } finally {
       setBusyId(null);
     }
@@ -247,17 +270,27 @@ const PrintAgent = () => {
                           <div className="flex items-center justify-end gap-2">
                             <button
                               onClick={() => handleRegenerate(agent.id)}
-                              disabled={busyId === agent.id || agent.status === 'revoked'}
+                              disabled={busyId === agent.id}
                               className="p-1.5 rounded-lg text-neutral-400 hover:text-indigo-300 hover:bg-white/5 disabled:opacity-30 transition-colors"
-                              title="Rotate token"
+                              title={agent.status === 'revoked' ? 'Re-enable with a new token' : 'Rotate token'}
                             >
                               <RefreshCw className={`w-4 h-4 ${busyId === agent.id ? 'animate-spin' : ''}`} />
                             </button>
+                            {agent.status !== 'revoked' && (
+                              <button
+                                onClick={() => handleRevoke(agent.id)}
+                                disabled={busyId === agent.id}
+                                className="p-1.5 rounded-lg text-neutral-400 hover:text-amber-400 hover:bg-amber-500/10 disabled:opacity-30 transition-colors"
+                                title="Revoke token (keep record)"
+                              >
+                                <Ban className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
-                              onClick={() => handleRevoke(agent.id)}
-                              disabled={busyId === agent.id || agent.status === 'revoked'}
+                              onClick={() => handleDelete(agent.id)}
+                              disabled={busyId === agent.id}
                               className="p-1.5 rounded-lg text-neutral-400 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-30 transition-colors"
-                              title="Revoke agent"
+                              title="Delete permanently"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
