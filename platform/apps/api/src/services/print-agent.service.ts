@@ -138,9 +138,7 @@ export async function recordAgentHealth(
     sql`UPDATE printer_agents
         SET last_health_at = NOW(), status = 'online',
             printer_name = COALESCE(${printerName}, printer_name),
-            printers = CASE
-              WHEN ${printersJson} IS NOT NULL THEN ${printersJson}::jsonb
-              ELSE printers END,
+            printers = COALESCE(${printersJson}::jsonb, printers),
             last_seen_ip = COALESCE(${ip}, last_seen_ip)
         WHERE id = ${agentId}::uuid AND revoked_at IS NULL`,
   );
