@@ -21,6 +21,31 @@ export interface PrinterAgentRow {
 
 const ONLINE_WINDOW_MS = 90_000; // 1.5 min → agent pings every 60s
 
+/**
+ * Map a raw pg row (snake_case column names) into the camelCase PrinterAgentRow
+ * shape used by computeAgentStatus / the admin API. db.execute() returns rows
+ * verbatim from the driver, so columns arrive as printer_name, last_health_at,
+ * etc. — without this the status would always resolve to 'offline' and the
+ * camelCase fields would be dropped from the JSON response.
+ */
+export function mapAgentRow(row: any): PrinterAgentRow {
+  if (!row) return row;
+  return {
+    id: String(row.id),
+    name: row.name,
+    token: row.token,
+    printerName: row.printer_name ?? null,
+    printers: Array.isArray(row.printers) ? row.printers : [],
+    status: row.status ?? 'offline',
+    lastHealthAt: row.last_health_at ?? null,
+    lastSeenIp: row.last_seen_ip ?? null,
+    createdAt: row.created_at,
+    revokedAt: row.revoked_at ?? null,
+    testRequestedAt: row.test_requested_at ?? null,
+    testAckAt: row.test_ack_at ?? null,
+  };
+}
+
 export function generateAgentToken(): string {
   return `pa_${randomBytes(32).toString('hex')}`;
 }
@@ -48,7 +73,7 @@ export async function createAgent(name: string): Promise<PrinterAgentRow> {
         VALUES (${name}, ${token})
         RETURNING id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at`,
   );
-  return result.rows[0] as unknown as PrinterAgentRow;
+  return mapAgentRow(result.rows[0]);
 }
 
 export async function listAgents(includeRevoked = false): Promise<PrinterAgentRow[]> {
@@ -58,7 +83,7 @@ export async function listAgents(includeRevoked = false): Promise<PrinterAgentRo
         FROM printer_agents ${where}
         ORDER BY created_at ASC`,
   );
-  return result.rows as unknown as PrinterAgentRow[];
+  return result.rows.map(mapAgentRow);
 }
 
 export async function getAgentById(id: string): Promise<PrinterAgentRow | null> {
@@ -66,7 +91,7 @@ export async function getAgentById(id: string): Promise<PrinterAgentRow | null> 
     sql`SELECT id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at
         FROM printer_agents WHERE id = ${id}::uuid`,
   );
-  return (result.rows[0] as unknown as PrinterAgentRow) ?? null;
+  return result.rows[0] ? mapAgentRow(result.rows[0]) : null;
 }
 
 export async function revokeAgent(id: string): Promise<boolean> {
@@ -123,7 +148,7 @@ export async function findAgentByToken(raw: string): Promise<PrinterAgentRow | n
     sql`SELECT id, name, token, printer_name, printers, status, last_health_at, last_seen_ip, created_at, revoked_at, test_requested_at, test_ack_at
         FROM printer_agents WHERE revoked_at IS NULL AND token = ${raw}`,
   );
-  return (result.rows[0] as unknown as PrinterAgentRow) ?? null;
+  return result.rows[0] ? mapAgentRow(result.rows[0]) : null;
 }
 
 export async function recordAgentHealth(
