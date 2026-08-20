@@ -12,6 +12,8 @@ import {
   X,
   AlertTriangle,
   FileText,
+  BookOpen,
+  Download,
 } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -29,6 +31,150 @@ const statusLabel = {
   revoked: 'Revoked',
 };
 
+const GuideCode = ({ code, copiedKey, currentKey, onCopy }) => (
+  <div className="flex items-center justify-between gap-3 bg-black/50 border border-white/10 rounded-xl px-4 py-3 mt-3">
+    <code className="text-xs text-indigo-300 break-all select-all">{code}</code>
+    <button
+      onClick={() => onCopy(code, currentKey)}
+      className="text-indigo-400 hover:text-indigo-300 p-1 flex-shrink-0"
+      title="Copy command"
+    >
+      {copiedKey === currentKey ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+    </button>
+  </div>
+);
+
+const SetupGuideModal = ({ isOpen, onClose }) => {
+  const [copiedKey, setCopiedKey] = useState(null);
+
+  const copy = (text, key) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  if (!isOpen) return null;
+
+  const steps = [
+    {
+      title: 'Install Node.js',
+      body: 'On the warehouse Windows PC, download the LTS version from nodejs.org and install it with the default settings. To verify, open PowerShell and check the version:',
+      code: 'node -v',
+      codeKey: 'node-v',
+      note: 'You should see v20.x.x or newer. If Windows says the command is not found, restart PowerShell.',
+    },
+    {
+      title: 'Copy the agent folder to the PC',
+      body: 'Copy the whole print-agent folder to the warehouse computer (for example C:\\print-agent). A USB drive or a shared network folder both work.',
+      code: 'C:\\print-agent',
+      codeKey: 'folder',
+      note: 'The folder contains setup.bat and run.bat — you will use them in the next steps.',
+    },
+    {
+      title: 'Install dependencies (one time)',
+      body: 'Open PowerShell inside that folder and run npm install. This needs internet the first time only.',
+      code: 'cd C:\\print-agent && npm install',
+      codeKey: 'install',
+      note: 'If you use the easy method, setup.bat does this step automatically for you.',
+    },
+    {
+      title: 'Run the setup wizard',
+      body: 'Double-click setup.bat (or run npm run setup). Paste the Endpoint and Token from this panel, then pick your printer from the scanned list — or press Enter to keep the Windows default printer.',
+      code: 'npm run setup',
+      codeKey: 'setup',
+      note: 'The wizard verifies the token and prints the list of available printers on that PC.',
+    },
+    {
+      title: 'Start printing',
+      body: 'Double-click run.bat (or run npm run run). Keep this window open — the agent checks for new paid orders every ~10 seconds and prints their invoices silently.',
+      code: 'npm run run',
+      codeKey: 'run',
+      note: 'To start automatically after a reboot: put a shortcut to run.bat in the Windows Startup folder (Win+R → shell:startup).',
+    },
+    {
+      title: 'Check that it works',
+      body: 'Back in this panel the agent status should turn Online within a minute, and the Printed (24h) counter will start going up as invoices print.',
+      code: null,
+      codeKey: null,
+      note: 'The physical printer must already be installed in Windows (Settings → Devices → Printers) and turned on.',
+    },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
+      <div
+        className="bg-[#141414] border border-white/10 rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl shadow-black/60"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between p-6 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+              <BookOpen className="w-5 h-5 text-indigo-400" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-white">How to install a new printer</h2>
+              <p className="text-neutral-500 text-sm mt-0.5">
+                Do this on the warehouse computer, not in the browser
+              </p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-neutral-500 hover:text-white p-1">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+            <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0" />
+            <p className="text-xs text-amber-200/90">
+              The warehouse computer must be a Windows PC with the physical printer already
+              installed and connected. This guide takes about 5 minutes.
+            </p>
+          </div>
+
+          {steps.map((step, i) => (
+            <div key={step.title} className="flex gap-4">
+              <div className="flex flex-col items-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-sm font-semibold text-indigo-300">
+                  {i + 1}
+                </div>
+                {i < steps.length - 1 && <div className="w-px flex-1 bg-white/10 mt-2" />}
+              </div>
+              <div className="pb-2 min-w-0 flex-1">
+                <h3 className="text-sm font-medium text-white mb-1">{step.title}</h3>
+                <p className="text-xs text-neutral-400 leading-relaxed">{step.body}</p>
+                {step.code && (
+                  <GuideCode code={step.code} copiedKey={copiedKey} currentKey={step.codeKey} onCopy={copy} />
+                )}
+                {step.note && (
+                  <p className="text-xs text-neutral-600 mt-2">
+                    <span className="text-neutral-500">Note:</span> {step.note}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 p-6 border-t border-white/10 shrink-0">
+          <div className="flex items-center gap-2 text-xs text-neutral-500">
+            <Download className="w-4 h-4" />
+            Copy the <code className="text-neutral-300 bg-black/40 px-1.5 py-0.5 rounded">print-agent</code> folder with
+            <code className="text-neutral-300 bg-black/40 px-1.5 py-0.5 rounded">setup.bat</code> +
+            <code className="text-neutral-300 bg-black/40 px-1.5 py-0.5 rounded">run.bat</code>
+          </div>
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-500 hover:bg-indigo-400 text-white transition-colors"
+          >
+            Got it
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const PrintAgent = () => {
   const [agents, setAgents] = useState([]);
   const [stats, setStats] = useState(null);
@@ -40,6 +186,9 @@ const PrintAgent = () => {
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createdToken, setCreatedToken] = useState(null);
+
+  // setup guide modal
+  const [showGuide, setShowGuide] = useState(false);
 
   // actions
   const [busyId, setBusyId] = useState(null);
@@ -165,13 +314,22 @@ const PrintAgent = () => {
                 Local print agents — paid orders are printed silently on the warehouse printer
               </p>
             </div>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/20 transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              Add Printer Agent
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => setShowGuide(true)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white/5 hover:bg-white/10 text-neutral-300 border border-white/10 transition-colors"
+              >
+                <BookOpen className="w-4 h-4" />
+                Setup Guide
+              </button>
+              <button
+                onClick={() => setShowCreate(true)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/20 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add Printer Agent
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -305,6 +463,9 @@ const PrintAgent = () => {
           </div>
         </div>
       </main>
+
+      {/* Setup guide modal */}
+      <SetupGuideModal isOpen={showGuide} onClose={() => setShowGuide(false)} />
 
       {/* Create agent modal */}
       {showCreate && (

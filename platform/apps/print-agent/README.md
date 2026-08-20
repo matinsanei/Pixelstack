@@ -29,17 +29,24 @@ Browser → … → Custom API → paid order (print_status = pending)
 
 1. **Admin panel** → **Printers** → **Add Printer Agent** → name it → copy the
    **token** and the **endpoint** (`https://api.pixelstack.cloud/api/admin/print-queue`).
-2. **Warehouse PC** (Windows, printer already installed):
-   ```bash
-   npx print-agent setup
-   ```
+2. **Warehouse PC** (Windows, printer already installed) — copy this whole
+   `print-agent` folder to the PC (e.g. `C:\print-agent`, USB drive or a shared
+   network folder). Then either:
+   - **Easy (non-technical):** double-click **`setup.bat`** — it installs
+     dependencies and starts the setup wizard automatically.
+   - Or from a terminal inside the folder:
+     ```bash
+     npx print-agent setup
+     ```
    Paste endpoint + token → the CLI verifies them → scans available printers →
    you pick one (or keep the system default).
 3. Start the headless agent:
-   ```bash
-   npx print-agent run
-   ```
+   - **Easy:** double-click **`run.bat`** (keep the window open).
+   - Or `npx print-agent run`.
    It polls every 10s, prints invoices silently, and reports health every 60s.
+
+> To auto-start on boot, put a shortcut to `run.bat` in the Windows **Startup**
+> folder (`Win+R` → `shell:startup`), or schedule it in Task Scheduler.
 
 ## CLI commands
 
