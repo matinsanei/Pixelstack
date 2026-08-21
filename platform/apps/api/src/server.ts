@@ -22,6 +22,7 @@ import {
 } from "./services/secret-store.service.js";
 import { runSelfHeal } from "./db/self-heal.service.js";
 import { initOrchestrator } from "./services/init-orchestrator.service.js";
+import { startShippingBootstrapper } from "./services/shipping-bootstrapper.service.js";
 // Suppress console.log/info/warn/debug when LOG_LEVEL=error
 const _LOG_LEVEL = process.env.LOG_LEVEL || "info";
 if (_LOG_LEVEL === "error") {
@@ -220,6 +221,14 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
             timeoutMs: 60000,
             retries: 2,
             isCritical: false,
+          });
+
+          initOrchestrator.registerTask({
+            name: "shippingBootstrapper",
+            execute: startShippingBootstrapper,
+            timeoutMs: 30000,
+            retries: 2,
+            isCritical: true,
           });
 
           // Run background task sequence

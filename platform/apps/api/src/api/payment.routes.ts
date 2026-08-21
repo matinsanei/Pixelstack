@@ -286,9 +286,9 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     const deliverySlug = (deliveryMethodSlug || cartMeta.deliveryMethod?.id || 'LOCAL_COURIER').toUpperCase();
     if (availableMethods.length > 0) {
       const SLUG_KEYWORDS: Record<string, string[]> = {
-        LOCAL_COURIER:    ['local', 'courier', 'express'],
+        LOCAL_COURIER: ['local', 'courier', 'express'],
         NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal'],
-        IN_PERSON:        ['in-person', 'pickup', 'store', 'walk'],
+        IN_PERSON: ['in-person', 'pickup', 'store', 'walk'],
       };
       const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
       const selectedMethod =
@@ -361,7 +361,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         ${saleorShipping.toString()},
         ${saleorTotal.toString()},
         ${checkoutId},
-        ${JSON.stringify({ ...(shippingAddress || {}), email: cartMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER' })},
+        ${JSON.stringify({ ...(shippingAddress || {}), email: cartMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER', customMetadata: req.body.customMetadata || {} })},
         NULL
       )
       RETURNING id, order_number
@@ -516,94 +516,94 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
         if ((claimed.rows as any[]).length === 0) {
           logger.warn(`[PaymentCallback] Order ${order.id} already claimed by another process — skipping`);
         } else {
-        const itemsResult = await db.execute(sql`
+          const itemsResult = await db.execute(sql`
           SELECT variant_id, quantity FROM order_items WHERE order_id = ${order.id}::uuid
         `);
 
-        const lines = (itemsResult.rows as any[])
-          .filter(r => r.variant_id)
-          .map(r => ({ variantId: r.variant_id, quantity: r.quantity }));
+          const lines = (itemsResult.rows as any[])
+            .filter(r => r.variant_id)
+            .map(r => ({ variantId: r.variant_id, quantity: r.quantity }));
 
-        if (lines.length > 0) {
-          try {
-            const cartService = await import('../services/cart.service.js');
-            const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../services/saleor-user.service.js');
-            const userId = order.user_id ? String(order.user_id) : undefined;
-            const { RequestContextStore } = await import('../core/request-context.js');
-            const { channelSlug: callbackChannel } = RequestContextStore.get();
-            // Saleor-First: reuse the pre-payment checkout when it exists;
-            // otherwise fall back to creating one (legacy/guest orders without one).
-            const saleorResult = order.saleor_checkout_id
-              ? { checkoutId: String(order.saleor_checkout_id) }
-              : await cartService.createCheckoutWithLines(lines, callbackChannel, userId);
-            let orderCreated = false;
+          if (lines.length > 0) {
+            try {
+              const cartService = await import('../services/cart.service.js');
+              const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../services/saleor-user.service.js');
+              const userId = order.user_id ? String(order.user_id) : undefined;
+              const { RequestContextStore } = await import('../core/request-context.js');
+              const { channelSlug: callbackChannel } = RequestContextStore.get();
+              // Saleor-First: reuse the pre-payment checkout when it exists;
+              // otherwise fall back to creating one (legacy/guest orders without one).
+              const saleorResult = order.saleor_checkout_id
+                ? { checkoutId: String(order.saleor_checkout_id) }
+                : await cartService.createCheckoutWithLines(lines, callbackChannel, userId);
+              let orderCreated = false;
 
-            const orderMeta = await db.execute(sql`
+              const orderMeta = await db.execute(sql`
               SELECT notes FROM orders WHERE id = ${order.id}::uuid
             `);
-            const orderData = (() => {
-              try { return JSON.parse((orderMeta.rows[0] as any)?.notes || '{}'); } catch { return {}; }
-            })();
-            const shippingAddress = {
-              firstName: orderData.firstName || 'Customer',
-              lastName: orderData.lastName || '',
-              streetAddress1: orderData.streetAddress1 || '',
-              city: orderData.city || '',
-              postalCode: orderData.postalCode || '',
-              phone: orderData.phone || '',
-            };
-
-            let saleorEmail = `guest@${DOMAIN}`;
-            if (userId) {
-              const saleorUser = await ensureSaleorCustomer(userId);
-              if (saleorUser) {
-                saleorEmail = saleorUser.email;
-                await attachCustomerToCheckout(saleorResult.checkoutId, saleorEmail);
-              }
-            } else {
-              if (orderData.email) {
-                saleorEmail = orderData.email;
-              }
-            }
-
-            await cartService.updateCartEmail(saleorResult.checkoutId, saleorEmail);
-
-            if (shippingAddress.firstName) {
-              const rawPostal = (shippingAddress.postalCode || '').replace(/\D/g, '');
-              const saleorAddress = {
-                firstName: shippingAddress.firstName,
-                lastName: shippingAddress.lastName || '',
-                streetAddress1: shippingAddress.streetAddress1 || '',
-                streetAddress2: '',
-                city: shippingAddress.city || 'Tehran',
-                postalCode: rawPostal.length >= 10 ? rawPostal.slice(0, 10) : rawPostal.padEnd(10, '0'),
-                country: 'IR',
-                countryArea: '',
-                phone: shippingAddress.phone || '',
+              const orderData = (() => {
+                try { return JSON.parse((orderMeta.rows[0] as any)?.notes || '{}'); } catch { return {}; }
+              })();
+              const shippingAddress = {
+                firstName: orderData.firstName || 'Customer',
+                lastName: orderData.lastName || '',
+                streetAddress1: orderData.streetAddress1 || '',
+                city: orderData.city || '',
+                postalCode: orderData.postalCode || '',
+                phone: orderData.phone || '',
               };
-              try {
-                await cartService.updateCartAddresses(saleorResult.checkoutId, saleorAddress);
-                logger.info(`[PaymentCallback] Saleor addresses set for checkout ${saleorResult.checkoutId}`);
-              } catch (addrErr: any) {
-                logger.error(`[PaymentCallback] Failed to set addresses: ${addrErr.message}`);
-              }
-            }
 
-            // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
-
-            try {
-              const { TRANSACTION_CREATE_MUTATION, CHECKOUT_COMPLETE_MUTATION } = await import('../services/cart-service/queries.js');
-
-              const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
-              if (!PAYMENT_APP_TOKEN) {
-                logger.warn('[PaymentCallback] SALEOR_PAYMENT_APP_TOKEN not set, skipping Saleor order creation');
+              let saleorEmail = `guest@${DOMAIN}`;
+              if (userId) {
+                const saleorUser = await ensureSaleorCustomer(userId);
+                if (saleorUser) {
+                  saleorEmail = saleorUser.email;
+                  await attachCustomerToCheckout(saleorResult.checkoutId, saleorEmail);
+                }
               } else {
-                const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
-                const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-                const paymentExecuteGraphQL = (query: string, variables: any) =>
-                  saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
+                if (orderData.email) {
+                  saleorEmail = orderData.email;
+                }
+              }
 
-                const checkoutQuery = await paymentExecuteGraphQL(`
+              await cartService.updateCartEmail(saleorResult.checkoutId, saleorEmail);
+
+              if (shippingAddress.firstName) {
+                const rawPostal = (shippingAddress.postalCode || '').replace(/\D/g, '');
+                const saleorAddress = {
+                  firstName: shippingAddress.firstName,
+                  lastName: shippingAddress.lastName || '',
+                  streetAddress1: shippingAddress.streetAddress1 || '',
+                  streetAddress2: '',
+                  city: shippingAddress.city || 'Tehran',
+                  postalCode: rawPostal.length >= 10 ? rawPostal.slice(0, 10) : rawPostal.padEnd(10, '0'),
+                  country: 'IR',
+                  countryArea: '',
+                  phone: shippingAddress.phone || '',
+                };
+                try {
+                  await cartService.updateCartAddresses(saleorResult.checkoutId, saleorAddress);
+                  logger.info(`[PaymentCallback] Saleor addresses set for checkout ${saleorResult.checkoutId}`);
+                } catch (addrErr: any) {
+                  logger.error(`[PaymentCallback] Failed to set addresses: ${addrErr.message}`);
+                }
+              }
+
+              // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
+
+              try {
+                const { TRANSACTION_CREATE_MUTATION, CHECKOUT_COMPLETE_MUTATION } = await import('../services/cart-service/queries.js');
+
+                const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
+                if (!PAYMENT_APP_TOKEN) {
+                  logger.warn('[PaymentCallback] SALEOR_PAYMENT_APP_TOKEN not set, skipping Saleor order creation');
+                } else {
+                  const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
+                  const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+                  const paymentExecuteGraphQL = (query: string, variables: any) =>
+                    saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
+
+                  const checkoutQuery = await paymentExecuteGraphQL(`
                   query GetCheckoutInfo($id: ID!) {
                     checkout(id: $id) {
                       totalPrice { gross { amount currency } }
@@ -612,162 +612,191 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   }
                 `, { id: saleorResult.checkoutId });
 
-                // Report the amount actually charged at the gateway (integer
-                // Rials) so Saleor's transaction record matches payment.
-                const rawTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
-                const saleorTotal = Math.round(rawTotal);
-                const saleorCurrency =
-                  checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
-                logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
+                  // Report the amount actually charged at the gateway (integer
+                  // Rials) so Saleor's transaction record matches payment.
+                  const rawTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
+                  const saleorTotal = Math.round(rawTotal);
+                  const saleorCurrency =
+                    checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
+                  logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
 
-                // ── Delivery method synchronization ──────────────────────────────────────
-                // Saleor's checkout state machine requires a valid delivery method before
-                // checkoutComplete for any product with is_shipping_required=True.
-                // We fetch available methods, fuzzy-match against the stored
-                // deliveryMethodSlug, and call checkoutDeliveryMethodUpdate first.
-                const availableShippingMethods: Array<{ id: string; name: string }> =
-                  checkoutQuery.data?.checkout?.availableShippingMethods || [];
+                  // ── Delivery method synchronization ──────────────────────────────────────
+                  // Saleor's checkout state machine requires a valid delivery method before
+                  // checkoutComplete for any product with is_shipping_required=True.
+                  // We fetch available methods, fuzzy-match against the stored
+                  // deliveryMethodSlug, and call checkoutDeliveryMethodUpdate first.
+                  const availableShippingMethods: Array<{ id: string; name: string }> =
+                    checkoutQuery.data?.checkout?.availableShippingMethods || [];
 
-                if (availableShippingMethods.length > 0) {
-                  const deliverySlug = (orderData.deliveryMethodSlug || 'LOCAL_COURIER').toUpperCase();
-                  const SLUG_KEYWORDS: Record<string, string[]> = {
-                    LOCAL_COURIER:    ['local', 'courier', 'express'],
-                    NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal'],
-                    IN_PERSON:        ['in-person', 'pickup', 'store', 'walk'],
-                  };
-                  const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
-                  const selectedMethod =
-                    availableShippingMethods.find(m =>
-                      keywords.some(kw => m.name.toLowerCase().includes(kw))
-                    ) ?? availableShippingMethods[0]!;
+                  if (availableShippingMethods.length > 0) {
+                    const deliverySlug = (orderData.deliveryMethodSlug || 'LOCAL_COURIER').toUpperCase();
+                    const SLUG_KEYWORDS: Record<string, string[]> = {
+                      LOCAL_COURIER: ['local', 'courier', 'express'],
+                      NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal'],
+                      IN_PERSON: ['in-person', 'pickup', 'store', 'walk'],
+                    };
+                    const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
+                    const selectedMethod =
+                      availableShippingMethods.find(m =>
+                        keywords.some(kw => m.name.toLowerCase().includes(kw))
+                      ) ?? availableShippingMethods[0]!;
 
-                  try {
-                    const { CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION } =
-                      await import('../services/cart-service/queries.js');
-                    const dmResult = await paymentExecuteGraphQL(
-                      CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
-                      { checkoutId: saleorResult.checkoutId, deliveryMethodId: selectedMethod.id },
-                    );
-                    const dmErrors = dmResult.data?.checkoutDeliveryMethodUpdate?.errors;
-                    if (dmErrors?.length) {
-                      logger.warn(`[PaymentCallback] checkoutDeliveryMethodUpdate errors: ${JSON.stringify(dmErrors)}`);
-                    } else {
-                      logger.info(`[PaymentCallback] Delivery method set: "${selectedMethod.name}" (${selectedMethod.id})`);
+                    try {
+                      const { CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION } =
+                        await import('../services/cart-service/queries.js');
+                      const dmResult = await paymentExecuteGraphQL(
+                        CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
+                        { checkoutId: saleorResult.checkoutId, deliveryMethodId: selectedMethod.id },
+                      );
+                      const dmErrors = dmResult.data?.checkoutDeliveryMethodUpdate?.errors;
+                      if (dmErrors?.length) {
+                        logger.warn(`[PaymentCallback] checkoutDeliveryMethodUpdate errors: ${JSON.stringify(dmErrors)}`);
+                      } else {
+                        logger.info(`[PaymentCallback] Delivery method set: "${selectedMethod.name}" (${selectedMethod.id})`);
+                      }
+                    } catch (dmErr: any) {
+                      logger.warn(`[PaymentCallback] Delivery method update non-critical error: ${dmErr.message}`);
                     }
-                  } catch (dmErr: any) {
-                    logger.warn(`[PaymentCallback] Delivery method update non-critical error: ${dmErr.message}`);
+                  } else {
+                    logger.info(`[PaymentCallback] No shipping methods available — checkout may be digital-only`);
                   }
-                } else {
-                  logger.info(`[PaymentCallback] No shipping methods available — checkout may be digital-only`);
-                }
 
-                const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {
-                  id: saleorResult.checkoutId,
-                  transaction: {
-                    name: gatewayDisplayName,
-                    message: `Payment completed via ${gatewayDisplayName}.`,
-                    pspReference: txId,
-                    amountCharged: {
-                      currency: saleorCurrency,
-                      amount: saleorTotal,
+                  const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {
+                    id: saleorResult.checkoutId,
+                    transaction: {
+                      name: gatewayDisplayName,
+                      message: `Payment completed via ${gatewayDisplayName}.`,
+                      pspReference: txId,
+                      amountCharged: {
+                        currency: saleorCurrency,
+                        amount: saleorTotal,
+                      },
                     },
-                  },
-                });
+                  });
 
-                const tx = txResult.data?.transactionCreate?.transaction;
-                if (tx?.id) {
-                  logger.info(`[PaymentCallback] Saleor transaction injected: ${tx.id}`);
+                  const tx = txResult.data?.transactionCreate?.transaction;
+                  if (tx?.id) {
+                    logger.info(`[PaymentCallback] Saleor transaction injected: ${tx.id}`);
 
-                  // Retry checkoutComplete up to 3 times
-                  let completeResult: any = null;
-                  for (let attempt = 0; attempt < 3; attempt++) {
-                    completeResult = await paymentExecuteGraphQL(CHECKOUT_COMPLETE_MUTATION, {
-                      checkoutId: saleorResult.checkoutId,
-                    });
-                    const saleorOrder = completeResult.data?.checkoutComplete?.order;
-                    if (saleorOrder) {
-                      orderCreated = true;
-                      // Store the REAL Saleor Order ID (not checkout ID) and clear the
-                      // pre-payment checkout id so the order is the final reference.
-                      await db.execute(sql`
+                    // Retry checkoutComplete up to 3 times
+                    let completeResult: any = null;
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                      completeResult = await paymentExecuteGraphQL(CHECKOUT_COMPLETE_MUTATION, {
+                        checkoutId: saleorResult.checkoutId,
+                      });
+                      const saleorOrder = completeResult.data?.checkoutComplete?.order;
+                      if (saleorOrder) {
+                        orderCreated = true;
+                        // Store the REAL Saleor Order ID (not checkout ID) and clear the
+                        // pre-payment checkout id so the order is the final reference.
+                        await db.execute(sql`
                         UPDATE orders SET saleor_order_id = ${saleorOrder.id}, saleor_checkout_id = NULL
                         WHERE id = ${order.id}::uuid
                       `);
-                      logger.info(`[PaymentCallback] Saleor order #${saleorOrder.number} created for order ${order.id} (attempt ${attempt + 1})`);
-                      // Remove the just-paid lines from the local cart so they can't be
-                      // re-ordered (multi-tab safety). Items added in another tab during
-                      // payment are kept. Authenticated users only — guest carts are
-                      // cookie-scoped and ephemeral.
-                      if (order.user_id) {
-                        try {
-                          const paidResult = await db.execute(sql`
+                        logger.info(`[PaymentCallback] Saleor order #${saleorOrder.number} created for order ${order.id} (attempt ${attempt + 1})`);
+
+                        // Inject custom delivery metadata (tracking code, logistics, etc) to Saleor source of truth
+                        if (orderData.customMetadata && Object.keys(orderData.customMetadata).length > 0) {
+                          try {
+                            const pubMeta = [];
+                            const privMeta = [];
+                            for (const [k, v] of Object.entries(orderData.customMetadata)) {
+                              if (k.startsWith('secret_')) privMeta.push({ key: k, value: String(v) });
+                              else pubMeta.push({ key: k, value: String(v) });
+                            }
+
+                            if (pubMeta.length > 0) {
+                              await paymentExecuteGraphQL(
+                                `mutation UpdateMeta($id: ID!, $input: [MetadataInput!]!) { updateMetadata(id: $id, input: $input) { metadataErrors { message } } }`,
+                                { id: saleorOrder.id, input: pubMeta }
+                              );
+                            }
+                            if (privMeta.length > 0) {
+                              await paymentExecuteGraphQL(
+                                `mutation UpdatePrivMeta($id: ID!, $input: [MetadataInput!]!) { updatePrivateMetadata(id: $id, input: $input) { metadataErrors { message } } }`,
+                                { id: saleorOrder.id, input: privMeta }
+                              );
+                            }
+                            logger.info(`[PaymentCallback] Custom metadata injected to Saleor Order ${saleorOrder.id}`);
+                          } catch (metaErr: any) {
+                            logger.warn(`[PaymentCallback] Failed to set order metadata: ${metaErr.message}`);
+                          }
+                        }
+
+                        // Remove the just-paid lines from the local cart so they can't be
+                        // re-ordered (multi-tab safety). Items added in another tab during
+                        // payment are kept. Authenticated users only — guest carts are
+                        // cookie-scoped and ephemeral.
+                        if (order.user_id) {
+                          try {
+                            const paidResult = await db.execute(sql`
                             SELECT variant_id FROM order_items WHERE order_id = ${order.id}::uuid
                           `);
-                          const paidVariantIds = (paidResult.rows as any[])
-                            .map((r) => String(r.variant_id))
-                            .filter(Boolean);
-                          if (paidVariantIds.length > 0) {
-                            const cartLocalService = await import('../services/cartLocal.service.js');
-                            await cartLocalService.removeCartVariantIds(
-                              { type: 'user', id: String(order.user_id) },
-                              paidVariantIds,
-                            );
+                            const paidVariantIds = (paidResult.rows as any[])
+                              .map((r) => String(r.variant_id))
+                              .filter(Boolean);
+                            if (paidVariantIds.length > 0) {
+                              const cartLocalService = await import('../services/cartLocal.service.js');
+                              await cartLocalService.removeCartVariantIds(
+                                { type: 'user', id: String(order.user_id) },
+                                paidVariantIds,
+                              );
+                            }
+                          } catch (cartErr: any) {
+                            logger.warn(`[PaymentCallback] Failed to clear paid items from cart: ${cartErr.message}`);
                           }
-                        } catch (cartErr: any) {
-                          logger.warn(`[PaymentCallback] Failed to clear paid items from cart: ${cartErr.message}`);
                         }
+                        break;
                       }
-                      break;
+                      const errs = completeResult.data?.checkoutComplete?.errors;
+                      logger.warn(`[PaymentCallback] checkoutComplete attempt ${attempt + 1} failed: ${JSON.stringify(errs)}`);
+                      if (attempt < 2) await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
                     }
-                    const errs = completeResult.data?.checkoutComplete?.errors;
-                    logger.warn(`[PaymentCallback] checkoutComplete attempt ${attempt + 1} failed: ${JSON.stringify(errs)}`);
-                    if (attempt < 2) await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+                  } else {
+                    const txErrs = txResult.data?.transactionCreate?.errors;
+                    logger.warn(`[PaymentCallback] transactionCreate failed: ${JSON.stringify(txErrs)}`);
                   }
-                } else {
-                  const txErrs = txResult.data?.transactionCreate?.errors;
-                  logger.warn(`[PaymentCallback] transactionCreate failed: ${JSON.stringify(txErrs)}`);
                 }
+              } catch (txErr: any) {
+                logger.error(`[PaymentCallback] Saleor transaction flow failed (non-critical): ${txErr.message}`);
               }
-            } catch (txErr: any) {
-              logger.error(`[PaymentCallback] Saleor transaction flow failed (non-critical): ${txErr.message}`);
-            }
 
-            // ═══ Fallback: payment taken but Saleor order finalization failed ═══
-            // Never rollback — keep history. Mark PAID_BUT_SALEOR_FAILED and, for
-            // authenticated users, auto-credit the wallet so the money is not lost.
-            if (!orderCreated) {
-              logger.error(`[PaymentCallback] PAYMENT TAKEN BUT SALEOR ORDER FAILED — order ${order.id}, tx ${txId}`);
-              await db.execute(sql`
+              // ═══ Fallback: payment taken but Saleor order finalization failed ═══
+              // Never rollback — keep history. Mark PAID_BUT_SALEOR_FAILED and, for
+              // authenticated users, auto-credit the wallet so the money is not lost.
+              if (!orderCreated) {
+                logger.error(`[PaymentCallback] PAYMENT TAKEN BUT SALEOR ORDER FAILED — order ${order.id}, tx ${txId}`);
+                await db.execute(sql`
                 UPDATE payment_transactions SET status = 'paid_but_saleor_failed'
                 WHERE id = ${txId}::uuid
               `);
-              await db.execute(sql`
+                await db.execute(sql`
                 UPDATE orders SET payment_status = 'paid_but_saleor_failed'
                 WHERE id = ${order.id}::uuid
               `);
-              if (userId) {
-                try {
-                  const { WalletService } = await import('../modules/wallet/wallet.service.js');
-                  await new WalletService().credit(String(userId), {
-                    amount: Number(order.total_amount),
-                    category: 'refund',
-                    description: 'Payment succeeded but order finalization failed',
-                    referenceId: order.id,
-                  });
-                  logger.info(`[PaymentCallback] Credited ${order.total_amount} to wallet for user ${userId}`);
-                } catch (wErr: any) {
-                  logger.error(`[PaymentCallback] Wallet credit failed: ${wErr.message}`);
+                if (userId) {
+                  try {
+                    const { WalletService } = await import('../modules/wallet/wallet.service.js');
+                    await new WalletService().credit(String(userId), {
+                      amount: Number(order.total_amount),
+                      category: 'refund',
+                      description: 'Payment succeeded but order finalization failed',
+                      referenceId: order.id,
+                    });
+                    logger.info(`[PaymentCallback] Credited ${order.total_amount} to wallet for user ${userId}`);
+                  } catch (wErr: any) {
+                    logger.error(`[PaymentCallback] Wallet credit failed: ${wErr.message}`);
+                  }
                 }
+                res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=paid_but_saleor_failed&txId=${txId}`);
+                return;
               }
-              res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=paid_but_saleor_failed&txId=${txId}`);
-              return;
-            }
 
-            logger.info(`[PaymentCallback] Saleor checkout ${saleorResult.checkoutId} linked to order ${order.id}`);
-          } catch (saleorErr: any) {
-            logger.error(`[PaymentCallback] Failed to create Saleor checkout: ${saleorErr.message}`);
+              logger.info(`[PaymentCallback] Saleor checkout ${saleorResult.checkoutId} linked to order ${order.id}`);
+            } catch (saleorErr: any) {
+              logger.error(`[PaymentCallback] Failed to create Saleor checkout: ${saleorErr.message}`);
+            }
           }
-        }
         } // end claimed else
       }
 

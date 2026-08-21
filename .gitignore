@@ -356,7 +356,7 @@ rust-gateway/**/*.rs.bk
 # =======================
 # Empty artifact files created by terminal operations
 ERROR
-[builder
+[builder]
 next
 web@0.1.0
 
