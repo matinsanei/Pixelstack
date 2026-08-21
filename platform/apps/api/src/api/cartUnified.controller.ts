@@ -226,6 +226,11 @@ export async function checkout(
     if (!userId)
       throw new ApiError(401, "Authentication required for checkout");
 
+    const userRes = await db.execute(sql`SELECT is_verified FROM users WHERE id = ${userId}::uuid LIMIT 1`);
+    if (userRes.rows.length === 0 || !userRes.rows[0]!.is_verified) {
+      throw new ApiError(403, "Phone number verification (OTP) is required before checkout");
+    }
+
     // Snapshot cart items inside transaction, but keep enrichment outside the lock.
     const { cartItems, channel, cartId } = await db.transaction(async (tx) => {
       const lockResult = await tx.execute(

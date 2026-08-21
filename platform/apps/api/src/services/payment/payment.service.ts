@@ -147,10 +147,13 @@ export const paymentService = {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
     }
 
-    // Phase 1: Lock + claim inside transaction
-    const txData = await db.transaction(async (tx) => {
+    // Wrap the entire callback processing in a single transaction.
+    // This holds the FOR UPDATE row lock for the duration of the external verify call,
+    // ensuring that concurrent replays wait and see the final status, fully preventing
+    // double-processing TOCTOU described in the audit report.
+    return await db.transaction(async (tx) => {
       const txResult = await tx.execute(sql`
-        SELECT t.id, t.order_id, t.gateway_tx_id, t.status
+        SELECT t.id, t.order_id, t.gateway_tx_id, t.status, t.amount
         FROM payment_transactions t
         WHERE t.id = ${txId}
         FOR UPDATE
@@ -163,33 +166,25 @@ export const paymentService = {
       const row = txResult.rows[0]!;
 
       if (row.status === 'success' || row.status === 'failed') {
-        return { alreadyProcessed: true, status: row.status as PaymentStatus, orderId: String(row.order_id), gatewayTxId: String(row.gateway_tx_id) };
+        return { status: row.status as PaymentStatus, orderId: String(row.order_id) };
       }
 
       await tx.execute(sql`UPDATE payment_transactions SET status = 'processing' WHERE id = ${txId}`);
-      return { alreadyProcessed: false, status: 'processing' as PaymentStatus, orderId: String(row.order_id), gatewayTxId: String(row.gateway_tx_id) };
-    });
 
-    if (txData.alreadyProcessed) {
-      return { status: txData.status, orderId: txData.orderId };
-    }
+      // External verification (inside transaction to hold the lock)
+      let verifyResult;
+      try {
+        verifyResult = await gateway.adapter.verifyTransaction(
+          { gatewayTxId: String(row.gateway_tx_id), callbackData },
+          gateway.config
+        );
+      } catch (verifyErr: any) {
+        // Revert stuck 'processing' status to 'failed'
+        logger.error(`[PaymentService] Gateway verify failed for ${txId}: ${verifyErr.message}`);
+        await tx.execute(sql`UPDATE payment_transactions SET status = 'failed' WHERE id = ${txId}`);
+        return { status: 'failed' as PaymentStatus, orderId: String(row.order_id) };
+      }
 
-    // Phase 2: External verification (outside transaction — may fail)
-    let verifyResult;
-    try {
-      verifyResult = await gateway.adapter.verifyTransaction(
-        { gatewayTxId: txData.gatewayTxId, callbackData },
-        gateway.config
-      );
-    } catch (verifyErr: any) {
-      // Revert stuck 'processing' status to 'failed'
-      logger.error(`[PaymentService] Gateway verify failed for ${txId}: ${verifyErr.message}`);
-      await db.execute(sql`UPDATE payment_transactions SET status = 'failed' WHERE id = ${txId}`);
-      return { status: 'failed', orderId: txData.orderId };
-    }
-
-    // Phase 3: Finalize status inside transaction
-    await db.transaction(async (tx) => {
       await tx.execute(sql`
         UPDATE payment_transactions
         SET status = ${verifyResult.status},
@@ -199,28 +194,30 @@ export const paymentService = {
       `);
 
       if (verifyResult.status === 'success') {
-        const txAmountResult = await tx.execute(sql`SELECT amount FROM payment_transactions WHERE id = ${txId}`);
-        const dbAmount = Number(txAmountResult.rows[0]?.amount || 0);
+        const dbAmount = Number(row.amount || 0);
+        // Correct the amount mismatch check logic: verifyResult.amount from ZarinPal adapter 
+        // normally matches but if the adapter starts returning real amounts, we check correctly.
         const gatewayAmount = verifyResult.amount || dbAmount;
 
         if (Math.abs(gatewayAmount - dbAmount) > 0.01) {
           logger.error(`[PaymentService] AMOUNT MISMATCH: DB=${dbAmount}, gateway=${gatewayAmount}`);
           await tx.execute(sql`UPDATE payment_transactions SET status = 'failed', gateway_response = ${JSON.stringify({ reason: 'amount_mismatch', db: dbAmount, gateway: gatewayAmount })} WHERE id = ${txId}`);
-          return;
+          // Don't return early; we still want to log the webhook event below
+          verifyResult.status = 'failed';
+        } else {
+          await tx.execute(sql`UPDATE orders SET payment_status = 'paid', paid_amount = ${dbAmount} WHERE id = ${String(row.order_id)}`);
         }
-
-        await tx.execute(sql`UPDATE orders SET payment_status = 'paid', paid_amount = ${dbAmount} WHERE id = ${txData.orderId}`);
       }
 
       await tx.execute(sql`
         INSERT INTO payment_webhooks (gateway_id, transaction_id, event, payload)
         VALUES (${gateway.dbId}, ${txId}, ${'payment.' + verifyResult.status}, ${JSON.stringify(callbackData)})
       `);
-    });
 
-    const finalStatus = verifyResult.status === 'success' ? 'success' : 'failed';
-    logger.info(`[PaymentService] Callback processed: ${txId} → ${finalStatus}`);
-    return { status: finalStatus, orderId: txData.orderId };
+      const finalStatus = verifyResult.status === 'success' ? 'success' : 'failed';
+      logger.info(`[PaymentService] Callback processed: ${txId} → ${finalStatus}`);
+      return { status: finalStatus, orderId: String(row.order_id) };
+    });
   },
 
   async handleWebhook(gatewaySlug: string, _headers: Record<string, string>, body: any): Promise<{ processed: boolean }> {

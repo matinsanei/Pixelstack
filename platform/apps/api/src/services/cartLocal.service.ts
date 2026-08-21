@@ -21,19 +21,19 @@ function ownerClause(owner: CartOwner) {
     : eq(carts.guestId, owner.id);
 }
 
-export async function getOrCreateCart(owner: CartOwner, lock = false) {
-  const query = db.select().from(carts).where(ownerClause(owner)).limit(1);
+export async function getOrCreateCart(owner: CartOwner, lock = false, txClient: any = db) {
+  const query = txClient.select().from(carts).where(ownerClause(owner)).limit(1);
   const [cart] = lock
-    ? ((await db
-        .execute(
-          sql`SELECT * FROM carts WHERE ${sql.identifier(owner.type === "user" ? "user_id" : "guest_id")} = ${owner.id} LIMIT 1 FOR UPDATE`,
-        )
-        .then((r) => r.rows)) as any[])
-    : [await query.then((r) => r[0])];
+    ? ((await txClient
+      .execute(
+        sql`SELECT * FROM carts WHERE ${sql.identifier(owner.type === "user" ? "user_id" : "guest_id")} = ${owner.id} LIMIT 1 FOR UPDATE`,
+      )
+      .then((r: any) => r.rows)) as any[])
+    : [await query.then((r: any) => r[0])];
 
   if (cart) {
     if (lock) {
-      await db
+      await txClient
         .update(carts)
         .set({ lastActivity: new Date() })
         .where(eq(carts.id, cart.id));
@@ -47,7 +47,7 @@ export async function getOrCreateCart(owner: CartOwner, lock = false) {
       : { guestId: owner.id, items: [] as SchemaCartItem[] };
 
   try {
-    const [newCart] = await db.insert(carts).values(values).returning();
+    const [newCart] = await txClient.insert(carts).values(values).returning();
     if (!newCart) throw new Error("Failed to create cart");
     logger.info(`[CartLocal] Created cart for ${owner.type} ${owner.id}`);
     return newCart;
@@ -57,7 +57,7 @@ export async function getOrCreateCart(owner: CartOwner, lock = false) {
       logger.info(
         `[CartLocal] Cart already exists for ${owner.type} ${owner.id} (race condition), retrying read`,
       );
-      const [existing] = await db
+      const [existing] = await txClient
         .select()
         .from(carts)
         .where(ownerClause(owner))
@@ -109,12 +109,12 @@ export async function addItem(
     );
     const row = r.rows[0] as
       | {
-          min_price?: string | number;
-          quantity_limit_per_customer?: string | number | null;
-          is_published?: boolean;
-          published_at?: Date | null;
-          available_for_purchase_at?: Date | null;
-        }
+        min_price?: string | number;
+        quantity_limit_per_customer?: string | number | null;
+        is_published?: boolean;
+        published_at?: Date | null;
+        available_for_purchase_at?: Date | null;
+      }
       | undefined;
     if (!row) {
       throw new ConflictError("Product is not available in this channel");
@@ -148,49 +148,51 @@ export async function addItem(
     );
   }
 
-  // Lock cart only for the read-modify-write
-  const cart = await getOrCreateCart(owner, true);
-  const items: SchemaCartItem[] = Array.isArray(cart.items)
-    ? (cart.items as SchemaCartItem[])
-    : [];
+  // Lock cart only for the read-modify-write inside a transaction
+  return await db.transaction(async (tx) => {
+    const cart = await getOrCreateCart(owner, true, tx);
+    const items: SchemaCartItem[] = Array.isArray(cart.items)
+      ? (cart.items as SchemaCartItem[])
+      : [];
 
-  const idx = items.findIndex(
-    (item) => String(item.variantId) === strVariantId,
-  );
-
-  // Enforce Saleor's per-checkout quantity limit (per variant) — never allow
-  // the persisted cart to exceed it, even across repeated add-to-cart calls.
-  const existingQty = idx >= 0 ? items[idx]!.quantity : 0;
-  if (quantityLimit != null && existingQty + quantity > quantityLimit) {
-    throw new ConflictError(
-      `Maximum quantity per checkout for this product is ${quantityLimit}`,
+    const idx = items.findIndex(
+      (item) => String(item.variantId) === strVariantId,
     );
-  }
 
-  // Use existing price if we couldn't fetch new one
-  const finalPrice = price || items[idx]?.price || 0;
+    // Enforce Saleor's per-checkout quantity limit (per variant) — never allow
+    // the persisted cart to exceed it, even across repeated add-to-cart calls.
+    const existingQty = idx >= 0 ? items[idx]!.quantity : 0;
+    if (quantityLimit != null && existingQty + quantity > quantityLimit) {
+      throw new ConflictError(
+        `Maximum quantity per checkout for this product is ${quantityLimit}`,
+      );
+    }
 
-  if (idx >= 0) {
-    items[idx]!.quantity += quantity;
-    if (finalPrice) items[idx]!.price = finalPrice;
-  } else {
-    items.push({
-      variantId: strVariantId,
-      quantity,
-      price: finalPrice,
-      addedAt: new Date().toISOString(),
-    });
-  }
+    // Use existing price if we couldn't fetch new one
+    const finalPrice = price || items[idx]?.price || 0;
 
-  await db
-    .update(carts)
-    .set({ items, updatedAt: new Date(), lastActivity: new Date() })
-    .where(eq(carts.id, cart.id));
+    if (idx >= 0) {
+      items[idx]!.quantity += quantity;
+      if (finalPrice) items[idx]!.price = finalPrice;
+    } else {
+      items.push({
+        variantId: strVariantId,
+        quantity,
+        price: finalPrice,
+        addedAt: new Date().toISOString(),
+      });
+    }
 
-  logger.info(
-    `[CartLocal] Added ${variantId} x${quantity} for ${owner.type} ${owner.id}`,
-  );
-  return items;
+    await tx
+      .update(carts)
+      .set({ items, updatedAt: new Date(), lastActivity: new Date() })
+      .where(eq(carts.id, cart.id));
+
+    logger.info(
+      `[CartLocal] Added ${variantId} x${quantity} for ${owner.type} ${owner.id}`,
+    );
+    return items;
+  });
 }
 
 export async function updateItemQuantity(
@@ -198,38 +200,40 @@ export async function updateItemQuantity(
   variantId: string,
   quantity: number,
 ): Promise<SchemaCartItem[]> {
-  const cart = await getOrCreateCart(owner, true);
-  const items: SchemaCartItem[] = Array.isArray(cart.items)
-    ? (cart.items as SchemaCartItem[])
-    : [];
+  return await db.transaction(async (tx) => {
+    const cart = await getOrCreateCart(owner, true, tx);
+    const items: SchemaCartItem[] = Array.isArray(cart.items)
+      ? (cart.items as SchemaCartItem[])
+      : [];
 
-  const strVariantId = String(variantId);
-  const idx = items.findIndex(
-    (item) => String(item.variantId) === strVariantId,
-  );
-  if (idx >= 0 && quantity > 0) {
-    // Enforce Saleor's per-checkout quantity limit (per variant). Removals
-    // (quantity <= 0) never hit the limit.
-    const limit = await getVariantQuantityLimit(strVariantId);
-    if (limit != null && quantity > limit) {
-      throw new ConflictError(
-        `Maximum quantity per checkout for this product is ${limit}`,
-      );
+    const strVariantId = String(variantId);
+    const idx = items.findIndex(
+      (item) => String(item.variantId) === strVariantId,
+    );
+    if (idx >= 0 && quantity > 0) {
+      // Enforce Saleor's per-checkout quantity limit (per variant). Removals
+      // (quantity <= 0) never hit the limit.
+      const limit = await getVariantQuantityLimit(strVariantId);
+      if (limit != null && quantity > limit) {
+        throw new ConflictError(
+          `Maximum quantity per checkout for this product is ${limit}`,
+        );
+      }
+      items[idx]!.quantity = quantity;
+    } else if (idx >= 0) {
+      items.splice(idx, 1);
     }
-    items[idx]!.quantity = quantity;
-  } else if (idx >= 0) {
-    items.splice(idx, 1);
-  }
 
-  await db
-    .update(carts)
-    .set({ items, updatedAt: new Date(), lastActivity: new Date() })
-    .where(eq(carts.id, cart.id));
+    await tx
+      .update(carts)
+      .set({ items, updatedAt: new Date(), lastActivity: new Date() })
+      .where(eq(carts.id, cart.id));
 
-  logger.info(
-    `[CartLocal] Updated ${variantId} → qty ${quantity} for ${owner.type} ${owner.id}`,
-  );
-  return items;
+    logger.info(
+      `[CartLocal] Updated ${variantId} → qty ${quantity} for ${owner.type} ${owner.id}`,
+    );
+    return items;
+  });
 }
 
 /**
@@ -267,32 +271,36 @@ export async function removeItem(
   owner: CartOwner,
   variantId: string,
 ): Promise<SchemaCartItem[]> {
-  const cart = await getOrCreateCart(owner, true);
-  const items: SchemaCartItem[] = Array.isArray(cart.items)
-    ? (cart.items as SchemaCartItem[])
-    : [];
-  const strVariantId = String(variantId);
-  const filtered = items.filter(
-    (item) => String(item.variantId) !== strVariantId,
-  );
+  return await db.transaction(async (tx) => {
+    const cart = await getOrCreateCart(owner, true, tx);
+    const items: SchemaCartItem[] = Array.isArray(cart.items)
+      ? (cart.items as SchemaCartItem[])
+      : [];
+    const strVariantId = String(variantId);
+    const filtered = items.filter(
+      (item) => String(item.variantId) !== strVariantId,
+    );
 
-  await db
-    .update(carts)
-    .set({ items: filtered, updatedAt: new Date(), lastActivity: new Date() })
-    .where(eq(carts.id, cart.id));
+    await tx
+      .update(carts)
+      .set({ items: filtered, updatedAt: new Date(), lastActivity: new Date() })
+      .where(eq(carts.id, cart.id));
 
-  logger.info(`[CartLocal] Removed ${variantId} for ${owner.type} ${owner.id}`);
-  return filtered;
+    logger.info(`[CartLocal] Removed ${variantId} for ${owner.type} ${owner.id}`);
+    return filtered;
+  });
 }
 
 export async function clearCart(owner: CartOwner): Promise<void> {
-  const cart = await getOrCreateCart(owner, true);
-  await db
-    .update(carts)
-    .set({ items: [], updatedAt: new Date() })
-    .where(eq(carts.id, cart.id));
+  await db.transaction(async (tx) => {
+    const cart = await getOrCreateCart(owner, true, tx);
+    await tx
+      .update(carts)
+      .set({ items: [], updatedAt: new Date() })
+      .where(eq(carts.id, cart.id));
 
-  logger.info(`[CartLocal] Cleared cart for ${owner.type} ${owner.id}`);
+    logger.info(`[CartLocal] Cleared cart for ${owner.type} ${owner.id}`);
+  });
 }
 
 /**
@@ -306,20 +314,22 @@ export async function removeCartVariantIds(
   variantIds: string[],
 ): Promise<void> {
   if (!variantIds || variantIds.length === 0) return;
-  const cart = await getOrCreateCart(owner, true);
-  const items = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
-  const set = new Set(variantIds.map((v) => String(v)));
-  const filtered = items.filter((it) => !set.has(String(it.variantId)));
+  await db.transaction(async (tx) => {
+    const cart = await getOrCreateCart(owner, true, tx);
+    const items = Array.isArray(cart.items) ? (cart.items as SchemaCartItem[]) : [];
+    const set = new Set(variantIds.map((v) => String(v)));
+    const filtered = items.filter((it) => !set.has(String(it.variantId)));
 
-  if (filtered.length !== items.length) {
-    await db
-      .update(carts)
-      .set({ items: filtered, updatedAt: new Date() })
-      .where(eq(carts.id, cart.id));
-    logger.info(
-      `[CartLocal] Removed ${items.length - filtered.length} paid line(s) from cart ${owner.type}:${owner.id}`,
-    );
-  }
+    if (filtered.length !== items.length) {
+      await tx
+        .update(carts)
+        .set({ items: filtered, updatedAt: new Date() })
+        .where(eq(carts.id, cart.id));
+      logger.info(
+        `[CartLocal] Removed ${items.length - filtered.length} paid line(s) from cart ${owner.type}:${owner.id}`,
+      );
+    }
+  });
 }
 
 export async function getCartItems(
@@ -358,12 +368,12 @@ export async function enrichCartItems(
       addedAt: item.addedAt || "",
       product: (item as any).price
         ? {
-            id: "0",
-            name: "Product",
-            slug: "",
-            price: (item as any).price,
-            currency: null,
-          }
+          id: "0",
+          name: "Product",
+          slug: "",
+          price: (item as any).price,
+          currency: null,
+        }
         : null,
     })) as EnrichedCartItem[];
   }
@@ -382,54 +392,54 @@ export async function enrichCartItems(
       addedAt: item.addedAt || "",
       product: product
         ? (() => {
-            const netPrice = parseFloat((product as any).min_price) || 0;
-            const basePrice = parseFloat(String((product as any).price_amount)) || 0;
-            const tax = {
-              rate:
-                (product as any).tax_rate != null
-                  ? parseFloat((product as any).tax_rate)
-                  : null,
-              taxClass: (product as any).tax_class_name || null,
-              chargeTaxes: !!(product as any).charge_taxes,
-              displayGrossPrices: !!(product as any).display_gross_prices,
-              pricesEnteredWithTax: !!(product as any).prices_entered_with_tax,
-            };
-            // Net/gross for the line — same Saleor tax math used by the product
-            // page, so the cart shows the gross (tax-included) price when the
-            // storefront toggle is ON instead of the raw entered (net) price.
-            const selling = computeLinePricing(netPrice, tax);
-            const compareAt = basePrice > netPrice
-              ? computeLinePricing(basePrice, tax)
-              : null;
-            return {
-              id: String((product as any).product_id),
-              globalId: toGlobalId('Product', Number((product as any).product_id)),
-              name: (product as any).product_name,
-              slug: (product as any).product_slug,
-              variantName: (product as any).variant_name || null,
-              image: (product as any).thumbnail_url
-                ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${(product as any).thumbnail_url}`
-                : undefined,
-              price: netPrice,
-              // Net/gross pair (Saleor-tax-derived) for tax-mode-aware display
-              netPrice: selling.net,
-              grossPrice: selling.gross,
-              taxAmount: selling.taxAmount,
-              currency: (product as any).currency ?? null,
-              // Compare-at: the undiscounted base price when it exceeds the
-              // selling price (rendered strikethrough in the cart). Both tax
-              // modes are exposed so the UI shows the one matching the toggle.
-              originalPrice: basePrice > netPrice ? basePrice : 0,
-              originalPriceGross: compareAt ? compareAt.gross : 0,
-              // Saleor "Limit quantity per checkout" for this variant — the
-              // cart UI caps the "+" stepper at this value (null = unlimited).
-              maxQuantityPerCheckout:
-                (product as any).quantity_limit_per_customer != null
-                  ? parseInt(String((product as any).quantity_limit_per_customer), 10)
-                  : null,
-              tax,
-            };
-          })()
+          const netPrice = parseFloat((product as any).min_price) || 0;
+          const basePrice = parseFloat(String((product as any).price_amount)) || 0;
+          const tax = {
+            rate:
+              (product as any).tax_rate != null
+                ? parseFloat((product as any).tax_rate)
+                : null,
+            taxClass: (product as any).tax_class_name || null,
+            chargeTaxes: !!(product as any).charge_taxes,
+            displayGrossPrices: !!(product as any).display_gross_prices,
+            pricesEnteredWithTax: !!(product as any).prices_entered_with_tax,
+          };
+          // Net/gross for the line — same Saleor tax math used by the product
+          // page, so the cart shows the gross (tax-included) price when the
+          // storefront toggle is ON instead of the raw entered (net) price.
+          const selling = computeLinePricing(netPrice, tax);
+          const compareAt = basePrice > netPrice
+            ? computeLinePricing(basePrice, tax)
+            : null;
+          return {
+            id: String((product as any).product_id),
+            globalId: toGlobalId('Product', Number((product as any).product_id)),
+            name: (product as any).product_name,
+            slug: (product as any).product_slug,
+            variantName: (product as any).variant_name || null,
+            image: (product as any).thumbnail_url
+              ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${(product as any).thumbnail_url}`
+              : undefined,
+            price: netPrice,
+            // Net/gross pair (Saleor-tax-derived) for tax-mode-aware display
+            netPrice: selling.net,
+            grossPrice: selling.gross,
+            taxAmount: selling.taxAmount,
+            currency: (product as any).currency ?? null,
+            // Compare-at: the undiscounted base price when it exceeds the
+            // selling price (rendered strikethrough in the cart). Both tax
+            // modes are exposed so the UI shows the one matching the toggle.
+            originalPrice: basePrice > netPrice ? basePrice : 0,
+            originalPriceGross: compareAt ? compareAt.gross : 0,
+            // Saleor "Limit quantity per checkout" for this variant — the
+            // cart UI caps the "+" stepper at this value (null = unlimited).
+            maxQuantityPerCheckout:
+              (product as any).quantity_limit_per_customer != null
+                ? parseInt(String((product as any).quantity_limit_per_customer), 10)
+                : null,
+            tax,
+          };
+        })()
         : null,
     };
   }) as EnrichedCartItem[];

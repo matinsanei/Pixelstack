@@ -137,262 +137,266 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       ? { type: 'user', id: userId }
       : { type: 'guest', id: guestId };
 
-    // Lock cart row to prevent concurrent checkout
-    const lockResult = await db.execute(sql`
-      SELECT id FROM carts
-      WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}
-      LIMIT 1 FOR UPDATE
-    `);
-    if (lockResult.rows.length === 0) {
-      res.status(400).json({ error: 'No active cart session found' });
-      return;
-    }
-
-    const enrichedItems = await cartLocalService.getCartItemsEnriched(owner) as any[];
-
-    if (!enrichedItems || enrichedItems.length === 0) {
-      logger.warn(`[PaymentCheckout] Cart is empty for ${owner.type}:${ownerVal}`);
-      res.status(400).json({ error: 'Cart is empty' });
-      return;
-    }
-
-    const cartMetaResult = await db.execute(sql`
-      SELECT metadata FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
-    `);
-    const cartMeta = (cartMetaResult.rows[0] as any)?.metadata || {};
-
-    // ═══ Dedupe: same cart already has a recent unpaid order? ═══
-    // Fingerprint the cart lines so a double-click / back+re-submit on the
-    // same cart cannot create a second order, a second Saleor checkout, or a
-    // second ZarinPal intent. Authenticated orders are scoped by user_id;
-    // guest orders carry no owner column (user_id IS NULL), so fingerprint +
-    // unpaid + recency is the pragmatic scope for guests.
-    const fingerprint = enrichedItems
-      .map((it) => `${it.variantId}:${it.quantity || 1}`)
-      .sort()
-      .join('|');
-
-    const ownerScope = userId ? sql`AND user_id = ${userId}::uuid` : sql``;
-    const dupOrderResult = await db.execute(sql`
-      SELECT id, order_number, client_reference_id, total_amount, currency
-      FROM orders
-      WHERE payment_status = 'unpaid'
-        AND metadata->>'cart_fingerprint' = ${fingerprint}
-        AND created_at > now() - interval '30 minutes'
-        ${ownerScope}
-      ORDER BY created_at DESC
-      LIMIT 1
-    `);
-
-    if (dupOrderResult.rows.length > 0) {
-      const existingOrder = dupOrderResult.rows[0]!;
-      logger.warn(
-        `[PaymentCheckout] DUPLICATE CHECKOUT: reusing order ${existingOrder.id} (fingerprint ${fingerprint}) for ${owner.type}:${ownerVal}`
-      );
-      const existingResult = await paymentService.initiatePayment(
-        String(existingOrder.id),
-        gatewaySlug,
-        currency || String(existingOrder.currency || '')
-      );
-      res.json({
-        success: true,
-        data: {
-          orderId: String(existingOrder.id),
-          orderNumber: String(existingOrder.order_number),
-          transactionId: existingResult.transactionId,
-          redirectUrl: existingResult.redirectUrl,
-          status: existingResult.status,
-          saleorTotal: Number(existingOrder.total_amount),
-          saleorCurrency: String(existingOrder.currency),
-        }
-      });
-      return;
-    }
-
-    // ═══ Saleor-First: create the authoritative checkout BEFORE payment ═══
-    // Saleor is the single source of truth for money — we never compute totals
-    // locally. checkoutCreate → set email/customer/address/delivery → read
-    // checkout.totalPrice.gross → that exact amount goes to the gateway.
-    const lines = enrichedItems.map((item: any) => ({
-      variantId: item.variantId,
-      quantity: item.quantity || 1,
-    }));
-
-    // Create the Saleor checkout — this is where Saleor reserves stock when the
-    // reservation durations are enabled (Site settings). If stock is
-    // insufficient, stop here with a clear message BEFORE the user is sent to
-    // the gateway, so no money is taken for an impossible order.
-    let checkoutResult;
-    try {
-      checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
-    } catch (checkoutErr: any) {
-      const msg = String(checkoutErr?.message || '');
-      if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
-        logger.warn(`[PaymentCheckout] Stock check failed for ${owner.type}:${ownerVal}: ${msg}`);
-        res.status(409).json({ error: 'One or more items are out of stock. Please review your cart.' });
+    // Enforce OTP (Phone verification) on server-side for authenticated users
+    if (userId) {
+      const userRes = await db.execute(sql`SELECT is_verified FROM users WHERE id = ${userId}::uuid LIMIT 1`);
+      if (userRes.rows.length === 0 || !userRes.rows[0]!.is_verified) {
+        res.status(403).json({ error: 'Phone number verification (OTP) is required before checkout' });
         return;
       }
-      throw checkoutErr;
     }
-    const checkoutId = checkoutResult.checkoutId;
-    logger.info(`[PaymentCheckout] Created Saleor checkout ${checkoutId} for ${owner.type}:${ownerVal}`);
 
-    // Customer + email
-    let saleorEmail = typeof cartMeta.email === 'string' ? cartMeta.email : '';
-    if (userId) {
-      const saleorUser = await ensureSaleorCustomer(userId);
-      if (saleorUser) {
-        saleorEmail = saleorUser.email;
-        await attachCustomerToCheckout(checkoutId, saleorEmail);
+
+    const checkoutFlow = await db.transaction(async (tx) => {
+      // Lock cart row to prevent concurrent checkout (inside tx to hold lock)
+      const lockResult = await tx.execute(sql`
+        SELECT id FROM carts
+        WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}
+        LIMIT 1 FOR UPDATE
+      `);
+      if (lockResult.rows.length === 0) {
+        return { error: 'No active cart session found', status: 400 };
       }
-    }
-    if (saleorEmail) {
-      try {
-        await cartService.updateCartEmail(checkoutId, saleorEmail);
-      } catch (e: any) {
-        logger.error(`[PaymentCheckout] Failed to set checkout email: ${e.message}`);
+
+      const enrichedItems = await cartLocalService.getCartItemsEnriched(owner) as any[];
+
+      if (!enrichedItems || enrichedItems.length === 0) {
+        logger.warn(`[PaymentCheckout] Cart is empty for ${owner.type}:${ownerVal}`);
+        return { error: 'Cart is empty', status: 400 };
       }
-    }
 
-    // Shipping address — frontend-sent wins, falls back to cart metadata
-    const addr = shippingAddress && Object.keys(shippingAddress).length ? shippingAddress : cartMeta.shippingAddress;
-    if (addr?.firstName) {
-      const rawPostal = (addr.postalCode || '').replace(/\D/g, '');
-      const saleorAddress = {
-        firstName: addr.firstName,
-        lastName: addr.lastName || '',
-        streetAddress1: addr.streetAddress1 || '',
-        streetAddress2: '',
-        city: addr.city || 'Tehran',
-        postalCode: rawPostal.length >= 10 ? rawPostal.slice(0, 10) : rawPostal.padEnd(10, '0'),
-        country: 'IR',
-        countryArea: '',
-        phone: addr.phone || '',
-      };
-      try {
-        await cartService.updateCartAddresses(checkoutId, saleorAddress);
-      } catch (addrErr: any) {
-        logger.error(`[PaymentCheckout] Failed to set checkout address: ${addrErr.message}`);
-      }
-    }
+      const cartMetaResult = await tx.execute(sql`
+        SELECT metadata FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
+      `);
+      const cartMeta = (cartMetaResult.rows[0] as any)?.metadata || {};
 
-    // Read the checkout (Saleor's real shipping methods + totals)
-    let checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
-    let checkout = checkoutRes.data?.checkout;
-    if (!checkout) throw new Error('Failed to fetch Saleor checkout');
+      // ═══ Dedupe ═══
+      const fingerprint = enrichedItems
+        .map((it) => `${it.variantId}:${it.quantity || 1}`)
+        .sort()
+        .join('|');
 
-    // Delivery method — fuzzy match against Saleor's real methods
-    const availableMethods = checkout.availableShippingMethods || [];
-    const deliverySlug = (deliveryMethodSlug || cartMeta.deliveryMethod?.id || 'LOCAL_COURIER').toUpperCase();
-    if (availableMethods.length > 0) {
-      const SLUG_KEYWORDS: Record<string, string[]> = {
-        LOCAL_COURIER: ['local', 'courier', 'express', 'پیک'],
-        NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal', 'پست', 'باربری'],
-        IN_PERSON: ['in-person', 'pickup', 'store', 'walk', 'حضوری'],
-      };
-      const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
-      const selectedMethod =
-        availableMethods.find((m: any) =>
-          keywords.some((kw) => m.name.toLowerCase().includes(kw))
-        ) ?? availableMethods[0];
-      await paymentExecuteGraphQL(CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION, {
-        checkoutId,
-        deliveryMethodId: selectedMethod.id,
-      });
-      // Re-fetch so the total includes shipping
-      checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
-      checkout = checkoutRes.data?.checkout;
-    }
-
-    // ═══ Authoritative money from Saleor (amount) ═══
-    const saleorTotal = Number(checkout.totalPrice?.gross?.amount || 0);
-    // Currency always comes from the Saleor checkout (channel currency).
-    // The client-sent currency is honoured only when provided — never defaulted.
-    const saleorCurrency = currency || checkout.totalPrice?.gross?.currency;
-    const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
-    const saleorShipping = Number(checkout.shippingPrice?.gross?.amount || 0);
-
-    if (saleorTotal <= 0) {
-      res.status(400).json({ error: 'Cart total must be greater than zero' });
-      return;
-    }
-
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
-    const orderNumber = `ORD-${timestamp}-${random}`;
-
-    // Idempotency check: if clientReferenceId provided and order exists, return it
-    if (clientReferenceId) {
-      const existingOrder = await db.execute(sql`
-        SELECT id, order_number FROM orders
-        WHERE client_reference_id = ${clientReferenceId}
+      const ownerScope = userId ? sql`AND user_id = ${userId}::uuid` : sql``;
+      const dupOrderResult = await tx.execute(sql`
+        SELECT id, order_number, client_reference_id, total_amount, currency
+        FROM orders
+        WHERE payment_status = 'unpaid'
+          AND metadata->>'cart_fingerprint' = ${fingerprint}
+          AND created_at > now() - interval '30 minutes'
+          ${ownerScope}
+        ORDER BY created_at DESC
         LIMIT 1
       `);
-      if (existingOrder.rows.length > 0) {
-        logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists, returning existing order`);
-        const existingId = String(existingOrder.rows[0]!.id);
-        const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, saleorCurrency);
-        res.json({
+
+      if (dupOrderResult.rows.length > 0) {
+        const existingOrder = dupOrderResult.rows[0]!;
+        logger.warn(
+          `[PaymentCheckout] DUPLICATE CHECKOUT: reusing order ${existingOrder.id} (fingerprint ${fingerprint})`
+        );
+        const existingId = String(existingOrder.id);
+        const existingResult = await paymentService.initiatePayment(
+          existingId,
+          gatewaySlug,
+          currency || String(existingOrder.currency || '')
+        );
+        return {
           success: true,
           data: {
             orderId: existingId,
-            orderNumber: String(existingOrder.rows[0]!.order_number),
+            orderNumber: String(existingOrder.order_number),
             transactionId: existingResult.transactionId,
             redirectUrl: existingResult.redirectUrl,
             status: existingResult.status,
-            saleorTotal,
-            saleorCurrency,
+            saleorTotal: Number(existingOrder.total_amount),
+            saleorCurrency: String(existingOrder.currency),
           }
-        });
-        return;
+        };
       }
-    }
 
-    // Local order is a mirror/ledger; the money is Saleor's (Saleor owns tax).
-    const orderResult = await db.execute(sql`
-      INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, total_amount, saleor_checkout_id, notes, shipping_address_id)
-      VALUES (
-        ${userId || null}::uuid,
-        ${orderNumber},
-        ${clientReferenceId || null},
-        ${saleorCurrency},
-        ${saleorSubtotal.toString()},
-        '0',
-        ${saleorShipping.toString()},
-        ${saleorTotal.toString()},
-        ${checkoutId},
-        ${JSON.stringify({ ...(shippingAddress || {}), email: cartMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER', customMetadata: req.body.customMetadata || {} })},
-        NULL
-      )
-      RETURNING id, order_number
-    `);
+      // Idempotency check with clientReferenceId
+      if (clientReferenceId) {
+        const existingOrder = await tx.execute(sql`
+          SELECT id, order_number FROM orders
+          WHERE client_reference_id = ${clientReferenceId}
+          LIMIT 1
+        `);
+        if (existingOrder.rows.length > 0) {
+          logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists`);
+          const existingId = String(existingOrder.rows[0]!.id);
+          const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, currency);
+          return {
+            success: true,
+            data: {
+              orderId: existingId,
+              orderNumber: String(existingOrder.rows[0]!.order_number),
+              transactionId: existingResult.transactionId,
+              redirectUrl: existingResult.redirectUrl,
+              status: existingResult.status,
+              saleorTotal: 0, saleorCurrency: currency
+            }
+          };
+        }
+      }
 
-    const orderId = String(orderResult.rows[0]!.id);
+      // ═══ Saleor-First ═══
+      const lines = enrichedItems.map((item: any) => ({
+        variantId: item.variantId,
+        quantity: item.quantity || 1,
+      }));
 
-    // Record the cart fingerprint on the new order so the Guard 1 dedupe above
-    // can find it on subsequent submissions of the same cart. orders.metadata
-    // is unused for this order today, so it is the semantically correct place
-    // (the callback reads `notes`, which stays untouched).
-    await db.execute(sql`
-      UPDATE orders
-      SET metadata = jsonb_set(metadata, '{cart_fingerprint}', ${JSON.stringify(fingerprint)}::jsonb)
-      WHERE id = ${orderId}::uuid
-    `);
+      let checkoutResult;
+      try {
+        checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
+      } catch (checkoutErr: any) {
+        const msg = String(checkoutErr?.message || '');
+        if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
+          return { error: 'One or more items are out of stock.', status: 409 };
+        }
+        throw checkoutErr;
+      }
+      const checkoutId = checkoutResult.checkoutId;
 
-    // Order items mirror the Saleor lines (zip by index — same order as lines)
-    const orderItems = (checkout.lines || []).map((line: any, i: number) => {
-      const qty = line.quantity || enrichedItems[i]?.quantity || 1;
-      const lineTotal = Number(line.totalPrice?.gross?.amount || 0);
-      const unitPrice = qty > 0 ? lineTotal / qty : 0;
-      return {
-        variantId: enrichedItems[i]?.variantId ?? null,
-        productName: line.variant?.name || enrichedItems[i]?.product?.name || '',
-        quantity: qty,
-        unitPrice,
-      };
-    });
+      let saleorEmail = typeof cartMeta.email === 'string' ? cartMeta.email : '';
+      if (userId) {
+        const saleorUser = await ensureSaleorCustomer(userId);
+        if (saleorUser) {
+          saleorEmail = saleorUser.email;
+          await attachCustomerToCheckout(checkoutId, saleorEmail);
+        }
+      }
+      if (saleorEmail) {
+        try {
+          await paymentExecuteGraphQL(
+            `mutation($id: ID!, $email: String!){ checkoutEmailUpdate(id: $id, email: $email){ errors { message } } }`,
+            { id: checkoutId, email: saleorEmail },
+          );
+        } catch (err) { /* ignore */ }
+      }
 
-    await db.transaction(async (tx) => {
+      if (shippingAddress) {
+        try {
+          const addressInput = {
+            firstName: shippingAddress.firstName || 'Unknown',
+            lastName: shippingAddress.lastName || 'User',
+            streetAddress1: shippingAddress.streetAddress1 || 'N/A',
+            city: shippingAddress.city || 'Tehran',
+            postalCode: shippingAddress.postalCode || '1111111111',
+            country: 'IR',
+            phone: shippingAddress.phone || '',
+          };
+          await paymentExecuteGraphQL(
+            `mutation($id: ID!, $address: AddressInput!){ checkoutShippingAddressUpdate(id: $id, shippingAddress: $address){ errors { message } } }`,
+            { id: checkoutId, address: addressInput },
+          );
+        } catch (err) { /* ignore */ }
+      }
+
+      let checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
+      let checkout = checkoutRes.data?.checkout;
+
+      if (!checkout) {
+        return { error: 'Failed to access Saleor checkout', status: 500 };
+      }
+
+      let selectedMethod = null;
+      if (deliveryMethodSlug && checkout.availableShippingMethods?.length > 0) {
+        const targetSlug = deliveryMethodSlug.toLowerCase();
+
+        // 1. Strict
+        selectedMethod = checkout.availableShippingMethods.find((m: any) =>
+          m.id === deliveryMethodSlug || m.name.toLowerCase() === targetSlug
+        );
+
+        // 2. Fuzzy mapping matching frontend SLUG_KEYWORDS logic
+        if (!selectedMethod) {
+          const SLUG_KEYWORDS: Record<string, string[]> = {
+            'freight': ['پس کرایه', 'باربری', 'freight'],
+            'postal': ['پست', 'postal', 'standard'],
+            'courier': ['پیک', 'courier', 'express'],
+            'in_person': ['حضوری', 'pickup', 'in-person']
+          };
+
+          for (const [key, keywords] of Object.entries(SLUG_KEYWORDS)) {
+            if (targetSlug === key || keywords.includes(targetSlug)) {
+              selectedMethod = checkout.availableShippingMethods.find((m: any) =>
+                keywords.some(k => m.name.toLowerCase().includes(k))
+              );
+              if (selectedMethod) break;
+            }
+          }
+        }
+      }
+
+      if (!selectedMethod && checkout.availableShippingMethods?.length > 0) {
+        selectedMethod = checkout.availableShippingMethods[0];
+      }
+
+      if (selectedMethod) {
+        await paymentExecuteGraphQL(CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION, {
+          checkoutId,
+          deliveryMethodId: selectedMethod.id,
+        });
+        checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
+        checkout = checkoutRes.data?.checkout;
+      }
+
+      const saleorTotal = Number(checkout.totalPrice?.gross?.amount || 0);
+      const saleorCurrency = currency || checkout.totalPrice?.gross?.currency;
+      const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
+      const saleorShipping = Number(checkout.shippingPrice?.gross?.amount || 0);
+
+      if (saleorTotal <= 0) {
+        return { error: 'Cart total must be greater than zero', status: 400 };
+      }
+
+      const timestamp = Date.now().toString(36).toUpperCase();
+      const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
+      const orderNumber = `ORD-${timestamp}-${random}`;
+
+      const orderResult = await tx.execute(sql`
+        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, total_amount, saleor_checkout_id, notes, shipping_address_id)
+        VALUES (
+          ${userId || null}::uuid,
+          ${orderNumber},
+          ${clientReferenceId || null},
+          ${saleorCurrency},
+          ${saleorSubtotal.toString()},
+          '0',
+          ${saleorShipping.toString()},
+          ${saleorTotal.toString()},
+          ${checkoutId},
+          ${JSON.stringify({ ...(shippingAddress || {}), email: cartMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER', customMetadata: req.body.customMetadata || {} })},
+          NULL
+        )
+        RETURNING id, order_number
+      `);
+
+      const orderId = String(orderResult.rows[0]!.id);
+
+      await tx.execute(sql`
+        UPDATE orders
+        SET metadata = jsonb_set(metadata, '{cart_fingerprint}', ${JSON.stringify(fingerprint)}::jsonb)
+        WHERE id = ${orderId}::uuid
+      `);
+
+      // Clear the local cart items immediately inside this transaction so it cannot 
+      // be resubmitted while processing (Prevents 2nd concurrent request that waited for lock)
+      await tx.execute(sql`
+        UPDATE carts SET items = '[]'::jsonb WHERE id = ${lockResult.rows[0]!.id}
+      `);
+
+      const orderItems = (checkout.lines || []).map((line: any, i: number) => {
+        const qty = line.quantity || enrichedItems[i]?.quantity || 1;
+        const lineTotal = Number(line.totalPrice?.gross?.amount || 0);
+        const unitPrice = qty > 0 ? lineTotal / qty : 0;
+        return {
+          variantId: enrichedItems[i]?.variantId ?? null,
+          productName: line.variant?.name || enrichedItems[i]?.product?.name || '',
+          quantity: qty,
+          unitPrice,
+        };
+      });
+
       for (const item of orderItems) {
         await tx.execute(sql`
           INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price)
@@ -418,39 +422,42 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           VALUES (${orderId}::uuid, 'pending', 'Order created (guest, Saleor checkout)')
         `);
       }
-    });
 
-    const result = await paymentService.initiatePayment(orderId, gatewaySlug, saleorCurrency).catch(async (payErr) => {
-      // Payment initiation failed → roll back the local order AND delete the
-      // Saleor checkout so no orphan checkout is left behind.
-      logger.error(`[PaymentCheckout] Payment initiation failed, rolling back order ${orderId}: ${payErr.message}`);
-      await db.transaction(async (tx) => {
-        await tx.execute(sql`DELETE FROM order_status_history WHERE order_id = ${orderId}::uuid`);
-        await tx.execute(sql`DELETE FROM order_items WHERE order_id = ${orderId}::uuid`);
-        await tx.execute(sql`DELETE FROM orders WHERE id = ${orderId}::uuid`);
+      const result = await paymentService.initiatePayment(orderId, gatewaySlug, saleorCurrency).catch(async (payErr) => {
+        // Rollback triggers automatically since an exception breaks out of db.transaction().
+        try {
+          await paymentExecuteGraphQL(
+            `mutation($id: ID!){ checkoutDelete(id: $id){ errors { message } } }`,
+            { id: checkoutId },
+          );
+        } catch (delErr: any) { }
+        throw payErr;
       });
-      try {
-        await paymentExecuteGraphQL(
-          `mutation($id: ID!){ checkoutDelete(id: $id){ errors { message } } }`,
-          { id: checkoutId },
-        );
-      } catch (delErr: any) {
-        logger.warn(`[PaymentCheckout] Could not delete Saleor checkout ${checkoutId}: ${delErr.message}`);
-      }
-      throw payErr;
+
+      return {
+        success: true,
+        data: {
+          orderId,
+          orderNumber,
+          transactionId: result.transactionId,
+          redirectUrl: result.redirectUrl,
+          status: result.status,
+          saleorTotal,
+          saleorCurrency,
+        }
+      };
     });
 
+    if (checkoutFlow.error) {
+      res.status(checkoutFlow.status || 400).json({ error: checkoutFlow.error });
+      return;
+    }
+
+    // Everything was returned inside checkoutFlow.data 
+    // We construct the manual res.json so we match the exact footprint the original route expected
     res.json({
       success: true,
-      data: {
-        orderId,
-        orderNumber,
-        transactionId: result.transactionId,
-        redirectUrl: result.redirectUrl,
-        status: result.status,
-        saleorTotal,
-        saleorCurrency,
-      }
+      data: checkoutFlow.data
     });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in checkout+pay:', error);

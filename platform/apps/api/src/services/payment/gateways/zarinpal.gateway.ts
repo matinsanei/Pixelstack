@@ -123,6 +123,7 @@ interface ZpVerifyData {
   card_hash: string;
   fee_type: 'Merchant' | 'Payer';
   fee: number;
+  amount?: number;
 }
 
 interface ZpReverseData {
@@ -155,31 +156,31 @@ interface ZpResponse<T> {
 
 // ─── Endpoints ────────────────────────────────────────────────────────────────
 
-const PROD_API      = 'https://payment.zarinpal.com/pg/v4/payment';
-const SAND_API      = 'https://sandbox.zarinpal.com/pg/v4/payment';
+const PROD_API = 'https://payment.zarinpal.com/pg/v4/payment';
+const SAND_API = 'https://sandbox.zarinpal.com/pg/v4/payment';
 const PROD_STARTPAY = 'https://payment.zarinpal.com/pg/StartPay';
 const SAND_STARTPAY = 'https://sandbox.zarinpal.com/pg/StartPay';
 
 // ─── Business rules ───────────────────────────────────────────────────────────
 
-const MIN_IRR            = 10_000;   // Rials minimum
-const MIN_IRT            = 1_000;    // Tomans minimum
-const MAX_DESC_LEN       = 500;      // ZarinPal description character limit
-const REVERSE_WINDOW_MS  = 29 * 60 * 1000; // 29 min safety margin (limit is 30)
+const MIN_IRR = 10_000;   // Rials minimum
+const MIN_IRT = 1_000;    // Tomans minimum
+const MAX_DESC_LEN = 500;      // ZarinPal description character limit
+const REVERSE_WINDOW_MS = 29 * 60 * 1000; // 29 min safety margin (limit is 30)
 
 // ─── Timeouts ────────────────────────────────────────────────────────────────
 
-const T_REQUEST    = 15_000;
-const T_VERIFY     = 15_000;
-const T_REVERSE    = 10_000;
-const T_INQUIRY    = 10_000;
+const T_REQUEST = 15_000;
+const T_VERIFY = 15_000;
+const T_REVERSE = 10_000;
+const T_INQUIRY = 10_000;
 const T_UNVERIFIED = 10_000;
 const T_HEALTHCHECK = 5_000;
 
 // ─── Error catalogue ─────────────────────────────────────────────────────────
 
 const ZP_ERRORS: Record<number, string> = {
-  [-9]:  'Validation error — check merchant_id, callback_url, description (max 500 chars), amount range',
+  [-9]: 'Validation error — check merchant_id, callback_url, description (max 500 chars), amount range',
   [-10]: 'Invalid merchant_id or server IP not whitelisted — set IP in ZarinPal panel',
   [-11]: 'Merchant terminal inactive — contact ZarinPal support',
   [-12]: 'Rate limit exceeded — too many requests in a short window',
@@ -227,7 +228,7 @@ async function zpPost<T>(
   body: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<ZpResponse<T>> {
-  const ctrl  = new AbortController();
+  const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
 
   try {
@@ -235,10 +236,10 @@ async function zpPost<T>(
     // fail fast instead of hammering a down gateway during an outage.
     const res = await paymentCircuitBreaker.execute(async () => {
       const resp = await fetch(url, {
-        method:  'POST',
+        method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body:    JSON.stringify(body),
-        signal:  ctrl.signal,
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
       });
 
       if (!resp.ok) {
@@ -292,15 +293,16 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
       );
     }
 
-    const base     = sandbox ? SAND_API      : PROD_API;
+    const base = sandbox ? SAND_API : PROD_API;
     const startPay = sandbox ? SAND_STARTPAY : PROD_STARTPAY;
 
     // ── Normalise currency & amount ────────────────────────────────────────
     // We pass `currency` explicitly so ZarinPal renders the correct unit.
     // IRR = Rials (default), IRT = Tomans.
-    const currency = (input.currency || 'IRR').toUpperCase() === 'IRT' ? 'IRT' : 'IRR';
-    const amount   = Math.round(input.amount);
-    const minOk    = currency === 'IRT' ? MIN_IRT : MIN_IRR;
+    const inputCurr = (input.currency || 'IRR').toUpperCase();
+    const currency = ['IRT', 'TOMAN', 'TOMANS'].includes(inputCurr) ? 'IRT' : 'IRR';
+    const amount = Math.round(input.amount);
+    const minOk = currency === 'IRT' ? MIN_IRT : MIN_IRR;
 
     if (!Number.isFinite(amount) || amount < minOk) {
       throw new Error(
@@ -314,15 +316,15 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
     // ── Core request body ─────────────────────────────────────────────────
     const body: Record<string, unknown> = {
-      merchant_id:  merchantId,
+      merchant_id: merchantId,
       amount,
       currency,
       callback_url: input.callbackUrl,
       description,
       metadata: {
-        mobile:     input.metadata?.mobile    || undefined,
-        email:      input.metadata?.email     || undefined,
-        order_id:   input.metadata?.orderNumber || input.orderId,
+        mobile: input.metadata?.mobile || undefined,
+        email: input.metadata?.email || undefined,
+        order_id: input.metadata?.orderNumber || input.orderId,
         // auto_verify=true (default) → ZarinPal verifies with the bank automatically
         // after a successful payment, even if our callback URL is never hit.
         // This is the SAFEST choice for enterprise e-commerce:
@@ -372,13 +374,13 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
     if (res.data?.code !== 100) {
       const code = res.data?.code;
-      const msg  = zpErr(code) || res.data?.message || 'unknown';
-      const raw  = JSON.stringify(res.errors ?? {});
+      const msg = zpErr(code) || res.data?.message || 'unknown';
+      const raw = JSON.stringify(res.errors ?? {});
       logger.error(`[ZarinPal] PaymentRequest FAILED code=${code}: ${msg} | errors=${raw}`);
       throw new Error(`ZarinPal [${code}]: ${msg}`);
     }
 
-    const authority   = res.data.authority;
+    const authority = res.data.authority;
     const redirectUrl = `${startPay}/${authority}`;
 
     logger.info(
@@ -388,12 +390,12 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
     return {
       transactionId: authority,  // stored as gateway_tx_id by payment.service
-      gatewayTxId:   authority,
+      gatewayTxId: authority,
       redirectUrl,
       status: 'processing',
       raw: {
         authority,
-        fee:      res.data.fee,
+        fee: res.data.fee,
         fee_type: res.data.fee_type,
         sandbox,
       },
@@ -436,7 +438,7 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
     if (!authority) {
       logger.error('[ZarinPal] verifyTransaction: no authority available');
       return {
-        status:      'failed',
+        status: 'failed',
         gatewayTxId: input.gatewayTxId,
         raw: { reason: 'missing_authority' },
       };
@@ -465,19 +467,19 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
     if (txRow.rows.length === 0) {
       logger.error(`[ZarinPal] verifyTransaction: no local tx for authority=${authority}`);
       return {
-        status:      'failed',
+        status: 'failed',
         gatewayTxId: authority,
         raw: { reason: 'local_tx_not_found', authority },
       };
     }
 
-    const dbRow    = txRow.rows[0] as Record<string, unknown>;
+    const dbRow = txRow.rows[0] as Record<string, unknown>;
     const dbAmount = Math.round(Number(dbRow.amount));
 
     if (!Number.isFinite(dbAmount) || dbAmount <= 0) {
       logger.error(`[ZarinPal] verifyTransaction: invalid stored amount=${dbAmount}`);
       return {
-        status:      'failed',
+        status: 'failed',
         gatewayTxId: authority,
         raw: { reason: 'invalid_stored_amount', dbAmount },
       };
@@ -505,16 +507,16 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
       );
 
       return {
-        status:      'success',
+        status: 'success',
         gatewayTxId: authority,
-        amount:      Number(dbRow.amount),
+        amount: Number(res.data.amount || dbRow.amount),
         raw: {
           code,
-          ref_id:     res.data.ref_id,
-          card_pan:   maskPan(res.data.card_pan),
-          card_hash:  res.data.card_hash || null,
-          fee:        res.data.fee,
-          fee_type:   res.data.fee_type,
+          ref_id: res.data.ref_id,
+          card_pan: maskPan(res.data.card_pan),
+          card_hash: res.data.card_hash || null,
+          fee: res.data.fee,
+          fee_type: res.data.fee_type,
           idempotent,
         },
       };
@@ -525,7 +527,7 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
     logger.error(`[ZarinPal] Verify FAILED code=${code}: ${errMsg} authority=${authority}`);
 
     return {
-      status:      'failed',
+      status: 'failed',
       gatewayTxId: authority,
       raw: { code, message: errMsg, errors: res.errors },
     };
@@ -564,7 +566,7 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
         const paidAt = (paidRow.rows[0] as any)?.paid_at;
         if (paidAt) {
           const elapsed = Date.now() - new Date(paidAt).getTime();
-          withinWindow  = elapsed < REVERSE_WINDOW_MS;
+          withinWindow = elapsed < REVERSE_WINDOW_MS;
         }
       }
     } catch {
@@ -580,8 +582,8 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
       return {
         status: 'failed',
         raw: {
-          reason:  'reverse_window_expired',
-          hint:    'Use ZarinPal panel to issue a refund via CARD or PAYA method.',
+          reason: 'reverse_window_expired',
+          hint: 'Use ZarinPal panel to issue a refund via CARD or PAYA method.',
           authority,
         },
       };
@@ -612,8 +614,8 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
       );
 
       return {
-        status:  res.data?.status  ?? 'UNKNOWN',
-        code:    res.data?.code    ?? 0,
+        status: res.data?.status ?? 'UNKNOWN',
+        code: res.data?.code ?? 0,
         message: res.data?.message ?? '',
       };
     } catch (err: any) {
@@ -648,8 +650,8 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
 
       return (res.data?.authorities ?? []).map(a => ({
         authority: a.authority,
-        amount:    a.amount,
-        date:      a.date,
+        amount: a.amount,
+        date: a.date,
       }));
     } catch (err: any) {
       logger.error(`[ZarinPal] fetchUnverified failed: ${err.message}`);
@@ -710,7 +712,7 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
       if (res.data?.code === 100) {
         logger.info(`[ZarinPal] Reverse OK authority=${authority}`);
         return {
-          status:   'success',
+          status: 'success',
           refundId: authority,
           raw: { method: 'reverse', code: 100, message: res.data.message },
         };
@@ -721,7 +723,7 @@ export class ZarinPalGateway implements PaymentGatewayAdapter {
         ? (res.errors[0] as any)
         : (res.errors as any);
       const errCode = errObj?.code ?? res.data?.code;
-      const errMsg  = zpErr(errCode) || res.data?.message || 'Reverse failed';
+      const errMsg = zpErr(errCode) || res.data?.message || 'Reverse failed';
 
       logger.warn(`[ZarinPal] Reverse FAILED code=${errCode}: ${errMsg} authority=${authority}`);
 

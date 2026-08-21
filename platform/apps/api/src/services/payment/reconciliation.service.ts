@@ -341,7 +341,7 @@ export function startReconciliationCron(): void {
             // Check if we have a local pending transaction for this authority
             const localTx = await db.execute(sql`
               SELECT id, order_id, status FROM payment_transactions
-              WHERE gateway_tx_id = ${zpTx.authority} AND status = 'pending'
+              WHERE gateway_tx_id = ${zpTx.authority} AND status IN ('pending', 'failed')
               LIMIT 1
             `);
 
@@ -409,7 +409,7 @@ export function startReconciliationCron(): void {
         hint: error.hint,
       });
     } finally {
-      await redisClient.del(RECONCILIATION_LOCK_KEY).catch(() => {});
+      await redisClient.del(RECONCILIATION_LOCK_KEY).catch(() => { });
     }
   }, RECONCILIATION_INTERVAL_MS);
 }
