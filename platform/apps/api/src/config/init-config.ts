@@ -70,6 +70,12 @@ export const defaultInitConfig: InitConfig = {
   startupSequence: {
     phases: [
       {
+        name: 'critical',
+        tasks: ['shippingBootstrapper'],
+        timeoutMs: 30000,
+        continueOnError: false
+      },
+      {
         name: 'background',
         tasks: ['cacheWarming', 'searchIndex'],
         timeoutMs: 60000,
