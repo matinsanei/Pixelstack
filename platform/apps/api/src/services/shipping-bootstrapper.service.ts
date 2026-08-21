@@ -17,13 +17,9 @@ const GET_SETUP_DATA = `
         }
       }
     }
-    channels(first: 10) {
-      edges {
-        node {
-          id
-          slug
-        }
-      }
+    channels {
+      id
+      slug
     }
     warehouses(first: 10) {
       edges {
@@ -95,14 +91,14 @@ export const startShippingBootstrapper = async (): Promise<void> => {
 
     // 1. Fetch current status of channels, warehouses, and zones
     const setupResp = (await executeGraphQL(GET_SETUP_DATA, {})) as any;
-    
+
     if (setupResp?.errors) {
       logger.error('[ShippingBootstrapper] Error fetching setup data', setupResp.errors);
       return;
     }
 
     const zones = setupResp?.data?.shippingZones?.edges || [];
-    const channels = setupResp?.data?.channels?.edges || [];
+    const channels = setupResp?.data?.channels || [];
     const warehouses = setupResp?.data?.warehouses?.edges || [];
 
     // 2. Smart Bail-Out: If ANY zones exist, the admin has configured the shipping rules.
@@ -112,7 +108,7 @@ export const startShippingBootstrapper = async (): Promise<void> => {
       return;
     }
 
-    const defaultChannelId = channels.find((c: any) => c.node.slug === 'default-channel')?.node?.id || channels[0]?.node?.id;
+    const defaultChannelId = channels.find((c: any) => c.slug === 'default-channel')?.id || channels[0]?.id;
     const firstWarehouseId = warehouses[0]?.node?.id;
 
     if (!defaultChannelId) {
@@ -122,7 +118,7 @@ export const startShippingBootstrapper = async (): Promise<void> => {
 
     // 3. Create 'Iran - General' Zone and bind it safely to the channel and warehouse
     logger.info('[ShippingBootstrapper] No shipping zones found. Bootstrapping "Iran - General" with smart defaults...');
-    
+
     const zoneInput: any = {
       name: 'Iran - General',
       countries: ['IR'],
@@ -148,7 +144,7 @@ export const startShippingBootstrapper = async (): Promise<void> => {
     // 4. Create and Bind Methods
     for (const methodDef of REQUIRED_METHODS) {
       logger.info(`[ShippingBootstrapper] Creating method "${methodDef.name}"...`);
-      
+
       const createMethodResp = (await executeGraphQL(CREATE_SHIPPING_METHOD, {
         input: {
           shippingZone: zoneId,
