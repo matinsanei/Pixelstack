@@ -350,3 +350,62 @@ const lockResult = await db.execute(sql`
 ## ۱۴. خلاصه یک‌خطی
 
 سیستم در سطح «معماری درست» طراحی شده (تراکنش‌های صحیح در ادغام سبد، ریکانسیلی‌یشن، breaker روی Saleor)، اما در اجرا سه نقطهٔ بحرانی دارد: **(۱)** لاک سبد خارج از تراکنش → lost update، **(۲)** قفلِ بی‌اثر در مسیر پرداخت + dedupe غیراتمیک → دابل‌سفارش با دابل‌کلیک، و **(۳)** سوراخ ریکانسیلی‌یشن وقتی verify شکست می‌خورد در حالی که پول گرفته شده → پول بلاتکلیف. همچنین OTP یک گیت UX است نه کنترل امنیتی، و ادغام خارجی پستی وجود ندارد.
+
+---
+
+## ۱۵. وضعیت پس از اعمال اصلاحات (Verification)
+
+این بخش نتیجهٔ بازبینیِ مستقیمِ تغییرات اعمال‌شده روی سه فایل است:
+`services/cartLocal.service.ts`, `api/payment.routes.ts`, `services/payment/payment.service.ts` (تغییرات فقط در همین سه فایل؛ `reconciliation.service.ts` دست‌نخورده ماند).
+
+### ۱۵.۱ ✅ کاملاً درست شد
+
+**باگ #۱ — لاک سبد خارج از تراکنش**
+- `getOrCreateCart(owner, lock, txClient=db)` حالا یک پارامتر `txClient` گرفته و همهٔ دستوراتش را روی آن اجرا می‌کند.
+- پنج تابع نوشتن (`addItem`, `updateItemQuantity`, `removeItem`, `clearCart`, `removeCartVariantIds`) کل read-modify-write را داخل `db.transaction(async (tx) => { const cart = await getOrCreateCart(owner, true, tx); ... await tx.update(...) })` بردند.
+- تأیید شد: تمام ۵ فراخوانی `getOrCreateCart(owner, true, tx)` توی فایل به این شکل‌اند؛ دو تا `getOrCreateCart(owner)` باقی‌مانده فقط خواندنی‌اند (lock=false). → **lost-update race بسته شد.**
+
+**باگ #۲ — دابل‌سفارش با دابل‌کلیک**
+- در `payment.routes.ts` کل جریان چک‌اوت در `db.transaction(async (tx) => …)` پیچیده شد.
+- قفل `FOR UPDATE` روی سبد حالا `tx.execute(...)` است (داخل تراکنش).
+- چکِ dedupe (fingerprint)، چکِ `clientReferenceId`، و `INSERT` سفارش همگی روی **یک `tx`** اجرا می‌شوند.
+- **نکتهٔ کلیدی:** بلافاصله بعد از ساخت سفارش، سبد داخل همان تراکنش خالی می‌شود:
+  ```ts
+  await tx.execute(sql`UPDATE carts SET items = '[]'::jsonb WHERE id = ${lockResult.rows[0]!.id}`);
+  ```
+  پس درخواست دوم که پشت قفل منتظر بود، وقتی قفل را می‌گیرد سبد خالی می‌بیند → «Cart is empty» برمی‌گرداند به‌جای سفارش دوم. → **دابل‌کلیک / back-resubmit کاملاً بسته شد.**
+
+**بخش ۷.۲ — TOCTOU بازپخش callback**
+- در `payment.service.ts` کل پردازش callback حالا **یک** `db.transaction` واحد است؛ قفل `FOR UPDATE` در طول فراخوان خارجیِ `verify` زرین‌پال نگه داشته می‌شود. بازپخش هم‌زمان پشت قفل می‌ماند و پس از commit وضعیت `success`/`failed` را می‌بیند و زود برمی‌گردد. → **ریسک دو‑بار نهایی‌سازی بسته شد.**
+
+### ۱۵.۲ 🟡 نیمه‌درست (منطق درست شد، ولی هنوز بی‌اثر)
+
+**بخش ۱۱.۱ — چک تطبیق مبلغ**
+- منطق در `payment.service.ts` اصلاح شد: `dbAmount` از ردیفِ قفل‌شده خوانده می‌شود و در صورت mismatch تراکنش `failed` می‌شود.
+- **اما هنوز no-op است** چون منبع داده عوض نشده: در `gateways/zarinpal.gateway.ts:510` آداپتور برمی‌گرداند `amount: Number(dbRow.amount)` — یعنی مقدار دیتابیس، نه مبلغی که زرین‌پال واقعاً گزارش کرده. پس `gatewayAmount === dbAmount` همیشه → شرط فعال نمی‌شود.
+- **فیکس دقیق (یک خط):** خط ۵۱۰ را به `amount: Number(res.data.amount)` تغییر دهید تا مبلغ واقعی verify زرین‌پال با دیتابیس مقایسه شود. (زرین‌پال در پاسخ verify مبلغ تایید‑شده را برمی‌گرداند.)
+
+### ۱۵.۳ 🔴 هنوز درست نشده
+
+| مورد | دلیل | مکان |
+|------|------|------|
+| سوراخ unreconcilable (باگ #۳ حیاتی) | `reconciliation.service.ts` تغییر نکرد؛ verify شکست → `failed` در حالی که پول auto-capture شده → نه Pass1 (`pending`) نه Pass2 (`paid`) نمی‌گیرندش | `reconciliation.service.ts:322-381, 23-55` |
+| OTP فقط در کلاینت | سرور هنوز چک نمی‌کند | `cartUnified.controller.ts`, `payment.routes.ts` |
+| ریسک ریال/تومان ۱۰× | منطق ارز تغییر نکرد | `gateways/zarinpal.gateway.ts:301` + `payment.service.ts:94` |
+| کد مرده | `otp-cooldown.service.ts`, `cart.service.js`, `cart-service/*`, `cartLocal.routes.js`, limiterهای مرده | چند فایل |
+
+### ۱۵.۴ ⚠️ تریدآف جدید (قابل‌توجه برای بار)
+
+در فیکس جدید callback، تراکنش دیتابیس + قفل ردیف در طول فراخوان HTTP به زرین‌پال (تا ۱۵ ثانیه timeout) باز می‌ماند. زیر PgBouncer transaction mode، اتصال برای این مدت به تراکنش بسته است. برای درستی عالی است (callbackها کم‌فرکانس‌اند)، اما در بار بالا روی callbackهای هم‌زمانِ یک تراکنش، آن‌ها سریال می‌شوند و یک critical section طولانی‌تر ایجاد می‌شود. قابل‌قبول، ولی در load-test یادداشت شود.
+
+### ۱۵.۵ خلاصهٔ وضعیت
+
+| باگ | قبل | بعد از فیکس |
+|-----|------|-------------|
+| #۱ لاک سبد (lost update) | 🔴 | ✅ حل |
+| #۲ دابل‌سفارش (دابل‌کلیک) | 🔴 | ✅ حل |
+| ۷.۲ TOCTOU بازپخش | 🟠 | ✅ حل |
+| ۱۱.۱ چک تطبیق مبلغ | 🟡 no-op | 🟡 هنوز no-op (یک خط مانده) |
+| #۳ unreconcilable ریکانسیلی‌یشن | 🔴 | 🔴 باز |
+| ۵.۲ OTP سروری | 🟠 | 🔴 باز |
+| ۱۱.۲ ریال/تومان | 🟠 | 🔴 باز |
