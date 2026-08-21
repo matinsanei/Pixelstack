@@ -381,7 +381,7 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
                   disabled={loading}
                 />
 
-                {method.name.includes('باربری') && (
+                {(method.name.includes('باربری') || method.name.toLowerCase().includes('freight')) && (
                   <Input
                     type="text"
                     placeholder="نام باربری دلخواه شما - مثلا تیپاکس، پست ویژه و... (اختیاری)"

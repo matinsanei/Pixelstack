@@ -60,9 +60,9 @@ interface ShippingMethodDef {
 }
 
 const REQUIRED_METHODS: ShippingMethodDef[] = [
-  { name: 'ارسال با باربری (پس کرایه)', type: 'PRICE', price: 0 },
-  { name: 'پست پیشتاز', type: 'PRICE', price: 50000 },
-  { name: 'تحویل حضوری', type: 'PRICE', price: 0 }
+  { name: 'National Freight (Pay at delivery)', type: 'PRICE', price: 0 },
+  { name: 'Standard Postal', type: 'PRICE', price: 50000 },
+  { name: 'In-Person Pickup', type: 'PRICE', price: 0 }
 ];
 
 export const startShippingBootstrapper = async (): Promise<void> => {

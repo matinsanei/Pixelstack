@@ -286,9 +286,9 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     const deliverySlug = (deliveryMethodSlug || cartMeta.deliveryMethod?.id || 'LOCAL_COURIER').toUpperCase();
     if (availableMethods.length > 0) {
       const SLUG_KEYWORDS: Record<string, string[]> = {
-        LOCAL_COURIER: ['local', 'courier', 'express'],
-        NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal'],
-        IN_PERSON: ['in-person', 'pickup', 'store', 'walk'],
+        LOCAL_COURIER: ['local', 'courier', 'express', 'پیک'],
+        NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal', 'پست', 'باربری'],
+        IN_PERSON: ['in-person', 'pickup', 'store', 'walk', 'حضوری'],
       };
       const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
       const selectedMethod =
@@ -631,9 +631,9 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   if (availableShippingMethods.length > 0) {
                     const deliverySlug = (orderData.deliveryMethodSlug || 'LOCAL_COURIER').toUpperCase();
                     const SLUG_KEYWORDS: Record<string, string[]> = {
-                      LOCAL_COURIER: ['local', 'courier', 'express'],
-                      NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal'],
-                      IN_PERSON: ['in-person', 'pickup', 'store', 'walk'],
+                      LOCAL_COURIER: ['local', 'courier', 'express', 'پیک'],
+                      NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal', 'پست', 'باربری'],
+                      IN_PERSON: ['in-person', 'pickup', 'store', 'walk', 'حضوری'],
                     };
                     const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
                     const selectedMethod =
