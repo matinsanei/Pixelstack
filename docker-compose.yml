@@ -1655,6 +1655,12 @@ services:
           echo "MIDDLEWARE.insert(0, 'saleor.core.disable_introspection_middleware.introspection_blocker')" >> /app/saleor/settings.py
         fi
 
+        # Disable SSL redirect for internal container communication
+        if ! grep -q "SECURE_SSL_REDIRECT = False" /app/saleor/settings.py; then
+          echo "" >> /app/saleor/settings.py
+          echo "SECURE_SSL_REDIRECT = False" >> /app/saleor/settings.py
+        fi
+
         python manage.py migrate
         python manage.py shell --no-imports -c '
         import os;
