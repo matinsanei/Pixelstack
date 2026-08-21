@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import Header from '../../components/ui/Header';
 import {
-  Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight, ChevronLeft,
+  Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight, ChevronLeft, Menu,
   Users, Settings, FolderOpen, ListTodo, AlertCircle, MessageSquare,
   Eye, Edit3, Trash2, X, Check, GripVertical, Crown, Star,
   Lock, Palette, Copy, UserPlus, FileText, BarChart3,
@@ -1147,6 +1148,63 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
   );
 };
 
+const RoleList = ({
+  filteredRoles, loading, loadError, selectedRoleId, onSelect, searchQuery, setSearchQuery, onRetry,
+}) => (
+  <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
+    <div className="p-4 border-b border-white/10">
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search roles..."
+          className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+        />
+      </div>
+    </div>
+    <div className="p-2 space-y-1 max-h-[calc(100vh-280px)] overflow-y-auto">
+      {loading ? (
+        <div className="text-center py-12">
+          <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-neutral-500">Loading roles...</p>
+        </div>
+      ) : loadError ? (
+        <div className="text-center py-12 px-4">
+          <ShieldAlert className="w-10 h-10 text-red-500/60 mx-auto mb-3" />
+          <p className="text-sm text-red-400">{loadError}</p>
+          <button
+            onClick={onRetry}
+            className="mt-4 px-4 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-lg hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
+          >
+            Retry
+          </button>
+        </div>
+      ) : filteredRoles.length === 0 ? (
+        <div className="text-center py-12">
+          <Shield className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
+          <p className="text-sm text-neutral-500">No roles found</p>
+        </div>
+      ) : (
+        filteredRoles.map((role) => (
+          <RoleCard key={role.id} role={role} isSelected={selectedRoleId === role.id} onClick={() => onSelect(role)} />
+        ))
+      )}
+    </div>
+    <div className="p-4 border-t border-white/10">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {filteredRoles.slice(0, 6).map((r) => (
+          <div key={r.id} className="w-3 h-3 rounded-full" style={{ backgroundColor: r.color }} title={r.name} />
+        ))}
+        {filteredRoles.length > 6 && (
+          <span className="text-[10px] text-neutral-600">+{filteredRoles.length - 6}</span>
+        )}
+      </div>
+    </div>
+  </div>
+);
+
 const RoleManagement = () => {
   const [roles, setRoles] = useState([]);
   const [selectedRoleId, setSelectedRoleId] = useState(null);
@@ -1158,7 +1216,33 @@ const RoleManagement = () => {
   const [toastMessage, setToastMessage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [mobileView, setMobileView] = useState('list');
+  // Mobile Discord/Telegram-style slide-in panels
+  const [listDrawerOpen, setListDrawerOpen] = useState(false);
+  const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
+
+  const isMobile = useCallback(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+    []
+  );
+
+  // Close any open mobile drawer with the Escape key
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setListDrawerOpen(false);
+        setDetailDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Lock body scroll while a mobile drawer is open
+  useEffect(() => {
+    const open = listDrawerOpen || detailDrawerOpen;
+    document.body.style.overflow = open ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [listDrawerOpen, detailDrawerOpen]);
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -1226,7 +1310,7 @@ const RoleManagement = () => {
     try {
       const created = await rolesApi.createRole(data);
       await loadRoles();
-      if (created?.id) setSelectedRoleId(created.id);
+      if (created?.id) { setSelectedRoleId(created.id); if (isMobile()) setDetailDrawerOpen(true); }
       showToast(`Role "${created?.name || data.name}" created`);
     } catch (error) {
       console.error('Failed to create role:', error);
@@ -1243,7 +1327,7 @@ const RoleManagement = () => {
     try {
       const updated = await rolesApi.updateRole(editRole.id, data);
       await loadRoles();
-      if (updated?.id) setSelectedRoleId(updated.id);
+      if (updated?.id) { setSelectedRoleId(updated.id); if (isMobile()) setDetailDrawerOpen(true); }
       showToast(`Role "${updated?.name || data.name}" updated`);
     } catch (error) {
       console.error('Failed to update role:', error);
@@ -1274,7 +1358,7 @@ const RoleManagement = () => {
         priority: (roles.length || 0) + 1,
       });
       await loadRoles();
-      if (created?.id) setSelectedRoleId(created.id);
+      if (created?.id) { setSelectedRoleId(created.id); if (isMobile()) setDetailDrawerOpen(true); }
       showToast(`Role duplicated as "${created?.name || role.name}"`);
     } catch (error) {
       console.error('Failed to duplicate role:', error);
@@ -1317,20 +1401,19 @@ const RoleManagement = () => {
 
   const handleSelectRole = (role) => {
     setSelectedRoleId(role.id);
-    if (window.matchMedia('(max-width: 1023px)').matches) {
-      setMobileView('detail');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (isMobile()) {
+      setListDrawerOpen(false);
+      setDetailDrawerOpen(true);
     }
   };
 
   const handleBackToList = () => {
-    setMobileView('list');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setDetailDrawerOpen(false);
   };
 
   useEffect(() => {
-    if (!selectedRole && mobileView === 'detail') setMobileView('list');
-  }, [selectedRole, mobileView]);
+    if (!selectedRole && detailDrawerOpen) setDetailDrawerOpen(false);
+  }, [selectedRole, detailDrawerOpen]);
 
   return (
     <div className="min-h-screen bg-black">
@@ -1348,13 +1431,22 @@ const RoleManagement = () => {
                 Manage team roles and control access across your organization
               </p>
             </div>
-            <button
-              onClick={handleOpenCreate}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors shadow-lg shadow-indigo-500/20 w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Create Role
-            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                onClick={() => setListDrawerOpen(true)}
+                className="lg:hidden p-2.5 bg-white/5 border border-white/10 rounded-xl text-neutral-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+                aria-label="Open roles panel"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <button
+                onClick={handleOpenCreate}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors shadow-lg shadow-indigo-500/20"
+              >
+                <Plus className="w-4 h-4" />
+                Create Role
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1382,9 +1474,9 @@ const RoleManagement = () => {
 
         {/* Main Content */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="hidden lg:grid lg:grid-cols-12 gap-6">
             {/* Role List Sidebar */}
-            <div className={`${mobileView === 'detail' ? 'hidden' : 'block'} lg:block lg:col-span-4 xl:col-span-3`}>
+            <div className="lg:col-span-4 xl:col-span-3">
               <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
                 <div className="p-4 border-b border-white/10">
                   <div className="relative">
@@ -1453,7 +1545,7 @@ const RoleManagement = () => {
             </div>
 
             {/* Role Detail */}
-            <div className={`${mobileView === 'list' ? 'hidden' : 'block'} lg:block lg:col-span-8 xl:col-span-9`}>
+            <div className="lg:col-span-8 xl:col-span-9">
               {selectedRole ? (
                 <RoleDetailPanel
                   role={selectedRole}
@@ -1477,6 +1569,109 @@ const RoleManagement = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Mobile Discord/Telegram-style slide-in panels (Desktop keeps the two-pane above) */}
+      <div className="lg:hidden">
+        {/* Base landing — opens the left (roles) panel from the menu */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-10 text-center">
+            <Shield className="w-14 h-14 text-neutral-800 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-neutral-300 mb-2">Select a Role</h3>
+            <p className="text-sm text-neutral-600 mb-6">Open the roles panel from the menu to pick a role and view its details.</p>
+            <button
+              onClick={() => setListDrawerOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors"
+            >
+              <Menu className="w-4 h-4" />
+              Roles Panel
+            </button>
+          </div>
+        </div>
+
+        {/* LEFT drawer — roles list (slides from left, toggled by the menu key) */}
+        <AnimatePresence>
+          {listDrawerOpen && (
+            <React.Fragment key="left-drawer">
+              <motion.div
+                className="fixed inset-0 z-40 bg-black/60"
+                onClick={() => setListDrawerOpen(false)}
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              />
+              <motion.div
+                className="fixed top-0 left-0 z-50 h-full w-[85%] max-w-sm bg-neutral-950 border-r border-white/10 flex flex-col"
+                initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
+                transition={{ type: 'tween', duration: 0.25 }}
+              >
+                <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
+                  <span className="text-sm font-semibold text-white">Roles</span>
+                  <button
+                    onClick={() => setListDrawerOpen(false)}
+                    className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                    aria-label="Close roles panel"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto p-2">
+                  <RoleList
+                    filteredRoles={filteredRoles}
+                    loading={loading}
+                    loadError={loadError}
+                    selectedRoleId={selectedRoleId}
+                    onSelect={handleSelectRole}
+                    searchQuery={searchQuery}
+                    setSearchQuery={setSearchQuery}
+                    onRetry={loadRoles}
+                  />
+                </div>
+              </motion.div>
+            </React.Fragment>
+          )}
+        </AnimatePresence>
+
+        {/* RIGHT drawer — role detail (slides from right, like Telegram opening a chat) */}
+        <AnimatePresence>
+          {detailDrawerOpen && selectedRole && (
+            <React.Fragment key="right-drawer">
+              <motion.div
+                className="fixed inset-0 z-40 bg-black/60"
+                onClick={() => setDetailDrawerOpen(false)}
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              />
+              <motion.div
+                className="fixed top-0 right-0 z-50 h-full w-full sm:w-[92%] max-w-2xl bg-neutral-950 border-l border-white/10 flex flex-col"
+                initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+                transition={{ type: 'tween', duration: 0.25 }}
+              >
+                <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
+                  <span className="text-sm font-semibold text-white truncate">{selectedRole.name}</span>
+                  <button
+                    onClick={() => setDetailDrawerOpen(false)}
+                    className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                    aria-label="Close role detail"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                  <RoleDetailPanel
+                    role={selectedRole}
+                    roles={roles}
+                    onEdit={handleEditRole}
+                    onDelete={setDeleteTarget}
+                    onDuplicate={handleDuplicate}
+                    onAssignMembers={handleAssignMembers}
+                    onRemoveMember={handleRemoveMember}
+                    roleMembers={selectedMembers}
+                    membersLoading={membersLoading}
+                    onBack={() => setDetailDrawerOpen(false)}
+                  />
+                </div>
+              </motion.div>
+            </React.Fragment>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Create/Edit Modal */}
