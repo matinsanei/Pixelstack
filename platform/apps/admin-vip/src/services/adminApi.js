@@ -744,3 +744,21 @@ export const ticketApi = {
     return apiCall(`/admin/tickets/${id}/comments`);
   },
 };
+
+const AdminApi = {
+  salesApi,
+  executiveApi,
+  operationsApi,
+  customerApi,
+  financialApi,
+  productApi,
+  membersApi,
+  rolesApi,
+  printApi,
+  lldapApi,
+  ticketApi,
+  get: (endpoint) => apiCallFull(endpoint, { method: 'GET' }),
+  post: (endpoint, body) => apiCallFull(endpoint, { method: 'POST', body: JSON.stringify(body) }),
+};
+
+export default AdminApi;
