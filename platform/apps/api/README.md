@@ -182,3 +182,5 @@ Time-Based Access Control (Temporal Windows): Add policies to restrict user acce
 
 📄 License
 This project is licensed under the MIT License. See the LICENSE file for details.
+
+v 1.2.2
