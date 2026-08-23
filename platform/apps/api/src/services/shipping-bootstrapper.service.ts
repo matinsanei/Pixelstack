@@ -80,9 +80,7 @@ interface ShippingMethodDef {
 }
 
 const REQUIRED_METHODS: ShippingMethodDef[] = [
-  { name: 'National Freight (Pay at delivery)', type: 'PRICE', price: 0 },
-  { name: 'Standard Postal', type: 'PRICE', price: 500000 }, // 50,000 Toman (Saleor uses lowest denom, so 500,000 IRR)
-  { name: 'In-Person Pickup', type: 'PRICE', price: 0 }
+  { name: 'Enterprise Logistics (Symbolic)', type: 'PRICE', price: 0 }
 ];
 
 export const startShippingBootstrapper = async (): Promise<void> => {

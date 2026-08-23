@@ -3,74 +3,122 @@ title PixelStack Print Agent - Setup
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-for /f %%a in ('echo prompt $E ^| cmd') do set "E=%%a"
-set "C_RESET=%E%[0m"
-set "C_BOLD=%E%[1m"
-set "C_BLUE=%E%[94m"
-set "C_CYAN=%E%[96m"
-set "C_GREEN=%E%[92m"
-set "C_YELLOW=%E%[93m"
-set "C_RED=%E%[91m"
-set "C_MAG=%E%[95m"
+rem 
+echo.
+echo ####################################################
+echo #                                                  #
+echo #   PixelStack Print Agent                         #
+echo #   Local Warehouse Printer Setup                  #
+echo #                                                  #
+echo ####################################################
+echo.
+echo   Step 1 of 2 : Configure (setup.bat)
+echo.
+pause
 
-echo.
-echo %C_MAG%%C_BOLD%  ██████╗ ██╗  ██╗██╗    ██╗███████╗██╗      ███████╗████████╗ █████╗  ██████╗██╗  ██╗%C_RESET%
-echo %C_MAG%%C_BOLD%  ██╔══██╗╚██╗██╔╝██║ ██╔╝██╔════╝██║      ██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝%C_RESET%
-echo %C_MAG%%C_BOLD%  ██████╔╝ ╚███╔╝ ██████╔╝ ███████╗██║      █████╗     ██║   ███████║██║     █████╔╝ %C_RESET%
-echo %C_MAG%%C_BOLD%  ██╔═══╝  ██╔██╗ ██╔═██╗ ╚════██║██║      ██╔══╝     ██║   ██╔══██║██║     ██╔═██╗ %C_RESET%
-echo %C_MAG%%C_BOLD%  ██║     ██╔╝ ██╗██║  ██╗███████║███████╗ ███████╗   ██║   ██║  ██║╚██████╗██║  ██╗%C_RESET%
-echo %C_MAG%%C_BOLD%  ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝ ╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝%C_RESET%
-echo.
-echo  %C_CYAN%Local Print Agent - Warehouse printer setup%C_RESET%
-echo  %C_CYAN%Step 1 of 2 : Configure  %C_YELLOW%(setup.bat)%C_RESET%
-echo.
-
-echo %C_BLUE%[1/3]%C_RESET% Checking Node.js ...
+rem -------- [1/3] Check Node.js --------
+echo [1/3] Checking Node.js...
+set "NODE_EXE="
 where node >nul 2>nul
-if errorlevel 1 (
-  echo.
-  echo  %C_RED%[X] Node.js is NOT installed on this PC.%C_RESET%
-  echo  %C_YELLOW%    - Open https://nodejs.org in your browser%C_RESET%
-  echo  %C_YELLOW%    - Download the LTS version and install it with default settings%C_RESET%
-  echo  %C_YELLOW%    - Reopen this file after installing (double-click again)%C_RESET%
-  echo.
-  pause
-  exit /b 1
-)
-for /f "delims=" %%v in ('node -v') do set "NODEVER=%%v"
-echo  %C_GREEN%[OK]%C_RESET% Node.js found: %C_BOLD%%NODEVER%%C_RESET%
-
-echo.
-echo %C_BLUE%[2/3]%C_RESET% Installing dependencies (one time, needs internet) ...
-if exist node_modules (
-  echo  %C_GREEN%[OK]%C_RESET% Dependencies already installed, skipping.
+if %errorlevel%==0 (
+    set "NODE_EXE=node"
+    for /f "delims=" %%v in ('node -v') do set "NODEVER=%%v"
+    echo [OK] Node.js found: %NODEVER%
 ) else (
-  call npm install
-  if errorlevel 1 (
-    echo.
-    echo  %C_RED%[X] Install failed. Check your internet connection and try again.%C_RESET%
+    echo [INFO] Node.js not found in PATH. Trying portable installation...
+    if exist "runtime\node.exe" (
+        set "NODE_EXE=runtime\node.exe"
+        echo [OK] Using portable Node.js from runtime folder.
+    ) else (
+        rem 
+        set "NODE_VER=20.11.0"
+        set "NODE_ZIP=node-v%NODE_VER%-win-x64.zip"
+        set "NODE_URL=https://nodejs.org/dist/v%NODE_VER%/%NODE_ZIP%"
+
+        echo [INFO] Downloading Node.js portable %NODE_VER% ...
+        rem 
+        powershell -Command "& { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%NODE_URL%' -OutFile 'node.zip'; }"
+        if not exist "node.zip" (
+            echo [X] Download failed. Please install Node.js manually from https://nodejs.org
+            echo     - Download the LTS version
+            echo     - Run the installer and choose default settings
+            echo     - Reopen this file after installing
+            pause
+            exit /b 1
+        )
+
+        echo [INFO] Extracting Node.js portable...
+        rem 
+        powershell -Command "$shell = New-Object -ComObject Shell.Application; $zip = $shell.NameSpace('%CD%\node.zip'); $dest = $shell.NameSpace('%CD%\runtime'); if(!(Test-Path '%CD%\runtime')) { New-Item -ItemType Directory -Path '%CD%\runtime' | Out-Null }; $dest.CopyHere($zip.Items(), 16);"
+        if not exist "runtime\node-v%NODE_VER%-win-x64\node.exe" (
+            echo [X] Extraction failed. Please install Node.js manually from https://nodejs.org
+            pause
+            exit /b 1
+        )
+        del "node.zip" 2>nul
+        set "NODE_EXE=runtime\node-v%NODE_VER%-win-x64\node.exe"
+        echo [OK] Portable Node.js installed at runtime\node-v%NODE_VER%-win-x64
+    )
+)
+
+rem -------- [2/3] Check npm and install dependencies --------
+echo [2/3] Installing dependencies...
+set "NPM_EXE="
+if "%NODE_EXE%"=="node" (
+    where npm >nul 2>nul
+    if %errorlevel%==0 (
+        set "NPM_EXE=npm"
+    ) else (
+        echo [X] npm not found. Please reinstall Node.js with npm.
+        pause
+        exit /b 1
+    )
+) else (
+    set "NPM_EXE=%CD%\runtime\node-v%NODE_VER%-win-x64\npm.cmd"
+    if not exist "%NPM_EXE%" (
+        echo [X] npm not found in portable Node.js.
+        pause
+        exit /b 1
+    )
+)
+
+if exist node_modules (
+    echo [OK] Dependencies already installed, skipping.
+) else (
+    if "%NODE_EXE%"=="node" (
+        call npm install
+    ) else (
+        call "%NPM_EXE%" install
+    )
+    if errorlevel 1 (
+        echo [X] Install failed. Check your internet connection and try again.
+        pause
+        exit /b 1
+    )
+    echo [OK] Dependencies installed.
+)
+
+rem -------- [3/3] Run setup wizard --------
+echo [3/3] Starting the setup wizard...
+echo.
+echo You will need the Endpoint and Token from the admin panel.
+echo (Printers page -^> Add Printer Agent -^> copy token)
+echo.
+
+if "%NODE_EXE%"=="node" (
+    node bin/print-agent.js setup
+) else (
+    "%NODE_EXE%" bin/print-agent.js setup
+)
+
+if errorlevel 1 (
+    echo [X] Setup did not complete.
     pause
     exit /b 1
-  )
-  echo  %C_GREEN%[OK]%C_RESET% Dependencies installed.
 )
 
 echo.
-echo %C_BLUE%[3/3]%C_RESET% Starting the setup wizard ...
-echo.
-echo  %C_YELLOW%You will need the Endpoint and Token from the admin panel.%C_RESET%
-echo  %C_YELLOW%(Printers page -^> Add Printer Agent -^> copy token)%C_RESET%
-echo.
-node bin/print-agent.js setup
-if errorlevel 1 (
-  echo.
-  echo  %C_RED%[X] Setup did not complete.%C_RESET%
-  echo.
-  pause
-  exit /b 1
-)
-echo.
-echo  %C_GREEN%%C_BOLD%  Setup complete! %C_RESET%
-echo  %C_CYAN%  Now run run.bat to start printing invoices automatically.%C_RESET%
+echo Setup complete!
+echo Now run run.bat to start printing invoices automatically.
 echo.
 pause

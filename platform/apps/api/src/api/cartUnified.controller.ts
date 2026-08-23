@@ -61,9 +61,38 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     if (rate > 0) appliedTaxRate = Math.max(appliedTaxRate, rate);
   }
 
+  // Dynamically calculate cart weight in grams
+  const totalWeightGrams = enrichedItems.reduce((sum, item) => {
+    const qty = item.quantity || 1;
+    const weight = (item.product as any)?.weightGrams || (item.product as any)?.weight || 100; // default 100g if missing
+    return sum + (weight * qty);
+  }, 0);
+
+  const cartInfo = {
+    cartId: String(metaResult.rows[0]?.id || owner.id),
+    items: enrichedItems,
+    subtotal,
+    totalWeightGrams,
+  };
+
+  const address = meta.shippingAddress || undefined;
+
+  const { shippingEngine } = await import('../services/logistics/shipping.gateway.js');
+  const availableMethodsData = await shippingEngine.getAvailableMethods(cartInfo, address);
+
+  const availableShippingMethods = availableMethodsData.map(m => ({
+    id: m.id,
+    name: m.name,
+    price: { amount: m.price.price },
+    isPostPaid: m.price.isPostPaid
+  }));
+
   const deliveryMethod = meta.deliveryMethod || null;
+  const isPostPaid = deliveryMethod?.isPostPaid ?? false;
   const shippingCost = deliveryMethod?.price?.amount || 0;
-  const total = subtotal + tax + shippingCost;
+
+  // Exclude shipping cost from total if it's PostPaid
+  const total = isPostPaid ? subtotal + tax : subtotal + tax + shippingCost;
   // Currency always comes from the Saleor channel (via the enriched items).
   const currency = enrichedItems[0]?.product?.currency ?? null;
   // Saleor "Show gross prices in storefront" toggle — the storefront decides
@@ -75,16 +104,14 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     data: {
       items: enrichedItems,
       email: meta.email || null,
-      shippingAddress: meta.shippingAddress || null,
+      shippingAddress: address || null,
       deliveryMethod,
-      availableShippingMethods: [
-        { id: "standard", name: "Standard Shipping", price: { amount: 0 } },
-        { id: "express", name: "Express Shipping", price: { amount: 15 } },
-      ],
+      availableShippingMethods,
       subtotal,
       tax,
       taxRate: appliedTaxRate || null,
       shippingCost,
+      isPostPaid,
       total,
       currency,
       displayGrossPrices,
@@ -226,9 +253,27 @@ export async function checkout(
     if (!userId)
       throw new ApiError(401, "Authentication required for checkout");
 
-    const userRes = await db.execute(sql`SELECT is_verified FROM users WHERE id = ${userId}::uuid LIMIT 1`);
+    const userRes = await db.execute(sql`SELECT is_verified, saleor_id, email FROM users WHERE id = ${userId}::uuid LIMIT 1`);
     if (userRes.rows.length === 0 || !userRes.rows[0]!.is_verified) {
       throw new ApiError(403, "Phone number verification (OTP) is required before checkout");
+    }
+
+    // Lazy User Creation Background Sync (Architecture Phase)
+    if (!userRes.rows[0]!.saleor_id) {
+      try {
+        const { enqueueUserSync } = await import('../services/queues/user-sync.queue.js');
+        await enqueueUserSync({
+          userId,
+          email: String(userRes.rows[0]!.email),
+          createCheckout: true
+        });
+
+        res.json({ success: true, data: { checkout_creating: true, message: 'Preparing your checkout profile...' } });
+        return;
+      } catch (err) {
+        res.status(503).json({ error: 'System busy, please try again in a moment' });
+        return;
+      }
     }
 
     // Snapshot cart items inside transaction, but keep enrichment outside the lock.
@@ -260,10 +305,14 @@ export async function checkout(
     // Create Saleor checkout (outside transaction)
     const checkoutResult = await createSaleorCheckout(userId, lines, channel);
 
-    // Only clear cart AFTER successful Saleor checkout (prevents data loss)
+    // Do NOT clear cart yet! Just save the newly created checkout ID into cart metadata
+    // so it can be reused for coupons and the upcoming payment phase.
     await db
       .update(carts)
-      .set({ items: [], updatedAt: new Date() })
+      .set({
+        metadata: sql`jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(checkoutResult.checkoutId)}::jsonb)`,
+        updatedAt: new Date()
+      })
       .where(eq(carts.id, cartId));
 
     res.json({
@@ -455,25 +504,48 @@ export async function setDeliveryMethod(
     const cartId = await getCartId(owner);
     if (!cartId) throw new ApiError(400, "No cart found");
 
-    const methods: Record<
-      string,
-      { id: string; name: string; price: { amount: number } }
-    > = {
-      standard: {
-        id: "standard",
-        name: "Standard Shipping",
-        price: { amount: 0 },
-      },
-      express: {
-        id: "express",
-        name: "Express Shipping",
-        price: { amount: 15 },
-      },
+    const { shippingEngine } = await import('../services/logistics/shipping.gateway.js');
+
+    // We need cart info to validate the selected method
+    const enrichedItems = await cartLocalService.getCartItemsEnriched(owner);
+    const metaResult = await db.execute(sql`
+      SELECT metadata FROM carts WHERE id = ${cartId}::uuid LIMIT 1
+    `);
+    const meta = (metaResult.rows[0] as any)?.metadata || {};
+
+    let subtotal = 0;
+    for (const item of enrichedItems as EnrichedCartItem[]) {
+      const qty = item.quantity || 1;
+      const { net } = computeLinePricing(item.product?.price || 0, item.product?.tax);
+      subtotal += net * qty;
+    }
+
+    const totalWeightGrams = enrichedItems.reduce((sum, item: any) => {
+      const qty = item.quantity || 1;
+      const weight = (item.product as any)?.weightGrams || (item.product as any)?.weight || 100;
+      return sum + (weight * qty);
+    }, 0);
+
+    const cartInfo = {
+      cartId,
+      items: enrichedItems,
+      subtotal,
+      totalWeightGrams
     };
-    const method = methods[deliveryMethodId] || {
-      id: deliveryMethodId,
-      name: deliveryMethodId,
-      price: { amount: 0 },
+
+    const address = meta.shippingAddress || undefined;
+    const availableMethodsData = await shippingEngine.getAvailableMethods(cartInfo, address);
+
+    const selectedProvider = availableMethodsData.find(m => m.id === deliveryMethodId);
+    if (!selectedProvider) {
+      throw new ApiError(400, "Selected delivery method is invalid or unsupported for your address/cart.");
+    }
+
+    const method = {
+      id: selectedProvider.id,
+      name: selectedProvider.name,
+      price: { amount: selectedProvider.price.price },
+      isPostPaid: selectedProvider.price.isPostPaid
     };
 
     const result = await updateCartMetadata(

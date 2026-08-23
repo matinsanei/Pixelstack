@@ -16,10 +16,8 @@ import {
 } from "./services/saleor-views-refresh.service.js";
 import { primaryPool, replicaPools } from "./config/database-pool.js";
 import { initializeReplicaHealthMonitor } from "./services/replica-health.service.js";
-import {
-  loadSecretStore,
-  subscribeSecretInvalidations,
-} from "./services/secret-store.service.js";
+import { loadSecretStore, subscribeSecretInvalidations } from "./services/secret-store.service.js";
+import { userSyncWorker } from "./workers/user-sync.worker.js";
 import { runSelfHeal } from "./db/self-heal.service.js";
 import { initOrchestrator } from "./services/init-orchestrator.service.js";
 import { startShippingBootstrapper } from "./services/shipping-bootstrapper.service.js";
@@ -250,6 +248,11 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
         // Stop accepting new connections
         server.close(() => {
           logger.info("HTTP server closed.");
+
+          if (userSyncWorker) {
+            userSyncWorker.close().catch((err: any) => logger.error('Failed to close user sync worker:', err));
+          }
+
           process.exit(0);
         });
 

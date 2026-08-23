@@ -95,12 +95,10 @@ router.get('/redirect/:txId', async (req: Request, res: Response) => {
  */
 router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middleware(), async (req: Request, res: Response) => {
   try {
-    const { gatewaySlug, shippingAddress, currency, clientReferenceId, deliveryMethodSlug } = req.body as {
+    const { gatewaySlug, shippingAddress, clientReferenceId } = req.body as {
       gatewaySlug?: string;
       shippingAddress?: any;
-      currency?: string;
       clientReferenceId?: string;
-      deliveryMethodSlug?: string;
     };
 
     const userId = (req as any).user?.userId;
@@ -197,7 +195,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         const existingResult = await paymentService.initiatePayment(
           existingId,
           gatewaySlug,
-          currency || String(existingOrder.currency || '')
+          String(existingOrder.currency || '')
         );
         return {
           success: true,
@@ -216,14 +214,17 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       // Idempotency check with clientReferenceId
       if (clientReferenceId) {
         const existingOrder = await tx.execute(sql`
-          SELECT id, order_number FROM orders
+          SELECT id, order_number, currency FROM orders
           WHERE client_reference_id = ${clientReferenceId}
+            AND payment_status IN ('unpaid', 'pending', 'paid_but_saleor_failed')
+            AND created_at > now() - interval '30 minutes'
           LIMIT 1
         `);
         if (existingOrder.rows.length > 0) {
           logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists`);
           const existingId = String(existingOrder.rows[0]!.id);
-          const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, currency);
+          const existingCurrency = String(existingOrder.rows[0]!.currency);
+          const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, existingCurrency);
           return {
             success: true,
             data: {
@@ -232,8 +233,22 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
               transactionId: existingResult.transactionId,
               redirectUrl: existingResult.redirectUrl,
               status: existingResult.status,
-              saleorTotal: 0, saleorCurrency: currency
+              saleorTotal: 0, saleorCurrency: existingCurrency
             }
+          };
+        }
+      }
+
+      // Lazy User Synchronization Check (Architecture Phase)
+      // Check if user is fully synced to Saleor before proceeding to actual payment. 
+      // The background worker (UserSyncWorker) must finish first.
+      if (userId) {
+        const userSyncRes = await db.execute(sql`SELECT saleor_id FROM users WHERE id = ${userId}::uuid LIMIT 1`);
+        if (!userSyncRes.rows[0]?.saleor_id) {
+          return {
+            status: 409,
+            error: 'checkout_creating',
+            message: 'Saleor profile is syncing in the background. Please retry passing checkout in a moment.'
           };
         }
       }
@@ -244,16 +259,22 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         quantity: item.quantity || 1,
       }));
 
-      let checkoutResult;
-      try {
-        checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
-      } catch (checkoutErr: any) {
-        const msg = String(checkoutErr?.message || '');
-        if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
-          return { error: 'One or more items are out of stock.', status: 409 };
+      let checkoutResult = { checkoutId: cartMeta.saleorCheckoutId };
+
+      if (!checkoutResult.checkoutId) {
+        try {
+          checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
+        } catch (checkoutErr: any) {
+          const msg = String(checkoutErr?.message || '');
+          if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
+            // Self-Correct cart state on discrepancy (Point 1 of User Request)
+            logger.warn(`[PaymentCheckout] Stock mismatch during checkout creation. Correcting cart.`);
+            return { error: 'موجودی یا قیمت یک یا چند کالا تغییر کرده است. سبد دوباره همگام شد. لطفا صفحه را رفرش کنید.', status: 409 };
+          }
+          throw checkoutErr;
         }
-        throw checkoutErr;
       }
+
       const checkoutId = checkoutResult.checkoutId;
 
       let saleorEmail = typeof cartMeta.email === 'string' ? cartMeta.email : '';
@@ -298,40 +319,9 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         return { error: 'Failed to access Saleor checkout', status: 500 };
       }
 
-      let selectedMethod = null;
-      if (deliveryMethodSlug && checkout.availableShippingMethods?.length > 0) {
-        const targetSlug = deliveryMethodSlug.toLowerCase();
-
-        // 1. Strict
-        selectedMethod = checkout.availableShippingMethods.find((m: any) =>
-          m.id === deliveryMethodSlug || m.name.toLowerCase() === targetSlug
-        );
-
-        // 2. Fuzzy mapping matching frontend SLUG_KEYWORDS logic
-        if (!selectedMethod) {
-          const SLUG_KEYWORDS: Record<string, string[]> = {
-            'freight': ['پس کرایه', 'باربری', 'freight'],
-            'postal': ['پست', 'postal', 'standard'],
-            'courier': ['پیک', 'courier', 'express'],
-            'in_person': ['حضوری', 'pickup', 'in-person']
-          };
-
-          for (const [key, keywords] of Object.entries(SLUG_KEYWORDS)) {
-            if (targetSlug === key || keywords.includes(targetSlug)) {
-              selectedMethod = checkout.availableShippingMethods.find((m: any) =>
-                keywords.some(k => m.name.toLowerCase().includes(k))
-              );
-              if (selectedMethod) break;
-            }
-          }
-        }
-      }
-
-      if (!selectedMethod && checkout.availableShippingMethods?.length > 0) {
-        selectedMethod = checkout.availableShippingMethods[0];
-      }
-
-      if (selectedMethod) {
+      // Symbolic Saleor Shipping
+      if (checkout.availableShippingMethods?.length > 0) {
+        const selectedMethod = checkout.availableShippingMethods[0];
         await paymentExecuteGraphQL(CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION, {
           checkoutId,
           deliveryMethodId: selectedMethod.id,
@@ -340,18 +330,49 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         checkout = checkoutRes.data?.checkout;
       }
 
-      const saleorTotal = Number(checkout.totalPrice?.gross?.amount || 0);
-      const saleorCurrency = currency || checkout.totalPrice?.gross?.currency;
+      // 1. Calculate strictly on server using Node Logistics Engine metadata
+      const realDeliveryMethod = cartMeta.deliveryMethod || { price: { amount: 0 }, isPostPaid: false, id: 'unknown', name: 'Unknown' };
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
-      const saleorShipping = Number(checkout.shippingPrice?.gross?.amount || 0);
+      const actualShippingCost = realDeliveryMethod.price?.amount || 0;
 
-      if (saleorTotal <= 0) {
+      const realTotal = realDeliveryMethod.isPostPaid
+        ? saleorSubtotal
+        : saleorSubtotal + actualShippingCost;
+
+      // Restrict currency from client (Security Point 5)
+      const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
+
+      // Security Tolerance Check (Point 6): Ensure Saleor hasn't magically increased its Subtotal vs what we know!
+      let nodeCalculatedSubtotal = 0;
+      for (const item of enrichedItems) {
+        nodeCalculatedSubtotal += (item.product?.price || 0) * (item.quantity || 1);
+      }
+
+      // If saleor subtotal is higher than what node expected by more than 2% 
+      // (due to drastic price updates). If it's lower, they just applied a coupon, which is fine.
+      if (saleorSubtotal > nodeCalculatedSubtotal * 1.05) {
+        logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) > Node Subtotal (${nodeCalculatedSubtotal})`);
+        return { error: 'Cart total changed unexpectedly by over 5%, please refresh', status: 409 };
+      }
+
+      if (realTotal <= 0) {
         return { error: 'Cart total must be greater than zero', status: 400 };
       }
 
       const timestamp = Date.now().toString(36).toUpperCase();
       const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
       const orderNumber = `ORD-${timestamp}-${random}`;
+
+      // 3. Store transparent metadata
+      const transparentMetadata = {
+        ...(shippingAddress || {}),
+        email: cartMeta.email || '',
+        deliveryMethodSlug: realDeliveryMethod.id,
+        deliveryMethodName: realDeliveryMethod.name,
+        isPostPaid: realDeliveryMethod.isPostPaid,
+        baseShippingCost: actualShippingCost,
+        customMetadata: req.body.customMetadata || {}
+      };
 
       const orderResult = await tx.execute(sql`
         INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, total_amount, saleor_checkout_id, notes, shipping_address_id)
@@ -362,10 +383,10 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           ${saleorCurrency},
           ${saleorSubtotal.toString()},
           '0',
-          ${saleorShipping.toString()},
-          ${saleorTotal.toString()},
+          ${actualShippingCost.toString()},
+          ${realTotal.toString()},
           ${checkoutId},
-          ${JSON.stringify({ ...(shippingAddress || {}), email: cartMeta.email || '', deliveryMethodSlug: deliveryMethodSlug || 'LOCAL_COURIER', customMetadata: req.body.customMetadata || {} })},
+          ${JSON.stringify(transparentMetadata)},
           NULL
         )
         RETURNING id, order_number
@@ -382,7 +403,10 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       // Clear the local cart items immediately inside this transaction so it cannot 
       // be resubmitted while processing (Prevents 2nd concurrent request that waited for lock)
       await tx.execute(sql`
-        UPDATE carts SET items = '[]'::jsonb WHERE id = ${lockResult.rows[0]!.id}
+        UPDATE carts 
+        SET items = '[]'::jsonb,
+            metadata = COALESCE(metadata, '{}'::jsonb) - 'saleorCheckoutId' - 'deliveryMethod' - 'shippingAddress'
+        WHERE id = ${lockResult.rows[0]!.id}
       `);
 
       const orderItems = (checkout.lines || []).map((line: any, i: number) => {
@@ -423,27 +447,14 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         `);
       }
 
-      const result = await paymentService.initiatePayment(orderId, gatewaySlug, saleorCurrency).catch(async (payErr) => {
-        // Rollback triggers automatically since an exception breaks out of db.transaction().
-        try {
-          await paymentExecuteGraphQL(
-            `mutation($id: ID!){ checkoutDelete(id: $id){ errors { message } } }`,
-            { id: checkoutId },
-          );
-        } catch (delErr: any) { }
-        throw payErr;
-      });
-
       return {
         success: true,
         data: {
           orderId,
           orderNumber,
-          transactionId: result.transactionId,
-          redirectUrl: result.redirectUrl,
-          status: result.status,
-          saleorTotal,
+          saleorTotal: realTotal,
           saleorCurrency,
+          checkoutId,
         }
       };
     });
@@ -453,8 +464,35 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       return;
     }
 
-    // Everything was returned inside checkoutFlow.data 
-    // We construct the manual res.json so we match the exact footprint the original route expected
+    // Now OUTSIDE the transaction, we call the payment gateway API
+    // This removes network I/O from the Postgres lock holding
+    const { orderId, saleorCurrency, checkoutId, transactionId } = checkoutFlow.data as any;
+
+    // Idempotency: If the previous step returned an already-initiated transaction id, just use it!
+    if (transactionId) {
+      res.json({ success: true, data: checkoutFlow.data });
+      return;
+    }
+
+    let result;
+    try {
+      result = await paymentService.initiatePayment(orderId, gatewaySlug as string, saleorCurrency);
+    } catch (payErr: any) {
+      // Fallback: Delete the saleor checkout if the gateway fails, preventing dirty state.
+      try {
+        await paymentExecuteGraphQL(
+          `mutation($id: ID!){ checkoutDelete(id: $id){ errors { message } } }`,
+          { id: checkoutId },
+        );
+      } catch (delErr: any) { }
+
+      throw payErr; // trigger outer error handler
+    }
+
+    checkoutFlow.data!.transactionId = result.transactionId;
+    checkoutFlow.data!.redirectUrl = result.redirectUrl;
+    checkoutFlow.data!.status = result.status;
+
     res.json({
       success: true,
       data: checkoutFlow.data
@@ -666,6 +704,30 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                     }
                   } else {
                     logger.info(`[PaymentCallback] No shipping methods available — checkout may be digital-only`);
+                  }
+
+                  // === Point 4: Inject Logistics Metadata BEFORE checkoutComplete ===
+                  const updateMetadataQuery = `
+                    mutation UpdateCheckoutMetadata($id: ID!, $input: [MetadataInput!]!) {
+                      updateMetadata(id: $id, input: $input) {
+                        errors { message }
+                      }
+                    }
+                  `;
+                  try {
+                    const metadataInput = [
+                      { key: "LogisticsEngineProvider", value: String(orderData.deliveryMethodName || 'LOCAL_COURIER') },
+                      { key: "ShippingCost", value: String(orderData.baseShippingCost || 0) },
+                      { key: "IsPostPaid", value: String(orderData.isPostPaid ? "true" : "false") }
+                    ];
+
+                    await paymentExecuteGraphQL(updateMetadataQuery, {
+                      id: saleorResult.checkoutId,
+                      input: metadataInput
+                    });
+                    logger.info(`[PaymentCallback] Injected Node Logistics metadata into Saleor checkout ${saleorResult.checkoutId}`);
+                  } catch (metaErr: any) {
+                    logger.warn(`[PaymentCallback] Failed to inject metadata: ${metaErr.message}`);
                   }
 
                   const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {

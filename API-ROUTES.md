@@ -483,3 +483,44 @@ app (createApp)
 | Print Agent (token-protected) | 3 |
 | Admin (14 زیرروتر) | ~86 |
 | Health & Metrics (root) | 5 |
+---
+
+## 🛒 Checkout & Logistics Flow (Enterprise Architecture)
+
+This section maps out the advanced purchasing flow leveraging **Node.js (Custom API)** as the logistics/cart truth and **Saleor** as the pricing/inventory truth.
+
+### Phase 1: High-Performance Cart (Node.js)
+Endpoints:
+- `GET /api/cart` - Retrieves the user's/guest's cart from PostgreSQL (`carts` table) and enriches products using fast views (`saleorDb`).
+- `POST /api/cart/items` - Adds item to cart. Checks fast views for stock/availability. 
+- `POST /api/cart/delivery-method` - Validates and assigns delivery method using the **Custom Logistics Engine**. Limits are fetched dynamically from PG settings (`app_settings`).
+
+*Saleor is NOT used for simple cart operations to maximize speed.*
+
+### Phase 2: Checkout Prep & Lazy User Sync
+Endpoints:
+- `POST /api/cart/checkout`
+  - Validates OTP verification (`users.is_verified`).
+  - Checks if user has a `saleor_id`.
+  - If NO `saleor_id`: Initiates a background **UserSyncWorker** (BullMQ) and returns `checkout_creating: true`. Frontend shows a loading spinner instead of failing.
+  - If YES `saleor_id`: Moves on to the next phase smoothly.
+
+### Phase 3: The Handshake (Saleor + Node Logistics)
+Endpoints:
+- `POST /api/payments/checkout`
+  - Validates `userSyncWorker` completion.
+  - **Saleor Side (Source of Pricing Truth):** Creates the official Checkout in Saleor via GraphQL. Saleor locks inventory and calculates `saleorSubtotal` (incorporating any coupons, promos, taxes).
+  - A symbolic $0 shipping method is attached in Saleor to pass validation. 
+  - **Node Side (Source of Logistics Truth):** Pulls the *actual* shipping cost from the selected Logistics Gateway (`actualShippingCost`).
+  - **Payment Integration:** 
+    `MasterTotal = saleorSubtotal + actualShippingCost`
+    Custom API pushes this exact `MasterTotal` to the ZarinPal Gateway.
+
+### Phase 4: Resolution & Operations
+Endpoints:
+- `GET /api/payments/callback`
+  - Returns from ZarinPal. Verifies the transaction.
+  - Marks Node.js `orders` table as `PAID`.
+  - Executes `checkoutComplete` in Saleor via GraphQL.
+  - Saleor converts the Checkout to an **Order** and deducts physical inventory.
+  - Custom API injects transparent metadata (e.g., `deliveryMethodName: "Peyk"`, `Shipping Cost: 80000`) into Saleor's Order metadata to instruct the warehouse/operations team.
