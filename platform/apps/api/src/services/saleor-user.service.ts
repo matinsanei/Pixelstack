@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import crypto from 'crypto';
 import { saleorGraphQLWithRetry, saleorGraphQLPublic } from './payment/saleor-client.js';
-import { RequestContextStore } from '../core/request-context.js';
+
 
 const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
 const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
@@ -25,7 +25,7 @@ async function executePublicSaleorGraphQL(query: string, variables: any): Promis
   return saleorGraphQLPublic(query, variables, SALEOR_API_URL);
 }
 
-export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUserId: string; email: string } | null> {
+export async function ensureSaleorCustomer(userId: string, channel: string = 'default-channel'): Promise<{ saleorUserId: string; email: string } | null> {
   try {
     // Lock user row to prevent race condition between check and update
     const userResult = await db.execute(sql`
@@ -58,6 +58,7 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
     const registerResult = await executePublicSaleorGraphQL(`
       mutation RegisterUser($input: AccountRegisterInput!) {
         accountRegister(input: $input) {
+          user { id email }
           requiresConfirmation
           errors { message field code }
         }
@@ -66,10 +67,10 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
       input: {
         email: syntheticEmail,
         password: `pxs_${crypto.randomBytes(16).toString('hex')}_!`,
-        channel: RequestContextStore.get().channelSlug,
+        channel,
         firstName: 'Customer',
         lastName: userId.slice(0, 8),
-        redirectUrl: process.env.FRONTEND_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : ''),
+        redirectUrl: process.env.FRONTEND_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : 'http://localhost:3000'),
       }
     });
 
@@ -79,19 +80,24 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
       return null;
     }
 
-    const findResult = await executeSaleorGraphQL(`
-      query FindUser($email: String!) {
-        user(email: $email) { id email }
-      }
-    `, { email: syntheticEmail });
+    let saleorUserId: string | null = registerResult.data?.accountRegister?.user?.id || null;
 
-    const saleorUser = findResult.data?.user;
-    if (saleorUser?.id) {
+    if (!saleorUserId) {
+      // If it already existed but wasn't caught by saleor_connected flag, we must query it via token
+      const findResult = await executeSaleorGraphQL(`
+        query FindUser($email: String!) {
+          user(email: $email) { id email }
+        }
+      `, { email: syntheticEmail });
+      saleorUserId = findResult.data?.user?.id;
+    }
+
+    if (saleorUserId) {
       await db.execute(sql`
         UPDATE users SET saleor_connected = true WHERE id = ${userId}::uuid
       `);
-      logger.info(`[SaleorUser] Created Saleor customer ${saleorUser.id} for user ${userId}`);
-      return { saleorUserId: saleorUser.id, email: syntheticEmail };
+      logger.info(`[SaleorUser] Successfully attached Saleor customer ${saleorUserId} to user ${userId}`);
+      return { saleorUserId: saleorUserId, email: syntheticEmail };
     }
 
     logger.error(`[SaleorUser] User not found after registration for ${syntheticEmail}`);

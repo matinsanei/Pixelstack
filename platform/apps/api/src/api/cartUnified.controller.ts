@@ -265,7 +265,8 @@ export async function checkout(
         await enqueueUserSync({
           userId,
           email: String(userRes.rows[0]!.email),
-          createCheckout: true
+          createCheckout: true,
+          channel: (req.body.channel as string) || getDefaultChannel()
         });
 
         res.json({ success: true, data: { checkout_creating: true, message: 'Preparing your checkout profile...' } });

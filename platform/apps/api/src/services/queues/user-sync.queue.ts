@@ -29,6 +29,7 @@ export interface UserSyncPayload {
     userId: string;
     email: string;
     createCheckout?: boolean;
+    channel?: string;
 }
 
 /**
