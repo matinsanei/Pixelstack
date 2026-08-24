@@ -135,9 +135,10 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
 
     // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
 
-    const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
+    const { getSecret } = await import('../secret-store.service.js');
+    const PAYMENT_APP_TOKEN = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
     if (!PAYMENT_APP_TOKEN) {
-      logger.warn(`[Reconciliation] SALEOR_PAYMENT_APP_TOKEN not set for ${order.orderNumber}`);
+      logger.warn(`[Reconciliation] SALEOR_ADMIN_AUTH_TOKEN not set for ${order.orderNumber} — configure via Admin Panel → Settings → Environment`);
       return false;
     }
 

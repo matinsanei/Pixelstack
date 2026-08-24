@@ -258,21 +258,24 @@ export async function checkout(
       throw new ApiError(403, "Phone number verification (OTP) is required before checkout");
     }
 
-    // Lazy User Creation Background Sync (Architecture Phase)
+    // Synchronous User Sync — if user has no saleor_id yet, create it inline before
+    // proceeding. This replaces the old lazy/queue approach which caused UI stalls
+    // ("checkout_creating" polling loops). We call ensureSaleorCustomer directly so
+    // the user's Saleor profile exists before any checkout object is created in Saleor.
     if (!userRes.rows[0]!.saleor_id) {
       try {
-        const { enqueueUserSync } = await import('../services/queues/user-sync.queue.js');
-        await enqueueUserSync({
-          userId,
-          email: String(userRes.rows[0]!.email),
-          createCheckout: true,
-          channel: (req.body.channel as string) || getDefaultChannel()
-        });
-
-        res.json({ success: true, data: { checkout_creating: true, message: 'Preparing your checkout profile...' } });
-        return;
-      } catch (err) {
-        res.status(503).json({ error: 'System busy, please try again in a moment' });
+        const { ensureSaleorCustomer } = await import('../services/saleor-user.service.js');
+        const saleorUser = await ensureSaleorCustomer(userId);
+        if (!saleorUser?.saleorUserId) {
+          throw new Error('ensureSaleorCustomer returned empty id');
+        }
+        await db.execute(sql`
+          UPDATE users SET saleor_id = ${saleorUser.saleorUserId} WHERE id = ${userId}::uuid
+        `);
+        logger.info(`[CartCheckout] Synced Saleor customer ${saleorUser.saleorUserId} for user ${userId}`);
+      } catch (syncErr: any) {
+        logger.error(`[CartCheckout] Saleor user sync failed for ${userId}: ${syncErr.message}`);
+        res.status(503).json({ error: 'Failed to prepare checkout profile. Please try again.' });
         return;
       }
     }

@@ -124,9 +124,10 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     const { channelSlug: channel } = RequestContextStore.get();
 
     const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-    const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
+    const { getSecret } = await import('../services/secret-store.service.js');
+    const PAYMENT_APP_TOKEN = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
     if (!PAYMENT_APP_TOKEN) {
-      throw new Error('SALEOR_PAYMENT_APP_TOKEN not configured');
+      throw new Error('SALEOR_ADMIN_AUTH_TOKEN not configured — set it via Admin Panel → Settings → Environment');
     }
     const paymentExecuteGraphQL = (query: string, variables: any) =>
       saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
@@ -654,9 +655,10 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
               try {
                 const { TRANSACTION_CREATE_MUTATION, CHECKOUT_COMPLETE_MUTATION } = await import('../services/cart-service/queries.js');
 
-                const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
+                const { getSecret } = await import('../services/secret-store.service.js');
+                const PAYMENT_APP_TOKEN = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
                 if (!PAYMENT_APP_TOKEN) {
-                  logger.warn('[PaymentCallback] SALEOR_PAYMENT_APP_TOKEN not set, skipping Saleor order creation');
+                  logger.warn('[PaymentCallback] SALEOR_ADMIN_AUTH_TOKEN not set — configure it via Admin Panel → Settings → Environment');
                 } else {
                   const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
                   const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
@@ -762,7 +764,6 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   if (tx?.id) {
                     logger.info(`[PaymentCallback] Saleor transaction injected: ${tx.id}`);
 
-                    // Retry checkoutComplete up to 3 times
                     let completeResult: any = null;
                     for (let attempt = 0; attempt < 3; attempt++) {
                       completeResult = await paymentExecuteGraphQL(CHECKOUT_COMPLETE_MUTATION, {
@@ -837,8 +838,16 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                       if (attempt < 2) await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
                     }
                   } else {
+                    // transactionCreate returned no transaction — could be a permission
+                    // error (HANDLE_PAYMENTS required), a schema mismatch, or a null
+                    // data response. Log the full raw result for diagnosis.
                     const txErrs = txResult.data?.transactionCreate?.errors;
-                    logger.warn(`[PaymentCallback] transactionCreate failed: ${JSON.stringify(txErrs)}`);
+                    const rawData = txResult.data ?? txResult.errors ?? txResult;
+                    if (txErrs?.length) {
+                      logger.error(`[PaymentCallback] transactionCreate errors: ${JSON.stringify(txErrs)}`);
+                    } else {
+                      logger.error(`[PaymentCallback] transactionCreate returned no transaction and no errors — likely a permission issue (HANDLE_PAYMENTS). Raw: ${JSON.stringify(rawData)}`);
+                    }
                   }
                 }
               } catch (txErr: any) {
