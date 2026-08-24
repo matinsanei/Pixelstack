@@ -7,6 +7,7 @@ import Icon from '@/shared/ui/AppIcon';
 import Button from '@/shared/ui/Button';
 import { useAuth } from '@/core/providers/AuthContext';
 import { formatMoney } from '@/lib/format-money';
+import { useTranslations, useLocale } from 'next-intl';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -17,6 +18,9 @@ export default function OrderSuccessPage() {
   const txId = searchParams.get('txId');
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  const t = useTranslations('checkout');
+  const locale = useLocale();
 
   useEffect(() => {
     if (!txId || !accessToken) { setLoading(false); return; }
@@ -30,7 +34,7 @@ export default function OrderSuccessPage() {
           const data = await res.json();
           setOrder(data.data);
         }
-      } catch {}
+      } catch { }
       setLoading(false);
     };
     fetchOrder();
@@ -54,10 +58,10 @@ export default function OrderSuccessPage() {
           {/* Card */}
           <div className="bg-white dark:bg-[#1c1c22] border border-gray-200/80 dark:border-white/5 rounded-3xl p-8 shadow-xl shadow-gray-200/50 dark:shadow-2xl dark:shadow-black/20">
             <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white text-center mb-2">
-              Payment Successful
+              {t('orderSuccessTitle')}
             </h1>
             <p className="text-gray-500 dark:text-gray-400 text-center mb-8">
-              Thank you for your purchase! Your order has been confirmed.
+              {t('orderSuccessDesc')}
             </p>
 
             {/* Order Details Card */}
@@ -66,27 +70,27 @@ export default function OrderSuccessPage() {
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2">
                     <Icon name="Package" className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white">Order Details</span>
+                    <span className="text-sm font-semibold text-gray-900 dark:text-white">{t('orderDetails')}</span>
                   </div>
                   <span className="px-2.5 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs font-medium rounded-lg">
-                    Paid
+                    {t('paid')}
                   </span>
                 </div>
                 <div className="space-y-3 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Amount</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('amount')}</span>
                     <span className="font-bold text-gray-900 dark:text-white">
-                      {formatMoney(Number(order.amount) || 0, order.currency, 'en-US') || '—'}
+                      {formatMoney(Number(order.amount) || 0, order.currency, locale === 'fa' ? 'fa-IR' : 'en-US') || '—'}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Reference</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('reference')}</span>
                     <span className="font-mono text-gray-900 dark:text-white text-xs">{txId?.slice(0, 16)}...</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Date</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('date')}</span>
                     <span className="text-gray-900 dark:text-white">
-                      {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      {new Date().toLocaleDateString(locale === 'fa' ? 'fa-IR' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
                 </div>
@@ -97,28 +101,28 @@ export default function OrderSuccessPage() {
             <div className="flex items-start gap-3 p-4 bg-purple-50 dark:bg-purple-900/10 border border-purple-200/50 dark:border-purple-500/10 rounded-xl mb-8">
               <Icon name="Info" className="w-5 h-5 text-purple-600 dark:text-purple-400 mt-0.5 shrink-0" />
               <p className="text-sm text-purple-700 dark:text-purple-300">
-                A confirmation email will be sent shortly. You can track your order status from your dashboard.
+                {t('confirmationEmail')}
               </p>
             </div>
 
             {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-3">
               <Button
-                onClick={() => router.push('/en/dashboard/orders')}
+                onClick={() => router.push(`/${locale}/dashboard/orders`)}
                 fullWidth
                 className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/25 dark:shadow-purple-500/10 transition-all duration-200 hover:scale-[1.02] h-12 font-semibold"
               >
                 <Icon name="LayoutDashboard" className="w-4 h-4 mr-2" />
-                View My Orders
+                {t('viewMyOrders')}
               </Button>
               <Button
-                onClick={() => router.push('/en/products')}
+                onClick={() => router.push(`/${locale}/products`)}
                 fullWidth
                 variant="outline"
                 className="rounded-xl border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-[#2a2a30] transition-all duration-200 h-12 font-semibold"
               >
                 <Icon name="ShoppingBag" className="w-4 h-4 mr-2" />
-                Continue Shopping
+                {t('continueShopping')}
               </Button>
             </div>
           </div>

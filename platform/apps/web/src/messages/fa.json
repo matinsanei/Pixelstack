@@ -770,7 +770,17 @@
     "recentlyUsed": "اخیرا استفاده شده",
     "resendCode": "ارسال مجدد کد",
     "verifiedPhoneContinue": "شماره تلفن {phone} قبلاً تأیید شده است. برای ادامه، به مرحله بعد بروید.",
-    "continueToDelivery": "ادامه به روش ارسال"
+    "continueToDelivery": "ادامه به روش ارسال",
+    "orderSuccessTitle": "پرداخت موفقیت‌آمیز بود",
+    "orderSuccessDesc": "از خرید شما متشکریم! سفارش شما با موفقیت ثبت شد.",
+    "orderDetails": "جزئیات سفارش",
+    "paid": "پرداخت شده",
+    "amount": "مبلغ",
+    "reference": "کد پیگیری",
+    "date": "تاریخ",
+    "confirmationEmail": "ایمیل تأییدیه سفارش به‌زودی ارسال می‌شود. همچنین می‌توانید وضعیت سفارش خود را از داشبورد پیگیری کنید.",
+    "viewMyOrders": "مشاهده سفارشات من",
+    "continueShopping": "ادامه خرید"
   },
   "dashboard": {
     "title": "داشبورد",

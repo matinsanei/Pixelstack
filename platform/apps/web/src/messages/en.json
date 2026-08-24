@@ -770,7 +770,17 @@
     "recentlyUsed": "Recently used",
     "resendCode": "Resend code",
     "verifiedPhoneContinue": "Phone number {phone} is already verified. Continue to the next step.",
-    "continueToDelivery": "Continue to delivery"
+    "continueToDelivery": "Continue to delivery",
+    "orderSuccessTitle": "Payment Successful",
+    "orderSuccessDesc": "Thank you for your purchase! Your order has been confirmed.",
+    "orderDetails": "Order Details",
+    "paid": "Paid",
+    "amount": "Amount",
+    "reference": "Reference",
+    "date": "Date",
+    "confirmationEmail": "A confirmation email will be sent shortly. You can track your order status from your dashboard.",
+    "viewMyOrders": "View My Orders",
+    "continueShopping": "Continue Shopping"
   },
   "dashboard": {
     "title": "Dashboard",
