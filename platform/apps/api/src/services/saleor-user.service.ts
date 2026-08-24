@@ -1,8 +1,7 @@
 import { db } from '../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
-import crypto from 'crypto';
-import { saleorGraphQLWithRetry, saleorGraphQLPublic } from './payment/saleor-client.js';
+import { saleorGraphQLWithRetry } from './payment/saleor-client.js';
 
 
 const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
@@ -21,11 +20,9 @@ async function executeSaleorGraphQL(query: string, variables: any): Promise<any>
   return saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
 }
 
-async function executePublicSaleorGraphQL(query: string, variables: any): Promise<any> {
-  return saleorGraphQLPublic(query, variables, SALEOR_API_URL);
-}
 
-export async function ensureSaleorCustomer(userId: string, channel: string = 'default-channel'): Promise<{ saleorUserId: string; email: string } | null> {
+
+export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUserId: string; email: string } | null> {
   try {
     // Lock user row to prevent race condition between check and update
     const userResult = await db.execute(sql`
@@ -58,34 +55,37 @@ export async function ensureSaleorCustomer(userId: string, channel: string = 'de
 
     logger.info(`[SaleorUser] Creating Saleor customer for user ${userId} with email ${syntheticEmail}`);
 
-    const registerResult = await executePublicSaleorGraphQL(`
-      mutation RegisterUser($input: AccountRegisterInput!) {
-        accountRegister(input: $input) {
+    const registerResult = await executeSaleorGraphQL(`
+      mutation CustomerCreate($input: UserCreateInput!) {
+        customerCreate(input: $input) {
           user { id email }
-          requiresConfirmation
-          errors { message field code }
+          accountErrors { field message code }
         }
       }
     `, {
       input: {
         email: syntheticEmail,
-        password: `pxs_${crypto.randomBytes(16).toString('hex')}_!`,
-        channel,
         firstName: 'Customer',
         lastName: userId.slice(0, 8),
-        redirectUrl: process.env.FRONTEND_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : 'http://localhost:3000'),
+        isActive: true,
       }
     });
 
-    const regErrors = registerResult.data?.accountRegister?.errors;
+    const regErrors = registerResult.data?.customerCreate?.accountErrors;
     if (regErrors?.length > 0 && !regErrors.some((e: any) => e.code === 'UNIQUE')) {
       logger.error(`[SaleorUser] Register errors:`, JSON.stringify(regErrors));
       return null;
     }
 
-    let saleorUserId: string | null = registerResult.data?.accountRegister?.user?.id || null;
+    let saleorUserId: string | null = registerResult.data?.customerCreate?.user?.id || null;
 
     if (!saleorUserId) {
+      if (regErrors?.some((e: any) => e.code === 'UNIQUE')) {
+        logger.info(`[SaleorUser] User ${userId} already existed in Saleor (UNIQUE error). Querying customer list...`);
+      } else {
+        logger.warn(`[SaleorUser] User ${userId} was not returned by customerCreate. Fetching via customers query...`);
+      }
+
       // If it already existed but wasn't caught by saleor_connected flag, we must query it via token
       const findResult = await executeSaleorGraphQL(`
         query FindCustomer($email: String!) {
@@ -94,14 +94,19 @@ export async function ensureSaleorCustomer(userId: string, channel: string = 'de
           }
         }
       `, { email: syntheticEmail });
+
       saleorUserId = findResult.data?.customers?.edges?.[0]?.node?.id || null;
+
+      if (saleorUserId) {
+        logger.info(`[SaleorUser] Successfully retrieved pre-existing customer ${saleorUserId} from Saleor search`);
+      }
     }
 
     if (saleorUserId) {
       await db.execute(sql`
         UPDATE users SET saleor_connected = true WHERE id = ${userId}::uuid
       `);
-      logger.info(`[SaleorUser] Successfully attached Saleor customer ${saleorUserId} to user ${userId}`);
+      logger.info(`[SaleorUser] Bound Saleor customer ${saleorUserId} to local user ${userId} successfully`);
       return { saleorUserId: saleorUserId, email: syntheticEmail };
     }
 
