@@ -4,7 +4,7 @@
  *
  * Every attempt (send or verify) is counted per identifier AND per IP in Redis
  * (shared across cluster workers). The cooldown grows after each attempt:
- *   send   → 150s → 300s → 600s → 1200s → capped 30min
+ *   send   → 120s → 240s → 480s → 960s → capped 30min
  *   verify →  30s →  60s → 120s →  240s → capped 15min
  *
  * The frontend uses the returned `retryAfter` to render a live countdown and to
@@ -117,8 +117,8 @@ function createCooldown(
   };
 }
 
-/** Code-SEND cooldown — base 150s (resend button), doubles per attempt. */
-export const otpSendCooldown = createCooldown("send", 150, 30 * 60);
+/** Code-SEND cooldown — base 120s (resend button), doubles per attempt. */
+export const otpSendCooldown = createCooldown("send", 120, 30 * 60);
 
 /** Verification-attempt cooldown — base 30s, doubles per failed attempt. */
 export const otpVerifyCooldown = createCooldown("verify", 30, 15 * 60);

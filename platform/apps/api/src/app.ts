@@ -114,7 +114,8 @@ const ALLOWED_ORIGINS = [
 export const createApp = (): Express => {
   const app = express();
 
-  app.set("trust proxy", 1);
+  app.set("trust proxy", true); // Trust all hops: Browser → Traefik → HAProxy → Varnish → NGINX → API
+  // With trust proxy=true, req.ip resolves to the leftmost (real client) IP in X-Forwarded-For.
 
   // 1. Security
   app.use(helmet({ xXssProtection: true }));

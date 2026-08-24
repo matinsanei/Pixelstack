@@ -41,18 +41,17 @@ export class RateLimiter {
   }
 
   private defaultKeyGenerator(req: Request): string {
-    // Use user ID if authenticated, otherwise IP
+    // Use user ID if authenticated, otherwise real client IP
     const userId = (req as any).user?.id;
     if (userId) {
       return `ratelimit:user:${userId}`;
     }
-    
-    // Get real IP (considering proxy headers)
-    const ip = req.ip || 
-               req.headers['x-forwarded-for'] || 
-               req.headers['x-real-ip'] || 
-               req.connection.remoteAddress;
-    
+    // req.ip is correct when trust proxy is configured — use ipOf helper for consistency
+    const fwd = req.headers['x-forwarded-for'];
+    const first = Array.isArray(fwd) ? fwd[0]! : (String(fwd || '')).split(',')[0]!.trim();
+    const ip = (req.ip && req.ip !== '::1' && req.ip !== '127.0.0.1')
+      ? req.ip
+      : first || req.socket?.remoteAddress || 'unknown';
     return `ratelimit:ip:${ip}`;
   }
 
@@ -181,18 +180,22 @@ function isPathMatching(req: Request, routes: string[]): boolean {
 }
 
 function ipOf(req: Request): string {
+  // With `trust proxy: true`, Express resolves req.ip to the real client IP
+  // from the leftmost entry in X-Forwarded-For (set by Traefik).
+  // Fallback chain covers direct connections and misconfigured proxies.
+  if (req.ip && req.ip !== '::1' && req.ip !== '127.0.0.1') return req.ip;
   const fwd = req.headers['x-forwarded-for'];
   const real = req.headers['x-real-ip'];
-  const first = Array.isArray(fwd) ? fwd[0] : fwd;
+  const first = Array.isArray(fwd) ? fwd[0]! : (fwd || '').split(',')[0]!.trim();
   const realIp = Array.isArray(real) ? real[0] : real;
-  return req.ip || first || realIp || req.socket?.remoteAddress || 'unknown';
+  return first || realIp || req.socket?.remoteAddress || 'unknown';
 }
 
-// Per-identifier (phone/email) code-send limiter — 3 codes/hour per target.
+// Per-identifier (phone/email) code-send limiter — 5 codes/hour per target.
 // Stops a single number/email from being spammed regardless of who asks.
 export const otpCodeSendLimiter = new RateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 3,
+  max: 5,
   message: 'Too many code requests for this number/email. Please try again in one hour.',
   skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
   keyGenerator: (req) => {
@@ -202,12 +205,10 @@ export const otpCodeSendLimiter = new RateLimiter({
   },
 });
 
-// Per-IP code-send limiter — 5 codes/hour per IP. This is the layer that makes
-// rotating the phone number futile: every request still consumes the same IP
-// bucket, so an attacker cannot harvest codes for many numbers from one IP.
+// Per-IP code-send limiter — 10 codes/hour per IP.
 export const otpCodeSendIpLimiter = new RateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 5,
+  max: 10,
   message: 'Too many code requests from this IP. Please try again in one hour.',
   skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
 });
@@ -227,12 +228,12 @@ export const otpVerifyLimiter = new RateLimiter({
   },
 });
 
-// Authentication rate limiter (5 attempts/15min) — credential-based routes only.
+// Authentication rate limiter (10 attempts/15min) — credential-based routes only.
 // Per-EMAIL bucket: locks a single account regardless of the source IP, so a
 // distributed brute-force against one account still exhausts this bucket.
 export const authRateLimit = new RateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 10,
   message: 'Too many authentication attempts, please try again after 15 minutes.',
   keyGenerator: (req) => {
     const email = req.body.email || req.body.username;
@@ -245,14 +246,10 @@ export const authRateLimit = new RateLimiter({
   skip: (req) => !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
 });
 
-// Aggregate per-IP limiter (8 attempts/15min) across ALL credential routes —
-// Redis-backed (atomic Lua, shared across workers, unlike express-rate-limit's
-// in-memory store). This is the layer that makes rotating the email/phone
-// futile: every attempt from the same IP consumes the same bucket, so hitting
-// the limit on one account blocks the next account too.
+// Aggregate per-IP limiter (15 attempts/15min) across ALL credential routes.
 export const authIpLimiter = new RateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 8,
+  max: 15,
   message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.',
   keyGenerator: (req) => `ratelimit:auth:ip:${ipOf(req)}`,
   skip: (req) => !isPathMatching(req, CREDENTIAL_ROUTES),
