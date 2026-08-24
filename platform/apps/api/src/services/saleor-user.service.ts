@@ -5,7 +5,7 @@ import { saleorGraphQLWithRetry } from './payment/saleor-client.js';
 
 
 const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || '';
+const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || process.env.SALEOR_APP_TOKEN || '';
 
 function generateSyntheticEmail(userId: string): string {
   const shortId = userId.replace(/-/g, '').slice(0, 12);
@@ -71,6 +71,10 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
       }
     });
 
+    if (registerResult.errors) {
+      logger.error(`[SaleorUser] Top-level GraphQL errors during customerCreate:`, JSON.stringify(registerResult.errors));
+    }
+
     const regErrors = registerResult.data?.customerCreate?.accountErrors;
     if (regErrors?.length > 0 && !regErrors.some((e: any) => e.code === 'UNIQUE')) {
       logger.error(`[SaleorUser] Register errors:`, JSON.stringify(regErrors));
@@ -94,6 +98,10 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
           }
         }
       `, { email: syntheticEmail });
+
+      if (findResult.errors) {
+        logger.error(`[SaleorUser] Top-level GraphQL errors during FindCustomer:`, JSON.stringify(findResult.errors));
+      }
 
       saleorUserId = findResult.data?.customers?.edges?.[0]?.node?.id || null;
 

@@ -26,7 +26,7 @@ if (cluster.isPrimary) {
             logger.info(`[UserSyncWorker] Processing sync for user ${userId} (${email})`);
 
             try {
-                const saleorUser = await ensureSaleorCustomer(userId, job.data.channel || 'default-channel');
+                const saleorUser = await ensureSaleorCustomer(userId);
 
                 if (!saleorUser || !saleorUser.saleorUserId) {
                     throw new Error(`Failed to create/retrieve Saleor customer for userId ${userId}`);
