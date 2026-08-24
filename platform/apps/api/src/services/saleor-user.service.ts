@@ -43,13 +43,16 @@ export async function ensureSaleorCustomer(userId: string, channel: string = 'de
     if (user.saleor_connected) {
       logger.debug(`[SaleorUser] User ${userId} already connected to Saleor`);
       const existingUser = await executeSaleorGraphQL(`
-        query FindUser($email: String!) {
-          user(email: $email) { id email }
+        query FindCustomer($email: String!) {
+          customers(first: 1, filter: { search: $email }) {
+            edges { node { id email } }
+          }
         }
       `, { email: syntheticEmail });
 
-      if (existingUser.data?.user?.id) {
-        return { saleorUserId: existingUser.data.user.id, email: syntheticEmail };
+      const foundUserId = existingUser.data?.customers?.edges?.[0]?.node?.id;
+      if (foundUserId) {
+        return { saleorUserId: foundUserId, email: syntheticEmail };
       }
     }
 
@@ -85,11 +88,13 @@ export async function ensureSaleorCustomer(userId: string, channel: string = 'de
     if (!saleorUserId) {
       // If it already existed but wasn't caught by saleor_connected flag, we must query it via token
       const findResult = await executeSaleorGraphQL(`
-        query FindUser($email: String!) {
-          user(email: $email) { id email }
+        query FindCustomer($email: String!) {
+          customers(first: 1, filter: { search: $email }) {
+            edges { node { id email } }
+          }
         }
       `, { email: syntheticEmail });
-      saleorUserId = findResult.data?.user?.id;
+      saleorUserId = findResult.data?.customers?.edges?.[0]?.node?.id || null;
     }
 
     if (saleorUserId) {
