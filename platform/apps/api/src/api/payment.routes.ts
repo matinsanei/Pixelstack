@@ -239,17 +239,25 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         }
       }
 
-      // Lazy User Synchronization Check (Architecture Phase)
-      // Check if user is fully synced to Saleor before proceeding to actual payment. 
-      // The background worker (UserSyncWorker) must finish first.
+      // Synchronous User Synchronization (Architecture Phase)
+      // Ensure the user is fully synced to Saleor before proceeding to actual payment.
       if (userId) {
-        const userSyncRes = await db.execute(sql`SELECT saleor_id FROM users WHERE id = ${userId}::uuid LIMIT 1`);
+        let userSyncRes = await db.execute(sql`SELECT saleor_id FROM users WHERE id = ${userId}::uuid LIMIT 1`);
         if (!userSyncRes.rows[0]?.saleor_id) {
-          return {
-            status: 409,
-            error: 'checkout_creating',
-            message: 'Saleor profile is syncing in the background. Please retry passing checkout in a moment.'
-          };
+          const { ensureSaleorCustomer } = await import('../services/saleor-user.service.js');
+          try {
+            const saleorUser = await ensureSaleorCustomer(userId);
+            if (saleorUser?.saleorUserId) {
+              await tx.execute(sql`
+                UPDATE users SET saleor_id = ${saleorUser.saleorUserId} WHERE id = ${userId}::uuid
+              `);
+            } else {
+              throw new Error('Customer sync returned empty id');
+            }
+          } catch (e: any) {
+            logger.error(`[PaymentCheckout] Immediate user sync failed: ${e.message}`);
+            return { error: 'Failed to synchronize user profile. Please try again.', status: 500 };
+          }
         }
       }
 
