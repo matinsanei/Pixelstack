@@ -216,7 +216,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         const existingOrder = await tx.execute(sql`
           SELECT id, order_number, currency FROM orders
           WHERE client_reference_id = ${clientReferenceId}
-            AND payment_status IN ('unpaid', 'pending', 'paid_but_saleor_failed')
+            AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
             AND created_at > now() - interval '30 minutes'
           LIMIT 1
         `);
