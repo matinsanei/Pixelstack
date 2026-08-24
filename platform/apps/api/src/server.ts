@@ -95,9 +95,12 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
   // Run DB convergence ONCE in the master BEFORE workers boot. Concurrent
   // CREATE TABLE IF NOT EXISTS across workers races in PostgreSQL (the clause
   // is not race-atomic), producing spurious "relation already exists" noise.
-  runSelfHeal()
+  // We also load secrets in master since background workers run here.
+  loadSecretStore()
+    .then(() => subscribeSecretInvalidations())
+    .then(() => runSelfHeal())
     .catch((err) =>
-      logger.warn("[SelfHeal] master convergence failed (continuing):", err as any),
+      logger.warn("[Startup] master initialization failed (continuing):", err as any),
     )
     .finally(forkWorkers);
 } else {

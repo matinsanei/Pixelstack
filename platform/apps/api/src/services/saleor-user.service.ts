@@ -4,8 +4,9 @@ import { logger } from '../utils/logger.js';
 import { saleorGraphQLWithRetry } from './payment/saleor-client.js';
 
 
+import { getSecret } from './secret-store.service.js';
+
 const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-const PAYMENT_APP_TOKEN = process.env.SALEOR_PAYMENT_APP_TOKEN || process.env.SALEOR_APP_TOKEN || '';
 
 function generateSyntheticEmail(userId: string): string {
   const shortId = userId.replace(/-/g, '').slice(0, 12);
@@ -14,10 +15,11 @@ function generateSyntheticEmail(userId: string): string {
 }
 
 async function executeSaleorGraphQL(query: string, variables: any): Promise<any> {
-  if (!PAYMENT_APP_TOKEN) {
-    throw new Error('SALEOR_PAYMENT_APP_TOKEN not configured');
+  const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+  if (!token) {
+    throw new Error('SALEOR_ADMIN_AUTH_TOKEN not configured in secret store');
   }
-  return saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
+  return saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, token);
 }
 
 
