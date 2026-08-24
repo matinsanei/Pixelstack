@@ -207,6 +207,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
             status: existingResult.status,
             saleorTotal: Number(existingOrder.total_amount),
             saleorCurrency: String(existingOrder.currency),
+            cartId: lockResult.rows[0]!.id
           }
         };
       }
@@ -233,7 +234,8 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
               transactionId: existingResult.transactionId,
               redirectUrl: existingResult.redirectUrl,
               status: existingResult.status,
-              saleorTotal: 0, saleorCurrency: existingCurrency
+              saleorTotal: 0, saleorCurrency: existingCurrency,
+              cartId: lockResult.rows[0]!.id
             }
           };
         }
@@ -408,14 +410,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         WHERE id = ${orderId}::uuid
       `);
 
-      // Clear the local cart items immediately inside this transaction so it cannot 
-      // be resubmitted while processing (Prevents 2nd concurrent request that waited for lock)
-      await tx.execute(sql`
-        UPDATE carts 
-        SET items = '[]'::jsonb,
-            metadata = COALESCE(metadata, '{}'::jsonb) - 'saleorCheckoutId' - 'deliveryMethod' - 'shippingAddress'
-        WHERE id = ${lockResult.rows[0]!.id}
-      `);
+
 
       const orderItems = (checkout.lines || []).map((line: any, i: number) => {
         const qty = line.quantity || enrichedItems[i]?.quantity || 1;
@@ -463,6 +458,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           saleorTotal: realTotal,
           saleorCurrency,
           checkoutId,
+          cartId: lockResult.rows[0]!.id
         }
       };
     });
@@ -500,6 +496,17 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     checkoutFlow.data!.transactionId = result.transactionId;
     checkoutFlow.data!.redirectUrl = result.redirectUrl;
     checkoutFlow.data!.status = result.status;
+
+    // Securely clear the cart only after payment initiation succeeded
+    if (checkoutFlow.data!.cartId) {
+      await db.execute(sql`
+         UPDATE carts 
+         SET items = '[]'::jsonb,
+             metadata = COALESCE(metadata, '{}'::jsonb) - 'saleorCheckoutId' - 'deliveryMethod' - 'shippingAddress'
+         WHERE id = ${checkoutFlow.data!.cartId}::uuid
+       `);
+      delete checkoutFlow.data!.cartId;
+    }
 
     res.json({
       success: true,

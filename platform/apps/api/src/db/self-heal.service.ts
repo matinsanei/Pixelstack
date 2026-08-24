@@ -25,6 +25,7 @@ import { readdirSync, readFileSync, existsSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { logger } from "../utils/logger.js";
+import { sql } from "drizzle-orm";
 import { db, pool as mainPool } from "../config/drizzle.js";
 import { getSecret } from "../services/secret-store.service.js";
 import { seedRoles, backfillUserRoles } from "./seed-roles.js";
@@ -97,6 +98,21 @@ async function ensureSelfOwned(tables: Set<string>): Promise<string[]> {
   return created;
 }
 
+/** Seed required payment gateways on boot */
+async function seedPaymentGateways(): Promise<void> {
+  try {
+    await db.execute(sql`
+      INSERT INTO payment_gateways (slug, name, description, is_active, sort_order, supports, supported_currencies)
+      VALUES 
+        ('cod', 'پرداخت درب منزل', 'پرداخت هنگام تحویل کالا', true, 100, '{"refunds": false}'::jsonb, '["IRR", "IRT"]'::jsonb),
+        ('zarinpal', 'زرین‌پال', 'پرداخت امن آنلاین', true, 10, '{"refunds": true}'::jsonb, '["IRR", "IRT"]'::jsonb)
+      ON CONFLICT (slug) DO NOTHING;
+    `);
+  } catch (err: any) {
+    logger.warn(`[SelfHeal] Failed to seed payment gateways: ${err.message}`);
+  }
+}
+
 /**
  * Replay migration files for tables that are STILL missing in the live DB.
  *
@@ -161,18 +177,16 @@ async function ensureMigrationTables(tables: Set<string>): Promise<{
               continue;
             }
             logger.warn(
-              `[SelfHeal] Could not create missing table ${table}: ${
-                (err as Error).message
-              }`,
+              `[SelfHeal] Could not create missing table ${table}: ${(err as Error).message
+              } `,
             );
             stillMissing.push(table);
             return;
           }
           // Companion statement (constraint/index) already present — harmless.
           logger.debug(
-            `[SelfHeal] Skipped companion statement for ${table} (already present?): ${
-              (err as Error).message
-            }`,
+            `[SelfHeal] Skipped companion statement for ${table}(already present ?): ${(err as Error).message
+            } `,
           );
         }
       }
@@ -228,10 +242,8 @@ async function ensureViews(): Promise<{
 
   const saleorDbUrl =
     process.env.SALEOR_DB_URL_WRITE ||
-    `postgres://${process.env.SALEOR_DB_USER ?? "saleor"}:${
-      process.env.SALEOR_DB_PASSWORD
-    }@${process.env.SALEOR_DB_HOST ?? "saleor-db"}:${
-      process.env.SALEOR_DB_PORT ?? "5432"
+    `postgres://${process.env.SALEOR_DB_USER ?? "saleor"}:${process.env.SALEOR_DB_PASSWORD
+    } @${process.env.SALEOR_DB_HOST ?? "saleor-db"}:${process.env.SALEOR_DB_PORT ?? "5432"
     }/${process.env.SALEOR_DB_NAME ?? "saleor"}`;
 
   const expected = ["product_details_view", "products_search_view"];
@@ -331,6 +343,9 @@ export async function runSelfHeal(): Promise<ReadinessReport> {
     }
   }
 
+  // 2c. Seed necessary payment gateways
+  await seedPaymentGateways();
+
   const presentTables = liveTables;
 
   // 3. Saleor views (against saleor-db).
@@ -372,13 +387,13 @@ export async function runSelfHeal(): Promise<ReadinessReport> {
   } else {
     logger.warn(
       "⚠️ [SelfHeal] Some items missing: " +
-        [
-          stillMissing.length ? `tables: ${stillMissing.join(", ")}` : "",
-          report.views.missing.length ? `views: ${report.views.missing.join(", ")}` : "",
-          report.env.missing.length ? `env: ${report.env.missing.join(", ")}` : "",
-        ]
-          .filter(Boolean)
-          .join(" | "),
+      [
+        stillMissing.length ? `tables: ${stillMissing.join(", ")}` : "",
+        report.views.missing.length ? `views: ${report.views.missing.join(", ")}` : "",
+        report.env.missing.length ? `env: ${report.env.missing.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | "),
     );
   }
 
