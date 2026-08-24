@@ -794,26 +794,7 @@ const CheckoutClient: React.FC = () => {
       return;
     }
 
-    if (paymentMethod === 'cod') {
-      setIsSubmitting(true);
-      try {
-        const response = await fetch('/api/cart/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-        });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || t('errorStarting'));
-        }
-        router.push(`/${locale}/order-success`);
-      } catch (e: unknown) {
-        setPaymentError((e as Error).message || t('errorStarting'));
-      } finally {
-        setIsSubmitting(false);
-      }
-      return;
-    }
+
 
     if (!paymentMethod) {
       setPaymentError(t('selectPaymentMethod'));
@@ -854,8 +835,13 @@ const CheckoutClient: React.FC = () => {
       }
 
       const redirectUrl = result.data?.redirectUrl;
+      const transactionId = result.data?.transactionId;
+
       if (redirectUrl) {
         window.location.href = redirectUrl;
+      } else if (transactionId) {
+        // Gatesways without redirect (e.g. Cash On Delivery) will enter here
+        router.push(`/${locale}/order-success?txId=${transactionId}`);
       } else {
         throw new Error(t('noRedirectUrl'));
       }
