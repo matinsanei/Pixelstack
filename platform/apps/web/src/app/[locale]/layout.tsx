@@ -41,6 +41,9 @@ export async function generateMetadata({
         fa: `${baseUrl}/fa`,
       },
     },
+    other: {
+      enamad: "56649727",
+    },
   };
 }
 
