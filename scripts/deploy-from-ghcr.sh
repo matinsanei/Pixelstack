@@ -16,9 +16,18 @@
 # Interrupted mid-way? Just run again: finished steps are detected and
 # skipped (pulled images exist, artifact markers present, rsync resumes).
 #
-# Usage:  ./scripts/deploy-from-ghcr.sh [--force] [--yes]
-#   --force   re-pull / re-compress even if cached artifacts exist
-#   --yes     skip confirmation prompts (password still asked)
+# Usage:  ./scripts/deploy-from-ghcr.sh [options]
+#   --force      re-pull / re-compress even if cached artifacts exist
+#   --yes        non-interactive: use saved config / flag values, no prompts
+#                (SSH password still asked unless GHCR_DEPLOY_PASSWORD is set)
+#   --remote R   git remote used to infer the GHCR registry
+#   --tag T      image tag (default: <branch>-<short-sha>)
+#   --services S quoted space-separated list (default: saved config)
+#
+# First run answers the prompts once; remote/host/user/path/services are then
+# persisted in ~/.ghcr-deploy.conf and reused on every later run. Typical
+# deploy afterwards is a single command:
+#   GHCR_DEPLOY_PASSWORD=... ./scripts/deploy-from-ghcr.sh --yes
 # ============================================================================
 
 set -euo pipefail
@@ -72,6 +81,11 @@ confirm() {
 ask() { # ask PROMPT DEFAULT_VAR_NAME OUT_VAR
   local prompt="$1" defvar="$2" outvar="$3" def="${!2:-}"
   local val=""
+  # Non-interactive mode: take the default (or empty) without prompting
+  if [[ "$ASSUME_YES" == "1" ]]; then
+    printf -v "$outvar" '%s' "${def:-}"
+    return
+  fi
   if [[ -n "$def" ]]; then
     read -r -p "$(echo -e "${BOLD}${prompt}${NC} [${def}]: ")" val || true
     printf -v "$outvar" '%s' "${val:-$def}"
@@ -85,6 +99,7 @@ load_conf()  { [[ -f "$CONFIG_FILE" ]] && source "$CONFIG_FILE" || true; }
 save_conf() {
   cat > "$CONFIG_FILE" <<EOF
 CONF_REMOTE="${CONF_REMOTE:-}"
+CONF_SERVICES="${CONF_SERVICES:-}"
 CONF_SERVER_HOST="${CONF_SERVER_HOST:-}"
 CONF_SERVER_USER="${CONF_SERVER_USER:-}"
 CONF_SERVER_PATH="${CONF_SERVER_PATH:-}"
@@ -92,6 +107,11 @@ EOF
   chmod 600 "$CONFIG_FILE"
 }
 load_conf
+
+# Saved values act as defaults unless overridden by flags/env
+OPT_HOST="${OPT_HOST:-${CONF_SERVER_HOST:-}}"
+OPT_USER="${OPT_USER:-${CONF_SERVER_USER:-}}"
+OPT_PATH="${OPT_PATH:-${CONF_SERVER_PATH:-}}"
 
 echo -e "${BOLD}═══════════════════════════════════════════════${NC}"
 echo -e "${BOLD}  PixelStack — offline GHCR deploy${NC}"
@@ -107,6 +127,9 @@ echo ""
 if [[ -n "$OPT_REMOTE" ]]; then
   [[ " ${REMOTES[*]} " == *" $OPT_REMOTE "* ]] || die "Remote '$OPT_REMOTE' not found in: ${REMOTES[*]}"
   SEL_REMOTE="$OPT_REMOTE"
+elif [[ -n "${CONF_REMOTE:-}" && " ${REMOTES[*]} " == *" ${CONF_REMOTE} "* ]]; then
+  SEL_REMOTE="$CONF_REMOTE"
+  ok "Remote from saved config: $SEL_REMOTE"
 elif [[ ${#REMOTES[@]} -eq 1 ]]; then
   SEL_REMOTE="${REMOTES[0]}"
 else
@@ -176,6 +199,10 @@ echo ""
 ask "Server host (IP or hostname)" OPT_HOST SERVER_HOST
 ask "SSH user"                       OPT_USER SERVER_USER
 ask "Deploy path on server"         OPT_PATH SERVER_PATH
+CONF_SERVER_HOST="$SERVER_HOST"
+CONF_SERVER_USER="$SERVER_USER"
+CONF_SERVER_PATH="$SERVER_PATH"
+save_conf
 if [[ -z "$SSH_PASS" ]]; then
   read -r -s -p "$(echo -e "${BOLD}SSH password for ${SERVER_USER}@${SERVER_HOST}:${NC} ")" SSH_PASS || true
   echo ""
