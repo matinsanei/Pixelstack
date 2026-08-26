@@ -35,11 +35,22 @@ export const injectedServices = {
 // produce an invalid `Domain=.` cookie that browsers silently drop.
 const cookieDomain = process.env.DOMAIN_NAME ? `.${process.env.DOMAIN_NAME}` : undefined;
 
+// Cookie TTL must match refresh token expiry (30d default, was 7d)
+const refreshMaxAgeMs = (() => {
+  const raw = process.env.JWT_REFRESH_EXPIRES_IN || "30d";
+  const m = raw.match(/^(\d+)([dhms])$/);
+  if (!m) return 30 * 24 * 60 * 60 * 1000;
+  const n = parseInt(m[1], 10);
+  const unit = m[2];
+  const mult = { d: 24*60*60*1000, h: 60*60*1000, m: 60*1000, s: 1000 }[unit] || 24*60*60*1000;
+  return n * mult;
+})();
+
 export const cookieOptions = {
   httpOnly: true,
   secure: config.IS_PRODUCTION,
   sameSite: "lax",
   ...(cookieDomain ? { domain: cookieDomain } : {}),
   path: "/",
-  maxAge: 7 * 24 * 60 * 60 * 1000,
+  maxAge: refreshMaxAgeMs,
 };

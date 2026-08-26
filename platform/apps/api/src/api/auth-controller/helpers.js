@@ -13,7 +13,8 @@ import { eq } from "drizzle-orm";
  */
 export async function createSessionAndSetCookie(res, user, sessionInfo, deviceId, loginMethod) {
   const tokenPayload = { userId: user.id, roles: user.roles };
-  const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: "7d" });
+  const refreshTtl = process.env.JWT_REFRESH_EXPIRES_IN || "30d";
+  const tempRefreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: refreshTtl });
 
   const { newSession, isNewDevice } = await userService.createSession(
     user.id,

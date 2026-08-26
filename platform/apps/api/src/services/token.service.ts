@@ -42,8 +42,11 @@ export function issueTokenPair(
     expiresIn: "15m",
   });
 
+  // Refresh token: 30 days (was 7d — too short, caused frequent re-login + loop risk)
+  // Configurable via JWT_REFRESH_EXPIRES_IN env (e.g. "30d", "14d")
+  const refreshExpiresIn = (process.env.JWT_REFRESH_EXPIRES_IN || "30d") as any;
   const refreshToken = jwt.sign(refreshTokenPayload, secrets.refresh, {
-    expiresIn: "7d",
+    expiresIn: refreshExpiresIn,
   });
 
   logger.debug(

@@ -385,58 +385,56 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         checkout = dmRes.data?.checkoutDeliveryMethodUpdate?.checkout || checkout;
       }
 
-      // 1. Calculate strictly on server using Node Logistics Engine metadata
+      // ═══ SINGLE SOURCE OF TRUTH: Saleor totalPrice ═══
+      // Saleor checkout.totalPrice.gross.amount is the FINAL authoritative amount
+      // that includes all discounts (voucher, promotions) and shipping.
+      // We NO LONGER calculate manually to avoid double-discount bugs.
+      const saleorTotalPrice = Number(checkout.totalPrice?.gross?.amount || 0);
+      
       const realDeliveryMethod = cartMeta.deliveryMethod || { price: { amount: 0 }, isPostPaid: false, id: 'unknown', name: 'Unknown' };
-      const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
       let actualShippingCost = realDeliveryMethod.price?.amount || 0;
 
-      // Voucher discount — read from the Saleor checkout response (already applied
-      // by checkoutAddPromoCode earlier). Also read back the voucher code for the
-      // order audit trail. Never trust the client to supply the discount amount.
+      // Voucher discount — read from the Saleor checkout response for audit trail.
+      // We use this ONLY for display/logging, NOT for calculation.
       const cartVoucherResult = await tx.execute(sql`
         SELECT voucher_code, voucher_discount_amount
         FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
       `);
       const cartVoucherRow = cartVoucherResult.rows[0] as any;
       const appliedVoucherCode: string | null = cartVoucherRow?.voucher_code || checkout.voucherCode || null;
-
-      // Use Saleor's authoritative discount amount (from checkout response) — this
-      // covers promotions that were applied server-side by Saleor too (not only
-      // vouchers the user manually entered).
       const saleorDiscountAmount = Number(checkout.discount?.amount || 0);
-      const discountAmount = saleorDiscountAmount > 0
-        ? saleorDiscountAmount
-        : parseFloat(String(cartVoucherRow?.voucher_discount_amount || 0));
+      const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
 
       // Free Shipping voucher: Saleor signals free shipping by returning
       // shippingPrice.gross.amount = 0 on the checkout object after the voucher
       // is applied (discount type = FREE_SHIPPING). When we detect this, we
-      // zero out the Node Logistics Engine cost so the final total matches.
+      // zero out the Node Logistics Engine cost for display purposes.
       const saleorShippingPrice = Number(checkout.shippingPrice?.gross?.amount ?? -1);
       if (appliedVoucherCode && saleorShippingPrice === 0 && actualShippingCost > 0) {
         logger.info(`[PaymentCheckout] Free shipping voucher detected — zeroing shipping cost (was ${actualShippingCost})`);
         actualShippingCost = 0;
       }
 
-      const subtotalAfterDiscount = Math.max(0, saleorSubtotal - discountAmount);
-
-      const realTotal = realDeliveryMethod.isPostPaid
-        ? subtotalAfterDiscount
-        : subtotalAfterDiscount + actualShippingCost;
+      // Use Saleor's totalPrice as the FINAL amount — this is the single source of truth.
+      // For PostPaid, Saleor already excluded shipping from totalPrice.
+      const realTotal = saleorTotalPrice;
 
       // Restrict currency from client (Security Point 5)
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
 
-      // Security Tolerance Check (Point 6): Ensure Saleor hasn't magically increased its Subtotal vs what we know!
+      // Security Tolerance Check (Point 6): Enterprise two-sided check
+      // Previously only checked increase (Saleor > Node). Now catches BOTH directions
+      // with Math.abs — prevents silent loss if Saleor applies an unexpected
+      // extra discount and under-charges. Vouchers do NOT affect subtotal
+      // (they affect discount/total), so any >5% drift in subtotal is a sync
+      // error between Node product.price and Saleor variant price.
       let nodeCalculatedSubtotal = 0;
       for (const item of enrichedItems) {
         nodeCalculatedSubtotal += (item.product?.price || 0) * (item.quantity || 1);
       }
 
-      // If saleor subtotal is higher than what node expected by more than 2% 
-      // (due to drastic price updates). If it's lower, they just applied a coupon, which is fine.
-      if (saleorSubtotal > nodeCalculatedSubtotal * 1.05) {
-        logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) > Node Subtotal (${nodeCalculatedSubtotal})`);
+      if (Math.abs(saleorSubtotal - nodeCalculatedSubtotal) > nodeCalculatedSubtotal * 0.05) {
+        logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) vs Node Subtotal (${nodeCalculatedSubtotal}) diff >5%`);
         return { error: 'Cart total changed unexpectedly by over 5%, please refresh', status: 409 };
       }
 
@@ -457,7 +455,9 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         isPostPaid: realDeliveryMethod.isPostPaid,
         baseShippingCost: actualShippingCost,
         voucherCode: appliedVoucherCode,
-        discountAmount,
+        discountAmount: saleorDiscountAmount,
+        saleorSubtotal,
+        saleorTotalPrice,
         customMetadata: req.body.customMetadata || {}
       };
 
@@ -471,7 +471,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           ${saleorSubtotal.toString()},
           '0',
           ${actualShippingCost.toString()},
-          ${discountAmount.toString()},
+          ${saleorDiscountAmount.toString()},
           ${appliedVoucherCode || null},
           ${realTotal.toString()},
           ${checkoutId},

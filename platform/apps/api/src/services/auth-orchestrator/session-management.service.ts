@@ -14,7 +14,17 @@ export async function createSession(
   try {
     logger.info(`[Auth] Creating session for user ${userId}`);
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    // Must match refresh token TTL (30d default, configurable via JWT_REFRESH_EXPIRES_IN)
+    const refreshTtlMs = (() => {
+      const raw: string = process.env.JWT_REFRESH_EXPIRES_IN || "30d";
+      const m = raw.match(/^(\d+)([dhms])$/);
+      if (!m || !m[1] || !m[2]) return 30 * 24 * 60 * 60 * 1000;
+      const n = parseInt(m[1], 10);
+      const unit = m[2] as string;
+      const mult: Record<string, number> = { d: 24*60*60*1000, h: 60*60*1000, m: 60*1000, s: 1000 };
+      return n * (mult[unit] ?? 24*60*60*1000);
+    })();
+    const expiresAt = new Date(Date.now() + refreshTtlMs);
 
     const deviceInfo = {
       deviceId: deviceId || 'unknown',
