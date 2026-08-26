@@ -212,17 +212,50 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </div>
         </div>
 
-        {/* Powered by PixelStack — the platform signature (credit only; not
-            product copy). Small, soft gray, links to the platform site. */}
-        <div className="text-xs text-gray-500">
-          <span>{t('poweredBy')} </span>
+        {/* Platform signature — pixel-styled credit (branding only, not
+            product copy). Notched "pixel" corners via clip-path, blinking
+            pixel blocks and a shine sweep on hover. */}
+        <div className="flex justify-center sm:justify-start">
           <a
             href={branding.urls.pixelstack}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-gray-400 hover:text-purple-600 dark:text-gray-500 dark:hover:text-[#58a6ff] transition-colors duration-150"
+            aria-label="PixelStack — Built by Matin Sanei"
+            className="group relative inline-flex items-center gap-2 overflow-hidden px-3.5 py-1.5 select-none
+              bg-gray-100 dark:bg-white/[0.03]
+              text-[10px] font-mono uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400
+              hover:text-purple-600 dark:hover:text-[#C084FC]
+              transition-colors duration-200"
+            style={{
+              clipPath:
+                'polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px))',
+            }}
           >
-            PixelStack
+            {/* shine sweep on hover */}
+            <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 dark:via-purple-400/15 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+
+            {/* blinking pixel blocks */}
+            <span className="flex items-center gap-[3px]" aria-hidden="true">
+              {[0, 1, 2].map(i => (
+                <span
+                  key={i}
+                  className="w-1 h-1 bg-purple-500/70 dark:bg-purple-400/70 animate-pulse"
+                  style={{ animationDelay: `${i * 350}ms`, animationDuration: '1.8s' }}
+                />
+              ))}
+            </span>
+
+            <span>
+              {t('poweredBy')}{' '}
+              <span className="font-bold text-gray-700 dark:text-gray-200 group-hover:text-purple-600 dark:group-hover:text-[#C084FC] transition-colors duration-200">
+                PixelStack
+              </span>
+              {' · '}
+              {t('builtBy')}{' '}
+              <span className="font-bold text-gray-700 dark:text-gray-200">
+                Matin Sanei
+              </span>
+            </span>
           </a>
         </div>
       </div>
