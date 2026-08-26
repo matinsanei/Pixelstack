@@ -130,7 +130,7 @@ export default function ShoppingCartClient() {
                 <div className="mt-2.5">
                   <button
                     onClick={handleClearCart}
-                    className="flex items-center justify-center gap-2 w-full px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-colors border border-red-200 dark:border-red-500/20"
+                    className="flex items-center justify-center gap-2 w-full px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20 active:scale-[0.98]"
                   >
                     <Icon name="Trash2" size={14} />
                     {t('clearCart')}
@@ -179,15 +179,20 @@ export default function ShoppingCartClient() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Cart Items List */}
             <div className="lg:col-span-2 space-y-4">
-              {cart.lines.map((line) => (
-                <CartItemCard
+              {cart.lines.map((line, index) => (
+                <div
                   key={line.variantId}
-                  item={line}
-                  isProcessing={processingItems.has(line.variantId)}
-                  onQuantityChange={handleQuantityChange}
-                  onRemove={handleRemoveItem}
-                  formatPrice={formatPrice}
-                />
+                  className="animate-fade-in-up"
+                  style={{ animationDelay: `${Math.min(index * 90, 450)}ms` }}
+                >
+                  <CartItemCard
+                    item={line}
+                    isProcessing={processingItems.has(line.variantId)}
+                    onQuantityChange={handleQuantityChange}
+                    onRemove={handleRemoveItem}
+                    formatPrice={formatPrice}
+                  />
+                </div>
               ))}
             </div>
 
@@ -401,7 +406,7 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
               <button
                 onClick={() => onRemove(item.variantId)}
                 className="text-gray-400 dark:text-[#9CA3AF] hover:text-red-500 dark:hover:text-red-400 
-                  transition-colors flex-shrink-0 p-1 -mt-1 sm:mt-0"
+                  transition-all flex-shrink-0 p-1 -mt-1 sm:mt-0 active:scale-90 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg"
                 aria-label={t('removeItem')}
               >
                 <Icon name="Trash2" size={18} />
@@ -446,17 +451,17 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
             <button
               onClick={() => onQuantityChange(item.variantId, item.quantity - 1)}
               disabled={item.quantity <= 1 || isProcessing}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
-                hover:bg-purple-100 dark:hover:bg-purple-500/20 
+              className="w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
+                hover:bg-purple-100 dark:hover:bg-purple-500/20 active:bg-purple-200 dark:active:bg-purple-500/30
                 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 
-                transition-colors"
+                transition-all active:scale-90"
               aria-label={t('decreaseQuantity')}
             >
               <Icon name="Minus" size={14} />
             </button>
             
-            <span className="w-7 sm:w-8 text-center font-mono text-sm font-medium 
-              text-gray-900 dark:text-[#E6E6E6]"
+            <span key={item.quantity} className="w-7 sm:w-8 text-center font-mono text-sm font-bold 
+              text-gray-900 dark:text-[#E6E6E6] animate-scale-in"
             >
               {item.quantity}
             </span>
@@ -464,10 +469,10 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
             <button
               onClick={() => onQuantityChange(item.variantId, item.quantity + 1)}
               disabled={isProcessing || atMaxQuantity}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
-                hover:bg-purple-100 dark:hover:bg-purple-500/20 
+              className="w-9 h-9 sm:w-8 sm:h-8 rounded-full flex items-center justify-center 
+                hover:bg-purple-100 dark:hover:bg-purple-500/20 active:bg-purple-200 dark:active:bg-purple-500/30
                 text-gray-700 dark:text-[#E6E6E6] disabled:opacity-40 
-                transition-colors"
+                transition-all active:scale-90"
               aria-label={t('increaseQuantity')}
             >
               <Icon name="Plus" size={14} />
@@ -506,9 +511,12 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
 function EmptyCartContent() {
   const t = useTranslations('cart');
   return (
-    <div className="max-w-md mx-auto text-center py-12">
-      <div className="w-24 h-24 mx-auto mb-6 bg-gray-100 dark:bg-[#141419] rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10">
-        <Icon name="ShoppingCart" size={48} className="text-gray-400 dark:text-[#6B7280]" />
+    <div className="max-w-md mx-auto text-center py-12 animate-fade-in-up">
+      <div className="relative w-24 h-24 mx-auto mb-6">
+        <div className="absolute inset-0 rounded-full bg-purple-400/15 dark:bg-purple-500/10 animate-ping" />
+        <div className="relative w-full h-full bg-gray-100 dark:bg-[#141419] rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10">
+          <Icon name="ShoppingCart" size={48} className="text-gray-400 dark:text-[#6B7280]" />
+        </div>
       </div>
       <h2 className="text-2xl font-bold text-gray-900 dark:text-[#E6E6E6] mb-2">
         {t('emptyTitle')}
@@ -518,7 +526,7 @@ function EmptyCartContent() {
       </p>
       <Link
         href="/products"
-        className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white rounded-xl font-medium transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30"
+        className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white rounded-xl font-medium transition-all shadow-md shadow-purple-600/20 dark:shadow-purple-500/30 active:scale-[0.97]"
       >
         {t('startShopping')}
         <Icon name="ArrowRight" size={20} />
