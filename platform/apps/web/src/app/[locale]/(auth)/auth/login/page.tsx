@@ -15,6 +15,7 @@ import { getDeviceId } from '@/shared/utils/device';
 import { toEnDigits } from '@/lib/digits';
 import { useCountdown } from '@/shared/hooks/useCountdown';
 import { extractErrorPayload, hasCooldown } from '@/shared/auth/auth-error';
+import { isJwtExpired } from '@/lib/jwt';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -37,9 +38,14 @@ function LoginForm() {
   const { seconds: cooldown, start: startCooldown, active: cooldownActive } = useCountdown(0);
 
   useEffect(() => {
-    if (!authLoading && accessToken) {
+    if (authLoading) return;
+    // Only redirect if token exists AND is not expired (prevents infinite loop with stale cookie)
+    if (accessToken && !isJwtExpired(accessToken)) {
       const redirect = searchParams.get('redirect') || '/dashboard';
       router.replace(redirect);
+    } else if (accessToken && isJwtExpired(accessToken)) {
+      // Stale token — clear it so login form is shown
+      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
     }
   }, [accessToken, authLoading, router, searchParams]);
 

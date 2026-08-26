@@ -3,6 +3,21 @@ import { cache } from 'react'
 import { unstable_noStore as noStore } from 'next/cache'
 import { logger } from '@/lib/logger'
 
+function isJwtExpiredServer(token: string, skewSeconds = 30): boolean {
+  try {
+    const payload = token.split('.')[1]
+    if (!payload) return true
+    const b64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const json = Buffer.from(padded, 'base64').toString('utf8')
+    const data = JSON.parse(json) as { exp?: number }
+    if (!data.exp) return true
+    return data.exp <= Math.floor(Date.now() / 1000) + skewSeconds
+  } catch {
+    return true
+  }
+}
+
 export interface OptimizedSession {
   user?: {
     id: string
@@ -75,6 +90,11 @@ export const getCachedSession = cache(async (): Promise<OptimizedSession | null>
     const sessionToken = cookieStore.get('session-token')?.value
 
     if (!sessionToken) {
+      return null
+    }
+
+    if (isJwtExpiredServer(sessionToken)) {
+      logger.warn('session.expired_locally', { requestId })
       return null
     }
 

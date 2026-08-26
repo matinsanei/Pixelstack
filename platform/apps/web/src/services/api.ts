@@ -206,6 +206,9 @@ interface RetryConfig {
 let isRefreshing = false;
 let refreshSubscribers: Array<(token: string) => void> = [];
 
+// Prevent infinite 401↔429 loop: only redirect once per page load
+let hasRedirectedToLogin = false;
+
 const subscribeTokenRefresh = (cb: (token: string) => void) =>
   refreshSubscribers.push(cb);
 
@@ -213,6 +216,19 @@ const onTokenRefreshed = (token: string) => {
   refreshSubscribers.forEach((cb) => cb(token));
   refreshSubscribers = [];
 };
+
+function clearStaleSessionAndRedirect(reason: string) {
+  if (hasRedirectedToLogin || isLogoutInProgress()) return;
+  hasRedirectedToLogin = true;
+  markLogoutInProgress();
+  // Clear stale session-token cookie (fire-and-forget)
+  fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
+  delete api.defaults.headers.common['Authorization'];
+  logger.error(`[API] Session invalid (${reason}) — redirecting to login once`);
+  if (typeof window !== 'undefined' && !window.location.pathname.includes('/auth')) {
+    window.location.href = `/auth/login?reason=${reason}`;
+  }
+}
 
 api.interceptors.response.use(
   (response: AxiosResponse) => {
@@ -274,6 +290,8 @@ api.interceptors.response.use(
         clearTimeout(timeout);
 
         if (!refreshResponse.ok) {
+          // Preserve status for loop-break logic (401 vs 429)
+          if (refreshResponse.status === 429) throw new Error('Refresh 429 Too many');
           throw new Error('Refresh token expired');
         }
 
@@ -296,6 +314,11 @@ api.interceptors.response.use(
         logger.error(
           `[API] Token refresh failed — user session expired`
         );
+        // Break infinite loop: clear stale session and redirect once
+        // Use 401 vs 429 to give correct reason
+        const msg = (refreshErr as Error)?.message || '';
+        const isRateLimited = msg.includes('429') || msg.includes('Too many');
+        clearStaleSessionAndRedirect(isRateLimited ? 'rate_limited' : 'expired');
         return Promise.reject(refreshErr);
       }
     }

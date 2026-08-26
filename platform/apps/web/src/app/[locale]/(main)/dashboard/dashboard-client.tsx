@@ -90,6 +90,16 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   // ─── Fetch dashboard data ──────────────────────────────────────────────
   const fetchDashboardData = useCallback(async () => {
     if (!accessToken || isRefetching) return;
+    // Don't fetch with expired token — break infinite loop
+    try {
+      const p = accessToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+      const data = JSON.parse(atob(p + '='.repeat((4 - p.length % 4) % 4)));
+      if (data.exp && data.exp * 1000 < Date.now() + 30000) {
+        console.warn('[DashboardClient] Token expired locally — clearing session');
+        fetch('/api/auth/session', { method: 'DELETE' }).catch(()=>{});
+        return;
+      }
+    } catch {}
     setIsRefetching(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
@@ -98,6 +108,16 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         fetch(`${apiUrl}/api/me/settings`, { headers, cache: "no-store" }),
         fetch(`${apiUrl}/api/sessions/me`, { headers, cache: "no-store" }),
       ]);
+      // Handle 401/429 explicitly — don't loop
+      if (settingsRes.status === 401 || sessionsRes.status === 401) {
+        console.warn('[DashboardClient] 401 — session expired, clearing');
+        fetch('/api/auth/session', { method: 'DELETE' }).catch(()=>{});
+        return;
+      }
+      if (settingsRes.status === 429 || sessionsRes.status === 429) {
+        console.warn('[DashboardClient] 429 — rate limited, not retrying');
+        return;
+      }
       if (settingsRes.ok && sessionsRes.ok) {
         const settingsData = await settingsRes.json();
         const sessionsData = await sessionsRes.json();
@@ -115,6 +135,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
 
   useEffect(() => {
     if (!dashboardData.profile && accessToken) {
+      // Only auto-refetch once to prevent infinite loop (guard with isRefetching)
       fetchDashboardData();
     }
   }, [dashboardData.profile, accessToken, fetchDashboardData]);

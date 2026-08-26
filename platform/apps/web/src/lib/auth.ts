@@ -5,6 +5,22 @@ import { headers } from 'next/headers';
 import type { User } from '@/shared/types';
 import { logger } from './logger';
 
+// Inline expiry check (server-safe, no atob dependency on Buffer)
+function isJwtExpiredServer(token: string, skewSeconds = 30): boolean {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return true;
+    const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const json = Buffer.from(padded, 'base64').toString('utf8');
+    const data = JSON.parse(json) as { exp?: number };
+    if (!data.exp) return true;
+    return data.exp <= Math.floor(Date.now() / 1000) + skewSeconds;
+  } catch {
+    return true;
+  }
+}
+
 export interface ServerSession {
   user: User;
   accessToken: string;
@@ -90,6 +106,14 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
       .join('=');
 
     if (!sessionToken) {
+      return null;
+    }
+
+    // Fail fast if JWT is already expired locally — don't hit API and don't use cache
+    // This prevents the infinite loop where an expired token keeps being treated as valid for 60s
+    if (isJwtExpiredServer(sessionToken)) {
+      sessionCache.set(sessionToken, { session: null, ts: Date.now() });
+      logger.warn('auth.session.expired_locally', { requestId });
       return null;
     }
 

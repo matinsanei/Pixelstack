@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
+import { isJwtExpired } from '@/lib/jwt';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -55,10 +56,13 @@ function RegisterPage() {
     hasLetter: /[a-zA-Z]/.test(form.password),
   };
 
-  // Redirect if already authenticated
+  // Redirect only if token is actually valid (not just exists)
   useEffect(() => {
-    if (!authLoading && accessToken) {
+    if (authLoading) return;
+    if (accessToken && !isJwtExpired(accessToken)) {
       router.replace('/dashboard');
+    } else if (accessToken && isJwtExpired(accessToken)) {
+      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
     }
   }, [accessToken, authLoading, router]);
 

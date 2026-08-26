@@ -7,7 +7,7 @@ const COOKIE_OPTIONS = {
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
-  maxAge: 7 * 24 * 60 * 60, // 7 days
+  maxAge: 30 * 24 * 60 * 60, // 30 days - must match refresh token (was 7d)
 };
 
 const CLEAR_COOKIE_OPTIONS = {

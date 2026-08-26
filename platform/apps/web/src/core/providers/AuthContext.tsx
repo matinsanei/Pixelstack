@@ -4,6 +4,7 @@ import React, { createContext, useState, useContext, useEffect, useRef, useMemo,
 import api, { clearLogoutInProgress, markLogoutInProgress } from "@/services/api";
 import type { User } from '@/shared/types';
 import { logger } from '@/lib/logger';
+import { isJwtExpired } from '@/lib/jwt';
 
 interface AuthContextType {
   user: User | null;
@@ -24,33 +25,51 @@ interface AuthProviderProps {
 const logStyle = "color: #4F46E5; font-weight: bold;";
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSession = null }) => {
-  const [user, setUser] = useState<User | null>(initialSession?.user || null);
-  const [accessToken, setAccessToken] = useState<string | null>(initialSession?.accessToken || null);
+  // Validate initialSession token before trusting it (prevents expired-token loop)
+  const initialTokenValid = initialSession?.accessToken ? !isJwtExpired(initialSession.accessToken) : false;
+  const [user, setUser] = useState<User | null>(initialTokenValid ? initialSession!.user : null);
+  const [accessToken, setAccessToken] = useState<string | null>(initialTokenValid ? initialSession!.accessToken : null);
   const [isLoading, setIsLoading] = useState(true);
   const hydratedRef = useRef(false);
+
+  // If server sent an expired token, clear the stale session-token cookie immediately
+  useEffect(() => {
+    if (initialSession?.accessToken && isJwtExpired(initialSession.accessToken)) {
+      logger.log(`%c[AuthProvider] Initial token expired — clearing stale session.`, logStyle);
+      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
+    }
+  }, []); // run once
 
   useEffect(() => {
     if (!hydratedRef.current) {
       hydratedRef.current = true;
-      if (initialSession?.user) {
-        logger.log(`%c[AuthProvider] Hydrated with user: ${initialSession.user._id}`, logStyle);
+      if (initialTokenValid) {
+        logger.log(`%c[AuthProvider] Hydrated with user: ${initialSession!.user._id}`, logStyle);
       } else {
         logger.log(`%c[AuthProvider] Hydrated without an active session.`, logStyle);
       }
-    } else if (initialSession?.user && !user) {
+    } else if (initialSession?.user && !user && initialTokenValid) {
       logger.log(`%c[AuthProvider] Server provided session upgrade (was logged out client-side).`, logStyle);
       setUser(initialSession.user);
       setAccessToken(initialSession.accessToken);
     }
     setIsLoading(false);
-  }, [initialSession]);
+  }, [initialSession, initialTokenValid]);
 
   useEffect(() => {
-    if (accessToken) {
+    if (accessToken && !isJwtExpired(accessToken)) {
       logger.log("%c[AuthProvider] Access Token set. Configuring API headers.", logStyle);
       api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
     } else {
-      logger.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
+      if (accessToken && isJwtExpired(accessToken)) {
+        logger.log("%c[AuthProvider] Access Token expired — clearing header and session.", logStyle);
+        // auto-clear expired token to break infinite redirect loop
+        setAccessToken(null);
+        setUser(null);
+        fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
+      } else {
+        logger.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
+      }
       delete api.defaults.headers.common["Authorization"];
     }
   }, [accessToken]);
