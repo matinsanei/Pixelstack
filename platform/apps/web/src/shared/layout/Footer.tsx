@@ -89,6 +89,27 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
             <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed max-w-sm">
               {t('description')}
             </p>
+
+            {/* Store address — links to Google Maps at the exact coordinates */}
+            <div className="space-y-2.5 max-w-sm">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-900 dark:text-white/90 uppercase tracking-wider">
+                <Icon name="MapPin" size={14} className="text-purple-600 dark:text-purple-400" />
+                {t('addressLabel')}
+              </div>
+              <a
+                href="https://www.google.com/maps?q=32.665029,51.6993697"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-start gap-1.5 text-sm text-gray-500 dark:text-gray-400 leading-relaxed hover:text-purple-600 dark:hover:text-[#C084FC] transition-colors duration-150 group"
+              >
+                <span>{t('address')}</span>
+                <Icon
+                  name="ExternalLink"
+                  size={12}
+                  className="mt-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                />
+              </a>
+            </div>
       </div>
 
       {/* nav sections unchanged, but with improved colors */}
@@ -212,51 +233,31 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </div>
         </div>
 
-        {/* Platform signature — pixel-styled credit (branding only, not
-            product copy). Notched "pixel" corners via clip-path, blinking
-            pixel blocks and a shine sweep on hover. */}
+        {/* Platform signature — quiet, professional credit line. The
+            PixelStack link gets a subtle grow-from-left underline on hover. */}
         <div className="flex justify-center sm:justify-start">
-          <a
-            href={branding.urls.pixelstack}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="PixelStack — Built by Matin Sanei"
-            className="group relative inline-flex items-center gap-2 overflow-hidden px-3.5 py-1.5 select-none
-              bg-gray-100 dark:bg-white/[0.03]
-              text-[10px] font-mono uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400
-              hover:text-purple-600 dark:hover:text-[#C084FC]
-              transition-colors duration-200"
-            style={{
-              clipPath:
-                'polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px))',
-            }}
-          >
-            {/* shine sweep on hover */}
-            <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 dark:via-purple-400/15 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-
-            {/* blinking pixel blocks */}
-            <span className="flex items-center gap-[3px]" aria-hidden="true">
-              {[0, 1, 2].map(i => (
-                <span
-                  key={i}
-                  className="w-1 h-1 bg-purple-500/70 dark:bg-purple-400/70 animate-pulse"
-                  style={{ animationDelay: `${i * 350}ms`, animationDuration: '1.8s' }}
-                />
-              ))}
-            </span>
-
+          <p className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-2">
             <span>
               {t('poweredBy')}{' '}
-              <span className="font-bold text-gray-700 dark:text-gray-200 group-hover:text-purple-600 dark:group-hover:text-[#C084FC] transition-colors duration-200">
+              <a
+                href={branding.urls.pixelstack}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative font-semibold text-gray-600 dark:text-gray-300 hover:text-purple-600 dark:hover:text-[#C084FC] transition-colors duration-200
+                  after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-0 after:bg-purple-500 dark:after:bg-[#C084FC]
+                  hover:after:w-full after:transition-all after:duration-300"
+              >
                 PixelStack
-              </span>
-              {' · '}
+              </a>
+            </span>
+            <span className="w-1 h-1 rounded-full bg-gray-300 dark:bg-white/15" aria-hidden="true" />
+            <span>
               {t('builtBy')}{' '}
-              <span className="font-bold text-gray-700 dark:text-gray-200">
+              <span className="font-semibold text-gray-600 dark:text-gray-300">
                 Matin Sanei
               </span>
             </span>
-          </a>
+          </p>
         </div>
       </div>
     </div>

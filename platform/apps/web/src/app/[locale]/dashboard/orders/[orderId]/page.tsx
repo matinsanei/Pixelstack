@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
+import { useTranslations, useLocale } from "next-intl";
 import { useAuth } from "@/core/providers/AuthContext";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
@@ -41,6 +42,11 @@ interface OrderDetail {
   items: OrderItem[];
 }
 
+const STATUS_KEYS = [
+  'pending', 'paid', 'processing', 'shipped', 'delivered',
+  'cancelled', 'unpaid', 'refunded', 'failed', 'cod_pending',
+];
+
 const statusColors: Record<string, string> = {
   pending: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300",
   paid: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
@@ -59,11 +65,20 @@ const paymentStatusColors: Record<string, string> = {
 export default function OrderDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('dashboard.orderDetail');
   const { accessToken, isLoading: authLoading } = useAuth();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shippingAddress, setShippingAddress] = useState<any>(null);
+
+  const intlLocale = locale === 'fa' ? 'fa-IR' : 'en-US';
+
+  const formatStatusLabel = (raw: string): string => {
+    if (!raw) return raw;
+    return STATUS_KEYS.includes(raw) ? t(`status.${raw}`) : raw;
+  };
 
   useEffect(() => {
     if (authLoading || !accessToken) return;
@@ -88,13 +103,14 @@ export default function OrderDetailPage() {
           } catch {}
         }
       } catch (err) {
-        setError('Failed to load order details');
+        setError(t('loadError'));
       } finally {
         setLoading(false);
       }
     };
 
     fetchOrder();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.orderId, accessToken, authLoading]);
 
   if (authLoading || loading) {
@@ -112,53 +128,58 @@ export default function OrderDetailPage() {
       <div className="min-h-screen bg-[#101015] flex items-center justify-center">
         <div className="text-center">
           <Icon name="AlertCircle" className="w-12 h-12 text-red-500 mx-auto mb-4" />
-          <p className="text-gray-400 mb-4">{error || 'Order not found'}</p>
+          <p className="text-gray-400 mb-4">{error || t('notFound')}</p>
           <Button onClick={() => router.back()} className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl">
-            Go Back
+            {t('back')}
           </Button>
         </div>
       </div>
     );
   }
 
+  const isRtl = locale === 'fa';
   const shipping = shippingAddress || {};
   const orderStatus = statusColors[order.status] || statusColors.pending;
   const payStatus = paymentStatusColors[order.paymentStatus] || paymentStatusColors.pending;
 
   const timelineSteps = [
-    { key: 'pending', label: 'Order Placed', icon: 'ShoppingBag' },
-    { key: 'paid', label: 'Payment Confirmed', icon: 'CreditCard' },
-    { key: 'processing', label: 'Processing', icon: 'Package' },
-    { key: 'shipped', label: 'Shipped', icon: 'Truck' },
-    { key: 'delivered', label: 'Delivered', icon: 'CheckCircle' },
+    { key: 'pending', label: t('timeline.pending'), icon: 'ShoppingBag' },
+    { key: 'paid', label: t('timeline.paid'), icon: 'CreditCard' },
+    { key: 'processing', label: t('timeline.processing'), icon: 'Package' },
+    { key: 'shipped', label: t('timeline.shipped'), icon: 'Truck' },
+    { key: 'delivered', label: t('timeline.delivered'), icon: 'CheckCircle' },
   ];
 
   const currentStepIdx = timelineSteps.findIndex(s => s.key === order.paymentStatus || s.key === order.status);
+
+  const placedOn = new Intl.DateTimeFormat(intlLocale, {
+    year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(order.createdAt));
 
   return (
     <div className="min-h-screen bg-[#101015] py-8 px-4">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="flex items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
-          <button onClick={() => router.back()} className="p-2 rounded-xl bg-[#1c1c22] border border-white/5 hover:bg-[#2a2a30] transition-colors flex-shrink-0">
-            <Icon name="ArrowLeft" className="w-5 h-5 text-gray-400" />
+          <button onClick={() => router.back()} className={`p-2 rounded-xl bg-[#1c1c22] border border-white/5 hover:bg-[#2a2a30] transition-colors flex-shrink-0 ${isRtl ? '-scale-x-100' : ''}`}>
+            <Icon name={isRtl ? "ArrowRight" : "ArrowLeft"} className="w-5 h-5 text-gray-400" />
           </button>
           <div className="min-w-0">
             <h1 className="text-lg sm:text-2xl font-bold text-white truncate">{order.orderNumber}</h1>
-            <p className="text-gray-500 text-xs sm:text-sm truncate">Placed on {new Date(order.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+            <p className="text-gray-500 text-xs sm:text-sm truncate">{t('placedOn', { date: placedOn })}</p>
           </div>
         </div>
 
         {/* Status Bar */}
         <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6 mb-4 sm:mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <h2 className="text-lg font-semibold text-white">Order Status</h2>
+            <h2 className="text-lg font-semibold text-white">{t('orderStatusTitle')}</h2>
             <div className="flex gap-2 sm:gap-3">
               <span className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs sm:text-sm font-medium ${orderStatus}`}>
-                {order.status}
+                {formatStatusLabel(order.status)}
               </span>
               <span className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs sm:text-sm font-medium ${payStatus}`}>
-                {order.paymentStatus}
+                {formatStatusLabel(order.paymentStatus)}
               </span>
             </div>
           </div>
@@ -190,7 +211,7 @@ export default function OrderDetailPage() {
           <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6">
             <h2 className="text-base sm:text-lg font-semibold text-white mb-3 sm:mb-4 flex items-center gap-2">
               <Icon name="Package" className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
-              Items
+              {t('items')}
             </h2>
             {order.items && order.items.length > 0 ? (
               <div className="space-y-2 sm:space-y-3">
@@ -205,7 +226,7 @@ export default function OrderDetailPage() {
                         <div className="relative w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 bg-white/5 rounded-lg overflow-hidden">
                           <Image
                             src={itemImage}
-                            alt={item.productName || 'Product'}
+                            alt={item.productName || t('productFallback')}
                             fill
                             className="object-contain p-0.5"
                             sizes="48px"
@@ -217,20 +238,20 @@ export default function OrderDetailPage() {
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <p className="text-white font-medium text-sm truncate">{item.productName || 'Product'}</p>
+                        <p className="text-white font-medium text-sm truncate">{item.productName || t('productFallback')}</p>
                         {item.variantName && <p className="text-gray-500 text-xs truncate">{item.variantName}</p>}
-                        <p className="text-gray-500 text-xs">x{item.quantity}</p>
+                        <p className="text-gray-500 text-xs">x{new Intl.NumberFormat(intlLocale).format(item.quantity)}</p>
                       </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-white font-medium text-sm">{formatMoney(item.unitPrice, order.currency, 'en-US')}</p>
-                        <p className="text-purple-400 text-xs font-semibold">{formatMoney(item.totalPrice, order.currency, 'en-US')}</p>
+                      <div className={`text-right flex-shrink-0 ${isRtl ? 'text-left' : ''}`}>
+                        <p className="text-white font-medium text-sm">{formatMoney(item.unitPrice, order.currency, intlLocale)}</p>
+                        <p className="text-purple-400 text-xs font-semibold">{formatMoney(item.totalPrice, order.currency, intlLocale)}</p>
                       </div>
                     </div>
                   );
                 })}
               </div>
             ) : (
-              <p className="text-gray-500 text-center py-4">No item details available</p>
+              <p className="text-gray-500 text-center py-4">{t('noItems')}</p>
             )}
           </div>
 
@@ -241,7 +262,7 @@ export default function OrderDetailPage() {
               <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6">
                 <h2 className="text-base sm:text-lg font-semibold text-white mb-3 sm:mb-4 flex items-center gap-2">
                   <Icon name="MapPin" className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
-                  Shipping Address
+                  {t('shippingAddress')}
                 </h2>
                 <div className="space-y-1.5 sm:space-y-2 text-sm">
                   <p className="text-white font-medium">{shipping.firstName} {shipping.lastName}</p>
@@ -257,30 +278,30 @@ export default function OrderDetailPage() {
             <div className="bg-[#1c1c22] border border-white/5 rounded-2xl p-4 sm:p-6">
               <h2 className="text-base sm:text-lg font-semibold text-white mb-3 sm:mb-4 flex items-center gap-2">
                 <Icon name="Receipt" className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
-                Order Summary
+                {t('summary')}
               </h2>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between text-gray-400">
-                  <span>Subtotal</span>
-                  <span className="text-white">{formatMoney(parseFloat(order.subtotal || '0'), order.currency, 'en-US')}</span>
+                  <span>{t('subtotal')}</span>
+                  <span className="text-white">{formatMoney(parseFloat(order.subtotal || '0'), order.currency, intlLocale)}</span>
                 </div>
                 <div className="flex justify-between text-gray-400">
-                  <span>Shipping</span>
-                  <span className="text-white">{formatMoney(parseFloat(order.shippingCost || '0'), order.currency, 'en-US')}</span>
+                  <span>{t('shipping')}</span>
+                  <span className="text-white">{formatMoney(parseFloat(order.shippingCost || '0'), order.currency, intlLocale)}</span>
                 </div>
                 {parseFloat(order.discountAmount || '0') > 0 && (
                   <div className="flex justify-between text-gray-400">
-                    <span>Discount</span>
-                    <span className="text-green-400">-{formatMoney(parseFloat(order.discountAmount), order.currency, 'en-US')}</span>
+                    <span>{t('discount')}</span>
+                    <span className="text-green-400">-{formatMoney(parseFloat(order.discountAmount), order.currency, intlLocale)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-gray-400">
-                  <span>Tax</span>
-                  <span className="text-white">{formatMoney(parseFloat(order.taxAmount || '0'), order.currency, 'en-US')}</span>
+                  <span>{t('tax')}</span>
+                  <span className="text-white">{formatMoney(parseFloat(order.taxAmount || '0'), order.currency, intlLocale)}</span>
                 </div>
                 <div className="border-t border-white/5 pt-3 flex justify-between">
-                  <span className="text-white font-bold text-lg">Total</span>
-                  <span className="text-purple-400 font-bold text-lg">{formatMoney(parseFloat(order.totalAmount || '0'), order.currency, 'en-US')}</span>
+                  <span className="text-white font-bold text-lg">{t('total')}</span>
+                  <span className="text-purple-400 font-bold text-lg">{formatMoney(parseFloat(order.totalAmount || '0'), order.currency, intlLocale)}</span>
                 </div>
               </div>
             </div>

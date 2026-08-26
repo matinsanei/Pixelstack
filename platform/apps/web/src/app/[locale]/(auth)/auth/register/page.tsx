@@ -490,6 +490,16 @@ function RegisterPage() {
             <div className="animate-slideUp" style={{ animationDelay: '0.4s' }}>
               <GoogleLoginButton />
             </div>
+
+            <div className="mt-4 text-center text-xs sm:text-sm animate-fadeIn" style={{ animationDelay: '0.42s' }}>
+              <span className="text-gray-500 dark:text-gray-400">{t('phoneHint')} </span>
+              <Link
+                href="/auth"
+                className="text-purple-400 hover:underline font-medium"
+              >
+                {t('phoneHintLink')}
+              </Link>
+            </div>
           </div>
 
           <div className="mt-5 sm:mt-6 text-center text-sm text-gray-500 animate-fadeIn" style={{ animationDelay: '0.45s' }}>
