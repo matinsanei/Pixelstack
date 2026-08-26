@@ -10,7 +10,7 @@ import { MetadataRoute } from 'next';
 import { WEBSITE_URL } from '@/config/domains';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
+  const baseUrl = WEBSITE_URL;
   
   return {
     rules: [

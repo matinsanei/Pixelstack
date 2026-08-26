@@ -9,6 +9,7 @@ import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 import LayoutErrorFallback from "@/shared/system/LayoutErrorFallback";
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { branding } from "@/config/branding";
+import { WEBSITE_URL } from "@/config/domains";
 
 // ISR: cache for 60s, revalidate in background on next request
 export const revalidate = 60;
@@ -74,7 +75,7 @@ export default async function HomePage() {
     <>
       <OrganizationSchema
         name={branding.companyName}
-        url={process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || ''}
+        url={WEBSITE_URL}
         logo={process.env.NEXT_PUBLIC_MEDIA_URL ? `${process.env.NEXT_PUBLIC_MEDIA_URL}/logo.png` : '/logo.png'}
         telephone="+98-21-12345678"
         socialLinks={[

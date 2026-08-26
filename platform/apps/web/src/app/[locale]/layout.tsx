@@ -27,7 +27,7 @@ export async function generateMetadata({
 }) {
   const { locale } = await params;
   const isFa = locale === "fa";
-  const baseUrl = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
+  const baseUrl = WEBSITE_URL;
 
   // TEMPORARY (Enamad verification): the token must appear in the page title.
   // After Enamad approves "تایید عنوان", remove ` | 56649727` from both lines.

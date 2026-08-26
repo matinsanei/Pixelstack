@@ -12,7 +12,7 @@ import { WEBSITE_URL, INTERNAL_API_URL, PUBLIC_API_URL } from '@/config/domains'
 import { buildProductSlug } from '@/shared/utils/product-url';
 
 const API_BASE_URL = process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL;
-const BASE_URL = WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
+const BASE_URL = WEBSITE_URL;
 const LOCALES = ['en', 'fa'] as const;
 
 function localize(path: string, locale: string): string {

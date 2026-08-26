@@ -35,8 +35,34 @@ function resolveBaseDomain(): string {
 export const DOMAIN_NAME = resolveBaseDomain();
 
 /** Public website URL. */
-export const WEBSITE_URL =
-  process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
+function resolveWebsiteUrl(): string {
+  const explicit =
+    process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_BASE_URL;
+  if (explicit) return explicit.replace(/\/+$/, '');
+
+  // Derive from the public API host (e.g. api.example.com -> example.com).
+  // NOTE: never string-replace '/api' — that mangles 'https://api...' into
+  // 'https:/...' and produced invalid sitemap/robots/canonical URLs.
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+  if (apiUrl) {
+    try {
+      const url = new URL(apiUrl);
+      const host = url.hostname
+        .replace(/^www\./, '')
+        .replace(
+          /^(api|cms|media|admin|dashboard|artemis|auth|mail|haproxy)\./,
+          '',
+        );
+      return `${url.protocol}//${host}`;
+    } catch {
+      /* fall through */
+    }
+  }
+
+  return '';
+}
+
+export const WEBSITE_URL = resolveWebsiteUrl();
 
 /** Public platform logo URL. */
 export const PLATFORM_LOGO = process.env.NEXT_PUBLIC_LOGO_URL || '';

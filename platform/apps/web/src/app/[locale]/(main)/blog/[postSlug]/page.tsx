@@ -3,6 +3,7 @@ import React, { memo } from "react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getPostBySlug, BlogPost } from "@/features/blog/services/blog.api.service";
+import { WEBSITE_URL } from "@/config/domains";
 import { fetchPostForPreview } from "@/lib/draft-helpers";
 import PostContent from "./PostContent";
 import PostHeroImage from "./PostHeroImage";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
   const { postSlug } = await params;
   const t = await getTranslations("blog");
   const post = await getPostBySlug(postSlug);
-  const siteUrl = process.env.NEXT_PUBLIC_WEBSITE_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
+  const siteUrl = WEBSITE_URL;
   if (!post) return { title: t("noPosts") };
   return {
     title: post.title,
