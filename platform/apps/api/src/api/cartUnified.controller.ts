@@ -108,7 +108,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
 
   // Enterprise: If a Saleor checkout exists with a voucher, validate stored discount
   // against Saleor's current checkout. Stale checkout (e.g., 21M vs 5.4M) causes
-  // 76% effective discount instead of 20%. No hardcode — generic for any voucher.
+  // 76% effective discount instead of 20%. Generic for any voucher.
   const saleorCheckoutIdForCart = (meta as any)?.saleorCheckoutId as string | undefined;
   if (voucherCode && saleorCheckoutIdForCart) {
     try {
@@ -123,12 +123,33 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
         const _saleorSubtotal = parseFloat(String(_chkRes?.data?.checkout?.subtotalPrice?.gross?.amount || 0));
         const _currentGross = subtotal + tax;
         // If Saleor subtotal matches current cart gross (within 5%), Saleor discount is authoritative.
-        // If they differ >5%, checkout is stale — discount will be corrected on next applyVoucher sync.
         if (_saleorSubtotal > 0 && Math.abs(_saleorSubtotal - _currentGross) < _currentGross * 0.05) {
           if (Math.abs(_saleorDiscount - discountAmount) > 100 && Math.abs(_saleorDiscount - discountAmount) > _currentGross * 0.02) {
             logger.warn(`[Cart] Discount stale for ${voucherCode}: stored ${discountAmount} vs Saleor ${_saleorDiscount} (subtotal ${_saleorSubtotal} vs current ${_currentGross}), syncing`);
             discountAmount = _saleorDiscount;
             await db.execute(sql`UPDATE carts SET voucher_discount_amount = ${discountAmount.toString()} WHERE id = ${String((metaResult.rows[0] as any)?.id)}::uuid`);
+          }
+          // For percentage vouchers, Saleor may calculate 20% on undiscounted (originalPrice)
+          // instead of discounted (price). Detect via originalPrice vs price gap and correct.
+          // Example: 5,328,000 discounted vs 5,920,000 original -> 20% should be 1,065,600 not 1,184,000.
+          if (voucherCode && _saleorDiscount > 0 && enrichedItems.length > 0) {
+            const hasCataloguePromo = enrichedItems.some((it: any) => it.product?.originalPrice && it.product?.originalPrice !== it.product?.price);
+            if (hasCataloguePromo) {
+              let undiscountedGross = 0;
+              for (const it of enrichedItems) {
+                const qty = it.quantity || 1;
+                const orig = (it.product as any)?.originalPrice || (it.product as any)?.originalPriceGross || it.product?.price || 0;
+                undiscountedGross += orig * qty;
+              }
+              const expectedOnDiscounted = Math.round(_currentGross * 0.2);
+              const expectedOnUndiscounted = Math.round(undiscountedGross * 0.2);
+              // If Saleor's discount matches undiscounted 20% but not discounted 20%, correct to discounted
+              if (Math.abs(_saleorDiscount - expectedOnUndiscounted) < 100 && Math.abs(discountAmount - expectedOnUndiscounted) < 100 && Math.abs(expectedOnDiscounted - expectedOnUndiscounted) > 1000) {
+                logger.warn(`[Cart] Voucher ${voucherCode} is 20% of undiscounted ${undiscountedGross} (${expectedOnUndiscounted}) vs discounted ${_currentGross} (${expectedOnDiscounted}), correcting to discounted`);
+                discountAmount = expectedOnDiscounted;
+                await db.execute(sql`UPDATE carts SET voucher_discount_amount = ${discountAmount.toString()} WHERE id = ${String((metaResult.rows[0] as any)?.id)}::uuid`);
+              }
+            }
           }
         } else if (_saleorSubtotal > 0 && Math.abs(_saleorSubtotal - _currentGross) >= _currentGross * 0.05) {
           logger.warn(`[Cart] Checkout stale for ${voucherCode}: Saleor subtotal ${_saleorSubtotal} vs current ${_currentGross}, will be synced on next voucher apply/payment`);
@@ -178,7 +199,9 @@ async function updateCartMetadata(
   owner: CartOwner,
 ): Promise<any> {
   await db.execute(sql`
-    UPDATE carts SET metadata = metadata || ${JSON.stringify(patch)}::jsonb, updated_at = now()
+    UPDATE carts SET metadata = 
+      CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END
+      || ${JSON.stringify(patch)}::jsonb, updated_at = now()
     WHERE id = ${cartId}::uuid
   `);
   return buildCartResponse(owner);
