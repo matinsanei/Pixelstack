@@ -123,7 +123,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     const cartLocalService = await import('../services/cartLocal.service.js');
     const cartService = await import('../services/cart.service.js');
     const { ensureSaleorCustomer } = await import('../services/saleor-user.service.js');
-    const { GET_CART_QUERY, CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION } = await import('../services/cart-service/queries.js');
+    const { GET_CART_QUERY } = await import('../services/cart-service/queries.js');
     const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
     const { channelSlug: channel } = RequestContextStore.get();
 
@@ -320,33 +320,39 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           }
         }
       }
+      // ── Parallel Saleor mutations ───────────────────────────────────────────
+      // Fire email update and shipping address update concurrently — they are
+      // independent and don't depend on each other's results.
+      const parallelMutations: Promise<any>[] = [];
       if (saleorEmail) {
-        try {
-          await paymentExecuteGraphQL(
+        parallelMutations.push(
+          paymentExecuteGraphQL(
             `mutation($id: ID!, $email: String!){ checkoutEmailUpdate(id: $id, email: $email){ errors { message } } }`,
             { id: checkoutId, email: saleorEmail },
-          );
-        } catch (err) { /* ignore */ }
+          ).catch(() => {/* non-critical */})
+        );
       }
-
       if (shippingAddress) {
-        try {
-          const addressInput = {
-            firstName: shippingAddress.firstName || 'Unknown',
-            lastName: shippingAddress.lastName || 'User',
-            streetAddress1: shippingAddress.streetAddress1 || 'N/A',
-            city: shippingAddress.city || 'Tehran',
-            postalCode: shippingAddress.postalCode || '1111111111',
-            country: 'IR',
-            phone: shippingAddress.phone || '',
-          };
-          await paymentExecuteGraphQL(
+        const addressInput = {
+          firstName: shippingAddress.firstName || 'Unknown',
+          lastName: shippingAddress.lastName || 'User',
+          streetAddress1: shippingAddress.streetAddress1 || 'N/A',
+          city: shippingAddress.city || 'Tehran',
+          postalCode: shippingAddress.postalCode || '1111111111',
+          country: 'IR',
+          phone: shippingAddress.phone || '',
+        };
+        parallelMutations.push(
+          paymentExecuteGraphQL(
             `mutation($id: ID!, $address: AddressInput!){ checkoutShippingAddressUpdate(id: $id, shippingAddress: $address){ errors { message } } }`,
             { id: checkoutId, address: addressInput },
-          );
-        } catch (err) { /* ignore */ }
+          ).catch(() => {/* non-critical */})
+        );
       }
+      // Wait for email + address in parallel, then fetch checkout once
+      if (parallelMutations.length > 0) await Promise.all(parallelMutations);
 
+      // Single GET_CART_QUERY — fetch checkout with delivery methods in one shot
       let checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
       let checkout = checkoutRes.data?.checkout;
 
@@ -354,15 +360,29 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         return { error: 'Failed to access Saleor checkout', status: 500 };
       }
 
-      // Symbolic Saleor Shipping
+      // Symbolic Saleor Shipping — update delivery method and get the updated
+      // checkout back in the SAME mutation response (no second GET_CART_QUERY).
       if (checkout.availableShippingMethods?.length > 0) {
         const selectedMethod = checkout.availableShippingMethods[0];
-        await paymentExecuteGraphQL(CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION, {
-          checkoutId,
-          deliveryMethodId: selectedMethod.id,
-        });
-        checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
-        checkout = checkoutRes.data?.checkout;
+        const dmRes = await paymentExecuteGraphQL(
+          // Inline the delivery update mutation with full checkout fields so we
+          // don't need a second round-trip to re-fetch the updated state.
+          `mutation UpdateDelivery($checkoutId: ID!, $deliveryMethodId: ID!) {
+            checkoutDeliveryMethodUpdate(id: $checkoutId, deliveryMethodId: $deliveryMethodId) {
+              checkout {
+                id
+                lines { quantity totalPrice { gross { amount } } variant { name } }
+                subtotalPrice { gross { amount } }
+                totalPrice { gross { amount currency } }
+                shippingPrice { gross { amount } }
+                availableShippingMethods { id name }
+              }
+              errors { message }
+            }
+          }`,
+          { checkoutId, deliveryMethodId: selectedMethod.id },
+        );
+        checkout = dmRes.data?.checkoutDeliveryMethodUpdate?.checkout || checkout;
       }
 
       // 1. Calculate strictly on server using Node Logistics Engine metadata
@@ -410,7 +430,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       };
 
       const orderResult = await tx.execute(sql`
-        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, total_amount, saleor_checkout_id, notes, shipping_address_id)
+        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, total_amount, saleor_checkout_id, notes, shipping_address_id, metadata)
         VALUES (
           ${userId || null}::uuid,
           ${orderNumber},
@@ -422,21 +442,15 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           ${realTotal.toString()},
           ${checkoutId},
           ${JSON.stringify(transparentMetadata)},
-          NULL
+          NULL,
+          ${JSON.stringify({ cart_fingerprint: fingerprint })}::jsonb
         )
         RETURNING id, order_number
       `);
 
       const orderId = String(orderResult.rows[0]!.id);
 
-      await tx.execute(sql`
-        UPDATE orders
-        SET metadata = jsonb_set(metadata, '{cart_fingerprint}', ${JSON.stringify(fingerprint)}::jsonb)
-        WHERE id = ${orderId}::uuid
-      `);
-
-
-
+      // Bulk INSERT all order items in one statement — eliminates N serial round-trips
       const orderItems = (checkout.lines || []).map((line: any, i: number) => {
         const qty = line.quantity || enrichedItems[i]?.quantity || 1;
         const lineTotal = Number(line.totalPrice?.gross?.amount || 0);
@@ -449,18 +463,13 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         };
       });
 
-      for (const item of orderItems) {
-        await tx.execute(sql`
-          INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price)
-          VALUES (
-            ${orderId}::uuid,
-            ${item.variantId || null},
-            ${item.productName},
-            ${item.quantity},
-            ${item.unitPrice.toString()},
-            ${(item.unitPrice * item.quantity).toString()}
-          )
-        `);
+      if (orderItems.length > 0) {
+        const itemValues = orderItems.map((item: { variantId: string | null; productName: string; quantity: number; unitPrice: number }) =>
+          sql`(${orderId}::uuid, ${item.variantId || null}, ${item.productName}, ${item.quantity}, ${item.unitPrice.toString()}, ${(item.unitPrice * item.quantity).toString()})`
+        );
+        await tx.execute(
+          sql`INSERT INTO order_items (order_id, variant_id, product_name, quantity, unit_price, total_price) VALUES ${sql.join(itemValues, sql`, `)}`
+        );
       }
 
       if (userId) {
