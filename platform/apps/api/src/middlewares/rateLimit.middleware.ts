@@ -5,20 +5,28 @@ const standardLimitMessage = {
   message: 'Too many requests from this IP. Please try again later.',
 };
 
-/** Strict limiter: 5 req / 15 min — for login, OTP verification */
-export const strictLimiter: RateLimitRequestHandler = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 5,
-  message: standardLimitMessage,
+// Suppress the trust proxy ValidationError — IP resolution is handled by our
+// custom RateLimiter class (rate-limiter.middleware.ts). These express-rate-limit
+// instances are only kept for the /auth/login and /phone/send-code routes that
+// still reference them directly in auth.routes.js.
+const baseOptions = {
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { trustProxy: false },
+};
+
+/** Strict limiter: 10 req / 15 min — for login, OTP verification */
+export const strictLimiter: RateLimitRequestHandler = rateLimit({
+  ...baseOptions,
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: standardLimitMessage,
 });
 
-/** Code-request limiter: 3 req / hour — for SMS/email code sending */
+/** Code-request limiter: 5 req / hour — for SMS/email code sending */
 export const codeRequestLimiter: RateLimitRequestHandler = rateLimit({
+  ...baseOptions,
   windowMs: 60 * 60 * 1000,
-  max: 3,
+  max: 5,
   message: { success: false, message: 'Too many code requests. Please try again in one hour.' },
-  standardHeaders: true,
-  legacyHeaders: false,
 });

@@ -26,9 +26,10 @@ async function executeSaleorGraphQL(query: string, variables: any): Promise<any>
 
 export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUserId: string; email: string } | null> {
   try {
-    // Lock user row to prevent race condition between check and update
+    // Simple read — no FOR UPDATE lock. This function makes HTTP calls to Saleor
+    // which must never hold a Postgres row lock (causes 30s+ timeouts under load).
     const userResult = await db.execute(sql`
-      SELECT id, saleor_connected FROM users WHERE id = ${userId}::uuid LIMIT 1 FOR UPDATE
+      SELECT id, saleor_connected, saleor_id FROM users WHERE id = ${userId}::uuid LIMIT 1
     `);
     const user = userResult.rows[0] as any;
 
@@ -39,8 +40,15 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
 
     const syntheticEmail = generateSyntheticEmail(userId);
 
-    if (user.saleor_connected) {
+    // Fast path: already connected AND saleor_id saved — no Saleor call needed.
+    if (user.saleor_connected && user.saleor_id) {
       logger.debug(`[SaleorUser] User ${userId} already connected to Saleor`);
+      return { saleorUserId: String(user.saleor_id), email: syntheticEmail };
+    }
+
+    // Slow path: connected flag set but saleor_id missing in our DB — look it up once.
+    if (user.saleor_connected && !user.saleor_id) {
+      logger.debug(`[SaleorUser] User ${userId} saleor_connected but missing saleor_id — querying Saleor`);
       const existingUser = await executeSaleorGraphQL(`
         query FindCustomer($email: String!) {
           customers(first: 1, filter: { search: $email }) {
@@ -51,6 +59,10 @@ export async function ensureSaleorCustomer(userId: string): Promise<{ saleorUser
 
       const foundUserId = existingUser.data?.customers?.edges?.[0]?.node?.id;
       if (foundUserId) {
+        // Backfill saleor_id so next call takes the fast path
+        await db.execute(sql`
+          UPDATE users SET saleor_id = ${foundUserId} WHERE id = ${userId}::uuid
+        `);
         return { saleorUserId: foundUserId, email: syntheticEmail };
       }
     }

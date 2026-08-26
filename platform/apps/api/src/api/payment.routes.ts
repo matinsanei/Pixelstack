@@ -122,7 +122,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
     const { randomUUID } = await import('crypto');
     const cartLocalService = await import('../services/cartLocal.service.js');
     const cartService = await import('../services/cart.service.js');
-    const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../services/saleor-user.service.js');
+    const { ensureSaleorCustomer } = await import('../services/saleor-user.service.js');
     const { GET_CART_QUERY, CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION } = await import('../services/cart-service/queries.js');
     const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
     const { channelSlug: channel } = RequestContextStore.get();
@@ -249,15 +249,17 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
 
       // Synchronous User Synchronization (Architecture Phase)
       // Ensure the user is fully synced to Saleor before proceeding to actual payment.
+      // We resolve saleorUser here once and reuse it below — never call ensureSaleorCustomer twice.
+      let resolvedSaleorUser: { saleorUserId: string; email: string } | null = null;
       if (userId) {
         let userSyncRes = await db.execute(sql`SELECT saleor_id FROM users WHERE id = ${userId}::uuid LIMIT 1`);
         if (!userSyncRes.rows[0]?.saleor_id) {
           const { ensureSaleorCustomer } = await import('../services/saleor-user.service.js');
           try {
-            const saleorUser = await ensureSaleorCustomer(userId);
-            if (saleorUser?.saleorUserId) {
+            resolvedSaleorUser = await ensureSaleorCustomer(userId);
+            if (resolvedSaleorUser?.saleorUserId) {
               await tx.execute(sql`
-                UPDATE users SET saleor_id = ${saleorUser.saleorUserId} WHERE id = ${userId}::uuid
+                UPDATE users SET saleor_id = ${resolvedSaleorUser.saleorUserId} WHERE id = ${userId}::uuid
               `);
             } else {
               throw new Error('Customer sync returned empty id');
@@ -295,10 +297,27 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
 
       let saleorEmail = typeof cartMeta.email === 'string' ? cartMeta.email : '';
       if (userId) {
-        const saleorUser = await ensureSaleorCustomer(userId);
-        if (saleorUser) {
-          saleorEmail = saleorUser.email;
-          await attachCustomerToCheckout(checkoutId, saleorEmail);
+        // Reuse resolvedSaleorUser from the sync step above (already fetched).
+        // If it was already connected before this request, fetch it now (single call).
+        if (!resolvedSaleorUser) {
+          resolvedSaleorUser = await ensureSaleorCustomer(userId);
+        }
+        if (resolvedSaleorUser) {
+          saleorEmail = resolvedSaleorUser.email;
+          // attachCustomerToCheckout does FindUser + AttachCustomer = 2 serial GraphQL calls.
+          // Replace with a single checkoutCustomerAttach using the saleorUserId we already have.
+          try {
+            await paymentExecuteGraphQL(`
+              mutation AttachCustomer($checkoutId: ID!, $customerId: ID!) {
+                checkoutCustomerAttach(id: $checkoutId, customerId: $customerId) {
+                  checkout { id }
+                  errors { message code }
+                }
+              }
+            `, { checkoutId, customerId: resolvedSaleorUser.saleorUserId });
+          } catch (attachErr: any) {
+            logger.warn(`[PaymentCheckout] attachCustomer non-critical error: ${attachErr.message}`);
+          }
         }
       }
       if (saleorEmail) {
