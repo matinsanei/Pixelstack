@@ -4,6 +4,11 @@ import { logger } from '../../utils/logger.js';
 
 const router = Router();
 
+// All monetary amounts in this database are Iranian Rials. Legacy rows may
+// carry currency='USD' (stamped from a Saleor channel default) while the
+// numeric value is still Rial — normalize for display everywhere.
+const displayCurrency = (c: string | null | undefined): string => (!c || c === 'USD' ? 'IRR' : c);
+
 /**
  * GET /admin/orders/stats — Order statistics
  */
@@ -126,7 +131,7 @@ router.get('/', async (req: Request, res: Response) => {
       discountAmount: parseFloat(String(row.discount_amount || '0')),
       totalAmount: parseFloat(String(row.total_amount || '0')),
       paidAmount: parseFloat(String(row.paid_amount || '0')),
-      currency: row.currency || 'IRR',
+      currency: displayCurrency(row.currency),
       trackingNumber: row.tracking_number,
       estimatedDelivery: row.estimated_delivery,
       deliveredAt: row.delivered_at,
@@ -228,7 +233,7 @@ router.get('/:id', async (req: Request, res: Response) => {
         discountAmount: parseFloat(String(row.discount_amount || '0')),
         totalAmount: parseFloat(String(row.total_amount || '0')),
         paidAmount: parseFloat(String(row.paid_amount || '0')),
-        currency: row.currency || 'IRR',
+        currency: displayCurrency(row.currency),
         trackingNumber: row.tracking_number,
         estimatedDelivery: row.estimated_delivery,
         deliveredAt: row.delivered_at,
@@ -282,7 +287,7 @@ router.get('/:id', async (req: Request, res: Response) => {
           id: String(p.id),
           gatewayTxId: p.gateway_tx_id,
           amount: parseFloat(String(p.amount || '0')),
-          currency: p.currency,
+          currency: displayCurrency(p.currency),
           status: p.status,
           paidAt: p.paid_at,
           errorMessage: p.error_message,

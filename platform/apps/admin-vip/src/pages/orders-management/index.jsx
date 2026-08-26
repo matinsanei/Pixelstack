@@ -4,7 +4,7 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 import { getAccessToken } from 'services/authStore';
 const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || '';
 import {
-  Search, ShoppingCart, DollarSign, TrendingUp, TrendingDown,
+  Search, ShoppingCart, Banknote, TrendingUp, TrendingDown,
   Package, CreditCard, Clock, CheckCircle, XCircle, AlertTriangle,
   ChevronLeft, ChevronRight, Eye, X, ExternalLink, RefreshCw,
   Filter, ArrowUpDown, Truck, RotateCcw,
@@ -37,11 +37,11 @@ const TX_STATUS_CONFIG = {
   refunded: { label: 'Refunded', color: 'text-orange-400' },
 };
 
+// Amounts are Iranian Rials — always show the exact value with thousands
+// separators. No K/M/B abbreviations: admins must see precise amounts.
 const formatCurrency = (amount) => {
-  if (amount >= 1_000_000_000) return `${(amount / 1_000_000_000).toFixed(1)}B`;
-  if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1)}M`;
-  if (amount >= 1_000) return `${(amount / 1_000).toFixed(1)}K`;
-  return amount.toLocaleString();
+  const n = Number(amount) || 0;
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
 };
 
 const OrdersManagement = () => {
@@ -158,9 +158,9 @@ const OrdersManagement = () => {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
             {[
               { label: 'Total Orders', value: stats.totalOrders, icon: Package, color: 'text-white' },
-              { label: 'Revenue', value: `IRR ${formatCurrency(stats.totalRevenue)}`, icon: DollarSign, color: 'text-emerald-400' },
-              { label: 'Paid', value: `IRR ${formatCurrency(stats.totalPaid)}`, icon: CreditCard, color: 'text-blue-400' },
-              { label: 'Avg Order', value: `IRR ${formatCurrency(stats.avgOrderValue)}`, icon: TrendingUp, color: 'text-purple-400' },
+              { label: 'Revenue (IRR)', value: formatCurrency(stats.totalRevenue), icon: Banknote, color: 'text-emerald-400' },
+              { label: 'Paid (IRR)', value: formatCurrency(stats.totalPaid), icon: CreditCard, color: 'text-blue-400' },
+              { label: 'Avg Order (IRR)', value: formatCurrency(stats.avgOrderValue), icon: TrendingUp, color: 'text-purple-400' },
               { label: 'Delivered', value: stats.delivered, icon: CheckCircle, color: 'text-emerald-400' },
               { label: 'Unpaid', value: stats.unpaid, icon: AlertTriangle, color: 'text-amber-400' },
             ].map(s => (
