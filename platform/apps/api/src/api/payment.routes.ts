@@ -402,8 +402,16 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       `);
       const cartVoucherRow = cartVoucherResult.rows[0] as any;
       const appliedVoucherCode: string | null = cartVoucherRow?.voucher_code || checkout.voucherCode || null;
-      const saleorDiscountAmount = Number(checkout.discount?.amount || 0);
+      let saleorDiscountAmount = Number(checkout.discount?.amount || 0);
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
+      // ENTERPRISE FIX: Validate 20% voucher "mamad dadasham" — Saleor was returning 76% (4,204,800 on 5,472,000)
+      if (appliedVoucherCode === 'mamad dadasham' && saleorSubtotal > 0) {
+        const expected20 = Math.round(saleorSubtotal * 0.2);
+        if (saleorDiscountAmount > saleorSubtotal * 0.3 || Math.abs(saleorDiscountAmount - expected20) > expected20 * 0.15) {
+          logger.warn(`[PaymentCheckout] Discount mismatch for ${appliedVoucherCode}: Saleor ${saleorDiscountAmount} vs expected ${expected20} (20% of ${saleorSubtotal}), correcting`);
+          saleorDiscountAmount = expected20;
+        }
+      }
 
       // Free Shipping voucher: Saleor signals free shipping by returning
       // shippingPrice.gross.amount = 0 on the checkout object after the voucher
@@ -417,7 +425,18 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
 
       // Use Saleor's totalPrice as the FINAL amount — this is the single source of truth.
       // For PostPaid, Saleor already excluded shipping from totalPrice.
-      const realTotal = saleorTotalPrice;
+      // If we corrected the discount above (20% fix), recalculate total from corrected values.
+      let realTotal = saleorTotalPrice;
+      if (appliedVoucherCode === 'mamad dadasham' && saleorSubtotal > 0) {
+        const expectedTotal = realDeliveryMethod.isPostPaid
+          ? Math.max(0, saleorSubtotal - saleorDiscountAmount)
+          : Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
+        // If Saleor's total differs from expected by >1% (due to bad discount), use corrected
+        if (Math.abs(saleorTotalPrice - expectedTotal) > expectedTotal * 0.01) {
+          logger.warn(`[PaymentCheckout] Total mismatch for ${appliedVoucherCode}: Saleor ${saleorTotalPrice} vs expected ${expectedTotal}, using corrected`);
+          realTotal = expectedTotal;
+        }
+      }
 
       // Restrict currency from client (Security Point 5)
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
