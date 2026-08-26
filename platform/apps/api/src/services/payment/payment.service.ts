@@ -47,7 +47,7 @@ export const paymentService = {
     return gateways;
   },
 
-  async initiatePayment(orderId: string, gatewaySlug: string, currency?: string): Promise<{
+  async initiatePayment(orderId: string, gatewaySlug: string, currency?: string, locale: string = 'fa'): Promise<{
     transactionId: string;
     redirectUrl?: string;
     clientSecret?: string;
@@ -95,8 +95,9 @@ export const paymentService = {
     const effectiveCurrency = currency || (order.currency ? String(order.currency) : null);
 
     const txResult = await db.execute(sql`
-      INSERT INTO payment_transactions (order_id, gateway_id, amount, currency, status)
-      VALUES (${orderId}, ${gateway.dbId}, ${amount}, ${effectiveCurrency}, 'pending')
+      INSERT INTO payment_transactions (order_id, gateway_id, amount, currency, status, metadata)
+      VALUES (${orderId}, ${gateway.dbId}, ${amount}, ${effectiveCurrency}, 'pending',
+              ${JSON.stringify({ locale: locale === 'en' ? 'en' : 'fa' })}::jsonb)
       RETURNING id
     `);
 
@@ -260,6 +261,7 @@ export const paymentService = {
       status: row.status,
       paidAt: row.paid_at,
       createdAt: row.created_at,
+      locale: (row.metadata as any)?.locale === 'en' ? 'en' : 'fa',
     };
   },
 

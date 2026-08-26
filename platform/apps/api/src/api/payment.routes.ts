@@ -99,7 +99,11 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       gatewaySlug?: string;
       shippingAddress?: any;
       clientReferenceId?: string;
+      locale?: string;
     };
+    // Storefront locale the user is browsing — persisted on the transaction so
+    // gateway callback redirects land on the same-language page.
+    const locale = req.body?.locale === 'en' ? 'en' : 'fa';
 
     const userId = (req as any).user?.userId;
     const guestId = (req as any).guestId;
@@ -196,7 +200,8 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         const existingResult = await paymentService.initiatePayment(
           existingId,
           gatewaySlug,
-          String(existingOrder.currency || '')
+          String(existingOrder.currency || ''),
+          locale
         );
         return {
           success: true,
@@ -226,7 +231,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists`);
           const existingId = String(existingOrder.rows[0]!.id);
           const existingCurrency = String(existingOrder.rows[0]!.currency);
-          const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, existingCurrency);
+          const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, existingCurrency, locale);
           return {
             success: true,
             data: {
@@ -481,7 +486,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
 
     let result;
     try {
-      result = await paymentService.initiatePayment(orderId, gatewaySlug as string, saleorCurrency);
+      result = await paymentService.initiatePayment(orderId, gatewaySlug as string, saleorCurrency, locale);
     } catch (payErr: any) {
       // Fallback: Delete the saleor checkout if the gateway fails, preventing dirty state.
       try {
@@ -530,9 +535,17 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
     const callbackData = req.query as Record<string, string>;
 
     if (!txId) {
-      res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=missing_tx_id`);
+      res.redirect(`${FRONTEND_URL}/fa/payment/failed?reason=missing_tx_id`);
       return;
     }
+
+    // Redirect language = locale stored on the transaction at checkout time.
+    const { db: txDb } = await import('../config/drizzle.js');
+    const { sql: txSql } = await import('drizzle-orm');
+    const txLocaleResult = await txDb.execute(txSql`
+      SELECT metadata->>'locale' AS locale FROM payment_transactions WHERE id = ${txId}::uuid LIMIT 1
+    `).catch(() => ({ rows: [] as any[] }));
+    const txLocale = (txLocaleResult.rows[0] as any)?.locale === 'en' ? 'en' : 'fa';
 
     const result = await paymentService.handleCallback(gatewaySlug, txId, callbackData);
 
@@ -881,7 +894,7 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                     logger.error(`[PaymentCallback] Wallet credit failed: ${wErr.message}`);
                   }
                 }
-                res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=paid_but_saleor_failed&txId=${txId}`);
+                res.redirect(`${FRONTEND_URL}/${txLocale}/payment/failed?reason=paid_but_saleor_failed&txId=${txId}`);
                 return;
               }
 
@@ -893,13 +906,13 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
         } // end claimed else
       }
 
-      res.redirect(`${FRONTEND_URL}/en/order-success?txId=${txId}`);
+      res.redirect(`${FRONTEND_URL}/${txLocale}/order-success?txId=${txId}`);
     } else {
-      res.redirect(`${FRONTEND_URL}/en/payment/failed?txId=${txId}`);
+      res.redirect(`${FRONTEND_URL}/${txLocale}/payment/failed?txId=${txId}`);
     }
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in callback:', error);
-    res.redirect(`${FRONTEND_URL}/en/payment/failed?reason=verification_error`);
+    res.redirect(`${FRONTEND_URL}/fa/payment/failed?reason=verification_error`);
   }
 });
 

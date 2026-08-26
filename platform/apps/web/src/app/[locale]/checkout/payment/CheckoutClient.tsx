@@ -854,6 +854,9 @@ const CheckoutClient: React.FC = () => {
         },
         body: JSON.stringify({
           gatewaySlug: paymentMethod,
+          // Persist the storefront locale on the transaction so the gateway
+          // callback redirects back to the same-language order-success page.
+          locale,
           // Payment amounts stay in the STORED (source) currency — the display
           // layer converts to Toman for the user, the gateway charges Rial.
           currency: CURRENCY.sourceCode,
