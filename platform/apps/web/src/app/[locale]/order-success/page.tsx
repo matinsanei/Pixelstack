@@ -108,7 +108,7 @@ export default function OrderSuccessPage() {
             {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-3">
               <Button
-                onClick={() => router.push(`/${locale}/dashboard/orders`)}
+                onClick={() => router.push(`/${locale}/dashboard?tab=orders`)}
                 fullWidth
                 className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/25 dark:shadow-purple-500/10 transition-all duration-200 hover:scale-[1.02] h-12 font-semibold"
               >
