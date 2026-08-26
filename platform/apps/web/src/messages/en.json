@@ -788,7 +788,16 @@
     "date": "Date",
     "confirmationEmail": "A confirmation email will be sent shortly. You can track your order status from your dashboard.",
     "viewMyOrders": "View My Orders",
-    "continueShopping": "Continue Shopping"
+    "continueShopping": "Continue Shopping",
+    "nextStep": "Next",
+    "prevStep": "Back",
+    "continueToPayment": "Continue to payment",
+    "backToDelivery": "Back to delivery",
+    "backToPhone": "Back to phone verification",
+    "backToAddress": "Edit address",
+    "completeInfoToContinue": "Complete this step to continue",
+    "selectDeliveryToContinue": "Select a delivery method to continue",
+    "selectPaymentToContinue": "Select a payment method to pay"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1398,5 +1407,122 @@
     "time": "Time",
     "tryAgain": "Try Again",
     "backToCart": "Back to Cart"
+  },
+  "help": {
+    "tag": "// HELP",
+    "title": "How to",
+    "highlight": "Use",
+    "subtitle": "Everything about signing in, the cart, and placing an order at Ghaem Plastic — step by step.",
+    "loginSection": {
+      "title": "Sign-in",
+      "desc": "Three ways in — all use one account. Your cart, orders and addresses stay in sync everywhere.",
+      "methods": [
+        {
+          "name": "Unified OTP code",
+          "badge": "Recommended",
+          "desc": "Fastest. Enter your email or phone, get a 6-digit code and you're in. If no account exists, one is auto-created for that phone number.",
+          "path": "/auth",
+          "steps": ["Go to /auth", "Enter email or phone and hit Continue", "Enter the 6-digit code (SMS/email)", "You're redirected to Dashboard"],
+          "tip": "Codes are valid ~150s. Each resend increases the wait to prevent spam."
+        },
+        {
+          "name": "Password sign-in",
+          "badge": "Classic",
+          "desc": "If you set a password at registration, sign in with email/phone + password. Good for legacy or org accounts.",
+          "path": "/auth/login",
+          "steps": ["Go to /auth/login", "Enter email/phone and password", "Hit Sign In — a cooldown timer shows if you're rate-limited", "You're redirected to Dashboard"],
+          "tip": "After 5 failed attempts sign-in is locked for ~60s."
+        },
+        {
+          "name": "Sign in with Google",
+          "badge": "One click",
+          "desc": "One click, no password. Available on both sign-in and registration pages.",
+          "path": "Google button",
+          "steps": ["Click 'Continue with Google'", "Pick your Google account", "Approve access", "Your account is linked and you're in"],
+          "tip": "Your Google email is linked so next time is even faster."
+        }
+      ],
+      "registerNote": "No account yet? Register at /auth/register with name, email and password. A verification email is sent — click its link to activate. Or just start at /auth with OTP phone and an account is auto-created.",
+      "sessionNote": "Tick 'Remember me' to keep your session longer. In Dashboard → Security you can see all active devices and revoke sessions."
+    },
+    "cartSection": {
+      "title": "Shopping cart",
+      "desc": "Your cart is smart: it persists as guest and merges into your account after sign-in.",
+      "features": [
+        {
+          "name": "Add items",
+          "desc": "On the product page pick a variant (size/pack), choose qty and hit Add to cart. The product card has the same button."
+        },
+        {
+          "name": "Edit & save",
+          "desc": "In /cart use + / − for qty, remove items, or Save for later. Saved items can be moved back in one click."
+        },
+        {
+          "name": "Guest → sign-in",
+          "desc": "As guest the cart lives in the browser. The moment you sign in (OTP/password/Google) the guest cart merges into your account with no loss."
+        },
+        {
+          "name": "Voucher & invoice",
+          "desc": "Apply a voucher code in the cart. With 'Get Invoice' you can generate a pro-forma invoice (tax + shipping included) and print it."
+        }
+      ],
+      "limits": "Each product has a per-checkout max (e.g. 50 units) — you'll see a warning near the cap. Out-of-stock items are shown as Unavailable.",
+      "cta": "Go to cart"
+    },
+    "guideSection": {
+      "title": "Shopping tutorial — step by step",
+      "desc": "From browse to delivery — the whole flow takes under 2 minutes.",
+      "steps": [
+        {
+          "n": "1",
+          "title": "Find a product",
+          "desc": "Start from Categories, the top search, or /products. Filters for price, brand and sorting (Newest/Cheapest/Best selling) help narrow it down."
+        },
+        {
+          "n": "2",
+          "title": "Open the product",
+          "desc": "See photos, price (with/without VAT), stock, specs and reviews. Pick a variant. Hit Add to cart or Buy now."
+        },
+        {
+          "n": "3",
+          "title": "Review the cart",
+          "desc": "Go to /cart. Adjust qty, apply a voucher, see the summary (subtotal, VAT, shipping) and hit Proceed to checkout."
+        },
+        {
+          "n": "4",
+          "title": "Checkout — 4 steps",
+          "desc": "1) Shipping address (name, city, exact street, ZIP) — pick a saved address if you have one.\n2) Phone verification with a 6-digit code (secures the order).\n3) Delivery: pickup at Isfahan warehouse, courier inside Isfahan, or pas-kera freight nationwide.\n4) Payment: ZarinPal (online) or cash on delivery where available."
+        },
+        {
+          "n": "5",
+          "title": "Pay & confirm",
+          "desc": "You're redirected to ZarinPal. After payment you land on /order-success with a reference code. If payment succeeded but order finalization failed, the amount is credited to your wallet."
+        },
+        {
+          "n": "6",
+          "title": "Track in Dashboard",
+          "desc": "Go to /dashboard → Orders. See status (Placed → Paid → Processing → Shipped → Delivered) and shipping address. Open a ticket or get an invoice from there."
+        }
+      ],
+      "wholesale": "Wholesale: minimum invoice is agreed with Sales. Get a pro-forma from the cart and coordinate with the warehouse (03132285053) or Telegram ghaemplast."
+    },
+    "tips": {
+      "title": "Good to know",
+      "items": [
+        "You can shop as guest, but you need to sign in to track orders.",
+        "Saved addresses are suggested as 'Recently used' at checkout.",
+        "Inspect cargo in front of the driver on the delivery slip; note damage and notify us within 48h with photos.",
+        "More questions? FAQ and Support (/support) are always there."
+      ]
+    },
+    "links": {
+      "goAuth": "Unified sign-in",
+      "goLogin": "Password sign-in",
+      "goRegister": "Register",
+      "goCart": "Shopping cart",
+      "goProducts": "Browse products",
+      "goSupport": "Contact support",
+      "goFaq": "FAQ"
+    }
   }
 }

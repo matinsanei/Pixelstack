@@ -382,57 +382,85 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
         <Icon name="Truck" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
         {t('deliveryMethod')}
       </h2>
-      <div className="space-y-3">
-        {checkout.availableShippingMethods.map((method: DeliveryMethod) => (
-          <div
-            key={method.id}
-            className={`flex flex-col p-4 border-2 rounded-xl transition-all duration-300 ${checkout.deliveryMethod?.id === method.id
-              ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
-              : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
-              }`}
-          >
-            <div className="flex items-center cursor-pointer w-full" onClick={() => onSelect(method.id)}>
-              <input
-                type="radio"
-                id={method.id}
-                name="delivery-method"
-                value={method.id}
-                checked={checkout.deliveryMethod?.id === method.id}
-                onChange={() => onSelect(method.id)}
-                disabled={loading}
-                className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
-              />
-              <label htmlFor={method.id} className="ml-3 flex justify-between w-full text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
-                <span>{method.name}</span>
-                <span className="font-bold text-gray-900 dark:text-white">{formatAmount(method.price.amount, checkout.currency)}</span>
-              </label>
-            </div>
-
-            {checkout.deliveryMethod?.id === method.id && (
-              <div className="mt-4 pl-7 space-y-3">
-                <Input
-                  type="text"
-                  placeholder="زمان تحویل یا توضیحات اضافه (اختیاری)"
-                  value={deliveryNotes}
-                  onChange={(e) => setDeliveryNotes(e.target.value)}
-                  className={SHIPPING_INPUT_CLS}
+      <div className="space-y-3" role="radiogroup" aria-label={t('deliveryMethod')}>
+        {checkout.availableShippingMethods.map((method: DeliveryMethod) => {
+          const isSelected = checkout.deliveryMethod?.id === method.id;
+          return (
+            <div
+              key={method.id}
+              role="radio"
+              aria-checked={isSelected}
+              aria-disabled={loading}
+              tabIndex={loading ? -1 : 0}
+              onClick={() => !loading && onSelect(method.id)}
+              onKeyDown={(e) => {
+                if (loading) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelect(method.id);
+                }
+              }}
+              className={`group relative flex flex-col p-4 border-2 rounded-xl cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1c1c22] ${isSelected
+                ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
+                : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800 hover:bg-purple-50/50 dark:hover:bg-white/[0.02] active:scale-[0.99]'
+                } ${loading ? 'opacity-60 cursor-not-allowed' : ''}`}
+            >
+              <div className="flex items-center gap-3 w-full">
+                <input
+                  type="radio"
+                  id={method.id}
+                  name="delivery-method"
+                  value={method.id}
+                  checked={isSelected}
+                  onChange={() => onSelect(method.id)}
                   disabled={loading}
+                  tabIndex={-1}
+                  className="h-4 w-4 shrink-0 accent-purple-600 text-purple-600 focus:ring-purple-500 focus:ring-2 pointer-events-none"
+                  aria-hidden="true"
                 />
+                <div className="flex flex-1 items-center justify-between gap-3 min-w-0">
+                  <span className={`text-sm font-medium truncate ${isSelected ? 'text-purple-900 dark:text-purple-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                    {method.name}
+                  </span>
+                  <span className={`shrink-0 text-sm font-bold ${isSelected ? 'text-purple-700 dark:text-white' : 'text-gray-900 dark:text-white'}`}>
+                    {formatAmount(method.price.amount, checkout.currency)}
+                  </span>
+                </div>
+                {isSelected && (
+                  <Icon name="CheckCircle" size={18} className="shrink-0 text-purple-600 dark:text-purple-400" />
+                )}
+              </div>
 
-                {(method.name.includes('باربری') || method.name.toLowerCase().includes('freight')) && (
+              {isSelected && (
+                <div
+                  className="mt-4 space-y-3 ps-7"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
                   <Input
                     type="text"
-                    placeholder="نام باربری دلخواه شما - مثلا تیپاکس، پست ویژه و... (اختیاری)"
-                    value={customCarrierName}
-                    onChange={(e) => setCustomCarrierName(e.target.value)}
+                    placeholder="زمان تحویل یا توضیحات اضافه (اختیاری)"
+                    value={deliveryNotes}
+                    onChange={(e) => setDeliveryNotes(e.target.value)}
                     className={SHIPPING_INPUT_CLS}
                     disabled={loading}
                   />
-                )}
-              </div>
-            )}
-          </div>
-        ))}
+
+                  {(method.name.includes('باربری') || method.name.toLowerCase().includes('freight')) && (
+                    <Input
+                      type="text"
+                      placeholder="نام باربری دلخواه شما - مثلا تیپاکس، پست ویژه و... (اختیاری)"
+                      value={customCarrierName}
+                      onChange={(e) => setCustomCarrierName(e.target.value)}
+                      className={SHIPPING_INPUT_CLS}
+                      disabled={loading}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -454,65 +482,66 @@ interface PaymentMethodsProps {
 
 const PaymentMethods: React.FC<PaymentMethodsProps> = ({ selectedMethod, setSelectedMethod, gateways, loading }) => {
   const t = useTranslations('checkout');
+  const renderPaymentCard = (id: string, label: string, description?: string, isSelected?: boolean) => (
+    <div
+      key={id}
+      role="radio"
+      aria-checked={!!isSelected}
+      tabIndex={0}
+      onClick={() => setSelectedMethod(id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setSelectedMethod(id);
+        }
+      }}
+      className={`group relative flex items-center gap-3 p-4 border-2 rounded-xl cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1c1c22] ${isSelected
+        ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
+        : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800 hover:bg-purple-50/50 dark:hover:bg-white/[0.02] active:scale-[0.99]'
+        }`}
+    >
+      <input
+        type="radio"
+        id={`gw-${id}`}
+        name="payment"
+        value={id}
+        className="h-4 w-4 shrink-0 accent-purple-600 text-purple-600 focus:ring-purple-500 focus:ring-2 pointer-events-none"
+        checked={!!isSelected}
+        onChange={() => setSelectedMethod(id)}
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+      <div className="flex flex-1 items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <p className={`text-sm font-medium leading-tight ${isSelected ? 'text-purple-900 dark:text-purple-100' : 'text-gray-700 dark:text-gray-300'}`}>
+            {label}
+          </p>
+          {description && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 font-normal mt-0.5 line-clamp-2">{description}</p>
+          )}
+        </div>
+        {isSelected && (
+          <Icon name="CheckCircle" size={18} className="shrink-0 text-purple-600 dark:text-purple-400" />
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
       <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
         <Icon name="CreditCard" className="ml-2 text-purple-600 dark:text-purple-400" size={20} />
         {t('paymentMethod')}
       </h2>
-      <div className="space-y-3">
+      <div className="space-y-3" role="radiogroup" aria-label={t('paymentMethod')}>
         {loading ? (
           <p className="text-gray-500 dark:text-gray-400">{t('loadingPaymentMethods')}</p>
         ) : gateways.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-400">{t('noPaymentMethods')}</p>
         ) : (
-          gateways.map((gw) => (
-            <div
-              key={gw.slug}
-              className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${selectedMethod === gw.slug
-                ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
-                : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
-                }`}
-              onClick={() => setSelectedMethod(gw.slug)}
-            >
-              <input
-                type="radio"
-                id={`gw-${gw.slug}`}
-                name="payment"
-                value={gw.slug}
-                className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
-                checked={selectedMethod === gw.slug}
-                onChange={() => setSelectedMethod(gw.slug)}
-              />
-              <label htmlFor={`gw-${gw.slug}`} className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
-                {gw.name}
-                {gw.description && (
-                  <span className="block text-xs text-gray-500 dark:text-gray-400 font-normal mt-0.5">{gw.description}</span>
-                )}
-              </label>
-            </div>
-          ))
+          gateways.map((gw) => renderPaymentCard(gw.slug, gw.name, gw.description, selectedMethod === gw.slug))
         )}
-        <div
-          className={`flex items-center p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${selectedMethod === 'cod'
-            ? 'border-purple-600 dark:border-purple-400 bg-purple-50 dark:bg-purple-900/20 shadow-md'
-            : 'border-gray-200 dark:border-white/5 hover:border-purple-300 dark:hover:border-purple-800'
-            }`}
-          onClick={() => setSelectedMethod('cod')}
-        >
-          <input
-            type="radio"
-            id="cash-on-delivery"
-            name="payment"
-            value="cod"
-            className="form-radio text-purple-600 dark:text-purple-400 focus:ring-purple-500"
-            checked={selectedMethod === 'cod'}
-            onChange={() => setSelectedMethod('cod')}
-          />
-          <label htmlFor="cash-on-delivery" className="ml-3 text-gray-700 dark:text-gray-300 font-medium cursor-pointer">
-            {t('cashOnDelivery')}
-          </label>
-        </div>
+        {renderPaymentCard('cod', t('cashOnDelivery'), undefined, selectedMethod === 'cod')}
       </div>
     </div>
   );
@@ -535,6 +564,8 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
     checkout.grossSubtotal ??
     (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
   const showSeparateTax = false;
+
+  const ready = isReadyForPayment && !isSubmitting;
 
   return (
     <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 sticky top-6 flex flex-col gap-6">
@@ -565,28 +596,41 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
         </div>
       </div>
 
-      <Button
-        size="lg"
-        fullWidth
-        onClick={handleFinalizePayment}
-        disabled={!isReadyForPayment || isSubmitting}
-        className={`rounded-xl shadow-lg transition-all duration-200 disabled:opacity-70 disabled:pointer-events-none ${isReadyForPayment && !isSubmitting
-          ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/30 hover:shadow-purple-500/40 hover:scale-[1.02]'
-          : 'bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed'
-          }`}
-      >
-        {!isReadyForPayment || isSubmitting ? (
-          <>
-            <Icon name="Loader2" size={20} className="animate-spin mr-2" />
-            {!isReadyForPayment ? t('preparing') : t('processing')}
-          </>
-        ) : (
-          <>
-            <Icon name="ShieldCheck" size={20} className="mr-2" />
-            {t('payAndComplete')}
-          </>
+      <div className="space-y-2">
+        <Button
+          size="lg"
+          fullWidth
+          onClick={handleFinalizePayment}
+          disabled={!isReadyForPayment || isSubmitting}
+          aria-busy={isSubmitting}
+          className={`rounded-xl shadow-lg transition-all duration-200 ${ready
+            ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/30 hover:shadow-purple-500/40 hover:scale-[1.02]'
+            : 'bg-gray-200 dark:bg-white/10 text-gray-500 dark:text-gray-400 cursor-not-allowed border border-gray-200 dark:border-white/5'
+            } ${isSubmitting ? 'opacity-90' : ''} disabled:opacity-60 disabled:cursor-not-allowed`}
+        >
+          {isSubmitting ? (
+            <>
+              <Icon name="Loader2" size={20} className="animate-spin me-2" aria-hidden="true" />
+              {t('processing')}
+            </>
+          ) : !isReadyForPayment ? (
+            <>
+              <Icon name="Lock" size={20} className="me-2 opacity-60" aria-hidden="true" />
+              {t('payAndComplete')}
+            </>
+          ) : (
+            <>
+              <Icon name="ShieldCheck" size={20} className="me-2" aria-hidden="true" />
+              {t('payAndComplete')}
+            </>
+          )}
+        </Button>
+        {!isReadyForPayment && !isSubmitting && (
+          <p className="text-xs text-center text-gray-500 dark:text-gray-400" aria-live="polite">
+            {t('completeInfoToContinue')}
+          </p>
         )}
-      </Button>
+      </div>
     </div>
   );
 };
@@ -803,6 +847,7 @@ const CheckoutClient: React.FC = () => {
 
   const handleSelectDeliveryMethod = async (deliveryMethodId: string) => {
     setDeliveryUpdating(true);
+    setPaymentError(null);
     try {
       const response = await fetch('/api/cart/delivery-method', {
         method: 'POST',
@@ -818,13 +863,29 @@ const CheckoutClient: React.FC = () => {
       }
       const data = await response.json();
       setCart(transformCartResponse(data, cart));
-      setCurrentStep(4);
+      // Don't auto-advance: explicit Next button moves to payment (better UX & bilingual nav).
     } catch (e: unknown) {
       setPaymentError((e as Error).message || t('errorDelivery'));
     } finally {
       setDeliveryUpdating(false);
     }
   };
+
+  const handleBack = useCallback(() => {
+    setPaymentError(null);
+    if (currentStep === 4) setCurrentStep(3);
+    else if (currentStep === 3) setCurrentStep(2);
+    else if (currentStep === 2) setCurrentStep(1);
+  }, [currentStep]);
+
+  const handleDeliveryNext = useCallback(() => {
+    if (!cart?.deliveryMethod?.id) {
+      setPaymentError(t('selectDeliveryToContinue'));
+      return;
+    }
+    setPaymentError(null);
+    setCurrentStep(4);
+  }, [cart, t]);
 
   const handleFinalizePayment = async () => {
     if (!cart) {
@@ -953,18 +1014,32 @@ const CheckoutClient: React.FC = () => {
         <CustomStepper currentStep={currentStep} />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-8">
+          <div className="lg:col-span-2 space-y-6">
             {currentStep === 1 && (
               <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} />
             )}
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
-              <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
-                <PhoneVerificationForm phone={addressPhone} onVerified={handlePhoneVerified} />
+              <div className="space-y-4">
+                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8">
+                  <PhoneVerificationForm phone={addressPhone} onVerified={handlePhoneVerified} />
+                </div>
+                {/* Bilingual Prev: back to address */}
+                <div className="flex justify-start">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleBack}
+                    className="gap-2 border border-gray-200 dark:border-white/10 bg-white dark:bg-[#1c1c22] hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 rounded-xl px-5"
+                  >
+                    <Icon name={locale === 'fa' ? 'ArrowRight' : 'ArrowLeft'} size={16} className="shrink-0" />
+                    {t('prevStep')}
+                  </Button>
+                </div>
               </div>
             )}
             {currentStep === 2 && isAddressSubmitted && !isPhoneVerificationRequired && (
-              <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6">
-                <div className="flex items-center gap-3 mb-4">
+              <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 space-y-6">
+                <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-green-50 dark:bg-green-500/10 flex items-center justify-center shrink-0">
                     <Icon name="ShieldCheck" className="w-5 h-5 text-green-600 dark:text-green-400" />
                   </div>
@@ -977,29 +1052,87 @@ const CheckoutClient: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  fullWidth
-                  onClick={handleContinueVerifiedPhone}
-                  className="bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/25"
-                >
-                  {t('continueToDelivery')}
-                </Button>
+                {/* Bilingual navigation: Prev + Next */}
+                <div className="flex gap-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleBack}
+                    className="flex-1 sm:flex-none gap-2 border border-gray-200 dark:border-white/10 bg-white dark:bg-[#1c1c22] hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 rounded-xl px-5"
+                  >
+                    <Icon name={locale === 'fa' ? 'ArrowRight' : 'ArrowLeft'} size={16} className="shrink-0" />
+                    {t('prevStep')}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleContinueVerifiedPhone}
+                    className="flex-1 bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg shadow-purple-500/25 gap-2"
+                  >
+                    {t('continueToDelivery')}
+                    <Icon name={locale === 'fa' ? 'ArrowLeft' : 'ArrowRight'} size={16} className="shrink-0" />
+                  </Button>
+                </div>
               </div>
             )}
-            {currentStep >= 3 && !isPhoneVerificationRequired && (
-              <DeliveryMethods
-                checkout={cart}
-                onSelect={handleSelectDeliveryMethod}
-                loading={deliveryUpdating}
-                deliveryNotes={deliveryNotes}
-                setDeliveryNotes={setDeliveryNotes}
-                customCarrierName={customCarrierName}
-                setCustomCarrierName={setCustomCarrierName}
-              />
+            {currentStep === 3 && !isPhoneVerificationRequired && (
+              <div className="space-y-4">
+                <DeliveryMethods
+                  checkout={cart}
+                  onSelect={handleSelectDeliveryMethod}
+                  loading={deliveryUpdating}
+                  deliveryNotes={deliveryNotes}
+                  setDeliveryNotes={setDeliveryNotes}
+                  customCarrierName={customCarrierName}
+                  setCustomCarrierName={setCustomCarrierName}
+                />
+                {/* Bilingual Prev / Next for delivery */}
+                <div className="flex gap-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleBack}
+                    className="flex-1 sm:flex-none gap-2 border border-gray-200 dark:border-white/10 bg-white dark:bg-[#1c1c22] hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 rounded-xl px-5"
+                  >
+                    <Icon name={locale === 'fa' ? 'ArrowRight' : 'ArrowLeft'} size={16} className="shrink-0" />
+                    {t('prevStep')}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleDeliveryNext}
+                    disabled={!cart?.deliveryMethod?.id || deliveryUpdating}
+                    className={`flex-1 gap-2 rounded-xl px-5 shadow-lg transition-all ${cart?.deliveryMethod?.id && !deliveryUpdating
+                      ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/25'
+                      : 'bg-gray-200 dark:bg-white/10 text-gray-500 dark:text-gray-400 cursor-not-allowed border border-gray-200 dark:border-white/5'
+                      }`}
+                  >
+                    {t('nextStep')}
+                    <Icon name={locale === 'fa' ? 'ArrowLeft' : 'ArrowRight'} size={16} className="shrink-0" />
+                  </Button>
+                </div>
+                {!cart?.deliveryMethod?.id && (
+                  <p className="text-xs text-center text-gray-500 dark:text-gray-400">{t('selectDeliveryToContinue')}</p>
+                )}
+              </div>
             )}
             {currentStep === 4 && (
-              <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} gateways={gateways} loading={gatewaysLoading} />
+              <div className="space-y-4">
+                <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} gateways={gateways} loading={gatewaysLoading} />
+                {/* Bilingual Prev + hint for payment */}
+                <div className="flex gap-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleBack}
+                    className="flex-1 sm:flex-none gap-2 border border-gray-200 dark:border-white/10 bg-white dark:bg-[#1c1c22] hover:bg-gray-50 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300 rounded-xl px-5"
+                  >
+                    <Icon name={locale === 'fa' ? 'ArrowRight' : 'ArrowLeft'} size={16} className="shrink-0" />
+                    {t('prevStep')}
+                  </Button>
+                  <div className="hidden sm:flex flex-1 items-center justify-center text-xs text-gray-500 dark:text-gray-400 border border-dashed border-gray-200 dark:border-white/10 rounded-xl px-4">
+                    {paymentMethod ? t('payAndComplete') : t('selectPaymentToContinue')}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
 
