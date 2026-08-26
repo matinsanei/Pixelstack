@@ -698,6 +698,9 @@ export async function applyVoucher(
     const meta = (metaResult.rows[0] as any)?.metadata || {};
     let checkoutId: string = meta.saleorCheckoutId || '';
 
+    // Fingerprint helper: stable string of variantId:qty sorted, stored alongside checkoutId
+    const fingerprintFor = (items: EnrichedCartItem[]) => items.map((it) => `${it.variantId}:${it.quantity || 1}`).sort().join('|');
+
     if (!checkoutId) {
       const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
       if (items.length === 0) throw new ApiError(400, 'Cart is empty');
@@ -707,44 +710,68 @@ export async function applyVoucher(
       const cartSvc = await import('../services/cart.service.js');
       const result = await cartSvc.createCheckoutWithLines(lines, channel, owner.type === 'user' ? owner.id : undefined);
       checkoutId = result.checkoutId;
+      const fp = fingerprintFor(items);
 
-      // Persist the newly created checkoutId
+      // Persist checkoutId + fingerprint together
       await db.execute(sql`
         UPDATE carts
-        SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(checkoutId)}::jsonb),
+        SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutId, saleorCheckoutFingerprint: fp }))}::jsonb,
             updated_at = now()
         WHERE id = ${cartId}::uuid
       `);
     } else {
-      // Enterprise: Sync Saleor checkout lines with current cart before applying voucher.
-      // Stale checkout (user changed qty after warm) causes Saleor to calc 20% on wrong
-      // subtotal (e.g., 21M vs 5.4M → 76% effective). Must be generic, no hardcode.
+      // Enterprise: fingerprint check before touching Saleor. If cart lines changed since
+      // checkout was warmed, checkout is stale → 20% on 21M vs 5.4M = 76% bug.
+      // No hardcode: generic for any voucher/cart.
       try {
         const currentItems = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
-        const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
-        const { GET_CART_QUERY: _GET } = await import('../services/cart-service/queries.js');
-        const { getSecret: _getSecret } = await import('../services/secret-store.service.js');
-        const _saleorUrl = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-        const _token = _getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-        if (_token && expectedLines.length > 0) {
-          const chkRes: any = await (await import('../services/payment/saleor-client.js')).saleorGraphQLWithRetry(_GET, { id: checkoutId }, _saleorUrl, _token);
-          const saleorLines: any[] = chkRes?.data?.checkout?.lines || [];
-          const isStale = saleorLines.length !== expectedLines.length || saleorLines.some((sl: any, idx: number) => {
-            const exp: any = expectedLines[idx];
-            if (!exp) return true;
-            // Saleor variant id is global ID, local is raw variantId; compare by suffix
-            const saleorVariantId = String(sl.variant?.id || '');
-            return (!saleorVariantId.endsWith(String(exp.variantId)) && saleorVariantId !== String(exp.variantId)) || sl.quantity !== exp.quantity;
-          });
-          if (isStale) {
-            logger.warn(`[CartVoucher] Saleor checkout ${checkoutId} stale (${saleorLines.length} lines vs ${expectedLines.length} expected), recreating`);
-            const cartSvc2 = await import('../services/cart.service.js');
-            const newRes = await cartSvc2.createCheckoutWithLines(expectedLines, getDefaultChannel(), owner.type === 'user' ? owner.id : undefined);
-            checkoutId = newRes.checkoutId;
-            await db.execute(sql`
-              UPDATE carts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(checkoutId)}::jsonb), updated_at = now() WHERE id = ${cartId}::uuid
-            `);
+        const currentFp = fingerprintFor(currentItems);
+        const storedFp = (meta as any)?.saleorCheckoutFingerprint as string | undefined;
+
+        let isStale = false;
+        if (storedFp) {
+          isStale = storedFp !== currentFp;
+          if (isStale) logger.warn(`[CartVoucher] Fingerprint mismatch: stored=${storedFp} vs current=${currentFp}, checkout ${checkoutId} stale`);
+        } else {
+          // Legacy checkout without fingerprint — fallback to Saleor line fetch
+          const { GET_CART_QUERY: _GET } = await import('../services/cart-service/queries.js');
+          const { getSecret: _getSecret } = await import('../services/secret-store.service.js');
+          const _saleorUrl = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+          const _token = _getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+          if (_token && currentItems.length > 0) {
+            const chkRes: any = await (await import('../services/payment/saleor-client.js')).saleorGraphQLWithRetry(_GET, { id: checkoutId }, _saleorUrl, _token);
+            const saleorLines: any[] = chkRes?.data?.checkout?.lines || [];
+            const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
+            isStale = saleorLines.length !== expectedLines.length || saleorLines.some((sl: any, idx: number) => {
+              const exp: any = expectedLines[idx];
+              if (!exp) return true;
+              const saleorVariantId = String(sl.variant?.id || '');
+              return (!saleorVariantId.endsWith(String(exp.variantId)) && saleorVariantId !== String(exp.variantId)) || sl.quantity !== exp.quantity;
+            });
+            if (isStale) logger.warn(`[CartVoucher] Saleor lines stale (${saleorLines.length} vs ${expectedLines.length}), will recreate`);
           }
+        }
+
+        if (isStale) {
+          // Prefer checkoutLinesUpdate (1 mutation) but fallback to delete+create is simpler and
+          // guarantees voucher state is clean. Use delete+create as suggested.
+          try {
+            const { saleorGraphQLWithRetry: _sgr2 } = await import('../services/payment/saleor-client.js');
+            const { getSecret: _gs2 } = await import('../services/secret-store.service.js');
+            const _url2 = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+            const _tok2 = _gs2('SALEOR_ADMIN_AUTH_TOKEN');
+            if (_tok2) {
+              await _sgr2(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutId }, _url2, _tok2).catch(() => {});
+            }
+          } catch {}
+          const cartSvc2 = await import('../services/cart.service.js');
+          const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
+          const newRes = await cartSvc2.createCheckoutWithLines(expectedLines, getDefaultChannel(), owner.type === 'user' ? owner.id : undefined);
+          checkoutId = newRes.checkoutId;
+          const newFp = fingerprintFor(currentItems);
+          await db.execute(sql`
+            UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutId, saleorCheckoutFingerprint: newFp }))}::jsonb, updated_at = now() WHERE id = ${cartId}::uuid
+          `);
         }
       } catch (e: any) {
         logger.warn(`[CartVoucher] Checkout sync non-critical: ${e.message}`);

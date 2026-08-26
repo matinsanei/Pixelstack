@@ -277,11 +277,16 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         quantity: item.quantity || 1,
       }));
 
+      // Fingerprint for Saleor checkout staleness — stored alongside checkoutId in metadata
+      const fingerprintFor = (ls: any[]) => ls.map((l: any) => `${l.variantId}:${l.quantity || 1}`).sort().join('|');
+      const currentFingerprint = fingerprintFor(lines as any[]);
       let checkoutResult: any = { checkoutId: cartMeta.saleorCheckoutId };
 
       if (!checkoutResult.checkoutId) {
         try {
           checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
+          // Persist checkoutId + fingerprint together
+          await tx.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutResult.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
         } catch (checkoutErr: any) {
           const msg = String(checkoutErr?.message || '');
           if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
@@ -292,34 +297,46 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           throw checkoutErr;
         }
       } else {
-        // Enterprise: Existing checkout may be stale (user changed qty after warm).
-        // Sync Saleor lines with current cart before calculating totals, otherwise
-        // 20% voucher on 5.4M vs 21M gives 76% effective.
-        try {
-          const existingRes: any = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutResult.checkoutId });
-          const saleorLines: any[] = existingRes?.data?.checkout?.lines || [];
-          const isStale = saleorLines.length !== lines.length || saleorLines.some((sl: any, idx: number) => {
-            const exp: any = (lines as any[])[idx];
-            const saleorVid = String(sl.variant?.id || '');
-            return (!saleorVid.endsWith(exp.variantId) && saleorVid !== exp.variantId) || sl.quantity !== exp.quantity;
-          });
-          if (isStale) {
-            logger.warn(`[PaymentCheckout] Checkout ${checkoutResult.checkoutId} stale (${saleorLines.length} vs ${lines.length} lines), recreating`);
-            const newRes: any = await cartService.createCheckoutWithLines(lines as any, channel, userId);
-            checkoutResult.checkoutId = newRes.checkoutId;
-            // Persist new checkoutId and re-apply voucher if present (otherwise discount lost)
-            await tx.execute(sql`UPDATE carts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(newRes.checkoutId)}::jsonb) WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
-            const voucherRow: any = (await tx.execute(sql`SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1`)).rows[0];
-            const vcode: string | null = voucherRow?.voucher_code || null;
-            if (vcode) {
-              try {
-                const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD } = await import('../services/cart-service/queries.js');
-                await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
-              } catch (e: any) { logger.warn(`[PaymentCheckout] Re-apply voucher after recreate non-critical: ${e.message}`); }
-            }
+        // Enterprise: fingerprint check before touching Saleor. If cart changed since warm,
+        // checkout is stale → 20% on 5.4M vs 21M = 76% bug. Generic, no hardcode.
+        const storedFingerprint = (cartMeta as any)?.saleorCheckoutFingerprint as string | undefined;
+        let isStale = false;
+        if (storedFingerprint) {
+          isStale = storedFingerprint !== currentFingerprint;
+          if (isStale) logger.warn(`[PaymentCheckout] Fingerprint mismatch: stored=${storedFingerprint} vs current=${currentFingerprint}, checkout ${checkoutResult.checkoutId} stale`);
+        } else {
+          // Legacy checkout without fingerprint — fallback to Saleor line fetch
+          try {
+            const existingRes: any = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutResult.checkoutId });
+            const saleorLines: any[] = existingRes?.data?.checkout?.lines || [];
+            isStale = saleorLines.length !== lines.length || saleorLines.some((sl: any, idx: number) => {
+              const exp: any = (lines as any[])[idx];
+              const saleorVid = String(sl.variant?.id || '');
+              return (!saleorVid.endsWith(exp.variantId) && saleorVid !== exp.variantId) || sl.quantity !== exp.quantity;
+            });
+            if (isStale) logger.warn(`[PaymentCheckout] Legacy checkout ${checkoutResult.checkoutId} stale (${saleorLines.length} vs ${lines.length} lines)`);
+          } catch (e: any) {
+            logger.warn(`[PaymentCheckout] Legacy fingerprint fallback non-critical: ${e.message}`);
           }
-        } catch (e: any) {
-          logger.warn(`[PaymentCheckout] Checkout sync non-critical: ${e.message}`);
+        }
+        if (isStale) {
+          // Option 1: checkoutLinesUpdate (efficient) — Option 2: delete+create (guaranteed clean).
+          // Use delete+create as suggested: checkoutDelete then createCheckoutWithLines.
+          try {
+            await paymentExecuteGraphQL(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutResult.checkoutId }).catch(() => {});
+          } catch {}
+          const newRes: any = await cartService.createCheckoutWithLines(lines as any, channel, userId);
+          checkoutResult.checkoutId = newRes.checkoutId;
+          // Persist new checkoutId + fingerprint and re-apply voucher if present
+          await tx.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+          const voucherRow: any = (await tx.execute(sql`SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1`)).rows[0];
+          const vcode: string | null = voucherRow?.voucher_code || null;
+          if (vcode) {
+            try {
+              const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD } = await import('../services/cart-service/queries.js');
+              await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
+            } catch (e: any) { logger.warn(`[PaymentCheckout] Re-apply voucher after recreate non-critical: ${e.message}`); }
+          }
         }
       }
 
