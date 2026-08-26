@@ -277,7 +277,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         quantity: item.quantity || 1,
       }));
 
-      let checkoutResult = { checkoutId: cartMeta.saleorCheckoutId };
+      let checkoutResult: any = { checkoutId: cartMeta.saleorCheckoutId };
 
       if (!checkoutResult.checkoutId) {
         try {
@@ -291,9 +291,39 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           }
           throw checkoutErr;
         }
+      } else {
+        // Enterprise: Existing checkout may be stale (user changed qty after warm).
+        // Sync Saleor lines with current cart before calculating totals, otherwise
+        // 20% voucher on 5.4M vs 21M gives 76% effective.
+        try {
+          const existingRes: any = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutResult.checkoutId });
+          const saleorLines: any[] = existingRes?.data?.checkout?.lines || [];
+          const isStale = saleorLines.length !== lines.length || saleorLines.some((sl: any, idx: number) => {
+            const exp: any = (lines as any[])[idx];
+            const saleorVid = String(sl.variant?.id || '');
+            return (!saleorVid.endsWith(exp.variantId) && saleorVid !== exp.variantId) || sl.quantity !== exp.quantity;
+          });
+          if (isStale) {
+            logger.warn(`[PaymentCheckout] Checkout ${checkoutResult.checkoutId} stale (${saleorLines.length} vs ${lines.length} lines), recreating`);
+            const newRes: any = await cartService.createCheckoutWithLines(lines as any, channel, userId);
+            checkoutResult.checkoutId = newRes.checkoutId;
+            // Persist new checkoutId and re-apply voucher if present (otherwise discount lost)
+            await tx.execute(sql`UPDATE carts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(newRes.checkoutId)}::jsonb) WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+            const voucherRow: any = (await tx.execute(sql`SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1`)).rows[0];
+            const vcode: string | null = voucherRow?.voucher_code || null;
+            if (vcode) {
+              try {
+                const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD } = await import('../services/cart-service/queries.js');
+                await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
+              } catch (e: any) { logger.warn(`[PaymentCheckout] Re-apply voucher after recreate non-critical: ${e.message}`); }
+            }
+          }
+        } catch (e: any) {
+          logger.warn(`[PaymentCheckout] Checkout sync non-critical: ${e.message}`);
+        }
       }
 
-      const checkoutId = checkoutResult.checkoutId;
+      const checkoutId = checkoutResult.checkoutId as string;
 
       let saleorEmail = typeof cartMeta.email === 'string' ? cartMeta.email : '';
       if (userId) {

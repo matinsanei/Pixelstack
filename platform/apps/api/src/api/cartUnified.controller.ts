@@ -104,7 +104,40 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   // Voucher discount is applied AFTER subtotal (Saleor's checkout handles the math).
   // We mirror it locally so the cart summary shows the correct total without an
   // extra Saleor roundtrip on every GET /cart.
-  const discountAmount = voucherDiscountAmount;
+  let discountAmount = voucherDiscountAmount;
+
+  // Enterprise: If a Saleor checkout exists with a voucher, validate stored discount
+  // against Saleor's current checkout. Stale checkout (e.g., 21M vs 5.4M) causes
+  // 76% effective discount instead of 20%. No hardcode — generic for any voucher.
+  const saleorCheckoutIdForCart = (meta as any)?.saleorCheckoutId as string | undefined;
+  if (voucherCode && saleorCheckoutIdForCart) {
+    try {
+      const { saleorGraphQLWithRetry: _sgr } = await import('../services/payment/saleor-client.js');
+      const { getSecret: _gs } = await import('../services/secret-store.service.js');
+      const { GET_CART_QUERY: _GCQ } = await import('../services/cart-service/queries.js');
+      const _saleorUrl = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+      const _tok = _gs('SALEOR_ADMIN_AUTH_TOKEN');
+      if (_tok) {
+        const _chkRes: any = await _sgr(_GCQ, { id: saleorCheckoutIdForCart }, _saleorUrl, _tok);
+        const _saleorDiscount = parseFloat(String(_chkRes?.data?.checkout?.discount?.amount || 0));
+        const _saleorSubtotal = parseFloat(String(_chkRes?.data?.checkout?.subtotalPrice?.gross?.amount || 0));
+        const _currentGross = subtotal + tax;
+        // If Saleor subtotal matches current cart gross (within 5%), Saleor discount is authoritative.
+        // If they differ >5%, checkout is stale — discount will be corrected on next applyVoucher sync.
+        if (_saleorSubtotal > 0 && Math.abs(_saleorSubtotal - _currentGross) < _currentGross * 0.05) {
+          if (Math.abs(_saleorDiscount - discountAmount) > 100 && Math.abs(_saleorDiscount - discountAmount) > _currentGross * 0.02) {
+            logger.warn(`[Cart] Discount stale for ${voucherCode}: stored ${discountAmount} vs Saleor ${_saleorDiscount} (subtotal ${_saleorSubtotal} vs current ${_currentGross}), syncing`);
+            discountAmount = _saleorDiscount;
+            await db.execute(sql`UPDATE carts SET voucher_discount_amount = ${discountAmount.toString()} WHERE id = ${String((metaResult.rows[0] as any)?.id)}::uuid`);
+          }
+        } else if (_saleorSubtotal > 0 && Math.abs(_saleorSubtotal - _currentGross) >= _currentGross * 0.05) {
+          logger.warn(`[Cart] Checkout stale for ${voucherCode}: Saleor subtotal ${_saleorSubtotal} vs current ${_currentGross}, will be synced on next voucher apply/payment`);
+        }
+      }
+    } catch (e: any) {
+      logger.warn(`[Cart] Discount sync non-critical: ${e.message}`);
+    }
+  }
 
   // Exclude shipping cost from total if it's PostPaid
   const total = isPostPaid
@@ -682,6 +715,40 @@ export async function applyVoucher(
             updated_at = now()
         WHERE id = ${cartId}::uuid
       `);
+    } else {
+      // Enterprise: Sync Saleor checkout lines with current cart before applying voucher.
+      // Stale checkout (user changed qty after warm) causes Saleor to calc 20% on wrong
+      // subtotal (e.g., 21M vs 5.4M → 76% effective). Must be generic, no hardcode.
+      try {
+        const currentItems = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+        const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
+        const { GET_CART_QUERY: _GET } = await import('../services/cart-service/queries.js');
+        const { getSecret: _getSecret } = await import('../services/secret-store.service.js');
+        const _saleorUrl = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+        const _token = _getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+        if (_token && expectedLines.length > 0) {
+          const chkRes: any = await (await import('../services/payment/saleor-client.js')).saleorGraphQLWithRetry(_GET, { id: checkoutId }, _saleorUrl, _token);
+          const saleorLines: any[] = chkRes?.data?.checkout?.lines || [];
+          const isStale = saleorLines.length !== expectedLines.length || saleorLines.some((sl: any, idx: number) => {
+            const exp: any = expectedLines[idx];
+            if (!exp) return true;
+            // Saleor variant id is global ID, local is raw variantId; compare by suffix
+            const saleorVariantId = String(sl.variant?.id || '');
+            return (!saleorVariantId.endsWith(String(exp.variantId)) && saleorVariantId !== String(exp.variantId)) || sl.quantity !== exp.quantity;
+          });
+          if (isStale) {
+            logger.warn(`[CartVoucher] Saleor checkout ${checkoutId} stale (${saleorLines.length} lines vs ${expectedLines.length} expected), recreating`);
+            const cartSvc2 = await import('../services/cart.service.js');
+            const newRes = await cartSvc2.createCheckoutWithLines(expectedLines, getDefaultChannel(), owner.type === 'user' ? owner.id : undefined);
+            checkoutId = newRes.checkoutId;
+            await db.execute(sql`
+              UPDATE carts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(checkoutId)}::jsonb), updated_at = now() WHERE id = ${cartId}::uuid
+            `);
+          }
+        }
+      } catch (e: any) {
+        logger.warn(`[CartVoucher] Checkout sync non-critical: ${e.message}`);
+      }
     }
 
     // ── Call Saleor ─────────────────────────────────────────────────────────
@@ -729,12 +796,9 @@ export async function applyVoucher(
     const discountAmount = parseFloat(String(checkout.discount?.amount || 0));
     const voucherCode = checkout.voucherCode || code;
 
-    // Detect FREE_SHIPPING voucher type: Saleor returns discount.amount = 0
-    // but shippingPrice = 0. We persist type = 'FREE_SHIPPING' so payment
-    // checkout can zero out the Node Logistics Engine cost.
-    const saleorShipping = parseFloat(String(checkout.subtotalPrice?.gross?.amount ?? -1));
-    void saleorShipping; // used only for logging
-    const isFreeShipping = discountAmount === 0 && voucherCode;
+    // Detect FREE_SHIPPING: Saleor returns discount 0 and shippingPrice 0
+    const saleorShippingPrice = parseFloat(String(checkout.shippingPrice?.gross?.amount ?? -1));
+    const isFreeShipping = discountAmount === 0 && saleorShippingPrice === 0 && !!voucherCode;
     const voucherType = isFreeShipping ? 'FREE_SHIPPING' : 'VOUCHER';
 
     // ── Persist to local cart row (columns from migration 0014) ─────────────
