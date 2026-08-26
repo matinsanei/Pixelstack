@@ -645,7 +645,7 @@ export async function applyVoucher(
     if (!promoCode || typeof promoCode !== 'string' || promoCode.trim() === '') {
       throw new ApiError(400, 'promoCode is required');
     }
-    const code = promoCode.trim().toUpperCase();
+    const code = promoCode.trim(); // preserve original case — Saleor voucher codes are case-sensitive
 
     const owner = getOwner(req);
     const cartId = await getCartId(owner);

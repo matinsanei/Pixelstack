@@ -35,7 +35,7 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
   const discountAmount = cart?.discount?.amount ?? 0;
 
   const handleApply = useCallback(() => {
-    const code = inputValue.trim().toUpperCase();
+    const code = inputValue.trim(); // preserve case — Saleor codes are case-sensitive
     if (!code) {
       setError("لطفا کد تخفیف را وارد کنید");
       return;
@@ -145,12 +145,12 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
             if (error) setError(null);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="VOUCHER-CODE"
+          placeholder="کد تخفیف را وارد کنید"
           maxLength={50}
           autoComplete="off"
           disabled={isPending}
           className={`
-            flex-1 min-w-0 px-3 py-2 text-sm font-mono tracking-wider
+            flex-1 min-w-0 px-3 py-2 text-sm
             bg-gray-50 dark:bg-[#0c0c0e] 
             border rounded-xl transition-all duration-200 outline-none
             placeholder:text-gray-400 dark:placeholder:text-gray-600
