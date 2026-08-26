@@ -213,11 +213,24 @@ export default function ShoppingCartClient() {
                     </span>
                   </div>
 
-                  {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && (
+                  {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && !cart.isFreeShipping && (
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500 dark:text-[#9CA3AF]">{t('shipping')}</span>
                       <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                         {formatPrice(cart.shippingPrice.gross.amount)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Free shipping voucher row */}
+                  {cart.isFreeShipping && (
+                    <div className="flex justify-between text-sm animate-fade-in-up">
+                      <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                        <Icon name="Truck" size={13} />
+                        {t('shipping')}
+                      </span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        رایگان
                       </span>
                     </div>
                   )}

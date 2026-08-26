@@ -388,7 +388,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       // 1. Calculate strictly on server using Node Logistics Engine metadata
       const realDeliveryMethod = cartMeta.deliveryMethod || { price: { amount: 0 }, isPostPaid: false, id: 'unknown', name: 'Unknown' };
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
-      const actualShippingCost = realDeliveryMethod.price?.amount || 0;
+      let actualShippingCost = realDeliveryMethod.price?.amount || 0;
 
       // Voucher discount — read from the Saleor checkout response (already applied
       // by checkoutAddPromoCode earlier). Also read back the voucher code for the
@@ -399,6 +399,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       `);
       const cartVoucherRow = cartVoucherResult.rows[0] as any;
       const appliedVoucherCode: string | null = cartVoucherRow?.voucher_code || checkout.voucherCode || null;
+
       // Use Saleor's authoritative discount amount (from checkout response) — this
       // covers promotions that were applied server-side by Saleor too (not only
       // vouchers the user manually entered).
@@ -406,6 +407,16 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       const discountAmount = saleorDiscountAmount > 0
         ? saleorDiscountAmount
         : parseFloat(String(cartVoucherRow?.voucher_discount_amount || 0));
+
+      // Free Shipping voucher: Saleor signals free shipping by returning
+      // shippingPrice.gross.amount = 0 on the checkout object after the voucher
+      // is applied (discount type = FREE_SHIPPING). When we detect this, we
+      // zero out the Node Logistics Engine cost so the final total matches.
+      const saleorShippingPrice = Number(checkout.shippingPrice?.gross?.amount ?? -1);
+      if (appliedVoucherCode && saleorShippingPrice === 0 && actualShippingCost > 0) {
+        logger.info(`[PaymentCheckout] Free shipping voucher detected — zeroing shipping cost (was ${actualShippingCost})`);
+        actualShippingCost = 0;
+      }
 
       const subtotalAfterDiscount = Math.max(0, saleorSubtotal - discountAmount);
 

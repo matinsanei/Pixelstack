@@ -175,6 +175,9 @@ export interface CartData {
   /** Active Saleor voucher/promo code applied to this cart */
   voucherCode?: string;
 
+  /** True when the active voucher grants free shipping (Saleor FREE_SHIPPING type) */
+  isFreeShipping?: boolean;
+
   /** Total tax amount (Saleor-config-driven, computed server-side) */
   tax?: number;
 

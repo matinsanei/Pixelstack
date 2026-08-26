@@ -25,7 +25,7 @@ interface CartProviderProps {
   initialCart?: CartData | null;
 }
 
-function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[]; discountAmount?: number; voucherCode?: string | null }): CartData {
+function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[]; discountAmount?: number; voucherCode?: string | null; isFreeShipping?: boolean }): CartData {
   const lines = data.items || [];
 
   const subtotal = data.subtotal ?? lines.reduce((sum: number, item: any) => {
@@ -53,6 +53,7 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
     shippingPrice: { gross: { amount: shipping } },
     discount: discountAmount > 0 ? { amount: discountAmount } : undefined,
     voucherCode: data.voucherCode ?? undefined,
+    isFreeShipping: data.isFreeShipping ?? false,
     tax,
     currency: data.currency ?? null,
     displayGrossPrices,

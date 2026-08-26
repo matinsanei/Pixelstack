@@ -316,8 +316,9 @@ export const orders = pgTable(
   "orders",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    // Nullable: guest orders have no authenticated user_id.
+    // Token-expired sessions also produce null userId at checkout time.
     userId: uuid("user_id")
-      .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     orderNumber: varchar("order_number", { length: 50 }).notNull().unique(),
     clientReferenceId: varchar("client_reference_id", { length: 100 }).unique(),

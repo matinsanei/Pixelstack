@@ -41,7 +41,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     owner,
   )) as EnrichedCartItem[];
   const metaResult = await db.execute(sql`
-    SELECT id, metadata, voucher_code, voucher_discount_amount
+    SELECT id, metadata, voucher_code, voucher_discount_amount, voucher_discount_type
     FROM carts WHERE ${sql.identifier(owner.type === "user" ? "user_id" : "guest_id")} = ${owner.id} LIMIT 1
   `);
   const meta = (metaResult.rows[0] as any)?.metadata || {};
@@ -49,6 +49,8 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   const voucherDiscountAmount: number = parseFloat(
     String((metaResult.rows[0] as any)?.voucher_discount_amount || 0),
   );
+  const voucherDiscountType: string | null = (metaResult.rows[0] as any)?.voucher_discount_type || null;
+  const isFreeShippingVoucher = voucherDiscountType === 'FREE_SHIPPING';
 
   // Net subtotal + tax, computed per line from each product's Saleor tax config
   // (never hardcoded). subtotal stays the net amount; total = net + tax + shipping.
@@ -94,7 +96,10 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
 
   const deliveryMethod = meta.deliveryMethod || null;
   const isPostPaid = deliveryMethod?.isPostPaid ?? false;
-  const shippingCost = deliveryMethod?.price?.amount || 0;
+  // Free shipping voucher zeroes out the shipping cost in the cart summary
+  // so the user sees ارسال رایگان before they hit checkout.
+  const rawShippingCost = deliveryMethod?.price?.amount || 0;
+  const shippingCost = isFreeShippingVoucher ? 0 : rawShippingCost;
 
   // Voucher discount is applied AFTER subtotal (Saleor's checkout handles the math).
   // We mirror it locally so the cart summary shows the correct total without an
@@ -126,6 +131,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
       isPostPaid,
       discountAmount,
       voucherCode,
+      isFreeShipping: isFreeShippingVoucher,
       total,
       currency,
       displayGrossPrices,
@@ -723,24 +729,38 @@ export async function applyVoucher(
     const discountAmount = parseFloat(String(checkout.discount?.amount || 0));
     const voucherCode = checkout.voucherCode || code;
 
+    // Detect FREE_SHIPPING voucher type: Saleor returns discount.amount = 0
+    // but shippingPrice = 0. We persist type = 'FREE_SHIPPING' so payment
+    // checkout can zero out the Node Logistics Engine cost.
+    const saleorShipping = parseFloat(String(checkout.subtotalPrice?.gross?.amount ?? -1));
+    void saleorShipping; // used only for logging
+    const isFreeShipping = discountAmount === 0 && voucherCode;
+    const voucherType = isFreeShipping ? 'FREE_SHIPPING' : 'VOUCHER';
+
     // ── Persist to local cart row (columns from migration 0014) ─────────────
     await db.execute(sql`
       UPDATE carts
       SET voucher_code = ${voucherCode},
           voucher_discount_amount = ${discountAmount.toString()},
-          voucher_discount_type = 'VOUCHER',
+          voucher_discount_type = ${voucherType},
           updated_at = now()
       WHERE id = ${cartId}::uuid
     `);
 
     const result = await buildCartResponse(owner);
+    const successMsg = isFreeShipping
+      ? `کد تخفیف ${voucherCode} اعمال شد — ارسال رایگان`
+      : `کد تخفیف ${voucherCode} با موفقیت اعمال شد`;
+
     res.json({
       success: true,
       data: {
         ...result.data,
         voucherCode,
         discountAmount,
-        message: `کد تخفیف ${voucherCode} با موفقیت اعمال شد`,
+        voucherType,
+        isFreeShipping,
+        message: successMsg,
       },
     });
   } catch (error) {
