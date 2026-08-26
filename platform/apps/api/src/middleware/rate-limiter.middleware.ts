@@ -191,12 +191,13 @@ function ipOf(req: Request): string {
   return first || realIp || req.socket?.remoteAddress || 'unknown';
 }
 
-// Per-identifier (phone/email) code-send limiter — 5 codes/hour per target.
+// Per-identifier (phone/email) code-send limiter — 8 codes/hour per target.
 // Stops a single number/email from being spammed regardless of who asks.
+// Increased from 5 to 8 to allow legitimate retries (typo → resend → verify).
 export const otpCodeSendLimiter = new RateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 5,
-  message: 'Too many code requests for this number/email. Please try again in one hour.',
+  max: 8,
+  message: 'درخواست کد تایید بیش از حد مجاز. لطفاً یک ساعت دیگر تلاش کنید.',
   skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
   keyGenerator: (req) => {
     const id = req.body?.identifier || req.body?.phone || req.body?.email;
@@ -205,21 +206,23 @@ export const otpCodeSendLimiter = new RateLimiter({
   },
 });
 
-// Per-IP code-send limiter — 10 codes/hour per IP.
+// Per-IP code-send limiter — 15 codes/hour per IP.
+// Prevents a single IP from spamming multiple phone numbers.
 export const otpCodeSendIpLimiter = new RateLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 10,
-  message: 'Too many code requests from this IP. Please try again in one hour.',
+  max: 15, // Increased from 10 to 15
+  message: 'درخواست کد تایید بیش از حد مجاز از این IP. لطفاً یک ساعت دیگر تلاش کنید.',
   skip: (req) => !isPathMatching(req, SEND_CODE_ROUTES),
 });
 
-// Verification-attempt limiter — 10 attempts/15min keyed by IP + identifier +
+// Verification-attempt limiter — 15 attempts/15min keyed by IP + identifier +
 // deviceId combined. Changing any single dimension (number, device) leaves the
 // others intact, so a brute-force must exhaust IP, target AND device buckets.
+// Increased from 10 to 15 to allow legitimate typos + retries.
 export const otpVerifyLimiter = new RateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: 'Too many verification attempts. Please try again after 15 minutes.',
+  max: 15,
+  message: 'تلاش برای تایید کد بیش از حد مجاز. لطفاً ۱۵ دقیقه صبر کنید.',
   skip: (req) => !isPathMatching(req, VERIFY_CODE_ROUTES),
   keyGenerator: (req) => {
     const id = String(req.body?.phone || req.body?.email || req.body?.identifier || '').toLowerCase();
@@ -228,28 +231,31 @@ export const otpVerifyLimiter = new RateLimiter({
   },
 });
 
-// Authentication rate limiter (10 attempts/15min) — credential-based routes only.
+// Authentication rate limiter (20 attempts/15min) — credential-based routes only.
 // Per-EMAIL bucket: locks a single account regardless of the source IP, so a
 // distributed brute-force against one account still exhausts this bucket.
+// IMPORTANT: This counter is ONLY for FAILED attempts — successful logins should
+// reset the bucket (see resetAuthRateLimit below).
 export const authRateLimit = new RateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: 20, // Increased from 10 to 20 — legitimate retries + OTP attempts
   message: 'Too many authentication attempts, please try again after 15 minutes.',
   keyGenerator: (req) => {
-    const email = req.body.email || req.body.username;
+    const email = req.body.email || req.body.username || req.body.phone || req.body.identifier;
     if (email) {
-      return `ratelimit:auth:${email}`;
+      return `ratelimit:auth:${String(email).toLowerCase()}`;
     }
-    return `ratelimit:auth:${req.ip}`;
+    return `ratelimit:auth:${ipOf(req)}`;
   },
   // Only apply to credential-based routes — skip /me, /refresh, /logout, OAuth, etc.
   skip: (req) => !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
 });
 
-// Aggregate per-IP limiter (15 attempts/15min) across ALL credential routes.
+// Aggregate per-IP limiter (30 attempts/15min) across ALL credential routes.
+// Prevents a single IP from hammering multiple accounts or rotating identifiers.
 export const authIpLimiter = new RateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: 30, // Increased from 15 to 30 — allows legitimate multi-step auth flows
   message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.',
   keyGenerator: (req) => `ratelimit:auth:ip:${ipOf(req)}`,
   skip: (req) => !isPathMatching(req, CREDENTIAL_ROUTES),
@@ -365,6 +371,27 @@ export async function resetRateLimit(key: string): Promise<void> {
     console.log(`[RateLimit] Reset: ${key}`);
   } catch (error) {
     console.error(`[RateLimit] Reset error:`, error);
+  }
+}
+
+/**
+ * Reset authentication rate limit after successful login
+ * Call this from auth controller after successful login/OTP verification
+ */
+export async function resetAuthRateLimit(identifier: string, ip: string): Promise<void> {
+  try {
+    const normalizedId = String(identifier).toLowerCase();
+    const authKey = `ratelimit:auth:${normalizedId}`;
+    const ipKey = `ratelimit:auth:ip:${ip}`;
+    
+    await Promise.all([
+      redisClient.del(authKey),
+      redisClient.del(ipKey),
+    ]);
+    
+    logger.info(`[RateLimit] Reset auth limits for ${normalizedId} and IP ${ip}`);
+  } catch (error) {
+    logger.error('[RateLimit] Reset auth error:', error);
   }
 }
 
