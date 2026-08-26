@@ -29,14 +29,8 @@ export async function generateMetadata({
   const isFa = locale === "fa";
   const baseUrl = WEBSITE_URL;
 
-  // TEMPORARY (Enamad verification): the token must appear in the page title.
-  // After Enamad approves "تایید عنوان", remove ` | 56649727` from both lines.
-  const title = isFa
-    ? `${branding.companyNameFa} | 56649727`
-    : `${branding.companyName} | 56649727`;
-
   return {
-    title,
+    title: isFa ? branding.companyNameFa : branding.companyName,
     description: isFa
       ? "فروش عمده و خرده فروشی محصولات پلاستیکی"
       : "Wholesale and retail of plastic products",
