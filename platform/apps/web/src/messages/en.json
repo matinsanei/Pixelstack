@@ -1038,7 +1038,7 @@
       "placedOn": "Placed on {date}",
       "orderStatusTitle": "Order Status",
       "status": {
-        "pending": "Pending",
+        "pending": "Placed",
         "paid": "Paid",
         "processing": "Processing",
         "shipped": "Shipped",
@@ -1047,7 +1047,8 @@
         "unpaid": "Unpaid",
         "refunded": "Refunded",
         "failed": "Failed",
-        "cod_pending": "Cash on delivery"
+        "cod_pending": "Cash on delivery",
+        "paid_but_saleor_failed": "Paid — needs review"
       },
       "timeline": {
         "pending": "Order Placed",

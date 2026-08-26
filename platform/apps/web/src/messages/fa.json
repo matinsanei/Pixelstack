@@ -1038,7 +1038,7 @@
       "placedOn": "ثبت‌شده در {date}",
       "orderStatusTitle": "وضعیت سفارش",
       "status": {
-        "pending": "در انتظار پرداخت",
+        "pending": "ثبت شده",
         "paid": "پرداخت شده",
         "processing": "در حال پردازش",
         "shipped": "ارسال شده",
@@ -1047,7 +1047,8 @@
         "unpaid": "پرداخت نشده",
         "refunded": "بازگشت داده شده",
         "failed": "ناموفق",
-        "cod_pending": "در انتظار پرداخت در محل"
+        "cod_pending": "در انتظار پرداخت در محل",
+        "paid_but_saleor_failed": "پرداخت شده — نیاز به بررسی"
       },
       "timeline": {
         "pending": "ثبت سفارش",

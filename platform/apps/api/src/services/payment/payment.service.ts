@@ -206,7 +206,7 @@ export const paymentService = {
           // Don't return early; we still want to log the webhook event below
           verifyResult.status = 'failed';
         } else {
-          await tx.execute(sql`UPDATE orders SET payment_status = 'paid', paid_amount = ${dbAmount} WHERE id = ${String(row.order_id)}`);
+          await tx.execute(sql`UPDATE orders SET payment_status = 'paid', paid_amount = ${dbAmount}, status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END WHERE id = ${String(row.order_id)}`);
         }
       }
 

@@ -434,7 +434,8 @@ export function startReconciliationCron(): void {
                     WHERE id = ${tx.id}::uuid
                   `);
                   await vtx.execute(sql`
-                    UPDATE orders SET payment_status = 'paid', paid_amount = ${zpTx.amount}
+                    UPDATE orders SET payment_status = 'paid', paid_amount = ${zpTx.amount},
+                      status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END
                     WHERE id = ${tx.order_id}::uuid
                   `);
                 });
