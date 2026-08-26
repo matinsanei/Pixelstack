@@ -10,6 +10,16 @@ const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const ALERT_THRESHOLD_MINUTES = 15;
 const RECONCILIATION_LOCK_KEY = 'reconciliation:running';
 const RECONCILIATION_LOCK_TTL = 300;
+// Bounded parallelism for stuck-order reconciliation — paid customers must
+// never wait behind a serial loop while others drain one-by-one.
+const RECONCILE_CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.RECONCILIATION_CONCURRENCY || 4)));
+// Cap the ZarinPal unVerified sweep per cycle so it can never starve
+// stuck-order reconciliation (customers who already paid come first).
+const MAX_SWEEP_AUTHORITIES_PER_GATEWAY = 25;
+// Exponential backoff between retries of the same order, so a repeatedly
+// failing order does not re-enter the front of the queue every cycle.
+const RETRY_BACKOFF_BASE_MS = 30 * 1000;
+const RETRY_BACKOFF_MAX_MS = 10 * 60 * 1000;
 
 interface StuckOrder {
   orderId: string;
@@ -18,6 +28,28 @@ interface StuckOrder {
   currency: string | null;
   createdAt: Date | null;
   retryCount: number;
+  lastRetryAt: Date | null;
+}
+
+// An order is only eligible for another attempt once its backoff window has
+// elapsed: base * 2^retryCount, capped at RETRY_BACKOFF_MAX_MS.
+function isDueForRetry(order: StuckOrder): boolean {
+  if (order.retryCount <= 0 || !order.lastRetryAt) return true;
+  const backoffMs = Math.min(RETRY_BACKOFF_BASE_MS * Math.pow(2, order.retryCount), RETRY_BACKOFF_MAX_MS);
+  return Date.now() - new Date(order.lastRetryAt).getTime() >= backoffMs;
+}
+
+// Minimal worker pool — bounded concurrency without external dependencies.
+async function runWithConcurrency<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let index = 0;
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
+    while (index < items.length) {
+      const item = items[index] as T;
+      index++;
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
 }
 
 export async function findStuckOrders(): Promise<StuckOrder[]> {
@@ -29,7 +61,8 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
         o.total_amount,
         o.currency,
         o.created_at,
-        COALESCE((o.metadata->>'retry_count')::int, 0) as retry_count
+        COALESCE((o.metadata->>'retry_count')::int, 0) as retry_count,
+        (o.metadata->>'last_retry_at')::timestamptz as last_retry_at
       FROM orders o
       WHERE o.payment_status = 'paid'
         AND (o.saleor_order_id IS NULL OR o.saleor_order_id = '' OR o.saleor_order_id = 'pending')
@@ -44,6 +77,7 @@ export async function findStuckOrders(): Promise<StuckOrder[]> {
       currency: row.currency ?? null,
       createdAt: row.created_at,
       retryCount: row.retry_count,
+      lastRetryAt: row.last_retry_at ?? null,
     }));
   } catch (error: any) {
     if (error.code === '42P01' || error.code === '42703') {
@@ -237,9 +271,13 @@ async function incrementRetryCount(order: StuckOrder): Promise<void> {
     const result = await db.execute(sql`
       UPDATE orders
       SET metadata = jsonb_set(
-        COALESCE(metadata, '{}'),
-        '{retry_count}',
-        to_jsonb(COALESCE((metadata->>'retry_count')::int, 0) + 1)
+        jsonb_set(
+          COALESCE(metadata, '{}'),
+          '{retry_count}',
+          to_jsonb(COALESCE((metadata->>'retry_count')::int, 0) + 1)
+        ),
+        '{last_retry_at}',
+        to_jsonb(NOW()::text)
       )
       WHERE id = ${order.orderId}::uuid
       RETURNING (metadata->>'retry_count')::int as new_count
@@ -321,11 +359,41 @@ export function startReconciliationCron(): void {
     }
 
     try {
-      // ── Pass 1: ZarinPal unVerified sweep ──────────────────────────────
-      // Fetch all PAID-but-unverified authorities from ZarinPal and run
-      // verify on any that match a local pending transaction.
-      // This catches payments where the user closed the browser before
-      // the callback URL was hit, leaving us with a pending tx.
+      // ── Pass 1: Local stuck-order reconciliation ────────────────────────
+      // Customers who PAID and are waiting for their order always come
+      // first. The unVerified sweep below must never delay them.
+      const stuck = await findStuckOrders();
+      if (stuck.length > 0) {
+        // Oldest order = longest-waiting customer = highest priority.
+        // Orders in their exponential-backoff window are deferred so one
+        // repeatedly failing order cannot consume queue slots every cycle.
+        const due = stuck
+          .filter(o => o.retryCount < MAX_RETRY_ATTEMPTS)
+          .filter(isDueForRetry);
+
+        if (due.length > 0) {
+          logger.info(`[Reconciliation] Found ${stuck.length} stuck orders — processing ${due.length} (concurrency=${RECONCILE_CONCURRENCY})...`);
+
+          await runWithConcurrency(due, RECONCILE_CONCURRENCY, async (order) => {
+            const ageMinutes = order.createdAt
+              ? (Date.now() - new Date(order.createdAt).getTime()) / 60000
+              : ALERT_THRESHOLD_MINUTES + 1;
+
+            if (ageMinutes > ALERT_THRESHOLD_MINUTES) {
+              logger.error(`[Reconciliation] ALERT: Order ${order.orderNumber} stuck for ${Math.round(ageMinutes)} minutes`);
+            }
+
+            await reconcileOrder(order);
+          });
+        }
+      }
+
+      // ── Pass 2: ZarinPal unVerified sweep ──────────────────────────────
+      // Fetch PAID-but-unverified authorities from ZarinPal and run verify
+      // on any that match a local pending transaction. This catches payments
+      // where the user closed the browser before the callback URL was hit,
+      // leaving us with a pending tx. Capped per gateway so this pass can
+      // never starve Pass 1 in the next cycle.
       try {
         const { getAllGateways } = await import('./gateway-registry.js');
         const gateways = await getAllGateways();
@@ -333,7 +401,7 @@ export function startReconciliationCron(): void {
         for (const gw of gateways) {
           if (!gw.adapter.fetchUnverified) continue;
 
-          const unverified = await gw.adapter.fetchUnverified(gw.config);
+          const unverified = (await gw.adapter.fetchUnverified(gw.config)).slice(0, MAX_SWEEP_AUTHORITIES_PER_GATEWAY);
           if (unverified.length === 0) continue;
 
           logger.info(`[Reconciliation] ZarinPal unVerified sweep: ${unverified.length} pending on gateway ${gw.slug}`);
@@ -379,29 +447,6 @@ export function startReconciliationCron(): void {
         }
       } catch (sweepErr: any) {
         logger.warn(`[Reconciliation] unVerified sweep error (non-critical): ${sweepErr.message}`);
-      }
-
-      // ── Pass 2: Local stuck-order reconciliation ────────────────────────
-      const stuck = await findStuckOrders();
-      if (stuck.length === 0) return;
-
-      logger.info(`[Reconciliation] Found ${stuck.length} stuck orders — processing...`);
-
-      for (const order of stuck) {
-        if (order.retryCount >= MAX_RETRY_ATTEMPTS) {
-          logger.warn(`[Reconciliation] Skipping ${order.orderNumber} — max retries exceeded`);
-          continue;
-        }
-
-        const ageMinutes = order.createdAt
-          ? (Date.now() - new Date(order.createdAt).getTime()) / 60000
-          : ALERT_THRESHOLD_MINUTES + 1;
-
-        if (ageMinutes > ALERT_THRESHOLD_MINUTES) {
-          logger.error(`[Reconciliation] ALERT: Order ${order.orderNumber} stuck for ${Math.round(ageMinutes)} minutes`);
-        }
-
-        await reconcileOrder(order);
       }
     } catch (error: any) {
       logger.error(`[Reconciliation] Cron error: ${error.message || error}`, {
