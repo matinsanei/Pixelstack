@@ -13,7 +13,7 @@ import {
 
 const router = express.Router();
 
-const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
+const limiter = rateLimit({ windowMs: 60_000, limit: 100, validate: { trustProxy: false } });
 
 router.use(authMiddleware);
 router.use(limiter);

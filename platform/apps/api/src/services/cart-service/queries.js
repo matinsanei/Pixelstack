@@ -92,11 +92,6 @@ export const GET_CART_QUERY = `
             amount
           }
         }
-        undiscountedTotalPrice {
-          gross {
-            amount
-          }
-        }
         variant {
           id
           name

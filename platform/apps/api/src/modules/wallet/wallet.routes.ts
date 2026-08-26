@@ -9,7 +9,7 @@ import {
 
 const router = express.Router();
 
-const limiter = rateLimit({ windowMs: 60_000, limit: 60 });
+const limiter = rateLimit({ windowMs: 60_000, limit: 60, validate: { trustProxy: false } });
 
 // Health check (no auth required)
 router.get('/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date() }));

@@ -694,6 +694,14 @@ export async function applyVoucher(
       token,
     );
 
+    // GraphQL-level errors (HTTP 200 but Saleor returned errors array)
+    if (gqlRes?.errors && gqlRes.errors.length > 0) {
+      logger.error(`[CartVoucher] Saleor GraphQL errors:`, JSON.stringify(gqlRes.errors));
+      const msg = gqlRes.errors[0]?.message || 'خطا در ارتباط با درگاه تخفیف';
+      res.status(422).json({ success: false, error: msg });
+      return;
+    }
+
     const errors = gqlRes?.data?.checkoutAddPromoCode?.errors;
     if (errors && errors.length > 0) {
       const firstCode = errors[0]?.code;

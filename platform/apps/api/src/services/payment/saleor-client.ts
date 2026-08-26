@@ -66,6 +66,14 @@ export async function saleorGraphQLWithRetry(
         clearTimeout(timeout);
 
         if (!response.ok) {
+          // 4xx errors are client-side (bad query / invalid token) — retrying
+          // them wastes time and trips the circuit breaker. Only retry on 5xx
+          // (server-side transient failures) and network errors.
+          const is4xx = response.status >= 400 && response.status < 500;
+          if (is4xx) {
+            recordFailure();
+            throw new Error(`Saleor HTTP ${response.status}: ${response.statusText}`);
+          }
           throw new Error(`Saleor HTTP ${response.status}: ${response.statusText}`);
         }
 
@@ -77,13 +85,19 @@ export async function saleorGraphQLWithRetry(
       }
     } catch (error: any) {
       lastError = error;
-      recordFailure();
+
+      // 4xx = bad request/auth — don't retry, don't burn circuit breaker slots
+      const is4xx = /HTTP 4\d\d/.test(error.message);
+      if (!is4xx) recordFailure();
 
       if (error.name === 'AbortError') {
         logger.warn(`[SaleorRetry] Timeout on attempt ${attempt + 1}/${MAX_RETRIES}`);
       } else {
         logger.warn(`[SaleorRetry] Error on attempt ${attempt + 1}/${MAX_RETRIES}: ${error.message}`);
       }
+
+      // Don't retry 4xx — it won't succeed on retry
+      if (is4xx) break;
 
       if (attempt < MAX_RETRIES - 1) {
         const delay = Math.min(1000 * Math.pow(2, attempt), 10_000);
