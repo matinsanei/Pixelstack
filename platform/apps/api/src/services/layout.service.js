@@ -15,6 +15,7 @@ import { getSecret } from "./secret-store.service.js";
 import { strapiCircuitBreaker } from "./circuit-breaker.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
+import { isStrapiContentTypeMissing } from "../utils/strapi-errors.js";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -663,6 +664,54 @@ export async function fetchDraftProductLayout(productSlug) {
 process.on("SIGTERM", async () => {
   // sharedRedisClient is managed by cache.service — no separate disconnect needed
 });
+
+/**
+ * List all published CMS page slugs (lightweight — slug/updatedAt only).
+ * Used by the web app's sitemap generator to discover [...slug] pages.
+ * @returns {Promise<Array<{slug: string, updatedAt: string|null}>>}
+ */
+export async function listPageSlugs() {
+  const cacheKey = "layout:page-slugs";
+  try {
+    const cached = await redisClient.get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch {
+    /* cache miss is fine */
+  }
+
+  try {
+    const response = await strapiCircuitBreaker.execute(() =>
+      strapiClient.get("/api/pages", {
+        params: {
+          "fields[0]": "slug",
+          "fields[1]": "updatedAt",
+          "sort[0]": "updatedAt:desc",
+          "pagination[pageSize]": 200,
+        },
+        timeout: 5000,
+      }),
+    );
+    const pages = (response.data?.data || [])
+      .map((p) => ({
+        slug: p?.slug || p?.attributes?.slug,
+        updatedAt: p?.updatedAt || p?.attributes?.updatedAt || null,
+      }))
+      .filter((p) => p.slug);
+
+    // Cache for 1 hour
+    await redisClient.setex(cacheKey, 3600, JSON.stringify(pages));
+    return pages;
+  } catch (error) {
+    if (isStrapiContentTypeMissing(error)) {
+      logger.warn(
+        `Strapi content type "page" not available (HTTP ${error.response?.status}) — returning empty page list.`
+      );
+      return [];
+    }
+    logger.error("Failed to list page slugs", { error: error.message });
+    return [];
+  }
+}
 
 /**
  * Fetches page metadata (title, slug) for SEO.

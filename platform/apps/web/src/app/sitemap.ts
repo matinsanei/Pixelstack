@@ -76,17 +76,35 @@ async function getAllBlogPosts() {
   }
 }
 
+// CMS-driven pages rendered by (main)/[...slug] — slugs listed by the API
+async function getAllCmsPages() {
+  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') return [];
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/layout`, { next: { revalidate: 3600 } });
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data?.data) ? data.data : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const products = await getAllProducts();
-  const blogPosts = await getAllBlogPosts();
-  
+  const [products, blogPosts, cmsPages] = await Promise.all([
+    getAllProducts(),
+    getAllBlogPosts(),
+    getAllCmsPages(),
+  ]);
+
   // Static pages
   const staticPages: MetadataRoute.Sitemap = [
     ...forEachLocale('', 1, 'daily'),
     ...forEachLocale('/products', 0.9, 'daily'),
+    ...forEachLocale('/categories', 0.8, 'daily'),
     ...forEachLocale('/blog', 0.7, 'daily'),
     ...forEachLocale('/about', 0.5, 'monthly'),
     ...forEachLocale('/support', 0.5, 'monthly'),
+    ...forEachLocale('/faq', 0.5, 'monthly'),
   ];
   
   // Product pages — both locales. Canonical id-based URLs; the slug segment is
@@ -110,6 +128,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const blogPages: MetadataRoute.Sitemap = (blogPosts as Array<{ slug: string; updatedAt?: string }>).flatMap((post) =>
     forEachLocale(`/blog/${post.slug}`, 0.6, 'weekly', new Date(post.updatedAt || Date.now()))
   );
-  
-  return [...staticPages, ...productPages, ...blogPages];
+
+  // CMS [...slug] pages — both locales
+  const cmsPagesEntries: MetadataRoute.Sitemap = (cmsPages as Array<{ slug: string; updatedAt?: string | null }>)
+    .filter((p) => p.slug && !['home', 'homepage'].includes(p.slug))
+    .flatMap((page) =>
+      forEachLocale(`/${page.slug}`, 0.6, 'weekly', new Date(page.updatedAt || Date.now()))
+    );
+
+  return [...staticPages, ...productPages, ...blogPages, ...cmsPagesEntries];
 }

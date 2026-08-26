@@ -1,9 +1,15 @@
 import express from 'express';
-import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPageLayout, getDraftProductLayout, getPageMetadata } from './layout.controller.js';
+import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPageLayout, getDraftProductLayout, getPageMetadata, getPageSlugs } from './layout.controller.js';
 import { cacheMiddleware } from '../middleware/cache.middleware.js';
 import { previewAuthMiddleware } from '../middleware/preview-auth.middleware.js';
 
 const router = express.Router();
+
+// ── Sitemap helper: list all page slugs (MUST precede '/:slug')
+router.get('/',
+  cacheMiddleware({ ttl: 3600, keyPrefix: 'layout:page-slugs' }),
+  getPageSlugs
+);
 
 // ── Preview routes (NO cache, token-protected) — MUST be before cached routes
 router.get('/preview/page/:slug', previewAuthMiddleware, getDraftPageLayout);

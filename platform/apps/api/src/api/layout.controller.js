@@ -1,7 +1,7 @@
 // Controller for page layout endpoints
 
 // Note: Ensure `layout.service.js` is available and exported correctly
-import { fetchPageLayout, fetchProductLayout, fetchAnimatedBadge, fetchDraftPageLayout, fetchDraftProductLayout, fetchPageMeta } from '../services/layout.service.js';
+import { fetchPageLayout, fetchProductLayout, fetchAnimatedBadge, fetchDraftPageLayout, fetchDraftProductLayout, fetchPageMeta, listPageSlugs } from '../services/layout.service.js';
 import { logger } from '../utils/logger.js';
 
 export const getPageLayout = async (req, res, next) => {
@@ -82,6 +82,23 @@ export const getPageMetadata = async (req, res, next) => {
     res.status(200).json(meta);
   } catch (error) {
     logger.error(`Error in getPageMetadata for slug: ${req.params.slug}`, {
+      message: error.message,
+      stack: error.stack,
+    });
+    next(error);
+  }
+};
+
+/**
+ * GET /api/layout — list all published CMS page slugs (for sitemap).
+ * Lightweight: slug + updatedAt only, Strapi-cached for 1h.
+ */
+export const getPageSlugs = async (req, res, next) => {
+  try {
+    const pages = await listPageSlugs();
+    res.status(200).json({ success: true, data: pages });
+  } catch (error) {
+    logger.error('Error in getPageSlugs:', {
       message: error.message,
       stack: error.stack,
     });

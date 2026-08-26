@@ -23,6 +23,9 @@ export default function robots(): MetadataRoute.Robots {
           '/dashboard/',     // Block user dashboard
           '/checkout/',      // Block checkout pages (sensitive)
           '/cart/',          // Block cart pages
+          '/auth',           // Block login/register flows
+          '/order-success',  // Transactional page, no SEO value
+          '/invoice-preview',// Transactional page, no SEO value
           '/*?*sort=*',      // Block query parameter variations
           '/*?*page=*',      // Block pagination variations (use canonical instead)
         ],
@@ -30,7 +33,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: 'Googlebot',
         allow: '/',
-        disallow: ['/api/', '/admin/', '/dashboard/', '/checkout/'],
+        disallow: ['/api/', '/admin/', '/dashboard/', '/checkout/', '/auth', '/order-success', '/invoice-preview'],
       },
       {
         userAgent: 'Googlebot-Image',
