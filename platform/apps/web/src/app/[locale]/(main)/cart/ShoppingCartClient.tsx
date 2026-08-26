@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -16,6 +16,7 @@ import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
 import StickyCheckoutBar from './components/StickyCheckoutBar';
 import InvoiceModal from './components/InvoiceModal';
+import VoucherInput from './components/VoucherInput';
 import { CartLine } from '@/shared/types';
 
 export default function ShoppingCartClient() {
@@ -203,13 +204,15 @@ export default function ShoppingCartClient() {
                   {t('orderSummary')}
                 </h2>
 
-                <div className="space-y-4 mb-6">
+                {/* Line items breakdown */}
+                <div className="space-y-3 mb-5">
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-500 dark:text-[#9CA3AF]">{t('subtotalItems', { count: cart.lines.length })}</span>
                     <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                       {formatPrice(subtotalDisplay)}
                     </span>
                   </div>
+
                   {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && (
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500 dark:text-[#9CA3AF]">{t('shipping')}</span>
@@ -218,6 +221,7 @@ export default function ShoppingCartClient() {
                       </span>
                     </div>
                   )}
+
                   {showSeparateTax && (
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500 dark:text-[#9CA3AF]">{t('tax')}</span>
@@ -226,6 +230,29 @@ export default function ShoppingCartClient() {
                       </span>
                     </div>
                   )}
+
+                  {/* Discount row — only shown when a voucher is active */}
+                  {cart.discount && cart.discount.amount > 0 && (
+                    <div className="flex justify-between text-sm animate-fade-in-up">
+                      <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                        <Icon name="Tag" size={13} />
+                        {t('discount')}
+                        {cart.voucherCode && (
+                          <span className="font-mono text-xs bg-emerald-100 dark:bg-emerald-500/15 px-1.5 py-0.5 rounded-md tracking-wider">
+                            {cart.voucherCode}
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        -{formatPrice(cart.discount.amount)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Voucher input — sits between line items and total */}
+                <div className="mb-5">
+                  <VoucherInput currency={cart.currency} />
                 </div>
 
                 <div className="border-t border-gray-200 dark:border-white/10 pt-4 mb-6">
@@ -233,9 +260,16 @@ export default function ShoppingCartClient() {
                     <span className="text-base font-bold text-gray-900 dark:text-[#E6E6E6]">
                       {t('total')}
                     </span>
-                    <span className="text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
-                      {formatPrice(cart.totalPrice.gross.amount)}
-                    </span>
+                    <div className="text-right">
+                      <span className="text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
+                        {formatPrice(cart.totalPrice.gross.amount)}
+                      </span>
+                      {cart.discount && cart.discount.amount > 0 && (
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          {formatPrice(cart.discount.amount)} صرفه‌جویی کردید
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
 

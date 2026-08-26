@@ -338,6 +338,8 @@ export const orders = pgTable(
       precision: 15,
       scale: 2,
     }).default("0"),
+    // Saleor voucher/promo code that generated the discount (audit trail)
+    voucherCode: varchar("voucher_code", { length: 100 }),
     totalAmount: decimal("total_amount", { precision: 15, scale: 2 }).default(
       "0",
     ),
@@ -572,8 +574,12 @@ export const carts = pgTable(
       .unique()
       .references(() => users.id, { onDelete: "cascade" }),
     guestId: varchar("guest_id", { length: 36 }).unique(),
-    items: jsonb("items").default([]).notNull(), // [{ variantId, quantity, addedAt }]
-    metadata: jsonb("metadata").default({}), // { email, shippingAddress, deliveryMethod, ... }
+    items: jsonb("items").default([]).notNull(), // [{ variantId, quantity, addedAt, price?, originalPrice? }]
+    metadata: jsonb("metadata").default({}), // { email, shippingAddress, deliveryMethod, saleorCheckoutId, ... }
+    // Voucher/promo-code applied to this cart (synced from Saleor checkout)
+    voucherCode: varchar("voucher_code", { length: 100 }),
+    voucherDiscountAmount: decimal("voucher_discount_amount", { precision: 15, scale: 2 }).default("0"),
+    voucherDiscountType: varchar("voucher_discount_type", { length: 20 }),
     lastActivity: timestamp("last_activity").defaultNow(),
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),
@@ -582,6 +588,7 @@ export const carts = pgTable(
     userIdIdx: index("idx_carts_user_id").on(table.userId),
     guestIdIdx: index("idx_carts_guest_id").on(table.guestId),
     lastActivityIdx: index("idx_carts_last_activity").on(table.lastActivity),
+    voucherCodeIdx: index("idx_carts_voucher_code").on(table.voucherCode),
   }),
 );
 

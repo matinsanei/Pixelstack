@@ -1,7 +1,10 @@
 "use client";
 
+// ProductCard — generic card used outside the main product grid
+// (e.g. homepage CMS blocks, search results widgets).
+// Discount display mirrors ProductCardGrid: no extra server queries.
+
 import React, { useCallback, useMemo } from "react";
-import { logger } from "@/lib/logger";
 import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
@@ -9,9 +12,6 @@ import SmartImage from "@/shared/ui/SmartImage";
 import { productHref } from "@/shared/utils/product-url";
 import { useTranslations, useLocale } from "next-intl";
 
-/**
- * Product entity definition used by the ProductCard component.
- */
 interface Product {
   id: string;
   name: string;
@@ -31,20 +31,20 @@ interface Product {
   brand?: string;
 }
 
-/**
- * Props accepted by ProductCard.
- */
 interface ProductCardProps {
   product: Product;
   onToggleWishlist?: (id: string) => void;
   isInWishlist?: boolean;
 }
 
-
-/**
- * Fallback image used when no product image is available.
- */
 const DEFAULT_IMAGE = "/images/placeholder.png";
+
+function resolveImageUrl(image?: string): string {
+  if (!image || image.trim() === "") return DEFAULT_IMAGE;
+  if (image.startsWith("http")) return image;
+  if (!image.startsWith("/media")) return `/media/${image.replace(/^\/+/, "")}`;
+  return image;
+}
 
 const ProductCard: React.FC<ProductCardProps> = ({
   product,
@@ -55,168 +55,58 @@ const ProductCard: React.FC<ProductCardProps> = ({
   const t = useTranslations("product");
   const locale = useLocale();
 
-  /**
-   * Development diagnostic log.
-   * Provides visibility into rendered product payloads.
-   */
-  logger.log("[ProductCard] Rendered product:", product);
-
-  /**
-   * Determines whether the product should be considered out of stock.
-   */
   const outOfStock = useMemo(
     () => product.isAvailable === false || product.stock === 0,
-    [product.isAvailable, product.stock]
+    [product.isAvailable, product.stock],
   );
 
-  /**
-   * Cards always show the GROSS (tax-included / final) price — the VAT is
-   * baked in, consistent with the grid, list, product page and cart.
-   */
+  // GROSS price consistent with cart and product page
   const displayPrice = product.grossPrice ?? product.price ?? 0;
-  const originalPriceNet = product.originalPrice ?? 0;
-  const displayOriginalPrice = product.originalPriceGross ?? originalPriceNet;
+  const displayOriginalPrice = product.originalPriceGross ?? product.originalPrice ?? 0;
 
-  /**
-   * Calculates discount percentage when displayOriginalPrice > displayPrice.
-   */
   const discountPercentage = useMemo(() => {
-    if (
-      displayOriginalPrice > 0 &&
-      displayPrice > 0 &&
-      displayOriginalPrice > displayPrice
-    ) {
-      return Math.round(
-        ((displayOriginalPrice - displayPrice) / displayOriginalPrice) * 100
-      );
+    if (displayOriginalPrice > 0 && displayPrice > 0 && displayOriginalPrice > displayPrice) {
+      return Math.round(((displayOriginalPrice - displayPrice) / displayOriginalPrice) * 100);
     }
     return 0;
   }, [displayPrice, displayOriginalPrice]);
 
-  /**
-   * Validates whether the product has a usable numeric price.
-   */
-  const hasValidPrice = useMemo(
-    () =>
-      displayPrice !== null &&
-      typeof displayPrice !== "undefined" &&
-      displayPrice > 0,
-    [displayPrice]
-  );
+  const hasValidPrice = displayPrice > 0;
+  const imageUrl = useMemo(() => resolveImageUrl(product.image), [product.image]);
 
-  /**
-   * Resolves the product image URL.
-   *
-   * Handles three scenarios:
-   * 1. Missing image → fallback placeholder
-   * 2. Absolute URL → returned directly
-   * 3. Relative path → normalized and prefixed with the Saleor media host
-   */
-  const imageUrl = useMemo(() => {
-    if (
-      !product.image ||
-      typeof product.image !== "string" ||
-      product.image.trim() === ""
-    ) {
-      logger.log(
-        `[ProductCard] Missing image for product ${product.id}, using fallback`
-      );
-      return DEFAULT_IMAGE;
-    }
-
-    if (product.image.startsWith("http")) {
-      logger.log(
-        `[ProductCard] Using absolute image for product ${product.id}: ${product.image}`
-      );
-      return product.image;
-    }
-
-    let relative = product.image;
-
-    if (!relative.startsWith("/media")) {
-      relative = `/media/${relative.replace(/^\/+/, "")}`;
-    }
-
-    const fullUrl = relative;
-
-    logger.log(
-      `[ProductCard] Resolved relative image for product ${product.id}: ${fullUrl}`
-    );
-
-    return fullUrl;
-  }, [product.image, product.id]);
-
-  /**
-   * Diagnostic log prior to image rendering.
-   */
-  logger.log(
-    `[ProductCard] Rendering image for product ${product.id} with src: ${imageUrl}`
-  );
-
-  /**
-   * Handles wishlist toggle interaction.
-   * Stops event propagation to prevent card navigation.
-   */
   const handleWishlistToggle = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-
-      if (onToggleWishlist) {
-        onToggleWishlist(product.id);
-      }
+      onToggleWishlist?.(product.id);
     },
-    [onToggleWishlist, product.id]
+    [onToggleWishlist, product.id],
   );
 
-  /**
-   * Navigates to the product detail page (canonical id-based URL).
-   */
   const handleCardClick = useCallback(() => {
     const href = productHref(product, locale);
-    if (href) {
-      router.push(href);
-    } else if (product.slug) {
-      router.push(`/${locale}/product/${product.slug}`);
-    }
+    if (href) router.push(href);
+    else if (product.slug) router.push(`/${locale}/product/${product.slug}`);
   }, [router, product, locale]);
 
-  /**
-   * Formats price for the Persian locale.
-   */
-  const formatPrice = useCallback((price?: number) => {
-    if (typeof price !== "number") return "";
-    return formatMoney(price, product.currency, "fa-IR");
-  }, [product.currency]);
+  const formatPrice = useCallback(
+    (price?: number) => (typeof price === "number" ? formatMoney(price, product.currency, "fa-IR") : ""),
+    [product.currency],
+  );
 
   return (
     <div
       onClick={handleCardClick}
-      className="group flex flex-col h-full bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-primary-200 dark:hover:border-primary-500 overflow-visible cursor-pointer transition-all duration-300"
+      onKeyDown={(e: React.KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleCardClick(); }
+      }}
       role="button"
       tabIndex={0}
-      onKeyDown={(e: React.KeyboardEvent) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleCardClick();
-        }
-      }}
+      className="group flex flex-col h-full bg-white dark:bg-[#16161a] rounded-2xl border border-gray-100 dark:border-white/[0.04] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+      aria-label={`مشاهده ${product.name || "محصول"}`}
     >
-      <div
-        className="
-          relative
-          w-full
-          aspect-square
-          min-h-[180px]
-          max-h-[260px]
-          overflow-hidden
-          bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800
-          rounded-t-2xl
-          flex
-          items-center
-          justify-center
-        "
-      >
+      {/* Image */}
+      <div className="relative w-full aspect-[4/5] min-h-[180px] max-h-[260px] overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 rounded-t-2xl flex items-center justify-center">
         <SmartImage
           src={imageUrl}
           alt={product.name || "Product"}
@@ -227,34 +117,38 @@ const ProductCard: React.FC<ProductCardProps> = ({
           priority={false}
         />
 
+        {/* Discount badge */}
         {discountPercentage > 0 && (
-          <div className="absolute top-3 left-3 z-10 bg-gradient-to-r from-red-500 to-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg">
-            {discountPercentage}% OFF
+          <div
+            aria-label={`${discountPercentage}% تخفیف`}
+            className="absolute top-3 left-3 z-10 flex items-center gap-0.5 bg-red-500 text-white text-xs font-bold px-2.5 py-1 rounded-full shadow-[0_2px_8px_rgba(239,68,68,0.4)]"
+          >
+            <Icon name="Tag" size={11} className="opacity-90" />
+            -{discountPercentage}%
           </div>
         )}
 
+        {/* Wishlist */}
         {onToggleWishlist && (
           <button
             onClick={handleWishlistToggle}
-            className={`absolute top-3 right-3 z-10 p-2.5 rounded-full bg-white/95 dark:bg-gray-800/95 shadow-lg transition-all duration-300 hover:bg-white dark:hover:bg-gray-700 hover:scale-110 opacity-0 group-hover:opacity-100 ${
-              isInWishlist
-                ? "text-red-500 shadow-red-200 dark:shadow-red-900"
-                : "text-gray-500 dark:text-gray-300 hover:text-red-500"
-            }`}
-            aria-label={
-              isInWishlist
-                ? "Remove from wishlist"
-                : "Add to wishlist"
-            }
+            type="button"
+            aria-label={isInWishlist ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
+            aria-pressed={isInWishlist}
+            className={`
+              absolute top-3 right-3 z-10 p-2.5 rounded-full shadow-lg
+              bg-white/95 dark:bg-gray-800/95
+              transition-all duration-300 hover:scale-110
+              opacity-0 group-hover:opacity-100
+              focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400
+              ${isInWishlist ? "text-red-500 shadow-red-200 dark:shadow-red-900" : "text-gray-500 dark:text-gray-300 hover:text-red-500"}
+            `}
           >
-            <Icon
-              name="Heart"
-              size={18}
-              className={isInWishlist ? "fill-current" : ""}
-            />
+            <Icon name="Heart" size={18} className={isInWishlist ? "fill-current" : ""} />
           </button>
         )}
 
+        {/* Out of stock */}
         {outOfStock && (
           <div className="absolute inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center rounded-t-2xl">
             <div className="bg-white/95 dark:bg-gray-800/95 px-4 py-2 rounded-lg shadow-lg">
@@ -266,6 +160,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
         )}
       </div>
 
+      {/* Info */}
       <div className="flex flex-col flex-1 p-3">
         {product.brand && (
           <span className="text-xs font-medium text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 px-1.5 py-0.5 rounded-full self-start mb-2">
@@ -274,46 +169,51 @@ const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 line-clamp-2 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors flex-grow">
-          {product.name || "Unnamed Product"}
+          {product.name || "محصول"}
         </h3>
 
         <div className="mt-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex flex-col items-end">
+          <div className="flex items-end justify-between gap-2">
+            <div className="flex flex-col">
               {hasValidPrice ? (
-                <span className="text-base font-bold text-gray-800 dark:text-gray-50">
+                <span
+                  className={`text-base font-bold tabular-nums ${discountPercentage > 0 ? "text-red-600 dark:text-red-400" : "text-gray-800 dark:text-gray-50"}`}
+                >
                   {formatPrice(displayPrice)}
                 </span>
               ) : (
                 <span className="text-sm font-normal text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded-full">
-                  Contact for price
+                  تماس بگیرید
                 </span>
               )}
-
               {discountPercentage > 0 && (
-                <span className="text-xs font-normal text-gray-400 dark:text-gray-500 line-through">
+                <span className="text-xs font-normal text-gray-400 dark:text-gray-500 line-through tabular-nums mt-0.5">
                   {formatPrice(displayOriginalPrice)}
                 </span>
               )}
             </div>
 
             {product.rating != null && product.rating > 0 && (
-              <div className="flex items-center gap-0.5">
-                <span className="text-xs text-gray-700 dark:text-gray-200 font-medium">
+              <div className="flex items-center gap-0.5 mb-0.5">
+                <span className="text-xs text-gray-700 dark:text-gray-200 font-medium tabular-nums">
                   {product.rating.toFixed(1)}
                 </span>
-                <Icon
-                  name="Star"
-                  size={14}
-                  className="text-yellow-400 fill-current"
-                />
+                <Icon name="Star" size={14} className="text-yellow-400 fill-current" />
               </div>
             )}
           </div>
+
+          {/* Savings row */}
+          {discountPercentage > 0 && displayOriginalPrice > displayPrice && (
+            <div className="flex items-center gap-1 mt-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+              <Icon name="TrendingDown" size={10} />
+              <span>{formatPrice(displayOriginalPrice - displayPrice)} صرفه‌جویی</span>
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 };
 
-export default React.memo(ProductCard);
+export default ProductCard;

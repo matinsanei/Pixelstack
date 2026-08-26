@@ -41,9 +41,14 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     owner,
   )) as EnrichedCartItem[];
   const metaResult = await db.execute(sql`
-    SELECT metadata FROM carts WHERE ${sql.identifier(owner.type === "user" ? "user_id" : "guest_id")} = ${owner.id} LIMIT 1
+    SELECT id, metadata, voucher_code, voucher_discount_amount
+    FROM carts WHERE ${sql.identifier(owner.type === "user" ? "user_id" : "guest_id")} = ${owner.id} LIMIT 1
   `);
   const meta = (metaResult.rows[0] as any)?.metadata || {};
+  const voucherCode: string | null = (metaResult.rows[0] as any)?.voucher_code || null;
+  const voucherDiscountAmount: number = parseFloat(
+    String((metaResult.rows[0] as any)?.voucher_discount_amount || 0),
+  );
 
   // Net subtotal + tax, computed per line from each product's Saleor tax config
   // (never hardcoded). subtotal stays the net amount; total = net + tax + shipping.
@@ -91,8 +96,15 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   const isPostPaid = deliveryMethod?.isPostPaid ?? false;
   const shippingCost = deliveryMethod?.price?.amount || 0;
 
+  // Voucher discount is applied AFTER subtotal (Saleor's checkout handles the math).
+  // We mirror it locally so the cart summary shows the correct total without an
+  // extra Saleor roundtrip on every GET /cart.
+  const discountAmount = voucherDiscountAmount;
+
   // Exclude shipping cost from total if it's PostPaid
-  const total = isPostPaid ? subtotal + tax : subtotal + tax + shippingCost;
+  const total = isPostPaid
+    ? Math.max(0, subtotal + tax - discountAmount)
+    : Math.max(0, subtotal + tax + shippingCost - discountAmount);
   // Currency always comes from the Saleor channel (via the enriched items).
   const currency = enrichedItems[0]?.product?.currency ?? null;
   // Saleor "Show gross prices in storefront" toggle — the storefront decides
@@ -112,6 +124,8 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
       taxRate: appliedTaxRate || null,
       shippingCost,
       isPostPaid,
+      discountAmount,
+      voucherCode,
       total,
       currency,
       displayGrossPrices,
@@ -598,6 +612,191 @@ export async function clearCart(
     const owner = getOwner(req);
     await cartLocalService.clearCart(owner);
     res.json({ success: true, data: { items: [], message: "Cart cleared" } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// VOUCHER / PROMO-CODE (Saleor checkout-backed, zero extra DB load on list ops)
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * POST /api/cart/voucher
+ * Body: { promoCode: string }
+ *
+ * Flow:
+ *  1. Ensure a Saleor checkout is warm (create if missing — same as /warm-checkout)
+ *  2. Call checkoutAddPromoCode mutation
+ *  3. If Saleor accepts, persist code + discount to carts row (columns added in
+ *     migration 0014_voucher_discount).
+ *  4. Return updated cart response so the UI can re-render totals immediately.
+ *
+ * No new table is queried on the hot GET /cart path — discount is returned
+ * as part of buildCartResponse by reading the carts.voucher_* columns.
+ */
+export async function applyVoucher(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { promoCode } = req.body as { promoCode?: string };
+    if (!promoCode || typeof promoCode !== 'string' || promoCode.trim() === '') {
+      throw new ApiError(400, 'promoCode is required');
+    }
+    const code = promoCode.trim().toUpperCase();
+
+    const owner = getOwner(req);
+    const cartId = await getCartId(owner);
+    if (!cartId) throw new ApiError(400, 'No cart found');
+
+    // ── Warm checkout (idempotent) ──────────────────────────────────────────
+    // We need a Saleor checkoutId to call checkoutAddPromoCode.
+    const metaResult = await db.execute(sql`
+      SELECT metadata FROM carts WHERE id = ${cartId}::uuid LIMIT 1
+    `);
+    const meta = (metaResult.rows[0] as any)?.metadata || {};
+    let checkoutId: string = meta.saleorCheckoutId || '';
+
+    if (!checkoutId) {
+      const items = await cartLocalService.getCartItemsEnriched(owner) as EnrichedCartItem[];
+      if (items.length === 0) throw new ApiError(400, 'Cart is empty');
+
+      const lines = items.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
+      const channel = getDefaultChannel();
+      const cartSvc = await import('../services/cart.service.js');
+      const result = await cartSvc.createCheckoutWithLines(lines, channel, owner.type === 'user' ? owner.id : undefined);
+      checkoutId = result.checkoutId;
+
+      // Persist the newly created checkoutId
+      await db.execute(sql`
+        UPDATE carts
+        SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(checkoutId)}::jsonb),
+            updated_at = now()
+        WHERE id = ${cartId}::uuid
+      `);
+    }
+
+    // ── Call Saleor ─────────────────────────────────────────────────────────
+    const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
+    const { getSecret } = await import('../services/secret-store.service.js');
+    const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../services/cart-service/queries.js');
+
+    const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+    const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+    if (!token) throw new ApiError(503, 'Saleor is not configured');
+
+    const gqlRes = await saleorGraphQLWithRetry(
+      CHECKOUT_ADD_PROMO_CODE_MUTATION,
+      { checkoutId, promoCode: code },
+      SALEOR_API_URL,
+      token,
+    );
+
+    const errors = gqlRes?.data?.checkoutAddPromoCode?.errors;
+    if (errors && errors.length > 0) {
+      const firstCode = errors[0]?.code;
+      // Map Saleor error codes to user-friendly Persian messages
+      const MSG: Record<string, string> = {
+        INVALID: 'کد تخفیف وارد شده معتبر نیست.',
+        VOUCHER_NOT_APPLICABLE: 'این کد تخفیف برای سبد خرید شما قابل اعمال نیست.',
+        NOT_FOUND: 'کد تخفیف یافت نشد.',
+        UNIQUE: 'این کد تخفیف قبلاً اعمال شده است.',
+      };
+      const message = MSG[firstCode] || errors[0]?.message || 'کد تخفیف معتبر نیست.';
+      res.status(422).json({ success: false, error: message, saleorErrors: errors });
+      return;
+    }
+
+    const checkout = gqlRes?.data?.checkoutAddPromoCode?.checkout;
+    if (!checkout) throw new ApiError(500, 'Unexpected Saleor response');
+
+    const discountAmount = parseFloat(String(checkout.discount?.amount || 0));
+    const voucherCode = checkout.voucherCode || code;
+
+    // ── Persist to local cart row (columns from migration 0014) ─────────────
+    await db.execute(sql`
+      UPDATE carts
+      SET voucher_code = ${voucherCode},
+          voucher_discount_amount = ${discountAmount.toString()},
+          voucher_discount_type = 'VOUCHER',
+          updated_at = now()
+      WHERE id = ${cartId}::uuid
+    `);
+
+    const result = await buildCartResponse(owner);
+    res.json({
+      success: true,
+      data: {
+        ...result.data,
+        voucherCode,
+        discountAmount,
+        message: `کد تخفیف ${voucherCode} با موفقیت اعمال شد`,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * DELETE /api/cart/voucher
+ *
+ * Removes the active voucher from both Saleor checkout and the local cart row.
+ */
+export async function removeVoucher(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const owner = getOwner(req);
+    const cartId = await getCartId(owner);
+    if (!cartId) throw new ApiError(400, 'No cart found');
+
+    // Read current voucher + checkoutId
+    const cartRow = await db.execute(sql`
+      SELECT voucher_code, metadata FROM carts WHERE id = ${cartId}::uuid LIMIT 1
+    `);
+    const row = cartRow.rows[0] as any;
+    const voucherCode = row?.voucher_code;
+    const meta = row?.metadata || {};
+    const checkoutId: string = meta.saleorCheckoutId || '';
+
+    // Remove from Saleor checkout (best-effort — don't fail if checkout gone)
+    if (checkoutId && voucherCode) {
+      try {
+        const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
+        const { getSecret } = await import('../services/secret-store.service.js');
+        const { CHECKOUT_REMOVE_PROMO_CODE_MUTATION } = await import('../services/cart-service/queries.js');
+        const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+        const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+        if (token) {
+          await saleorGraphQLWithRetry(
+            CHECKOUT_REMOVE_PROMO_CODE_MUTATION,
+            { checkoutId, promoCode: voucherCode },
+            SALEOR_API_URL,
+            token,
+          ).catch((e: any) => logger.warn(`[CartVoucher] Saleor remove promo non-critical: ${e.message}`));
+        }
+      } catch (e: any) {
+        logger.warn(`[CartVoucher] Remove promo call failed (non-critical): ${e.message}`);
+      }
+    }
+
+    // Clear from local cart row
+    await db.execute(sql`
+      UPDATE carts
+      SET voucher_code = NULL,
+          voucher_discount_amount = '0',
+          voucher_discount_type = NULL,
+          updated_at = now()
+      WHERE id = ${cartId}::uuid
+    `);
+
+    const result = await buildCartResponse(owner);
+    res.json({ success: true, data: { ...result.data, message: 'کد تخفیف حذف شد' } });
   } catch (error) {
     next(error);
   }

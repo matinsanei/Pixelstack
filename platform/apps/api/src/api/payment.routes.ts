@@ -390,9 +390,28 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
       const actualShippingCost = realDeliveryMethod.price?.amount || 0;
 
+      // Voucher discount — read from the Saleor checkout response (already applied
+      // by checkoutAddPromoCode earlier). Also read back the voucher code for the
+      // order audit trail. Never trust the client to supply the discount amount.
+      const cartVoucherResult = await tx.execute(sql`
+        SELECT voucher_code, voucher_discount_amount
+        FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
+      `);
+      const cartVoucherRow = cartVoucherResult.rows[0] as any;
+      const appliedVoucherCode: string | null = cartVoucherRow?.voucher_code || checkout.voucherCode || null;
+      // Use Saleor's authoritative discount amount (from checkout response) — this
+      // covers promotions that were applied server-side by Saleor too (not only
+      // vouchers the user manually entered).
+      const saleorDiscountAmount = Number(checkout.discount?.amount || 0);
+      const discountAmount = saleorDiscountAmount > 0
+        ? saleorDiscountAmount
+        : parseFloat(String(cartVoucherRow?.voucher_discount_amount || 0));
+
+      const subtotalAfterDiscount = Math.max(0, saleorSubtotal - discountAmount);
+
       const realTotal = realDeliveryMethod.isPostPaid
-        ? saleorSubtotal
-        : saleorSubtotal + actualShippingCost;
+        ? subtotalAfterDiscount
+        : subtotalAfterDiscount + actualShippingCost;
 
       // Restrict currency from client (Security Point 5)
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
@@ -426,11 +445,13 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         deliveryMethodName: realDeliveryMethod.name,
         isPostPaid: realDeliveryMethod.isPostPaid,
         baseShippingCost: actualShippingCost,
+        voucherCode: appliedVoucherCode,
+        discountAmount,
         customMetadata: req.body.customMetadata || {}
       };
 
       const orderResult = await tx.execute(sql`
-        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, total_amount, saleor_checkout_id, notes, shipping_address_id, metadata)
+        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, discount_amount, voucher_code, total_amount, saleor_checkout_id, notes, shipping_address_id, metadata)
         VALUES (
           ${userId || null}::uuid,
           ${orderNumber},
@@ -439,6 +460,8 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           ${saleorSubtotal.toString()},
           '0',
           ${actualShippingCost.toString()},
+          ${discountAmount.toString()},
+          ${appliedVoucherCode || null},
           ${realTotal.toString()},
           ${checkoutId},
           ${JSON.stringify(transparentMetadata)},
@@ -536,7 +559,10 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       await db.execute(sql`
          UPDATE carts 
          SET items = '[]'::jsonb,
-             metadata = COALESCE(metadata, '{}'::jsonb) - 'saleorCheckoutId' - 'deliveryMethod' - 'shippingAddress'
+             metadata = COALESCE(metadata, '{}'::jsonb) - 'saleorCheckoutId' - 'deliveryMethod' - 'shippingAddress',
+             voucher_code = NULL,
+             voucher_discount_amount = '0',
+             voucher_discount_type = NULL
          WHERE id = ${checkoutFlow.data!.cartId}::uuid
        `);
       delete checkoutFlow.data!.cartId;

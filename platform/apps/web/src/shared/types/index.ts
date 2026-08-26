@@ -172,6 +172,9 @@ export interface CartData {
     amount: number;
   };
 
+  /** Active Saleor voucher/promo code applied to this cart */
+  voucherCode?: string;
+
   /** Total tax amount (Saleor-config-driven, computed server-side) */
   tax?: number;
 

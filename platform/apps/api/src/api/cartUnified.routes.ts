@@ -15,6 +15,8 @@ import {
   setEmail,
   clearCart,
   warmCheckout,
+  applyVoucher,
+  removeVoucher,
 } from './cartUnified.controller.js';
 
 const router = express.Router();
@@ -35,5 +37,8 @@ router.post('/clear', clearCart);
 // Pre-warms a Saleor checkout in the background while the user fills in address/delivery.
 // Fire & forget from the frontend — saves ~600ms from the final payment click.
 router.post('/warm-checkout', authMiddleware, warmCheckout);
+// Saleor voucher / promo-code management
+router.post('/voucher', applyVoucher);
+router.delete('/voucher', removeVoucher);
 
 export default router;

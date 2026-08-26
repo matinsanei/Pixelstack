@@ -14,6 +14,8 @@ interface CartContextType {
   updateQuantity: (variantId: string, quantity: number) => Promise<void>;
   clearCart: () => Promise<void>;
   refreshCart: () => Promise<void>;
+  applyVoucher: (promoCode: string) => Promise<{ discountAmount: number; voucherCode: string }>;
+  removeVoucher: () => Promise<void>;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -23,7 +25,7 @@ interface CartProviderProps {
   initialCart?: CartData | null;
 }
 
-function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[] }): CartData {
+function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[]; discountAmount?: number; voucherCode?: string | null }): CartData {
   const lines = data.items || [];
 
   const subtotal = data.subtotal ?? lines.reduce((sum: number, item: any) => {
@@ -32,7 +34,8 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
 
   const tax = data.tax ?? 0;
   const shipping = data.shippingCost ?? data.deliveryMethod?.price?.amount ?? 0;
-  const total = data.total ?? (subtotal + tax + shipping);
+  const discountAmount = data.discountAmount ?? 0;
+  const total = data.total ?? Math.max(0, subtotal + tax + shipping - discountAmount);
   const displayGrossPrices = data.displayGrossPrices ?? true;
   const subtotalNet = subtotal;
   const grossSubtotal = subtotalNet + tax;
@@ -48,6 +51,8 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
     availableShippingMethods: data.availableShippingMethods || [],
     subtotalPrice: { gross: { amount: subtotal } },
     shippingPrice: { gross: { amount: shipping } },
+    discount: discountAmount > 0 ? { amount: discountAmount } : undefined,
+    voucherCode: data.voucherCode ?? undefined,
     tax,
     currency: data.currency ?? null,
     displayGrossPrices,
@@ -245,6 +250,66 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     }
   }, [authHeaders]);
 
+  const applyVoucher = useCallback(async (promoCode: string): Promise<{ discountAmount: number; voucherCode: string }> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/cart/voucher', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ promoCode }),
+        credentials: 'include',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || result.message || 'کد تخفیف معتبر نیست');
+      }
+
+      // Refresh full cart so totals update
+      const cartData = result.data ? transformCartResponse(result.data) : null;
+      if (cartData) setCart(cartData);
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cart-updated'));
+
+      return { discountAmount: result.data?.discountAmount ?? 0, voucherCode: result.data?.voucherCode ?? promoCode };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در اعمال کد تخفیف';
+      setError(message);
+      throw err;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authHeaders]);
+
+  const removeVoucher = useCallback(async (): Promise<void> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/cart/voucher', {
+        method: 'DELETE',
+        headers: authHeaders(),
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'خطا در حذف کد تخفیف');
+      }
+
+      const result = await response.json();
+      const cartData = result.data ? transformCartResponse(result.data) : null;
+      if (cartData) setCart(cartData);
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cart-updated'));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'خطا در حذف کد تخفیف';
+      setError(message);
+      throw err;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authHeaders]);
+
   // Initial cart load
   useEffect(() => {
     if (initialCart) {
@@ -305,6 +370,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     updateQuantity,
     clearCart,
     refreshCart,
+    applyVoucher,
+    removeVoucher,
   };
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

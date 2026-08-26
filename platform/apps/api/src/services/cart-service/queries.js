@@ -57,6 +57,11 @@ export const GET_CART_QUERY = `
       id
       token
       email
+      voucherCode
+      discount {
+        amount
+        currency
+      }
       billingAddress {
         id
         firstName
@@ -83,6 +88,11 @@ export const GET_CART_QUERY = `
         id
         quantity
         totalPrice {
+          gross {
+            amount
+          }
+        }
+        undiscountedTotalPrice {
           gross {
             amount
           }
@@ -351,6 +361,60 @@ export const CHECKOUT_COMPLETE_MUTATION = `
             amount
             currency
           }
+        }
+      }
+      errors {
+        field
+        message
+        code
+      }
+    }
+  }
+`;
+
+// ── Voucher / Promo-code mutations ────────────────────────────────────────────
+
+export const CHECKOUT_ADD_PROMO_CODE_MUTATION = `
+  mutation CheckoutAddPromoCode($checkoutId: ID!, $promoCode: String!) {
+    checkoutAddPromoCode(id: $checkoutId, promoCode: $promoCode) {
+      checkout {
+        id
+        voucherCode
+        discount {
+          amount
+          currency
+        }
+        subtotalPrice {
+          gross { amount }
+        }
+        totalPrice {
+          gross { amount currency }
+        }
+      }
+      errors {
+        field
+        message
+        code
+      }
+    }
+  }
+`;
+
+export const CHECKOUT_REMOVE_PROMO_CODE_MUTATION = `
+  mutation CheckoutRemovePromoCode($checkoutId: ID!, $promoCode: String!) {
+    checkoutRemovePromoCode(id: $checkoutId, promoCode: $promoCode) {
+      checkout {
+        id
+        voucherCode
+        discount {
+          amount
+          currency
+        }
+        subtotalPrice {
+          gross { amount }
+        }
+        totalPrice {
+          gross { amount currency }
         }
       }
       errors {

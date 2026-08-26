@@ -85,6 +85,7 @@ export async function addItem(
   // back to price_amount) and the variant's per-checkout quantity limit is
   // read so the cart cannot exceed it server-side.
   let price = 0;
+  let basePrice = 0; // undiscounted price for compare-at display
   let quantityLimit: number | null = null;
   try {
     const numId = Number(fromGlobalId(strVariantId) ?? strVariantId);
@@ -92,6 +93,7 @@ export async function addItem(
     const r = await saleorDb.execute(
       sql`
         SELECT COALESCE(pvc.discounted_price_amount, pvc.price_amount) AS min_price,
+               pvc.price_amount AS base_price,
                COALESCE(pv.quantity_limit_per_customer,
                         site.limit_quantity_per_checkout) AS quantity_limit_per_customer,
                pc.is_published,
@@ -110,6 +112,7 @@ export async function addItem(
     const row = r.rows[0] as
       | {
         min_price?: string | number;
+        base_price?: string | number;
         quantity_limit_per_customer?: string | number | null;
         is_published?: boolean;
         published_at?: Date | null;
@@ -132,6 +135,7 @@ export async function addItem(
       throw new ConflictError("Product is not available for purchase yet");
     }
     price = parseFloat(String(row.min_price)) || 0;
+    basePrice = parseFloat(String(row.base_price)) || 0;
     if (row.quantity_limit_per_customer != null) {
       const parsedLimit = parseInt(String(row.quantity_limit_per_customer), 10);
       quantityLimit = parsedLimit > 0 ? parsedLimit : null;
@@ -170,15 +174,20 @@ export async function addItem(
 
     // Use existing price if we couldn't fetch new one
     const finalPrice = price || items[idx]?.price || 0;
+    // Only store basePrice when it genuinely differs from the selling price
+    // (i.e. a Saleor sale/promotion is active). Zero means "no discount".
+    const finalBasePrice = (basePrice > finalPrice) ? basePrice : 0;
 
     if (idx >= 0) {
       items[idx]!.quantity += quantity;
       if (finalPrice) items[idx]!.price = finalPrice;
+      if (finalBasePrice) (items[idx] as any).originalPrice = finalBasePrice;
     } else {
       items.push({
         variantId: strVariantId,
         quantity,
         price: finalPrice,
+        ...(finalBasePrice ? { originalPrice: finalBasePrice } : {}),
         addedAt: new Date().toISOString(),
       });
     }
@@ -393,7 +402,9 @@ export async function enrichCartItems(
       product: product
         ? (() => {
           const netPrice = parseFloat((product as any).min_price) || 0;
-          const basePrice = parseFloat(String((product as any).price_amount)) || 0;
+          // price_amount is the undiscounted channel price; min_price is the
+          // discounted selling price. If they differ, a Saleor sale is active.
+          const basePrice = parseFloat(String((product as any).price_amount)) || netPrice;
           const tax = {
             rate:
               (product as any).tax_rate != null

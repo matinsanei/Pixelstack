@@ -70,21 +70,33 @@ export async function getEnrichedProducts(
               p.name AS product_name,
               p.slug AS product_slug,
               p.thumbnail_url,
+              -- discounted selling price (Saleor sales/promotions applied)
               variant_info.price AS min_price,
+              -- undiscounted base price for strikethrough display
+              variant_info.price_amount AS price_amount,
+              -- expose both so enrichCartItems can compute originalPrice correctly
+              variant_info.discounted_price AS discounted_price,
               p.currency,
               p.tax_rate,
               p.tax_class_name,
               p.charge_taxes,
               p.display_gross_prices,
-              p.prices_entered_with_tax
+              p.prices_entered_with_tax,
+              variant_info.quantity_limit_per_customer
             FROM product_productvariant pv
             JOIN product_details_view p
               ON pv.product_id = p.id AND p.channel_slug = ${channel}
             LEFT JOIN LATERAL (
-              SELECT (v->>'price')::numeric AS price,
-                     (v->>'price_amount')::numeric AS price_amount,
-                     NULLIF((v->>'quantity_limit_per_customer')::int, 0)
-                       AS quantity_limit_per_customer
+              SELECT
+                -- 'price' in variants_json is already COALESCE(discounted, base)
+                -- (set by the materialized view DDL). Use it directly.
+                (v->>'price')::numeric AS price,
+                (v->>'price_amount')::numeric AS price_amount,
+                -- discounted_price_amount is null when no promotion is active,
+                -- in which case price == price_amount (no strikethrough needed).
+                NULLIF((v->>'discounted_price_amount')::numeric, 0) AS discounted_price,
+                NULLIF((v->>'quantity_limit_per_customer')::int, 0)
+                  AS quantity_limit_per_customer
               FROM jsonb_array_elements(p.variants_json) v
               WHERE v->>'id' = pv.id::text
               LIMIT 1

@@ -32,13 +32,12 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   const { products, isLoading: loading } = useProductRecommendations('suggestions', productId);
 
   /**
-   * Development diagnostics
+   * Development diagnostics — stripped in production build.
    */
   React.useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
     if (products && products.length > 0) {
-      console.log('Recommendation results:', products);
-      console.log('First product payload:', products[0]);
-      console.log('Adapter output:', convertToProductCardProduct(products[0]));
+      console.log('[YouMayAlsoLike] Recommendation results:', products.length);
     }
   }, [products]);
 
