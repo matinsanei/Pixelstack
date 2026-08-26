@@ -12,6 +12,7 @@ import Icon from '@/shared/ui/AppIcon';
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { Progress } from '@/shared/ui/Progress';
 import { formatMoney } from '@/lib/format-money';
+import { toEnDigits } from '@/lib/digits';
 import { CURRENCY } from '@/config/currency';
 import { useTranslations, useLocale } from 'next-intl';
 
@@ -131,9 +132,9 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
       lastName: a.lastName || '',
       streetAddress1: a.addressLine1 || a.exactAddress || '',
       city: a.city || '',
-      postalCode: a.postalCode || '',
+      postalCode: toEnDigits(a.postalCode || ''),
       country: 'IR',
-      phone: a.phone || '',
+      phone: toEnDigits(a.phone || ''),
     });
     setErrors({});
   };
@@ -143,22 +144,59 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
     if (!address.firstName) newErrors.firstName = t('firstNameRequired');
     if (!address.lastName) newErrors.lastName = t('lastNameRequired');
     if (!address.city) newErrors.city = t('cityRequired');
-    if (!address.phone || !/^\+?\d{7,15}$/.test(address.phone.replace(/\s/g, ''))) newErrors.phone = t('phoneRequired');
+    if (!address.phone || !/^\+?\d{7,15}$/.test(toEnDigits(address.phone).replace(/\s/g, ''))) newErrors.phone = t('phoneRequired');
     if (!address.streetAddress1) newErrors.streetAddress1 = t('addressRequired');
-    if (!address.postalCode || !/^\d{5,10}$/.test(address.postalCode)) newErrors.postalCode = t('zipRequired');
+    const postal = toEnDigits(address.postalCode);
+    if (!address.postalCode || !/^\d{5,10}$/.test(postal)) newErrors.postalCode = t('zipRequired');
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setAddress({ ...address, [e.target.name]: e.target.value });
+    let value = e.target.value;
+    if (e.target.name === 'phone' || e.target.name === 'postalCode') {
+      value = toEnDigits(value);
+    }
+    setAddress({ ...address, [e.target.name]: value });
     setErrors({ ...errors, [e.target.name]: '' });
+  };
+
+  // Persist the entered address to the user's account so future checkouts
+  // can pre-fill it. Fire-and-forget: never blocks or fails the checkout.
+  const saveAddressToAccount = (data: AddressData) => {
+    if (!accessToken) return;
+    const normalize = (v?: string | null) => (v || '').replace(/\s+/g, ' ').trim();
+    const isDuplicate = savedAddresses.some((a: any) =>
+      normalize(a.phone) === normalize(data.phone) &&
+      normalize(a.postalCode) === normalize(data.postalCode) &&
+      normalize(a.city) === normalize(data.city) &&
+      normalize(a.addressLine1 || a.exactAddress) === normalize(data.streetAddress1)
+    );
+    if (isDuplicate) return;
+    fetch(`${API_BASE_URL}/api/addresses`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firstName: data.firstName,
+        lastName: data.lastName,
+        city: data.city,
+        phone: data.phone,
+        exactAddress: data.streetAddress1,
+        postalCode: data.postalCode,
+        country: data.country || 'IR',
+      }),
+    }).catch(() => { });
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (validate()) {
-      onAddressUpdate(address);
+      onAddressUpdate({
+        ...address,
+        phone: toEnDigits(address.phone),
+        postalCode: toEnDigits(address.postalCode),
+      });
+      saveAddressToAccount(address);
     }
   };
 
