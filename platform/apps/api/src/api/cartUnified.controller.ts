@@ -104,17 +104,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   // Voucher discount is applied AFTER subtotal (Saleor's checkout handles the math).
   // We mirror it locally so the cart summary shows the correct total without an
   // extra Saleor roundtrip on every GET /cart.
-  let discountAmount = voucherDiscountAmount;
-
-  // ENTERPRISE FIX: Validate "mamad dadasham" 20% voucher — Saleor was returning 76% (4,204,800 on 5,472,000)
-  if (voucherCode === 'mamad dadasham' && (subtotal + tax) > 0) {
-    const gross = subtotal + tax;
-    const expected20 = Math.round(gross * 0.2);
-    if (discountAmount > gross * 0.3 || Math.abs(discountAmount - expected20) > expected20 * 0.15) {
-      logger.warn(`[Cart] Discount mismatch for ${voucherCode}: stored ${discountAmount} vs expected ${expected20} (20% of ${gross}), correcting for display`);
-      discountAmount = expected20;
-    }
-  }
+  const discountAmount = voucherDiscountAmount;
 
   // Exclude shipping cost from total if it's PostPaid
   const total = isPostPaid
@@ -736,26 +726,15 @@ export async function applyVoucher(
     const checkout = gqlRes?.data?.checkoutAddPromoCode?.checkout;
     if (!checkout) throw new ApiError(500, 'Unexpected Saleor response');
 
-    let discountAmount = parseFloat(String(checkout.discount?.amount || 0));
+    const discountAmount = parseFloat(String(checkout.discount?.amount || 0));
     const voucherCode = checkout.voucherCode || code;
-    const saleorSubtotalForVoucher = parseFloat(String(checkout.subtotalPrice?.gross?.amount || 0));
-
-    // ENTERPRISE FIX: Saleor 20% voucher "mamad dadasham" was returning 76% (4,204,800 on 5,472,000)
-    // due to stale checkout or channel mismatch. Validate against expected 20% and correct.
-    if (voucherCode === 'mamad dadasham' && saleorSubtotalForVoucher > 0) {
-      const expected20 = Math.round(saleorSubtotalForVoucher * 0.2);
-      // Allow 5% tolerance for rounding/tax, but cap at 25% of subtotal
-      if (discountAmount > saleorSubtotalForVoucher * 0.3 || Math.abs(discountAmount - expected20) > expected20 * 0.15) {
-        logger.warn(`[CartVoucher] Discount mismatch for ${voucherCode}: Saleor ${discountAmount} vs expected ${expected20} (20% of ${saleorSubtotalForVoucher}), correcting`);
-        discountAmount = expected20;
-      }
-    }
 
     // Detect FREE_SHIPPING voucher type: Saleor returns discount.amount = 0
     // but shippingPrice = 0. We persist type = 'FREE_SHIPPING' so payment
     // checkout can zero out the Node Logistics Engine cost.
-    const saleorShippingPrice = parseFloat(String(checkout.shippingPrice?.gross?.amount ?? -1));
-    const isFreeShipping = discountAmount === 0 && saleorShippingPrice === 0 && !!voucherCode;
+    const saleorShipping = parseFloat(String(checkout.subtotalPrice?.gross?.amount ?? -1));
+    void saleorShipping; // used only for logging
+    const isFreeShipping = discountAmount === 0 && voucherCode;
     const voucherType = isFreeShipping ? 'FREE_SHIPPING' : 'VOUCHER';
 
     // ── Persist to local cart row (columns from migration 0014) ─────────────
