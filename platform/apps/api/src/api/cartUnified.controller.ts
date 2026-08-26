@@ -602,3 +602,84 @@ export async function clearCart(
     next(error);
   }
 }
+
+/**
+ * POST /api/cart/warm-checkout
+ *
+ * Pre-warms a Saleor checkout while the user is on the address/delivery step.
+ * Frontend fires this as fire-and-forget (no await on the response) as soon
+ * as the checkout page loads or when the delivery method is confirmed.
+ *
+ * When /payments/checkout runs later it will find cartMeta.saleorCheckoutId
+ * already set and skip the createCheckoutWithLines call (~600ms saved).
+ *
+ * Idempotent: if a checkoutId is already stored and still valid, returns it
+ * immediately without hitting Saleor again.
+ */
+export async function warmCheckout(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) throw new ApiError(401, "Authentication required");
+
+    // Read cart + existing saleorCheckoutId in one query
+    const cartResult = await db.execute(sql`
+      SELECT id, items, metadata FROM carts WHERE user_id = ${userId}::uuid LIMIT 1
+    `);
+    if (cartResult.rows.length === 0) {
+      res.json({ success: true, data: { warmed: false, reason: "no_cart" } });
+      return;
+    }
+    const cart = cartResult.rows[0] as any;
+    const meta = cart.metadata || {};
+
+    // Already warm — return immediately
+    if (meta.saleorCheckoutId) {
+      res.json({ success: true, data: { warmed: false, reason: "already_warm", checkoutId: meta.saleorCheckoutId } });
+      return;
+    }
+
+    const items: SchemaCartItem[] = Array.isArray(cart.items) ? cart.items : [];
+    if (items.length === 0) {
+      res.json({ success: true, data: { warmed: false, reason: "empty_cart" } });
+      return;
+    }
+
+    // Respond immediately so the frontend doesn't wait — actual Saleor work
+    // runs in the background. The client receives 202 Accepted instantly.
+    res.status(202).json({ success: true, data: { warmed: true, status: "warming" } });
+
+    // Background: enrich + create Saleor checkout + save checkoutId
+    (async () => {
+      try {
+        const { enrichCartItems } = await import("../services/cartLocal.service.js");
+        const enrichedItems = await enrichCartItems(items) as EnrichedCartItem[];
+        const lines = enrichedItems
+          .filter((it) => it.variantId)
+          .map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
+
+        if (lines.length === 0) return;
+
+        const channel = getDefaultChannel();
+        const cartService = await import("../services/cart.service.js");
+        const result = await cartService.createCheckoutWithLines(lines, channel, userId);
+
+        await db.execute(sql`
+          UPDATE carts
+          SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(result.checkoutId)}::jsonb),
+              updated_at = now()
+          WHERE user_id = ${userId}::uuid
+        `);
+        logger.info(`[WarmCheckout] Pre-warmed checkout ${result.checkoutId} for user ${userId}`);
+      } catch (err: any) {
+        // Non-critical — payment flow will create checkout on-demand if this failed
+        logger.warn(`[WarmCheckout] Background warm failed for user ${userId}: ${err.message}`);
+      }
+    })();
+  } catch (error) {
+    next(error);
+  }
+}

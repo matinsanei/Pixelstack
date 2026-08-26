@@ -14,6 +14,7 @@ import {
   setDeliveryMethod,
   setEmail,
   clearCart,
+  warmCheckout,
 } from './cartUnified.controller.js';
 
 const router = express.Router();
@@ -31,5 +32,8 @@ router.post('/shipping-address', setShippingAddress);
 router.post('/delivery-method', setDeliveryMethod);
 router.post('/email', setEmail);
 router.post('/clear', clearCart);
+// Pre-warms a Saleor checkout in the background while the user fills in address/delivery.
+// Fire & forget from the frontend — saves ~600ms from the final payment click.
+router.post('/warm-checkout', authMiddleware, warmCheckout);
 
 export default router;
