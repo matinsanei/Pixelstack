@@ -7,8 +7,8 @@ import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { adminAuthMiddleware } from "../middlewares/adminAuth.middleware.js";
 
 const router = express.Router();
-const limiter = rateLimit({ windowMs: 60_000, limit: 100 });
-const helpfulLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, message: 'Too many helpful votes. Try again later.' });
+const limiter = rateLimit({ windowMs: 60_000, limit: 100, validate: { trustProxy: false } });
+const helpfulLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, message: 'Too many helpful votes. Try again later.', validate: { trustProxy: false } });
 
 // Health check
 router.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));

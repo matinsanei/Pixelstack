@@ -6,9 +6,10 @@ import { authMiddleware } from '../middlewares/auth.middleware.js';
 const router = express.Router();
 
 const otpLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000, // 1 hour
-    max: 5, // Limit each IP to 5 OTP requests per `window` (here, per hour)
-    message: { success: false, message: 'Too many requests, please try again later.' }
+    windowMs: 60 * 60 * 1000,
+    max: 5,
+    message: { success: false, message: 'Too many requests, please try again later.' },
+    validate: { trustProxy: false },
 });
 
 // 1. Route to fetch the full user profile and settings
