@@ -274,7 +274,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
           'Authorization': `Bearer ${accessToken}`,
         },
         credentials: 'include',
-      }).finally(() => refreshCart());
+      })
+        .then((res) => {
+          if (!res.ok) console.warn(`[Cart] Guest cart migration failed with status ${res.status}`);
+        })
+        .catch(() => { })
+        .finally(() => refreshCart());
     } else if (!accessToken && prevToken) {
       // Just logged out — show fresh guest cart
       refreshCart();

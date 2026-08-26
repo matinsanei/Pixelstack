@@ -32,6 +32,14 @@ export const optionalAuthMiddleware = (
           );
           if (payload && payload.userId) {
             req.user = payload;
+            // Preserve the existing guest session id (if any) even for
+            // authenticated requests. Cart migration after login depends on
+            // this: the migrate call arrives with a Bearer token AND the
+            // guestSessionId cookie, and must still see req.guestId to find
+            // the guest cart. Do NOT mint a new guest id here.
+            if (req.cookies?.guestSessionId) {
+              req.guestId = req.cookies.guestSessionId as string;
+            }
             logger.debug(
               `[OptionalAuth] Authenticated user: ${payload.userId}`,
             );

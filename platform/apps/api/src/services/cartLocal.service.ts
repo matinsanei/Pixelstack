@@ -499,15 +499,23 @@ export async function mergeGuestCartToUser(
       }
     }
 
+    // Merge metadata: user metadata wins, guest fills the gaps (email,
+    // shippingAddress, deliveryMethod, saleorCheckoutId entered pre-login).
+    const mergedMetadata = {
+      ...((guestCart.metadata as Record<string, unknown>) || {}),
+      ...((userCart?.metadata as Record<string, unknown>) || {}),
+    };
+    const mergedMetaJson = JSON.stringify(mergedMetadata);
+
     if (userCart) {
       await tx.execute(sql`
-        UPDATE carts SET items = ${JSON.stringify(userItems)}, updated_at = NOW()
+        UPDATE carts SET items = ${JSON.stringify(userItems)}, metadata = ${mergedMetaJson}::jsonb, updated_at = NOW()
         WHERE user_id = ${userId}
       `);
     } else {
       await tx.execute(sql`
-        INSERT INTO carts (user_id, items, updated_at)
-        VALUES (${userId}::uuid, ${JSON.stringify(userItems)}, NOW())
+        INSERT INTO carts (user_id, items, metadata, updated_at)
+        VALUES (${userId}::uuid, ${JSON.stringify(userItems)}, ${mergedMetaJson}::jsonb, NOW())
       `);
     }
 
