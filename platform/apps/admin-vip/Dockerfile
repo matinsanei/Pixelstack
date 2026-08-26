@@ -1,5 +1,5 @@
 # ===================================================================
-# Dockerfile for React Admin Panel (apps/admin-vip) - نسخه نهایی و بهینه‌شده
+# Dockerfile for React Admin Panel (apps/admin-vip)
 # ===================================================================
 
 # ===== STAGE 1: Builder Stage =====
@@ -8,10 +8,16 @@ FROM node:20-alpine AS builder
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
+# Disable corepack strict mode so pnpm binary verification is skipped.
+# The packageManager field in package.json pins pnpm@10.x which triggers
+# ERR_PNPM_PNPM_ENGINE_IDENTITY_UNVERIFIABLE when installed via npm without
+# the matching sha512 hash in pnpm-lock.yaml.
+ENV COREPACK_ENABLE_STRICT=0
+
 WORKDIR /app
 
-# نصب pnpm
-RUN npm install -g pnpm
+# Install pnpm — pin to the exact major used in the workspace (10.x)
+RUN npm install -g pnpm@10 --registry=https://registry.npmjs.org/
 
 COPY package.json ./package.json
 COPY pnpm-lock.yaml ./pnpm-lock.yaml
