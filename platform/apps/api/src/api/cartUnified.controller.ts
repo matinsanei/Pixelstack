@@ -48,6 +48,10 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   const meta = (metaResult.rows[0] as any)?.metadata || {};
   const voucherCode: string | null = (metaResult.rows[0] as any)?.voucher_code || null;
   const voucherDiscountType: string | null = (metaResult.rows[0] as any)?.voucher_discount_type || null;
+  // Saleor-captured voucher amount (text column). Used only as a display fallback
+  // when the live checkout is temporarily unreachable — never exceeds the subtotal.
+  const storedVoucherDiscount =
+    Math.max(0, Number.parseFloat(String((metaResult.rows[0] as any)?.voucher_discount_amount || '0'))) || 0;
   const isFreeShippingVoucher = voucherDiscountType === 'FREE_SHIPPING';
 
   // ── Local fallback subtotal/tax (used when no Saleor checkout) ──────────────
@@ -181,10 +185,15 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
         if (tok) {
           const vRes: any = await saleorGraphQLWithRetry(CHECKOUT_ADD_PROMO_CODE_MUTATION, { checkoutId: newId, promoCode: voucherCode }, url, tok);
           const checkout = vRes?.data?.checkoutAddPromoCode?.checkout;
-          if (checkout) {
-            await db.execute(sql`UPDATE carts SET voucher_discount_amount = ${String(checkout.discount?.amount || 0)}, updated_at = now() WHERE id = ${cartRowId}::uuid`);
+          const vErrors = vRes?.data?.checkoutAddPromoCode?.errors;
+          if (!vErrors || vErrors.length === 0) {
+            // Persist the authoritative discount — 0 means the promo no longer
+            // applies after the cart change, so the stored amount must follow.
+            const newDiscount = Math.max(0, Number.parseFloat(String(checkout?.discount?.amount || '0')) || 0);
+            await db.execute(sql`UPDATE carts SET voucher_discount_amount = ${String(newDiscount)}, updated_at = now() WHERE id = ${cartRowId}::uuid`);
           } else {
-            logger.warn(`[Cart] Re-apply voucher after recreate failed: ${JSON.stringify(vRes?.data?.checkoutAddPromoCode?.errors)}`);
+            logger.warn(`[Cart] Re-apply voucher after recreate failed: ${JSON.stringify(vErrors)}`);
+            await db.execute(sql`UPDATE carts SET voucher_discount_amount = '0', updated_at = now() WHERE id = ${cartRowId}::uuid`);
           }
         }
         await db.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: newId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb, updated_at = now() WHERE id = ${cartRowId}::uuid`);
@@ -197,7 +206,12 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   }
 
   // ── Build response from SSOT ──────────────────────────────────────────────
-  // If Saleor checkout exists, use its pricing directly. Otherwise use local.
+  // If a Saleor checkout is reachable, its subtotal/discount are authoritative.
+  // Otherwise we fall back to the local subtotal and the stored voucher amount
+  // (Saleor-captured when the promo was applied/last re-applied), so the response
+  // is always internally consistent: total = subtotal - discount + shipping.
+  // This guarantees the 20% voucher stays visible (and reflected in the total)
+  // after a refresh or an item removal — never "applied but 0 discount".
   let subtotal: number;
   let tax: number;
   let discountAmount: number;
@@ -206,41 +220,32 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
 
   if (saleorCheckout) {
     // Saleor is authoritative — but only for discount/voucher, subtotal is gross.
-    // Fall back to local voucher amount if Saleor discount is 0 (e.g. voucher not applicable after cart change)
     const saleorSubtotal = parseFloat(String(saleorCheckout.subtotalPrice?.gross?.amount || 0));
     const saleorDiscountRaw = parseFloat(String(saleorCheckout.discount?.amount || 0));
-    // Fallback: if Saleor discount is 0 but we have a stored voucher discount, use stored (covers stale checkout edge)
-    const voucherDiscountFromRow = voucherDiscountAmount;
-    const saleorDiscount = saleorDiscountRaw > 0 ? saleorDiscountRaw : voucherDiscountFromRow;
-    const saleorShipping = parseFloat(String(saleorCheckout.shippingPrice?.gross?.amount || 0));
-    const saleorTotal = parseFloat(String(saleorCheckout.totalPrice?.gross?.amount || 0));
     subtotal = saleorSubtotal || localSubtotal + localTax; // fallback to local gross if Saleor missing
     if (subtotal === 0) subtotal = localSubtotal + localTax;
     tax = 0;
-    discountAmount = saleorDiscount;
+    // Use Saleor's discount when it reports one; otherwise fall back to the
+    // stored Saleor-captured amount (never exceeds the subtotal so totals stay coherent).
+    discountAmount = saleorDiscountRaw > 0
+      ? saleorDiscountRaw
+      : Math.min(storedVoucherDiscount, subtotal);
     retVoucherCode = saleorCheckout.voucherCode || voucherCode;
-    // Total: use Saleor subtotal - discount + Node shipping (Saleor total may already include discount, so recompute)
-    // This ensures cart total == ZarinPal amount (which will be total - shipping for Saleor verification)
+    // Total: Saleor subtotal - discount + Node shipping. Saleor's totalPrice may
+    // already include both, so recompute to match the ZarinPal verification amount.
     total = Math.max(0, subtotal - discountAmount + shippingCost);
-    // Fallback if Saleor total is 0 (should not happen)
-    if (saleorTotal === 0) total = Math.max(0, saleorSubtotal - saleorDiscount + nodeShippingForCalc);
-
-    // Keep appliedTaxRate from local for display toggle, but subtotal is gross
-    // Re-derive tax from local for VAT row if needed (still 0 when displayGross)
-    // We keep localTax for reference but return tax=0 to avoid double counting
-    // The frontend's grossSubtotal fallback will use subtotal+tax, so we set tax=0 and subtotal=gross
-    // To preserve VAT display when toggle is OFF, we could return localTax, but Saleor's
-    // subtotal is gross, so we would double count. Instead we return 0 and let
-    // frontend show gross only. If needed, we can expose Saleor's tax via checkout.
   } else {
-    // No Saleor checkout (no voucher) — use local calculation, no Saleor roundtrip
+    // No usable Saleor checkout — local calculation. Item prices are
+    // authoritative for the subtotal; the voucher discount comes from the stored
+    // Saleor-captured amount so a refresh (or in-progress item change) never
+    // drops the discount to zero silently.
     subtotal = localSubtotal; // net
     tax = localTax;
-    discountAmount = 0;
+    discountAmount = Math.min(storedVoucherDiscount, subtotal + localTax);
     retVoucherCode = voucherCode;
     total = isPostPaid
-      ? Math.max(0, localSubtotal + localTax - discountAmount)
-      : Math.max(0, localSubtotal + localTax + shippingCost - discountAmount);
+      ? Math.max(0, subtotal + tax - discountAmount)
+      : Math.max(0, subtotal + tax + shippingCost - discountAmount);
   }
 
   return {
@@ -279,6 +284,19 @@ async function updateCartMetadata(
   return buildCartResponse(owner);
 }
 
+// Full cart payload (totals + discount + owner flags) shared by GET and every
+// mutation endpoint so the frontend always receives an internally-consistent
+// snapshot (total = subtotal - discount + shipping) after any cart change.
+async function cartPayload(owner: CartOwner, message?: string): Promise<any> {
+  const result = await buildCartResponse(owner);
+  return {
+    ...result.data,
+    isGuest: owner.type === "guest",
+    userId: owner.type === "user" ? owner.id : undefined,
+    ...(message ? { message } : {}),
+  };
+}
+
 /**
  * GET /api/cart
  */
@@ -289,15 +307,7 @@ export async function getCart(
 ): Promise<void> {
   try {
     const owner = getOwner(req);
-    const result = await buildCartResponse(owner);
-    res.json({
-      success: true,
-      data: {
-        ...result.data,
-        isGuest: owner.type === "guest",
-        userId: owner.type === "user" ? owner.id : undefined,
-      },
-    });
+    res.json({ success: true, data: await cartPayload(owner) });
   } catch (error) {
     next(error);
   }
@@ -320,11 +330,10 @@ export async function addItem(
 
     const owner = getOwner(req);
     await cartLocalService.addItem(owner, variantId, quantity);
-    const items = await cartLocalService.getCartItemsEnriched(owner);
 
     res.json({
       success: true,
-      data: { items, message: "Item added to cart successfully" },
+      data: await cartPayload(owner, "Item added to cart successfully"),
     });
   } catch (error) {
     next(error);
@@ -349,11 +358,10 @@ export async function updateItem(
 
     const owner = getOwner(req);
     await cartLocalService.updateItemQuantity(owner, variantId, quantity);
-    const items = await cartLocalService.getCartItemsEnriched(owner);
 
     res.json({
       success: true,
-      data: { items, message: "Item quantity updated successfully" },
+      data: await cartPayload(owner, "Item quantity updated successfully"),
     });
   } catch (error) {
     next(error);
@@ -376,11 +384,10 @@ export async function removeItem(
 
     const owner = getOwner(req);
     await cartLocalService.removeItem(owner, variantId);
-    const items = await cartLocalService.getCartItemsEnriched(owner);
 
     res.json({
       success: true,
-      data: { items, message: "Item removed from cart successfully" },
+      data: await cartPayload(owner, "Item removed from cart successfully"),
     });
   } catch (error) {
     next(error);

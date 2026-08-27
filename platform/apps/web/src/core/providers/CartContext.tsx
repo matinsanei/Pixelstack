@@ -73,6 +73,28 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const [isCartLoaded, setIsCartLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Item mutations now return the full cart snapshot (totals + discount). Use it
+  // when available so the voucher discount and total update immediately on
+  // add/remove/quantity-change; otherwise fall back to just refreshing the lines.
+  const applyCartMutationPayload = useCallback(
+    (result: any) => {
+      const d = result?.data;
+      if (d && Array.isArray(d.items) && typeof d.total === 'number') {
+        setCart(transformCartResponse(d));
+      } else if (d && Array.isArray(d.items)) {
+        setCart((prev) =>
+          prev
+            ? { ...prev, lines: d.items as any[] }
+            : transformCartResponse({ items: d.items, isGuest: false }),
+        );
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('cart-updated'));
+      }
+    },
+    [],
+  );
+
   // Always-current ref so callbacks don't need accessToken in their dep array
   const tokenRef = useRef<string | null>(accessToken);
   tokenRef.current = accessToken;
@@ -130,17 +152,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      const items = result.data?.items || result.items || result;
-      if (Array.isArray(items)) {
-        setCart(prev => prev
-          ? { ...prev, lines: items }
-          : transformCartResponse({ items, isGuest: !tokenRef.current })
-        );
-      }
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('cart-updated'));
-      }
+      applyCartMutationPayload(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to add item to cart';
       setError(message);
@@ -148,7 +160,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, [authHeaders]);
+  }, [authHeaders, applyCartMutationPayload]);
 
   const removeFromCart = useCallback(async (variantId: string) => {
     setIsLoading(true);
@@ -166,14 +178,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      const items = result.data?.items || result.items || result;
-      if (Array.isArray(items)) {
-        setCart(prev => prev ? { ...prev, lines: items } : null);
-      }
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('cart-updated'));
-      }
+      applyCartMutationPayload(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to remove item from cart';
       setError(message);
@@ -181,7 +186,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, [authHeaders]);
+  }, [authHeaders, applyCartMutationPayload]);
 
   const updateQuantity = useCallback(async (variantId: string, quantity: number) => {
     setIsLoading(true);
@@ -204,14 +209,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      const items = result.data?.items || result.items || result;
-      if (Array.isArray(items)) {
-        setCart(prev => prev ? { ...prev, lines: items } : null);
-      }
-
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('cart-updated'));
-      }
+      applyCartMutationPayload(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update quantity';
       setError(message);
@@ -219,7 +217,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     } finally {
       setIsLoading(false);
     }
-  }, [authHeaders]);
+  }, [authHeaders, applyCartMutationPayload]);
 
   const clearCart = useCallback(async () => {
     setIsLoading(true);
