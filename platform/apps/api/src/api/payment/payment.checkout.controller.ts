@@ -10,6 +10,40 @@ import type { CartOwner } from '../../types/cart.types.js';
 import { RequestContextStore } from '../../core/request-context.js';
 import { safeErrorMessage } from './payment.constants.js';
 
+// Result of the checkout transaction. `error`/`status` are set on failure;
+// `data` (order + totals) is set on success. Extended after `initiatePayment`
+// with the gateway `transactionId`, `redirectUrl` and `status`.
+interface CheckoutFlowData {
+  orderId: string;
+  orderNumber: string;
+  saleorTotal: number;
+  saleorCurrency: string;
+  checkoutId: string;
+  cartId?: string;
+  transactionId?: string;
+  redirectUrl?: string;
+  status?: string;
+}
+interface CheckoutFlowResult {
+  success?: boolean;
+  data?: CheckoutFlowData;
+  error?: string;
+  status?: number;
+}
+
+// SSOT payable total. Saleor's `totalPrice.gross.amount` already equals
+// (subtotal − voucher discount + saleorShipping). We replace Saleor's symbolic
+// shipping with Node's real shipping cost (zeroed for free/post-paid delivery),
+// guaranteeing the amount sent to the gateway always matches the displayed cart
+// total regardless of voucher late-application or shipping type.
+function computePayableTotal(
+  saleorTotalPrice: number,
+  saleorShippingPrice: number,
+  actualShippingCost: number,
+): number {
+  return Math.max(0, saleorTotalPrice - saleorShippingPrice + actualShippingCost);
+}
+
 export async function handleCheckout(req: Request, res: Response): Promise<void> {
   try {
     const { gatewaySlug, shippingAddress, clientReferenceId } = req.body as {
@@ -63,7 +97,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       }
     }
 
-    const checkoutFlow = await db.transaction(async (tx) => {
+    const checkoutFlow: CheckoutFlowResult = await db.transaction(async (tx) => {
       const lockResult = await tx.execute(sql`
         SELECT id FROM carts
         WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}
@@ -95,6 +129,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         SELECT id, order_number, client_reference_id, total_amount, currency
         FROM orders
         WHERE payment_status = 'unpaid'
+          AND NOT COALESCE((metadata->>'abandoned')::bool, false)
           AND metadata->>'cart_fingerprint' = ${fingerprint}
           AND created_at > now() - interval '30 minutes'
           ${ownerScope}
@@ -105,28 +140,18 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       if (dupOrderResult.rows.length > 0) {
         const existingOrder = dupOrderResult.rows[0]!;
         logger.warn(
-          `[PaymentCheckout] DUPLICATE CHECKOUT: reusing order ${existingOrder.id} (fingerprint ${fingerprint})`
+          `[PaymentCheckout] DUPLICATE CHECKOUT (fingerprint ${fingerprint}) — abandoning stale order ${existingOrder.id} and creating a fresh one`
         );
-        const existingId = String(existingOrder.id);
-        const existingResult = await paymentService.initiatePayment(
-          existingId,
-          gatewaySlug,
-          String(existingOrder.currency || ''),
-          locale
-        );
-        return {
-          success: true,
-          data: {
-            orderId: existingId,
-            orderNumber: String(existingOrder.order_number),
-            transactionId: existingResult.transactionId,
-            redirectUrl: existingResult.redirectUrl,
-            status: existingResult.status,
-            saleorTotal: Number(existingOrder.total_amount),
-            saleorCurrency: String(existingOrder.currency),
-            cartId: lockResult.rows[0]!.id
-          }
-        };
+        // A previously-built order may carry an amount that no longer reflects the
+        // current voucher/shipping state (e.g. it was created before a voucher was
+        // late-applied, or before a pricing fix). Rather than reuse a stale
+        // total_amount on the gateway, mark it abandoned (so it leaves the
+        // duplicate-reuse query) and fall through to the fresh checkout path,
+        // which recomputes the total from the live Saleor checkout.
+        await tx.execute(sql`
+          UPDATE orders SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"abandoned": true}'::jsonb
+          WHERE id = ${String(existingOrder.id)}::uuid AND payment_status = 'unpaid'
+        `);
       }
 
       if (clientReferenceId) {
@@ -134,26 +159,18 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           SELECT id, order_number, currency FROM orders
           WHERE client_reference_id = ${clientReferenceId}
             AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
+            AND NOT COALESCE((metadata->>'abandoned')::bool, false)
             AND created_at > now() - interval '30 minutes'
           LIMIT 1
         `);
         if (existingOrder.rows.length > 0) {
-          logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists`);
-          const existingId = String(existingOrder.rows[0]!.id);
-          const existingCurrency = String(existingOrder.rows[0]!.currency);
-          const existingResult = await paymentService.initiatePayment(existingId, gatewaySlug, existingCurrency, locale);
-          return {
-            success: true,
-            data: {
-              orderId: existingId,
-              orderNumber: String(existingOrder.rows[0]!.order_number),
-              transactionId: existingResult.transactionId,
-              redirectUrl: existingResult.redirectUrl,
-              status: existingResult.status,
-              saleorTotal: 0, saleorCurrency: existingCurrency,
-              cartId: lockResult.rows[0]!.id
-            }
-          };
+          logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists — abandoning stale order and creating a fresh one`);
+          // Same rationale as the fingerprint duplicate path: never reuse an order
+          // whose stored total may be stale vs the current voucher/shipping state.
+          await tx.execute(sql`
+            UPDATE orders SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"abandoned": true}'::jsonb
+            WHERE id = ${String(existingOrder.rows[0]!.id)}::uuid AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
+          `);
         }
       }
 
@@ -437,7 +454,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       // We replace Saleor's symbolic shipping with Node's real shipping (except free/postpaid).
       // This guarantees ZarinPal amount == cart total displayed (both from Saleor SSOT).
       const saleorShippingPriceForTotal = Number(checkout.shippingPrice?.gross?.amount ?? 0);
-      const finalRealTotal = Math.max(0, saleorTotalPrice - saleorShippingPriceForTotal + actualShippingCost);
+      const finalRealTotal = computePayableTotal(saleorTotalPrice, saleorShippingPriceForTotal, actualShippingCost);
 
       if (finalRealTotal <= 0) {
         return { error: 'Cart total must be greater than zero', status: 400 };
@@ -531,20 +548,21 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           saleorTotal: finalRealTotal,
           saleorCurrency,
           checkoutId,
-          cartId: lockResult.rows[0]!.id
+          cartId: String(lockResult.rows[0]!.id)
         }
       };
     });
 
-    if (checkoutFlow.error) {
-      res.status(checkoutFlow.status || 400).json({ error: checkoutFlow.error });
+    if (checkoutFlow.error || !checkoutFlow.data) {
+      res.status(checkoutFlow.status || 400).json({ error: checkoutFlow.error || 'Checkout failed' });
       return;
     }
 
-    const { orderId, saleorCurrency, checkoutId, transactionId } = checkoutFlow.data as any;
+    const flowData = checkoutFlow.data;
+    const { orderId, saleorCurrency, checkoutId, transactionId } = flowData;
 
     if (transactionId) {
-      res.json({ success: true, data: checkoutFlow.data });
+      res.json({ success: true, data: flowData });
       return;
     }
 
@@ -562,11 +580,11 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       throw payErr;
     }
 
-    checkoutFlow.data!.transactionId = result.transactionId;
-    checkoutFlow.data!.redirectUrl = result.redirectUrl;
-    checkoutFlow.data!.status = result.status;
+    flowData.transactionId = result.transactionId;
+    flowData.redirectUrl = result.redirectUrl;
+    flowData.status = result.status;
 
-    if (checkoutFlow.data!.cartId) {
+    if (flowData.cartId) {
       const { db: db2 } = await import('../../config/drizzle.js');
       const { sql: sql2 } = await import('drizzle-orm');
       await db2.execute(sql2`
@@ -576,14 +594,14 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
              voucher_code = NULL,
              voucher_discount_amount = '0',
              voucher_discount_type = NULL
-         WHERE id = ${checkoutFlow.data!.cartId}::uuid
+         WHERE id = ${flowData.cartId}::uuid
        `);
-      delete checkoutFlow.data!.cartId;
+      delete flowData.cartId;
     }
 
     res.json({
       success: true,
-      data: checkoutFlow.data
+      data: flowData
     });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in checkout+pay:', error);
