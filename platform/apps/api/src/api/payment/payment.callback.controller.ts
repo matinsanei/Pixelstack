@@ -185,11 +185,14 @@ export async function handlePaymentCallback(req: Request, res: Response): Promis
                   }
                 `, { id: saleorResult.checkoutId });
 
+                  // Saleor transaction should be without Node shipping (user request: "قیمتی که واسه تایید تراکتش به saleor اعمال میکنی رو از قیمت شیپینگ کم بکنی")
+                  // order.total_amount includes Node shipping (except free/postpaid where shipping=0), so subtract it for Saleor verification.
                   const rawTotal = Number(order.total_amount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
-                  const saleorTotal = Math.round(rawTotal);
+                  const shippingForSaleor = Number(order.shipping_cost || 0);
+                  const saleorTotal = Math.round(rawTotal - shippingForSaleor);
                   const saleorCurrency =
                     checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
-                  logger.info(`[PaymentCallback] Saleor checkout total: ${saleorTotal} ${saleorCurrency}`);
+                  logger.info(`[PaymentCallback] Saleor checkout total (without shipping ${shippingForSaleor}): ${saleorTotal} ${saleorCurrency} (order total ${rawTotal})`);
 
                   const availableShippingMethods: Array<{ id: string; name: string }> =
                     checkoutQuery.data?.checkout?.availableShippingMethods || [];

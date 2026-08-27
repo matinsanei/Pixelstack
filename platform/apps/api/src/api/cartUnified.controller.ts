@@ -205,23 +205,23 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   let total: number;
 
   if (saleorCheckout) {
-    // Saleor is authoritative (user applied voucher → checkout exists)
+    // Saleor is authoritative — but only for discount/voucher, subtotal is gross.
+    // Fall back to local voucher amount if Saleor discount is 0 (e.g. voucher not applicable after cart change)
     const saleorSubtotal = parseFloat(String(saleorCheckout.subtotalPrice?.gross?.amount || 0));
-    const saleorDiscount = parseFloat(String(saleorCheckout.discount?.amount || 0));
+    const saleorDiscountRaw = parseFloat(String(saleorCheckout.discount?.amount || 0));
+    // Fallback: if Saleor discount is 0 but we have a stored voucher discount, use stored (covers stale checkout edge)
+    const voucherDiscountFromRow = voucherDiscountAmount;
+    const saleorDiscount = saleorDiscountRaw > 0 ? saleorDiscountRaw : voucherDiscountFromRow;
     const saleorShipping = parseFloat(String(saleorCheckout.shippingPrice?.gross?.amount || 0));
     const saleorTotal = parseFloat(String(saleorCheckout.totalPrice?.gross?.amount || 0));
-    // Use Saleor's subtotal/tax split: subtotal is gross in Saleor, we keep tax 0 and subtotal = gross for display
-    // (frontend shows gross via grossSubtotal). Keep local tax rate for VAT toggle.
-    subtotal = saleorSubtotal; // gross
-    tax = 0; // Saleor subtotal is already gross; frontend will show gross via subtotal+tax
+    subtotal = saleorSubtotal || localSubtotal + localTax; // fallback to local gross if Saleor missing
+    if (subtotal === 0) subtotal = localSubtotal + localTax;
+    tax = 0;
     discountAmount = saleorDiscount;
     retVoucherCode = saleorCheckout.voucherCode || voucherCode;
-    // Total: Saleor total minus Saleor shipping plus Node shipping (free/postpaid handled)
-    const saleorShippingForCalc = saleorShipping; // 0 when free shipping
-    const nodeShippingForCalc = shippingCost; // already 0 if free/postpaid
-    // Saleor total = subtotal - discount + saleorShipping
-    // We want: subtotal - discount + nodeShipping
-    total = Math.max(0, saleorTotal - saleorShippingForCalc + nodeShippingForCalc);
+    // Total: use Saleor subtotal - discount + Node shipping (Saleor total may already include discount, so recompute)
+    // This ensures cart total == ZarinPal amount (which will be total - shipping for Saleor verification)
+    total = Math.max(0, subtotal - discountAmount + shippingCost);
     // Fallback if Saleor total is 0 (should not happen)
     if (saleorTotal === 0) total = Math.max(0, saleorSubtotal - saleorDiscount + nodeShippingForCalc);
 
