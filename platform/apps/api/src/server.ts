@@ -11,6 +11,10 @@ import {
   stopReconciliationCron,
 } from "./services/payment/reconciliation.service.js";
 import {
+  startOrderFinalizer,
+  stopOrderFinalizer,
+} from "./services/payment/order-finalizer.service.js";
+import {
   startViewsRefreshCron,
   stopViewsRefreshCron,
 } from "./services/saleor-views-refresh.service.js";
@@ -170,10 +174,12 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
           if (cluster.worker?.id === 1) {
             startReconciliationCron();
             startViewsRefreshCron();
+            startOrderFinalizer();
           }
         } else {
           startReconciliationCron();
           startViewsRefreshCron();
+          startOrderFinalizer();
         }
 
         const shouldRunStartupTasks =
@@ -247,6 +253,7 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
         logger.info(`${signal} received. Draining connections...`);
         stopReconciliationCron();
         stopViewsRefreshCron();
+        stopOrderFinalizer();
 
         // Stop accepting new connections
         server.close(() => {

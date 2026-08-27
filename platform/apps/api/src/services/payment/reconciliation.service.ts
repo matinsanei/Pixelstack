@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger.js';
 import { redisClient } from '../cache.service.js';
 import { RequestContextStore } from '../../core/request-context.js';
 import { saleorGraphqlBreaker } from '../circuit-breaker.service.js';
+import { DOMAIN } from '../../api/payment/payment.constants.js';
 
 const MAX_RETRY_ATTEMPTS = 5;
 const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -33,7 +34,7 @@ interface StuckOrder {
 
 // An order is only eligible for another attempt once its backoff window has
 // elapsed: base * 2^retryCount, capped at RETRY_BACKOFF_MAX_MS.
-function isDueForRetry(order: StuckOrder): boolean {
+export function isDueForRetry(order: StuckOrder): boolean {
   if (order.retryCount <= 0 || !order.lastRetryAt) return true;
   const backoffMs = Math.min(RETRY_BACKOFF_BASE_MS * Math.pow(2, order.retryCount), RETRY_BACKOFF_MAX_MS);
   return Date.now() - new Date(order.lastRetryAt).getTime() >= backoffMs;
@@ -94,7 +95,7 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       const claimResult = await tx.execute(sql`
         UPDATE orders SET saleor_order_id = 'reconciling'
         WHERE id = ${order.orderId}::uuid AND (saleor_order_id IS NULL OR saleor_order_id = '' OR saleor_order_id = 'pending')
-        RETURNING id, user_id, total_amount, notes
+        RETURNING id, user_id, total_amount, notes, shipping_cost
       `);
       if (claimResult.rows.length === 0) {
         const checkResult = await tx.execute(sql`SELECT saleor_order_id FROM orders WHERE id = ${order.orderId}::uuid`);
@@ -116,7 +117,11 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     if (lines.length === 0) {
       logger.error(`[Reconciliation] Order ${order.orderNumber} has no items — moving to dead letter`);
       await moveToDeadLetter(order, 'No order items found');
-      await db.execute(sql`UPDATE orders SET saleor_order_id = NULL WHERE id = ${order.orderId}::uuid AND saleor_order_id = 'reconciling'`);
+      // Release back to 'pending' so the retry/backoff + auto-refund path
+      // (incrementRetryCount) can decide the final disposition instead of
+      // stranding the order or looping silently.
+      await db.execute(sql`UPDATE orders SET saleor_order_id = 'pending' WHERE id = ${order.orderId}::uuid AND saleor_order_id = 'reconciling'`);
+      await incrementRetryCount(order);
       return false;
     }
 
@@ -127,47 +132,6 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     // for background reconciliation runs where no HTTP context exists.
     const { channelSlug: reconcileChannel } = RequestContextStore.get();
     const saleorResult = await cartService.createCheckoutWithLines(lines, reconcileChannel, userId);
-
-    if (orderData.notes) {
-      const orderDataParsed = (() => {
-        try { return JSON.parse(orderData.notes); } catch { return {}; }
-      })();
-      const shippingAddress = {
-        firstName: orderDataParsed.firstName || 'Customer',
-        lastName: orderDataParsed.lastName || '',
-        streetAddress1: orderDataParsed.streetAddress1 || '',
-        city: orderDataParsed.city || '',
-        postalCode: orderDataParsed.postalCode || '',
-        phone: orderDataParsed.phone || '',
-      };
-
-      if (userId) {
-        const saleorUser = await ensureSaleorCustomer(userId);
-        if (saleorUser) {
-          await attachCustomerToCheckout(saleorResult.checkoutId, saleorUser.email);
-        }
-      }
-
-      if (shippingAddress.firstName) {
-        try {
-          await cartService.updateCartAddresses(saleorResult.checkoutId, {
-            firstName: shippingAddress.firstName,
-            lastName: shippingAddress.lastName || '',
-            streetAddress1: shippingAddress.streetAddress1 || '',
-            streetAddress2: '',
-            city: shippingAddress.city || 'Tehran',
-            postalCode: (shippingAddress.postalCode || '').replace(/\D/g, '').padEnd(10, '0').slice(0, 10),
-            country: 'IR',
-            countryArea: '',
-            phone: shippingAddress.phone || '',
-          });
-        } catch (addrErr: any) {
-          logger.warn(`[Reconciliation] Failed to set addresses for ${order.orderNumber}: ${addrErr.message}`);
-        }
-      }
-    }
-
-    // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
 
     const { getSecret } = await import('../secret-store.service.js');
     const PAYMENT_APP_TOKEN = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
@@ -196,19 +160,130 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       }
     };
 
+    const orderDataParsed = (() => {
+      try { return JSON.parse(orderData.notes || '{}'); } catch { return {}; }
+    })();
+
+    // ── Email (required by Saleor for checkoutComplete, esp. guest) ─────────
+    let saleorEmail = orderDataParsed.email || `guest@${DOMAIN}`;
+    if (userId) {
+      const saleorUser2 = await ensureSaleorCustomer(userId);
+      if (saleorUser2) {
+        saleorEmail = saleorUser2.email;
+        try {
+          await attachCustomerToCheckout(saleorResult.checkoutId, saleorEmail);
+        } catch (attachErr: any) {
+          logger.warn(`[Reconciliation] attachCustomerToCheckout failed: ${attachErr.message}`);
+        }
+      }
+    }
+    try {
+      await cartService.updateCartEmail(saleorResult.checkoutId, saleorEmail);
+    } catch (emailErr: any) {
+      logger.warn(`[Reconciliation] updateCartEmail failed for ${order.orderNumber}: ${emailErr.message}`);
+    }
+
+    // ── Shipping address ────────────────────────────────────────────────────
+    const shippingAddress = orderDataParsed.shippingAddress || {
+      firstName: orderDataParsed.firstName || 'Customer',
+      lastName: orderDataParsed.lastName || '',
+      streetAddress1: orderDataParsed.streetAddress1 || '',
+      city: orderDataParsed.city || 'Tehran',
+      postalCode: orderDataParsed.postalCode || '',
+      phone: orderDataParsed.phone || '',
+    };
+    if (shippingAddress.firstName) {
+      try {
+        await cartService.updateCartAddresses(saleorResult.checkoutId, {
+          firstName: shippingAddress.firstName || 'Customer',
+          lastName: shippingAddress.lastName || '',
+          streetAddress1: shippingAddress.streetAddress1 || 'N/A',
+          streetAddress2: shippingAddress.streetAddress2 || '',
+          city: shippingAddress.city || 'Tehran',
+          postalCode: (shippingAddress.postalCode || '').replace(/\D/g, '').padEnd(10, '0').slice(0, 10),
+          country: shippingAddress.country || 'IR',
+          countryArea: shippingAddress.countryArea || '',
+          phone: shippingAddress.phone || '',
+        });
+      } catch (addrErr: any) {
+        logger.warn(`[Reconciliation] Failed to set addresses for ${order.orderNumber}: ${addrErr.message}`);
+      }
+    }
+
+    // ── Voucher re-apply ───────────────────────────────────────────────────
+    const voucherToReapply = orderDataParsed.voucherCode || orderDataParsed.voucher_code || null;
+    if (voucherToReapply) {
+      try {
+        const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../cart-service/queries.js');
+        const vRes: any = await paymentExecuteGraphQL(
+          CHECKOUT_ADD_PROMO_CODE_MUTATION,
+          { checkoutId: saleorResult.checkoutId, promoCode: voucherToReapply },
+        );
+        const vErrors = vRes?.data?.checkoutAddPromoCode?.errors;
+        if (vErrors?.length) {
+          logger.warn(`[Reconciliation] voucher re-apply errors for '${voucherToReapply}': ${JSON.stringify(vErrors)}`);
+        }
+      } catch (vErr: any) {
+        logger.warn(`[Reconciliation] voucher re-apply non-critical: ${vErr.message}`);
+      }
+    }
+
+    // DON'T store checkoutId here — wait for checkoutComplete to get the real Order ID
+
     const { TRANSACTION_CREATE_MUTATION, CHECKOUT_COMPLETE_MUTATION } = await import('../cart-service/queries.js');
 
     const checkoutQuery = await paymentExecuteGraphQL(`
       query GetCheckoutTotal($id: ID!) {
         checkout(id: $id) {
           totalPrice { gross { amount currency } }
+          availableShippingMethods { id name }
         }
       }
     `, { id: saleorResult.checkoutId });
 
-    const saleorTotal = checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || Number(order.totalAmount);
+    // ── Delivery method ────────────────────────────────────────────────────
+    const availableShippingMethods: Array<{ id: string; name: string }> =
+      checkoutQuery.data?.checkout?.availableShippingMethods || [];
+    if (availableShippingMethods.length > 0) {
+      try {
+        const deliverySlug = (orderDataParsed.deliveryMethodSlug || 'LOCAL_COURIER').toUpperCase();
+        const SLUG_KEYWORDS: Record<string, string[]> = {
+          LOCAL_COURIER: ['local', 'courier', 'express', 'پیک', 'وب'],
+          NATIONAL_FREIGHT: ['national', 'freight', 'standard', 'postal', 'پست', 'باربری'],
+          IN_PERSON: ['in-person', 'pickup', 'store', 'walk', 'حضوری'],
+        };
+        const keywords = SLUG_KEYWORDS[deliverySlug] ?? [];
+        const selectedMethod =
+          availableShippingMethods.find(m =>
+            keywords.some(kw => (m.name || '').toLowerCase().includes(kw))
+          ) ?? availableShippingMethods[0]!;
+
+        const { CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION } = await import('../cart-service/queries.js');
+        const dmRes: any = await paymentExecuteGraphQL(
+          CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
+          { checkoutId: saleorResult.checkoutId, deliveryMethodId: selectedMethod.id },
+        );
+        const dmErrors = dmRes.data?.checkoutDeliveryMethodUpdate?.errors;
+        if (dmErrors?.length) {
+          logger.warn(`[Reconciliation] delivery method update errors: ${JSON.stringify(dmErrors)}`);
+        }
+      } catch (dmErr: any) {
+        logger.warn(`[Reconciliation] delivery method update non-critical: ${dmErr.message}`);
+      }
+    } else {
+      logger.info(`[Reconciliation] No available shipping methods for ${order.orderNumber} — proceeding without delivery method`);
+    }
+
+    // Saleor transaction amount must match what was actually charged at the
+    // gateway (order.total_amount) minus Node-added shipping (which Saleor's
+    // own delivery method already accounts for) — same business rule as the old
+    // synchronous callback ("exclude Node shipping from the Saleor total").
+    const rawTotal = Number(order.totalAmount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
+    const shippingForSaleor = Number(orderData.shipping_cost || 0);
+    const saleorTotal = Math.round(rawTotal - shippingForSaleor);
     const saleorCurrency =
       checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
+    logger.info(`[Reconciliation] Saleor checkout total (without shipping ${shippingForSaleor}): ${saleorTotal} ${saleorCurrency} (order total ${rawTotal})`);
 
     // Resolve gateway display name from the payment transaction record so the
     // Saleor transaction log accurately reflects the real gateway used.
@@ -257,10 +332,50 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       WHERE id = ${order.orderId}::uuid
     `);
 
+    // ── Re-inject custom metadata onto the Saleor order ────────────────────
+    // Preserve the same private metadata backing the old synchronous path so the
+    // Saleor order carries payment/localized context for downstream consumers.
+    let customMeta: Record<string, unknown> = {};
+    if (orderDataParsed.customMetadata) {
+      try {
+        customMeta =
+          typeof orderDataParsed.customMetadata === 'string'
+            ? JSON.parse(orderDataParsed.customMetadata)
+            : orderDataParsed.customMetadata;
+      } catch { customMeta = {}; }
+    }
+    if (Object.keys(customMeta).length > 0) {
+      try {
+        const serializedMeta = JSON.stringify(customMeta);
+        await paymentExecuteGraphQL(`
+          mutation OrderUpdatePrivateMetadata($id: ID!, $metaValue: String!) {
+            orderUpdateMetadata(id: $id, input: [
+              { key: "pixelstack_context", value: $metaValue }
+            ]) {
+            errors { field message }
+            }
+          }
+        `, { id: saleorOrder.id, metaValue: serializedMeta });
+      } catch (metaErr: any) {
+        logger.warn(`[Reconciliation] metadata injection non-critical: ${metaErr.message}`);
+      }
+    }
+
     logger.info(`[Reconciliation] SUCCESS: Order ${order.orderNumber} reconciled → Saleor order #${saleorOrder.number}`);
     return true;
   } catch (error: any) {
     logger.error(`[Reconciliation] Failed for ${order.orderNumber}: ${error.message}`);
+    // Release the claim back to 'pending' so a transient failure never strands
+    // the order in 'reconciling' (which neither the finalizer nor reconciliation
+    // would ever pick up again). Backoff in incrementRetryCount paces retries.
+    try {
+      await db.execute(sql`
+        UPDATE orders SET saleor_order_id = 'pending'
+        WHERE id = ${order.orderId}::uuid AND saleor_order_id = 'reconciling'
+      `);
+    } catch (releaseErr: any) {
+      logger.error(`[Reconciliation] Failed to release claim for ${order.orderNumber}: ${releaseErr.message}`);
+    }
     await incrementRetryCount(order);
     return false;
   }
@@ -288,6 +403,11 @@ async function incrementRetryCount(order: StuckOrder): Promise<void> {
     if (newCount >= MAX_RETRY_ATTEMPTS) {
       logger.error(`[Reconciliation] Order ${order.orderNumber} exceeded max retries (${MAX_RETRY_ATTEMPTS}) — moving to dead letter`);
       await moveToDeadLetter(order, `Exceeded ${MAX_RETRY_ATTEMPTS} retry attempts`);
+      // Financial integrity: the customer has PAID but the Saleor order could
+      // not be built even after all retries. Refund to wallet so money never
+      // disappears without either an order OR a credit. This mirrors the old
+      // synchronous callback behaviour ("paid_but_saleor_failed" → credit).
+      await autoRefundFailedOrder(order);
     } else {
       logger.warn(`[Reconciliation] Order ${order.orderNumber} retry ${newCount}/${MAX_RETRY_ATTEMPTS}`);
     }
@@ -324,6 +444,57 @@ async function moveToDeadLetter(order: StuckOrder, reason: string): Promise<void
     } else {
       logger.error(`[Reconciliation] Failed to write dead letter for ${order.orderNumber}: ${err.message}`);
     }
+  }
+}
+
+// If finalization permanently failed, credit the wallet so the customer is made
+// whole: money must never vanish without EITHER a Saleor order OR a refund.
+// Idempotent — guarded by a metadata flag so it only runs once per order.
+async function autoRefundFailedOrder(order: StuckOrder): Promise<void> {
+  try {
+    const guard = await db.execute(sql`
+      UPDATE orders
+      SET metadata = jsonb_set(
+        COALESCE(metadata, '{}'),
+        '{refunded_after_finalize_failed}',
+        to_jsonb('true'::text)
+      )
+      WHERE id = ${order.orderId}::uuid
+        AND NOT COALESCE((metadata->>'refunded_after_finalize_failed')::bool, false)
+      RETURNING id, user_id, total_amount
+    `);
+
+    if (guard.rows.length === 0) {
+      logger.warn(`[Reconciliation] Refund already issued for dead-letter order ${order.orderNumber} — skipping`);
+      return;
+    }
+
+    const row = guard.rows[0] as any;
+    const userId = row.user_id ? String(row.user_id) : undefined;
+    if (!userId) {
+      logger.error(`[Reconciliation] Cannot auto-refund ${order.orderNumber}: no user_id on order`);
+      return;
+    }
+
+    const amount = Number(row.total_amount || 0);
+    if (amount <= 0) return;
+
+    const { WalletService } = await import('../../modules/wallet/wallet.service.js');
+    await new WalletService().credit(userId, {
+      amount,
+      category: 'refund',
+      description: 'Auto-refund: payment succeeded but Saleor order finalization permanently failed',
+      referenceId: order.orderId,
+    });
+
+    await db.execute(sql`
+      UPDATE orders SET payment_status = 'paid_but_saleor_failed'
+      WHERE id = ${order.orderId}::uuid
+    `);
+
+    logger.info(`[Reconciliation] AUTO-REFUNDED ${amount} to wallet for order ${order.orderNumber} (Saleor finalization permanently failed)`);
+  } catch (err: any) {
+    logger.error(`[Reconciliation] autoRefundFailedOrder failed for ${order.orderNumber}: ${err.message}`);
   }
 }
 
