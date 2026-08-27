@@ -50,7 +50,14 @@ export const PRODUCT_DETAIL_QUERY = `
     }
 `;
 
-// 查询购物车
+// GET_CART_QUERY — Saleor SSOT for all checkout pricing.
+// `discount` exposes amount+currency only (Money type — no `type` field).
+// The voucher type is read from `checkout.voucher` (requires MANAGE_DISCOUNTS,
+// satisfied by the admin token used in payment flow). `voucher.type === 'SHIPPING'`
+// is the authoritative signal for free-shipping vouchers; `discountValueType`
+// indicates FIXED vs PERCENTAGE. Requires the checkout to have a voucher applied.
+// NOTE: `checkout.voucher` may be null when permission is missing or no voucher
+// is applied — callers must fall back to the discount==0 && shipping==0 heuristic.
 export const GET_CART_QUERY = `
   query GetCart($id: ID!) {
     checkout(id: $id) {
@@ -58,6 +65,14 @@ export const GET_CART_QUERY = `
       token
       email
       voucherCode
+      voucher {
+        id
+        code
+        name
+        type
+        discountValueType
+        discountValue
+      }
       discount {
         amount
         currency
@@ -90,6 +105,7 @@ export const GET_CART_QUERY = `
         totalPrice {
           gross {
             amount
+            currency
           }
         }
         variant {
@@ -106,11 +122,13 @@ export const GET_CART_QUERY = `
             price {
               gross {
                 amount
+                currency
               }
             }
             priceUndiscounted {
               gross {
                 amount
+                currency
               }
             }
           }
@@ -120,11 +138,13 @@ export const GET_CART_QUERY = `
       subtotalPrice {
         gross {
           amount
+          currency
         }
       }
       shippingPrice {
         gross {
           amount
+          currency
         }
       }
       totalPrice {
@@ -375,9 +395,20 @@ export const CHECKOUT_ADD_PROMO_CODE_MUTATION = `
       checkout {
         id
         voucherCode
+        voucher {
+          id
+          code
+          name
+          type
+          discountValueType
+          discountValue
+        }
         discount {
           amount
           currency
+        }
+        shippingPrice {
+          gross { amount }
         }
         subtotalPrice {
           gross { amount }

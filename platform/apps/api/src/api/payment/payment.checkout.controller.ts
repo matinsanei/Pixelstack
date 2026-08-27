@@ -1,7 +1,11 @@
 // src/api/payment/payment.checkout.controller.ts
 // POST /payments/checkout — Create order + initiate payment in one shot
-// Extracted verbatim from the monolithic payment.routes.ts (1157 lines).
-// No behavior change — only file location changed for maintainability.
+// Saleor is the Single Source of Truth (SSOT) for ALL pricing calculations.
+// Node.js NEVER recomputes subtotal, discount, or tax — it only:
+//   1. Sends cart lines to Saleor
+//   2. Reads saleorTotalPrice / subtotalPrice / shippingPrice from Saleor
+//   3. Replaces Saleor's symbolic shipping with the real Node logistics cost
+//   4. Zeroes shipping for postpaid or free-shipping vouchers (detected from Saleor data)
 
 import { Request, Response } from 'express';
 import { paymentService } from '../../services/payment/payment.service.js';
@@ -130,12 +134,6 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         logger.warn(
           `[PaymentCheckout] DUPLICATE CHECKOUT (fingerprint ${fingerprint}) — abandoning stale order ${existingOrder.id} and creating a fresh one`
         );
-        // A previously-built order may carry an amount that no longer reflects the
-        // current voucher/shipping state (e.g. it was created before a voucher was
-        // late-applied, or before a pricing fix). Rather than reuse a stale
-        // total_amount on the gateway, mark it abandoned (so it leaves the
-        // duplicate-reuse query) and fall through to the fresh checkout path,
-        // which recomputes the total from the live Saleor checkout.
         await tx.execute(sql`
           UPDATE orders SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"abandoned": true}'::jsonb
           WHERE id = ${String(existingOrder.id)}::uuid AND payment_status = 'unpaid'
@@ -153,8 +151,6 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         `);
         if (existingOrder.rows.length > 0) {
           logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists — abandoning stale order and creating a fresh one`);
-          // Same rationale as the fingerprint duplicate path: never reuse an order
-          // whose stored total may be stale vs the current voucher/shipping state.
           await tx.execute(sql`
             UPDATE orders SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"abandoned": true}'::jsonb
             WHERE id = ${String(existingOrder.rows[0]!.id)}::uuid AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
@@ -232,16 +228,22 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           checkoutResult.checkoutId = newRes.checkoutId;
           await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint })}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
 
+          // Re-apply voucher after checkout recreation — OUTSIDE the outer tx lock to
+          // avoid long-held GraphQL-inside-transaction race conditions. We do it here
+          // synchronously (before reading finalRealTotal) so Saleor's totals include
+          // the voucher when we query GET_CART_QUERY below.
           const voucherRow: any = (await tx.execute(sql`SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1`)).rows[0];
           const vcode: string | null = voucherRow?.voucher_code || null;
           if (vcode) {
             try {
               const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD } = await import('../../services/cart-service/queries.js');
               const reApplyRes: any = await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
-              const reApplyDiscount = Number(reApplyRes?.data?.checkoutAddPromoCode?.checkout?.discount?.amount || 0);
-              logger.info(`[PaymentCheckout] Voucher '${vcode}' re-applied after stale recreation — discount: ${reApplyDiscount}`);
-              if (reApplyDiscount > 0) {
-                await tx.execute(sql`UPDATE carts SET voucher_discount_amount = ${reApplyDiscount.toString()} WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+              const reApplyErrors = reApplyRes?.data?.checkoutAddPromoCode?.errors;
+              if (reApplyErrors?.length) {
+                logger.warn(`[PaymentCheckout] Re-apply voucher '${vcode}' after recreate errors: ${JSON.stringify(reApplyErrors)}`);
+              } else {
+                const reApplyDiscount = Number(reApplyRes?.data?.checkoutAddPromoCode?.checkout?.discount?.amount || 0);
+                logger.info(`[PaymentCheckout] Voucher '${vcode}' re-applied after stale recreation — Saleor discount: ${reApplyDiscount}`);
               }
             } catch (e: any) { logger.warn(`[PaymentCheckout] Re-apply voucher after recreate non-critical: ${e.message}`); }
           }
@@ -299,6 +301,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       }
       if (parallelMutations.length > 0) await Promise.all(parallelMutations);
 
+      // ── Fetch live Saleor checkout (SSOT for all pricing) ──────────────────
       let checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
       let checkout = checkoutRes.data?.checkout;
 
@@ -306,11 +309,14 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         return { error: 'Failed to access Saleor checkout', status: 500 };
       }
 
-      let authorisedDiscount = Number(checkout.discount?.amount || 0);
-      let authorisedVoucherCode: string | null = checkout.voucherCode || null;
-      logger.info(`[PaymentCheckout] Checkout ${checkoutId} — discount: ${authorisedDiscount}, voucher: ${authorisedVoucherCode || 'none'}`);
+      // ── Late-apply voucher if Saleor checkout doesn't have one yet ─────────
+      // This happens when: (a) checkout was just created without voucher, or
+      // (b) voucher was stored in carts.voucher_code but never pushed to Saleor.
+      // We fetch carts.voucher_code once and apply it if not already active.
+      let saleorVoucherCode: string | null = checkout.voucherCode || null;
+      let saleorDiscountAmount: number = Number(checkout.discount?.amount || 0);
 
-      if (!authorisedVoucherCode && !authorisedDiscount) {
+      if (!saleorVoucherCode) {
         try {
           const needVoucherCheck = await tx.execute(sql`
             SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
@@ -321,16 +327,16 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
             const reRes: any = await paymentExecuteGraphQL(_ADD2, { checkoutId, promoCode: needCode });
             const reErrs = reRes?.data?.checkoutAddPromoCode?.errors;
             if (!reErrs?.length) {
-              // Re-fetch the whole checkout so totalPrice/subtotalPrice/shippingPrice
-              // reflect the freshly-applied voucher. Without this, the amounts derived
-              // from checkout.totalPrice stay stale (pre-voucher) and the amount sent
-              // to the gateway would omit the discount (overcharging the customer).
+              // Re-fetch the entire checkout so totalPrice/subtotalPrice/shippingPrice
+              // reflect the freshly-applied voucher. Without this the amounts derived
+              // from checkout.totalPrice stay stale (pre-voucher) and the gateway
+              // would overcharge the customer.
               const freshRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
               const freshCheckout = freshRes?.data?.checkout;
-              authorisedDiscount = Number(freshCheckout?.discount?.amount || 0);
-              authorisedVoucherCode = freshCheckout?.voucherCode || needCode;
+              saleorDiscountAmount = Number(freshCheckout?.discount?.amount || 0);
+              saleorVoucherCode = freshCheckout?.voucherCode || needCode;
               if (freshCheckout) checkout = freshCheckout;
-              logger.info(`[PaymentCheckout] Voucher '${needCode}' late-applied to checkout ${checkoutId} — discount: ${authorisedDiscount}`);
+              logger.info(`[PaymentCheckout] Voucher '${needCode}' late-applied to checkout ${checkoutId} — Saleor discount: ${saleorDiscountAmount}`);
             } else {
               logger.warn(`[PaymentCheckout] Late voucher apply errors for '${needCode}': ${JSON.stringify(reErrs)}`);
             }
@@ -340,6 +346,9 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         }
       }
 
+      logger.info(`[PaymentCheckout] Checkout ${checkoutId} — saleorDiscount: ${saleorDiscountAmount}, voucher: ${saleorVoucherCode || 'none'}`);
+
+      // ── Update symbolic Saleor delivery method ─────────────────────────────
       if (checkout.availableShippingMethods?.length > 0) {
         const selectedMethod = checkout.availableShippingMethods[0];
         const dmRes = await paymentExecuteGraphQL(
@@ -364,95 +373,73 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
             ...dmCheckout,
             discount: checkout.discount,
             voucherCode: checkout.voucherCode,
+            // Preserve voucher from the authoritative GET_CART_QUERY fetch — the
+            // delivery-method mutation response does not include `voucher`, so
+            // without this we'd lose the free-shipping signal below.
+            voucher: checkout.voucher,
           };
         }
       }
 
-      const saleorTotalPrice = Number(checkout.totalPrice?.gross?.amount || 0);
-
-      const realDeliveryMethod = cartMeta.deliveryMethod || { price: { amount: 0 }, isPostPaid: false, id: 'unknown', name: 'Unknown' };
-      let actualShippingCost = realDeliveryMethod.price?.amount || 0;
-
-      const cartVoucherResult = await tx.execute(sql`
-        SELECT voucher_code, voucher_discount_amount, voucher_discount_type
-        FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
-      `);
-      const cartVoucherRow = cartVoucherResult.rows[0] as any;
-      const localStoredDiscount = Number(cartVoucherRow?.voucher_discount_amount || 0);
-      const localVoucherType: string | null = cartVoucherRow?.voucher_discount_type || null;
-      const saleorDiscountAmount: number = authorisedDiscount > 0 ? authorisedDiscount : localStoredDiscount;
-      const appliedVoucherCode: string | null = authorisedVoucherCode || cartVoucherRow?.voucher_code || null;
+      // ── SSOT: read all prices exclusively from Saleor ──────────────────────
+      // Node.js NEVER computes subtotal, discount, or tax. Saleor is the authority.
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
-
-      const saleorShippingPrice = Number(checkout.shippingPrice?.gross?.amount ?? -1);
-      const isFreeShippingVoucher = localVoucherType === 'FREE_SHIPPING';
-      if (isFreeShippingVoucher && saleorShippingPrice === 0 && actualShippingCost > 0) {
-        logger.info(`[PaymentCheckout] Free shipping voucher '${appliedVoucherCode}' — zeroing shipping cost (was ${actualShippingCost})`);
-        actualShippingCost = 0;
-      }
-
-      const isPostPaid = !!realDeliveryMethod.isPostPaid;
-      if (isPostPaid) {
-        if (actualShippingCost > 0) logger.info(`[PaymentCheckout] Post-paid delivery — excluding shipping ${actualShippingCost} from prepaid total`);
-        actualShippingCost = 0;
-      }
-      const realTotal = Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
-      logger.info(`[PaymentCheckout] Total: subtotal(${saleorSubtotal}) - discount(${saleorDiscountAmount}) + shipping(${actualShippingCost}${isPostPaid ? ' postPaid' : ''}) = ${realTotal}`);
-
+      const saleorTotalPrice = Number(checkout.totalPrice?.gross?.amount || 0);
+      // saleorShippingInTotal: Saleor uses a symbolic ₀ shipping method, so this
+      // is expected to be 0. We subtract it anyway to future-proof the formula.
+      const saleorShippingInTotal = Number(checkout.shippingPrice?.gross?.amount ?? 0);
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
 
-      // ── Node gross subtotal (before voucher, after catalogue) for order storage ──
-      // Saleor's subtotalPrice may already include voucher discount when a voucher
-      // is applied (Saleor's totalPrice = subtotal - discount + shipping). To avoid
-      // double-subtracting, we compute the authoritative pre-voucher gross from
-      // enriched items and use it as the order's subtotal.
-      let nodeGrossSubtotal = 0;
-      for (const it of enrichedItems as any[]) {
-        const p: any = it.product;
-        const qty = it.quantity || 1;
-        const unitGross = p?.grossPrice ?? p?.price ?? 0;
-        nodeGrossSubtotal += unitGross * qty;
-      }
-      // Fallback to net+tax if gross not available
-      if (nodeGrossSubtotal === 0) {
-        let nodeNet = 0;
-        for (const item of enrichedItems) nodeNet += (item.product?.price || 0) * (item.quantity || 1);
-        nodeGrossSubtotal = nodeNet + (saleorSubtotal - nodeNet > 0 ? saleorSubtotal - nodeNet : 0);
+      // ── Real shipping cost from Node logistics (stored in cart metadata) ───
+      const realDeliveryMethod = cartMeta.deliveryMethod || { price: { amount: 0 }, isPostPaid: false, id: 'unknown', name: 'Unknown' };
+      let actualShippingCost: number = realDeliveryMethod.price?.amount || 0;
+
+      // ── Post-paid: shipping is collected on delivery, not prepaid ──────────
+      const isPostPaid = !!realDeliveryMethod.isPostPaid;
+      if (isPostPaid) {
+        logger.info(`[PaymentCheckout] Post-paid delivery — excluding shipping ${actualShippingCost} from prepaid total`);
+        actualShippingCost = 0;
       }
 
-      let nodeCalculatedSubtotal = 0;
-      for (const item of enrichedItems) {
-        nodeCalculatedSubtotal += (item.product?.price || 0) * (item.quantity || 1);
-      }
-
-      if (nodeCalculatedSubtotal > 0 && Math.abs(saleorSubtotal - nodeCalculatedSubtotal) > nodeCalculatedSubtotal * 0.25) {
-        // Allow 25% tolerance, but if Saleor subtotal is after voucher it will be
-        // nodeGross - discount, which is >25% off when discount is 20% — so we
-        // check against nodeGross as well.
-        const diffVsNodeGross = Math.abs(saleorSubtotal - nodeGrossSubtotal);
-        const diffVsNodeGrossWithDiscount = Math.abs(saleorSubtotal + saleorDiscountAmount - nodeGrossSubtotal);
-        if (diffVsNodeGross > nodeGrossSubtotal * 0.25 && diffVsNodeGrossWithDiscount > nodeGrossSubtotal * 0.25) {
-          logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) vs Node Gross (${nodeGrossSubtotal}) diff >25%`);
-          return { error: 'Cart total changed unexpectedly, please refresh', status: 409 };
+      // ── Free-shipping voucher detection (Saleor SSOT, NOT local DB) ────────
+      // Authoritative signal: checkout.voucher is linked to the Saleor Voucher
+      // object. A free-shipping voucher has type === 'SHIPPING' (VoucherTypeEnum),
+      // regardless of whether it also carries a FIXED/PERCENTAGE monetary discount
+      // (so a combo "discount + free shipping" voucher still zeroes shipping).
+      // Fallback: if checkout.voucher is unavailable (permission-scoped field, or
+      // no voucher object resolved) we keep the previous heuristic that Saleor
+      // shows shippingPrice=0 AND discount=0 for a shipping-type voucher.
+      const voucher = checkout?.voucher as
+        | { type?: string; discountValueType?: string; discountValue?: number }
+        | null
+        | undefined;
+      const isFreeShippingVoucher: boolean = !!(
+        voucher?.type === 'SHIPPING' || voucher?.discountValueType === 'SHIPPING'
+      );
+      const isFreeShippingVoucherFallback: boolean = !!(
+        saleorVoucherCode && saleorShippingInTotal === 0 && saleorDiscountAmount === 0
+      );
+      if (!isPostPaid && (isFreeShippingVoucher || isFreeShippingVoucherFallback) && actualShippingCost > 0) {
+        if (isFreeShippingVoucher) {
+          logger.info(`[PaymentCheckout] Free-shipping voucher '${saleorVoucherCode}' detected from Saleor voucher.type='${voucher?.type}' (discountValueType='${voucher?.discountValueType}') — zeroing actualShippingCost (was ${actualShippingCost})`);
+        } else {
+          logger.info(`[PaymentCheckout] Free-shipping inferred via fallback (voucher unavailable; shippingPrice=0, discount=0) for '${saleorVoucherCode}' — zeroing actualShippingCost (was ${actualShippingCost})`);
         }
+        actualShippingCost = 0;
       }
 
-      // ── SSOT total: swap Saleor's symbolic shipping with real Node shipping cost ──
-      // Saleor's totalPrice.gross.amount = subtotal(after catalogue) − voucher + saleorShipping.
-      // Since the checkout is now properly persisted/reused (double-stringify fix), the
-      // voucher is ALREADY applied in Saleor's totalPrice. We only need to replace
-      // Saleor's symbolic shipping with our real shipping cost.
-      const saleorShippingInTotal = Number(checkout.shippingPrice?.gross?.amount ?? 0);
-      const finalRealTotal = Math.max(0, saleorTotalPrice - saleorShippingInTotal + actualShippingCost);
+      // ── Final amount: swap Saleor's symbolic shipping with real Node cost ──
+      // Formula: finalAmount = saleorTotalPrice - saleorShippingInTotal + actualShippingCost
+      // Since saleorShippingInTotal is 0 (symbolic method), this simplifies to:
+      //   finalAmount = saleorTotalPrice + actualShippingCost
+      // But we keep the full formula for correctness in case Saleor method changes.
+      const finalAmount = Math.max(0, saleorTotalPrice - saleorShippingInTotal + actualShippingCost);
 
-      // Debug: keep legacy calc for comparison only
-      const legacyTotal = Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
-      logger.info(`[PaymentCheckout] Total: saleorTotal(${saleorTotalPrice}) - saleorShip(${saleorShippingInTotal}) + actualShip(${actualShippingCost}) = ${finalRealTotal}. Legacy=${legacyTotal}`);
-      if (Math.abs(finalRealTotal - legacyTotal) > 500) {
-        logger.warn(`[PaymentCheckout] SSOT vs legacy divergence >500 IRR — ssot=${finalRealTotal}, legacy=${legacyTotal}`);
-      }
+      logger.info(
+        `[PaymentCheckout] SSOT Total: saleorTotal(${saleorTotalPrice}) - saleorShip(${saleorShippingInTotal}) + actualShip(${actualShippingCost}${isPostPaid ? ' postPaid' : ''}) = ${finalAmount} | voucher: ${saleorVoucherCode || 'none'} discount: ${saleorDiscountAmount}`
+      );
 
-      if (finalRealTotal <= 0) {
+      if (finalAmount <= 0) {
         return { error: 'Cart total must be greater than zero', status: 400 };
       }
 
@@ -467,13 +454,18 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         deliveryMethodName: realDeliveryMethod.name,
         isPostPaid: realDeliveryMethod.isPostPaid,
         baseShippingCost: actualShippingCost,
-        voucherCode: appliedVoucherCode,
+        // These are stored for display/audit — NEVER used in payment calculations
+        voucherCode: saleorVoucherCode,
         discountAmount: saleorDiscountAmount,
         saleorSubtotal,
         saleorTotalPrice,
         customMetadata: req.body.customMetadata || {}
       };
 
+      // ── Insert order with Saleor-authoritative amounts ─────────────────────
+      // orders.subtotal  = saleorSubtotal (Saleor's subtotalPrice.gross, post-catalogue, pre-voucher in 3.23)
+      // orders.discount_amount = saleorDiscountAmount (from checkout.discount.amount)
+      // orders.total_amount = finalAmount (what the gateway actually charges)
       const orderResult = await tx.execute(sql`
         INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, discount_amount, voucher_code, total_amount, saleor_checkout_id, notes, shipping_address_id, metadata)
         VALUES (
@@ -481,12 +473,12 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           ${orderNumber},
           ${clientReferenceId || null},
           ${saleorCurrency},
-          ${nodeGrossSubtotal.toString()},
+          ${saleorSubtotal.toString()},
           '0',
           ${actualShippingCost.toString()},
           ${saleorDiscountAmount.toString()},
-          ${appliedVoucherCode || null},
-          ${finalRealTotal.toString()},
+          ${saleorVoucherCode || null},
+          ${finalAmount.toString()},
           ${checkoutId},
           ${JSON.stringify(transparentMetadata)},
           NULL,
@@ -497,16 +489,11 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
 
       const orderId = String(orderResult.rows[0]!.id);
 
-      // Use Node's authoritative gross price (before voucher) for order items
-      // — Saleor's line totalPrice may already be after voucher allocation when a
-      // voucher is applied, which would make sum(line totals) != subtotal.
+      // Order items: use Saleor line prices (authoritative) with Node enrichment fallback
       const orderItems = (checkout.lines || []).map((line: any, i: number) => {
         const qty = line.quantity || enrichedItems[i]?.quantity || 1;
-        const nodeProd: any = enrichedItems[i]?.product;
-        const nodeUnitGross = nodeProd?.grossPrice ?? nodeProd?.price ?? null;
         const lineTotal = Number(line.totalPrice?.gross?.amount || 0);
-        const fallbackUnit = qty > 0 ? lineTotal / qty : 0;
-        const unitPrice = nodeUnitGross != null ? nodeUnitGross : fallbackUnit;
+        const unitPrice = qty > 0 ? lineTotal / qty : 0;
         return {
           variantId: enrichedItems[i]?.variantId ?? null,
           productName: line.variant?.name || enrichedItems[i]?.product?.name || '',
@@ -527,12 +514,12 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       if (userId) {
         await tx.execute(sql`
           INSERT INTO order_status_history (order_id, status, changed_by, comment)
-          VALUES (${orderId}::uuid, 'pending', ${userId}::uuid, 'Order created (Saleor checkout)')
+          VALUES (${orderId}::uuid, 'pending', ${userId}::uuid, 'Order created (Saleor SSOT checkout)')
         `);
       } else {
         await tx.execute(sql`
           INSERT INTO order_status_history (order_id, status, comment)
-          VALUES (${orderId}::uuid, 'pending', 'Order created (guest, Saleor checkout)')
+          VALUES (${orderId}::uuid, 'pending', 'Order created (guest, Saleor SSOT checkout)')
         `);
       }
 
@@ -541,7 +528,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         data: {
           orderId,
           orderNumber,
-          saleorTotal: finalRealTotal,
+          saleorTotal: finalAmount,
           saleorCurrency,
           checkoutId,
           cartId: String(lockResult.rows[0]!.id)

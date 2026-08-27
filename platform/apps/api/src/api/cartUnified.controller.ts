@@ -41,18 +41,18 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     owner,
   )) as EnrichedCartItem[];
   const metaResult = await db.execute(sql`
-    SELECT id, metadata, voucher_code, voucher_discount_amount, voucher_discount_type
+    SELECT id, metadata, voucher_code, voucher_discount_amount
     FROM carts WHERE ${sql.identifier(owner.type === "user" ? "user_id" : "guest_id")} = ${owner.id} LIMIT 1
   `);
   const cartRowId = (metaResult.rows[0] as any)?.id as string | undefined;
   const meta = (metaResult.rows[0] as any)?.metadata || {};
   const voucherCode: string | null = (metaResult.rows[0] as any)?.voucher_code || null;
-  const voucherDiscountType: string | null = (metaResult.rows[0] as any)?.voucher_discount_type || null;
   // Saleor-captured voucher amount (text column). Used only as a display fallback
   // when the live checkout is temporarily unreachable — never exceeds the subtotal.
+  // IMPORTANT: this value is NEVER used in payment amount calculations.
   const storedVoucherDiscount =
     Math.max(0, Number.parseFloat(String((metaResult.rows[0] as any)?.voucher_discount_amount || '0'))) || 0;
-  const isFreeShippingVoucher = voucherDiscountType === 'FREE_SHIPPING';
+  // isFreeShippingVoucher is determined from Saleor checkout data below, not from local DB
 
   // ── Local fallback subtotal/tax (used when no Saleor checkout) ──────────────
   let localSubtotal = 0;
@@ -93,7 +93,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   const deliveryMethod = meta.deliveryMethod || null;
   const isPostPaid = deliveryMethod?.isPostPaid ?? false;
   const rawShippingCost = deliveryMethod?.price?.amount || 0;
-  const shippingCost = isFreeShippingVoucher ? 0 : rawShippingCost;
+  // shippingCost is resolved after Saleor checkout is fetched (free-shipping detection below)
 
   const currency = enrichedItems[0]?.product?.currency ?? null;
   const displayGrossPrices = enrichedItems[0]?.product?.tax?.displayGrossPrices ?? true;
@@ -206,34 +206,62 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
   }
 
   // ── Build response from SSOT ──────────────────────────────────────────────
-  // If a Saleor checkout is reachable, its subtotal/discount are authoritative.
-  // Otherwise we fall back to the local subtotal and the stored voucher amount
-  // (Saleor-captured when the promo was applied/last re-applied), so the response
-  // is always internally consistent: total = subtotal - discount + shipping.
-  // This guarantees the 20% voucher stays visible (and reflected in the total)
-  // after a refresh or an item removal — never "applied but 0 discount".
+  // If a Saleor checkout is reachable, its subtotal/discount/totalPrice are
+  // authoritative. The final "total" displayed to the user mirrors exactly what
+  // the payment gateway will charge: saleorTotalPrice - saleorShipping + nodeShipping.
+  // Node NEVER recomputes discount — it only swaps the symbolic Saleor shipping
+  // with the real Node logistics cost.
   let subtotal: number;
   let tax: number;
   let discountAmount: number;
   let retVoucherCode: string | null;
   let total: number;
+  let isFreeShippingVoucher = false;
 
   if (saleorCheckout) {
-    // Saleor is authoritative — but only for discount/voucher, subtotal is gross.
+    // Saleor is the SSOT for all prices.
     const saleorSubtotal = parseFloat(String(saleorCheckout.subtotalPrice?.gross?.amount || 0));
+    const saleorTotalPrice = parseFloat(String(saleorCheckout.totalPrice?.gross?.amount || 0));
+    const saleorShippingPrice = parseFloat(String(saleorCheckout.shippingPrice?.gross?.amount ?? 0));
     const saleorDiscountRaw = parseFloat(String(saleorCheckout.discount?.amount || 0));
-    subtotal = saleorSubtotal || localSubtotal + localTax; // fallback to local gross if Saleor missing
+    const saleorVoucherCode = saleorCheckout.voucherCode || voucherCode;
+
+    subtotal = saleorSubtotal || localSubtotal + localTax;
     if (subtotal === 0) subtotal = localSubtotal + localTax;
     tax = 0;
     // Use Saleor's discount when it reports one; otherwise fall back to the
-    // stored Saleor-captured amount (never exceeds the subtotal so totals stay coherent).
+    // stored Saleor-captured amount (display-only, never used in gateway amount).
     discountAmount = saleorDiscountRaw > 0
       ? saleorDiscountRaw
       : Math.min(storedVoucherDiscount, subtotal);
-    retVoucherCode = saleorCheckout.voucherCode || voucherCode;
-    // Total: Saleor subtotal - discount + Node shipping. Saleor's totalPrice may
-    // already include both, so recompute to match the ZarinPal verification amount.
-    total = Math.max(0, subtotal - discountAmount + shippingCost);
+    retVoucherCode = saleorVoucherCode;
+
+    // Free-shipping voucher detection from Saleor (Saleor SSOT, not local DB).
+    // Authoritative: checkout.voucher.type === 'SHIPPING' (VoucherTypeEnum). This
+    // also covers combo vouchers that grant BOTH a monetary discount AND free
+    // shipping, which the old heuristic (shippingPrice=0 && discount=0) missed.
+    // Fallback: single-purpose shipping vouchers show shippingPrice=0 AND
+    // discount.amount=0 in Saleor, so we keep the previous heuristic when the
+    // permission-scoped `voucher` field is unavailable (null/undefined). We only
+    // flag it when a voucherCode is present to avoid false positives from the
+    // symbolic ₀ shipping method that is always used.
+    const voucher = saleorCheckout?.voucher as
+      | { type?: string; discountValueType?: string }
+      | null
+      | undefined;
+    const voucherSaysFreeShipping: boolean = !!(
+      voucher?.type === 'SHIPPING' || voucher?.discountValueType === 'SHIPPING'
+    );
+    const heuristicFreeShipping: boolean = !!(
+      saleorVoucherCode && saleorShippingPrice === 0 && saleorDiscountRaw === 0
+    );
+    isFreeShippingVoucher = voucherSaysFreeShipping || heuristicFreeShipping;
+    const effectiveShippingCost = isPostPaid ? 0 : (isFreeShippingVoucher ? 0 : rawShippingCost);
+
+    // Mirror the exact payment gateway formula:
+    // finalAmount = saleorTotalPrice - saleorShippingInTotal + actualShippingCost
+    const saleorShippingInTotal = saleorShippingPrice; // symbolic ₀ in our setup
+    total = Math.max(0, saleorTotalPrice - saleorShippingInTotal + effectiveShippingCost);
   } else {
     // No usable Saleor checkout — local calculation. Item prices are
     // authoritative for the subtotal; the voucher discount comes from the stored
@@ -243,10 +271,12 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     tax = localTax;
     discountAmount = Math.min(storedVoucherDiscount, subtotal + localTax);
     retVoucherCode = voucherCode;
+    const effectiveShippingCost = isPostPaid ? 0 : rawShippingCost;
     total = isPostPaid
       ? Math.max(0, subtotal + tax - discountAmount)
-      : Math.max(0, subtotal + tax + shippingCost - discountAmount);
+      : Math.max(0, subtotal + tax + effectiveShippingCost - discountAmount);
   }
+  const shippingCost = isPostPaid ? 0 : (isFreeShippingVoucher ? 0 : rawShippingCost);
 
   return {
     data: {
@@ -954,9 +984,19 @@ export async function applyVoucher(
     const discountAmount = parseFloat(String(checkout.discount?.amount || 0));
     const voucherCode = checkout.voucherCode || code;
 
-    // Detect FREE_SHIPPING: Saleor returns discount 0 and shippingPrice 0
+    // Detect FREE_SHIPPING directly from the Saleor voucher object (authoritative):
+    // voucher.type === 'SHIPPING' covers both single-purpose shipping vouchers and
+    // combo "discount + free shipping" vouchers. Fallback to the heuristic
+    // (discount 0 && shipping 0) only when the permission-scoped `voucher` field is
+    // unavailable (null/undefined).
+    const voucher = checkout?.voucher as
+      | { type?: string; discountValueType?: string }
+      | null
+      | undefined;
     const saleorShippingPrice = parseFloat(String(checkout.shippingPrice?.gross?.amount ?? -1));
-    const isFreeShipping = discountAmount === 0 && saleorShippingPrice === 0 && !!voucherCode;
+    const voucherSaysFreeShipping = !!(voucher?.type === 'SHIPPING' || voucher?.discountValueType === 'SHIPPING');
+    const heuristicFreeShipping = discountAmount === 0 && saleorShippingPrice === 0 && !!voucherCode;
+    const isFreeShipping = voucherSaysFreeShipping || heuristicFreeShipping;
     const voucherType = isFreeShipping ? 'FREE_SHIPPING' : 'VOUCHER';
 
     // ── Persist to local cart row (columns from migration 0014) ─────────────
