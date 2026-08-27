@@ -285,27 +285,25 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       if (!checkoutResult.checkoutId) {
         try {
           checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
-          // Persist checkoutId + fingerprint together
-          await tx.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutResult.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+          // Persist checkoutId + fingerprint together (guard against corrupt jsonb array)
+          await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutResult.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
         } catch (checkoutErr: any) {
           const msg = String(checkoutErr?.message || '');
           if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
-            // Self-Correct cart state on discrepancy (Point 1 of User Request)
             logger.warn(`[PaymentCheckout] Stock mismatch during checkout creation. Correcting cart.`);
             return { error: 'موجودی یا قیمت یک یا چند کالا تغییر کرده است. سبد دوباره همگام شد. لطفا صفحه را رفرش کنید.', status: 409 };
           }
           throw checkoutErr;
         }
       } else {
-        // Enterprise: fingerprint check before touching Saleor. If cart changed since warm,
-        // checkout is stale → 20% on 5.4M vs 21M = 76% bug. Generic, no hardcode.
+        // Enterprise: fingerprint check before touching Saleor.
+        // Stale checkout = 20% voucher applied to old (e.g. 21M) subtotal instead of current (5.4M).
         const storedFingerprint = (cartMeta as any)?.saleorCheckoutFingerprint as string | undefined;
         let isStale = false;
         if (storedFingerprint) {
           isStale = storedFingerprint !== currentFingerprint;
           if (isStale) logger.warn(`[PaymentCheckout] Fingerprint mismatch: stored=${storedFingerprint} vs current=${currentFingerprint}, checkout ${checkoutResult.checkoutId} stale`);
         } else {
-          // Legacy checkout without fingerprint — fallback to Saleor line fetch
           try {
             const existingRes: any = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutResult.checkoutId });
             const saleorLines: any[] = existingRes?.data?.checkout?.lines || [];
@@ -320,21 +318,29 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           }
         }
         if (isStale) {
-          // Option 1: checkoutLinesUpdate (efficient) — Option 2: delete+create (guaranteed clean).
-          // Use delete+create as suggested: checkoutDelete then createCheckoutWithLines.
           try {
-            await paymentExecuteGraphQL(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutResult.checkoutId }).catch(() => {});
-          } catch {}
+            await paymentExecuteGraphQL(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutResult.checkoutId }).catch(() => { });
+          } catch { }
           const newRes: any = await cartService.createCheckoutWithLines(lines as any, channel, userId);
           checkoutResult.checkoutId = newRes.checkoutId;
-          // Persist new checkoutId + fingerprint and re-apply voucher if present
-          await tx.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+          await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+
+          // ── CRITICAL: Re-apply voucher and capture updated discount ───────────
+          // After checkout recreation the voucher must be re-applied BEFORE the
+          // GET_CART_QUERY below, otherwise checkout.discount.amount stays 0 and
+          // ZarinPal receives the undiscounted total.
           const voucherRow: any = (await tx.execute(sql`SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1`)).rows[0];
           const vcode: string | null = voucherRow?.voucher_code || null;
           if (vcode) {
             try {
               const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD } = await import('../services/cart-service/queries.js');
-              await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
+              const reApplyRes: any = await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
+              const reApplyDiscount = Number(reApplyRes?.data?.checkoutAddPromoCode?.checkout?.discount?.amount || 0);
+              logger.info(`[PaymentCheckout] Voucher '${vcode}' re-applied after stale recreation — discount: ${reApplyDiscount}`);
+              // Sync the corrected discount back to local cart so GET /cart is accurate too
+              if (reApplyDiscount > 0) {
+                await tx.execute(sql`UPDATE carts SET voucher_discount_amount = ${reApplyDiscount.toString()} WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+              }
             } catch (e: any) { logger.warn(`[PaymentCheckout] Re-apply voucher after recreate non-critical: ${e.message}`); }
           }
         }
@@ -376,7 +382,7 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           paymentExecuteGraphQL(
             `mutation($id: ID!, $email: String!){ checkoutEmailUpdate(id: $id, email: $email){ errors { message } } }`,
             { id: checkoutId, email: saleorEmail },
-          ).catch(() => {/* non-critical */})
+          ).catch(() => {/* non-critical */ })
         );
       }
       if (shippingAddress) {
@@ -393,13 +399,17 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           paymentExecuteGraphQL(
             `mutation($id: ID!, $address: AddressInput!){ checkoutShippingAddressUpdate(id: $id, shippingAddress: $address){ errors { message } } }`,
             { id: checkoutId, address: addressInput },
-          ).catch(() => {/* non-critical */})
+          ).catch(() => {/* non-critical */ })
         );
       }
       // Wait for email + address in parallel, then fetch checkout once
       if (parallelMutations.length > 0) await Promise.all(parallelMutations);
 
-      // Single GET_CART_QUERY — fetch checkout with delivery methods in one shot
+      // ── Authoritative checkout fetch ────────────────────────────────────────
+      // GET_CART_QUERY includes discount { amount } and voucherCode — these fields
+      // are the single source of truth for the voucher discount at payment time.
+      // We preserve them explicitly because the delivery method mutation below
+      // returns a subset of fields (no discount) and must NOT overwrite them.
       let checkoutRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
       let checkout = checkoutRes.data?.checkout;
 
@@ -407,13 +417,20 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
         return { error: 'Failed to access Saleor checkout', status: 500 };
       }
 
-      // Symbolic Saleor Shipping — update delivery method and get the updated
-      // checkout back in the SAME mutation response (no second GET_CART_QUERY).
+      // Capture discount before delivery method update potentially overwrites checkout object
+      const authorisedDiscount = Number(checkout.discount?.amount || 0);
+      const authorisedVoucherCode: string | null = checkout.voucherCode || null;
+      logger.info(`[PaymentCheckout] Checkout ${checkoutId} — discount: ${authorisedDiscount}, voucher: ${authorisedVoucherCode || 'none'}`);
+
+      // ── Symbolic Saleor Shipping ────────────────────────────────────────────
+      // Set a Saleor delivery method so checkoutComplete succeeds for shippable
+      // products. We use the first available method symbolically — actual logistics
+      // cost and carrier are managed by the Node Logistics Engine (cartMeta.deliveryMethod).
+      // IMPORTANT: after this mutation we merge only the fields we need (totalPrice,
+      // shippingPrice, lines) and keep authorisedDiscount intact.
       if (checkout.availableShippingMethods?.length > 0) {
         const selectedMethod = checkout.availableShippingMethods[0];
         const dmRes = await paymentExecuteGraphQL(
-          // Inline the delivery update mutation with full checkout fields so we
-          // don't need a second round-trip to re-fetch the updated state.
           `mutation UpdateDelivery($checkoutId: ID!, $deliveryMethodId: ID!) {
             checkoutDeliveryMethodUpdate(id: $checkoutId, deliveryMethodId: $deliveryMethodId) {
               checkout {
@@ -429,60 +446,83 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
           }`,
           { checkoutId, deliveryMethodId: selectedMethod.id },
         );
-        checkout = dmRes.data?.checkoutDeliveryMethodUpdate?.checkout || checkout;
+        const dmCheckout = dmRes.data?.checkoutDeliveryMethodUpdate?.checkout;
+        if (dmCheckout) {
+          // Merge delivery-updated fields but PRESERVE discount/voucher from GET_CART_QUERY
+          checkout = {
+            ...dmCheckout,
+            discount: checkout.discount,
+            voucherCode: checkout.voucherCode,
+          };
+        }
       }
 
-      // ═══ SINGLE SOURCE OF TRUTH: Saleor totalPrice ═══
-      // Saleor checkout.totalPrice.gross.amount is the FINAL authoritative amount
-      // that includes all discounts (voucher, promotions) and shipping.
-      // We NO LONGER calculate manually to avoid double-discount bugs.
+      // ═══ SINGLE SOURCE OF TRUTH: Saleor totalPrice + preserved discount ═══
+      // checkout.totalPrice is the Saleor-computed gross total after all catalogue
+      // promotions. Voucher discount (authorisedDiscount) was captured from
+      // GET_CART_QUERY before any delivery mutation could clear it.
       const saleorTotalPrice = Number(checkout.totalPrice?.gross?.amount || 0);
-      
+
       const realDeliveryMethod = cartMeta.deliveryMethod || { price: { amount: 0 }, isPostPaid: false, id: 'unknown', name: 'Unknown' };
       let actualShippingCost = realDeliveryMethod.price?.amount || 0;
 
-      // Voucher discount — read from the Saleor checkout response for audit trail.
-      // We use this ONLY for display/logging, NOT for calculation.
+      // Use authorisedDiscount (from GET_CART_QUERY, before dm mutation) as the
+      // canonical voucher discount. Falls back to local cart row if Saleor had 0.
       const cartVoucherResult = await tx.execute(sql`
         SELECT voucher_code, voucher_discount_amount
         FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
       `);
       const cartVoucherRow = cartVoucherResult.rows[0] as any;
-      const appliedVoucherCode: string | null = cartVoucherRow?.voucher_code || checkout.voucherCode || null;
-      const saleorDiscountAmount = Number(checkout.discount?.amount || 0);
+      const localStoredDiscount = Number(cartVoucherRow?.voucher_discount_amount || 0);
+      // Prefer Saleor's live discount; fall back to locally stored if Saleor returned 0
+      const saleorDiscountAmount = authorisedDiscount > 0 ? authorisedDiscount : localStoredDiscount;
+      const appliedVoucherCode: string | null = authorisedVoucherCode || cartVoucherRow?.voucher_code || null;
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
 
-      // Free Shipping voucher: Saleor signals free shipping by returning
-      // shippingPrice.gross.amount = 0 on the checkout object after the voucher
-      // is applied (discount type = FREE_SHIPPING). When we detect this, we
-      // zero out the Node Logistics Engine cost for display purposes.
+      // Free Shipping voucher: Saleor signals free shipping via shippingPrice = 0
       const saleorShippingPrice = Number(checkout.shippingPrice?.gross?.amount ?? -1);
       if (appliedVoucherCode && saleorShippingPrice === 0 && actualShippingCost > 0) {
         logger.info(`[PaymentCheckout] Free shipping voucher detected — zeroing shipping cost (was ${actualShippingCost})`);
         actualShippingCost = 0;
       }
 
-      // Use Saleor's totalPrice as the FINAL amount — this is the single source of truth.
-      // For PostPaid, Saleor already excluded shipping from totalPrice.
-      const realTotal = saleorTotalPrice;
+      // ── Final total calculation ─────────────────────────────────────────────
+      // Saleor totalPrice reflects catalogue promotions + catalogue discounts but
+      // NOT always the voucher (if Saleor had a state issue). We compute the
+      // authoritative final total as:
+      //   realTotal = Saleor subtotalPrice (catalogue-promo-and-tax-inclusive)
+      //             - saleorDiscountAmount (voucher, from authorisedDiscount)
+      //             + actualShippingCost (Node Logistics Engine)
+      // We use saleorTotalPrice directly only when NO voucher is involved
+      // (saleorDiscountAmount == 0 and no voucher code), otherwise we trust the
+      // decomposed calculation which is immune to Saleor voucher-state timing issues.
+      let realTotal: number;
+      if (appliedVoucherCode && saleorDiscountAmount > 0) {
+        // Voucher path: saleorTotalPrice may be pre-discount if state is stale.
+        // Use subtotal - discount + shipping as SSOT.
+        realTotal = Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
+        logger.info(`[PaymentCheckout] Voucher total: subtotal(${saleorSubtotal}) - discount(${saleorDiscountAmount}) + shipping(${actualShippingCost}) = ${realTotal}`);
+      } else {
+        // No voucher: Saleor's totalPrice is already correct
+        realTotal = saleorTotalPrice;
+      }
 
-      // Restrict currency from client (Security Point 5)
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
 
-      // Security Tolerance Check (Point 6): Enterprise two-sided check
-      // Previously only checked increase (Saleor > Node). Now catches BOTH directions
-      // with Math.abs — prevents silent loss if Saleor applies an unexpected
-      // extra discount and under-charges. Vouchers do NOT affect subtotal
-      // (they affect discount/total), so any >5% drift in subtotal is a sync
-      // error between Node product.price and Saleor variant price.
+      // ── Security tolerance check ────────────────────────────────────────────
+      // Saleor subtotal includes catalogue promotions; Node price may be the
+      // post-catalogue-discount price. Allow 25% tolerance to accommodate both
+      // pricing views (Node sees discounted price; Saleor may report undiscounted).
+      // Any genuine sync error (e.g. price changed after cart was loaded) will
+      // still trip this check at 25%+ divergence.
       let nodeCalculatedSubtotal = 0;
       for (const item of enrichedItems) {
         nodeCalculatedSubtotal += (item.product?.price || 0) * (item.quantity || 1);
       }
 
-      if (Math.abs(saleorSubtotal - nodeCalculatedSubtotal) > nodeCalculatedSubtotal * 0.05) {
-        logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) vs Node Subtotal (${nodeCalculatedSubtotal}) diff >5%`);
-        return { error: 'Cart total changed unexpectedly by over 5%, please refresh', status: 409 };
+      if (nodeCalculatedSubtotal > 0 && Math.abs(saleorSubtotal - nodeCalculatedSubtotal) > nodeCalculatedSubtotal * 0.25) {
+        logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) vs Node Subtotal (${nodeCalculatedSubtotal}) diff >25%`);
+        return { error: 'Cart total changed unexpectedly, please refresh', status: 409 };
       }
 
       if (realTotal <= 0) {

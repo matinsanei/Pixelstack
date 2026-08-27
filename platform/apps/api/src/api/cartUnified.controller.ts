@@ -586,12 +586,16 @@ export async function setDeliveryMethod(
 
     const { shippingEngine } = await import('../services/logistics/shipping.gateway.js');
 
-    // We need cart info to validate the selected method
+    // Load cart metadata safely — guard against corrupt array-type jsonb
     const enrichedItems = await cartLocalService.getCartItemsEnriched(owner);
     const metaResult = await db.execute(sql`
       SELECT metadata FROM carts WHERE id = ${cartId}::uuid LIMIT 1
     `);
-    const meta = (metaResult.rows[0] as any)?.metadata || {};
+    const rawMeta = (metaResult.rows[0] as any)?.metadata;
+    // If metadata stored as a jsonb array (legacy corrupt state), treat as {}
+    const meta = (rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta))
+      ? rawMeta
+      : {};
 
     let subtotal = 0;
     for (const item of enrichedItems as EnrichedCartItem[]) {
@@ -616,9 +620,23 @@ export async function setDeliveryMethod(
     const address = meta.shippingAddress || undefined;
     const availableMethodsData = await shippingEngine.getAvailableMethods(cartInfo, address);
 
-    const selectedProvider = availableMethodsData.find(m => m.id === deliveryMethodId);
+    logger.info(`[Cart] setDeliveryMethod: requested=${deliveryMethodId}, available=[${availableMethodsData.map((m: any) => m.id).join(',')}], hasAddress=${!!address}`);
+
+    let selectedProvider = availableMethodsData.find((m: any) => m.id === deliveryMethodId);
+
+    // Fallback: if address is missing or method filtered out by address, retry without address
+    // restriction so users can select any carrier before entering address  
     if (!selectedProvider) {
-      throw new ApiError(400, "Selected delivery method is invalid or unsupported for your address/cart.");
+      const allMethodsData = await shippingEngine.getAvailableMethods(cartInfo, undefined);
+      selectedProvider = allMethodsData.find((m: any) => m.id === deliveryMethodId);
+      if (selectedProvider) {
+        logger.info(`[Cart] setDeliveryMethod: '${deliveryMethodId}' found via address-unrestricted fallback`);
+      }
+    }
+
+    if (!selectedProvider) {
+      logger.warn(`[Cart] setDeliveryMethod: '${deliveryMethodId}' not found. Available: ${availableMethodsData.map((m: any) => m.id).join(',')}`);
+      throw new ApiError(400, `روش ارسال انتخاب‌شده معتبر نیست. لطفاً یکی از روش‌های موجود را انتخاب کنید.`);
     }
 
     const method = {
@@ -784,9 +802,9 @@ export async function applyVoucher(
             const _url2 = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
             const _tok2 = _gs2('SALEOR_ADMIN_AUTH_TOKEN');
             if (_tok2) {
-              await _sgr2(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutId }, _url2, _tok2).catch(() => {});
+              await _sgr2(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutId }, _url2, _tok2).catch(() => { });
             }
-          } catch {}
+          } catch { }
           const cartSvc2 = await import('../services/cart.service.js');
           const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
           const newRes = await cartSvc2.createCheckoutWithLines(expectedLines, getDefaultChannel(), owner.type === 'user' ? owner.id : undefined);

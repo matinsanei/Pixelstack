@@ -858,10 +858,11 @@ const CheckoutClient: React.FC = () => {
         body: JSON.stringify({ deliveryMethodId }),
         credentials: 'include',
       });
-      if (!response.ok) {
-        throw new Error(t('errorDelivery'));
-      }
       const data = await response.json();
+      if (!response.ok || !data.success) {
+        const errMsg = data.error || t('errorDelivery');
+        throw new Error(errMsg);
+      }
       setCart(transformCartResponse(data, cart));
       // Don't auto-advance: explicit Next button moves to payment (better UX & bilingual nav).
     } catch (e: unknown) {
@@ -1076,6 +1077,12 @@ const CheckoutClient: React.FC = () => {
             )}
             {currentStep === 3 && !isPhoneVerificationRequired && (
               <div className="space-y-4">
+                {/* Inline error banner — visible on mobile before sidebar */}
+                {paymentError && (
+                  <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+                    {paymentError}
+                  </div>
+                )}
                 <DeliveryMethods
                   checkout={cart}
                   onSelect={handleSelectDeliveryMethod}
